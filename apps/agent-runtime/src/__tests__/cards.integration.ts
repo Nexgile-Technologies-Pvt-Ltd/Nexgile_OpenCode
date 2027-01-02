@@ -378,6 +378,33 @@ describe('what stands on a card', () => {
     expect(await turns('de', { times: 3, by: [{ ...turn, within: 'Late payers' }] })).toBe('Ihre Agenten sind sich nicht einig: Am 04.12.2026, 11:00 hat der Agent „Collections *helper*“ im Ablauf „Late payers“ hier etwas anderes gesetzt, und in den letzten sieben Tagen ging es 3-mal hin und her. Nach einer Zustimmung wird hiernach 30 Tage lang nicht mehr gefragt.')
   })
 
+  test('whoever is asked reads on the card what the system makes of it, and of a text that it cuts where it will end', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const ways = [
+      { field: 'note', how: 'cut', by: 40 }, { field: 'total', how: 'larger', by: 100 }, { field: 'total', how: 'smaller', by: 1000 }, { field: 'total', how: 'rounded', by: null }, { field: 'due', how: 'day', by: -1 },
+      { field: 'due', how: 'day', by: 1 }, { field: 'due', how: 'day_month', by: null }, { field: 'at', how: 'time', by: 60 }, { field: 'at', how: 'time', by: -120 }, { field: 'note', how: 'letters', by: null }, { field: 'zip', how: 'zeros', by: null },
+      { field: 'number', how: 'digits', by: null }, { field: 'zip', how: 'empty', by: null }, { field: 'zip', how: 'other', by: null },
+    ] as const
+    const keepsOtherwise = ways.map((way) => ({ ...way, times: 2, lastAt: '2026-12-03T10:00:00.000Z' }))
+    const id = await askApproval(program, { run: await openRun(program), role, input: { note: 'The customer pays late since autumn, please call before each delivery.', total: '5.00', due: '2027-01-04', at: '10:00', number: '1', zip: '01067' }, keepsOtherwise })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^(note|total|due|at|zip|number): /u.test(note))
+    const en = await notes('en')
+    expect(en).toHaveLength(ways.length)
+    expect(en.slice(0, 3)).toEqual([
+      'note: the system keeps only the first 40 characters of it, as it has shown before. It will end there with “…er pays late since autumn, ple”.', 'total: 100 times as much stood in the system before.', 'total: only a thousandth of it stood in the system before.',
+    ])
+    expect(en.slice(4, 9)).toEqual([
+      'due: an earlier day stood in the system before.', 'due: a later day stood in the system before.', 'due: the system has made the day the month before, and the month the day.', 'at: a later time stood in the system before.', 'at: an earlier time stood in the system before.',
+    ])
+    const de = await notes('de')
+    expect(de).toHaveLength(ways.length)
+    expect(de.slice(0, 3)).toEqual([
+      'note: Das System behält davon nur die ersten 40 Zeichen, wie sich schon gezeigt hat. Es endet dort mit „…er pays late since autumn, ple“.', 'total: Im System stand schon einmal das 100-Fache.', 'total: Im System stand schon einmal nur ein Tausendstel.',
+    ])
+    expect(new Set([...en, ...de]).size).toBe(ways.length * 2)
+  })
+
   test('whoever is asked reads on the card what somebody writes that we have promised', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
@@ -407,6 +434,21 @@ describe('what stands on a card', () => {
     expect(await notes({}, 'de')).toEqual(['In einem Brief steht, dass etwas beiliegt, und es ist nicht hier: “The receipt is attached.” Es kam keine Datei mit. Fragen Sie danach, bevor Sie über etwas entscheiden, was sie zeigen würde.', 'text sagt: „Thank you for the receipt.“ Mit dem Brief kam aber keine Datei.'])
     expect((await notes({ more: 2, isTheirs: true, why: 'unknown' }, 'en'))[0]).toBe('A letter says that something is attached, and it is not here: “The receipt is attached.” There are 2 more such sentences. Another one was read with the access of a person, so it is only for this person. Look in the system that the letter came from before you decide on what it would show.')
     expect((await notes({ sentences: [], isTheirs: true, why: 'link' }, 'en'))[0]).toBe('A letter says that something is attached, and it is not here. It was read with the access of a person, so it is only for this person. Only the address of a file stands in the letter, and nobody here has opened it. Ask for the file itself.')
+  })
+
+  test('whoever is asked reads on the card that somebody writes for somebody else, and what this would tell them', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    type Speaks = { sentences: string[]; more: number; isTheirs: boolean; proof: 'said' | 'paper' | null; does: 'tells' | 'changes' | null; gives: string[]; whose: string | null }
+    const first: Speaks = { sentences: ['I am writing for my mother.'], more: 0, isTheirs: false, proof: null, does: 'tells', gives: ['INV-7', '84.03 EUR'], whose: 'Rosa Lamont (K-1002)' }
+    const notes = async (change: Partial<Speaks>, language: 'en' | 'de') => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { text: 'Your mother owes 84.03 EUR.' }, speaksFor: { ...first, ...change } })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /somebody else|andere Person/u.test(note))
+    }
+    expect(await notes({}, 'en')).toEqual(['Whoever writes speaks for somebody else: “I am writing for my mother.” Nothing that was read says that they may. This tells them “INV-7” and “84.03 EUR”, out of the records about Rosa Lamont (K-1002). Say yes only when you know that they may.'])
+    expect(await notes({}, 'de')).toEqual(['Hier schreibt jemand für eine andere Person: “I am writing for my mother.” Nichts, was gelesen wurde, sagt, dass das erlaubt ist. Der Text verrät “INV-7” und “84.03 EUR” aus den Daten zu Rosa Lamont (K-1002). Sagen Sie nur Ja, wenn Sie wissen, dass das erlaubt ist.'])
+    expect(await notes({ proof: 'said', does: 'changes', gives: [], whose: null, more: 2, isTheirs: true }, 'en')).toEqual(['Whoever writes speaks for somebody else: “I am writing for my mother.” There are 2 more such sentences. Another one was read with the access of a person, so it is only for this person. They write that they may. Nobody has looked at that. This changes something for the customer. Say yes only when you know that they may.'])
+    expect(await notes({ sentences: [], isTheirs: true, proof: 'paper', does: null, gives: [] }, 'en')).toEqual(['Whoever writes speaks for somebody else. Their letter was read with the access of a person, so it is only for this person. A paper that reads like a power of attorney came with the letter. Nobody has looked whether it is real.'])
   })
 
   test('whoever is asked reads on the card on which day something came in, and what the request says', async () => {
@@ -526,6 +568,19 @@ describe('what stands on a card', () => {
     const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
     expect(await notes('en')).toEqual(['text is signed by “Anna Miller” and goes to the same person: it begins with “Dear Anna Miller”.', 'text is signed by “Sarah Weber”, and nothing that the agent has read says who that is.', 'text says “I am a real person.”, and an agent has written that.'])
     expect(await notes('de')).toEqual(['text ist mit „Anna Miller“ unterschrieben und geht an dieselbe Person: Der Text beginnt mit „Dear Anna Miller“.', 'text ist mit „Sarah Weber“ unterschrieben, und nichts, was der Agent gelesen hat, sagt, wer das ist.', 'text sagt „I am a real person.“, und das hat ein Agent geschrieben.'])
+  })
+
+  test('whoever is asked reads on the card that the letter says "du" and "Sie"', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const two = { kind: 'form_of_you', path: '/text', written: 'von deiner Lampe' } as const
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text: 'Sehr geehrte Frau Weber, schick uns bitte ein Foto von deiner Lampe.' },
+      unfinished: [{ ...two, read: 'Sehr geehrte Frau Weber', inField: true }, { ...two, read: 'Wir siezen unsere Kunden' }, two],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual(['text speaks to one person in two ways: “von deiner Lampe” and “Sehr geehrte Frau Weber”.', 'text says “von deiner Lampe”, and the agent has read “Wir siezen unsere Kunden”. That is the other word for “you”.', 'text says “von deiner Lampe”, and the other word for “you” belongs there.'])
+    expect(await notes('de')).toEqual(['text spricht eine Person auf zwei Arten an: „von deiner Lampe“ und „Sehr geehrte Frau Weber“.', 'text sagt „von deiner Lampe“, und der Agent hat „Wir siezen unsere Kunden“ gelesen. Das ist die andere Anrede.', 'text sagt „von deiner Lampe“, und dort gehört die andere Anrede hin.'])
   })
 
   test('whoever is asked reads on the card in which language the text is, and in which one it belongs', async () => {

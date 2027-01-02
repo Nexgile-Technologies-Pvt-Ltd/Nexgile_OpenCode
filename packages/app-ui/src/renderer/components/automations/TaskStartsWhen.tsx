@@ -51,6 +51,7 @@ export function TaskStartsWhen({ starts, automation, project, workspaceId }: { s
       />
       <ProjectScheduleDialog
         form={form}
+        saved={automation}
         onClose={() => setForm(null)}
         workspaceId={workspaceId}
         projectId={project?.config.id ?? null}

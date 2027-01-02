@@ -513,7 +513,7 @@
 
   & ol > li + li::before { content: "/"; content: "/" / ""; margin-inline: .5rem; color: var(--text-secondary); }
   & ol > li + li { display: flex; align-items: center; }
-  & ol > li + li > a { min-width: 0; color: var(--foreground); font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+  & ol > li:where(:not(:first-child)) > a { min-width: 0; color: var(--foreground); font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 
   & ol a:hover { color: var(--product-specs); }
 }

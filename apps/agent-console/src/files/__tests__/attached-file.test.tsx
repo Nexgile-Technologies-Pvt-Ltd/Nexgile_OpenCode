@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Language } from '../../i18n/index.ts'
+import '../../i18n/all.ts'
 import { ConsoleProvider, createConsole, type ConsoleOptions } from '../../state/console.tsx'
 import { createMemory } from '../../state/storage.ts'
 import { AttachedFile, type AttachedFileProps } from '../AttachedFile.tsx'

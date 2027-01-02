@@ -6,9 +6,10 @@
 import { promisesConfirmed } from '../claims/confirmed.ts'
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
 import { type WorkedOut, wronglyWorkedOut } from './adds-up.ts'
-import { asksAgain } from './asks-again.ts'
+import { asksAgain, lettersIn } from './asks-again.ts'
 import { speaksOfAttachments } from './attachments.ts'
 import { type Contact, contactsIn, type Given } from './contacts.ts'
+import { formBeginsAt, FormsSaid, wrongFormIn } from './forms-of-you.ts'
 import { gapsIn, isQuoted, withoutCode } from './gaps.ts'
 import { salutationsIn } from './salutations.ts'
 import { greetingOf, isGreeted, saysHuman, signedBy, standIn } from './signed.ts'
@@ -22,7 +23,7 @@ export { salutationBeginsAt } from './salutations.ts'
 export { signedBeginsAt } from './signed.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'form_of_you'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -41,10 +42,13 @@ export interface Unfinished {
    * For `salutation`: what stands in what the writer was given, when that says the other, such as "gender: female". Left out: nothing there says anything.
    * For `of_another`, which `ofSomebodyElse` of `../claims` finds: whose it is. For `for_colleagues`, which `forColleagues` finds there: where it stood.
    * For `known`: what they have written already, and the text asks them for it. For `signed`: how the text greets whoever gets it, when it is signed by the same name.
+   * For `form_of_you`: what says the other of the two words for "you".
    */
   read?: string
   /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null
+  /** For `form_of_you`: `read` stands in the same text. Left out: in what its writer has read. */
+  inField?: boolean
   /** For `letters`, a language that is written with them: `zh`. */
   language?: string
 }
@@ -168,10 +172,34 @@ export const signedOfTexts = (texts: readonly WrittenText[], given: Pick<Given, 
     return [...signed, ...human].filter((one, at, all) => all.findIndex(({ kind, written }) => kind === one.kind && written === one.written) === at)
   }).slice(0, MOST_UNFINISHED)
 
+/** What a case says about "du" and "Sie", read once: an answer that is being written asks with each word. */
+const READ = new WeakMap<readonly string[], FormsSaid>()
+function formsSaid({ texts, ofCase }: Pick<Given, 'texts' | 'ofCase'>): FormsSaid {
+  let said = READ.get(texts)
+  if (!said) READ.set(texts, (said = new FormsSaid(texts.filter((text) => !ofCase.includes(text)), () => lettersIn(ofCase).map(withoutOlder))))
+  return said
+}
+/**
+ * "Sehr geehrte Frau Weber, schick uns bitte ein Foto von deiner Lampe": the wrong one of the two words for "you" that seven languages have
+ * (docs/agents/unfinished-letters.md#du-and-sie). `read` is what says the other one. With `inField` both stand in the text.
+ */
+export const formsOfTexts = (texts: readonly WrittenText[], given: Pick<Given, 'texts' | 'ofCase'>): Unfinished[] =>
+  texts.flatMap(({ path, text, isTemplate }) => {
+    const found = isTemplate ? null : wrongFormIn(withoutOlder(text), formsSaid(given))
+    return found === null ? [] : [{ kind: 'form_of_you' as const, path, written: cut(found.written), read: cut(found.other), ...(found.stands === 'here' && { inField: true }) }]
+  }).slice(0, MOST_UNFINISHED)
+/** From where on nobody reads a text yet that is still being written. Not for good: "dei" can become "deine". */
+export function formWaitsFrom(text: string, given: Pick<Given, 'texts' | 'ofCase'>): { at: number; isForGood: boolean } | null {
+  const said = formsSaid(given)
+  const at = formBeginsAt(text, said)
+  const found = wrongFormIn(at === null ? text : text.slice(0, at), said)
+  return found ? { at: found.start, isForGood: true } : at === null ? null : { at, isForGood: false }
+}
+
 /** What is only guessed: right more often than not, so the writer hears it and no person is asked. With `read`, something says that it is wrong. */
 const GUESSED: ReadonlySet<UnfinishedKind> = new Set(['salutation', 'signed'])
 /** Whether a person is asked because of it, when nobody asks for another reason. A question too many costs a day, and nobody's money. */
-export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'known' && (!GUESSED.has(kind) || read !== undefined)
+export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'known' && kind !== 'form_of_you' && (!GUESSED.has(kind) || read !== undefined)
 
 /** Words in other letters than the rest of a letter, which its writer has read nowhere: "Please send us the 订单号" (docs/agents/their-language.md#a-word-in-other-letters). */
 export const strayIn = (texts: readonly WrittenText[], given: Pick<Given, 'texts'>): Unfinished[] =>

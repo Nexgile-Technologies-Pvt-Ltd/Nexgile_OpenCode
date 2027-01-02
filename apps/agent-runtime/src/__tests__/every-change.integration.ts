@@ -169,6 +169,7 @@ const STANDS_IN_THE_ROW: Record<string, `${string}.${string}`> = {
   'rechecks.next': 'recheck_runs.held_by',
   'runs.tag': 'run_tags.person_id',
   'sign_in.end': 'sign_ins.person_id',
+  'kept_otherwise.end': 'kept_otherwise.over_by',
   'troubles.note': 'troubles.noted_by',
   'unknown_results.note': 'action_attempts.noted_by',
 }

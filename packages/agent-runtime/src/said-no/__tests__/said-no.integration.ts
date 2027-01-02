@@ -252,7 +252,7 @@ describe('the list', () => {
     const number = await said('decide', 'email', 'otto@northwind.test')
     const rows = async (): Promise<number[]> => (await Promise.all([w.people.sql`select 1 from said_no_marks`, w.people.sql`select 1 from said_no_prints`])).map((some) => (some as unknown[]).length)
     expect(await rows()).toEqual([1, 1])
-    const [stored] = (await w.people.sql`select convert_from(written, 'LATIN1') as written, (select print from said_no_prints) as print from said_no_marks`) as [{ written: string; print: string }]
+    const [stored] = (await w.people.sql`select encode(written, 'escape') as written, (select print from said_no_prints) as print from said_no_marks`) as [{ written: string; print: string }]
     expect(stored.written).not.toContain('otto')
     expect(stored.print).toMatch(/^[0-9a-f]{64}$/)
     await desk.end('finance', number, OTTO)

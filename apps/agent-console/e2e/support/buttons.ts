@@ -2311,6 +2311,17 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => page.getByRole('button', { name: 'I have taken note' }), shows: says(page, 'Somebody has taken note of it.'), count: async () => ((await view()).contradiction.isNoted ? 1 : 0) }
     },
   },
+  'what a system keeps otherwise, and is put right': {
+    route: 'kept_otherwise.end',
+    hears: /^Noted: it is put right\./,
+    async open(bench, context) {
+      const field = unique('field')
+      await bench.tell('unknown', { caseKey: unique('CUT'), kept: { package: 'refunds', connection: 'ledgerly', fields: [{ field, how: 'cut', by: 40, isForPerson: false, now: 'The customer pays late' }], whole: [] } })
+      const { page, get } = await at(bench, context, AREA, 'problems/kept', ['operator'])
+      const button = (): Locator => main(page).getByRole('listitem').filter({ hasText: field }).getByRole('button', { name: 'It is put right' })
+      return { page, button, shows: isGone(button), count: async () => ((await get('kept-otherwise')).kept.find((one: { field: string }) => one.field === field).state === 'over' ? 1 : 0) }
+    },
+  },
   'an area after a restore': {
     route: 'recovery.open',
     hears: /^The area is open again\./,
@@ -3381,7 +3392,8 @@ export const BUTTONS: Record<string, PressedButton> = {
     hears: /The next try has begun\./,
     async open(bench, context) {
       const { page, part, series, press } = await triesOf(bench, context)
-      return { page, ...(await press('Try now')), shows: () => expect(part).toHaveCount(0), count: async () => (await series()).tries.length }
+      // how long the try itself takes is the matter of the machine: until it is over, the part says "The second try works now"
+      return { page, ...(await press('Try now')), shows: () => expect(part.getByRole('button', { name: 'Try now' })).toHaveCount(0), count: async () => (await series()).tries.length }
     },
   },
   'the tries of a run that are stopped': {
@@ -3476,7 +3488,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   },
   'the alerts that are proposed': {
     route: 'alerts.turn_on',
-    hears: /^\d alerts? (is|are) on\./,
+    hears: /^\d+ alerts? (is|are) on\./,
     async open(bench, context) {
       const { page, get } = await alertsOf(bench, context)
       const count = async (): Promise<number> => (await get('alerts')).proposals.length === 0 ? 1 : 0
@@ -3486,7 +3498,7 @@ export const BUTTONS: Record<string, PressedButton> = {
         await page.request.post(`${bench.address}/api/v1/areas/moidore/settings/alerts.score-falls/back`, { headers: { origin: new URL(bench.address).origin }, data: { to: 0, replaces: had.change, reason: 'For the handbook' } })
         await page.reload()
       }
-      const form = await inDialog(page, main(page).getByRole('button', { name: /^Turn (on all \d|it on)$/ }), 'Reason, for the record', 'Turn on now')
+      const form = await inDialog(page, main(page).getByRole('button', { name: /^Turn (on all \d+|it on)$/ }), 'Reason, for the record', 'Turn on now')
       return { page, ...form, shows: () => expect(main(page).getByRole('link', { name: 'The score of an agent falls under 4.0' })).toBeVisible(), count }
     },
   },

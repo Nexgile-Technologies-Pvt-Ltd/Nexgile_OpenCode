@@ -80,6 +80,8 @@ describe('what the words of a map say', () => {
       wrong({ week: [] }), wrong({ week: ['mon', 'mon'] }), wrong({ week: ['monday'] }), wrong({ holidays: 'de' }), wrong({ days_off: [] }), wrong({ days_off: ['2026-02-30'] }), wrong({ days_off: ['2026-12-24', '2026-12-24'] }), wrong({ closed: ['2026-12-24'] }),
       wrong({}, { stands_for: { number: 'turnover' } }), wrong({}, { business_year: { begins_in: 4 } }),
     ]).toEqual([['working_days.week'], ['working_days.week'], ['working_days.week.0'], ['working_days.holidays'], ['working_days.days_off'], ['working_days.days_off.0'], ['working_days.days_off'], ['working_days'], ['stands_for'], ['working_days']])
+    // whoever writes it reads this, and not the name of a norm
+    expect(MapWordSchema.safeParse({ ...entry, working_days: { days_off: ['2026-02-30'] } }).error?.issues[0]?.message).toBe('This is no day of the calendar. Write each day like 2026-12-24.')
   })
 
   test('only what is in use counts, and in a map that is still written a draft too', () => {
@@ -118,6 +120,9 @@ describe('in words', () => {
   test('what a model is told before it asks, and where its question is not clear', () => {
     const [berlin, shop] = [said('a', 'Arbeitstag', BERLIN), said('c', "Dealer's day", { ...SHOP, closed: [] })]
     expect(tellWorkingDays()).toEndWith('The map does not say which days of the company are working days: Monday to Friday count, and no public holiday is left out.')
+    // what happened on them is no number for each of them (#2564)
+    expect(tellWorkingDays()).toContain('the average order on working days is avg(net) with weekday(that_day) BETWEEN 1 AND 5 in WHERE, and without working_days().')
+    expect(tellWorkingDays([shop])).toContain('is avg(net) with weekday(that_day) and its days of the week in WHERE, and without working_days().')
     expect(tellWorkingDays([berlin])).toEndWith('"Arbeitstag": Monday to Friday, without the public holidays of Germany, Berlin (de-be) and without 2 days on which the company is closed.')
     expect(tellWorkingDays([berlin, shop])).toContain("There is more than one kind, so name one as the third value, and as the only one of working_days: 'Arbeitstag' (Monday to Friday, ")
     expect(tellWorkingDays([berlin, shop])).toContain("'Dealer''s day' (Tuesday to Saturday)")

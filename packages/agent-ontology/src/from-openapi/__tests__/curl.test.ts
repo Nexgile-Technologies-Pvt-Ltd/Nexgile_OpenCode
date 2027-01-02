@@ -162,7 +162,9 @@ describe('no secret gets through', () => {
 })
 
 describe('what is no command', () => {
-  test.each([['curl', 'no_address'], ['curl -X POST', 'no_address'], ['curl ftp://a.test/x', 'other_address'], ['curl file:///etc/passwd', 'other_address'], ['wget https://a.test', 'no_curl'], ['echo curl https://a.test', 'no_curl'], ['', 'no_curl'], ['Invoke-WebRequest https://a.test', 'no_curl'], [`curl https://a.test/${'x'.repeat(MOST_CHARACTERS_OF_CURL)}`, 'too_large'], ['curl https://a.test/x\n'.repeat(201), 'too_many']])('%.40s is refused as %s', (text, code) => {
+  // The name has the beginning alone: one of a million letters holds GitHub's log for a quarter of an hour
+  const named = (all: [text: string, code: string][]) => all.map(([text, code]) => ({ text, code, begin: text.slice(0, 40).trim() }))
+  test.each(named([['curl', 'no_address'], ['curl -X POST', 'no_address'], ['curl ftp://a.test/x', 'other_address'], ['curl file:///etc/passwd', 'other_address'], ['wget https://a.test', 'no_curl'], ['echo curl https://a.test', 'no_curl'], ['', 'no_curl'], ['Invoke-WebRequest https://a.test', 'no_curl'], [`curl https://a.test/${'x'.repeat(MOST_CHARACTERS_OF_CURL)}`, 'too_large'], ['curl https://a.test/x\n'.repeat(201), 'too_many']]))('"$begin" is refused as $code', ({ text, code }) => {
     expect(readCurl(text)).toMatchObject({ ok: false, code, message: expect.stringMatching(/\.$/) })
   })
 

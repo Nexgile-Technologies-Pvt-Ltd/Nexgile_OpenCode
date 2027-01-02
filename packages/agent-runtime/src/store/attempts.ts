@@ -4,7 +4,7 @@
  */
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
-import type { Actor, AttemptState, Problem } from '../contracts/index.ts'
+import type { Actor, AttemptState, KeptOtherwise, Problem } from '../contracts/index.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
@@ -49,6 +49,8 @@ export interface AttemptRow {
   /** What the caller wrote beside the claim, for whoever goes on with the attempt. */
   note: JsonObject
   contradiction: Json
+  /** What stands there otherwise than it was sent. */
+  otherwise: Array<KeptOtherwise & { now: string | null }> | null
   notedBy: string | null
   /** The turn of the task of another agent for which it waits, or null. */
   waitsFor: string | null
@@ -89,6 +91,7 @@ interface Raw {
   undoes: string | null
   note: string
   contradiction: string | null
+  otherwise: string | null
   noted_by: string | null
   waits_for: string | null
 }
@@ -100,7 +103,7 @@ interface Raw {
 const columns = (tx: AreaTx) => partOf(tx)`
   id, run_id, case_id, release_digest, request_key, action, key, key_fields, input::text as input, input_digest, input_canonical, input_size, is_repeatable, state, sends,
   output::text as output, output_digest, output_size, notes, error::text as error, settled_by, proof::text as proof, claimed_at, changed_at, sent_at, answer_by, late_ms, looks, looked_at,
-  look_at, answered_at, undoes, note::text as note, contradiction::text as contradiction, noted_by, waits_for`
+  look_at, answered_at, undoes, note::text as note, contradiction::text as contradiction, noted_by, waits_for, otherwise::text as otherwise`
 
 const parsed = <T>(text: string | null): T | null => (text === null ? null : (JSON.parse(text) as T))
 
@@ -137,6 +140,7 @@ const toAttempt = (r: Raw): AttemptRow => ({
   contradiction: parsed(r.contradiction),
   notedBy: r.noted_by,
   waitsFor: r.waits_for,
+  otherwise: parsed(r.otherwise),
 })
 
 const attemptOf = (rows: readonly Raw[]): AttemptRow | null => {
@@ -406,6 +410,8 @@ export interface AttemptEnd {
   notes?: readonly string[]
   problem?: Problem
   said?: { actor: Actor; saw: string }
+  /** What stands there otherwise than it was sent. Left out: as it was. */
+  otherwise?: readonly (KeptOtherwise & { now: string | null })[]
   lookAt: Date | null
 }
 
@@ -416,7 +422,8 @@ export async function endAttempt(tx: AreaTx, attempt: { id: string; runId: strin
       update action_attempts
       set state = ${end.state}, settled_by = ${end.settledBy}, changed_at = ${end.at}, ended_at = ${end.state === 'unknown' ? null : end.at}, looks = 0, look_at = ${end.lookAt}, waits_for = null,
         output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
-        notes = ${JSON.stringify(end.notes ?? [])}::text::jsonb, error = ${end.problem ? JSON.stringify(end.problem) : null}::text::jsonb, proof = ${end.said ? JSON.stringify(end.said) : null}::text::jsonb
+        notes = ${JSON.stringify(end.notes ?? [])}::text::jsonb, otherwise = case when ${end.otherwise === undefined}::boolean then otherwise else ${end.otherwise?.length ? JSON.stringify(end.otherwise) : null}::text::jsonb end,
+        error = ${end.problem ? JSON.stringify(end.problem) : null}::text::jsonb, proof = ${end.said ? JSON.stringify(end.said) : null}::text::jsonb
       where area_id = ${tx.area} and id = ${attempt.id}
       returning ${columns(tx)}`,
   )
@@ -433,11 +440,11 @@ export async function addNumbersOf(tx: AreaTx, attemptId: string, head: Json): P
     on conflict do nothing`
 }
 
-/** Writes a loud entry. An older one that somebody noted is replaced. */
-export async function contradictAttempt(tx: AreaTx, id: string, contradiction: Json): Promise<AttemptRow | null> {
+/** Writes a loud entry. An older one that somebody noted is replaced. `looksOn`: it says nothing about how often it happened, so the later looks go on. */
+export async function contradictAttempt(tx: AreaTx, id: string, contradiction: Json, looksOn = false): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      update action_attempts set contradiction = ${JSON.stringify(contradiction)}::text::jsonb, look_at = null, noted_by = null, noted_at = null
+      update action_attempts set contradiction = ${JSON.stringify(contradiction)}::text::jsonb, look_at = case when ${looksOn}::boolean then look_at end, noted_by = null, noted_at = null
       where area_id = ${tx.area} and id = ${id}
       returning ${columns(tx)}`,
   )

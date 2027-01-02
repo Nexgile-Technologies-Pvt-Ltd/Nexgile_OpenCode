@@ -61,7 +61,7 @@ const AS_VERB = /(?<![\p{L}\p{N}])(?:to|i|we|you|they|please|and|can|could|will|
 const COUNTS = /^[ \u00a0]?(?:\p{Sc}|%|(?:EUR|USD|GBP|CHF|PLN|euros?|pounds|dollars|zł|pieces|pcs|units|items|of|more|stück|stk|st\.|pièces|unités|piezas|unidades|pezzi|unità|stuks|peças|sztuk|szt)(?!\p{L}))/iu
 
 /** One person says so of themselves. What a company writes about itself says "we", and its telephone number is no number of whoever writes to it. */
-const ONE_PERSON = /(?<![\p{L}\p{N}])(?:i|i['’](?:m|ve|d|ll)|my|me|mine|ich|mein\p{L}{0,2}|mir|mich|je|j['’]\p{L}+|mon|ma|mes|moi|yo|mi|mis|mío|mía|io|mio|mia|miei|mie|ik|mijn|mij|eu|meu|minha|meus|minhas|mim|ja|mój|moj\p{L}{1,3}|mnie|mną|proszę)(?![\p{L}\p{N}])/iu
+export const ONE_PERSON = /(?<![\p{L}\p{N}])(?:i|i['’](?:m|ve|d|ll)|my|me|mine|ich|mein\p{L}{0,2}|mir|mich|je|j['’]\p{L}+|mon|ma|mes|moi|yo|mi|mis|mío|mía|io|mio|mia|miei|mie|ik|mijn|mij|eu|meu|minha|meus|minhas|mim|ja|mój|moj\p{L}{1,3}|mnie|mną|proszę)(?![\p{L}\p{N}])/iu
 /** "Our order K-4711": a company that buys says "we" too. */
 const OURS = /(?<![\p{L}\p{N}])(?:our|unser\p{L}{0,2}|notre|nos|nuestr[oa]s?|nostr[oaie]|ons|onze|noss[oa]s?|nasz\p{L}{0,3})[ ,](?:\p{L}{1,14} ){0,2}$/iu
 
@@ -78,7 +78,7 @@ function stringsIn(record: string): string[] {
 }
 
 /** The texts of people in what somebody was given: the whole text, or those that stand in the fields of a record. A field that holds a number alone is none. */
-const lettersIn = (texts: readonly string[]): string[] =>
+export const lettersIn = (texts: readonly string[]): string[] =>
   texts.flatMap((text) => {
     const read = startOf(text, MOST_READ)
     return /[{[]\s*(?:"|\{)/u.test(read) ? stringsIn(read) : [read]

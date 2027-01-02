@@ -201,6 +201,40 @@ test('whoever is asked reads that the customer signs the letter, and that a huma
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'signed', read: 'Dear Anna Miller' }, { kind: 'human' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })
 
+test('whoever is asked reads that the letter says "du" and "Sie" to one person, and puts it right', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Sehr geehrte Frau Weber,\n\nvielen Dank für Ihre Nachricht. Schick uns bitte ein Foto von deiner Lampe, dann prüfen wir das.\n\nMit freundlichen Grüßen\nIhr Lampenladen'
+  const unfinished = [{ kind: 'form_of_you', path: '/text', written: 'von deiner Lampe', read: 'Sehr geehrte Frau Weber', inField: true }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-11', title: 'Write to the customer L-11', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  await expect(main.getByText('The wrong word for “you”', { exact: true })).toBeVisible()
+  await expect(main.getByText('text speaks to one person in two ways: “von deiner Lampe” and “Sehr geehrte Frau Weber”.')).toBeVisible()
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/form-request.png`, fullPage: true })
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Die Anrede passt nicht', { exact: true })).toBeVisible()
+  await expect(main.getByText('text spricht eine Person auf zwei Arten an: „von deiner Lampe“ und „Sehr geehrte Frau Weber“.')).toBeVisible()
+  await fits(page)
+  await page.setViewportSize({ width: 360, height: 740 })
+  await fits(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/form-request-phone.png`, fullPage: true })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByLabel('Sprache').selectOption('en')
+  await main.getByRole('button', { name: 'Change the text' }).click()
+  const right = text.replace('Schick uns bitte ein Foto von deiner Lampe', 'Bitte schicken Sie uns ein Foto von Ihrer Lampe')
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(main.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'form_of_you', inField: true }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
+})
+
 test('whoever is asked reads whose account stands in the letter, beside the gap in it', async ({ context, bench }) => {
   const role = `writers-${crypto.randomUUID().slice(0, 8)}`
   const text = 'Dear Anna,\n\nyour lamp has arrived. We pay the 149.70 EUR back to DE02 1203 0000 0000 2020 51 by [date].\n\nKind regards\nYour lamp shop'

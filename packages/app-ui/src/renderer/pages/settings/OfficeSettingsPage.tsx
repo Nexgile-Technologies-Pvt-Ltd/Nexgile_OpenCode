@@ -154,7 +154,7 @@ export default function OfficeSettingsPage() {
                 description={t('settings.office.workspaceDesc')}
                 value={settings?.workspaceId ?? ''}
                 options={workspaceOptions}
-                onValueChange={(workspaceId) => void run('workspace', () => window.electronAPI.setOfficeSettings({ workspaceId: workspaceId || undefined }))}
+                onValueChange={(workspaceId) => void run('workspace', () => window.electronAPI.setOfficeSettings({ workspaceId }))}
                 inCard
               />
             </>

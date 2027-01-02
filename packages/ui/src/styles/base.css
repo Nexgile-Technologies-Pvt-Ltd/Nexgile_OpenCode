@@ -46,6 +46,10 @@
       background: var(--accent-text);
       @media (forced-colors: active) { background: Highlight; forced-color-adjust: none; }
     }
+    /* A row that is filled in a contrast theme (forced-colors.css) has the bar in the colour of its words: on its own colour nobody saw it */
+    &[aria-current]::before {
+      @media (forced-colors: active) { background: HighlightText; }
+    }
   }
 
   .sidebar-group-label {

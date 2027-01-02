@@ -8,7 +8,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, seeEachOther, thingsDone, valueAt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
+import { ask, asksFirstOf, BadInput, nextPage, type PageAsk, recordOf, requestOf, seeEachOther, thingsDone, valueAt, whoGetsIt, withCodes, withMade } from '@nexgile/agent-connectors/calls'
 import { missingRights, ofProgram, rightsFor, rightsIn, rightsNeeded, rightsThereOf } from '@nexgile/agent-connectors/rights'
 import { ANSWERED, type AnsweredParts, type AnsweredThere, type AppAnswered, type AppCameBack, type AppAppointments, APPOINTMENTS, type AppFile, type AppFunctions, type AppPrepares, type AppShows, type AskedAnswer, type AskHow, CAME_BACK, type CameBackThere, ChangedThere, type Choice, CHOICE_READERS, type ChoiceReaders, FIELD_READERS, type FieldReaders, type FileThere, type FunctionParts, FUNCTIONS, isNotThere, type KindName, MOST_SHOWN, NotAllowed, NotDone, PLACE_READERS, type PlaceReaders, type PrepareParts, PREPARES, type RecordKind, SHOWS } from '@nexgile/agent-connectors/run'
 import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, leavesRecord, type Place, referencesIn, rightsOf, type StartDescription } from '@nexgile/agent-connectors/schema'
@@ -935,6 +935,12 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     linksTo: (call) => filesOf(call, ({ fetches = [] }, field) => fetches.includes(String(field))),
 
     asksFirst: (call) => lookAt(call, asksFirstOf) ?? [],
+    getsIt(call) {
+      const action = actionOf(call.operation)
+      const input = action?.bounds && fieldsOf(call)
+      return input ? whoGetsIt(action, input) : null
+    },
+
     seeEachOther: (call) => ({ addresses: lookAt(call, seeEachOther) ?? [], ours: [] }),
 
     shows(call, signal) {

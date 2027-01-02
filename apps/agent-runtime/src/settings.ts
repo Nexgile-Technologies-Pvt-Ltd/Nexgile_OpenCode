@@ -55,6 +55,7 @@ import { type WorkLook, workSchema } from './work-look.ts'
 import { ASKS_NOBODY, type FilePasswords, filePasswordsSchema } from '@nexgile/agent-runtime/locked-files'
 import { NO_NIGHT_REST, type NightRest, nightRestSchema } from '@nexgile/agent-runtime/night-rest'
 import { NO_TELEPHONES, type TelephonesRule, telephonesSchema } from '@nexgile/agent-runtime/telephones'
+import { NOBODY_OUTSIDE, type TestsReach, TestsReachSchema } from '@nexgile/agent-spec/tests-reach'
 import { NOTHING_SAID, type WorkingTime, workingTimeSchema } from '@nexgile/agent-runtime/work-time'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
@@ -175,6 +176,8 @@ export interface AreaSettings {
   nightRest: NightRest
   /** Which telephones agents reach. Nothing in it: all, and a person decides about one that costs more. */
   telephones: TelephonesRule
+  /** Who may get something for real from an area for tests, without a person being asked. */
+  testsReach: TestsReach
   filePasswords: FilePasswords
   /** How those write who write to this area: which of both 03/04/2027 is, and 1.234. Nothing in it: nobody has said it. */
   writing: WrittenInArea
@@ -584,6 +587,7 @@ export const AREA_VALUES = {
   workingTime: workingTimeSchema,
   nightRest: nightRestSchema,
   telephones: telephonesSchema,
+  testsReach: TestsReachSchema,
   filePasswords: filePasswordsSchema,
   writing: writtenSchema,
   checks: z
@@ -797,6 +801,7 @@ export function schemas({ folder, env }: SettingsSource) {
     workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
     nightRest: AREA_VALUES.nightRest.nullish().transform((v): NightRest => v ?? NO_NIGHT_REST),
     telephones: AREA_VALUES.telephones.nullish().transform((v): TelephonesRule => v ?? NO_TELEPHONES),
+    testsReach: AREA_VALUES.testsReach.nullish().transform((v): TestsReach => v ?? NOBODY_OUTSIDE),
     filePasswords: AREA_VALUES.filePasswords.nullish().transform((v): FilePasswords => v ?? ASKS_NOBODY),
     writing: AREA_VALUES.writing.nullish().transform((v): WrittenInArea => v ?? NOT_SAID_HOW),
     memory: memorySchema,
@@ -832,10 +837,11 @@ export function schemas({ folder, env }: SettingsSource) {
     locked: settingNames,
     twoPeople: settingNames,
     roles: z.record(z.string(), holders),
-  }).superRefine(checkSwitches).superRefine(({ features, forTests, connections, connectionChoices, connectionsLeftOut, secrets, secretPlaces }, ctx) => {
+  }).superRefine(checkSwitches).superRefine(({ features, forTests, testsReach, connections, connectionChoices, connectionsLeftOut, secrets, secretPlaces }, ctx) => {
     if (Object.keys(connectionChoices).length > 0 && !WITH_CHOICES.some((name) => features.includes(name))) ctx.addIssue({ code: 'custom', path: ['connectionChoices'], message: 'is about several connections under one name, which are off in this area. Write "features: [connections]" beside it to switch them on' })
     for (const [field, value] of Object.entries({ secrets, secretPlaces })) if (Object.keys(value).length > 0 && !features.includes('connections')) ctx.addIssue({ code: 'custom', path: [field], message: `is about secrets with a name of their own, which are off in this area. Write "features: [connections]" beside "${field}" to switch them on` })
     if (connectionsLeftOut.length > 0 && !forTests) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut'], message: 'is only for an area with "forTests: true": in real work, a step without its system is a mistake' })
+    if (testsReach !== NOBODY_OUTSIDE && !forTests) ctx.addIssue({ code: 'custom', path: ['testsReach'], message: 'is only for an area with "forTests: true": in real work, nobody is asked because somebody outside gets it' })
     for (const [i, name] of connectionsLeftOut.entries()) if (connections.some((one) => one.name === name)) ctx.addIssue({ code: 'custom', path: ['connectionsLeftOut', i], message: 'is also under "connections"' })
   })
 

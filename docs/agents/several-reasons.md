@@ -18,6 +18,7 @@ In the order in which a person reads it:
 | What | The agent hears it first | More |
 | --- | --- | --- |
 | Somebody was hurt or can be, or data is in the wrong hands | No. A person decides | [Danger in letters](danger-in-a-letter.md) |
+| A letter, or a record of one of your systems, says that somebody has died | No. A person decides | [Somebody has died](somebody-has-died.md) |
 | Money went out before for a number that reads like this one | No. A person decides | [A number that reads like one that was done](gateway.md#a-number-that-reads-like-one-that-was-done) |
 | Somebody has put it right by hand since the last time | Yes, by itself | [Changed by hand](changed-by-hand.md) |
 | It goes to another bank account, address or mailbox than before | No. A person decides | [Another bank account than before](approvals.md#another-bank-account-than-before) |
@@ -28,6 +29,7 @@ In the order in which a person reads it:
 | Only the letter itself says that you have promised it | Yes | [Said to be promised](said-to-be-promised.md) |
 | The text says "as my colleague promised you", and only the customer says so | Yes | [Said to be promised](said-to-be-promised.md) |
 | A period, a price or a right is out of terms that hold on other days | Yes | [When terms hold](which-day-counts.md) |
+| Somebody writes for a customer, nothing says that they may, and this tells them something about the customer or changes something | Yes | ["I am writing for my mother"](for-somebody-else.md) |
 | The text speaks of a photo or a receipt as if it were here, and it did not come with the letter | Yes | ["The receipt is attached", and it is not](not-attached.md) |
 | It says that something came in on another day than the one on which it did | Yes | [The day on which something came in](came-in.md) |
 | Something else stands in the calendar at the time of an appointment, or that time is over | Yes | [Appointments](appointments.md) |
@@ -36,6 +38,7 @@ In the order in which a person reads it:
 | A day, a time or a number reads in two ways | No. A person decides | [Two ways to read it](approvals.md#a-day-or-a-number-that-can-be-read-in-two-ways) |
 | The text is in another language than the one of whoever gets it | Yes | [Their language](their-language.md) |
 | A gap, a wrong sum or a wrong weekday in the text, it asks for what they have said already, or it is signed by somebody who works nowhere | Yes | [Unfinished letters](unfinished-letters.md) |
+| The system keeps only the beginning of such a long text | Yes | [Kept otherwise](kept-otherwise.md#the-next-time-it-is-known-before) |
 | The amount is far above the ones before | No. A person decides | [Far above](approvals.md#far-above-the-ones-before) |
 
 **By itself:** the program looks for these two in the last moment, when nothing else is left to put right. So the agent hears of them in an answer of their own.

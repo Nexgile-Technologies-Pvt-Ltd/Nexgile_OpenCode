@@ -4,7 +4,8 @@
  * Shows where the file lives and its content, and lets the user change the
  * inclusion mode, file pattern (fileMatch) and description, edit the body, and
  * delete the file. The `#[[file:]]` / `#[[folder:]]` references in the body are
- * listed with whether each one resolves (E6-3). Saving writes the front matter and body back to the file.
+ * listed with whether each one resolves (E6-3). Saving writes the front matter and body back to the file. An agent, a pull
+ * or a colleague who changes it meanwhile is not written over, and what was typed stays (`useMeanwhile`).
  */
 
 import * as React from 'react'
@@ -27,7 +28,11 @@ import { useRegisterModal } from '@/context/ModalContext'
 import { getFileManagerName } from '@/lib/platform'
 import { navigateFromHere, routes } from '@/lib/navigate'
 import { STEERING_INCLUSIONS, useInclusionLabel } from '@/components/app-shell/SteeringListPanel'
-import type { SteeringFile, SteeringInclusion, SteeringScope } from '../../shared/types'
+import type { SteeringFile, SteeringFileInput, SteeringInclusion, SteeringScope } from '../../shared/types'
+import { ChangedMeanwhile } from '@/components/ui/changed-meanwhile'
+import { useMeanwhile } from '@/hooks/useMeanwhile'
+import { unlessTypedOn } from '@/hooks/useTypedOn'
+import { bothFields, isChangedMeanwhile } from '@/lib/meanwhile'
 import { useRoleAllows } from '@/host'
 
 interface SteeringInfoPageProps {
@@ -42,6 +47,8 @@ interface Draft {
   pattern: string
   description: string
   body: string
+  /** The rule as its file has it: what a save says that it began from. */
+  stored?: SteeringFileInput
 }
 
 function draftOf(file: SteeringFile): Draft {
@@ -50,12 +57,34 @@ function draftOf(file: SteeringFile): Draft {
     pattern: (file.fileMatchPattern ?? []).join(', '),
     description: file.description ?? '',
     body: file.body,
+    stored: { name: file.name, inclusion: file.inclusion, fileMatchPattern: file.fileMatchPattern, description: file.description, body: file.body },
   }
 }
 
-function sameDraft(a: Draft, b: Draft): boolean {
-  return a.inclusion === b.inclusion && a.pattern.trim() === b.pattern.trim() && a.description.trim() === b.description.trim() && a.body === b.body
+const NO_DRAFT: Draft = { inclusion: 'always', pattern: '', description: '', body: '' }
+
+const patternsOf = (pattern: string): string[] => pattern.split(',').map(p => p.trim()).filter(Boolean)
+
+/** What Save sends. */
+function inputOf(name: string, draft: Draft): SteeringFileInput {
+  return {
+    name,
+    inclusion: draft.inclusion,
+    ...(draft.inclusion === 'fileMatch' ? { fileMatchPattern: patternsOf(draft.pattern) } : {}),
+    ...(draft.description.trim() ? { description: draft.description.trim() } : {}),
+    body: draft.body,
+  }
 }
+
+const bothDrafts = (begun: Draft, mine: Draft, theirs: Draft): Draft | null => bothFields(begun, mine, theirs, ['body'])
+
+function sameDraft(a: Draft, b: Draft): boolean {
+  return a.inclusion === b.inclusion && a.pattern.trim() === b.pattern.trim() && a.description.trim() === b.description.trim() && a.body.trim() === b.body.trim() // the file begins and ends its own way
+}
+
+/** The rule as lines, for "Show the difference". */
+const ruleText = (draft: Draft, inclusionLabel: (inclusion: SteeringInclusion) => string): string =>
+  [[inclusionLabel(draft.inclusion), draft.inclusion === 'fileMatch' ? draft.pattern : ''].filter(Boolean).join(': '), draft.description, '', draft.body].join('\n')
 
 export default function SteeringInfoPage({ workspaceId, workingDirectory, scope, name }: SteeringInfoPageProps) {
   const { t } = useTranslation()
@@ -69,16 +98,29 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
   const [saving, setSaving] = React.useState(false)
   const [confirmDelete, setConfirmDelete] = React.useState(false)
 
-  const dirty = !!file && !!draft && !sameDraft(draft, draftOf(file))
+  /** Somebody deleted the file while it was open: what was typed stays, and can be put back. */
+  const [isGone, setGone] = React.useState(false)
+  const [opening, setOpening] = React.useState(0)
+  const meanwhile = useMeanwhile<Draft>({
+    of: opening, now: file && !isGone ? draftOf(file) : null,
+    draft: draft ?? NO_DRAFT, setDraft, same: sameDraft, merge: bothDrafts,
+  })
+
+  const dirty = !!file && !!draft && (isGone || !sameDraft(draft, draftOf(file)))
   const dirtyRef = React.useRef(dirty)
   dirtyRef.current = dirty
 
   const load = React.useCallback(async (initial: boolean) => {
     try {
       const loaded = await window.electronAPI.getSteering(workspaceId, workingDirectory ?? null, scope, name)
-      setFile(loaded)
-      // Keep unsaved edits when the file changes elsewhere
-      if (initial || !dirtyRef.current) setDraft(loaded ? draftOf(loaded) : null)
+      if (loaded || initial || !dirtyRef.current) {
+        setFile(loaded)
+        setGone(false)
+      } else {
+        setGone(true)
+      }
+      if (initial || !loaded) setDraft(now => (loaded ? draftOf(loaded) : dirtyRef.current ? now : null))
+      if (initial) setOpening(now => now + 1)
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -104,18 +146,24 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
   const handleSave = async () => {
     if (!file || !draft || missingPattern || missingDescription) return
     setSaving(true)
+    const ownSaved = meanwhile.sending()
     try {
-      const saved = await window.electronAPI.saveSteering(workspaceId, workingDirectory ?? null, scope, file.name, {
-        name: file.name,
-        inclusion: draft.inclusion,
-        ...(draft.inclusion === 'fileMatch' ? { fileMatchPattern: draft.pattern.split(',').map(p => p.trim()).filter(Boolean) } : {}),
-        ...(draft.description.trim() ? { description: draft.description.trim() } : {}),
-        body: draft.body,
-      })
+      const input = inputOf(file.name, draft)
+      const saved = meanwhile.begun
+        ? await window.electronAPI.saveSteering(workspaceId, workingDirectory ?? null, scope, file.name, input, meanwhile.begun.stored)
+        : await window.electronAPI.createSteering(workspaceId, workingDirectory ?? null, scope, input)
       setFile(saved)
-      setDraft(draftOf(saved))
+      setGone(false)
+      // What was typed since the press stays
+      setDraft(unlessTypedOn<Draft | null>(draft, draftOf(saved)))
+      ownSaved()
       toast.success(t('steering.saved', { name: saved.name }))
     } catch (err) {
+      if (isChangedMeanwhile(err)) {
+        toast.warning(t('changedMeanwhile.refused'))
+        void load(false)
+        return
+      }
       toast.error(t('steering.saveFailed'), { description: err instanceof Error ? err.message : undefined })
     } finally {
       setSaving(false)
@@ -264,7 +312,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                 variant="primary"
                 size="sm"
                 onClick={handleSave}
-                disabled={!dirty || saving || missingPattern || missingDescription}
+                disabled={!dirty || saving || missingPattern || missingDescription || meanwhile.theirs !== null}
                 aria-label={t('steering.saveFile')}
               >
                 {t('common.save')}
@@ -272,6 +320,7 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
             }
           >
             <div className="px-3.5 py-3">
+              {!readOnly && !saving && <ChangedMeanwhile meanwhile={meanwhile} text={value => ruleText(value, inclusionLabel)} className="mb-3" />}
               <Textarea
                 value={draft.body}
                 onChange={(e) => update({ body: e.target.value })}

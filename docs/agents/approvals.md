@@ -159,6 +159,10 @@ The other way round, an agent wants to write "as my colleague promised you", and
 
 "The receipt is attached", and no file came with the letter. Whoever decides reads that above the buttons, before they decide on what the receipt would show. An agent that thanks for the receipt all the same hears it first. When it writes it again, a person reads the letter before it goes out. What counts as such a sentence, and when a file came after all, stands in ["the receipt is attached", and it is not](not-attached.md).
 
+## Somebody writes for a customer
+
+"I am writing for my mother." Whoever decides reads that sentence above the buttons, that nothing that was read says that they may, and each thing out of the records of the customer that the letter would tell them. An agent that wants to tell them all the same, or to change something for the customer, hears it first. When it wants the same again, a person decides, also where the package asks nobody. Who counts as somebody who may, and what stays their own, stands in ["I am writing for my mother"](for-somebody-else.md).
+
 ## Somebody has changed it by hand
 
 The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).
@@ -168,6 +172,10 @@ When it was not a person but another one of your agents, and the same field goes
 ## Several of them at once
 
 A letter that is wrong is seldom wrong in one way only. The agent hears all of it in one answer and writes its letter once more. Whoever decides reads all of it on one page, the gravest first, and one yes or one no is for all of it. **No, and put it right** gives the agent the right day, the right customer and the right address with one no. What comes in which order, and what it costs, stands in [one letter with several things wrong at once](several-reasons.md).
+
+## The system keeps something else
+
+A system cuts a text after 40 characters, counts an amount in cents or moves a day, and it has shown that before. Then it stands on the request, with the part of the text that would be missing: a yes to 63 characters would be a yes to 40. What counts, and what follows from it, stands in [the system says "done", and something else stands there](kept-otherwise.md).
 
 ## What a system asks for by itself
 

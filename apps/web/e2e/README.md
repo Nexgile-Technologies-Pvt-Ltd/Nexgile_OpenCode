@@ -300,7 +300,7 @@ is looked at twice in a run. Each look takes three to eight seconds, in which th
 `NEXGILE_E2E_OPEN_BESIDE=/tmp/beside.jsonl` asks the other question: does a page that stands open follow what is done elsewhere? Then a second tab stands at
 the same address since before the change, as a colleague has it. It is given twelve seconds, and after that it is compared with the page opened anew: `here` stands only
 on the tab that stood open, `anew` only on the other, and `followed` says how many seconds it took. Many pages of settings read once on purpose; a chat, a workstream
-and every page that says "by itself" have to follow.
+and every page that says "by itself" have to follow. Both switches can be on in one run.
 
 ### Wider spaces, a contrast theme, and what is too pale
 
@@ -572,12 +572,12 @@ stack scripts. It is OPS-03's deploy gate. On `ubuntu-latest`, in parallel jobs:
 development-runner suite in the three browsers; `stack` runs once per browser and sixteenth of the suite
 (`scripts/stack-part.ts <n>/16 --project=<browser>`, 48 jobs, the files shared out by the time they take): `cloud:dev --detach --web=tests`, the `@smoke` tests, then the rest
 without `@nightly`, `@quarantine` and `@security`. The suite has about 4,080 tests in each browser (1 January 2027), and a
-job has 80 minutes. It runs three tests at a time on the [build for the tests](#the-build-for-the-tests) and records a
+job has two hours. It runs three tests at a time on the [build for the tests](#the-build-for-the-tests) and records a
 video and a trace only of a second try; the error of a failed test stands in the log of the job at once. Each job then scans its reports, traces and stack logs for the job's
 secret values (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found (`web-e2e-dev-runner-<attempt>`,
 `web-e2e-stack-<browser>-<shard>-<attempt>`), kept 14 days, with the flaky summary in the job summary. To run one
-job's share locally: `bun apps/web/e2e/scripts/stack-part.ts 2/16 --project=firefox`. `scripts/long-files.json` has the seconds of the long files; one that got longer or shorter only makes the jobs less even. On a pull request a newer push cancels the older run; on `main` a run is never
+job's share locally: `bun apps/web/e2e/scripts/stack-part.ts 2/16 --project=firefox`. `scripts/long-files.json` has the seconds of the long files in Chromium, Firefox and WebKit; one that got longer or shorter only makes the jobs less even. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
 

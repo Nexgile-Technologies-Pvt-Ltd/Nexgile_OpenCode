@@ -34,7 +34,7 @@ Two addresses of one company are one reader, and so are two records with one ema
 
 1. **The agent hears it first.** Nothing is done. It reads what it is and at whom it has read it: `"text" has the account “DE02 1203 …”, and you have read it at Ben Weber (K-1002) alone`. It can take the right one from the record of whoever gets the letter, or leave it out. In the record it is the refusal `of_somebody_else`.
 2. **What it sends again all the same, a person reads.** The role is the one that the action names for its approval, or the owner of the action where it asks nobody. Each of them is told once in a run, also when a [helper](teams.md) goes on with it or the run begins again after a restart.
-3. **The person changes the text, says no, or says yes.** The request says at the top "Something in the text belongs to somebody else", with whose it is. There are honest letters like that: a daughter writes for her father, or a neighbour has taken the parcel.
+3. **The person changes the text, says no, or says yes.** The request says at the top "Something in the text belongs to somebody else", with whose it is. There are honest letters like that: a neighbour has taken the parcel. When the letter itself says that somebody writes for somebody else, such as a daughter for her father, [other rules hold](for-somebody-else.md).
 
 **A step of the workflow** that sends what an agent has written is looked at in the same way. A step writes no text anew, so a person is asked at once. Of what the workflow itself puts into a letter, nothing is said: no model has chosen it.
 

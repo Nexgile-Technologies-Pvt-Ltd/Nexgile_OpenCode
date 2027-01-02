@@ -283,11 +283,11 @@ export class RunsWorld {
     if (!result.isActive) throw new Error(`${releaseId} is not active`)
   }
 
-  /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `isStart`: it stands among the starts, so it can be repeated. `program`: another one than new runs get. `files`: those that its input names, by its field. */
+  /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `isStart`: it stands among the starts, so it can be repeated. `program`: another one than new runs get. `files`: those that its input names, by its field. `above`: a plan has begun a run above it then. */
   async start(
     pkg: AgentPackage,
     input: JsonObject = {},
-    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, happenedAt, isTry = false, program = PROGRAM, files = {}, beforeIt }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; /** What a system over there has said, with `isStart`. */ happenedAt?: Date; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ beforeIt?: (tx: AreaTx) => Promise<void> } = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isStart = false, happenedAt, isTry = false, program = PROGRAM, files = {}, startedBy = { kind: 'person', id: 'mia' }, above, beforeIt }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isStart?: boolean; /** What a system over there has said, with `isStart`. */ happenedAt?: Date; isTry?: boolean; program?: string; files?: Record<string, string>; /** The last thing of the transaction in which the run is written. */ startedBy?: RunStart['startedBy']; above?: Date; beforeIt?: (tx: AreaTx) => Promise<void> } = {},
   ): Promise<string> {
     const { store } = this.t
     // two runs may begin with a new package at the same moment
@@ -303,8 +303,9 @@ export class RunsWorld {
       if (saysSomething(note)) content = note
     }
     await store.inArea('finance', async tx => {
+      if (above) await addRun(tx, { id: `above ${runId}`, caseId, releaseId, package: 'refunds', workflow, state: 'running', startedBy: { kind: 'schedule', id: 'nightly' }, input: { inline: {} }, at: above })
       await addRun(tx, {
-        id: runId, caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy: { kind: 'person', id: 'mia' }, input: { inline: input }, at: startedAt,
+        id: runId, caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy, input: { inline: input }, at: startedAt, ...(above && { parentRunId: `above ${runId}` }),
         ...(pkg.workflows[workflow] && { deadlineAt: new Date(startedAt.getTime() + checkedWorkflow(pkg, workflow).deadlineMs) }),
       })
       const triggerId = `refunds.${workflow}.by-hand`
@@ -314,7 +315,7 @@ export class RunsWorld {
       await beforeIt?.(tx)
     })
     const start: RunStart = {
-      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content, startedAt: startedAt.toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), level: 1, parentRunId: null,
+      scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy, forPerson: null, input, content, startedAt: startedAt.toISOString(), ...(happenedAt && { happenedAt: happenedAt.toISOString() }), level: 1, parentRunId: above ? `above ${runId}` : null,
     }
     await this.engine.start({ runId, program, input: start as unknown as Json })
     return runId

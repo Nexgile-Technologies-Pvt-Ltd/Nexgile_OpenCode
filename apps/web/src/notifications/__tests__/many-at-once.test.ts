@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ALL_TOGETHER, NoticePile, NOTICES_AT_ONCE, ReadTogether, type NoticeOptions, type Toasts } from '../many-at-once'
+import { ALL_TOGETHER, COUNT_EVERY_MS, DESKTOP_AT_ONCE, DESKTOP_WITHIN_MS, DesktopPile, NoticePile, NOTICES_AT_ONCE, ReadTogether, type NoticeOptions, type Toasts } from '../many-at-once'
 import { READ_IDS_PER_CALL } from '../inbox-store'
 
 /** The page's notices as sonner keeps them: a second one with the same id takes the place of the first. */
@@ -128,6 +128,110 @@ describe('the notices of many notifications', () => {
     pile.count(8)
     expect(says()).toEqual(['Done a'])
     expect(drawn()).toBe(1)
+  })
+})
+
+/** The desktop of somebody whose tab is in the background, with a clock of its own. */
+function desktop() {
+  const shown: string[] = []
+  let now = 0
+  let later: { at: number; work: () => void }[] = []
+  const pile = new DesktopPile({
+    together: (count) => shown.push(`${count} unread`),
+    setTimeout: (work, ms) => later.push({ at: now + ms, work }),
+    now: () => now,
+  })
+  return {
+    pile,
+    shown,
+    comes: (...ids: string[]) => {
+      for (const id of ids) pile.show(() => shown.push(id) > 0)
+    },
+    goesBy: (ms: number) => {
+      const end = now + ms
+      for (let next = later.filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)[0]; next; next = later.filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)[0]) {
+        now = next.at
+        later = later.filter((one) => one !== next)
+        next.work()
+      }
+      now = end
+    },
+  }
+}
+
+describe('on the desktop, for a tab in the background', () => {
+  const night = Array.from({ length: 40 }, (_, i) => `n${i}`)
+
+  test('each has a notification of its own while they come one by one', () => {
+    const { comes, goesBy, shown } = desktop()
+    for (const id of night) {
+      comes(id)
+      goesBy(Math.ceil(DESKTOP_WITHIN_MS / DESKTOP_AT_ONCE))
+    }
+    expect(shown).toEqual(night)
+  })
+
+  test('what came in a night: three of their own, and one for all with the number of unread ones', () => {
+    const { comes, goesBy, shown, pile } = desktop()
+    // the number comes when the connection is there again, and what was missed after it
+    pile.count(45)
+    comes(...night)
+    expect(shown).toEqual(['n0', 'n1', 'n2'])
+    goesBy(COUNT_EVERY_MS)
+    expect(shown).toEqual(['n0', 'n1', 'n2', '45 unread'])
+    goesBy(10 * DESKTOP_WITHIN_MS)
+    expect(shown).toHaveLength(4)
+    comes('next')
+    expect(shown.at(-1)).toBe('next')
+  })
+
+  test('the number that comes after them shows it at once, also while the clock of a hidden tab waits', () => {
+    const { comes, goesBy, shown, pile } = desktop()
+    comes('a', 'b', 'c', 'd', 'e')
+    pile.count(5)
+    expect(shown).toEqual(['a', 'b', 'c', '5 unread'])
+    // and it is not said twice
+    goesBy(3 * DESKTOP_WITHIN_MS)
+    expect(shown).toHaveLength(4)
+  })
+
+  test('while more and more comes, the one for all is renewed now and then, and its last number is right', () => {
+    const { comes, goesBy, shown, pile } = desktop()
+    for (let second = 1; second <= 60; second++) {
+      comes(`${second}a`, `${second}b`, `${second}c`, `${second}d`)
+      pile.count(second * 4)
+      goesBy(1_000)
+    }
+    goesBy(2 * DESKTOP_WITHIN_MS)
+    const all = shown.filter((words) => words.endsWith('unread'))
+    expect(all.length).toBeLessThanOrEqual(8)
+    expect(all.at(-1)).toBe('240 unread')
+    // three in ten seconds
+    expect(shown.length - all.length).toBeLessThanOrEqual(21)
+  })
+
+  test('those that come right after the one for all are told of too, also when no number follows', () => {
+    const { comes, goesBy, shown, pile } = desktop()
+    comes('a', 'b', 'c', 'd')
+    pile.count(4)
+    comes(...night)
+    goesBy(2 * DESKTOP_WITHIN_MS)
+    expect(shown).toEqual(['a', 'b', 'c', '4 unread', '40 unread'])
+  })
+
+  test('read on another device meanwhile: nothing is told', () => {
+    const { comes, goesBy, shown, pile } = desktop()
+    comes('a', 'b', 'c', 'd')
+    pile.count(0)
+    goesBy(2 * DESKTOP_WITHIN_MS)
+    expect(shown).toEqual(['a', 'b', 'c'])
+  })
+
+  test('where the browser refuses, each goes to the page, as before', () => {
+    const { pile, goesBy, shown } = desktop()
+    for (const _ of night) expect(pile.show(() => false)).toBe(false)
+    goesBy(2 * DESKTOP_WITHIN_MS)
+    expect(shown).toEqual([])
   })
 })
 

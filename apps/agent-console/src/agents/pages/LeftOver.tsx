@@ -4,7 +4,7 @@ import { stoppedPath } from '../../stopped/paths.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
-import { coveredBy } from '../words.ts'
+import { coveredBy } from '../covered-by.ts'
 
 export interface LeftOverProps {
   area: string

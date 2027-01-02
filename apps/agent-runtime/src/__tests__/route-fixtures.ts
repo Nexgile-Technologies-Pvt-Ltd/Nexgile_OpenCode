@@ -10,7 +10,7 @@ import { settingDigest } from '@nexgile/agent-runtime/area-settings'
 import { TalkTexts } from '@nexgile/agent-runtime/conversations'
 import { addAreaEvent, readCaseKey } from '@nexgile/agent-runtime/record'
 import { dayAfter } from '@nexgile/agent-runtime/ledger'
-import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal, addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, putMemorySingles, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, sayAway, takeEveryRole, takeRoundWork, type WebhookRow, type ProgramMay } from '@nexgile/agent-runtime/store'
+import { activateRelease, addMemoryProposal, addObservation, addRound, addRunView, addSettingProposal, addSheetVersion, addSummary, addTrouble, beginRecoveries, closeRound, endRoundWork, getActiveRelease, getConversation, getPerson, getRelease, getSettingProposal, knownOtherwise, listAreaPeople, listCaseSetRuns, listPeopleFor, listTurns, markRecoveryTold, noteLooked, noteOtherwise, type ProgramMay, putAlertTime, putAreaAccess, putConnection, putMemorySingles, putPersonAccess, type Role, sayAway, takeAlert, takeEveryRole, takeRoundWork, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -1186,6 +1186,21 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'rule_measures.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/rule-measures') },
   // this area has no rules in words: whoever may measure hears that
   'rule_measures.go': { who: ['builder', 'administrator'], status: 404, request: async () => ({ path: '/api/v1/areas/finance/rule-measures', body: { rule: 'promises-return' } }) },
+  'kept_otherwise.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/kept-otherwise') },
+  'kept_otherwise.end': {
+    who: ['operator', 'administrator'],
+    keys: false,
+    status: 204,
+    request: async ({ runtime }) => {
+      const of = { package: 'helpdesk', action: `a-${crypto.randomUUID()}`, connection: 'crm' }
+      const at = runtime.clock.now()
+      const [row] = await runtime.store.inArea('finance', async (tx) => {
+        await noteOtherwise(tx, of, [{ field: 'subject', how: 'cut', by: 40, isForPerson: false }], { runId: crypto.randomUUID(), attemptId: crypto.randomUUID(), at })
+        return knownOtherwise(tx, of, new Date(0))
+      })
+      return { path: `/api/v1/areas/finance/kept-otherwise/${row!.id}/end` }
+    },
+  },
   'troubles.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/troubles?withNoted=true') },
   'troubles.note': {
     who: ['operator'],

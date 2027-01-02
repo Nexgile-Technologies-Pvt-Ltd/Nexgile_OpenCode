@@ -20,6 +20,29 @@ export function rowKeys(entries: readonly { id: string }[]): string[] {
   })
 }
 
+/**
+ * The note that somebody is changing, in a newer reading of the list. Its id is made of its words, so one that somebody
+ * else changed has another: it is the unknown one at the same place, as long as it still has some of its words. null: it
+ * is gone. A wrong "gone" costs nothing (the words become a note of their own), a wrong note would be written over.
+ */
+export function noteInNewer<T extends { id: string }>(before: readonly T[], after: readonly T[], id: string, textOf: (note: T) => string): T | null {
+  const same = after.find(note => note.id === id)
+  if (same) return same
+  const known = new Set(before.map(note => note.id))
+  const at = before.findIndex(note => note.id === id)
+  // Behind the nearest note above it that is still there
+  let above = at - 1
+  while (above >= 0 && !after.some(note => note.id === before[above]!.id)) above -= 1
+  const there = after[above < 0 ? 0 : after.findIndex(note => note.id === before[above]!.id) + 1]
+  return there && at >= 0 && !known.has(there.id) && hasWordsOf(textOf(before[at]!), textOf(there)) ? there : null
+}
+
+/** A third of the words of the shorter one stand in the other too. */
+function hasWordsOf(a: string, b: string): boolean {
+  const [fewer, more] = [a, b].map(text => new Set(folded(text).match(/[\p{L}\p{N}]+/gu) ?? [])).sort((x, y) => x.size - y.size) as [Set<string>, Set<string>]
+  return [...fewer].filter(word => more.has(word)).length * 3 >= fewer.size
+}
+
 /** `isOn` false: the whole list, as before. It is true also while nobody knows yet: a thousand rows for a moment take a second. */
 export function useNoteList<T>(entries: readonly T[], textOf: (entry: T) => string, isOn: boolean): { shown: readonly T[]; search: ReactNode; more: ReactNode } {
   const { t } = useTranslation()

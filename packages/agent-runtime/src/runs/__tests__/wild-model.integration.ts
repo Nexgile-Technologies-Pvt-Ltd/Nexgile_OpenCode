@@ -10,7 +10,7 @@ import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from 
 import type { JsonObject, ModelClient, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { attemptEvents, Gateway, StoredFacts } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
-import { KINDS, makeClient, PRICES, settingsOf } from '../../models/__tests__/setup.ts'
+import { KINDS, makeClient, PRICES, quickClock, settingsOf } from '../../models/__tests__/setup.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { createPolicyDecider } from '../../policy/index.ts'
 import { verifyRecord } from '../../record/index.ts'
@@ -58,10 +58,13 @@ beforeAll(async () => {
   w.outside.content = (...args) => content.check(...args)
   w.outside.reveal = (...args) => content.reveal(...args)
   const clients = new Map<string, ModelClient>()
+  // a pause is over at once, and the hours that go by for the runs go by for the clients too: a vendor that takes nothing for an hour is asked again after it
+  const quick = quickClock(clock.now().getTime())
+  const ofClients = { ...quick, now: () => new Date(Math.max(quick.now().getTime(), clock.now().getTime())) }
   for (const kind of KINDS) {
     const pkg = wildPackage(kind)
     packages.push(pkg)
-    clients.set(kind, makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES } })).client)
+    clients.set(kind, makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES } }), { clock: ofClients }).client)
   }
   await openConnections(store, 'finance', packages[0]!)
   const clientFor = (digest: string): ModelClient => clients.get(w.packages.get(digest)!.pkg.manifest.title)!

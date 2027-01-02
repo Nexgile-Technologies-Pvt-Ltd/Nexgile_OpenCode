@@ -11,6 +11,7 @@ import { expect, test } from './support/fixtures.ts'
 import { RPC } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { hasTools } from './support/scripted.ts'
+import { en } from './support/session-checks.ts'
 import { createAndOpen, deleteWorkspaces } from './support/workspace.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -208,4 +209,44 @@ test('on a slow line no text of a mode lands in the next one, and no change undo
   await expect(own).toHaveValue('One. Two.')
   await own.press('Tab')
   await expect.poll(saved, { timeout: 30_000 }).toEqual({ code, groups: ['read', 'edit'], words: 'One. Two.' })
+})
+
+test('what one window changes in the settings of a workspace, the windows that stand open beside it show without a reload, and none of them takes out what the other added', async ({ page, org, fakeGithub, scriptedModel }) => {
+  const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  const model = await scriptedModel(() => undefined, { reply: 'Fine.' })
+  await createAndOpen(page, org, { model }, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
+  const [address, project] = [new URL(page.url()).pathname, page.url()]
+
+  // one window in an empty chat, as a colleague has it, and one in the same settings
+  const chat = await page.context().newPage()
+  await chat.goto(project)
+  await at(chat, 'project-threads-button').click({ timeout: 60_000 })
+  await at(chat, 'threads-panel-new-chat').click()
+  await expect(chat.locator('[contenteditable="true"]').first()).toBeVisible()
+  const beside = await page.context().newPage()
+  for (const one of [page, beside]) await one.goto(`${address}?route=settings%2Fworkspace`)
+  const workflows = (on: Page) => on.getByRole('switch', { name: en('settings.workspace.useWorkflows') })
+  for (const one of [page, beside]) await expect(workflows(one)).toBeChecked({ timeout: 60_000 })
+  await workflows(page).click()
+  await expect(workflows(beside)).not.toBeChecked()
+  await workflows(beside).click()
+  await expect(workflows(page)).toBeChecked()
+
+  // the suggestions for a first message are saved as one list
+  for (const one of [page, beside]) await one.goto(`${address}?route=settings%2Fai`)
+  const label = (on: Page) => on.getByLabel(en('settings.ai.chatStarters.label'), { exact: true })
+  for (const one of [page, beside]) {
+    await one.getByRole('button', { name: en('settings.ai.advancedDesc') }).click({ timeout: 60_000 })
+    await expect(label(one)).toBeVisible()
+  }
+  const starter = (on: Page, words: string) => on.getByRole('dialog').getByText(words, { exact: true })
+  for (const [one, words] of [[page, 'Open questions'], [beside, 'What is new']] as const) {
+    await label(one).fill(words)
+    await one.getByRole('textbox', { name: en('settings.ai.chatStarters.prompt'), exact: true }).fill(`${words}, please`)
+    await one.getByRole('button', { name: en('settings.ai.chatStarters.add') }).click()
+    for (const other of [page, beside]) await expect(starter(other, words)).toBeVisible()
+    await expect(chat.getByText(words, { exact: true })).toBeVisible()
+  }
+  for (const one of [page, beside]) await expect(starter(one, 'Open questions')).toBeVisible()
+  await expect(chat.getByText('Open questions', { exact: true })).toBeVisible()
 })

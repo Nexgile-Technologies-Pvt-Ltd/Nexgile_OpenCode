@@ -4,7 +4,8 @@
  */
 import { serverNow } from '@nexgile/ui/server-clock'
 import { useId } from 'react'
-import { coveredBy, isByItself, UNTIL_READ } from '../agents/words.ts'
+import { coveredBy } from '../agents/covered-by.ts'
+import { isByItself, UNTIL_READ } from '../agents/words.ts'
 import type { ConsolePageProps } from '../pages/index.ts'
 import { caseInWords, workflowOfRun } from '../runs/name.ts'
 import { mayRepeat } from '../runs/may-repeat.ts'

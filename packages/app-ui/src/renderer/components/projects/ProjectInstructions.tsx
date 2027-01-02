@@ -5,6 +5,7 @@
  *
  * - At most 16,000 characters: the counter turns into a message saying how much to
  *   remove, and Save stays off (the storage layer refuses it too).
+ * - Somebody else who saves meanwhile is not written over, and what was typed stays (`useMeanwhile`).
  * - While empty, **Start from the template** fills in five headings to complete.
  *
  * The limit, the template and the messages follow the Nexgile Coding Agent's
@@ -22,7 +23,10 @@ import {
 } from '@nexgile/shared/projects/instructions'
 import { Info_Section } from '@/components/info'
 import { Button } from '@/components/ui/button'
+import { ChangedMeanwhile } from '@/components/ui/changed-meanwhile'
 import { Textarea } from '@/components/ui/textarea'
+import { useMeanwhile } from '@/hooks/useMeanwhile'
+import { bothTexts, isChangedMeanwhile } from '@/lib/meanwhile'
 import { cn } from '@/lib/utils'
 
 interface ProjectInstructionsSectionProps {
@@ -32,6 +36,8 @@ interface ProjectInstructionsSectionProps {
   saved: string
   readOnly?: boolean
 }
+
+const sameInstructions = (a: string, b: string): boolean => a.trim() === b.trim()
 
 /** Strip Electron's "Error invoking remote method 'x': Error:" prefix. */
 function cleanError(err: unknown): string {
@@ -44,13 +50,8 @@ export function ProjectInstructionsSection({ workspaceId, projectSlug, saved, re
   const id = React.useId()
   const [draft, setDraft] = React.useState(saved)
   const [saving, setSaving] = React.useState(false)
-
-  // A save elsewhere (another window) moves the saved text; keep an untouched draft in step.
-  const lastSaved = React.useRef(saved)
-  React.useEffect(() => {
-    setDraft(current => (current === lastSaved.current ? saved : current))
-    lastSaved.current = saved
-  }, [saved])
+  // A colleague or a thread saves while somebody types: an untouched text follows, a typed one stays and is told
+  const meanwhile = useMeanwhile({ of: projectSlug, now: saved, draft, setDraft, same: sameInstructions, merge: bothTexts })
 
   const over = instructionsOverBy(draft)
   const dirty = draft.trim() !== saved.trim()
@@ -66,17 +67,19 @@ export function ProjectInstructionsSection({ workspaceId, projectSlug, saved, re
   const save = React.useCallback(async () => {
     if (over > 0) return
     setSaving(true)
+    const saved = meanwhile.sending()
     try {
-      // An empty text is stored as no instructions.
-      await window.electronAPI.updateProject(workspaceId, projectSlug, { details: draft.trim() ? draft : undefined })
-      lastSaved.current = draft
+      // An empty text is stored as no instructions (sent as one: what is undefined does not arrive, and the old ones would stay).
+      await window.electronAPI.updateProject(workspaceId, projectSlug, { details: draft.trim() ? draft : '' }, { details: meanwhile.begun ?? '' })
+      saved()
       toast.success(t('projectInstructions.saved'))
     } catch (err) {
-      toast.error(t('projectInstructions.saveFailed', { error: cleanError(err) }))
+      if (isChangedMeanwhile(err)) toast.warning(t('changedMeanwhile.refused'))
+      else toast.error(t('projectInstructions.saveFailed', { error: cleanError(err) }))
     } finally {
       setSaving(false)
     }
-  }, [over, workspaceId, projectSlug, draft, t])
+  }, [over, workspaceId, projectSlug, draft, meanwhile, t])
 
   return (
     <Info_Section
@@ -104,6 +107,7 @@ export function ProjectInstructionsSection({ workspaceId, projectSlug, saved, re
           aria-describedby={`${id}-count`}
           placeholder={t('projectInstructions.placeholder')}
         />
+        {!readOnly && <ChangedMeanwhile meanwhile={meanwhile} text={text => text} filePath="instructions.md" />}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
             id={`${id}-count`}
@@ -121,7 +125,7 @@ export function ProjectInstructionsSection({ workspaceId, projectSlug, saved, re
                   {t('common.cancel')}
                 </Button>
               )}
-              <Button variant="primary" onClick={() => { void save() }} disabled={saving || !dirty || over > 0}>
+              <Button variant="primary" onClick={() => { void save() }} disabled={saving || !dirty || over > 0 || meanwhile.theirs !== null}>
                 {saving ? t('common.saving') : t('common.save')}
               </Button>
             </div>

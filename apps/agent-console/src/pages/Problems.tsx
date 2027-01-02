@@ -2,6 +2,7 @@
  * `areas/<area>/problems`: everything that somebody has to look at, in one place: runs that hang, results that nobody knows, agents without a
  * person, what the Runtime has noticed, such as a connection that fails, and entries that are not as they were approved (docs/agents/console.md).
  * `problems/failed`: the runs that failed, to let many of them go on at once. `problems/rules`: what the rules for texts have found.
+ * `problems/kept`: what business systems keep otherwise than it was sent (docs/agents/kept-otherwise.md).
  */
 import { useId, useState, type ReactNode } from 'react'
 import { pageOf, titleOf, type Trouble } from '../agents/troubles.ts'
@@ -11,6 +12,7 @@ import type { AgentRow } from '../agents/words.ts'
 import { ApiError, type Answer } from '../api/client.ts'
 import { API_ROUTES } from '../api/routes.ts'
 import { Section } from '../inbox/pages/parts.tsx'
+import { withLateTexts } from '../i18n/index.ts'
 import { nameOfRun, workflowOfRun } from '../runs/name.ts'
 import { FailedTogether } from '../runs/pages/FailedTogether.tsx'
 import { PartOf } from '../runs/pages/PartOf.tsx'
@@ -31,6 +33,7 @@ import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Failed, Page } from '../ui/Page.tsx'
 import { SeverityMark } from '../ui/SeverityMark.tsx'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { type ConsolePageProps, isHere, mayOpen, maySee, PAGES } from './index.ts'
 
 const EVERY = { every: 10_000 }
@@ -44,6 +47,7 @@ const CAME = { has: 'came_again', last: '90d' } as const
 const LEFT_EVERY = { every: 60_000 }
 /** One that was tried again went well then, or its last try stands here. */
 const FAILED = { state: 'failed,overdue', endedWithinHours: FAILED_HOURS, without: 'tried_again', limit: 200 } as const
+const KEPT = { path: 'problems/kept', load: async () => (await withLateTexts(import('../inbox/pages/SystemsKeep.tsx'), 'content.kind', 'otherwise', 'otherwise.how', 'runs.head')).SystemsKeep }
 type Run = Answer<'runs.in_trouble'>['runs'][number]
 type FailedRun = Answer<'runs.list'>['runs'][number]
 
@@ -51,6 +55,7 @@ const mayNote = (roles: readonly string[]): boolean => (API_ROUTES['troubles.not
 
 export function Problems(props: ConsolePageProps) {
   const [part] = props.rest
+  if (part === 'kept') return <OpenPage page={KEPT} area={props.area} />
   return part === 'failed' ? <FailedTogether area={props.area} /> : part === 'rules' ? <FoundByRules area={props.area} /> : <AllProblems {...props} />
 }
 
@@ -72,6 +77,7 @@ function AllProblems({ area, me }: ConsolePageProps) {
   const canFind = isHere({ feature: 'runs' }, area)
   const left = useAnswer('runs.numbers', { ...ofArea, query: LEFT }, { ...LEFT_EVERY, waits: !canFind })
   const came = useAnswer('runs.numbers', { ...ofArea, query: CAME }, { ...LEFT_EVERY, waits: !canFind })
+  const kept = useAnswer('kept_otherwise.list', ofArea, LEFT_EVERY)
   const stops = useStops(area.id)
   const isNew = ({ id }: Trouble): boolean => troubles.data?.troubles.some((one) => one.id === id && one.notedAt === null) !== false
   const [onNoted, onLost] = useLostRemoval(String(withNoted), troubles.at, isNew, () => {
@@ -85,7 +91,7 @@ function AllProblems({ area, me }: ConsolePageProps) {
     return areaPath(area.id, 'problems') + (query && `?${query}`)
   }
 
-  const all = [runs, over, inbox, agents, troubles, tools, sources] as const
+  const all = [runs, over, inbox, agents, troubles, tools, sources, kept] as const
   const isAllHere = [...all, ...(canFind ? [left, came] : [])].every(({ data, error }) => data !== undefined && error === null)
   // as old as the oldest of them. One that is refused says so in its own place, and when all of them are, one sentence is enough
   const known = {
@@ -104,7 +110,8 @@ function AllProblems({ area, me }: ConsolePageProps) {
   const changes = (sources.data?.changes.length ?? 0) + unseen
   const behind = left.data?.runs ?? 0
   const unread = came.data?.runs ?? 0
-  const count = (runs.data?.runs.length ?? 0) + failed.length + behind + unread + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + (tools.data?.changes.length ?? 0) + changes
+  const otherwise = kept.data?.kept.filter(({ state }) => state === 'now').length ?? 0
+  const count = (runs.data?.runs.length ?? 0) + failed.length + behind + unread + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + otherwise + (tools.data?.changes.length ?? 0) + changes
   return (
     <Page
       title={t('problems.title')}
@@ -148,6 +155,11 @@ function AllProblems({ area, me }: ConsolePageProps) {
               {t('agents.problem.unknown_results.go')}
             </Link>
           </Notice>
+        </Part>
+        <Part title={t('problems.kept')} known={kept} count={otherwise}>
+          <p>
+            {t('problems.kept.count', { count: otherwise })} <Go to={areaPath(area.id, 'problems', 'kept')}>{t('problems.kept.go')}</Go>
+          </p>
         </Part>
         <Part title={t('problems.agents')} known={agents} count={agents.data?.found}>
           <List>

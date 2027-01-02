@@ -133,6 +133,9 @@
       "name": "kept"
     },
     {
+      "name": "kept_otherwise"
+    },
+    {
       "name": "knowledge_bases"
     },
     {
@@ -254881,6 +254884,378 @@
         "x-feature": "runs"
       }
     },
+    "/api/v1/areas/{area}/kept-otherwise": {
+      "get": {
+        "tags": [
+          "kept_otherwise"
+        ],
+        "operationId": "kept_otherwise.list",
+        "summary": "Which fields of which actions business systems keep otherwise than they were sent, such as a text that is cut after 40 characters: how often, since when, and what stands in the package. What still is so comes first, and the newest first in both: 500 at most, and `total` says how many there are. No value of a case stands here.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "kept": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "how": {
+                            "type": "string",
+                            "enum": [
+                              "cut",
+                              "letters",
+                              "rounded",
+                              "larger",
+                              "smaller",
+                              "day",
+                              "day_month",
+                              "time",
+                              "zeros",
+                              "digits",
+                              "empty",
+                              "other"
+                            ]
+                          },
+                          "by": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "connection": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "now",
+                              "fits",
+                              "old",
+                              "over"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "fieldTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "most": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
+                          "times": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "firstAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "lastAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "lastRun": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "lastAction": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "overAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "overBy": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "how",
+                          "by",
+                          "id",
+                          "package",
+                          "action",
+                          "connection",
+                          "state",
+                          "title",
+                          "fieldTitle",
+                          "most",
+                          "times",
+                          "firstAt",
+                          "lastAt",
+                          "lastRun",
+                          "lastAction",
+                          "overAt",
+                          "overBy"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "kept",
+                    "total"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/kept-otherwise/{id}/end": {
+      "post": {
+        "tags": [
+          "kept_otherwise"
+        ],
+        "operationId": "kept_otherwise.end",
+        "summary": "Says that the business system is put right: from now on no agent and nobody who says yes is told of it. When it happens again, it is there again.",
+        "description": "Needs the role operator or administrator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator",
+          "administrator"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/runs/{run}/left": {
       "get": {
         "tags": [
@@ -254955,6 +255330,7 @@
                               "happened_after_all",
                               "did_not_happen",
                               "more_than_once",
+                              "kept_otherwise",
                               null
                             ]
                           },
@@ -257569,6 +257945,7 @@
                               "happened_after_all",
                               "did_not_happen",
                               "more_than_once",
+                              "kept_otherwise",
                               null
                             ]
                           },
@@ -262326,6 +262703,70 @@
                         "inTurns"
                       ]
                     },
+                    "keepsOtherwise": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "how": {
+                            "type": "string",
+                            "enum": [
+                              "cut",
+                              "letters",
+                              "rounded",
+                              "larger",
+                              "smaller",
+                              "day",
+                              "day_month",
+                              "time",
+                              "zeros",
+                              "digits",
+                              "empty",
+                              "other"
+                            ]
+                          },
+                          "by": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
+                          "times": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "lastAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "stays": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "lost": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "how",
+                          "by",
+                          "times",
+                          "lastAt",
+                          "stays",
+                          "lost"
+                        ]
+                      }
+                    },
                     "elsewhere": {
                       "type": [
                         "object",
@@ -263125,6 +263566,70 @@
                         "came"
                       ]
                     },
+                    "speaksFor": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "sentences": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isTheirs": {
+                          "type": "boolean"
+                        },
+                        "proof": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "said",
+                            "paper",
+                            null
+                          ]
+                        },
+                        "does": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "tells",
+                            "changes",
+                            null
+                          ]
+                        },
+                        "gives": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "whose": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "sentences",
+                        "more",
+                        "isTheirs",
+                        "proof",
+                        "does",
+                        "gives",
+                        "whose"
+                      ]
+                    },
                     "otherDay": {
                       "type": [
                         "object",
@@ -263386,7 +263891,8 @@
                               "known",
                               "signed",
                               "human",
-                              "not_attached"
+                              "not_attached",
+                              "form_of_you"
                             ]
                           },
                           "written": {
@@ -265088,6 +265594,7 @@
                     "inParts",
                     "readsAlike",
                     "putsBack",
+                    "keepsOtherwise",
                     "elsewhere",
                     "because",
                     "neverBy",
@@ -265110,6 +265617,7 @@
                     "oneOf",
                     "promised",
                     "cameIn",
+                    "speaksFor",
                     "otherDay",
                     "notAttached",
                     "appointment",
@@ -268397,6 +268905,70 @@
                             "inTurns"
                           ]
                         },
+                        "keepsOtherwise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "how": {
+                                "type": "string",
+                                "enum": [
+                                  "cut",
+                                  "letters",
+                                  "rounded",
+                                  "larger",
+                                  "smaller",
+                                  "day",
+                                  "day_month",
+                                  "time",
+                                  "zeros",
+                                  "digits",
+                                  "empty",
+                                  "other"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "times": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "lastAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "stays": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lost": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "field",
+                              "how",
+                              "by",
+                              "times",
+                              "lastAt",
+                              "stays",
+                              "lost"
+                            ]
+                          }
+                        },
                         "elsewhere": {
                           "type": [
                             "object",
@@ -269196,6 +269768,70 @@
                             "came"
                           ]
                         },
+                        "speaksFor": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "said",
+                                "paper",
+                                null
+                              ]
+                            },
+                            "does": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "tells",
+                                "changes",
+                                null
+                              ]
+                            },
+                            "gives": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "whose": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "proof",
+                            "does",
+                            "gives",
+                            "whose"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -269457,7 +270093,8 @@
                                   "known",
                                   "signed",
                                   "human",
-                                  "not_attached"
+                                  "not_attached",
+                                  "form_of_you"
                                 ]
                               },
                               "written": {
@@ -271159,6 +271796,7 @@
                         "inParts",
                         "readsAlike",
                         "putsBack",
+                        "keepsOtherwise",
                         "elsewhere",
                         "because",
                         "neverBy",
@@ -271181,6 +271819,7 @@
                         "oneOf",
                         "promised",
                         "cameIn",
+                        "speaksFor",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -273454,6 +274093,70 @@
                             "inTurns"
                           ]
                         },
+                        "keepsOtherwise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "how": {
+                                "type": "string",
+                                "enum": [
+                                  "cut",
+                                  "letters",
+                                  "rounded",
+                                  "larger",
+                                  "smaller",
+                                  "day",
+                                  "day_month",
+                                  "time",
+                                  "zeros",
+                                  "digits",
+                                  "empty",
+                                  "other"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "times": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "lastAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "stays": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lost": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "field",
+                              "how",
+                              "by",
+                              "times",
+                              "lastAt",
+                              "stays",
+                              "lost"
+                            ]
+                          }
+                        },
                         "elsewhere": {
                           "type": [
                             "object",
@@ -274253,6 +274956,70 @@
                             "came"
                           ]
                         },
+                        "speaksFor": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "said",
+                                "paper",
+                                null
+                              ]
+                            },
+                            "does": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "tells",
+                                "changes",
+                                null
+                              ]
+                            },
+                            "gives": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "whose": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "proof",
+                            "does",
+                            "gives",
+                            "whose"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -274514,7 +275281,8 @@
                                   "known",
                                   "signed",
                                   "human",
-                                  "not_attached"
+                                  "not_attached",
+                                  "form_of_you"
                                 ]
                               },
                               "written": {
@@ -276216,6 +276984,7 @@
                         "inParts",
                         "readsAlike",
                         "putsBack",
+                        "keepsOtherwise",
                         "elsewhere",
                         "because",
                         "neverBy",
@@ -276238,6 +277007,7 @@
                         "oneOf",
                         "promised",
                         "cameIn",
+                        "speaksFor",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -278510,6 +279280,70 @@
                             "inTurns"
                           ]
                         },
+                        "keepsOtherwise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "how": {
+                                "type": "string",
+                                "enum": [
+                                  "cut",
+                                  "letters",
+                                  "rounded",
+                                  "larger",
+                                  "smaller",
+                                  "day",
+                                  "day_month",
+                                  "time",
+                                  "zeros",
+                                  "digits",
+                                  "empty",
+                                  "other"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "times": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "lastAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "stays": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lost": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "field",
+                              "how",
+                              "by",
+                              "times",
+                              "lastAt",
+                              "stays",
+                              "lost"
+                            ]
+                          }
+                        },
                         "elsewhere": {
                           "type": [
                             "object",
@@ -279309,6 +280143,70 @@
                             "came"
                           ]
                         },
+                        "speaksFor": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "said",
+                                "paper",
+                                null
+                              ]
+                            },
+                            "does": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "tells",
+                                "changes",
+                                null
+                              ]
+                            },
+                            "gives": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "whose": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "proof",
+                            "does",
+                            "gives",
+                            "whose"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -279570,7 +280468,8 @@
                                   "known",
                                   "signed",
                                   "human",
-                                  "not_attached"
+                                  "not_attached",
+                                  "form_of_you"
                                 ]
                               },
                               "written": {
@@ -281272,6 +282171,7 @@
                         "inParts",
                         "readsAlike",
                         "putsBack",
+                        "keepsOtherwise",
                         "elsewhere",
                         "because",
                         "neverBy",
@@ -281294,6 +282194,7 @@
                         "oneOf",
                         "promised",
                         "cameIn",
+                        "speaksFor",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -283567,6 +284468,70 @@
                             "inTurns"
                           ]
                         },
+                        "keepsOtherwise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "how": {
+                                "type": "string",
+                                "enum": [
+                                  "cut",
+                                  "letters",
+                                  "rounded",
+                                  "larger",
+                                  "smaller",
+                                  "day",
+                                  "day_month",
+                                  "time",
+                                  "zeros",
+                                  "digits",
+                                  "empty",
+                                  "other"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "times": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "lastAt": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "stays": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lost": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "field",
+                              "how",
+                              "by",
+                              "times",
+                              "lastAt",
+                              "stays",
+                              "lost"
+                            ]
+                          }
+                        },
                         "elsewhere": {
                           "type": [
                             "object",
@@ -284366,6 +285331,70 @@
                             "came"
                           ]
                         },
+                        "speaksFor": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "proof": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "said",
+                                "paper",
+                                null
+                              ]
+                            },
+                            "does": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "tells",
+                                "changes",
+                                null
+                              ]
+                            },
+                            "gives": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "whose": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "proof",
+                            "does",
+                            "gives",
+                            "whose"
+                          ]
+                        },
                         "otherDay": {
                           "type": [
                             "object",
@@ -284627,7 +285656,8 @@
                                   "known",
                                   "signed",
                                   "human",
-                                  "not_attached"
+                                  "not_attached",
+                                  "form_of_you"
                                 ]
                               },
                               "written": {
@@ -286329,6 +287359,7 @@
                         "inParts",
                         "readsAlike",
                         "putsBack",
+                        "keepsOtherwise",
                         "elsewhere",
                         "because",
                         "neverBy",
@@ -286351,6 +287382,7 @@
                         "oneOf",
                         "promised",
                         "cameIn",
+                        "speaksFor",
                         "otherDay",
                         "notAttached",
                         "appointment",
@@ -291356,7 +292388,8 @@
                               "unknown",
                               "happened_after_all",
                               "did_not_happen",
-                              "more_than_once"
+                              "more_than_once",
+                              "kept_otherwise"
                             ]
                           },
                           "action": {
@@ -291738,7 +292771,8 @@
                           "enum": [
                             "happened_after_all",
                             "did_not_happen",
-                            "more_than_once"
+                            "more_than_once",
+                            "kept_otherwise"
                           ]
                         },
                         "message": {
@@ -291763,6 +292797,65 @@
                         "times",
                         "isNoted"
                       ]
+                    },
+                    "otherwise": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "how": {
+                            "type": "string",
+                            "enum": [
+                              "cut",
+                              "letters",
+                              "rounded",
+                              "larger",
+                              "smaller",
+                              "day",
+                              "day_month",
+                              "time",
+                              "zeros",
+                              "digits",
+                              "empty",
+                              "other"
+                            ]
+                          },
+                          "by": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
+                          "isForPerson": {
+                            "type": "boolean"
+                          },
+                          "now": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "values": {
+                            "type": "string",
+                            "enum": [
+                              "shown",
+                              "other_person"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "how",
+                          "by",
+                          "isForPerson",
+                          "now",
+                          "values"
+                        ]
+                      }
                     },
                     "step": {
                       "type": "string"
@@ -292101,6 +293194,7 @@
                     "looks",
                     "answered",
                     "contradiction",
+                    "otherwise",
                     "step",
                     "run",
                     "you",
@@ -292482,7 +293576,8 @@
                               "enum": [
                                 "happened_after_all",
                                 "did_not_happen",
-                                "more_than_once"
+                                "more_than_once",
+                                "kept_otherwise"
                               ]
                             },
                             "message": {
@@ -292507,6 +293602,65 @@
                             "times",
                             "isNoted"
                           ]
+                        },
+                        "otherwise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "how": {
+                                "type": "string",
+                                "enum": [
+                                  "cut",
+                                  "letters",
+                                  "rounded",
+                                  "larger",
+                                  "smaller",
+                                  "day",
+                                  "day_month",
+                                  "time",
+                                  "zeros",
+                                  "digits",
+                                  "empty",
+                                  "other"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "isForPerson": {
+                                "type": "boolean"
+                              },
+                              "now": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "values": {
+                                "type": "string",
+                                "enum": [
+                                  "shown",
+                                  "other_person"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "field",
+                              "how",
+                              "by",
+                              "isForPerson",
+                              "now",
+                              "values"
+                            ]
+                          }
                         },
                         "step": {
                           "type": "string"
@@ -292845,6 +293999,7 @@
                         "looks",
                         "answered",
                         "contradiction",
+                        "otherwise",
                         "step",
                         "run",
                         "you",
@@ -293215,7 +294370,8 @@
                               "enum": [
                                 "happened_after_all",
                                 "did_not_happen",
-                                "more_than_once"
+                                "more_than_once",
+                                "kept_otherwise"
                               ]
                             },
                             "message": {
@@ -293240,6 +294396,65 @@
                             "times",
                             "isNoted"
                           ]
+                        },
+                        "otherwise": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "field": {
+                                "type": "string"
+                              },
+                              "how": {
+                                "type": "string",
+                                "enum": [
+                                  "cut",
+                                  "letters",
+                                  "rounded",
+                                  "larger",
+                                  "smaller",
+                                  "day",
+                                  "day_month",
+                                  "time",
+                                  "zeros",
+                                  "digits",
+                                  "empty",
+                                  "other"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
+                              },
+                              "isForPerson": {
+                                "type": "boolean"
+                              },
+                              "now": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "values": {
+                                "type": "string",
+                                "enum": [
+                                  "shown",
+                                  "other_person"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "field",
+                              "how",
+                              "by",
+                              "isForPerson",
+                              "now",
+                              "values"
+                            ]
+                          }
                         },
                         "step": {
                           "type": "string"
@@ -293578,6 +294793,7 @@
                         "looks",
                         "answered",
                         "contradiction",
+                        "otherwise",
                         "step",
                         "run",
                         "you",

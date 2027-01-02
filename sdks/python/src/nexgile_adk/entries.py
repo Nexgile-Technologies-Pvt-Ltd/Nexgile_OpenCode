@@ -623,6 +623,8 @@ def check(
     late: Duration | None = None,
     changed_since: Literal["ask", "do_it"] | None = None,
     because: str | None = None,
+    same: Mapping[str, Condition[Found]] | Callable[[Found], Mapping[str, Condition[Found]]] | None = None,
+    may_differ: Mapping[str, str] | None = None,
 ) -> Check:
     """How the program sees afterwards that an action has happened: ``check(get_refund, lambda c: c.output.status == "booked")``.
 
@@ -633,6 +635,10 @@ def check(
     ``changed_since`` says what happens when somebody has changed in the other system what this action left there before, and it would change
     that back: ``"ask"`` asks a person, and ``"do_it"`` does it without a word, for the reason in ``because``. Without it a person is asked
     about a value and about money, and an agent alone decides about a mere state, such as a ticket that is open again.
+
+    ``same`` names what has to stand there afterwards as it was sent: ``lambda c: {"customerName": c.output.display_name}``. Fields of the
+    same name are compared without it, and then only clear signs count, such as a text that was cut. ``may_differ`` names fields that the
+    system may keep otherwise, each with the reason: ``{"amount": "The read shows the whole invoice."}``. Nobody hears of them.
     """
     if changed_since is None and because is not None:
         raise WrongPackage('"because" is the reason of "changed_since", and that is not said here. Write changed_since="do_it" too.')
@@ -642,6 +648,8 @@ def check(
             read=used.id(read), with_=None if with_ is None else value_with(with_, Given()), expect=expression_text(expect, Found()),
             times=maybe_expression(times, Found()), late=maybe_duration(late),
             changed_since=None if changed_since is None else written(then=changed_since, reason=because),
+            same=None if same is None else {name: expression_text(value, Found()) for name, value in (same(Found()) if callable(same) else same).items()},
+            may_differ=None if may_differ is None else dict(may_differ),
         ),
         tuple(used.parts),
     )  # fmt: skip

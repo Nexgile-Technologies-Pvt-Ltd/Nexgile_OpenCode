@@ -41,7 +41,7 @@ const CARD = { path: 'models/choose-card', load: async () => (await withLateText
 const TIMES = { path: 'models/times', load: async () => (await withLateTexts(import('./ModelTimes.tsx'), 'times')).ModelTimes }
 const ENDING = { path: 'models/ending', load: async () => (await withLateTexts(import('./EndingModels.tsx'), 'models', 'models.choose')).EndingModels }
 
-const TRANSLATIONS = { path: 'models/translations', load: async () => (await withLateTexts(import('./TranslationsCard.tsx'), 'agents.stop', 'agents.stop.covers', 'alerts', 'budgets', 'changes', 'models.translations', 'setting.answering', 'unsure')).TranslationsCard }
+const TRANSLATIONS = { path: 'models/translations', load: async () => (await withLateTexts(import('./TranslationsCard.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'models.translations', 'setting.answering', 'unsure')).TranslationsCard }
 
 export function RolesAndProviders({ area, me }: ConsolePageProps) {
   const texts = useTexts()

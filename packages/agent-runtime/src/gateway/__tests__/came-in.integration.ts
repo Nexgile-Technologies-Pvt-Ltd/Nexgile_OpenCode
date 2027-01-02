@@ -3,8 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, 
 import { analystPackage, type AnalystOptions } from '../../calculations/__tests__/analyst.ts'
 import { CalculatingWorld, over } from '../../calculations/__tests__/world.ts'
 import type { Json, JsonObject } from '../../contracts/index.ts'
-import { addRun, getRun, releaseOfRun } from '../../store/index.ts'
-import { sqlOf } from '../../store/internal.ts'
+import { getRun, releaseOfRun } from '../../store/index.ts'
 import type { ScriptedAnswer } from '../../testing/index.ts'
 
 setDefaultTimeout(60_000)
@@ -78,10 +77,7 @@ const sends = (text: string, name = 'send-answer'): ScriptedAnswer => ({ calls: 
 type More = NonNullable<Parameters<CalculatingWorld['start']>[2]>
 const ofMail: More = { isStart: true, happenedAt: CAME }
 /** A program of somebody else has begun it, and nobody says when it happened over there. */
-function byProgram(startedAt: Date): More {
-  const runId = Bun.randomUUIDv7()
-  return { startedAt, runId, isStart: true, beforeIt: async (tx) => void (await sqlOf(tx)`update runs set started_by_kind = 'api' where id = ${runId}`) }
-}
+const byProgram = (startedAt: Date): More => ({ startedAt, isStart: true, startedBy: { kind: 'api', id: 'shop' } })
 /** And something else has come for the case today. */
 function cameAgain(kind: 'event' | 'person'): More {
   const runId = Bun.randomUUIDv7()
@@ -180,13 +176,7 @@ test('a program that brings nothing has brought no letter', async () => {
   expect([done(), told()]).toEqual([[TODAY], []])
 })
 test('a run above it has read the mailbox at night, and this one is about one mail of it', async () => {
-  const runId = Bun.randomUUIDv7()
-  const below: More = { runId, isStart: true, beforeIt: async (tx) => {
-    const { caseId } = (await getRun(tx, runId))!
-    const releaseId = (await sqlOf(tx)<{ release_id: string }>`select release_id from runs where id = ${runId}`)[0]!.release_id
-    await addRun(tx, { id: 'above', caseId, releaseId, package: 'refunds', workflow: 'flow', state: 'running', startedBy: { kind: 'schedule', id: 'nightly' }, input: { inline: {} }, at: new Date(`${TODAY}T01:00:00Z`) })
-    await sqlOf(tx)`update runs set parent_run_id = 'above', started_by_kind = 'workflow' where id = ${runId}`
-  } }
+  const below: More = { isStart: true, startedBy: { kind: 'workflow', id: 'flow' }, above: new Date(`${TODAY}T01:00:00Z`) }
   const { asked } = await works([books({ received_on: TODAY }), books({ received_on: TODAY })], { input: { mail: { from: 'anna@one.test', received_at: '2027-01-02T20:50:00Z' } }, more: below })
   expect(asked).toMatchObject({ askedBy: 'received-check', cameIn: { came: ['2027-01-02'] } })
 })

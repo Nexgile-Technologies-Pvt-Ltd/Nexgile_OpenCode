@@ -231,6 +231,7 @@ interface Ids {
   caseId: string
   attemptId: string
   troubleId: string
+  otherwiseId: string
   itemId: string
   /** The number of a group in a document system. */
   groupThere: string
@@ -324,6 +325,7 @@ const MODEL_TEST: store.ModelTestRow = { lines: { tool: { state: 'yes', message:
 const MEASURED = { rule: 'promises-return', digest: 'a'.repeat(64), model: 'made-up' }
 const MEASURED_TEXT = { number: 0, said: 'right', why: null, tookMs: 900, costUsd: '0.0011' } as const
 const FOUND_BY_RULE = { what: 'rule', rule: 'promises-return', severity: 'high', follows: 'ask', count: 1 } as const
+const OTHERWISE = { package: 'refunds', action: 'make-order', connection: 'ledgerly' }
 const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const PAGE = { connection: 'handbook', page: 'file/library/1', version: '1.0', title: 'Returns', address: 'https://acme.test/returns', owner: 'support-lead', from: '2027-01-01', until: '2027-12-31', holdsFor: {}, note: null, approvedBy: PERSON, approvedAt: at }
 const ASKS = { requestKey: 'read/1', retries: 0 }
@@ -2381,6 +2383,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listEndingThings: { call: (tx) => store.listEndingThings(tx, new Date('2100-01-01')), answer: [] },
   takeAlertLook: { call: (tx) => store.takeAlertLook(tx, TESTED.connection, { now: at, next: at }), answer: false },
   listTroubles: { call: (tx) => store.listTroubles(tx, { withNoted: true }), answer: [] },
+  listOtherwise: { call: (tx) => store.listOtherwise(tx, 100), answer: { rows: [], total: 0 } },
+  otherwiseIsOver: { call: (tx) => store.otherwiseIsOver(tx, OTHERWISE, [{ field: 'subject', letters: 99 }], at), answer: undefined },
+  knownOtherwise: { call: (tx) => store.knownOtherwise(tx, OTHERWISE, new Date(0)), answer: [] },
+  endOtherwise: { call: (tx, ids) => store.endOtherwise(tx, ids.otherwiseId, 'p', at), answer: false },
+  noteOtherwise: { call: (tx) => store.noteOtherwise(tx, OTHERWISE, [{ field: 'subject', how: 'cut', by: 40, isForPerson: false }], { runId: 'run', attemptId: 'attempt', at }), answer: undefined },
   noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
   deleteTroubles: { call: (tx) => store.deleteTroubles(tx, [TROUBLE]), answer: undefined },
   endTroubles: { call: (tx) => store.endTroubles(tx, TROUBLE.code, [TROUBLE.about]), answer: undefined },
@@ -3383,6 +3390,10 @@ beforeAll(async () => {
   const releaseId = await addTestRelease(t.store, 'sales')
   const otherReleaseId = await addTestRelease(t.store, 'sales', '2.0.0')
   const runId = await addTestRun(t.store, 'sales', { releaseId })
+  const otherwiseId = await t.store.inArea('sales', async (tx) => {
+    await store.noteOtherwise(tx, OTHERWISE, [{ field: 'subject', how: 'cut', by: 20, isForPerson: false }], { runId, attemptId: 'attempt', at })
+    return (await store.listOtherwise(tx, 1)).rows[0]!.id
+  })
   const troubleId = await t.store.inArea('sales', async (tx) => {
     // one that somebody took note of, and one that is open
     const old = await store.addTrouble(tx, { ...TROUBLE, code: 'model.not_allowed' })
@@ -3836,7 +3847,7 @@ beforeAll(async () => {
   await owner`update question_files set state = 'gone' where area_id = 'sales' and id = 'gone-letter'`
   await owner`insert into wrong_groups (area_id, id, package, name, cause, made_at) values ('sales', ${WRONG_GROUP}::uuid, 'refunds', 'Forgets the day', 'instructions', ${at}), ('sales', ${WRONG_OTHER}::uuid, 'refunds', 'Is not polite', 'example', ${at})`
   await owner`insert into wrong_cases (area_id, id, package, kind, run_id, test_id, at, group_id) values ('sales', ${WRONG_CASE}::uuid, 'refunds', 'mark', ${runId}, null, ${at}, ${WRONG_GROUP}::uuid), ('sales', ${WRONG_WAITS}::uuid, 'refunds', 'test', null, 'large', ${at}, null)`
-  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, ...ofBase }
+  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId, otherwiseId, ...ofBase }
 })
 afterAll(async () => {
   await owner?.close()

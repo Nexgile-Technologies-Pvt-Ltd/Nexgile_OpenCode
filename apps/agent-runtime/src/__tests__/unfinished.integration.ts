@@ -148,6 +148,33 @@ test.each([
   expect(world.letters).toEqual([])
 })
 
+test('a letter that says "du" and "Sie": the agent hears it, and nobody is asked because of it', async () => {
+  const [two, one] = ['Guten Tag,\n\ndie Lampe für Ihre Küche ist unterwegs. Schick uns bitte ein Foto von deiner alten Lampe.', 'Guten Tag,\n\ndie Lampe für Ihre Küche ist unterwegs. Bitte schicken Sie uns ein Foto von Ihrer alten Lampe.']
+  const told: string[] = []
+  const wants = 'Please tell the customer of INV-3 in German that the lamp is on its way.'
+  writes = [two, (heard) => (told.push(...heard.answers), one)]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([one])
+  expect(told.join('\n')).toMatch(/The text of this action speaks to somebody with the wrong word for “you”.*speaks to one person in two ways: it says “von deiner alten Lampe” and “für Ihre Küche ist”/su)
+  // it insists, and its letter goes out
+  writes = [two, two]
+  await emma.answer(await emma.begin(wants))
+  expect(world.letters).toEqual([one, two])
+})
+
+test('whoever writes "Sie" in a conversation never reads a "du"', async () => {
+  const script = world.script
+  const asked: string[] = []
+  world.script = (heard) => {
+    asked.push(heard.asked.at(-1)!)
+    return asked.length > 1 ? 'Bitte sehen Sie in Ihre Mail, da steht die Nummer.' : { pieces: ['Klar, ', 'schau bitte in de', 'ine Mail, da ', 'steht die Nummer.'], everyMs: 60 }
+  }
+  const { parts } = await emma.answer(await emma.begin('Können Sie mir sagen, wann meine Lampe kommt?'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: 'Bitte sehen Sie in Ihre Mail, da steht die Nummer.' }])
+  expect(asked[1]).toContain('Your answer says “in deine Mail”, and “Können Sie mir sagen” stands in what you have read.')
+})
+
 test('whoever asks in a conversation whether it is a human being never reads a yes', async () => {
   const script = world.script
   const asked: string[] = []

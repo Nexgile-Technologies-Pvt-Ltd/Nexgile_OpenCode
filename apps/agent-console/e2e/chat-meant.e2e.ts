@@ -87,7 +87,8 @@ test('while it is being written, no sign of Markdown comes and goes, and no word
   }
   const seen = await shown()
   expect(seen.length).toBeGreaterThan(20)
-  for (const words of seen) expect(words.replace('2*3*4', '')).not.toMatch(/\*|`|\$|\\|<|\||\[|^#/m)
+  // the made-up model says a second question again with the time below it: "[Sent on Saturday, …"
+  for (const words of seen) expect(words.replace('2*3*4', '').replace(/(?<=second)\s*\[[\s\S]*$/u, '')).not.toMatch(/\*|`|\$|\\|<|\||\[|^#/m)
 })
 
 test('when the part that draws an answer does not come, every word is there as it was written, and can be copied', async ({ bench, context }) => {

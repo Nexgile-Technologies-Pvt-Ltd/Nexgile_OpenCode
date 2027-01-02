@@ -1,11 +1,25 @@
 /** What the ledger knows beyond the contract (`../contracts/ledger.ts`): when to look, what was seen, what does not fit. */
-import type { Attempt, DoneThere, Json, JsonObject } from '../contracts/index.ts'
+import type { Attempt, DoneThere, Json, JsonObject, KeptOtherwise } from '../contracts/index.ts'
 import type { AreaTx, SettledBy } from '../store/index.ts'
 
-/** What somebody saw of the business system. */
+/** A field that stands there otherwise than it was sent, with what stands there now: null when nothing does, or when nobody may see it. */
+export interface FieldKept extends KeptOtherwise {
+  now: string | null
+}
+/** What a look has found beside that it happened (docs/agents/kept-otherwise.md). Also when the check of the action cannot see it because of that. */
+export interface KeptThere {
+  package: string
+  /** The connection of the area that was asked. */
+  connection: string
+  fields: readonly FieldKept[]
+  /** Texts that stand there whole although the system has cut shorter ones before. */
+  whole: ReadonlyArray<{ field: string; letters: number }>
+}
+
+/** What somebody saw of the business system. `otherwise`: what stands there otherwise than it was sent. */
 export type Evidence =
   /** `times` above 1: the system did it more than once. `notes`: what the reader has to know about the output (`ActionResult`). `things`: what it has worked on there. */
-  | { saw: 'happened'; output: Json; times?: number; notes?: string[]; things?: readonly DoneThere[] }
+  | { saw: 'happened'; output: Json; times?: number; notes?: string[]; things?: readonly DoneThere[]; otherwise?: KeptThere }
   /** The answer to a call, also one that came late: the system says that it did it, and a look has to show it. */
   | { saw: 'said_done'; output: Json; notes?: string[]; things?: readonly DoneThere[] }
   /**
@@ -13,7 +27,7 @@ export type Evidence =
    * `notArrived`: this call never came to the system, so it says nothing about the one before it, and the next one may arrive. `goesOn`: nothing is on its way, and the same call goes on
    * where the last one ended.
    */
-  | { saw: 'not_happened'; code: string; message: string; details?: Json; ofAttempt?: true; notArrived?: true; goesOn?: true }
+  | { saw: 'not_happened'; code: string; message: string; details?: Json; ofAttempt?: true; notArrived?: true; goesOn?: true; otherwise?: KeptThere }
   /** `forGood`: no later look will show more, so nobody waits for one. `clearInMs`: so long after this, the same call can say it, and before that nobody asks. `mayBeAPart`: what stands there can be a part of it, so no other look is taken for a proof. */
   | { saw: 'unclear'; code: string; message: string; forGood?: true; clearInMs?: number; mayBeAPart?: true }
   /** An agent of another platform has taken the work, and is done later. `waitsFor`: the turn of its task. At `until`, nobody waits any longer. */
@@ -28,6 +42,8 @@ export type ContradictionKind =
   /** A person said that it happened, and the system shows that it did not. */
   | 'did_not_happen'
   | 'more_than_once'
+  /** It was done, and about money, a day or a number something else stands there than what was sent. */
+  | 'kept_otherwise'
 
 /** A loud entry for the operator. It never changes the state of an attempt. */
 export type Contradiction = {
@@ -72,6 +88,8 @@ export interface LedgerAttempt extends Attempt {
   input: JsonObject
   /** What the reader has to know about `output`. */
   notes: string[]
+  /** What stands there otherwise than it was sent. */
+  otherwise: FieldKept[]
   keyIsSent: boolean
   /** What the business system gets as the key. The same for every call with this key. */
   sentKey: string

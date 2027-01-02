@@ -498,7 +498,10 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
       return part ? inputOf(here, part, textAt(step, [String(step.kind)])) : null
     }
     case 'reads': return where === 'call.values' ? valuesOfCall(here) : null
-    case 'actions': return where === 'check.with' ? inputOf(here, 'reads', textAt(file, ['check', 'read'])) : where === 'call.values' ? valuesOfCall(here) : null
+    case 'actions':
+      // what has to stand there as it was sent, and what may differ: both by the names of the action's own fields, and none of them has to be there
+      if (where === 'check.same' || where === 'check.may_differ') return fieldsOf(at(file, ['input'])).map((field) => ({ ...field, isRequired: false }))
+      return where === 'check.with' ? inputOf(here, 'reads', textAt(file, ['check', 'read'])) : where === 'call.values' ? valuesOfCall(here) : null
     case 'rules':
       if (where === 'table.variants.of.*.cells') return rowsOfBasis(file)
       if (where === 'table.rows.*.when' || IN_VARIANT.when.test(where)) return fieldsOf(at(file, ['input']))

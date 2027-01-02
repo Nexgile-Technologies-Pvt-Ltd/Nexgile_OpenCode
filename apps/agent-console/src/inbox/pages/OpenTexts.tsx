@@ -1,7 +1,7 @@
 /**
  * What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another
  * customer, something for colleagues, another language, a promise that nobody has made, a writer who does not exist,
- * thanks for a file that did not come.
+ * thanks for a file that did not come, "du" where "Sie" belongs.
  */
 import { nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
@@ -44,7 +44,7 @@ const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['not_attached', 'promised', 'o
 
 function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.seesNothing' | 'inbox.far.confirms' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.language'> {
   const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
-  return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
+  return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('form_of_you') ? 'inbox.far.form' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
 
 const ASKS = {
@@ -56,6 +56,7 @@ const ASKS = {
   'inbox.far.salutation': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
   'inbox.far.known': ['inbox.far.known.agent', null],
   'inbox.far.writer': ['inbox.far.writer.agent', 'inbox.far.writer.step'],
+  'inbox.far.form': ['inbox.far.form.agent', null],
   'inbox.far.nowhere': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
   'inbox.far.worked': ['inbox.far.worked.agent', 'inbox.far.worked.step'],
   // what a step of the workflow sends nobody writes anew
@@ -66,6 +67,7 @@ function wordsOf({ kind, read, is, inField }: Open) {
   if (kind === 'sum' || kind === 'weekday') return is === null ? (`inbox.far.open.${kind}.unknown` as const) : (`inbox.far.open.${kind}` as const)
   if (read === null) return `inbox.far.open.${kind}` as const
   if (kind === 'for_colleagues') return inField ? 'inbox.far.open.for_colleagues.field' : 'inbox.far.open.for_colleagues.read'
+  if (kind === 'form_of_you') return inField ? 'inbox.far.open.form_of_you.field' : 'inbox.far.open.form_of_you.read'
   return kind === 'of_another' ? 'inbox.far.open.of_another.read' : kind === 'known' ? 'inbox.far.open.known.read' : kind === 'signed' ? 'inbox.far.open.signed.read' : 'inbox.far.open.salutation.read'
 }
 

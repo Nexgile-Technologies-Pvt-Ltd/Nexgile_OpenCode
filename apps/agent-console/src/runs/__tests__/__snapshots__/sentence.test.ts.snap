@@ -3492,6 +3492,18 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example · amount 300.00"
 ,
   
+"action.done: “Refund to the customer” was done, and something else stands there than was sent. Receipt: R-1.
+    (plain)
+    Stands there otherwise: text Only the first 40 characters
+    With: customer Ada Example · amount 300.00"
+,
+  
+"action.done: “Refund to the customer” was done, and something else stands there than was sent. Receipt: R-1.
+    (bad)
+    Stands there otherwise: field-0 100 times as much · field-1 Only a hundredth of it · field-2 Only a thousandth of it · field-3 The day before · field-4 The day after · field-5 1 hour later · field-6 2 hours earlier · field-7 30 minutes later · field-8 Only the first character · field-9 Letters such as ä or é are gone or are others · field-10 Rounded · field-11 Day and month have changed places · field-12 The zeros in front are gone · field-13 The last digits are others · field-14 Nothing stands there · field-15 Something else stands there
+    With: customer Ada Example · amount 300.00"
+,
+  
 "action.done: “Invoice” was read.
     (plain)
     With: customer Ada Example · amount 300.00
@@ -7951,6 +7963,18 @@ exports[`every event has a sentence in every language de 1`] = `
   
 "action.done: „Refund to the customer“ wurde ausgeführt. Beleg: R-1.
     (good)
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: „Refund to the customer“ wurde ausgeführt, und dort steht etwas anderes, als gesendet wurde. Beleg: R-1.
+    (plain)
+    Steht dort anders: text Nur die ersten 40 Zeichen
+    Mit: customer Ada Example · amount 300.00"
+,
+  
+"action.done: „Refund to the customer“ wurde ausgeführt, und dort steht etwas anderes, als gesendet wurde. Beleg: R-1.
+    (bad)
+    Steht dort anders: field-0 Das 100-Fache · field-1 Nur ein Hundertstel davon · field-2 Nur ein Tausendstel davon · field-3 Der Tag davor · field-4 Der Tag danach · field-5 1 Stunde später · field-6 2 Stunden früher · field-7 30 Minuten später · field-8 Nur das erste Zeichen · field-9 Buchstaben wie ä oder é fehlen oder sind andere · field-10 Gerundet · field-11 Tag und Monat sind vertauscht · field-12 Die Nullen am Anfang fehlen · field-13 Die letzten Ziffern sind andere · field-14 Dort steht nichts · field-15 Dort steht etwas anderes
     Mit: customer Ada Example · amount 300.00"
 ,
   

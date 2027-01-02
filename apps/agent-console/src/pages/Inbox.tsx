@@ -21,7 +21,7 @@ const LIST = { path: 'inbox/list', load: async () => (await withLateTexts(import
 const ONE = { path: 'inbox/one', load: async () => (await withLateTexts(import('../inbox/pages/One.tsx'), 'content.kind', 'files', 'inbox.agent', 'inbox.ask', 'inbox.changes', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.earlier', 'inbox.field', 'inbox.files', 'inbox.hand', 'inbox.limit', 'inbox.lost', 'inbox.no', 'inbox.now', 'inbox.problem', 'inbox.question', 'inbox.said', 'inbox.sentences', 'inbox.sight', 'inbox.state', 'inbox.values', 'inbox.what', 'inbox.when', 'inbox.why', 'runs.head', 'unsure')).One }
 
 /** Loaded when somebody opens it: the inbox itself shows only the way there. */
-const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'files', 'inbox.files', 'inbox.lost', 'inbox.unknown', 'inbox.values', 'runs.asker', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values')).UnknownPages }
+const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'files', 'inbox.files', 'inbox.lost', 'inbox.unknown', 'inbox.values', 'otherwise.how', 'runs.asker', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values')).UnknownPages }
 
 /** Which rules ask people most: for whoever looks after the agents. */
 const OFTEN = { path: 'inbox/asked-often', load: async () => (await withLateTexts(import('../inbox/pages/AskedOften.tsx'), 'content.kind', 'inbox.often', 'inbox.why')).AskedOften }

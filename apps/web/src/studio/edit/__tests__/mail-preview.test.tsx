@@ -93,7 +93,7 @@ describe('the fields', () => {
       for (const name of ['mail', 'outside', 'clock', 'never_by', ...(path === whole ? ['in_parts', 'as_before'] : [])]) expect([on.includes(`data-more-field="${name}"`), off.includes(`data-more-field="${name}"`)]).toEqual([true, false])
       expect(on).not.toContain('data-mail-preview')
       // nothing else of the form is another one
-      expect(off).toBe(on.replaceAll(/<button[^>]*data-more-field="(?:mail|outside|clock|never_by|in_parts|as_before)".*?<\/button>/g, ''))
+      expect(off).toBe(on.replaceAll(/<button[^>]*data-more-field="(?:mail|outside|clock|never_by|in_parts|as_before|changed_since|same|may_differ)".*?<\/button>/g, ''))
     }
   })
 

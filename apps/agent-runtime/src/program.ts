@@ -64,6 +64,7 @@ import { keyPlaceNow } from './area-settings/model-connections.ts'
 import { createBudgets } from './budgets-part.ts'
 import { createNightRests } from './night-rest-part.ts'
 import { createTelephones } from './telephones-part.ts'
+import { createRealPeople } from './real-people-part.ts'
 import { createSending, type SendingTimes } from './use/sending.ts'
 import { createUsage } from './usage-part.ts'
 import { createGuard } from './guard-part.ts'
@@ -198,6 +199,7 @@ import { createMemoryHealth } from './memory-health-part.ts'
 import { createClasses } from './classes-part.ts'
 import { LettersInFiles } from '@nexgile/agent-runtime/letter-files'
 import { LettersWithoutFile } from '@nexgile/agent-runtime/not-attached'
+import { SpokenFor } from '@nexgile/agent-runtime/speaks-for'
 import { createDangers } from './danger-part.ts'
 import { createLetterAsks, createPersonRequests } from './person-requests-part.ts'
 import { createPromises } from './promises-part.ts'
@@ -778,11 +780,13 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const visitorProofs = createVisitorProofs({ settings, areaSettings, store, clock, releases, mailer, designs: mailDesigns, log })
     const { nightRests, morningWaits, part: nightRestPart } = createNightRests({ settings, areaSettings, store, engine, record, content, isInTests: options.inTest !== undefined, log })
     const notAttached = new LettersWithoutFile({ store, keys: settings.encryptionKeys, said: saidAmounts })
+    const speaksFor = new SpokenFor({ store, keys: settings.encryptionKeys, approvals, observations, said: saidAmounts })
     const confirmed = new PromisesConfirmed({ store, keys: settings.encryptionKeys, approvals, said: saidAmounts, kept: promises })
     const telephones = createTelephones({ settings, areaSettings })
     // a test of a package comes out the same in every area
     const inTests = options.inTest !== undefined
-    const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, ownData, promises, lettersOut, dangers, wanted, store, releases, record, approvals, content, companyChecks, whyNotTo, classes, stops, observations, saidAmounts, taken: new TakenFromTexts({ store, clock, approvals, said: saidAmounts, writtenIn: (areaId) => areaSettings.of(areaId, 'writing') }), recipients: new Recipients({ store, said: saidAmounts }), theirLanguage: new TheirLanguage({ store, said: saidAmounts, approvals }), several: new SeveralRecords({ store, keys: settings.encryptionKeys, approvals, observations, said: saidAmounts }), ofOthers: new LettersOfOthers({ store, keys: settings.encryptionKeys, observations, said: saidAmounts }), forColleagues: new LettersForColleagues({ store, keys: settings.encryptionKeys, observations, said: saidAmounts }), nightRest: nightRests, telephones: inTests ? undefined : telephones, promised: new PromisedByUs({ store, keys: settings.encryptionKeys, approvals, said: saidAmounts }), confirmed, notAttached, whichDay: new WhichDayCounts({ store, keys: settings.encryptionKeys, said: saidAmounts }), cameIn: new DaysOfReceipt({ store, keys: settings.encryptionKeys, approvals, said: saidAmounts }), appointments: new Appointments({ store, keys: settings.encryptionKeys, clock, workingTime: (areaId) => areaSettings.of(areaId, 'workingTime') }), saidNo, messagesToOne, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, visitors: visitorProofs, isReplay: play !== null, log, time })
+    const recipients = new Recipients({ store, said: saidAmounts })
+    const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, ownData, promises, lettersOut, dangers, wanted, store, releases, record, approvals, content, companyChecks, whyNotTo, classes, stops, observations, saidAmounts, taken: new TakenFromTexts({ store, clock, approvals, said: saidAmounts, writtenIn: (areaId) => areaSettings.of(areaId, 'writing') }), recipients, theirLanguage: new TheirLanguage({ store, said: saidAmounts, approvals }), several: new SeveralRecords({ store, keys: settings.encryptionKeys, approvals, observations, said: saidAmounts }), ofOthers: new LettersOfOthers({ store, keys: settings.encryptionKeys, observations, said: saidAmounts }), forColleagues: new LettersForColleagues({ store, keys: settings.encryptionKeys, observations, said: saidAmounts }), nightRest: nightRests, telephones: inTests ? undefined : telephones, realPeople: inTests || play !== null ? undefined : createRealPeople({ settings, areaSettings, recipients }), promised: new PromisedByUs({ store, keys: settings.encryptionKeys, approvals, said: saidAmounts }), confirmed, notAttached, speaksFor, whichDay: new WhichDayCounts({ store, keys: settings.encryptionKeys, said: saidAmounts }), cameIn: new DaysOfReceipt({ store, keys: settings.encryptionKeys, approvals, said: saidAmounts }), appointments: new Appointments({ store, keys: settings.encryptionKeys, clock, workingTime: (areaId) => areaSettings.of(areaId, 'workingTime') }), saidNo, messagesToOne, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, visitors: visitorProofs, isReplay: play !== null, log, time })
     const lettersOutRound = lettersOutPart({ settings, areaSettings, store, clock, record, ledger, gateway, log }, options.letterTimes)
     const documentRecords = createDocumentRecords({ settings, areaSettings, store, seals: knowledge.recordSeals, there: knowledge.there, outside: indexes, gateway, releases, stops, clock, log })
     const computers = new StoredComputers({

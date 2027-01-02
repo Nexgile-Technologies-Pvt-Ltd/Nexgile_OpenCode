@@ -7,7 +7,7 @@ import { isValidThinkingLevel, normalizeThinkingLevel, THINKING_LEVEL_IDS } from
 
 const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(', ')
 import { getWorkspaceOrThrow } from '@nexgile/server-core/handlers'
-import type { RpcServer } from '@nexgile/server-core/transport'
+import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { authorOf } from '../message-author'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
@@ -379,7 +379,7 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // Update a workspace setting
-  server.handle(RPC_CHANNELS.workspace.SETTINGS_UPDATE, async (_ctx, workspaceId: string, key: string, value: unknown) => {
+  server.handle(RPC_CHANNELS.workspace.SETTINGS_UPDATE, async (ctx, workspaceId: string, key: string, value: unknown) => {
     const workspace = getWorkspaceOrThrow(workspaceId)
     const normalizedValue = key === 'workingDirectory' && typeof value === 'string'
       ? value.trim()
@@ -452,6 +452,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
 
     // Save the config
     saveWorkspaceConfig(workspace.rootPath, config)
+    // who made the change has it on the screen already
+    pushTyped(server, RPC_CHANNELS.workspace.SETTINGS_CHANGED, { to: 'all', exclude: ctx.clientId }, workspace.id)
     deps.platform.logger.info(`Workspace setting updated: ${key} = ${JSON.stringify(normalizedValue)}`)
   })
 
@@ -822,7 +824,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.memory.UPDATE_ENTRY, async (
     ctx,
     workspaceId: string,
-    input: { projectId: string; id: string; content: string },
+    // `putBack`: the note was deleted while the person changed it, and they keep their words as a note of their own
+    input: { projectId: string; id: string; content: string; putBack?: boolean },
   ) => {
     if (!input || typeof input.projectId !== 'string' || typeof input.id !== 'string' || typeof input.content !== 'string') {
       throw new Error('Invalid memory entry')

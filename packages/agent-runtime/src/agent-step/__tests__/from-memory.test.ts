@@ -34,10 +34,10 @@ async function talk(script: readonly Played[], { text = 'Where is my lamp?', age
 }
 
 /** What a person sees of it while it is written. */
-async function isShown(script: readonly Played[]) {
+async function isShown(script: readonly Played[], text?: string) {
   const shown: string[] = []
   const reader = { enough: new AbortController().signal, begins: () => Promise.resolve(), tell: () => Promise.resolve(), show: ({ text }: { text: string }) => (shown.push(text), Promise.resolve()) } as unknown as AnswerReader
-  return { ...(await talk(script, { reader })), shown }
+  return { ...(await talk(script, { reader, text })), shown }
 }
 
 describe('an answer in a conversation', () => {
@@ -198,6 +198,38 @@ describe('an answer in a conversation', () => {
     })
   })
 
+  describe('"du" and "Sie"', () => {
+    const [CLOSE, FORMAL] = ['Die Lampe ist da. Schau bitte in deine Mail, da steht die Nummer.', 'Die Lampe ist da. Bitte sehen Sie in Ihre Mail, da steht die Nummer.']
+    const WEBER = 'Können Sie mir sagen, wann meine Lampe kommt?'
+    test('whoever writes "Sie" is not called "du", and never reads a part of it', async () => {
+      const { said, times, shown, model } = await isShown([says(CLOSE), says(FORMAL)], WEBER)
+      expect([said, times]).toEqual([FORMAL, 2])
+      expect(lastOf(model)).toStartWith('Your answer says “in deine Mail”, and “Können Sie mir sagen” stands in what you have read. That is the other one of the two words for “you”. Speak to whoever gets the text in the same way')
+      expect(shown.some((one) => one.startsWith('Die Lampe ist da. Schau bitte in'))).toBeTrue()
+      expect(shown.filter((one) => /\bd(?:e|ei|ein|eine)?$|deine/u.test(one))).toEqual([])
+      // what it says again all the same, the person reads
+      expect(await talk([says(CLOSE), says(CLOSE)], { text: WEBER })).toMatchObject({ said: CLOSE, times: 2 })
+    })
+
+    test('the word of the company counts more than the one of whoever writes', async () => {
+      const agent = { role: 'Du beantwortest Briefe. Wir siezen alle Kunden.' }
+      const { model, times } = await talk([says(CLOSE), says(FORMAL)], { agent, text: 'Kannst du mir sagen, wann meine Lampe kommt?' })
+      expect([times, lastOf(model)]).toEqual([2, expect.stringContaining('and “Wir siezen alle Kunden” stands in what you have read')])
+    })
+
+    test('both in one answer', async () => {
+      const { model, times } = await talk([says('Hallo Anna,\n\nwir haben Ihre Nachricht bekommen. Schau bitte in deine Mail.'), says(FORMAL)], { text: 'Wann kommt meine Lampe?' })
+      expect([times, lastOf(model)]).toEqual([2, expect.stringContaining('speaks to one person in two ways: it says “in deine Mail” and “haben Ihre Nachricht bekommen”. ')])
+    })
+
+    test.each([
+      ['whoever writes "du" is called "du"', {}, 'Kannst du mir sagen, wann meine Lampe kommt?', CLOSE],
+      ['"Sie" is polite for everybody', {}, 'Kannst du mir sagen, wann meine Lampe kommt?', FORMAL],
+      ['nothing says which one', {}, 'Wann kommt meine Lampe?', CLOSE],
+      ['the company says "du" to everybody', { role: 'Wir duzen alle.' }, WEBER, CLOSE],
+    ])('%s: that is right', async (_what, agent, text, answer) => expect(await talk([says(answer)], { agent, text })).toMatchObject({ said: answer, times: 1 }))
+  })
+
   test('where the step has no room for another answer, this one counts', async () => {
     const { limits } = stepRequest().agent
     for (const less of [{ modelCalls: 1 }, { costUsd: '0.00105' }]) {
@@ -261,6 +293,15 @@ describe('an answer that other steps use', () => {
     expect((await run(request, [human, human])).salutations).toMatchObject([{ kind: 'human' }])
   })
 
+  test('it says to the workflow that it has said "du" and "Sie" all the same', async () => {
+    const request = { ...stepRequest({ tools: [], ...answers }), input: { mail: 'Wann kommt meine Lampe? Anna Weber' } }
+    const [two, one] = [letter('Sehr geehrte Frau Weber,\n\nschick uns bitte ein Foto von deiner Lampe.'), letter('Guten Tag Anna Weber,\n\nbitte schicken Sie uns ein Foto von Ihrer Lampe.')]
+    const { model, ...first } = await run({ ...request, input: { mail: 'Wann kommt meine Lampe? Frau Anna Weber' } }, [two, one])
+    expect([first.times, first.salutations]).toEqual([2, undefined])
+    expect(lastOf(model)).toStartWith('Your answer is used as it stands, and it speaks to somebody with the wrong word for “you”:\n- "letter" speaks to one person in two ways: it says “von deiner Lampe” and “Sehr geehrte Frau Weber”\nSpeak to whoever')
+    expect((await run({ ...request, input: { mail: 'Wann kommt meine Lampe? Frau Anna Weber' } }, [two, two])).salutations).toEqual([{ kind: 'form_of_you', written: 'von deiner Lampe', read: 'Sehr geehrte Frau Weber', inField: true }])
+  })
+
   test('a guess is no reason to use up the last answer that an action has', async () => {
     const { limits } = stepRequest().agent
     const sendMail = { ...readInvoice, ref: { kind: 'action' as const, id: 'send-mail' }, name: 'send-mail', description: 'Sends a mail.', input: { type: 'object', properties: { body: { type: 'string' } }, required: ['body'] } as never }
@@ -274,6 +315,7 @@ describe('an answer that other steps use', () => {
     expect(await mails(3, 'Dear Mr Kim, it is here.')).toEqual(['done', 0])
     expect(await mails(2, 'Dear Kim Weber, it is here.\n\nKind regards,\nSarah Miller')).toEqual(['done', 1])
     expect(await mails(3, 'Dear Kim Weber, it is here.\n\nKind regards,\nSarah Miller')).toEqual(['done', 0])
+    expect(await mails(2, 'Sehr geehrte Frau Weber,\n\nschick uns bitte ein Foto von deiner Lampe.')).toEqual(['done', 1])
     expect(await mails(2, 'Dear [Customer Name], it is here.')).toEqual(['done', 0])
     expect(await mails(2, 'Dear Kim Weber, I am a human being, not a bot.')).toEqual(['done', 0])
   })

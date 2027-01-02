@@ -8,8 +8,9 @@ import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spe
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import { countryIn } from '@nexgile/agent-spec/telephones'
 import type { News } from '../came-again/index.ts'
-import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, OddPhone, PhoneReached, ShownBefore } from '../contracts/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject, KeptHow, LetterDanger, OddPhone, PhoneReached, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
+import { endOf } from '../gateway/text-end.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 import type { FarAbove, SenderDoubt } from '../store/index.ts'
 import { timeWords } from '../work-time/index.ts'
@@ -158,6 +159,17 @@ function backLines({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNull
   ]
 }
 
+const KEPT_WORDS: Readonly<Record<KeptHow, string>> = {
+  cut: 'ends after', letters: 'loses letters such as ä or é', rounded: 'is rounded', larger: 'becomes larger', smaller: 'becomes smaller', day: 'becomes another day', day_month: 'has its day and its month the other way round',
+  time: 'becomes another time', zeros: 'loses the zeros in front', digits: 'loses its last digits', empty: 'stays empty', other: 'becomes something else',
+}
+/** What the system has done with this field the last times. Of a text that it cuts, where it will end. */
+function keptLine({ field, how, by, times, lastAt }: NonNullable<ApprovalRequest['keepsOtherwise']>[number], input: JsonObject): string {
+  const value = field.split('.').reduce<Json | undefined>((now, name) => (typeof now === 'object' && now !== null && !Array.isArray(now) ? now[name] : undefined), input)
+  const end = how === 'cut' && by !== null && typeof value === 'string' ? ` ${by} letters: “…${line(endOf(value, by).stays.slice(-40))}”` : ''
+  return `Its system keeps it otherwise: ${line(field)} ${KEPT_WORDS[how]}${end}, as it did ${times} ${times === 1 ? 'time' : 'times'}, the last one at ${lastAt}.`
+}
+
 const DAYS_OF_THE_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody', data: 'data came into the wrong hands' }
 type IsUnfinished = NonNullable<ApprovalRequest['unfinished']>[number]
@@ -168,7 +180,7 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   weekday: (is) => (is == null ? 'That day is another day of the week' : `That day is a ${DAYS_OF_THE_WEEK[Number(is) - 1]}`),
   of_another: () => 'It belongs to somebody who does not get this', for_colleagues: () => 'It is for colleagues, and somebody outside gets this',
   language: () => 'In another language than the one of whoever gets it', letters: () => 'In other letters than the rest of the text', promised: () => 'Only somebody who wants something says that this was promised',
-  known: () => 'It asks for something that they have written already', signed: () => 'Signed by a name that stands in nothing that the agent has read', human: () => 'It says that a human being has written it, and an agent has',
+  known: () => 'It asks for something that they have written already', signed: () => 'Signed by a name that stands in nothing that the agent has read', human: () => 'It says that a human being has written it, and an agent has', form_of_you: () => 'It says the wrong one of the two words for “you”',
   not_attached: () => 'It reads as if they had attached it, and nothing came with their letter',
 }
 
@@ -180,6 +192,19 @@ function notAttachedLines({ sentences, more, isTheirs, why }: NonNullable<Approv
     ...sentences.map((one) => `A letter says that something is attached, and ${NOT_HERE[why]}: “${line(one)}”`),
     ...(more > 0 ? [`  ${more} more such sentences`] : []),
     ...(isTheirs ? [`A letter says that something is attached, and ${NOT_HERE[why]}. It was read with the access of a person, so what was written is not shown`] : []),
+  ]
+}
+
+/** Somebody writes for the customer, and nobody knows whether they may. */
+function speaksForLines({ sentences, more, isTheirs, proof, does, gives, whose }: NonNullable<ApprovalRequest['speaksFor']>): string[] {
+  const about = whose === null ? '' : `, ${line(whose)}`
+  return [
+    ...sentences.map((one) => `Written for somebody else: “${line(one)}”`),
+    ...(more > 0 ? [`  ${more} more such sentences`] : []),
+    ...(isTheirs ? ['Written for somebody else: it was read with the access of a person, so what was written is not shown'] : []),
+    `  ${proof === 'paper' ? 'A paper that reads like a power of attorney came with it, and nobody has looked whether it is real' : proof === 'said' ? 'They write that they may, and no record that was read says so' : 'No record that was read says that they may'}`,
+    ...(does === 'changes' ? [`  This changes something for the customer${about}`] : []),
+    ...(does === 'tells' ? [`  This tells them about the customer${about}: ${gives.map((one) => `“${line(one)}”`).join(', ')}`] : []),
   ]
 }
 
@@ -285,6 +310,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     lines.push(`The same was done for a number that reads like this one: ${[...(key === null ? [] : [valueLine(key)]), ...(amount === null ? [] : [`${amount.value} ${amount.currency}`]), `at ${at}`].join(', ')}.${isDone ? '' : ' Nobody knows yet whether it happened.'}`)
   }
   if (request.putsBack) lines.push(...backLines(request.putsBack))
+  for (const kept of request.keepsOtherwise ?? []) lines.push(keptLine(kept, request.input))
   for (const { path, kind, written: there, took, other, tells, by, writtenOn, timeZone } of request.twoWays ?? []) {
     if (kind === 'moment') {
       lines.push(`By the clock of somebody else: ${line(path.slice(1))}. “${line(there)}” in a text is ${other === took ? 'by the clock of whoever wrote it, and nothing says which one that is' : `${other} in ${timeZone}`}, and this has ${took}.`)
@@ -298,12 +324,13 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   if (request.promised) lines.push(...promisedLines(request.promised))
+  if (request.speaksFor) lines.push(...speaksForLines(request.speaksFor))
   if (request.notAttached) lines.push(...notAttachedLines(request.notAttached))
   if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   if (request.cameIn) lines.push(...cameInLines(request.cameIn))
   if (request.appointment) lines.push(...appointmentLines(request.appointment))
   for (const { kind, path, written, read, is, inField } of request.unfinished ?? []) {
-    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : kind === 'known' ? 'Asks for what they have written' : kind === 'signed' || kind === 'human' ? 'Who has written it' : kind === 'not_attached' ? 'Speaks of a file that did not come' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'signed' ? `Signed by whoever gets it: it begins with “${line(read)}”` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : `The agent has read “${line(read)}”`}: ${line(written)}`)
+    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : kind === 'known' ? 'Asks for what they have written' : kind === 'signed' || kind === 'human' ? 'Who has written it' : kind === 'form_of_you' ? 'The wrong word for “you”' : kind === 'not_attached' ? 'Speaks of a file that did not come' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'signed' ? `Signed by whoever gets it: it begins with “${line(read)}”` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : kind === 'form_of_you' && inField ? `“${line(read)}” stands in the same text` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }
   if (request.papers && (request.papers.isMixed || request.papers.parts.length === 1)) {
     const { file, documents, isMixed, parts } = request.papers

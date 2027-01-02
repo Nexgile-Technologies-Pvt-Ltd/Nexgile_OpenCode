@@ -23,7 +23,7 @@ import type { DoneProps } from './WhatWasDone.tsx'
 import { isOutcome, nameIn, type Outcome, type RecheckPageOf, type RunInRecheck, WAY } from './words.ts'
 
 /** What was done needs the words of every event: the case stands there before they have come. */
-const DONE = { path: 'runs/recheck/done', load: async () => (await withLateTexts(import('./WhatWasDone.tsx'), 'files', 'inside', 'outside.why', 'quality.problem', 'quality.result', 'rechecks', 'runs.asker', 'runs.code', 'runs.column', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.panel', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.sentences.source', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).WhatWasDone }
+const DONE = { path: 'runs/recheck/done', load: async () => (await withLateTexts(import('./WhatWasDone.tsx'), 'files', 'inside', 'otherwise.how', 'outside.why', 'quality.problem', 'quality.result', 'rechecks', 'runs.asker', 'runs.code', 'runs.column', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.panel', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.sentences.source', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).WhatWasDone }
 
 /** While others look at the cases beside. */
 const EVERY_MS = 10_000

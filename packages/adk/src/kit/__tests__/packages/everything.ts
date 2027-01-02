@@ -282,7 +282,7 @@ export const byFunction = action('by-function', {
   effect: 'final',
   key: ({ run }) => [run.caseId],
   keySentAs: 'none',
-  check: { read: oneOrder, expect: 'true', changedSince: { then: 'do_it', reason: 'Others change it all day.' } },
+  check: { read: oneOrder, expect: 'true', changedSince: { then: 'do_it', reason: 'Others change it all day.' }, same: ({ output }) => ({ word: output.status }), mayDiffer: { price: 'It rounds.' } },
   limit: { sumOf: ({ input }) => input.amount, max: money('1.00', 'USD'), per: 'month', for: 'agent' },
   approval: { when: ({ input }) => input.amount.above('0.50'), by: LEAD, deadline: '1m', standIn: HEAD, inParts: { over: 'none', reason: 'Each one stands by itself.' }, asBefore: { to: 'anywhere', reason: 'It may go anywhere.' } },
   ...TESTED,

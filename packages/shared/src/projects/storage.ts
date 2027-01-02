@@ -35,6 +35,7 @@ import { newProjectColor } from './colors.ts';
 import type { MemoryMode } from '@nexgile/session-tools-core';
 import { followedOf } from '../memory/left-out.ts';
 import { projectMemoryNoteText } from './memory-note.ts';
+import { memoryWritten } from './memory-written.ts';
 import { addProjectLibraryFiles, copyProjectLibrary, listProjectLibraryFilesForPrompt } from './library.ts';
 import { releaseWorkspaceUpload } from './workspace-uploads.ts';
 import { assertProjectInstructionsLength, normalizeProjectGoal, normalizeProjectName } from './instructions.ts';
@@ -221,6 +222,7 @@ export function appendProjectMemoryEntry(
   const separator = existing === '' ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
   const chunk = `${separator}## ${cleanHeading}\n\n${projectMemoryNoteText(note)}\n`;
   appendFileSync(path, chunk, 'utf-8');
+  memoryWritten(path);
   return { path, heading: cleanHeading, bytesAppended: Buffer.byteLength(chunk, 'utf-8') };
 }
 
@@ -507,6 +509,8 @@ export function updateProject(
   if (updated.description === null) delete updated.description;
   if (updated.workingDirectory === null) delete updated.workingDirectory;
   if (updated.goal === undefined) delete updated.goal;
+  // Emptied Instructions are none. They come as an empty text: a field that is undefined does not get over the wire
+  if (!updated.details?.trim()) delete updated.details;
 
   // A removed cost limit leaves no key behind.
   if (updated.costLimitUsd === null || updated.costLimitUsd === undefined) delete updated.costLimitUsd;

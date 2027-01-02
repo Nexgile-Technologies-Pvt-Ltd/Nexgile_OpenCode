@@ -870,7 +870,9 @@
       "not_attached": [89,".Approval.NotAttached"],
       "came_in": [90,".Approval.CameIn"],
       "died": [91,"list .Approval.Died"],
-      "appointment": [92,".Approval.Appointment"]
+      "speaks_for": [92,".Approval.SpeaksFor"],
+      "keeps_otherwise": [93,"list .Approval.KeepsOtherwise"],
+      "appointment": [94,".Approval.Appointment"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1870,6 +1872,24 @@
       "file": [4,"string"],
       "state": [5,"string"],
       "may_open": [6,"bool"]
+    },
+    "Approval.SpeaksFor": {
+      "sentences": [1,"list string"],
+      "more": [2,"int64"],
+      "is_theirs": [3,"bool"],
+      "proof": [4,"string"],
+      "does": [5,"string"],
+      "gives": [6,"list string"],
+      "whose": [7,"string"]
+    },
+    "Approval.KeepsOtherwise": {
+      "field": [1,"string"],
+      "how": [2,"string"],
+      "by": [3,"int64"],
+      "times": [4,"int64"],
+      "last_at": [5,"string"],
+      "stays": [6,"string"],
+      "lost": [7,"string"]
     },
     "Approval.Appointment": {
       "from_where": [1,"string"],

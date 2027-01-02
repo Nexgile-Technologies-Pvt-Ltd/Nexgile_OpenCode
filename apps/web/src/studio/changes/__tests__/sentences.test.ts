@@ -275,6 +275,8 @@ describe('values in the format of the person', () => {
   test('a value in an action is one of the action, and in a workflow one from its start or from a step', () => {
     const values = { before: 'x', after: '${input.amount}' }
     expect(said(change('check.with', 'changed', values))).toBe('To look up whether the action has happened, this field now gets “amount”. It got x.')
+    expect(said(change('check.same', 'added', { after: { note: '${output.text}' } }))).toBe('“note” has to stand there as it was sent. What stands there is “text” of the result.')
+    expect(said(change('check.may_differ', 'removed', { before: { note: 'It is cut.' } }))).toBe('Nothing may stand there otherwise any more without a word. Before: “note” may stand there otherwise, and nobody hears of it. Why: It is cut.')
     expect(said(change('check.changed_since', 'added', { after: { then: 'do_it', reason: 'The stock changes all day.' } }))).toBe('When somebody has changed in the business system what this action left there before, it changes that back, and nobody hears of it. Why: The stock changes all day.')
     const inWorkflow = change('step.with', 'changed', { ...values, part: 'workflows', before: '${steps.read.output.total}' })
     expect(said(inWorkflow)).toBe('For this field, the step now hands on “amount” from the start. It was “total” of “read”.')

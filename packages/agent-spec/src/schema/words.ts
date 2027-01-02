@@ -42,7 +42,7 @@ export const MapWordSchema = z
       .strictObject({
         week: z.array(z.enum(WEEKDAYS)).min(1).max(7).refine((days) => new Set(days).size === days.length, { error: 'A day stands here twice. Take it out once.' }).describe('The days of the week on which people work: [mon, tue, wed, thu, fri, sat]. Without it: Monday to Friday.').optional(),
         holidays: z.string().refine(isHolidayPlace, { error: 'This is no place whose public holidays are known here. "de-be" is Berlin in Germany, and docs/agents/schedules.md has all of them.' }).describe('The place whose public holidays are no working days: at, de-be, fr-met. Without it they are days like all others.').optional(),
-        days_off: z.array(z.iso.date()).min(1).max(MOST_CLOSED_DAYS).refine((days) => new Set(days).size === days.length, { error: 'A day stands here twice. Take it out once.' }).describe('More days on which the company is closed, whatever day of the week it is: [2026-12-24, 2026-12-31].').optional(),
+        days_off: z.array(z.iso.date({ error: 'This is no day of the calendar. Write each day like 2026-12-24.' })).min(1).max(MOST_CLOSED_DAYS).refine((days) => new Set(days).size === days.length, { error: 'A day stands here twice. Take it out once.' }).describe('More days on which the company is closed, whatever day of the week it is: [2026-12-24, 2026-12-31].').optional(),
       })
       .describe('Only for the word of the company for its working days, such as "Working day" or "Arbeitstag". With it questions and numbers can count them: working_days_between(ordered_on, shipped_on). An older Runtime does not know this field, and refuses a package that has it.')
       .optional(),

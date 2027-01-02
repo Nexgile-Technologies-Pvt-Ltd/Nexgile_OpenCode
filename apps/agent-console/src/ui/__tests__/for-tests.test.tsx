@@ -40,7 +40,7 @@ test('beside a button, only on the pages of such an area', () => {
 })
 
 test('beside each yes: a system that nobody has called one for tests is named, and then nobody reads that it is no real work', () => {
-  const beside = (system?: string, isForTests = true) => read(<PagesForTests value={isForTests}><HowReal system={system} /></PagesForTests>)
+  const beside = (system?: string, isForTests = true) => read(<PagesForTests value={isForTests}><HowReal view={{ checks: [], ...(system !== undefined && { realSystem: system }) }} /></PagesForTests>)
   expect(beside('ledgerly')).toContain('nothing says that the system behind “ledgerly” is one for tests too: after a yes it can happen for real.')
   expect(beside('ledgerly')).not.toContain('not for real work')
   expect(beside()).toContain('This area is for tests, not for real work.')

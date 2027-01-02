@@ -20,7 +20,8 @@
   .settings-detail-column :is(button, [role="radiogroup"]) .truncate { white-space: normal; overflow-wrap: anywhere; }
   /* the row of a switch stays one: its text on the left, the switch on the right */
   .settings-detail-column .flex:not([data-layout]):not(:has(> button[data-slot="switch"])):has(> .min-w-0.flex-1) { flex-wrap: wrap; }
-  .settings-detail-column .flex:not([data-layout]):not(:has(> button[data-slot="switch"])) > .min-w-0.flex-1 { flex-basis: calc(100% - 3rem); }
+  /* the text looks for the switch beside it, and not its row: that would have every page style its surroundings again (has-selectors.test.ts) */
+  .settings-detail-column .flex:not([data-layout]) > .min-w-0.flex-1:not(:has(~ button[data-slot="switch"])) { flex-basis: calc(100% - 3rem); }
   .settings-detail-column .shrink-0 > .flex { flex-wrap: wrap; }
 
   /* A page's bar holds two lines of its buttons, which do not grow with the letters: the name has the first one */

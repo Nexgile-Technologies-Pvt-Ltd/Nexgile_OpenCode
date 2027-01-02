@@ -42,6 +42,8 @@ export function MoveSubject({ area, id, memory, at, refresh, onMove, onDone }: M
   const [to, setTo] = useState('')
   const [isEmpty, setEmpty] = useState(false)
   const moved = useRef<Answer<'memory.move'> | null>(null)
+  // all of them go or none, so the page knows how many also where the answer got lost and it only sees that they are gone from here
+  const brought = (): number => moved.current?.entries ?? [memory.entries.length, ...memory.others.map(({ entries }) => entries)].reduce((all, some) => all + some)
   const notMoved = (failure: Failure) => {
     const why = failure.error?.reason
     return why != null && Object.hasOwn(REFUSED, why) ? <Notice kind="bad" title={t(REFUSED[why as keyof typeof REFUSED])} /> : <NotDone failure={failure} />
@@ -74,7 +76,7 @@ export function MoveSubject({ area, id, memory, at, refresh, onMove, onDone }: M
       failed={notMoved}
       refresh={refresh}
       at={at}
-      said={() => (moved.current ? t('memories.move.done', { count: moved.current.entries, to: visible(to.trim()) }) : null)}
+      said={() => t('memories.move.done', { count: brought(), to: visible(to.trim()) })}
       onDone={() => moved.current && onDone(moved.current.memory)}
       goesAway
     >

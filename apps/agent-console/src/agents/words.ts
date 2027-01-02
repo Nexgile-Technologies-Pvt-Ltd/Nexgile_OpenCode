@@ -55,7 +55,3 @@ export const UNTIL_READ = 'server:came-again'
 const BY_ITSELF: ReadonlySet<string> = new Set([UNTIL_READ, 'server:identities', 'server:rounds', 'server:settings'])
 /** Whether the Runtime stopped it by itself. Its reason says why. */
 export const isByItself = (by: string): boolean => BY_ITSELF.has(by)
-
-/** What a stop that holds covers: `the agent “refund-booker”`. */
-export const coveredBy = ({ t }: Texts, { covers, id, release }: Pick<OpenStop, 'covers' | 'id'> & Partial<Pick<OpenStop, 'release'>>, names: ReadonlyMap<string, string> = new Map()): string =>
-  t(`agents.stop.covers.${covers}`, { name: visible(names.get(`${covers}:${id}`) ?? (release ? `${release.package} ${release.version}` : id) ?? '') })

@@ -1342,7 +1342,9 @@ message Approval {
   NotAttached not_attached = 89;
   CameIn came_in = 90;
   repeated Died died = 91;
-  Appointment appointment = 92;
+  SpeaksFor speaks_for = 92;
+  repeated KeepsOtherwise keeps_otherwise = 93;
+  Appointment appointment = 94;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1620,6 +1622,17 @@ message Approval {
     }
   }
 
+  message KeepsOtherwise {
+    string field = 1;
+    // One of: cut, letters, rounded, larger, smaller, day, day_month, time, zeros, digits, empty, other.
+    string how = 2;
+    optional int64 by = 3;
+    int64 times = 4;
+    string last_at = 5;
+    optional string stays = 6;
+    optional string lost = 7;
+  }
+
   message Elsewhere {
     // One of: another, first, unknown.
     string kind = 1;
@@ -1727,6 +1740,18 @@ message Approval {
     }
   }
 
+  message SpeaksFor {
+    repeated string sentences = 1;
+    int64 more = 2;
+    bool is_theirs = 3;
+    // One of: said, paper.
+    optional string proof = 4;
+    // One of: tells, changes.
+    optional string does = 5;
+    repeated string gives = 6;
+    optional string whose = 7;
+  }
+
   message OtherDay {
     repeated string says = 1;
     repeated Document documents = 2;
@@ -1783,7 +1808,7 @@ message Approval {
   message Unfinished {
     repeated string path = 1;
     // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters, promised,
-    // for_colleagues, known, signed, human, not_attached.
+    // for_colleagues, known, signed, human, not_attached, form_of_you.
     string kind = 2;
     string written = 3;
     optional string read = 4;

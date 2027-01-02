@@ -1,9 +1,9 @@
 /**
  * What of a request somebody does not see by themselves: that a letter behind it may say that somebody was hurt, or says that somebody has died, the day by which a letter wants something in this matter, what else came for its case since the run began, that the same was done for a number that reads like
- * this one, that somebody has changed in the system what this would set once more, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
+ * this one, that in an area for tests somebody outside would get it for real, that somebody has changed in the system what this would set once more, what of it the system will cut or change, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
  * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning
  * because it would wake somebody now, what
- * somebody writes that we have promised, what a letter says is attached and is not here, which text of it holds on other days than the one of the order, which day in it is another one than the one on which something came in, what else stands in the calendar at the time of its appointment, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
+ * somebody writes that we have promised, for whom somebody else writes, what a letter says is attached and is not here, which text of it holds on other days than the one of the order, which day in it is another one than the one on which something came in, what else stands in the calendar at the time of its appointment, what in its text nobody has finished, belongs to somebody else or is in another language, which day in it is another one by now, which address of it the agent has
  * read nowhere, which telephone number of it has another country than the one that was read, and what of it is far above the
  * ones before it that got their yes.
  */
@@ -18,7 +18,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { asWrittenIn, cityOf, dayIn, fullDayIn, longDayIn } from '../../ui/time.ts'
-import { movedIn } from '../read-first.ts'
+import { isForReal, movedIn } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 import { CameInThen } from './CameInThen.tsx'
 import { HoldsThen } from './HoldsThen.tsx'
@@ -29,15 +29,20 @@ import { Confirms, NotForThem, noticesIn, OpenTexts, SeesNothing } from './OpenT
 import { MovedDays } from './MovedDays.tsx'
 import { ChangedBack } from './ChangedBack.tsx'
 import { Elsewhere } from './Elsewhere.tsx'
+import { KeptOtherwise } from './KeptOtherwise.tsx'
 import { WantedBy } from './WantedBy.tsx'
+import { WritesFor } from './WritesFor.tsx'
 import { OddPhone } from './OddPhone.tsx'
 import { InFile } from './InFile.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 import { MixedPapers } from './MixedPapers.tsx'
+import { RealNow } from './RealNow.tsx'
+
+export { ToMe } from './RealNow.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'danger' | 'died' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'appointment' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'checks' | 'input' | 'danger' | 'died' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'appointment' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
@@ -47,7 +52,7 @@ export interface FarAboveProps {
 const MOST_ALONE = 2
 
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { danger, died, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, twoWays, oneOf, promised, otherDay, notAttached, appointment, papers, cameIn, cameAgain, wanted, run, unread } = view
+  const { danger, died, farAbove, amount, inputFields, mailSender, notNow, readsAlike, putsBack, keepsOtherwise, twoWays, oneOf, promised, otherDay, notAttached, appointment, papers, cameIn, speaksFor, cameAgain, wanted, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -60,16 +65,18 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       </Notice>
     )
   })
-  const count = danger.length + [cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(view.answered.length > 0) + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
+  const count = danger.length + [cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(view.answered.length > 0) + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished) + Number(isForReal(view))
   return (
     <>
       {count > MOST_ALONE && <p className="font-medium">{t('inbox.far.count', { count })}</p>}
       {danger.map((one, n) => <Danger key={one.id} area={area} danger={one} isAbove={letters.indexOf(one.file) < n} />)}
       {died.map((one, n) => <Died key={one.id} area={area} died={one} isAbove={letters.indexOf(one.file) < danger.length + n} />)}
+      <RealNow view={view} />
       {wanted !== null && <WantedBy wanted={wanted} until={view.goesAt ?? view.countsAt ?? view.until} goesOut={view.goesAt !== null} times={times} above={letters} />}
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
       {putsBack !== null && <ChangedBack area={area} back={putsBack} isOpen={view.state === 'open'} fields={inputFields} times={times} />}
+      {keepsOtherwise.length > 0 && <KeptOtherwise kept={keepsOtherwise} isOpen={view.state === 'open'} fields={inputFields} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
       {notNow !== null && <AtNight {...notNow} isGiven={view.state === 'given'} times={times} run={mayLetOut && run.mayOpen ? areaPath(area, 'runs', run.id) : null} />}
       {mailSender !== null && (
@@ -87,6 +94,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       ))}
       {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
       <NotForThem view={view} />
+      {speaksFor !== null && <WritesFor {...speaksFor} />}
       {promised !== null && <SaidToBePromised promised={promised} />}
       <Confirms view={view} />
       {otherDay !== null && <HoldsThen otherDay={otherDay} />}

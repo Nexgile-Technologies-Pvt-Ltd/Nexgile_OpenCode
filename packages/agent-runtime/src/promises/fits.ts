@@ -14,6 +14,11 @@ const wordsOf = (text: string): string => text.replace(/(?<=\p{Ll})(?=\p{Lu})/gu
 const word = (words: string): RegExp => new RegExp(`(?<!\\p{L})(?:${words})(?!\\p{L})`, 'iu')
 /** It puts something in order and does nothing for anybody. */
 const SORTS = word('label\\p{L}*|tag\\p{L}*|mark\\p{L}*|archiv\\p{L}*|move|flag\\p{L}*|star\\p{L}*|categor\\p{L}*|classif\\p{L}*|read|unread|seen|snooze|sort\\p{L}*|status|log|(?<!credit |delivery )notes?|etikett\\p{L}*|ablegen|verschieb\\p{L}*|kategori\\p{L}*|sortier\\p{L}*|notiz')
+/** Whether an action only puts something in order, such as a label on a mail. */
+export const onlySorts = ({ id, title }: Pick<ActionWithTexts, 'id' | 'title'>): boolean => {
+  const name = wordsOf(`${id} ${title}`)
+  return SORTS.test(name) && !MONEY.test(name)
+}
 const WRITES = word('repl(?:y|ies)|answer|respond|response|send|message|e?-?mail|sms|chat|notify|write|tell|inform|antwort\\p{L}*|nachricht\\p{L}*|schreib\\p{L}*|send\\p{L}*|informier\\p{L}*|benachrichtig\\p{L}*')
 /** Somebody reads it before it goes out, so they know of it. Or nobody outside reads it. */
 const STAYS = word('drafts?|entw(?:urf|ürfe)|internal|intern\\p{L}{0,2}|private')

@@ -173,6 +173,29 @@ export function buildScheduleMatcher(input: ScheduleInput, id: string, now?: num
   };
 }
 
+/** What the form of a scheduled task changes: two people may have it open. */
+export const SCHEDULE_FIELDS = ['name', 'prompt', 'cron', 'timezone', 'runAt', 'runMode', 'githubTrigger'] as const;
+
+/** A task of automations.json with the fields and the values that its form begins from. */
+export function scheduleAsTyped(task: Record<string, unknown>): Partial<Record<(typeof SCHEDULE_FIELDS)[number], unknown>> {
+  const actions = Array.isArray(task.actions) ? (task.actions as Array<Record<string, unknown>>) : [];
+  let githubTrigger: GitHubTrigger | undefined;
+  try {
+    if (task.githubTrigger) githubTrigger = parseGitHubTrigger(task.githubTrigger);
+  } catch {
+    // A hand-written one that does not hold: the form shows none either
+  }
+  return {
+    name: task.name,
+    prompt: actions.find(a => a?.type === 'prompt')?.prompt,
+    cron: task.cron,
+    timezone: task.timezone,
+    runAt: task.runAt,
+    runMode: task.runMode === 'inside_thread' ? 'inside_thread' : undefined,
+    githubTrigger,
+  };
+}
+
 /**
  * Edit a scheduled task in place (PRJ-06 **Edit**): name, prompt and schedule change;
  * the id, project, on/off state and every other setting (labels, permission mode, the

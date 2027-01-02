@@ -32,9 +32,11 @@ import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
 import type { DaysOfReceipt } from './came-in.ts'
+import type { SpokenFor } from '../speaks-for/index.ts'
 import type { PromisesConfirmed } from './confirmed.ts'
 import type { PromisedByUs } from './promised.ts'
 import type { ChangesBack } from './changed-back.ts'
+import type { KeptBefore } from './kept-before.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
 import type { ValuesOfPapers } from './papers.ts'
@@ -44,6 +46,7 @@ import type { Appointments } from './appointments.ts'
 import type { WhichDayCounts } from './which-day.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
+import type { RealPeopleInTests } from '../for-tests/index.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -363,6 +366,8 @@ export interface GatewayParts {
   connectors: ConnectorSource
   /** Without it, a try reaches only connections that are for tests themselves. */
   trySystems?: TrySystems
+  /** Who outside of the company would get something for real from an area for tests (docs/agents/only-a-test.md). Without it, nobody is asked because of that. */
+  realPeople?: Pick<RealPeopleInTests, 'isFor' | 'look'>
   aroundCalls?: AroundCalls
   /** Why no agent of this package may use this system of the catalogue, in a sentence, or null. Left out: nobody says anything about it. */
   whyNotApp?(packageName: string, app: string): string | null
@@ -442,10 +447,14 @@ export interface GatewayParts {
   confirmed?: Pick<PromisesConfirmed, 'look'>
   /** Without it, nobody hears that a letter says that something is attached, and that nothing came. */
   notAttached?: Pick<LettersWithoutFile, 'look' | 'ofAction'>
+  /** Without it, whoever writes "for my mother" is taken for the customer. */
+  speaksFor?: Pick<SpokenFor, 'look'>
   /** Without it, what holds from 1 January is taken for an order of December. */
   whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
   /** Without it, a cancellation of 30 November is booked for the day on which an agent has read it. */
   cameIn?: Pick<DaysOfReceipt, 'look'>
+  /** Without it, nobody hears before an action that its system cuts a text or moves a day. */
+  keptBefore?: Pick<KeptBefore, 'known' | 'ahead' | 'forget' | 'isTold'>
   /** Whether the time of an appointment is free, right before it is made or moved. Without it, nobody looks. */
   appointments?: Pick<Appointments, 'odd' | 'isHeard'>
   clock: Clock

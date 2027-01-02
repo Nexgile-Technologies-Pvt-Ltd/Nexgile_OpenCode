@@ -6,6 +6,7 @@ import { CAME_BACK_CHECK, CAME_BACK_NAME, cameBackIn } from '../came-back-words.
 import { MESSAGES_CHECK, MESSAGES_NAME, messagesIn } from '../messages-words.ts'
 import { DIED_CHECK, DIED_NAME, diedIn } from '../../passed-away/check.ts'
 import { PHONES_CHECK, PHONES_NAME, phonesIn } from '../../telephones/words.ts'
+import { REAL_PEOPLE_CHECK, REAL_PEOPLE_NAME, realPeopleIn } from '../../tests-reach/words.ts'
 import { SAID_NO_CHECK, SAID_NO_NAME, saidNoIn } from '../said-no.ts'
 
 export const JUDGED_CHECK = 'rules in words'
@@ -45,6 +46,6 @@ function reasonIn(language: Language, reason: string): string {
 }
 /** The name of a check and what it says, for a page in this language. Only our own checks have words in both. */
 export function checkIn<R extends string | null>(language: Language, name: string, reason: R): { name: string; reason: R; isOurs: boolean } {
-  const ours = name === JUDGED_CHECK ? { name: NAME, words: reasonIn } : name === DIED_CHECK ? { name: DIED_NAME, words: diedIn } : name === SAID_NO_CHECK ? { name: SAID_NO_NAME, words: saidNoIn } : name === MESSAGES_CHECK ? { name: MESSAGES_NAME, words: messagesIn } : name === PHONES_CHECK ? { name: PHONES_NAME, words: phonesIn } : name === CAME_BACK_CHECK ? { name: CAME_BACK_NAME, words: cameBackIn } : null
+  const ours = name === JUDGED_CHECK ? { name: NAME, words: reasonIn } : name === DIED_CHECK ? { name: DIED_NAME, words: diedIn } : name === REAL_PEOPLE_CHECK ? { name: REAL_PEOPLE_NAME, words: realPeopleIn } : name === SAID_NO_CHECK ? { name: SAID_NO_NAME, words: saidNoIn } : name === MESSAGES_CHECK ? { name: MESSAGES_NAME, words: messagesIn } : name === PHONES_CHECK ? { name: PHONES_NAME, words: phonesIn } : name === CAME_BACK_CHECK ? { name: CAME_BACK_NAME, words: cameBackIn } : null
   return ours === null ? { name, reason, isOurs: false } : { name: ours.name[language], reason: (reason === null ? null : ours.words(language, reason)) as R, isOurs: true }
 }

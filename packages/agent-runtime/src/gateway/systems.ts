@@ -28,6 +28,7 @@ import { OwnTime } from './own-time.ts'
 import type { Accounts, GatewayParts, LinksToFiles } from './parts.ts'
 import { BEGIN_WITHIN_MS } from '../workers/index.ts'
 import type { PreparedAction, PreparedRead } from './release.ts'
+import { keptThere, notThereWords } from './kept-otherwise.ts'
 import { lacksOf } from './of-person.ts'
 import { isSignInRefused } from './sign-ins.ts'
 
@@ -363,12 +364,16 @@ export class Systems {
     if (seen.kind !== 'done') return unclear(seen.code, `The read "${check.read.id}" gave no answer: ${seen.message}`)
     const result = evaluateCondition(check.expect, { input, output: seen.output, run })
     if (!result.ok) return unclear('check_failed', `The check of the action cannot be decided: ${result.problem.message}`)
-    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.` }, shown: seen.output, signed: seen.shown?.value ?? null }
+    // what somebody reads with their own access is for nobody else, so only the names of the fields are told
+    const signed = personOf(check.read, forPerson) === null ? (seen.shown?.value ?? null) : null
+    const kept = keptThere({ input: tool.input, expect: check.expect.expr, same: check.same, mayDiffer: check.mayDiffer }, { input, output: seen.output, run }, signed, { timeZone: run.timeZone, isDone: result.value })
+    const otherwise = (kept.fields.length > 0 || kept.whole.length > 0) && asking.package !== undefined ? { otherwise: { package: asking.package, connection: asking.accounts.get(tool.connection.name) ?? tool.connection.name, ...kept } } : {}
+    if (!result.value) return { evidence: { saw: 'not_happened', code: 'not_there', message: `The read "${check.read.id}" does not show it.${notThereWords(kept.fields)}`, ...otherwise }, shown: seen.output, signed: seen.shown?.value ?? null }
     const counted = check.times ? evaluate(check.times, { input, output: seen.output, run }) : null
     if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output, signed: seen.shown?.value ?? null }
+    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes, ...otherwise }, shown: seen.output, signed: seen.shown?.value ?? null }
   }
 
   /** `ToolConnector.leavesNoTrace` */
@@ -671,15 +676,16 @@ export class Systems {
   }
 
   /**
-   * Of an action that carries a file, what only its system knows: whether everybody can see what it writes, whether it answers somebody whose address stands in no field of the
-   * input, and the addresses in the settings of the connection, which are of the company itself. `input`: as the system gets it.
+   * What only its system knows of an action: whether everybody can see what it writes, whether it answers somebody whose address stands in no field of the
+   * input, the addresses in the settings of the connection, which are of the company itself, and the addresses in
+   * the fields that are for whoever gets something, whatever a package calls them. `isMadeUp`: nobody gets anything. `input`: as the system gets it.
    */
-  async reaches(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<{ everybody: boolean; answers: boolean; ours: string[] }> {
+  async reaches(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<{ everybody: boolean; answers: boolean; ours: string[]; to: string[]; isMadeUp?: true }> {
     const found = tool.connection.kind === 'app' ? await this.connectorFor(asking, tool) : null
-    if (found === null || 'code' in found) return { everybody: false, answers: false, ours: [] }
+    if (found === null || 'code' in found) return { everybody: false, answers: false, ours: [], to: [] }
     const person = await whoIn(asking, tool)
     const call = { operation: tool.operation, input, ...(person && { person }) }
-    return { everybody: found.connector.asksFirst?.(call).includes('public') === true, answers: found.connector.answered?.isFor(tool.operation) === true, ours: found.connector.seeEachOther?.(call).ours ?? [] }
+    return { everybody: found.connector.asksFirst?.(call).includes('public') === true, answers: found.connector.answered?.isFor(tool.operation) === true, ours: found.connector.seeEachOther?.(call).ours ?? [], to: found.connector.getsIt?.(call) ?? [], ...(found.connector.isMadeUp && { isMadeUp: true }) }
   }
 
   /** Whether this action answers a customer, and its system can say who else has. */

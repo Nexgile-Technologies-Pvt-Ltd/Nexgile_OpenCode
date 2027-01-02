@@ -243,7 +243,9 @@ comment is read at once and shows no toast (`isThreadInView` in `apps/web/src/sp
 **When very much comes at once**, as when a hundred agents finish within a minute, the web app shows three toasts at most. With
 more, those that only say that something is over go, and one says how many notifications are unread and leads to the inbox, which has
 them all; the newest two that wait for the person (an agent asks, a budget is used up) stay beside it. What the page in front of the
-person says already is marked read in calls of up to 100 (`apps/web/src/notifications/many-at-once.ts`).
+person says already is marked read in calls of up to 100 (`apps/web/src/notifications/many-at-once.ts`). A tab in the background tells the
+desktop instead: three in ten seconds have a browser notification of their own, and one says how many are unread and leads to the
+inbox. So whoever opens their computer in the morning is not shown each one of the night.
 
 **The page is open already.** A link to the page that the person is on changes only the query of the address, so nothing is drawn anew. What goes
 to a place that an address names (a comment thread, a suggestion) hears of such a link with `onLinkWithin()` of the web app's router.

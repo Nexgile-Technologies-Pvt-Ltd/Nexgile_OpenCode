@@ -1,5 +1,6 @@
 /** What waits in an inbox, made through the parts of the program as a run makes it: approvals, questions, and results that nobody knows. */
 import type { ApprovalRequest, JsonObject, Problem, QuestionRequest, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { KeptThere } from '@nexgile/agent-runtime/ledger'
 import { approvalDigest, namedIn } from '@nexgile/agent-runtime/people'
 import { addObservation, countCameAgain, tellAskedOfCase } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
@@ -114,16 +115,22 @@ export interface UnknownOptions {
   loud?: boolean
   /** What the system shows then. */
   output?: JsonObject
+  /** It was done, and something else stands there. */
+  kept?: KeptThere
 }
 
 /** A refund was sent, and nobody knows whether it happened. */
-export async function unknownResult(program: Program, { area = 'finance', run, action = 'book-refund', input = { invoice_id: 'INV-1', amount: '800.00' }, problem = { code: 'timeout', message: 'No answer for 60 seconds.' }, forPerson, loud = false, output = { refund: 'R-9' } }: UnknownOptions = {}): Promise<string> {
+export async function unknownResult(program: Program, { area = 'finance', run, action = 'book-refund', input = { invoice_id: 'INV-1', amount: '800.00' }, problem = { code: 'timeout', message: 'No answer for 60 seconds.' }, forPerson, loud = false, output = { refund: 'R-9' }, kept }: UnknownOptions = {}): Promise<string> {
   const { ledger } = program.runtime
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
   const claimed = await ledger.claim({ scope, requestKey: 'book', actionId: action, key: [crypto.randomUUID()], input, keyIsSent: true, limits: [] }, forPerson === undefined ? {} : { note: { by: { kind: 'system' }, forPerson } })
   if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
   const { attemptId } = claimed.attempt
   await ledger.send(area, attemptId)
+  if (kept) {
+    await ledger.saw(area, attemptId, { saw: 'happened', output, otherwise: kept }, 'check')
+    return attemptId
+  }
   await ledger.settle(area, attemptId, { state: 'unknown', problem })
   if (loud) {
     await ledger.answer(area, attemptId, { person: 'person-1', saw: 'not_happened', where: 'the list of refunds', words: 'It is not there.' })

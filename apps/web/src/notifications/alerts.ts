@@ -6,7 +6,7 @@
  * - Tab visible: a toast with the title, the subject and "View".
  * - Tab hidden, WEB-02's switch on and permission granted: one browser notification
  *   (`tag: 'nexgile-notification-<id>'`) whose body is the subject only. A click focuses the tab,
- *   marks the item read and opens its page.
+ *   marks the item read and opens its page. Of many at once, one tells of all (`DesktopPile`).
  * - PLT-12's batched types (a thread finished or finished a turn, a member joined) are not urgent:
  *   a toast only, never a browser notification.
  * - What a workspace's project says while that project is on the screen in front of the person alerts nobody, as on the
@@ -125,9 +125,14 @@ export interface NotificationConstructor {
 
 /** `new Notification(title, { body: subject, tag })`; a click calls `onClick`. False when the browser refused it. */
 export function showBrowserNotification(api: NotificationConstructor | undefined, alert: Alert, onClick: () => void): boolean {
+  return showOnDesktop(api, { title: alert.title, body: alert.subject ?? '', tag: `nexgile-notification-${alert.item.id}` }, onClick)
+}
+
+/** One with the same `tag` takes the place of the one before. */
+export function showOnDesktop(api: NotificationConstructor | undefined, { title, ...options }: { title: string; body: string; tag: string }, onClick: () => void): boolean {
   if (!api || api.permission !== 'granted') return false
   try {
-    const shown = new api(alert.title, { body: alert.subject ?? '', tag: `nexgile-notification-${alert.item.id}` })
+    const shown = new api(title, options)
     shown.onclick = () => {
       shown.close()
       onClick()

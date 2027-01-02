@@ -5,7 +5,7 @@
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject } from '../contracts/json.ts'
-import { getsIt, wordsOf } from '../said-no/marks.ts'
+import { getsIt, isLetter, wordsOf } from '../said-no/marks.ts'
 
 /** What is known of an action before anybody looks into its input. */
 export interface ActionNames {
@@ -26,6 +26,8 @@ export interface Reached {
   /** It reaches a telephone of which nobody knows the country: a number that is written as people write it at home, or a chat with one person. */
   isNearby: boolean
   emails: string[]
+  /** Where each of these addresses stands in the input. */
+  emailsAt: Array<{ path: string; address: string }>
   /** Each of these telephones and chats as it stands there, without anything between its digits: by it the one who has just written is known again. */
   asWritten: string[]
   /** Where each of these telephones stands in the input: `/to`, `/people/1/phone`. A chat is none. */
@@ -98,7 +100,7 @@ function meantIn(path: readonly string[], { byPhone, tells }: { byPhone: boolean
 
 /** Whom an action reaches with this input. */
 export function reachedBy(action: ActionNames, input: JsonObject): Reached {
-  const reached: Reached = { phones: [], isNearby: false, emails: [], asWritten: [], at: [] }
+  const reached: Reached = { phones: [], isNearby: false, emails: [], emailsAt: [], asWritten: [], at: [] }
   const chat = action.app !== undefined && Object.hasOwn(CHATS, action.app) ? CHATS[action.app]! : null
   if (chat) {
     const to = input[chat.to]
@@ -117,7 +119,10 @@ export function reachedBy(action: ActionNames, input: JsonObject): Reached {
   for (const { path, at, value } of found) {
     const meant = meantIn(path, { byPhone, tells: has(all, TELLS) && !isByEmail })
     if (meant === null) continue
-    if (meant === 'gets_it') for (const [address] of value.matchAll(EMAILS)) emails.add(address.toLowerCase())
+    if (meant === 'gets_it') for (const [address] of value.matchAll(EMAILS)) {
+      emails.add(address.toLowerCase())
+      reached.emailsAt.push({ path: at, address: address.toLowerCase() })
+    }
     const phone = phoneIn(value)
     if (phone === null || !(phone.isSure || meant === 'phone' || byPhone || has(path.flatMap(wordsOf), IS_PHONE))) continue
     if (phone.digits === null) reached.isNearby = true
@@ -127,6 +132,16 @@ export function reachedBy(action: ActionNames, input: JsonObject): Reached {
   }
   return { ...reached, phones: [...phones], emails: [...emails], asWritten: [...written] }
 }
+
+/** Whether an action of a system of the company writes to somebody, whatever its fields are called: `send-reminder` with a field `customerMail`, or anything with a field for a message. */
+export function writesToSomebody(action: ActionNames, input: JsonObject): boolean {
+  const { does } = wordsOfAction(action)
+  return action.app === undefined && !has(does, ONLY_KEEPS) && (has(does, TELLS) || isLetter(input))
+}
+/** Whether a ready connection writes something down with this action, or takes it back, and nothing goes out: `draft-mail`, `remove-member`. */
+export const onlyKeeps = ({ app, operation }: ActionNames): boolean => app !== undefined && has(wordsOf(String(operation.action)), ONLY_KEEPS)
+/** The field is for whoever sends it, or for where answers go. */
+export const isOfSender = (path: string): boolean => path.split('/').some((name) => has(wordsOf(name), IS_OURS))
 
 /** These say that it is read and not heard. */
 const AS_TEXT = new Set(['sms', 'mms', 'rcs', 'text', 'texts'])

@@ -28,8 +28,8 @@ export interface AreaOfMe {
 
 export interface ConsolePageProps {
   area: AreaOfMe
-  /** The person who is signed in. */
-  me: { id: string; name: string }
+  /** The person who is signed in. `email`: when their sign-in service says it. */
+  me: { id: string; name: string; email?: string | null }
   /** The parts of the address after the page: `['a1']` for `areas/finance/inbox/a1`. */
   rest: readonly string[]
 }
@@ -87,8 +87,8 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'secrets', title: 'secrets.title', group: 'setUp', needs: 'secrets.list', feature: 'connections', load: async () => (await withLateTexts(import('./Secrets.tsx'), 'changes', 'connect', 'connect.field', 'secrets')).Secrets },
   { path: 'models', title: 'models.title', group: 'setUp', needs: 'models.list', feature: 'models', load: async () => (await import('./Models.tsx')).Models },
   { path: 'channels', title: 'channels.title', group: 'setUp', needs: 'my_channel_links.list', feature: 'channels', load: async () => (await withLateTexts(import('./Channels.tsx'), 'access', 'agents.list', 'changes', 'channels', 'choices', 'connect', 'connect.field', 'inbox.list', 'runs.list', 'setting', 'unsure')).Channels },
-  { path: 'limits', title: 'budgets.title', group: 'setUp', needs: 'budgets.list', feature: 'budgets', load: async () => (await withLateTexts(import('./Limits.tsx'), 'agents.stop', 'agents.stop.covers', 'alerts', 'budgets', 'changes', 'inbox.field', 'inbox.lost', 'setting', 'settingsOff', 'unsure')).Limits },
-  { path: 'alerts', title: 'alerts.title', group: 'setUp', needs: 'alerts.list', sees: 'alerts', feature: 'alerts', load: async () => (await withLateTexts(import('./Alerts.tsx'), 'agents', 'agents.stop', 'agents.stop.covers', 'alerts', 'alerts.found', 'alerts.kind', 'budgets', 'changes', 'content.harm', 'content.kind', 'content.mark', 'judged', 'rules', 'runs.list', 'setting', 'settingsOff', 'severity', 'tries.why', 'unsure')).Alerts },
+  { path: 'limits', title: 'budgets.title', group: 'setUp', needs: 'budgets.list', feature: 'budgets', load: async () => (await withLateTexts(import('./Limits.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.field', 'inbox.lost', 'setting', 'settingsOff', 'unsure')).Limits },
+  { path: 'alerts', title: 'alerts.title', group: 'setUp', needs: 'alerts.list', sees: 'alerts', feature: 'alerts', load: async () => (await withLateTexts(import('./Alerts.tsx'), 'agents', 'agents.stop', 'alerts', 'alerts.found', 'alerts.kind', 'budgets', 'changes', 'content.harm', 'content.kind', 'content.mark', 'judged', 'rules', 'runs.list', 'setting', 'settingsOff', 'severity', 'tries.why', 'unsure')).Alerts },
   { path: 'programs', title: 'programs.title', group: 'setUp', needs: 'webhooks.list', feature: 'programs', or: { needs: 'guard.use', feature: 'organization_rules' }, load: async () => (await withLateTexts(import('./Programs.tsx'), 'agents', 'box', 'changes', 'content', 'content.fit', 'content.harm', 'content.kind', 'content.mark', 'content.packages', 'guard', 'judged', 'outside', 'programs', 'rules', 'runs.list', 'setting', 'severity', 'unsure')).Programs },
   { path: 'public-agents', title: 'public.title', group: 'setUp', needs: 'public_agents.list', feature: 'public_agents', load: async () => (await withLateTexts(import('./PublicAgents.tsx'), 'agents', 'box', 'public', 'runs.list', 'unsure')).PublicAgents },
   { path: 'outside', title: 'outside.title', group: 'setUp', needs: 'outside_rules.get', feature: 'flows', load: async () => (await withLateTexts(import('./Outside.tsx'), 'box', 'outside', 'outside.always', 'outside.design', 'outside.domain', 'outside.domains', 'outside.forbid', 'outside.front', 'outside.kinds', 'runs.list')).Outside },
@@ -98,7 +98,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'requests', title: 'requests.title', group: 'setUp', needs: 'person_requests.list', feature: 'organization_rules', load: async () => (await withLateTexts(import('./Requests.tsx'), 'agents.list', 'inbox.field', 'judged', 'requests', 'runs.list')).Requests },
   { path: 'studio', title: 'studio.title', group: 'setUp', needs: 'studio.page', sees: 'studio', load: async () => (await withLateTexts(import('./Studio.tsx'), 'changes', 'setting', 'settingsOff', 'shell.nobodyElse', 'studio')).Studio },
   { path: 'help', title: 'help.title', group: 'setUp', needs: 'help_doors.list', sees: 'help', load: async () => (await withLateTexts(import('./Help.tsx'), 'help')).Help },
-  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'agents', 'agents.list', 'away', 'content.change', 'identities', 'inbox.field', 'inbox.list', 'keys', 'memories.owners', 'nightRest', 'runs.list', 'schedules', 'settingsOff', 'shell.nobodyElse', 'telephones', 'traces', 'workTime')).Access },
+  { path: 'access', title: 'access.title', group: 'setUp', needs: 'people.list', load: async () => (await withLateTexts(import('./Access.tsx'), 'access', 'agents', 'agents.list', 'away', 'content.change', 'identities', 'inbox.field', 'inbox.list', 'keys', 'memories.owners', 'nightRest', 'runs.list', 'schedules', 'settingsOff', 'shell.nobodyElse', 'telephones', 'testsReach', 'traces', 'workTime')).Access },
   { path: 'new-parts', title: 'newParts.title', group: 'setUp', needs: 'new_parts.list', load: async () => (await withLateTexts(import('./NewParts.tsx'), 'newParts', 'runs.head', 'shell.nobodyElse')).NewParts },
 ]
 

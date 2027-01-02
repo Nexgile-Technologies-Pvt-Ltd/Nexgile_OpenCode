@@ -221,6 +221,8 @@ export interface AutomationListItem {
   matcherIndex: number
   /** Display name (user-set or auto-derived) */
   name: string
+  /** The name stands in automations.json: a derived one is only what the app calls it */
+  hasName?: true
   /** Human-readable summary */
   summary: string
   /** Whether this automation is enabled */
@@ -581,6 +583,7 @@ export function parseAutomationsConfig(json: unknown): AutomationListItem[] {
         event,
         matcherIndex: matcherIdx,
         name: deriveAutomationName(eventName, matcher),
+        ...(matcher.name ? { hasName: true as const } : {}),
         summary: deriveAutomationSummary(eventName, matcher),
         enabled: matcher.enabled !== false,
         matcher: matcher.matcher,

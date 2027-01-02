@@ -19,7 +19,7 @@ import type { Approval } from '../words.ts'
 /** What the pages get from `src/pages/Inbox.tsx`. */
 export interface InboxPlace {
   area: Pick<AreaOfMe, 'id' | 'roles' | 'features' | 'classes'>
-  me: { id: string; name: string }
+  me: { id: string; name: string; email?: string | null }
   /** The search of the list from which the person came, with its "?": "back" and "the next one" keep to it. */
   search: string
   /** Opens the next one that waits for the person, with a sentence about the last. `done`: what is not to be opened. */

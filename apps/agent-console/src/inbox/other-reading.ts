@@ -55,7 +55,7 @@ function dayItCameIn(input: Record<string, unknown>, cameIn: Approval['cameIn'],
 }
 
 /** `value` with another one at `path`. Undefined when nothing like that stands there. */
-function changedAt(value: unknown, [name, ...inside]: readonly string[], change: (now: unknown) => unknown): unknown {
+export function changedAt(value: unknown, [name, ...inside]: readonly string[], change: (now: unknown) => unknown): unknown {
   if (name === undefined) return change(value)
   if (typeof value !== 'object' || value === null || !Object.hasOwn(value, name)) return undefined
   const now = changedAt((value as Record<string, unknown>)[name], inside, change)

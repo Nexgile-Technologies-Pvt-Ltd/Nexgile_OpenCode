@@ -69,7 +69,7 @@ What follows is the same: the agent writes it again, and a person decides about 
 ## What it does not see
 
 - Whether the language is **good**. A translation that is stiff or wrong in a word is in the right language.
-- Which **form of a language** it is: Portuguese of Brazil or of Portugal, Chinese in short or in long signs, "du" or "Sie".
+- Which **form of a language** it is: Portuguese of Brazil or of Portugal, Chinese in short or in long signs. "du" and "Sie" [have a check of their own](unfinished-letters.md#du-and-sie).
 - A letter **in a file**, such as a Word document that the agent has written. Look at it with a [judge](judges.md), or let a person see it.
 - Somebody who writes in a language that is not their own. They wrote in English, so they get English.
 - A customer who writes on paper: what a scan says counts only when its text stands in what the agent has read as the words of the customer.

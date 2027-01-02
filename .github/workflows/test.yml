@@ -48,8 +48,10 @@ jobs:
     name: Unit tests (${{ matrix.os }}, part ${{ matrix.part }}/6)
     runs-on: ${{ matrix.os }}
     # In one job the suite came to no end any more: on 31 Dec 2026 the Linux job was stopped at 60 minutes with 956 of
-    # 6,811 files done (run 52878227212), and what was red behind them was seen by nobody (docs/ci.md, "Tests")
-    timeout-minutes: 60
+    # 6,811 files done (run 52878227212), and what was red behind them was seen by nobody (docs/ci.md, "Tests").
+    # GitHub's Mac has three processors and needs about twice as long as Linux: on 2 Jan 2027 two of its parts were
+    # stopped at 60 minutes, one of them while it looked at its red files once more (run 53237416659)
+    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 60 || 90 }}
     # macOS fails the run like Linux since three runs in a row passed (DSK-12: 47055776031, 47056042801,
     # 47069073631 on 3 Dec 2026). Windows stays advisory until it passes on Bun 1.4.4: Bun 1.3.10 crashed there
     # partway through the suite (DSK-06).

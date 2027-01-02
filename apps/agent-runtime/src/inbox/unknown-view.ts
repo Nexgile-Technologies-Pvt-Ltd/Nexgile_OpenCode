@@ -14,9 +14,10 @@ import { namesOfRun, packageOf } from '../runs/packages.ts'
 import { EVENTS_PAGE } from '../runs/told.ts'
 import type { Runtime } from '../runtime.ts'
 import { Fields, fieldsOf, inOrder } from './fields.ts'
+import { KeptField } from './kept-otherwise.ts'
 import { RunOf, runOf } from './run-of.ts'
 
-export const ContradictionKind = z.enum(['happened_after_all', 'did_not_happen', 'more_than_once'])
+export const ContradictionKind = z.enum(['happened_after_all', 'did_not_happen', 'more_than_once', 'kept_otherwise'])
 export type ContradictionKind = z.infer<typeof ContradictionKind>
 
 /** A line of the list. */
@@ -58,6 +59,11 @@ export const UnknownView = z.object({
   /** Who said how it ended. `saw`: where they looked, and their sentence. */
   answered: z.object({ person: z.string(), saw: z.string(), at: Time }).nullable(),
   contradiction: z.object({ kind: ContradictionKind, message: z.string(), at: Time, times: z.int(), isNoted: z.boolean() }).nullable(),
+  /**
+   * What stood there otherwise than it was sent, when the check looked. `now`: what stood there, with signs in place of hidden values; null when that was nothing. `other_person`: it
+   * was read with the own access of a person, and the reader is neither this person nor an auditor.
+   */
+  otherwise: z.array(KeptField.extend({ isForPerson: z.boolean(), now: z.string().nullable(), values: z.enum(['shown', 'other_person']) })),
   /** The step of the run that waits for it. It failed when nobody could say how it ended, and an operator can let it go on. */
   step: z.string(),
   run: RunOf.extend({ state: z.string() }),
@@ -100,7 +106,7 @@ export async function unknownView(runtime: Runtime, area: string, id: string, { 
   const { ledger, record, store } = runtime
   const attempt = await ledger.get(area, id)
   // everything else is not a matter for a person, and stands in the run
-  if (attempt === null || (attempt.state !== 'unknown' && attempt.contradiction === null && attempt.endedBy !== 'person' && (await looksAt(runtime, area, attempt)).length === 0)) return null
+  if (attempt === null || (attempt.state !== 'unknown' && attempt.contradiction === null && attempt.endedBy !== 'person' && attempt.otherwise.length === 0 && (await looksAt(runtime, area, attempt)).length === 0)) return null
   const { runId } = attempt.scope
   const found = await store.inArea(area, async (tx) => {
     const [run] = await listRuns(tx, { ids: [runId], limit: 1 })
@@ -120,7 +126,8 @@ export async function unknownView(runtime: Runtime, area: string, id: string, { 
   const pack = await packageOf(runtime, area, found.release)
   const schema = pack && Object.hasOwn(pack.actions, attempt.actionId) ? pack.actions[attempt.actionId]!.input : undefined
   const asPerson = forPerson !== null && looksAs(pack, attempt.actionId) !== 'itself' ? forPerson : null
-  const isHidden = !reader.isAuditor && asPerson !== null && asPerson !== reader.person && problem !== null && mayQuoteSystem(problem)
+  const isOfOther = !reader.isAuditor && asPerson !== null && asPerson !== reader.person
+  const isHidden = isOfOther && problem !== null && mayQuoteSystem(problem)
   const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set([...looks.map(({ person }) => person), ...[sayer, asPerson].flatMap((one) => one ?? [])])] }), 'inbox.unknown')
   const isNoted = attempt.notedBy !== null
   return {
@@ -133,6 +140,7 @@ export async function unknownView(runtime: Runtime, area: string, id: string, { 
     looks: looks.map((look) => ({ ...look, person: people[look.person] ?? look.person })),
     answered: sayer === null ? null : { person: people[sayer] ?? sayer, saw: said!.saw, at: new Date(attempt.changedAt) },
     contradiction: contradiction && { kind: contradiction.kind, message: contradiction.message, at: new Date(contradiction.at), times: contradiction.times, isNoted },
+    otherwise: attempt.otherwise.map((one) => ({ ...one, ...(isOfOther ? { now: null, values: 'other_person' as const } : { values: 'shown' as const }) })),
     step: attempt.requestKey, run: found.run,
     you: { mayAnswer: isOperator && attempt.state === 'unknown', mayNote: isOperator && contradiction !== null && !isNoted },
     names: await namesOfRun(runtime, area, { release: found.release, workflow: found.run.workflow }),

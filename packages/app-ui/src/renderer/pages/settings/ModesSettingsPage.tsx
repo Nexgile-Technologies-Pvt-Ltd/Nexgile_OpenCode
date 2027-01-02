@@ -54,6 +54,7 @@ import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { notifyModesChanged, useCustomModes } from '@/hooks/useCustomModes'
 import { useListedModes } from '@/hooks/useListedModes'
+import { useSettingsOfOthers } from '@/hooks/useSettingsOfOthers'
 import { showFirstError } from '@/lib/first-error'
 import { openSettingsFile } from '@/lib/settings-file'
 import { routes } from '@/lib/navigate'
@@ -202,10 +203,12 @@ export default function ModesSettingsPage() {
 
   // API Configuration (profile per mode, MSH-04)
   const [modeProfiles, setModeProfiles] = React.useState<Record<string, string>>({})
-  React.useEffect(() => {
+  const readModeProfiles = React.useCallback(() => {
     if (!workspaceId) return
     window.electronAPI.getWorkspaceSettings(workspaceId).then(ws => setModeProfiles(normalizeModeProfiles(ws?.modeProfiles))).catch(console.error)
   }, [workspaceId])
+  React.useEffect(readModeProfiles, [readModeProfiles])
+  useSettingsOfOthers(workspaceId, readModeProfiles)
 
   // Saves go one after the other, and each changes what the one before has left: on a slow line a second one would else be made from a listing without the first
   const newest = React.useRef(listing)

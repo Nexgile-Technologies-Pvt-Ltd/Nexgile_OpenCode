@@ -127,8 +127,7 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(do
 
 /** Every page of the browser is compared after each change. Without a log it is the browser as it was. */
 export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog = process.env.NEXGILE_E2E_OPENED_ANEW, besideLog = process.env.NEXGILE_E2E_OPEN_BESIDE): Browser {
-  const log = besideLog || anewLog
-  if (!log) return browser
+  if (!anewLog && !besideLog) return browser
   /** The tab that stands open beside a page, and the address at which it is ready. */
   const beside = new Map<Page, { tab: Page; at: string; tried: string }>()
   /** What a page has asked and nobody has answered yet. */
@@ -138,7 +137,7 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog 
   const second = new WeakSet<Page>()
   const times = new Map<string, number>()
   let opening = 0
-  const write = (line: OpenedAnew): void => appendFileSync(log, `${JSON.stringify(line)}\n`)
+  const writeTo = (log: string | undefined) => (line: OpenedAnew): void => { if (log) appendFileSync(log, `${JSON.stringify(line)}\n`) }
   const words = async (page: Page): Promise<string[]> => timeless(await page.evaluate(linesOf))
 
   /** Until the page has asked nothing for `ms`, or for `most` at the longest. */
@@ -183,9 +182,10 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog 
   /** `tab` has stood open at the address where the change was made. */
   const compareBeside = async (page: Page, after: string): Promise<void> => {
     const one = beside.get(page)
-    if (!one?.at || one.at !== page.url()) return
+    if (!besideLog || !one?.at) return
     const { tab, at } = one
     const of = { test: titleOf(), after, page: unnamed(at.replace(/^https?:\/\/[^/]+/, '')) }
+    const write = writeTo(besideLog)
     const since = Date.now()
     let other: Page | undefined
     try {
@@ -207,6 +207,8 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog 
   }
 
   const compareAnew = async (page: Page, after: string): Promise<void> => {
+    if (!anewLog) return
+    const write = writeTo(anewLog)
     const url = page.url()
     const of = { test: titleOf(), after, page: unnamed(url.replace(/^https?:\/\/[^/]+/, '')) }
     try {
@@ -238,9 +240,10 @@ export function withOpenedAnew(browser: Browser, titleOf: () => string, anewLog 
     if (before >= TIMES_EACH) return
     times.set(key, before + 1)
     if (now) waits.add(page)
-    const next = (now ?? Promise.resolve()).then(() => {
+    const next = (now ?? Promise.resolve()).then(async () => {
       waits.delete(page)
-      return (besideLog ? compareBeside : compareAnew)(page, change)
+      await compareAnew(page, change)
+      await compareBeside(page, change)
     }).finally(() => { if (comparing.get(page) === next) comparing.delete(page) })
     comparing.set(page, next)
   }

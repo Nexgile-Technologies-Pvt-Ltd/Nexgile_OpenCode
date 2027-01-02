@@ -40,7 +40,7 @@ export const MAP_FIELDS = {
   cell: ['expr'],
   range: ['more', 'atLeast', 'less', 'atMost'],
   action: ['object', 'connection', 'call', 'input', 'output', 'effect', 'undo', 'key', 'keySentAs', 'check', 'limit', 'approval', 'dependsOn', ...ENTRY_FIELDS],
-  check: ['read', 'with', 'expect', 'times', 'late', 'changedSince'],
+  check: ['read', 'with', 'expect', 'times', 'late', 'changedSince', 'same', 'mayDiffer'],
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
@@ -1465,6 +1465,13 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
      * is done, and nobody hears of it, for this reason. When nothing is written, a person is asked about a value and about money, and an agent alone decides about a mere state.
      */
     changedSince?: { then: 'ask'; reason?: string } | { then: 'do_it'; reason: string }
+    /**
+     * What has to stand there afterwards as it was sent, by the names of the fields of the input: `({ output }) => ({ customerName: output.display_name })`. Fields of the same
+     * name are compared without it, and then only clear signs count, such as a text that was cut.
+     */
+    same?: { readonly [Name in keyof I]?: string } | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => { readonly [Name in keyof I]?: unknown })
+    /** Fields of the input that the system may keep otherwise than they were sent, each with the reason: `{ amount: 'The read shows the whole invoice.' }`. Nobody hears of them. */
+    mayDiffer?: { readonly [Name in keyof I]?: string }
   }
   /** How much this action may do. Without a limit: `{ max: 'none', reason: '…' }`. */
   limit: SumLimit<I> | CountLimit | NoLimit | readonly (SumLimit<I> | CountLimit)[]
@@ -1540,7 +1547,7 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
       undo,
       key,
       key_sent_as: spec.keySentAs,
-      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late, changed_since: changedSinceOf(spec.check.changedSince) }),
+      check: said({ read: checker.id, with: checkWith === undefined ? undefined : passedOn(checkWith, 'check.with'), expect: written(expect, 'check.expect', conditionText), times: written(times, 'check.times', expressionText), late: spec.check.late, changed_since: changedSinceOf(spec.check.changedSince), same: keptSame((spec.check as { same?: unknown }).same, seen), may_differ: spec.check.mayDiffer }),
       limit,
       approval: approvalOf(spec.approval, spec.input, known),
       ...said({ depends_on: spec.dependsOn && [...spec.dependsOn] }),
@@ -1589,6 +1596,16 @@ function inPartsOf(parts: unknown, input: Fields, known: () => object): unknown 
     sum_of: sumOf(parts.sumOf, at, input, known), currency: over.currency, over: over.amount, within: parts.within,
     same: sameOf(parts.same, `${at}.same`, known, `"${at}.same" is a list of what belongs together: ({ input }) => [input.customerId].`), name: parts.name,
   })
+}
+
+function keptSame(given: unknown, seen: () => object): unknown {
+  if (given === undefined) return undefined
+  const at = 'check.same'
+  const texts = (value: unknown): unknown => {
+    if (!isGroup(value)) throw new DescriptionError(`"${at}" names fields of the input, and beside each what the read shows of it: ({ output }) => ({ customerName: output.display_name }).`)
+    return said(Object.fromEntries(Object.entries(value).map(([name, one]) => [name, one === undefined || (typeof one === 'string' && typeof given !== 'function') ? one : expressionText(one, `${at}.${name}`)])))
+  }
+  return texts(typeof given === 'function' ? describing(() => (given as (values: object) => unknown)(seen()), texts) : given)
 }
 
 function changedSinceOf(since: unknown): unknown {

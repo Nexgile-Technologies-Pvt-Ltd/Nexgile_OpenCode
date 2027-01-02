@@ -59,6 +59,7 @@ import {
 } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { useOnboarding } from '@/hooks/useOnboarding'
+import { useSettingsOfOthers } from '@/hooks/useSettingsOfOthers'
 import { RtkUpdateDialog, type RtkStatusInfo } from '@/components/RtkUpdateDialog'
 import { useWorkspaceIcon } from '@/hooks/useWorkspaceIcon'
 import { OnboardingWizard, type ApiSetupMethod } from '@/components/onboarding'
@@ -578,6 +579,9 @@ function WorkspaceOverrideCard({ workspace, llmConnections, onSettingsChange }: 
     }
     loadSettings()
   }, [workspace.id])
+  useSettingsOfOthers(workspace.id, () => {
+    void window.electronAPI.getWorkspaceSettings(workspace.id).then(setSettings, () => {})
+  })
 
   // Save workspace setting helper (optimistic update with rollback)
   const updateSetting = useCallback(async <K extends keyof WorkspaceSettings>(key: K, value: WorkspaceSettings[K]) => {
@@ -818,12 +822,15 @@ function ChatStartersSection({ workspaceId, onSettingsChange }: ChatStartersSect
   const promptInputRef = useRef<RichTextInputHandle>(null)
   const promptLabelId = useId()
 
-  useEffect(() => {
+  const readStarters = useCallback(() => {
     if (!window.electronAPI) return
     window.electronAPI.getWorkspaceSettings(workspaceId).then(ws => {
       setStarters(ws?.chatStarters ?? [])
     }).catch(console.error)
   }, [workspaceId])
+  useEffect(readStarters, [readStarters])
+  // The list is saved as a whole: without what somebody else added meanwhile it would be taken out again
+  useSettingsOfOthers(workspaceId, readStarters)
 
   const saveStarters = useCallback(async (next: Array<{ label: string; prompt: string }>) => {
     if (!window.electronAPI) return false

@@ -161,8 +161,8 @@ function filtersIn(expr: Expr): Expr[][] {
   return expr.kind === 'math' ? [...filtersIn(expr.left), ...filtersIn(expr.right)] : expr.kind === 'minus' ? filtersIn(expr.of) : []
 }
 
-/** `isMoment`: one day, or everything until a day. `isUntil`: everything until a day that is over. `isSince`: everything from such a day on. */
-interface TimeOver { title: string; isMoment: boolean; isUntil: boolean; isSince?: true }
+/** `isMoment`: one day, or everything until a day. `isOneDay`: only what has its day then. `isUntil`: everything until a day that is over. `isSince`: everything from such a day on. */
+interface TimeOver { title: string; isMoment: boolean; isUntil: boolean; isSince?: true; isOneDay?: true }
 /** The columns by which a time that is over is chosen, or by which it is split into times. What stands inside of EXISTS chooses among other rows. */
 function timesOver({ tables, keys, used, across, today }: CheckedQuestion, askable: Askable, all: readonly Expr[]): TimeOver[] {
   const ids = new Map(tables.map(({ as, id }) => [as, id]))
@@ -175,9 +175,9 @@ function timesOver({ tables, keys, used, across, today }: CheckedQuestion, askab
   const from = new Map(all.flatMap((one) => daysAgainst(one, '>')).map(({ path, day }) => [path, day]))
   const until = all.flatMap((one) => daysAgainst(one, '<')).filter(({ day, isIn }) => day < today || (day === today && !isIn))
   return [
-    ...(across ? used.periods.filter(({ to }) => to < today).flatMap(({ field, from: first, to }) => at(field, first === to)) : []),
+    ...(across ? used.periods.filter(({ to }) => to < today).flatMap(({ field, from: first, to }) => at(field, first === to).map((one) => ({ ...one, ...(first === to && { isOneDay: true as const }) }))) : []),
     ...[...from].filter(([path, day]) => day < today && !all.some((one) => daysAgainst(one, '<').some((other) => other.path === path))).flatMap(([path]) => at(path, false).map((one) => ({ ...one, isSince: true as const }))),
-    ...until.flatMap(({ path, day }) => at(path, !from.has(path) || from.get(path) === day, !from.has(path) && day < today)),
+    ...until.flatMap(({ path, day }) => at(path, !from.has(path) || from.get(path) === day, !from.has(path) && day < today).map((one) => ({ ...one, ...(from.get(path) === day && { isOneDay: true as const }) }))),
     ...keys.flatMap((key) => (key.kind === 'part' ? at(key.field, false) : [])),
   ]
 }
@@ -200,7 +200,7 @@ export function goesByToday(text: string, question: CheckedQuestion, askable: As
     const numbers = ids.flatMap((id) => askable.numbers.find((one) => one.id === id) ?? askable.overThings?.numbers.find((one) => one.id === id) ?? [])
     const ofNow = [...numbers.flatMap((number) => {
       const found = gone.some((note) => note.startsWith(`"${number.title}" `)) ? null : ofToday(askable, number)
-      return found === null ? [] : [{ title: number.title, by: found.by, isMark: found.then === null, on: null, isOne: false }]
+      return found === null ? [] : [{ title: number.title, by: found.by, begun: begunBy(askable, number, found.by), isMark: found.then === null, on: null, isOne: false }]
     }), ...byHand(question, askable, all, new Set(numbers.flatMap(({ written }) => [...columnsNamed(written.where ?? '')]))), ...statesByHand(question, askable, all)]
     const times = ofNow.length === 0 ? [] : [...own, ...timesOver(question, askable, all)]
     // "products on sale" with `last_day >= '2025-12-31' OR last_day IS NULL` beside it: 8,893 that are on sale today, and 9,234 were
@@ -209,10 +209,12 @@ export function goesByToday(text: string, question: CheckedQuestion, askable: As
       const field = end === null || end.day >= question.today ? undefined : columnAt(question, askable, [end.path])?.field
       return field?.title !== undefined && by.includes(field.title) ? [{ title: field.title, isMoment: false, isUntil: true }] : []
     })[0]
-    return ofNow.flatMap(({ title, by, isMark, on, isOne }) => {
+    return ofNow.flatMap(({ title, by, begun = [], isMark, on, isOne }) => {
+      // "on rent on 31 December" as the contracts that began on that day and still run: 6 in place of 185. Those of a month are asked for as they are, and what was due by a day is said below
+      const isOther = (one: TimeOver): boolean => !by.includes(one.title) || (begun.includes(one.title) && one.isOneDay === true)
       // "the cancelled ones of June" are right by the mark of today, and "how many were open on 30 June" is not
       // "open opportunities at the end of September" as those that close after it: each of them is open today. What is open today and was written since October is right by the day on which it ends
-      const time = times.find((one) => !by.includes(one.title) && (isMark ? (one.isMoment && !isOne) || one.isSince : !one.isSince)) ?? (isMark || isFromToday ? undefined : (times.find((one) => one.isUntil && by.includes(one.title)) ?? (on === null ? twice(by) : undefined)))
+      const time = times.find((one) => isOther(one) && (isMark ? (one.isMoment && !isOne) || one.isSince : !one.isSince)) ?? (isMark || isFromToday ? undefined : (times.find((one) => one.isUntil && by.includes(one.title)) ?? (on === null ? twice(by) : undefined)))
       return time === undefined ? [] : [{ by, note: `"${title}" goes by ${by.map((one) => `"${one}"`).join(' and ')} as it ${on === null ? 'is today' : `was on ${on}`}. The time here goes by "${time.title}"${time.isSince ? FROM_THERE_ON : ''}.` }]
     })
   })
@@ -249,6 +251,15 @@ function columnAt({ tables, across }: CheckedQuestion, askable: Askable, path: r
   return table && field ? { table, name, field } : null
 }
 const missingIn = (expr: Expr): readonly string[] | null => (expr.kind === 'call' && expr.name === 'is_missing' && expr.args[0]?.kind === 'reference' && expr.args[0].reference.root === 'row' ? expr.args[0].reference.path : null)
+/** The columns by which a number of today begins, `begins_on <= today()`, when it goes by another one too: a time by such a day alone is what began then. */
+function begunBy(askable: Askable, { table, written: { where } }: AskableNumber | AskableAcross, by: readonly string[]): string[] {
+  const names = [...(where ?? '').matchAll(/([\p{L}_][\p{L}\p{N}_.]*)\s*<=?\s*today\(\)/gu)].map(([, name]) => name!)
+  const titles = names.flatMap((name) => {
+    const [as, field] = [name.slice(0, Math.max(0, name.lastIndexOf('.'))), name.slice(name.lastIndexOf('.') + 1)]
+    return askable.tables.find(({ id, name: called }) => (as === '' ? id === table : [id, called].includes(as)))?.fields[field]?.title ?? field
+  })
+  return by.every((one) => titles.includes(one)) ? [] : titles
+}
 /** What is missing, or comes after a day: `closed_at IS NULL OR closed_at >= '2026-07-01'`. */
 function endsAfter(expr: Expr): { path: string; day: string } | null {
   if (expr.kind !== 'logic' || expr.op !== 'or') return null
@@ -260,7 +271,7 @@ function endsAfter(expr: Expr): { path: string; day: string } | null {
   return null
 }
 /** What is as it is today. `on`: or as it was on this day. `isOne`: one state is chosen, as in "the cancelled orders of 1 October", and that is no question about how it stood. */
-interface OfNow { title: string; by: string[]; isMark: boolean; on: string | null; isOne: boolean }
+interface OfNow { title: string; by: string[]; /** Those among them by which it begins. */ begun?: string[]; isMark: boolean; on: string | null; isOne: boolean }
 /** "Open opportunities on 1 October" as `stage != 'Won' AND stage != 'Lost' AND closes_on > '2026-10-01'`, without the number of the company: it is the stage of today in the same way. */
 function statesByHand(question: CheckedQuestion, askable: Askable, all: readonly Expr[]): OfNow[] {
   const left = new Map<string, number>()

@@ -48,7 +48,7 @@ const setOf = (all: string): ReadonlySet<string> => new Set(all.split(' '))
 const CUSTOMER = setOf('customer customers client clients contact contacts patient patients guest guests buyer buyers purchaser requester requesters reporter applicant applicants candidate candidates tenant tenants member members subscriber subscribers insured policyholder passenger passengers student students pupil pupils participant participants shopper debtor debtors borrower lead leads person people user account accounts submitter recipient kunde kunden kundin auftraggeber besteller patientin mieter versicherter antragsteller bewerber bewerberin mitglied mitglieder teilnehmer gast debitor debitoren acheteur locataire cliente clientes comprador paciente huurder koper klant klanten utente')
 export const SUPPLIER: ReadonlySet<string> = setOf('supplier suppliers vendor vendors seller sellers carrier carriers courier partner partners creditor creditors lieferant lieferanten spediteur kreditor kreditoren fournisseur fournisseurs vendeur proveedor proveedores fornitore fornitori leverancier leveranciers')
 /** Who has written it. That alone does not say whether it is a customer. */
-const WROTE = setOf('from sender author absender von')
+export const WROTE = setOf('from sender author absender von')
 /** Who works on it, and what belongs to the company or to everybody: none of it is somebody's own. */
 const NOBODYS = setOf('assignee assigned agent owner operator employee employees staff colleague rep representative salesperson clerk handler manager creator editor bearbeiter mitarbeiter verantwortlicher sachbearbeiter ansprechpartner by shop store branch office warehouse support service helpdesk hotline desk department team group queue merchant product products item items article articles artikel produkt sku ean gtin model version category campaign currency country region tax vat unit template tag label status state type kind stage priority source url link href avatar photo etag')
 const IDS = setOf('id ids key number no nr num uuid guid ref reference identifier nummer kennung numero code')
@@ -76,7 +76,7 @@ function signIn(value: string | number): Sign | null {
 type Group = 'customer' | 'supplier' | 'nobody' | null
 const groupOf = (all: readonly string[]): Group => (all.some((word) => NOBODYS.has(word)) ? 'nobody' : all.some((word) => SUPPLIER.has(word)) ? 'supplier' : all.some((word) => CUSTOMER.has(word)) ? 'customer' : null)
 
-interface Field {
+export interface Field {
   path: string
   /** The words of its name and of the objects around it. */
   words: string[]
@@ -85,7 +85,7 @@ interface Field {
   group: Group
   value: string | number
 }
-interface Row {
+export interface Row {
   fields: Field[]
   /** The words of the list in which it stands and of the read that gave it. */
   about: string[]
@@ -93,7 +93,7 @@ interface Row {
   from: ReadForLetter | null
 }
 
-const isObject = (value: unknown): value is Record<string, Json> => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isObject = (value: unknown): value is Record<string, Json> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const compact = (text: string): string => text.replace(/[\s\-_/#.]/gu, '').toUpperCase().replace(/^0+(?=\d+$)/u, '')
 const digitsOf = (text: string): string => text.replace(/\D/gu, '')
 /** "+49 170 1234567" and "0170 1234567" are one. */
@@ -102,7 +102,7 @@ const phoneOf = (text: string): string | null => {
   return digits.length >= 7 && digits.length <= 15 ? digits.slice(-8) : null
 }
 const isNumberOfSomething = (value: string): boolean => /\d/u.test(value) && /^[\p{L}\p{N}][\p{L}\p{N}\-_/.#: ]{3,63}$/u.test(value.trim()) && compact(value).length >= 4 && !/^\d{4}-\d{2}-\d{2}/u.test(value)
-const isName = (value: string): boolean => value.length <= 120 && !/[\d@]/u.test(value) && plain(value).length > 1 && plain(value).length <= 8
+export const isName = (value: string): boolean => value.length <= 120 && !/[\d@]/u.test(value) && plain(value).length > 1 && plain(value).length <= 8
 
 /** `{ "K-1": {…}, "K-2": {…} }`, and objects with the same fields beside each other, are records of one kind. */
 function isList(value: Record<string, Json>): boolean {
@@ -111,7 +111,7 @@ function isList(value: Record<string, Json>): boolean {
   return inside.length > 1 && inside.length === Object.keys(value).length && (Object.keys(value).every((name) => /\d/u.test(name)) || inside.every((one) => shape(one) === shape(inside[0]!)))
 }
 
-function rowsOf(value: Json, from: ReadForLetter | null, about: readonly string[]): Row[] {
+export function rowsOf(value: Json, from: ReadForLetter | null, about: readonly string[]): Row[] {
   const rows: Row[] = []
   const walk = (given: Json, names: readonly string[], parent: Row | null): void => {
     const one = opened(given)
@@ -139,7 +139,7 @@ function rowsOf(value: Json, from: ReadForLetter | null, about: readonly string[
 // ── Whose it is ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** What is known of each: two with the same address or the same number are one. */
-class Parties {
+export class Parties {
   private readonly parents = new Map<string, string>()
   private readonly seen = new Set<string>()
   rootOf(token: string): string {
@@ -162,20 +162,20 @@ class Parties {
 /** Two can be called the same, and a family has one telephone. */
 const isWeak = (token: string): boolean => /^(?:name|phone):/u.test(token)
 
-interface Ours {
+export interface Ours {
   isOurs(address: string): boolean
 }
-const isOurOwn = (ours: readonly string[]): Ours => {
+export const isOurOwn = (ours: readonly string[]): Ours => {
   const domains = new Set(ours.map((one) => partyOf(one.startsWith('@') ? `x${one}` : one)))
   const all = new Set(ours.map((one) => one.toLowerCase()))
   return { isOurs: (address) => all.has(address) || domains.has(partyOf(address)) }
 }
 
-const idToken = (value: string | number): string => `id:${compact(String(value)).toLowerCase()}`
+export const idToken = (value: string | number): string => `id:${compact(String(value)).toLowerCase()}`
 const nameToken = (value: string): string => `name:${plain(value).sort().join(' ')}`
 
 /** By what the person of this field is known, such as their address or their number. */
-function tokensOf({ words: all, last, value }: Field, { isOurs }: Ours): string[] {
+export function tokensOf({ words: all, last, value }: Field, { isOurs }: Ours): string[] {
   const text = String(value).trim()
   const sign = signIn(value)
   if (sign !== null) return sign.kind === 'mail' ? [`mail:${text}`] : sign.kind === 'name' || sign.kind === 'phone' ? [`${sign.kind}:${sign.written.source}`] : []
@@ -190,7 +190,7 @@ function tokensOf({ words: all, last, value }: Field, { isOurs }: Ours): string[
   return IDS.has(last) && (CUSTOMER.has(all.at(-2) ?? '') || SUPPLIER.has(all.at(-2) ?? '')) ? [idToken(value)] : []
 }
 /** "first_name" and "last_name" beside each other. */
-function wholeName(fields: readonly Field[]): string | null {
+export function wholeName(fields: readonly Field[]): string | null {
   const [first, last] = [FIRST, LAST].map((names) => fields.find(({ words: all, value }) => typeof value === 'string' && (names.has(all.slice(-2).join('')) || names.has(all.at(-1)!)) && !all.includes('name') === !all.slice(-1).includes('name')))
   return first && last ? `${first.value} ${last.value}` : null
 }
@@ -213,7 +213,7 @@ function idsOf({ fields, about }: Row): Field[] {
 }
 
 /** Whom a record names itself. Null: nobody. */
-function ownerOf(row: Row, ours: Ours): Owned | null {
+export function ownerOf(row: Row, ours: Ours): Owned | null {
   const about = groupOf(row.about)
   for (const group of ['customer', 'supplier'] as const) {
     const fields = row.fields.filter((field) => field.group === group)
@@ -235,7 +235,7 @@ function ownerOf(row: Row, ours: Ours): Owned | null {
 /** The address and the telephone number of the record itself, in a field that says nobody else. */
 const plainTokens = (row: Row, ours: Ours): string[] => row.fields.filter(({ group, last, value }) => group === null && (PHONES.has(last) || signIn(value)?.kind === 'mail' || (typeof value === 'string' && addressIn(value) !== null))).flatMap((field) => tokensOf(field, ours))
 
-interface Whose {
+export interface Whose {
   parties: Parties
   /** Of each record, by one of its tokens. Nobody's are left out. */
   owners: Map<Row, string>
@@ -244,7 +244,7 @@ interface Whose {
   phones: Map<string, Set<string>>
 }
 
-function whoseAre(rows: readonly Row[], ours: Ours): Whose {
+export function whoseAre(rows: readonly Row[], ours: Ours): Whose {
   const parties = new Parties()
   const owners = new Map<Row, string>()
   const named: Array<readonly [string, string]> = []
@@ -421,7 +421,7 @@ const MOST_TOLD = 10
 const MOST_WRITTEN = 160
 
 /** The addresses of a field that holds nothing else. */
-function addressesOf(value: string): string[] {
+export function addressesOf(value: string): string[] {
   if (!value.includes('@') || value.length > 20_000) return []
   const parts = value.split(/[,;]/u).map((part) => part.trim()).filter((part) => part !== '')
   const all = parts.map(addressIn).filter((address) => address !== null)
@@ -430,7 +430,7 @@ function addressesOf(value: string): string[] {
 const LONGEST_NUMBER = 64
 
 /** To whom a letter goes, by what its action says. */
-function readersOf(input: Json, { parties, owners, phones }: Whose, rows: readonly Row[], ours: Ours): { roots: Set<string>; addresses: string[] } {
+export function readersOf(input: Json, { parties, owners, phones }: Whose, rows: readonly Row[], ours: Ours): { roots: Set<string>; addresses: string[] } {
   const roots = new Set<string>()
   const addresses: string[] = []
   const ownIds = new Map<string, Set<string>>()
@@ -460,7 +460,7 @@ function readersOf(input: Json, { parties, owners, phones }: Whose, rows: readon
 }
 
 /** What people call them: the name and the number, or what there is of it. */
-function calledOf(rows: readonly Row[]): string {
+export function calledOf(rows: readonly Row[]): string {
   const fields = rows.flatMap(({ fields: all }) => all.filter(({ group }) => group !== 'nobody'))
   const name = fields.find(({ last, words: all, value }) => (NAMES.has(last) || CUSTOMER.has(last)) && !FIRST.has(all.slice(-2).join('')) && !LAST.has(all.slice(-2).join('')) && typeof value === 'string' && (isName(value) || signIn(value)?.kind === 'name'))?.value ?? rows.map(({ fields: all }) => wholeName(all)).find((one) => one !== null) ?? fields.flatMap(({ value }) => (typeof value === 'string' && addressIn(value) !== null && value.includes('<') ? [value.slice(0, value.indexOf('<')).replace(/["']/gu, '').trim()] : [])).find(isName)
   const key = fields.find(({ last, words: all, group }) => IDS.has(last) && group === 'customer' && CUSTOMER.has(all.at(-2) ?? ''))?.value ?? rows.flatMap((row) => (row.about.some((word) => CUSTOMER.has(word) || SUPPLIER.has(word)) ? idsOf(row) : []))[0]?.value ?? fields.flatMap(({ value }) => (typeof value === 'string' && addressIn(value) !== null ? [addressIn(value)!] : []))[0]
@@ -469,7 +469,7 @@ function calledOf(rows: readonly Row[]): string {
 
 /** Whether a letter to somebody has anything to compare. Only then it is worth it to fetch the answers. */
 export const canHoldOthers = (texts: LetterTo['texts'], input: Json): boolean => texts.some(({ text }) => isLetter(text)) && canName(input)
-const isLetter = (text: string): boolean => /\s/u.test(text.trim()) && addressesOf(text).length === 0
+export const isLetter = (text: string): boolean => /\s/u.test(text.trim()) && addressesOf(text).length === 0
 /** Whether something in it can say who it is for. */
 const canName = (value: Json): boolean =>
   typeof value === 'number' || (typeof value === 'string' ? addressesOf(value).length > 0 || signIn(value) !== null || (value.length <= LONGEST_NUMBER && /\d/u.test(value)) : typeof value === 'object' && value !== null && Object.values(value).some((one) => canName(one as Json)))
@@ -504,7 +504,11 @@ export function ofSomebodyElse(letter: LetterTo): OfSomebodyElse[] {
     else open.push(...row.fields.map(({ value }) => String(value)))
     open.push(...row.fields.filter(({ group }) => group === 'nobody').map(({ value }) => String(value)))
   }
-  if (others.size === 0) return []
+  return others.size === 0 ? [] : standsInTexts({ texts: letter.texts, others, open, ours })
+}
+
+/** What of these people stands in the texts. `open`: what is no news to whoever reads them. */
+export function standsInTexts({ texts, others, open, ours }: { texts: LetterTo['texts']; others: ReadonlyMap<string, Row[]>; open: readonly string[]; ours: Ours }): OfSomebodyElse[] {
   // what it was asked with, such as the name for which it looked, says nothing about who may read it
   const known = new Known(open)
 
@@ -533,7 +537,7 @@ export function ofSomebodyElse(letter: LetterTo): OfSomebodyElse[] {
   }
   const order = new Map(OTHERS_KINDS.map((kind, at) => [kind, at]))
   const all = [...owned.values()].filter(({ roots }) => roots.size <= MOST_OWNERS).sort((a, b) => order.get(a.own.kind)! - order.get(b.own.kind)!)
-  for (const { path, text } of letter.texts) {
+  for (const { path, text } of texts) {
     if (!isLetter(text)) continue
     const own = new Letter(text)
     for (const one of all) {

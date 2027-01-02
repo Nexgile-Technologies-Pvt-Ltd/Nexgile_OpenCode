@@ -55,6 +55,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   tellsUse: 'setting.tellsUse',
   tellsWhoChanged: 'setting.tellsWhoChanged',
   testsFromCases: 'setting.testsFromCases',
+  testsReach: 'setting.testsReach',
   translations: 'setting.translations',
   usage: 'setting.usage',
   work: 'setting.work',

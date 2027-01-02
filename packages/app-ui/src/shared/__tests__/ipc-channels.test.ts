@@ -1129,6 +1129,7 @@ const EXPECTED_CHANNELS: string[] = [
   'workspace:getPermissions',
   'workspace:readImage',
   'workspace:writeImage',
+  'workspaceSettings:changed',
   'workspaceSettings:get',
   'workspaceSettings:update',
   'workspaces:checkSlug',

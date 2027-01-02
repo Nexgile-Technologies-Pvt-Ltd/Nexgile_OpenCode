@@ -39,7 +39,7 @@ export class MessagesToOne {
     if (!this.parts.isOn(areaId)) return null
     const { messagesToOne: rule } = await this.parts.policyOf(areaId, { caseId, release: releaseDigest })
     if (rule === null) return null
-    const isLeftOut = exceptions(rule.except)
+    const isLeftOut = namedIn(rule.except)
     const to = recipientsIn(input).filter((forms) => !forms.some(isLeftOut))
     if (to.length === 0) return null
     const began = await this.writers.of(scope)
@@ -53,12 +53,12 @@ export class MessagesToOne {
   }
 }
 
-/** Whether a spelling belongs to somebody whose messages are not counted. */
-function exceptions(except: readonly string[]): (form: string) => boolean {
-  if (except.length === 0) return () => false
+/** Whether a spelling belongs to somebody in a list of domains, addresses and telephone numbers. */
+export function namedIn(list: readonly string[]): (form: string) => boolean {
+  if (list.length === 0) return () => false
   const forms = new Set<string>()
   const domains: string[] = []
-  for (const entry of except) {
+  for (const entry of list) {
     const kind = kindOfException(entry)
     const found = kind === null ? null : formsOf(kind === 'domain' ? { kind: 'email', is: `a@${entry}` } : { kind, is: entry })
     if (!Array.isArray(found)) continue

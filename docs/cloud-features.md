@@ -17,11 +17,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-1123 channels.
+1124 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 876 | 0 |
+| Served by runner | 877 | 0 |
 | Served by web host | 58 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 182 | |
@@ -638,7 +638,7 @@ Works in the cloud:
 
 ### workspace
 
-5 channels: 5 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -649,6 +649,7 @@ Works in the cloud:
 | `workspace:writeImage` | Served by runner | owner and up, with `cowork.settings` | The workspace's icon. |
 | `workspaceSettings:get` | Served by runner | viewer and up | As on the desktop. |
 | `workspaceSettings:update` | Served by runner | owner and up, with `cowork.settings` | A setting for every member of the workspace; the default working folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `workspaceSettings:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### permissions
 

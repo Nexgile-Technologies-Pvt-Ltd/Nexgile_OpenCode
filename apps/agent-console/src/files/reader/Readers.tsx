@@ -12,7 +12,7 @@ import type { Choice, Extra, PageReading, Service } from './known.ts'
 import { TryReader } from './TryReader.tsx'
 import { goesIn, readerName } from './words.ts'
 
-const FORM = { path: 'files/reader/service', load: async () => (await withLateTexts(import('./ServiceForm.tsx'), 'agents.stop', 'agents.stop.covers', 'alerts', 'budgets', 'changes', 'memoryService', 'reads', 'secrets', 'setting')).ServiceButtons }
+const FORM = { path: 'files/reader/service', load: async () => (await withLateTexts(import('./ServiceForm.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'memoryService', 'reads', 'secrets', 'setting')).ServiceButtons }
 
 interface ReadersProps {
   area: AreaOfMe

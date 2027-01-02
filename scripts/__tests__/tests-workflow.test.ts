@@ -76,12 +76,12 @@ describe('test.yml', () => {
   // Run 52878227212 (31 Dec): the one Linux job was stopped at 60 minutes with 956 of 6,811 files done
   test('the unit tests run in parts: the job name, the list of parts and the step name the same count, on arm64 too', () => {
     const arm64 = (yaml.load(readFileSync(join(ROOT, '.github/workflows/linux-packages.yml'), 'utf8')) as { jobs: Record<string, unknown> }).jobs['unit-arm64']
-    for (const [job, name, run] of [
-      [workflow.jobs.unit, 'Unit tests (${{ matrix.os }}, part ${{ matrix.part }}/6)', step('unit', 'Run this part of the tests').run],
-      [arm64, 'Unit tests (ubuntu-24.04-arm, part ${{ matrix.part }}/6)', (arm64 as { steps: Step[] }).steps.find(s => s.name === 'Unit tests')?.run],
+    for (const [job, name, minutes, run] of [
+      [workflow.jobs.unit, 'Unit tests (${{ matrix.os }}, part ${{ matrix.part }}/6)', "${{ matrix.os == 'ubuntu-latest' && 60 || 90 }}", step('unit', 'Run this part of the tests').run],
+      [arm64, 'Unit tests (ubuntu-24.04-arm, part ${{ matrix.part }}/6)', 60, (arm64 as { steps: Step[] }).steps.find(s => s.name === 'Unit tests')?.run],
     ] as const) {
-      const unit = job as { name: string; 'timeout-minutes': number; strategy: { 'fail-fast': boolean; matrix: { part: number[] } } }
-      expect(unit).toMatchObject({ name, 'timeout-minutes': 60, strategy: { 'fail-fast': false, matrix: { part: [1, 2, 3, 4, 5, 6] } } })
+      const unit = job as { name: string; 'timeout-minutes': number | string; strategy: { 'fail-fast': boolean; matrix: { part: number[] } } }
+      expect(unit).toMatchObject({ name, 'timeout-minutes': minutes, strategy: { 'fail-fast': false, matrix: { part: [1, 2, 3, 4, 5, 6] } } })
       // a pipe into the saved output must not hide the exit code
       expect(run).toMatch(/set -o pipefail\nbun scripts\/ci\/unit-part\.ts \$\{\{ matrix\.part \}\}\/6 "\$RUNNER_TEMP\/failing-test-files\.txt" 2>&1 \| tee /)
     }

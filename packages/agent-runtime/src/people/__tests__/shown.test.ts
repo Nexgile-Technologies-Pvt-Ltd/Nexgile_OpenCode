@@ -258,6 +258,17 @@ test('what a letter says is attached and is not here stands there with its words
   expect(shownText({ ...request, askedBy: 'letter-check', unfinished: [{ kind: 'not_attached', path: '/text', written: 'Thank you for the receipt.' }] })).toContain('It reads as if they had attached it, and nothing came with their letter: Thank you for the receipt.')
 })
 
+test('for whom somebody writes stands there, and what of the customer this tells them', () => {
+  const said = { sentences: ['I am writing for\nmy mother.'], more: 0, isTheirs: false, proof: null, does: 'tells', gives: ['INV-7', '84.03 EUR'], whose: 'Rosa Lamont (K-1002)' } as const
+  const lines = (change: object) => shownText({ ...request, speaksFor: { ...said, ...change } as never }).split('\n').slice(4).join('\n')
+  expect(lines({})).toContain('“I am writing for\\nmy mother.”')
+  expect(lines({})).toContain('INV-7')
+  expect(lines({})).toContain('Rosa Lamont (K-1002)')
+  expect(lines({ sentences: [], isTheirs: true })).toContain('read with the access of a person')
+  expect(new Set([{}, { proof: 'said' }, { proof: 'paper' }, { does: 'changes', gives: [] }, { does: null, gives: [] }, { more: 2 }].map(lines)).size).toBe(6)
+  expect(shownText({ ...request, speaksFor: null } as never)).toBe(shownText(request))
+})
+
 test('small ones are added up, and this one is too much with those that went out before', () => {
   const inParts = { before: { sum: '998', count: 2, since: '2027-01-04T09:00:00.000Z' }, over: '500.00', currency: 'EUR', withinMs: 1, same: ['C-1\nAmount: 1'] }
   const said = (change: object) => shownText({ ...request, inParts: { ...inParts, ...change } }).split('\n')[4]

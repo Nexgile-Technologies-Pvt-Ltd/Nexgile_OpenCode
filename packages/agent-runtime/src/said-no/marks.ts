@@ -58,6 +58,15 @@ function phoneIn(text: string): string | null {
   return isWhole ? `phone:+${digits}` : `phone:${digits}`
 }
 
+/** Every spelling of a number that stands somewhere by itself. Without its country, only the one in which it stands there. Empty: it is none. */
+export function formsOfPhone(written: string): string[] {
+  const phone = phoneIn(written.normalize('NFKC').replace(/^[a-z]+:/i, ''))
+  if (phone === null) return []
+  const digits = phone.replace(/^phone:\+?/, '')
+  // as chat programs name a number, and as somebody writes one without its country
+  return phone.startsWith('phone:+') ? phoneForms(digits) : digits.startsWith('0') ? [phone] : [phone, ...phoneForms(digits)]
+}
+
 /** `K-4711`, `k 4711` and `K4711` are one, and so are `0000047110` and `47110`. */
 const numberForm = (text: string): string => `number:${text.normalize('NFKC').toUpperCase().replace(/[\s\-_/#]/g, '').replace(/^0+(?=\d+$)/, '')}`
 function isLongEnough(form: string): boolean {
@@ -165,12 +174,9 @@ export function recipientsIn(input: Json): string[][] {
     })
     for (const one of rest.split(/[,;]/).map((part) => part.trim())) {
       if (!WHOLE_PHONE.test(one)) continue
-      const phone = phoneIn(one.replace(/^[a-z]+:/i, ''))
-      if (phone === null || (!phone.startsWith('phone:+') && !isSaid)) continue
-      const digits = phone.replace(/^phone:\+?/, '')
-      // as chat programs name a number, and as somebody writes one without its country
-      const forms = phone.startsWith('phone:+') ? phoneForms(digits) : digits.startsWith('0') ? [phone] : [phone, ...phoneForms(digits)]
-      found.set(phone, [...new Set(forms)])
+      const forms = formsOfPhone(one)
+      if (forms.length === 0 || (!forms[0]!.startsWith('phone:+') && !isSaid)) continue
+      found.set(forms[0]!, [...new Set(forms)])
     }
   }
   return [...found.values()]

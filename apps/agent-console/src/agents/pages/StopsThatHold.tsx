@@ -25,7 +25,7 @@ export function useStops(area: string): Shown<Answer<'stops.list'>> {
 }
 
 const HELD = { path: 'agents/held', load: async () => (await withLateTexts(import('./HeldList.tsx'), 'agents.lift', 'agents.problem', 'agents.stop', 'agents.stop.covers', 'stopped.version')).HeldList }
-const OVER = { path: 'agents/held/over', load: async () => (await withLateTexts(import('./LeftOver.tsx'), 'agents.lift', 'agents.stop', 'agents.stop.covers')).LeftOver }
+const OVER = { path: 'agents/held/over', load: async () => (await withLateTexts(import('./LeftOver.tsx'), 'agents.lift', 'agents.stop.covers')).LeftOver }
 
 /** Their code comes when something is stopped. */
 export const StopsThatHold = (props: StopsProps & { stops: readonly OpenStop[] }) => <OpenPage<StopsProps & { stops: readonly OpenStop[] }> page={HELD} {...props} />

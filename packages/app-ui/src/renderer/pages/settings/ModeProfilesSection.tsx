@@ -14,6 +14,7 @@ import { SettingsCard, SettingsSection, SettingsToggle } from '@/components/sett
 import { WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { useCustomModes } from '@/hooks/useCustomModes'
 import { useListedModes } from '@/hooks/useListedModes'
+import { useSettingsOfOthers } from '@/hooks/useSettingsOfOthers'
 import type { LlmConnectionWithStatus } from '../../../shared/types'
 
 export interface ModeProfilesSectionProps {
@@ -41,6 +42,7 @@ export function ModeProfilesSection({ workspaceId, connections }: ModeProfilesSe
   // whenever the page shows or the profiles change
   const connectionKey = connections.map(connection => connection.slug).join('\n')
   React.useEffect(() => { load() }, [load, connectionKey])
+  useSettingsOfOthers(workspaceId, load)
   React.useEffect(() => {
     const onFocus = () => load()
     window.addEventListener('focus', onFocus)

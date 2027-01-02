@@ -1,5 +1,6 @@
 /** "How many open claims did we have at the end of June?" (#2481): numbers that say how things are today, and how they read for another day. */
 import { describe, expect, test } from 'bun:test'
+import { company, number } from '../../meanings/across/__tests__/company.ts'
 import { type Askable, askableOf, CAME_THEN, checkQuestion, FROM_THERE_ON, isOnlyOfToday, type MapEntries, tellTables, TOLD_OF_TODAY } from '../index.ts'
 import { ofToday } from '../on-another-day.ts'
 
@@ -93,6 +94,29 @@ describe('the same number with a time that is over', () => {
     for (const where of ["begins_on <= '2026-06-30'", "begins_on < '2026-07-01' AND (ends_on IS NULL OR ends_on >= '2026-06-30')"]) expect([where, notes(`SELECT contract_fees FROM contract WHERE ${where}`)]).toEqual([where, FEES])
     // those of one month and those of more than 30 days are asked for as they are
     for (const where of ["during(begins_on, '2026-06')", "begins_on >= '2026-06-01' AND begins_on < '2026-07-01'", "begins_on < today() - interval '30 day'", "begins_on < '2026-12-31'"]) expect([where, notes(`SELECT contract_fees FROM contract WHERE ${where}`)]).toEqual([where, []])
+  })
+  test('and when only what began on one day is taken: 6 machines were "on rent on 31 December", and 185 are (#2432)', () => {
+    const FEES = ['"Contract fees" goes by "First day" and "Last day" as it is today. The time here goes by "First day".']
+    for (const where of ["during(begins_on, '2026-06-30')", "begins_on = '2026-06-30'", "begins_on >= '2026-06-30' AND begins_on <= '2026-06-30'", "during(begins_on, '2026-06-30') AND contract_no <> 'A-1'"]) expect([where, notes(`SELECT contract_fees FROM contract WHERE ${where}`)]).toEqual([where, FEES])
+    // today itself is no day that is over, and a day of the other column is the day on which it ended
+    for (const where of ["during(begins_on, '2026-12-31')", "begins_on = today()"]) expect([where, notes(`SELECT contract_fees FROM contract WHERE ${where}`)]).toEqual([where, []])
+    // what goes by its first day alone has never an end: those of one day are right
+    const begun = over({ 'fees-so-far': { object: 'contract', formula: 'sum(fee)', where: 'begins_on <= today()' } })
+    expect(notes("SELECT fees_so_far FROM contract WHERE during(begins_on, '2026-06-30')", begun)).toEqual([])
+  })
+  test('the same of a number over several systems, and of one whose days stand in the table beside it', () => {
+    const map = company()
+    Object.assign(map.objects.order!.fields.ordered_on!, { title: 'Ordered on' })
+    Object.assign(map.objects.order!.fields.sent_on!, { title: 'Sent on' })
+    const waits = (of: string): string => `${of}ordered_on <= today() and (is_missing(${of}sent_on) or ${of}sent_on >= today())`
+    map.numbers.waiting = number('waiting', { title: 'Waiting', thing: 'order', where: waits('') })
+    map.numbers['weight-waiting'] = number('weight-waiting', { title: 'Weight waiting', thing: 'customer', formula: 'sum(order.weight)', where: waits('order.') })
+    const all = askableOf({ ...map, examples: {} }, Object.keys(map.objects), () => true, ['sales'], { things: Object.keys(map.things), connections: ['crm', 'erp', 'support', 'warehouse'] })
+    const said = (title: string): string[] => [`"${title}" goes by "Ordered on" and "Sent on" as it is today. The time here goes by "Ordered on".`]
+    const waiting = (time: string): string => `SELECT region, waiting FROM order JOIN customer WHERE during(ordered_on, '${time}') GROUP BY region`
+    expect([notes(waiting('2026-06-30'), all), notes(waiting('2026-06'), all)]).toEqual([said('Waiting'), []])
+    const weight = (time: string): string => `SELECT region, weight_waiting FROM customer WHERE during(order.ordered_on, '${time}') GROUP BY region`
+    expect([notes(weight('2026-06-30'), all), notes(weight('2026-06'), all)]).toEqual([said('Weight waiting'), []])
   })
   test('is as of today too when the month stands beside it, and the rest in the number', () => {
     const CLAIM = ['"Claim" goes by "Closed at" as it is today. The time here goes by "Written at".']

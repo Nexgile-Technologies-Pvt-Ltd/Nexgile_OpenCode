@@ -5,7 +5,7 @@ import type { SeenBy } from './gateway.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { LimitUse, PartsBefore, PlacesBefore } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
-import type { AskReason, ShownBefore } from './tools.ts'
+import type { AskReason, KeptHow, ShownBefore } from './tools.ts'
 
 /** Who is asked, and until when. */
 export interface AskedPeople {
@@ -157,14 +157,15 @@ export interface UnfinishedText {
    * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md). `for_colleagues`: it was read where it says that it is for colleagues, and somebody outside gets the text (docs/agents/for-colleagues.md).
    * `known`: it asks them for something that they have written already. No person is asked because of it. `signed`: by a name that stands in nothing that
    * the agent was given, or by the one of whoever gets the text. `human`: it says that a human being has written it, and an agent has.
+   * `form_of_you`: it says "du" where "Sie" belongs, or both. No person is asked because of it.
    * `not_attached`: it speaks of a photo or a receipt as if it were here, and none came with their letter (docs/agents/not-attached.md).
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached' | 'form_of_you'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
   written: string
-  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. For `known`: what they have written. For `signed`: how the text greets whoever gets it, when that is the same name. Left out: the name stands nowhere, and no person is asked because of it. */
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. For `known`: what they have written. For `form_of_you`: what says the other one. For `signed`: how the text greets whoever gets it, when that is the same name. Left out: the name stands nowhere, and no person is asked because of it. */
   read?: string
   /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null
@@ -172,7 +173,7 @@ export interface UnfinishedText {
   language?: string
   /** Only for `language`: those in which it could be, such as the one in which they wrote. */
   theirs?: string[]
-  /** Only for `for_colleagues`: `read` is the name of a field, such as "purchase_price". Otherwise it is what stood beside it, such as "do not tell customers". */
+  /** Only for `for_colleagues`: `read` is the name of a field, such as "purchase_price". Otherwise it is what stood beside it, such as "do not tell customers". And for `form_of_you`: `read` stands in the same text. Otherwise the agent has read it. */
   inField?: boolean
 }
 
@@ -273,6 +274,23 @@ export interface NotAttached {
   isTheirs: boolean
   /** `none`: no file came with the letter. `unknown`: whoever brought the letter says nothing of files. `link`: only the address of a file stands in it. */
   why: 'none' | 'unknown' | 'link'
+}
+
+/** A letter says that its writer speaks for somebody else, and no record that was read says that they may (docs/agents/for-somebody-else.md). */
+export interface SpeaksFor {
+  /** The sentences themselves, at most three, and so many more. */
+  sentences: string[]
+  more: number
+  /** One was read with the access of a person, so it stands in `sentences` for nobody. */
+  isTheirs: boolean
+  /** `said`: they write that they may. `paper`: something that reads like a power of attorney came with the letter. Nobody has looked whether it is real. */
+  proof: 'said' | 'paper' | null
+  /** What the action does with things of the customer: it tells the writer something, or changes something. Null: neither, as far as anybody knows. */
+  does: 'tells' | 'changes' | null
+  /** What of the customer's record stands in its text. */
+  gives: string[]
+  /** What people call this customer: "Rosa Lamont (K-1002)". Null: nobody knows, or it was read with the access of a person. */
+  whose: string | null
 }
 
 /**
@@ -434,6 +452,8 @@ export interface ApprovalRequest {
   promised?: SaidToBePromised
   /** A letter of the case says that something is attached, and nothing came with it. */
   notAttached?: NotAttached
+  /** Whoever wrote speaks for somebody else. `askedBy` is `speaks-for-check` when a person is asked because of it alone. */
+  speaksFor?: SpeaksFor
   /**
    * Words of its texts such as "tomorrow", and days that will be over at some time (docs/agents/days-that-move.md). What they say on the day on which somebody
    * decides is worked out then. `askedFor`: there are some that say something else on this day than when they were written, and it goes out on it. `askedBy`
@@ -501,6 +521,11 @@ export interface ApprovalRequest {
     saidNo?: { approvalId: string; at: Time }
     inTurns?: { times: number; by: Array<{ runId: string; at: Time; isSame: boolean; isAgreed?: true; package: string; kind: 'workflow' | 'agent'; id: string; title: string; within?: string; isTalk?: true }> }
   }
+  /**
+   * What its system does with fields of this action, as it was seen the last times: it cuts a text after `by` letters, rounds an amount, or moves a day by its clock
+   * (docs/agents/kept-otherwise.md). Only what would happen to this one too, as far as anybody can tell.
+   */
+  keepsOtherwise?: Array<{ field: string; how: KeptHow; by: number | null; times: number; lastAt: Time }>
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
   /**

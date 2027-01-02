@@ -15,6 +15,7 @@ So a program looks at each text before an action sends it. No model is asked, so
 | **What does not add up** | "3 × 49.90 EUR, that is 139.70 EUR", a total that its lines do not make, "Tuesday, 8 January 2027", which is a Friday: see [below](#what-does-not-add-up) |
 | **A question that they have answered already** | "Please tell us your order number", and it stands in their letter: see [below](#what-they-have-written-already) |
 | **Who has written it** | "Kind regards, Sarah Miller", and nobody has named a Sarah Miller, or she is the customer. "I am a real person, not a bot": see [below](#who-has-written-it) |
+| **"du" and "Sie"** for one person | "Sehr geehrte Frau Weber, schick uns bitte ein Foto von deiner Lampe", or "du" where your company says "Sie": see [below](#du-and-sie) |
 | **Words of the model** for whoever works with it | "Sure! Here is the email to the customer:" above the letter, "Let me know if you want it shorter" below it, a subject line inside of the text, a fence of three backticks around the whole |
 
 Whether the letter is [in the language of whoever reads it](their-language.md), and whether a word in other letters stands in the middle of it, is looked at in the same way.
@@ -153,10 +154,38 @@ Nothing is said about what stands in quotation marks or in code, about "Tick the
 
 It does not see who somebody claims to be without a name, such as "As the head of customer care, I have looked at it myself".
 
+## Du and Sie
+
+"Sehr geehrte Frau Weber, vielen Dank für Ihre Nachricht. Schick uns bitte ein Foto von deiner Lampe." Every sentence is right, and the letter is not. German, French, Spanish, Italian, Dutch, Portuguese and Polish have two words for "you": one for friends, children and colleagues, and one for everybody else. A model mixes them when it takes a sentence out of a template, or out of an answer that somebody else has got. And it says "du" to a customer who has written "Könnten Sie mir bitte sagen".
+
+So a program looks for both, in this order:
+
+| What it finds | What the agent hears |
+| --- | --- |
+| **Your company has written down which one it uses**, and the letter has the other one | These words of your instructions. They count more than what the customer writes |
+| **Both stand in one letter**, or "du" stands below "Sehr geehrte Frau Weber" | The two places. The first one reads like the choice, and the second one like the slip |
+| **Whoever wrote has said "Sie"**, nobody in the case has said "du", and the letter says "du" | The words of their letter |
+
+The agent hears it once, and may write the letter again. When it writes the same again, the letter goes out: a mixed letter is bad style, and no reason to ask a person. Whoever is asked for another reason reads it in the request. Nothing is said when somebody writes "du" and gets a "Sie", because that is polite everywhere.
+
+**Write it into the instructions**, and it holds for every letter. Words such as these are understood, in the language of the letter or in English:
+
+- `Wir siezen unsere Kunden.` `Duze niemanden.` `Anrede: Sie.` `Sprich Kunden mit "du" an.`
+- `Vouvoie les clients.` `Trata a los clientes de usted.` `Dai del Lei ai clienti.` `Spreek klanten aan met u.` `Trata por tu.` `Zwracaj się per Pan/Pani.`
+- `Use the formal form of address.` `Address customers informally.`
+
+A rule for some people only, such as "When the customer says du, say du", is read by the agent, and the program leaves it alone. So it does with instructions that name both.
+
+Nothing is said about what stands in quotation marks or in code, about the letters below, about names such as "Café du Nord", about a draft that an answer holds ("Hier ist dein Brief: Sehr geehrte Frau Weber, …"), and about words that can be something else: "Sie" and "Ihre" at the beginning of a sentence, which can be "she" and "they", the French "vous", which can be several friends, and the Spanish "su".
+
+**In the answer to a person in a conversation** it is the same, and they do not read the word, or the beginning of it, while it is written.
+
+It does not see a verb alone: "Schicken Sie uns ein Foto, und ruf uns an" says "Sie" once, and "ruf" is in no list. The agent is told to look at its verbs too.
+
 ## What happens then
 
 1. **The agent hears it first.** Nothing is done, and it reads which place is open and what it can do: fill it in with what the case says, look it up, or write the text so that it does not need it. Of a sum it reads what comes out, and that the mistake can be in the numbers before it just as well. It is told never to make it up. That costs nobody anything. In the record it is the refusal `not_finished`. All letters of one answer are told at once, and for one action in one step that happens three times at most.
-2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed), [a question that they have answered already](#what-they-have-written-already) and [a name below it that stands nowhere](#who-has-written-it). The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
+2. **What it sends again all the same, a person reads**, except a [form of address that it has only guessed](#how-somebody-is-addressed), [a question that they have answered already](#what-they-have-written-already), [a name below it that stands nowhere](#who-has-written-it) and [the wrong word for "you"](#du-and-sie). The request says at the top what is open, and for a sum both numbers. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
 3. **The person changes the text, says no, or says yes.** With "Change the text" they write what belongs there, and the agent sends that. A letter that is right as it stands goes out with the yes.
 
 **A step of the workflow** writes no text anew. So when an agent writes a letter and a step behind it sends it, the agent hears of a gap in its answer once, and may write the answer again. When the gap is still there, or the number that stands nowhere, or the sum that is wrong, a person is asked before the step sends it. Where the limits of the step or a budget leave no room for another answer, the first one counts, and the step does not fail because of it. Of an attachment nothing is said to the agent here, because nobody knows yet what goes along with the letter.
@@ -184,6 +213,7 @@ Fields for queries, code, addresses and choices are not looked at, and neither i
 - `contactsIn(text)` finds the telephone numbers, accounts, addresses and links. `new Given(texts).holds(contact)` says whether one stands in what the agent was given. What it insists on goes to the gateway as `nowhere` of the request, because only the step of the agent knows what it has read.
 - `asksAgain(text, letters)` finds what a text asks for although it stands in what people have written. Its words stand in `asks-again-words.ts`, one list for each language: what has a number, how somebody asks for it, and the words with which it is no question, such as "ready" or "correct". `new Given(texts, ofCase)` has both: all that the agent was given, and only what belongs to this case, without the examples in its instructions.
 - `signedBy(text)` finds as whom a text signs, `greetingOf(text)` whom it greets, and `saysHuman(text)` the sentences that say a human being has written it. `signedOfTexts(texts, given)` holds them against what the agent was given. The words stand in `signed-words.ts`.
+- `formsOfTexts(texts, given)` finds "du" where "Sie" belongs, `ruleOfForm(instructions, language)` what a company has written down, and `formWaitsFrom(text, given)` from where on nobody reads an answer yet that is still being written. Words that are nothing else stand in `forms-of-you-words.ts`, for each language: both words, how a rule names them, and what turns a rule around, such as "never" and "instead of".
 - `textsOfInput(action, schema, input)` of `@nexgile/agent-spec/unfinished` says which fields are texts, whether a file goes along, and whether the gaps are meant. `unfinishedIn(texts, around)` finds what is open. `workedOutWrongly(text, today)` finds the sums and the days of the week, each with `is`, what comes out.
 - The agent hears it in `packages/agent-runtime/src/agent-step/unfinished-text.ts`. The gateway asks a person with `UnfinishedTexts` in `packages/agent-runtime/src/gateway/unfinished.ts`, and keeps what it found as `unfinished` of the request. `askedBy` is `letter-check` when this is the only reason.
 - A new word for a gap, or another language, belongs into the lists in `packages/agent-spec/src/unfinished`, with one example that is found and one honest letter that is not.

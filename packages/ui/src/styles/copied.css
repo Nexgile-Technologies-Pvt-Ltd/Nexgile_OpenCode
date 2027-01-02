@@ -4,13 +4,14 @@
    Some words stand on a page only for whoever listens to it (`sr-only`): "Added" before each line of a comparison, "1,204 runs of Refunds"
    behind a 1,204. Whoever copies code out of a comparison, or a row of a table into another program, does not see them, and got them
    in between. So they are not copied. Where something is seen that is no text, a picture or a dot, its word stays: without it nothing
-   would be left of it.
+   would be left of it. The rule says `.sr-only` for its own element again where a `*` would mean the same: with `*` Chromium styles everything
+   around an element again that any page adds or takes away, and a long chart no longer scrolls smoothly (2027-01-02, has-selectors.test.ts).
 
    The other way round, a mark behind a sentence is set apart by its ground, which no other program gets: `copied-only` puts brackets round
    it that nobody sees (components/InBrackets.tsx).
    ============================================================================= */
 @layer base {
-  .sr-only:not(svg ~ *, [aria-hidden]:empty ~ *, :has(> svg) ~ *, :has(~ svg, ~ * > svg, ~ [aria-hidden]:empty)) {
+  .sr-only:not(svg ~ :where(.sr-only), [aria-hidden]:empty ~ :where(.sr-only), :has(> svg) ~ :where(.sr-only), :has(~ svg, ~ * > svg, ~ [aria-hidden]:empty)) {
     -webkit-user-select: none;
     user-select: none;
   }

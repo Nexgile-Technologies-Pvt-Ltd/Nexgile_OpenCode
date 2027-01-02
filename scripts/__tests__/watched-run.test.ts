@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ENDED_BY_US, watchedRun } from '../ci/watched-run'
+import { ENDED_BY_US, LONGEST_LINE, shortLines, watchedRun } from '../ci/watched-run'
 
 const folder = mkdtempSync(join(tmpdir(), 'watched-run-'))
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
@@ -26,6 +26,39 @@ const isRunning = (pid: number): boolean => {
     return false
   }
 }
+
+describe('a long line', () => {
+  /** What is shown of this text when it comes in pieces of so many bytes. */
+  const shownOf = (text: string, piece: number): string => {
+    const all: Uint8Array[] = []
+    const { take, end } = shortLines((bytes) => void all.push(bytes.slice()))
+    const bytes = new TextEncoder().encode(text)
+    for (let at = 0; at < bytes.length; at += piece) take(bytes.subarray(at, at + piece))
+    end()
+    return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(all))
+  }
+  const long = (more: number) => 'x'.repeat(LONGEST_LINE + more)
+
+  test.each([1, 7, 9_999, 10_000, 10_001, 1_000_000])('is shortened, and what stands around it is whole, in pieces of %d bytes', (piece) => {
+    const left = (more: number) => `${long(0)} … (${more} more bytes in this line)`
+    expect(shownOf(`one\n${long(0)}\n${long(1)}\n\n${long(50_000)}\ntwo\n`, piece)).toBe(`one\n${long(0)}\n${left(1)}\n\n${left(50_000)}\ntwo\n`)
+    // the last one has no end
+    expect(shownOf(`${long(3)}\n${long(2)}`, piece)).toBe(`${left(3)}\n${left(2)}`)
+  })
+
+  test('keeps a letter of several bytes whole', () => {
+    for (const piece of [1, 2, 3, 5, 100_000]) for (const before of [0, 1, 2, 3]) {
+      const shown = shownOf(`${'x'.repeat(LONGEST_LINE - before)}${'😀'.repeat(9)}\n`, piece)
+      const kept = Math.ceil(before / 4)
+      expect(shown).toBe(`${'x'.repeat(LONGEST_LINE - before)}${'😀'.repeat(kept)} … (${(9 - kept) * 4} more bytes in this line)\n`)
+    }
+  })
+
+  test('is kept whole for who reads the output afterwards', async () => {
+    const { output, shown } = await run("console.log('(fail) ' + 'x'.repeat(1_000_000)); console.log('behind')", 60_000)
+    expect([output.length, shown.length < LONGEST_LINE + 100, shown.endsWith('bytes in this line)\nbehind\n')]).toEqual([1_000_016, true, true])
+  }, 60_000)
+})
 
 describe('a command', () => {
   test('that ends by itself keeps its code and both of its outputs', async () => {

@@ -6,6 +6,9 @@
  * so many stands still meanwhile. So at most three lie there. With more, the ones that only say that something is over go, and one notice tells how many
  * notifications are unread and leads to the inbox, which has them all. What waits for the person keeps a notice of its own as long as there is room.
  *
+ * A tab in the background tells the desktop, which shows one after another and keeps each (`DesktopPile`). Whoever opens their computer in the morning is
+ * told in one moment what came in the night: three have a notification of their own, and one tells of all the others.
+ *
  * What the page in front of the person says already is marked read: one call for all that came while the last call was on its way.
  */
 import { READ_IDS_PER_CALL } from './inbox-store'
@@ -115,6 +118,74 @@ export class NoticePile {
     this.said = count
     const { title, action } = this.deps.together(count)
     this.toasts?.(title, { id: ALL_TOGETHER, ...(action ? { action } : {}) })
+  }
+}
+
+/** So many have a notification of their own on the desktop within so long a time. The one for all is renewed no more often than that either. */
+export const DESKTOP_AT_ONCE = 3
+export const DESKTOP_WITHIN_MS = 10_000
+
+export interface DesktopDeps {
+  /** Shows the one for all, in the place of the one before. */
+  together(count: number): unknown
+  setTimeout(work: () => void, ms: number): unknown
+  now(): number
+}
+
+export class DesktopPile {
+  /** When those with a notification of their own were shown. */
+  private own: number[] = []
+  /** How many came without one since the last that told of all. */
+  private gathered = 0
+  private unread = 0
+  private isCounted = false
+  private saidAt = -Infinity
+  private isWaiting = false
+
+  constructor(private readonly deps: DesktopDeps) {}
+
+  /** `one` shows it by itself, and says whether the browser let it. */
+  show(one: () => boolean): boolean {
+    const now = this.deps.now()
+    this.isCounted = false
+    this.own = this.own.filter((at) => now - at < DESKTOP_WITHIN_MS)
+    if (this.own.length < DESKTOP_AT_ONCE) {
+      if (!one()) return false
+      this.own.push(now)
+      return true
+    }
+    this.gathered++
+    this.wait()
+    return true
+  }
+
+  /** The platform said how many are unread. It says so after the notifications, and a browser lets the clock of a hidden tab wait for up to a minute. */
+  count(unread: number): void {
+    this.unread = unread
+    this.isCounted = true
+    if (this.mayTell()) this.tell()
+  }
+
+  private mayTell(): boolean {
+    return this.gathered > 0 && this.deps.now() - this.saidAt >= DESKTOP_WITHIN_MS
+  }
+
+  private wait(): void {
+    if (this.isWaiting) return
+    this.isWaiting = true
+    this.deps.setTimeout(() => {
+      this.isWaiting = false
+      if (this.mayTell()) this.tell()
+      else if (this.gathered > 0) this.wait()
+    }, Math.max(COUNT_EVERY_MS, this.saidAt + DESKTOP_WITHIN_MS - this.deps.now()))
+  }
+
+  private tell(): void {
+    this.saidAt = this.deps.now()
+    const count = this.isCounted ? this.unread : Math.max(this.unread, this.gathered)
+    this.gathered = 0
+    // read on another device meanwhile
+    if (count > 0) this.deps.together(count)
   }
 }
 

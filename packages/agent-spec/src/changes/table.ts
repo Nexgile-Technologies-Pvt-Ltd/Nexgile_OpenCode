@@ -467,6 +467,13 @@ const APPROVAL: Shape = {
 /** Whether somebody hears of it when this changes back what a person has changed. */
 const changedSince: RiskRule = (before, after, around) => more(level((then) => (then === 'do_it' ? 2 : then === 'ask' ? 0 : 1)))(own(before, 'then'), own(after, 'then'), around)
 
+/** A list of fields by name: one more means `more`, one less the contrary, and another word for the same one changes nothing of who hears of it. */
+const namedFields = (more: 'safer' | 'riskier'): RiskRule => (before, after) => {
+  const [a, b] = [Object.keys((before ?? {}) as object), Object.keys((after ?? {}) as object)]
+  const [isMore, isLess] = [b.some((name) => !a.includes(name)), a.some((name) => !b.includes(name))]
+  return isMore && isLess ? 'unclear' : isMore ? more : isLess ? (more === 'safer' ? 'riskier' : 'safer') : more === 'safer' ? 'unclear' : 'neutral'
+}
+
 const CHECK: Shape = {
   name: 'check',
   fields: {
@@ -478,6 +485,9 @@ const CHECK: Shape = {
     late: time(more(duration), absent('5m')),
     // without it a person is asked about a value, and about a state nobody
     changed_since: value(changedSince, { ...optional, covers: ['then', 'reason'] }),
+    // with it somebody hears more, and with a field that may differ nobody hears of it
+    same: value(namedFields('safer'), optional),
+    may_differ: value(namedFields('riskier'), optional),
   },
 }
 

@@ -18,7 +18,7 @@ const FOUND: Appointment = {
   ...at('11:00', '12:00'), isSeries: false, timeZone: 'Europe/Berlin', taken: [{ of: 'mia@acme.test', kind: 'calendar', ...at('11:30', '12:30'), isOurs: false }], more: 0, isPast: false,
   free: [at('09:30', '10:30'), at('12:30', '13:30'), at('15:00', '16:00'), at('11:00', '12:00', '14'), at('11:00', '12:00', '15')],
 }
-const view = { danger: [], died: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, answered: [], isAnswer: false, state: 'open', moving: null } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { danger: [], keepsOtherwise: [], died: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, cameIn: null, speaksFor: null, appointment: null, answered: [], isAnswer: false, state: 'open', moving: null } as unknown as Parameters<typeof FarAbove>[0]['view']
 
 function markup(language: Language, change: Partial<Appointment> | null = {}, zone = 'Europe/Berlin'): string {
   const memory = createMemory()

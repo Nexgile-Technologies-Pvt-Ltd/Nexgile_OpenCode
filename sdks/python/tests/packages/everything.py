@@ -363,7 +363,7 @@ by_function = action(
         title="Order", description="Which one.", nullable=False,
     ),
     effect="final",
-    key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true", changed_since="do_it", because="Others change it all day."),
+    key=lambda c: [c.run.case_id], key_sent_as="none", check=check("one-order", "true", changed_since="do_it", because="Others change it all day.", same=lambda c: {"word": c.output.status}, may_differ={"price": "It rounds."}),
     limit=limit.sum(lambda c: c.input.amount, money("1.00", "USD"), per="month", for_="agent"),
     approval=approval.needed(
         when=lambda c: c.input.amount > Decimal("0.50"), by=LEAD, deadline="1m", stand_in=HEAD, in_parts=approval.each_alone("Each one stands by itself."), as_before=approval.anywhere("It may go anywhere.")

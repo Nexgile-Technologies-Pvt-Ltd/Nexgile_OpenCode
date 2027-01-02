@@ -38,7 +38,8 @@ left are no longer shown.
 While Nexgile is open in a tab you are not looking at, your browser can show a notification for each new item. Turn
 them on under **Account → Notifications → Browser notifications**: the button asks your browser for permission (the
 inbox never asks by itself). With several tabs open you get one notification, not one per tab. Clicking it brings the
-tab forward, marks the item read and opens its page. Notifications that are not urgent (a thread finished, a member
+tab forward, marks the item read and opens its page. When many come at once, as after a night without a network, you get
+three, and one that says how many are unread and opens your inbox. Notifications that are not urgent (a thread finished, a member
 joined) only ever show inside the app. If your browser blocked them, the page says so; allow them in the browser's site
 settings.
 

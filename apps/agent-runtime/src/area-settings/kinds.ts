@@ -18,6 +18,7 @@ import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { ASKS_NOBODY, type FilePasswords } from '@nexgile/agent-runtime/locked-files'
 import { NO_NIGHT_REST, type NightRest } from '@nexgile/agent-runtime/night-rest'
 import { NO_TELEPHONES, type TelephonesRule } from '@nexgile/agent-runtime/telephones'
+import { NOBODY_OUTSIDE, type TestsReach } from '@nexgile/agent-spec/tests-reach'
 import { NOTHING_SAID, type WorkingTime } from '@nexgile/agent-runtime/work-time'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { tellProblems } from '../alert-problems.ts'
@@ -50,9 +51,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'filePasswords' | 'fileSizes' | 'improvesIn' | 'nightRest' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'takeBackSeconds' | 'telephones' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'translations' | 'usage' | 'work' | 'workingTime' | 'writing'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'filePasswords' | 'fileSizes' | 'improvesIn' | 'nightRest' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'takeBackSeconds' | 'telephones' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'testsReach' | 'translations' | 'usage' | 'work' | 'workingTime' | 'writing'>
 const WITHOUT_AREA: OfArea = {
-  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, filePasswords: ASKS_NOBODY, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, nightRest: NO_NIGHT_REST, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, takeBackSeconds: TAKE_BACK_SECONDS, telephones: NO_TELEPHONES, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, translations: USUAL_TRANSLATIONS, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID, writing: NOT_SAID_HOW,
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, filePasswords: ASKS_NOBODY, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, nightRest: NO_NIGHT_REST, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, takeBackSeconds: TAKE_BACK_SECONDS, telephones: NO_TELEPHONES, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, testsReach: NOBODY_OUTSIDE, translations: USUAL_TRANSLATIONS, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID, writing: NOT_SAID_HOW,
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -461,6 +462,17 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       isInFile: isInFile('telephones'),
       read: (_id, value) => readValue(AREA_VALUES.telephones, value),
       write: (value) => ({ ...withoutMissing(value) }),
+    }),
+    // it gives no right: what a package may do is the same, and only nobody is asked again about these
+    testsReach: oneKind<TestsReach>({
+      isThere: (id) => byId.get(id)?.forTests ?? false,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('testsReach'),
+      isInFile: isInFile('testsReach'),
+      read: (_id, value) => readValue(AREA_VALUES.testsReach, value),
+      write: (value) => ({ people: [...value.people], connections: [...value.connections] }),
     }),
     // whoever is asked types a password in, and reads nothing of the file by that
     filePasswords: oneKind<FilePasswords>({
