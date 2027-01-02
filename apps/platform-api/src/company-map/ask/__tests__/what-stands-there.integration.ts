@@ -288,6 +288,19 @@ test('the question names another day of the same rows than the number goes by: t
   expect((await ask('Turnover of each month of 2026', one)).rounds).toBe(1)
 })
 
+test('a question about working days: the model hears once that Saturdays and Sundays are among the days, and how many others there are', async () => {
+  const [each, mean] = ["SELECT avg(turnover) AS a_day FROM (SELECT date_trunc('day', sent_on) AS day, turnover FROM invoice WHERE during(sent_on, '2026-05') GROUP BY 1)", "SELECT turnover / 21.0 AS a_day FROM invoice WHERE during(sent_on, '2026-05')"]
+  const right = await ask('What is our turnover per working day in May 2026?', each, mean)
+  expect(right.told[0]).toContain('divide the number of the whole time by them: from 2026-05-01 to 2026-05-31 there are 21 days from Monday to Friday, so write / 21.0, and')
+  const [{ euros }] = await w.erpShop.admin.query("select (sum(amount) / 21)::text as euros from sales.invoices where sent_on between '2026-05-01' and '2026-05-31'").then(({ rows }) => rows as [{ euros: string }])
+  const SAYS = 'The question speaks of working days, and every day of the week counts here.'
+  const ONLY = 'Working days are Monday to Friday here, and holidays are among them.'
+  expect([right.rounds, Number(right.card.value).toFixed(2), (right.card.says ?? []).includes(SAYS), (right.card.says ?? []).includes(ONLY)]).toEqual([2, Number(euros).toFixed(2), false, true])
+  const stays = await ask('Turnover per business day in May 2026', each, each)
+  expect([stays.rounds, (stays.card.says ?? []).includes(SAYS), (stays.card.says ?? []).includes(ONLY)]).toEqual([2, true, false])
+  expect((await ask('What is our turnover per day in May 2026?', each, each)).card.says ?? []).not.toContain(SAYS)
+})
+
 const NET = 'SELECT sum(net_ct) / 100 AS net FROM invoice'
 const note = (of = 'Invoice', amount = 'Net amount'): string => `"${amount}" of "${of}" is added up as it stands, whatever currency "Currency" of "Invoice" names.`
 const sumOf = (rate: number): number => Math.round(INVOICES.reduce((sum, { no, cents: one }) => sum + one * (no % 10 === 0 ? rate : 1), 0) * 100) / 10_000

@@ -79,6 +79,8 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['The map says of "State" of "Job": "void: "a mistake". It does not count." Nothing here looks at that, and every row counts: "done" 4866, "a, b" 177 and "open" 2.', 'The company map says of “State” of “Job”: “void: "a mistake". It does not count.” Nothing looked at that here, and every row counts: done (4,866), a, b (177), and open (2).'],
   ['"City" is closed for every question, and so the lines here are by "Customer kind".', 'Nobody is allowed to see “City” in an answer, so this answer is grouped by “Customer kind” instead.'],
   ['"First name", "Last name" are closed for every question, and so the lines here are by "Team".', 'Nobody is allowed to see “First name” and “Last name” in an answer, so this answer is grouped by “Team” instead.'],
+  ['Working days are Monday to Friday here, and holidays are among them.', 'Working days here are Monday to Friday. Public holidays count as working days too.'],
+  ['The question speaks of working days, and every day of the week counts here.', 'You asked about working days. Every day of the week counts here, also Saturday and Sunday.'],
   ['The time here goes by "Planned for", and each line goes by "Finished at".', 'The period was chosen by the date in “Planned for”, and the lines go by the date in “Finished at”.'],
   ['The time here goes by "Planned for", and the question says "finished".', 'The period was chosen by the date in “Planned for”. You asked about “finished”.'],
   ['This is how many customers there are, and the question asks for contracts.', 'This is how many customers there are. The question asks for contracts.'],

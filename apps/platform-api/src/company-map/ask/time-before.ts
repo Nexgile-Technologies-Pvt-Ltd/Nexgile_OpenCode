@@ -10,7 +10,7 @@ const unitOf = ({ from, to }: Days): PeriodUnit | null => PERIOD_UNITS.find((uni
 const nameOf = (time: Days): string => { const unit = unitOf(time); return unit ? nameOfUnit(time.from, unit) : `${time.from} to ${time.to}` }
 
 /** The times in the facts of an answer, each once. */
-const timesOf = (days: string | undefined): Map<string, Days> =>
+export const timesOf = (days: string | undefined): Map<string, Days> =>
   new Map([...(days ?? '').matchAll(/" is (\d{4}-\d\d-\d\d)(?: to (\d{4}-\d\d-\d\d))?\./g)].map(([, from, to = from]) => [`${from} ${to}`, { from: from!, to: to! }]))
 
 /** Words that move a time or name one, in the languages of the app, and in Hindi, Arabic and Dutch: who says one of these means another time than the last one, or may. */

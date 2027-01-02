@@ -238,6 +238,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.everyLine', isBeside: true, is: /^"(.+?)" counts every row of "(.+?)" here, whatever stands in (".+")\. The question only chooses by them what has at least one such row\.$/,
     read: ([, of, table, fields], language) => ({ of: of!, table: table!, fields: withinMarks(fields!, language) }),
   },
+  { key: 'dataAnswer.says.everyDay', isBeside: true, is: /^The question speaks of working days, and every day of the week counts here\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.mondayToFriday', is: /^Working days are Monday to Friday here, and holidays are among them\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.goesByTwoDays', isBeside: true, is: /^The time here goes by "(.+?)", and each line goes by "(.+)"\.$/, read: ([, by, line]) => ({ by: by!, line: line! }) },
   { key: 'dataAnswer.says.goesByDay', isBeside: true, is: /^The time here goes by "(.+?)", and the question says "(.+)"\.$/, read: ([, by, word]) => ({ by: by!, word: word! }) },
   { key: 'dataAnswer.says.onlyLate', isBeside: true, is: /^"(.+)" counts only what is late already, and the question asks for all that is not paid\.$/, read: ([, number]) => ({ number: number! }) },
@@ -409,6 +411,9 @@ export const onlyYes = (field: string, table: string): string => `Only rows with
 export const notNamed = (said: string): string => `The question says "${said}", and what was counted never names it.`;
 /** "More than 10,000 euros", held against an amount that is kept in cents. */
 export const heldInCents = (title: string, cents: number): string => `"${title}" is held against ${cents.toLocaleString('en-US')} cents here, and that is ${(cents / 100).toLocaleString('en-US')} in the currency itself.`;
+/** "How many jobs do we finish per working day?", and Saturdays and Sundays are among the days. */
+export const MONDAY_TO_FRIDAY = 'Working days are Monday to Friday here, and holidays are among them.'
+export const EVERY_DAY = 'The question speaks of working days, and every day of the week counts here.'
 /** "How many credit notes, and over what amount?", and the card shows how many. */
 export const ASKS_MORE = 'The question asks for more than this one number, and the rest is not here.'
 /** "740 credit notes, over 114,142": the amount is of the credit notes, and 740 are all invoices. */
