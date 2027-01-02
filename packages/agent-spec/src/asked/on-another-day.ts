@@ -204,7 +204,17 @@ export function goesByToday(text: string, question: CheckedQuestion, askable: As
       return time === undefined ? [] : [{ by, note: `"${title}" goes by ${by.map((one) => `"${one}"`).join(' and ')} as it ${on === null ? 'is today' : `was on ${on}`}. The time here goes by "${time.title}"${time.isSince ? FROM_THERE_ON : ''}.` }]
     })
   })
-  return { notes: [...new Set([...said.map(({ note }) => note), ...countedIn(question, askable).flatMap(({ all, came }) => [...markedToday(question, askable, all), ...cameThen(question, askable, all, came)])])], by: said.flatMap(({ by }) => by) }
+  return { notes: [...new Set([...said.map(({ note }) => note), ...countedIn(question, askable).flatMap(({ all, came }) => [...markedToday(question, askable, all), ...cameThen(question, askable, all, came)]), ...looksToday(question, askable)])], by: said.flatMap(({ by }) => by) }
+}
+/** "Turnover of 2026 with customers who rented a crane", looked for among the contracts that run today: whoever has brought the crane back since is missing, and 2.9 million stood there in place of 15.3 (#2558). */
+function looksToday(question: CheckedQuestion, askable: Askable): string[] {
+  const time = timesOver(question, askable, allIn(question.where)).find(({ isSince }) => !isSince)
+  return time === undefined ? [] : (question.chosen ?? []).flatMap(({ isNot, tables, where }) => {
+    const among = { ...question, tables }
+    const found = isNot ? [] : allIn(where).flatMap((one) => daysAgainst(one, '>')).flatMap(({ path, day }) => (day < question.today ? [] : (columnAt(among, askable, [path]) ?? [])))
+    const by = [...new Set(found.map(({ name, field }) => field.title ?? name))]
+    return by.length === 0 ? [] : [`"${found[0]!.table.title}" goes by ${by.map((one) => `"${one}"`).join(' and ')} as it is today. The time here goes by "${time.title}".`]
+  })
 }
 /** Nothing in it is of some day: it counts what is there now, by hand or with numbers that say how things are today. `text`: the query as it was written. */
 export function isOnlyOfToday(text: string, question: CheckedQuestion, askable: Askable): boolean {

@@ -45,7 +45,7 @@ export function isOfSomeTime(asked: string, at: number | null = null): boolean {
 
 const LOOKS_IN = /\b(?:exists|in)\s*\(\s*select\b/giu
 /** Where the bracket that stands at `from` is closed. */
-function closedAt(text: string, from: number): number {
+export function closedAt(text: string, from: number): number {
   let [depth, isText] = [0, false]
   for (let at = from; at < text.length; at++) {
     if (text[at] === "'") isText = !isText

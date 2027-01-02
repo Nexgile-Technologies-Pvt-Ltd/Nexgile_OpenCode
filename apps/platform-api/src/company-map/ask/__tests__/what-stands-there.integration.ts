@@ -37,7 +37,7 @@ beforeAll(async () => {
       insert into sales.contracts select no, customer_no, case when no % 4 = 0 then 'lift' else 'crane' end from sales.invoices;
       grant select on sales.contracts to ${erpShop.reader};
       create table sales.machines (serial int primary key, customer_no text, sort text); insert into sales.machines select contract, customer_no, sort from sales.contracts; grant select on sales.machines to ${erpShop.reader};
-      alter table sales.contracts add column serial int; update sales.contracts set serial = contract;
+      alter table sales.contracts add column serial int, add column ends_on date; update sales.contracts set serial = contract, ends_on = case when contract % 8 <> 0 then date '2026-02-01' end;
       create table sales.articles (article text primary key, name text, base_unit text);
       insert into sales.articles values ('A1', 'Cable', 'M'), ('A2', 'Lamp', 'ST'), ('A3', 'Oil', 'L');
       create table sales.deliveries (no int primary key, article text, land text, qty numeric(12, 3), uom text, ordered numeric(12, 3), one text, price numeric(12, 2), price_unit int, per_one int, kind text, movement text, signed numeric(12, 2));
@@ -598,4 +598,24 @@ test('the machine stands two links away, over the contract: the same is heard an
   expect([right.rounds, sum(right.card), right.card.says?.filter((one) => one.startsWith('Every row of')) ?? []]).toEqual([2, euros(({ no }) => no % 4 === 0), []])
   const stays = await ask('How much did we charge by debtor with lifts?', count(theirs, more), count(theirs, more))
   expect([stays.rounds, sum(stays.card), stays.card.says?.slice(0, 1)]).toEqual([2, euros(({ customer }) => withLift.has(customer)), ['Every row of "Invoice" counts here whose "Debtor" has one of "Machine", also those that have nothing to do with it.']])
+})
+test('"debtors who had a lift" are not only those who have one today: the model hears it, and the card says it when it stays so (#2558)', async () => {
+  await contracts()
+  const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/contract')
+  await w.change('object/contract', { fields: { ...fields, ends_on: { type: 'string', format: 'date', nullable: true, title: 'Last day', agents_may: ['show', 'group'] } } })
+  const whom = (more: string): string => `SELECT sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE during(i.sent_on, '2026-05') AND EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = d.customer_no AND k.sort = 'lift'${more})`
+  const today = whom(' AND (k.ends_on IS NULL OR k.ends_on >= today())')
+  // (each twelfth invoice is of May)
+  const charged = (isOne: (no: number) => boolean): string => {
+    const own = new Set(INVOICES.filter(({ no }) => isOne(no)).map(({ customer }) => customer))
+    return (INVOICES.filter(({ no, customer }) => own.has(customer) && no % 12 === 4).reduce((all, { cents: one }) => all + one, 0) / 100).toFixed(2)
+  }
+  const [ever, still] = [charged((no) => no % 4 === 0), charged((no) => no % 8 === 0)]
+  expect(ever).not.toBe(still)
+  const right = await ask('What did we charge in May 2026 to debtors who had a lift?', today, whom(''))
+  expect(right.told[0]).toContain('"Contract" goes by "Last day" as it is today. The time here goes by "sent_on". Inside of EXISTS only what runs today is found, and whoever had one before and has none now is missing.')
+  const ofToday = ({ says }: DataAnswerCard): string[] => says?.filter((one) => one.includes('as it is today')) ?? []
+  expect([right.rounds, Number(right.card.value).toFixed(2), ofToday(right.card)]).toEqual([2, ever, []])
+  const stays = await ask('What did we charge in May 2026 to debtors with a lift?', today, today)
+  expect([stays.rounds, Number(stays.card.value).toFixed(2), ofToday(stays.card)]).toEqual([2, still, ['"Contract" goes by "Last day" as it is today. The time here goes by "sent_on".']])
 })
