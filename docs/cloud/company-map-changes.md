@@ -12,6 +12,7 @@ The names and types of the tables of a [source](company-map-sources.md) are read
 | --- | --- |
 | A new column, another order, more room for a text or more digits, a new table, a column that no entry names is gone | nothing |
 | A column that an entry needs is gone | the entry is outdated at once |
+| Somebody writes an entry by hand with a column that the last list does not have, and that no list had before | the column can have come today, so the source is read again at once. Does it not have the column either, the entry is outdated, and until then it stays in use |
 | It holds something else now: a number is a text, a day is a text | the entry is outdated at once |
 | A moment has a time zone now and had none before, or the other way round | the entry is outdated at once, because each day begins at another hour |
 | A whole table is gone | the source is read again half an hour later, because a new release can take a table away for some minutes. Is it still gone, its entries are outdated |
@@ -111,9 +112,9 @@ On the page **Sources** of the company map, a source that changed says so beside
 
 Everybody sees the changes of the sources that they may ask, with the entries that they may see. Who may approve in the map can answer:
 
-- **It is the same.** The column or the table has another name now. Where exactly one new column stands at the same place with the same sort of value, it is proposed. Where several fit, a person says which. The new name goes into the entries that name the old one. They are approved by whoever pressed; a number that only uses the field keeps the approval that it had. An entry that needs several people to approve it gets the name as a draft and waits for them. A lookup with a statement that somebody wrote keeps its words: the page says so, and a person writes the new name into it. What was said once is remembered: when somebody brings an older version of the map back, the entries stop with the next look, and the name that was confirmed is proposed again.
+- **It is the same.** The column or the table has another name now. Where exactly one new column stands at the same place with the same sort of value, it is proposed. Where several fit, a person says which. The new name goes into the entries that name the old one. They are approved by whoever pressed; a number that only uses the field keeps the approval that it had. An entry that needs several people to approve it gets the name as a draft and waits for them. A lookup with a statement that somebody wrote keeps its words: the page says so, and a person writes the new name into it. What was said once is remembered: when somebody brings an older version of the map back, the entries stop with the next look, and the name that was confirmed is proposed again. Whoever confirms a name says nothing about the rest: what got another name and another type at once is asked about its type next, and the entry waits for that answer too.
 - **It is right as it is.** The type is another one, and the entries mean the same as before. They keep their approval.
-- **Use it again.** The source is as it was. Nothing counts again by itself, and one press brings each entry back with the approval that it had.
+- **Use it again.** The entries have all that they need again. Mostly the source is as it was: *Table KNA1 is as it was*. Or somebody has written the new name into an object by hand, and the numbers over it wait: *The map names another table now instead of KNA1*. Nothing counts again by itself, and one press brings each entry back with the approval that it had.
 
 **Ask the agent for a repair** is there while something is gone and no program is sure of its new name, for whoever may write in the map. The model of the organisation is asked which of the names that are there now holds the same: `LAND1` is `COUNTRY` now, and the table `INVOICE_OLD` is `BILLS`. What it finds stands beside the change for everybody, with its reason (the same in another language, short for the other, the same in other words, a table with the same columns). In the map nothing changes by it. Whoever may approve looks at it and says **It is the same**, or picks another name.
 
@@ -122,7 +123,7 @@ Everybody sees the changes of the sources that they may ask, with the entries th
 - One press asks about 60 changes at most, in one question. It counts for the budget of whoever pressed.
 - It is no help where somebody wrote the statement of a lookup, where a column has moved into another table, and where only the type is another one.
 
-**They are all the same** answers in one press every change that has exactly one name that fits or one that the agent found, and **Use all of them again** every one whose source is as it was. **Look** opens the entries where no answer is possible from the list, such as a column that is gone without a new one.
+**They are all the same** answers in one press every change that has exactly one name that fits or one that the agent found, and **Use all of them again** every one that has all that it needs again. **Look** opens the entries where no answer is possible from the list, such as a column that is gone without a new one.
 
 When an entry needs two things that changed, it counts again after both were answered. The first answer is kept. What somebody has written beside the approved text stays a draft, with the new name too.
 

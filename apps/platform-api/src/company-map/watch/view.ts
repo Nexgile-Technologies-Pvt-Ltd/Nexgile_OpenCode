@@ -30,9 +30,9 @@ import { type FoundName, type KnownTable, readLooks, type Watched, watchedOf, ty
 const DAY = 86_400_000
 export const shortDigest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 22)
 /** What is the same change for several entries. One whose source is as it was again is another one. */
-const idOf = ({ code, table, column, was, is, place, partners }: SourceChange, state: WatchState, key: CompanyMapKey): string =>
+const idOf = ({ code, table, column, was, is, place, partners, isLeft }: SourceChange, state: WatchState, key: CompanyMapKey): string =>
   // how many keys find a partner depends on the rule of an entry, so two entries never share such a change
-  shortDigest([code, table.schema, table.name, column, is, state === 'back', ...(partners ? [nameOf(key), place] : []), ...(code === 'word' ? [was] : [])])
+  shortDigest([code, table.schema, table.name, column, is, state === 'back', ...(isLeft ? ['left'] : []), ...(partners ? [nameOf(key), place] : []), ...(code === 'word' ? [was] : [])])
 
 /** What could be the new one. `because`: the agent found it, and why. */
 type FoundFit = Fit & { because?: FoundName['because'] }
@@ -156,9 +156,9 @@ export async function seenChanges(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: O
         source: source.key, name: source.name, foundAt: groups.length === 0 ? null : new Date(Math.min(...groups.map(({ foundAt }) => foundAt.getTime()))).toISOString(), readAt: look.readAt.toISOString(), isBeingRead: await isBeingRead(env, tx, source.id, look.wayId),
         changes: shown.slice(0, L.changes).map((group) => {
           const ofGroup = hitBy(group.rows)
-          const { change: { code, table, column, was, is, fits, isLikely, isForbidden }, id, state, until } = group
+          const { change: { code, table, column, was, is, fits, isLikely, isForbidden, isLeft }, id, state, until } = group
           return {
-            id, code: code as CompanyMapSourceChange['code'], table, column, was, is, fits: fits.map(({ because, ...fit }) => ({ ...fit, because: because ?? null })), isLikely, isForbidden: isForbidden === true, partners: partners.get(id) ?? null, state, until: until?.toISOString() ?? null,
+            id, code: code as CompanyMapSourceChange['code'], table, column, was, is, fits: fits.map(({ because, ...fit }) => ({ ...fit, because: because ?? null })), isLikely, isForbidden: isForbidden === true, isLeft: isLeft === true, partners: partners.get(id) ?? null, state, until: until?.toISOString() ?? null,
             hits: ofGroup,
             answers: mayAnswer(viewer) ? answersTo(group, ofGroup.byHand === ofGroup.total) : [], isForAgent: mayLook(viewer) && isForAgent(group, hits),
           }

@@ -14,7 +14,7 @@ afterAll(() => { if (zone === undefined) delete process.env.TZ; else process.env
 const KNA1 = { schema: 'dbo', name: 'KNA1' }
 const fit = (column: string | null, more: Partial<CompanyMapSourceChange['fits'][number]> = {}): CompanyMapSourceChange['fits'][number] => ({ table: KNA1, column, isAtSamePlace: true, isSameType: true, because: null, ...more })
 const change = (more: Partial<CompanyMapSourceChange> = {}): CompanyMapSourceChange => ({
-  id: 'a', code: 'gone', table: KNA1, column: 'LAND1', was: 'varchar(3)', is: null, fits: [fit('COUNTRY')], isLikely: true, isForbidden: false, partners: null, state: 'stopped', until: null,
+  id: 'a', code: 'gone', table: KNA1, column: 'LAND1', was: 'varchar(3)', is: null, fits: [fit('COUNTRY')], isLikely: true, isForbidden: false, isLeft: false, partners: null, state: 'stopped', until: null,
   hits: { total: 1, others: 0, byHand: 0, entries: [{ kind: 'object', id: 'customer', title: 'Customer' }], kinds: [{ kind: 'object', count: 1 }], uses: [] }, answers: ['same'], isForAgent: false, ...more,
 })
 const says = (more: Partial<CompanyMapSourceChange>): string => { const { key, names, values } = whatHappened(change(more)); return t(key, { ...names, ...values }) }
@@ -35,9 +35,13 @@ describe('what happened', () => {
     expect(says(more as Partial<CompanyMapSourceChange>)).toBe(sentence)
   })
   test('nobody knows the types, the account may not read it, and it is as it was: each has its own words', () => {
-    const all = [says({ code: 'type', was: null, is: null }), says({ isForbidden: true }), says({ isForbidden: true, column: null }), says({ state: 'back' }), says({ state: 'back', column: null })]
+    const all = [says({ code: 'type', was: null, is: null }), says({ isForbidden: true }), says({ isForbidden: true, column: null }), says({ state: 'back' }), says({ state: 'back', column: null }), says({ state: 'back', isLeft: true }), says({ state: 'back', isLeft: true, column: null })]
     expect(new Set(all).size).toBe(all.length)
     for (const one of all) { expect(one).toContain('dbo.KNA1'); expect(one).not.toContain('{{') }
+  })
+  test('a table that nothing needs any more did not come back', () => {
+    const back = (more: Partial<CompanyMapSourceChange>): string => says({ state: 'back', answers: ['again'], ...more })
+    expect([back({ column: null }), back({ column: null, isLeft: true }), back({ isLeft: true })]).toEqual(['Table dbo.KNA1 is as it was', 'The map names another table now instead of dbo.KNA1', 'The map names another column now instead of dbo.KNA1.LAND1'])
   })
   test('how many keys find a partner, and without the number and the other source for somebody who may not ask it', () => {
     const partners = { source: 'crm', name: 'CRM', is: 0.61, was: 0.989, keys: 1_000 }
