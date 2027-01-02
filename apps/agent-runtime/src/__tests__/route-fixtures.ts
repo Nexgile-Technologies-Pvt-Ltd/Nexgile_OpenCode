@@ -1266,7 +1266,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.times': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/times` }) },
   'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, programKey: ['start'], programStatus: 404, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
   'runs.picture': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/picture` }) },
-  'runs.left': { who: 'any_role', status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/left` }) },
+  'runs.left': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/left` }) },
   'runs.step_input': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/step-input?step=invoice` }) },
   'runs.check': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
   'telemetry.content': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/telemetry/content') },
