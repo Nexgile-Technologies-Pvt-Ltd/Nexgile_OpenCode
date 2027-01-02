@@ -43,7 +43,7 @@ call: { method: GET, path: ${path} }
 input: { type: object, properties: { ticket: { type: string } } }
 output: ${output}
 ${STANDS}`
-const LETTER = 'from: { type: string }, subject: { type: string }, body: { type: string }, date: { type: string }, isOurs: { type: boolean }'
+const LETTER = 'from: { type: string }, to: { type: string }, subject: { type: string }, body: { type: string }, date: { type: string }, isOurs: { type: boolean }'
 const TOOLS = ['get-ticket', 'get-customers', ...Object.keys(TITLES)]
 const FILES: Array<[path: string, text: string]> = [
   ['ontology/reads/get-ticket.yaml', read('get-ticket', 'Get the ticket', '/tickets', `{ type: object, properties: { ${LETTER}, mails: { type: array, items: { type: object, properties: { ${LETTER} } } } } }`)],
@@ -100,6 +100,15 @@ describe('"please do not call me"', () => {
     await decide('yes')
     await c.w.over(runId)
     expect(went()).toEqual([ANNA.phone])
+  })
+
+  test('also in a letter that a colleague has passed on: it holds for her, and not for the colleague', async () => {
+    const day = '2027-01-02T10:00:00Z'
+    c.ticket = { ...writes(`Please look after it.\n\n---------- Forwarded message ---------\nFrom: Anna Miller <${ANNA.email}>\nDate: Sat, Jan 2, 2027 at 9:12 AM\nSubject: My lamp\nTo: <eddie@shop.test>\n\nIt flickers. ${SAID}`, 'eddie@shop.test', day), subject: 'Fwd: My lamp', to: 'service@shop.test' }
+    const { asked } = await works([TICKET, CUSTOMERS, calls(BERT.phone), calls(), calls()])
+    expect(asked).toMatchObject({ askedBy: 'reach-check', askedOtherwise: { wishes: [{ what: 'call', sentence: SAID }] } })
+    expect(heard()).toContain('how they want to be reached: do not call them')
+    expect(went()).toEqual([BERT.phone])
   })
 
   test('an email to her is none, and neither is a call to somebody else', async () => {

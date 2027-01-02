@@ -24,6 +24,7 @@ import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, promisesConfirmed, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
 import { Allowances, grantsIn } from '@nexgile/agent-spec/grants'
 import { saysSeen } from '@nexgile/agent-spec/not-attached'
+import { holdsPassedOn } from '@nexgile/agent-spec/passed-on'
 import { readsLikeProof } from '@nexgile/agent-spec/speaks-for'
 import { asksAgain, confirmedIn, grantedIn, type Contact, contactBeginsAt, contactsIn, formsOfTexts, formWaitsFrom, Given, knownIn, nowhereIn, otherwiseOfTexts, otherwiseWaitsFrom, type Reader, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToldFirst, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
@@ -477,6 +478,18 @@ class AgentStep {
     this.parts = { ...agent, ...request, answersIn: this.answersIn, writtenNames: [...(onBench?.agent ?? agent).writtenNames, ...renamed], ...(workbench && { bench: benchRules(workbench, null, onBench?.git ?? null) }), skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(beside && { beside }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
+  /** Whose letter it is with which the work begins, when a colleague has passed it on. */
+  private async tellOfPassedOn(): Promise<string[]> {
+    const { ctx, passedOn } = this.services
+    const { chat, input, key, scope } = this.request
+    if (!passedOn || chat || !holdsPassedOn(input)) return []
+    const told = await ctx.step(`${key}/letter-passed-on`, () => passedOn.tell(scope, input), TOOL_OPTIONS)
+    this.isPassedOn = told !== null
+    return told === null ? [] : [`# Who has written the letter\n\n${told}`]
+  }
+
+  private isPassedOn = false
+
   /** What it hears from the beginning of letters that speak of a file that did not come. */
   private async tellOfNotAttached({ each }: ReadInput): Promise<string[]> {
     const { ctx, notAttached } = this.services
@@ -497,7 +510,7 @@ class AgentStep {
   private tellOfWishes(): string[] {
     const { agent, chat, input } = this.request
     if (chat && !agent.isPublic) return []
-    const said = tellWishes(chat ? [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text].flatMap(wishesOfWords) : wishesOfInput(input), chat !== undefined)
+    const said = tellWishes(chat ? [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text].flatMap(wishesOfWords) : wishesOfInput(input, this.isPassedOn), chat !== undefined)
     const all = [...new Set([...(said === null ? [] : [said]), ...(this.toKnow.wishes ?? [])])]
     return all.length === 0 ? [] : [`# How they want to be reached\n\n${all.join('\n\n')}`]
   }
@@ -568,7 +581,7 @@ class AgentStep {
       const { chat, onlyThanks, mailInCopy, sameLetter, time: { timeZone } } = this.request
       const { promised } = this.toKnow
       const people = withPeople(this.toKnow)
-      const own = [...(people === null ? [] : [people]), ...(mailInCopy ? [ONLY_IN_COPY] : []), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(sameLetter ? [aboutSameLetter(sameLetter, timeZone)] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files)), ...this.tellOfSpeaksFor(files), ...this.tellOfWishes()].map((one) => `\n\n${one}`).join('')
+      const own = [...(people === null ? [] : [people]), ...(await this.tellOfPassedOn()), ...(mailInCopy ? [ONLY_IN_COPY] : []), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(sameLetter ? [aboutSameLetter(sameLetter, timeZone)] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files)), ...this.tellOfSpeaksFor(files), ...this.tellOfWishes()].map((one) => `\n\n${one}`).join('')
       this.system = `${[text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : [])].join('\n\n')}${own}`
       this.ofRuntime = own.length
       this.shared = shared

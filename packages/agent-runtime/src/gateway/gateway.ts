@@ -610,7 +610,9 @@ export class Gateway implements ActionGateway {
     if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
     const output = seen.shown.value
     await gate?.noteRead(seen.output)
-    const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use, request.agentId === null) }), ...(tool.connection.kind === 'app' && { mailSender: senderDoubtIn(seen.output) }) })
+    // a page of a base passes nothing on
+    const isColleague = tool.use ? undefined : await this.parts.passedOn?.colleagues(request.scope.areaId, seen.output)
+    const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output, ...(tool.use && { documents: pagesOf(seen.sources, tool.use, request.agentId === null) }), ...(tool.connection.kind === 'app' && { mailSender: senderDoubtIn(seen.output, isColleague) }) })
     // a list is noted only for a package that takes files away there, or writes over them: such a list can come every few minutes
     const met = (seen.met ?? []).filter(({ digest }) => digest !== null || p.release.takesFilesOf(tool.connection.name))
     if (met.length > 0) await this.parts.observations.noteFiles({ scope: request.scope, connection: p.accounts.get(tool.connection.name)!, files: met, observationId, at: seen.at })
@@ -618,17 +620,18 @@ export class Gateway implements ActionGateway {
     // where nobody says when it came. What stands in a file that came with it has the same moment (`../letter-files`)
     const cameAt = new Date(seen.at)
     // a page of a base is no letter
-    const letters = tool.use || !(this.parts.ownData || this.parts.promises || this.parts.wanted || this.parts.dangers) ? [] : namedLettersOfAnswer(output, seen.output).map((one) => ({ ...one, at: one.at ?? cameAt }))
+    const letters = tool.use || !(this.parts.ownData || this.parts.promises || this.parts.wanted || this.parts.dangers) ? [] : namedLettersOfAnswer(output, seen.output, isColleague).map((one) => ({ ...one, at: one.at ?? cameAt }))
     const withPeople = (await this.parts.ownData?.keep(request.scope, this.parts.ownData.find(request.scope.areaId, () => letters))) ?? []
     const wanted = (await this.parts.wanted?.keep(request.scope, this.parts.wanted.find(request.scope.areaId, () => letters))) ?? null
     const before = await this.parts.promises?.inLetters(request.scope, [...new Set(letters.flatMap(({ sender }) => sender ?? []))])
     const dangers = this.parts.dangers?.find(request.scope.areaId, () => letters) ?? []
     const danger = (await this.parts.dangers?.keep(request.scope, dangers, observationId)) ?? []
+    const passedOn = tool.use || request.agentId === null ? null : ((await this.parts.passedOn?.tell(request.scope, output, seen.output)) ?? null)
     const { sources, used = null, leaves = null } = seen
     // whoever works on a case of December hears that a document holds from January only
     const otherDay = request.agentId === null ? null : ((await this.parts.whichDay?.beside({ ...this.inCase(p, who.timeZone), sources, output, read: request.tool, forPerson: request.forPerson, about: request.about ?? {}, askWith: fieldOfDay(tool.operation.holds_on), before: async () => (await this.documentReads(p)).reads })) ?? null)
     const dead = tool.use || request.agentId === null || !this.parts.deaths ? [] : deadRecords(output, { year: cameAt.getUTCFullYear() })
-    const notes = [...seen.notes, ...(dead.length > 0 ? [diedInRecord(dead.map(({ field }) => field), dead.length)] : []), ...(otherDay === null ? [] : [otherDay]), ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(withPeople.length > 0 ? [toldToAgent(withPeople)] : []), ...(before || wanted ? [promisesForAgent([...(wanted?.promised ?? []), ...(before?.promised ?? [])], (before ?? wanted)!.today)] : []), ...(!tool.use && this.parts.promised && saysPromised(output) ? [PROMISED_THERE] : []), ...(tool.use || !this.parts.notAttached ? [] : [tellNotAttached(notAttachedIn(output))].filter((one) => one !== null)), ...(tool.use || !this.parts.speaksFor ? [] : spokenForThere(output)), ...(tool.use || request.agentId === null || !this.parts.howToReach ? [] : [tellWishes(wishesOfAnswer(output))].filter((one) => one !== null))]
+    const notes = [...seen.notes, ...(passedOn === null ? [] : [passedOn]), ...(dead.length > 0 ? [diedInRecord(dead.map(({ field }) => field), dead.length)] : []), ...(otherDay === null ? [] : [otherDay]), ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(withPeople.length > 0 ? [toldToAgent(withPeople)] : []), ...(before || wanted ? [promisesForAgent([...(wanted?.promised ?? []), ...(before?.promised ?? [])], (before ?? wanted)!.today)] : []), ...(!tool.use && this.parts.promised && saysPromised(output) ? [PROMISED_THERE] : []), ...(tool.use || !this.parts.notAttached ? [] : [tellNotAttached(notAttachedIn(output))].filter((one) => one !== null)), ...(tool.use || !this.parts.speaksFor ? [] : spokenForThere(output)), ...(tool.use || request.agentId === null || !this.parts.howToReach ? [] : [tellWishes(wishesOfAnswer(output, seen.output, isColleague))].filter((one) => one !== null))]
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
     return this.end(p, `done/${observationId}`, { type: 'action.done', v: 7, before: false, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used, leaves }, doneWith(output, observationId, notes, sources))
   }
@@ -1856,7 +1859,7 @@ export class Gateway implements ActionGateway {
     const [askedBy = 'answered-check', ...alsoBy] = ([
       [isAsked, `action:${tool.id}`], [ofServers.includes('company-check'), 'company-check'], [ofServers.includes('said-no'), 'said-no'], [ofServers.includes('died-check'), 'died-check'], [ofServers.includes('phone-check'), 'phone-check'], [ofServers.includes('many-messages'), 'many-messages'], [ofServers.includes('came-back'), 'came-back'],
       [input.checks.length > ofServers.length || (ofServers.length === 0 && input.raisesApproval), 'content-check'], [asksFirst.length > 0, 'system-check'], [hasOpenDocuments, 'documents-check'], [isCalculated, 'calculation-check'],
-      [chosen?.asks, 'reading-check'], [several?.asks, 'one-of-several-check'], [promised?.asks, 'promise-check'], [speaksFor?.asks, 'speaks-for-check'], [otherDay, 'day-check'], [cameIn?.asks, 'received-check'], [appointment, 'time-check'], [nobody, 'no-reply-check'], [otherwise, 'reach-check'], [open.includes(false), 'letter-check'], [open.includes(true), 'language-check'], [moving?.asks, 'days-check'], [unread.some(({ phone }) => !phone), 'address-check'], [unread.some(({ phone }) => phone) && !ofServers.includes('phone-check'), 'phone-check'],
+      [chosen?.asks, 'reading-check'], [several?.asks, 'one-of-several-check'], [promised?.asks, 'promise-check'], [speaksFor?.asks, 'speaks-for-check'], [otherDay, 'day-check'], [cameIn?.asks, 'received-check'], [appointment, 'time-check'], [nobody?.all.some(({ why }) => why !== 'colleague'), 'no-reply-check'], [otherwise, 'reach-check'], [nobody?.all.some(({ why }) => why === 'colleague'), 'passed-on-check'], [open.includes(false), 'letter-check'], [open.includes(true), 'language-check'], [moving?.asks, 'days-check'], [unread.some(({ phone }) => !phone), 'address-check'], [unread.some(({ phone }) => phone) && !ofServers.includes('phone-check'), 'phone-check'],
       [papers?.isMixed, 'papers-check'], [danger.length > 0, 'danger-check'], [takenBack, 'taken-back-check'], [readsAlike, 'reads-alike-check'], [isAboutChange, 'changed-back-check'], [answered.length > 0, 'answered-check'],
     ] as const).flatMap(([asks, name]) => (asks ? [name] : []))
     const asking: ApprovalRequest = {

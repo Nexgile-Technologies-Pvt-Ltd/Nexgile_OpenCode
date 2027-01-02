@@ -33377,7 +33377,7 @@ export interface ApiRoutes {
         goesAt: string | null
         countsAt: string | null
         isFarAbove: boolean
-        mailSender: "not_proven" | "failed" | "passed_on" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | "through_colleague" | null
         mailInCopy: boolean
         hasCameAgain: boolean
         run: string
@@ -33806,7 +33806,7 @@ export interface ApiRoutes {
         half: string | null
         since: string
       }>
-      mailSender: "not_proven" | "failed" | "passed_on" | null
+      mailSender: "not_proven" | "failed" | "passed_on" | "through_colleague" | null
       mailInCopy: boolean
       notNow: {
         until: string
@@ -33931,7 +33931,7 @@ export interface ApiRoutes {
       nobodyReads: Array<{
         path: Array<string> | null
         address: string
-        why: "name" | "says" | "form"
+        why: "name" | "says" | "form" | "colleague"
         written: string | null
         near: Array<string>
         isHidden: boolean
@@ -34813,7 +34813,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
-        mailSender: "not_proven" | "failed" | "passed_on" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | "through_colleague" | null
         mailInCopy: boolean
         notNow: {
           until: string
@@ -34938,7 +34938,7 @@ export interface ApiRoutes {
         nobodyReads: Array<{
           path: Array<string> | null
           address: string
-          why: "name" | "says" | "form"
+          why: "name" | "says" | "form" | "colleague"
           written: string | null
           near: Array<string>
           isHidden: boolean
@@ -35685,7 +35685,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
-        mailSender: "not_proven" | "failed" | "passed_on" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | "through_colleague" | null
         mailInCopy: boolean
         notNow: {
           until: string
@@ -35810,7 +35810,7 @@ export interface ApiRoutes {
         nobodyReads: Array<{
           path: Array<string> | null
           address: string
-          why: "name" | "says" | "form"
+          why: "name" | "says" | "form" | "colleague"
           written: string | null
           near: Array<string>
           isHidden: boolean
@@ -36559,7 +36559,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
-        mailSender: "not_proven" | "failed" | "passed_on" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | "through_colleague" | null
         mailInCopy: boolean
         notNow: {
           until: string
@@ -36684,7 +36684,7 @@ export interface ApiRoutes {
         nobodyReads: Array<{
           path: Array<string> | null
           address: string
-          why: "name" | "says" | "form"
+          why: "name" | "says" | "form" | "colleague"
           written: string | null
           near: Array<string>
           isHidden: boolean
@@ -37431,7 +37431,7 @@ export interface ApiRoutes {
           half: string | null
           since: string
         }>
-        mailSender: "not_proven" | "failed" | "passed_on" | null
+        mailSender: "not_proven" | "failed" | "passed_on" | "through_colleague" | null
         mailInCopy: boolean
         notNow: {
           until: string
@@ -37556,7 +37556,7 @@ export interface ApiRoutes {
         nobodyReads: Array<{
           path: Array<string> | null
           address: string
-          why: "name" | "says" | "form"
+          why: "name" | "says" | "form" | "colleague"
           written: string | null
           near: Array<string>
           isHidden: boolean

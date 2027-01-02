@@ -64,7 +64,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       </Notice>
     )
   })
-  const count = danger.length + [askedOtherwise, cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(mailInCopy) + Number(view.answered.length > 0) + Number(nobodyReads.length > 0) + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
+  const count = danger.length + [askedOtherwise, cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(mailInCopy) + Number(view.answered.length > 0) + new Set(nobodyReads.map(({ why }) => why === 'colleague')).size + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished)
   return (
     <>
       {count > MOST_ALONE && <p className="font-medium">{t('inbox.far.count', { count })}</p>}

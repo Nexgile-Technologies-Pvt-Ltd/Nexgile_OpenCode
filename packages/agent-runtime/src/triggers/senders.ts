@@ -11,10 +11,10 @@ export const APART_MS = 3_600_000
 /** Whom `limit.per_sender` counts in. */
 export const COUNTED_MS = 3_600_000
 
-/** Who has sent the email that has begun it, or filled in the form that has sent it, and null when it is none. In other systems `from` can be a list or a state, and the package says who it was. */
-export function senderOfMail(output: JsonObject): string | null {
+/** Who has sent the email that has begun it, or filled in the form that has sent it, or written the letter that a colleague has passed on, and null when it is none. In other systems `from` can be a list or a state, and the package says who it was. */
+export function senderOfMail(output: JsonObject, isColleague?: (address: string) => boolean): string | null {
   const [mail, from] = OF_A_MAIL.map((name) => output[name])
-  return typeof mail === 'string' && typeof from === 'string' ? (writerOf(output) ?? from) : null
+  return typeof mail === 'string' && typeof from === 'string' ? (writerOf(output, isColleague) ?? from) : null
 }
 
 /** One sender, however they are written: `Mia Lang <Mia@Example.org>` is `mia@example.org`. Null: nobody. */

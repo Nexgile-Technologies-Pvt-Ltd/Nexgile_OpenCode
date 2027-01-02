@@ -3,6 +3,7 @@
  * written now, when, and who that is. What stood in the mails before it (`older`) is no part of it. Pure.
  */
 import { asWritten, writerOf } from '@nexgile/agent-spec/no-reply'
+import { passedOn } from '@nexgile/agent-spec/passed-on'
 import type { Json, JsonObject } from '../contracts/index.ts'
 
 export interface Letter {
@@ -70,39 +71,69 @@ export const isOurs = ({ isOurs: ours, isFromCustomer, isIncoming, isAutomatic, 
 const isSent = (fields: Fields): boolean => Object.hasOwn(fields, 'sender') || textOf(fields.from) !== null || fields.isFromCustomer === true || fields.isIncoming === true || fields.isOurs === false
 export const isLetter = (fields: Fields): boolean => wordsOf(fields) !== null && !isOurs(fields) && isSent(fields)
 
+/** Whether somebody with this address belongs to the company. Left out: only a mail that went from one of its mailboxes to another one is of a colleague. */
+type IsColleague = (address: string) => boolean
+
 /** What stands beside a letter in the same list: who has written there, and what we have sent. Read once for the whole list and only when somebody asks: a list can have thousands. */
 type Among = () => { senders: ReadonlySet<string | null>; ours: ReadonlyArray<{ at: Date | null; to: string }> }
 const NOTHING: Among = () => ({ senders: new Set(), ours: [] })
-function amongOf(list: readonly Json[]): Among {
+function amongOf(list: readonly Json[], isColleague?: IsColleague): Among {
   let read: ReturnType<Among> | null = null
   return () => {
     if (read !== null) return read
-    const all = list.filter(isFields).map((one) => asWritten(one, 1))
-    return read = {
-      senders: new Set(all.filter(isLetter).map(senderOf)),
-      ours: all.filter((one) => isOurs(one) && one.isAutomatic !== true && wordsOf(one) !== null).map((one) => ({ at: timeIn(one), to: JSON.stringify([one.to, one.cc]).toLowerCase() })),
-    }
+    const all = list.filter(isFields)
+    const ours = all.filter((one) => isOurs(one) && one.isAutomatic !== true && wordsOf(one) !== null).map((one) => ({ at: timeIn(one), to: JSON.stringify([one.to, one.cc]).toLowerCase() }))
+    // nobody has answered anything: then nobody has to know who has written there
+    const letters = ours.length === 0 ? [] : all.map((one) => asWritten(one, { depth: 1, ...(isColleague && { isOurs: isColleague }) })).filter(isLetter)
+    return read = { senders: new Set(letters.map(senderOf)), ours }
   }
 }
 
+interface Group {
+  shown: Fields
+  raw: Fields
+  /** When it was sent. Of a letter that a colleague has passed on, when that was. Null: nobody says. */
+  at: Date | null
+  /** The day on which such a letter was sent. Null: it is none, or nobody can read the day. */
+  sentOn: Date | null
+  isPassedOn: boolean
+  around: readonly Fields[]
+  among: Among
+}
 /** Every group of fields with the same one of `raw`, in which nothing is hidden, with those around it, and with the whole list in which it stands. */
-function* groupsIn(shown: Json, raw: Json | undefined, depth = DEEPEST, around: readonly Fields[] = [], among: Among = NOTHING): Generator<{ shown: Fields; raw: Fields; around: readonly Fields[]; among: Among }> {
+function* groupsIn(shown: Json, raw: Json | undefined, isColleague?: IsColleague, depth = DEEPEST, around: readonly Fields[] = [], among: Among = NOTHING): Generator<Group> {
   if (shown === null || typeof shown !== 'object' || depth === 0) return
   if (Array.isArray(shown)) {
-    const all = amongOf(shown)
-    for (const [index, one] of shown.entries()) yield* groupsIn(one, Array.isArray(raw) ? raw[index] : undefined, depth - 1, around, all)
+    const all = amongOf(shown, isColleague)
+    for (const [index, one] of shown.entries()) yield* groupsIn(one, Array.isArray(raw) ? raw[index] : undefined, isColleague, depth - 1, around, all)
     return
   }
   const inside = isFields(raw) ? raw : {}
-  const letter = theirOwn(shown, inside)
+  const letter = theirOwn(shown, inside, isColleague)
   yield { ...letter, around, among }
-  for (const [key, one] of Object.entries(shown)) if (!NOT_NEW.has(key)) yield* groupsIn(one, inside[key], depth - 1, [...around, letter.raw])
+  for (const [key, one] of Object.entries(shown)) if (!NOT_NEW.has(key)) yield* groupsIn(one, inside[key], isColleague, depth - 1, [...around, letter.raw])
 }
-/** What a form has passed on is the letter of whoever has filled it in, and no mail of a program. Where the area hides the address, nobody reads it here either. */
-function theirOwn(shown: Fields, raw: Fields): { shown: Fields; raw: Fields } {
-  if (writerOf(raw) === null) return { shown, raw }
-  return { shown: writerOf(shown) === null ? { ...shown, isAutomatic: false, fromName: null } : asWritten(shown, 1), raw: asWritten(raw, 1) }
+/**
+ * What a form has passed on is the letter of whoever has filled it in, and no mail of a program. What a colleague has passed on is the letter of whoever has written
+ * it, and what the colleague says above it stays there: it can be the only place in which the danger stands. Where the area hides the address, nobody reads it here
+ * either.
+ */
+function theirOwn(shown: Fields, raw: Fields, isColleague?: IsColleague): Omit<Group, 'around' | 'among'> {
+  const at = timeIn(shown)
+  if (writerOf(raw, isColleague) === null) return { shown, raw, at, sentOn: null, isPassedOn: false }
+  const how = { depth: 1, isWhole: true, ...(isColleague && { isOurs: isColleague }) }
+  const passed = passedOn(raw, isColleague)
+  const days = passed?.days ?? []
+  return {
+    shown: writerOf(shown, isColleague) === null ? { ...shown, isAutomatic: false, fromName: null } : asWritten(shown, how), raw: asWritten(raw, how), at,
+    sentOn: days.length === 1 ? new Date(`${days[0]}T12:00:00.000Z`) : null, isPassedOn: passed !== null,
+  }
 }
+/** What lay at a colleague for longer than that asks for something now: nobody looks at a letter of last year, as such, any more. */
+const LONGEST_WITH_US_MS = 90 * 86_400_000
+/** When a letter was sent that came here at this time. It was with the company from that day on. */
+const cameOn = (sentOn: Date | null, at: Date | null): Date | null =>
+  sentOn === null || at === null || at.getTime() - sentOn.getTime() > LONGEST_WITH_US_MS || sentOn.toISOString().slice(0, 10) >= at.toISOString().slice(0, 10) ? at : sentOn
 
 const senderOf = ({ from, person }: Fields): string | null => (addressIn(from) ?? textOf(person) ?? textOf(from))?.toLowerCase() ?? null
 /** Whether we have answered since. In a list of letters of many people only a letter to this one counts. */
@@ -140,6 +171,8 @@ export interface WholeLetter extends NamedLetter {
   called: string | null
   /** Its text with what the area hides, to find a number in it again. */
   rawText: string
+  /** A colleague has passed it on, and the head of the letter stands in the middle of the text. */
+  isPassedOn: boolean
 }
 function calledIn(fields: Fields): string | null {
   const text = textOf(fields.from) ?? ''
@@ -147,21 +180,21 @@ function calledIn(fields: Fields): string | null {
   const name = end > 0 && end <= 200 ? text.slice(0, end).replaceAll('"', ' ').trim() : ''
   return /\p{L}/u.test(name) && !/[@<>]/u.test(name) ? name : null
 }
-const named = ({ called: _called, rawText: _raw, ...letter }: WholeLetter): NamedLetter => letter
+const named = ({ called: _called, rawText: _raw, isPassedOn: _passed, ...letter }: WholeLetter): NamedLetter => letter
 const withoutNames = ({ names: _, ...letter }: NamedLetter): Letter => letter
 
-export const wholeLettersOfAnswer = (shown: Json, raw: Json = shown): WholeLetter[] => [...upTo<WholeLetter>((function* () {
-  for (const { shown: fields, raw: true_, around, among } of groupsIn(shown, raw)) {
+export const wholeLettersOfAnswer = (shown: Json, raw: Json = shown, isColleague?: IsColleague): WholeLetter[] => [...upTo<WholeLetter>((function* () {
+  for (const { shown: fields, raw: true_, at, sentOn, isPassedOn, around, among } of groupsIn(shown, raw, isColleague)) {
     if (!isLetter(fields)) continue
     const contact = addressIn(fields.from)
     yield {
-      text: titled(textOf(fields.subject), wordsOf(fields)!), at: timeIn(fields), by: 'email', sender: senderOf(true_),
+      text: titled(textOf(fields.subject), wordsOf(fields)!), at: cameOn(sentOn, at), by: 'email', sender: senderOf(true_),
       name: nameIn(fields, ['fromName', 'personName', ...(contact === null ? ['from'] : [])]), contact, ...(isAnsweredIn(among, fields) && { isAnswered: true as const }), names: namesIn([true_, ...around]),
-      called: calledIn(true_), rawText: titled(textOf(true_.subject), wordsOf(true_) ?? ''),
+      called: calledIn(true_), rawText: titled(textOf(true_.subject), wordsOf(true_) ?? ''), isPassedOn,
     }
   }
 })())]
-export const namedLettersOfAnswer = (shown: Json, raw: Json = shown): NamedLetter[] => wholeLettersOfAnswer(shown, raw).map(named)
+export const namedLettersOfAnswer = (shown: Json, raw: Json = shown, isColleague?: IsColleague): NamedLetter[] => wholeLettersOfAnswer(shown, raw, isColleague).map(named)
 /** The letters in the answer of a ready connection, which says of each who has written it. What the company has written itself is none of them. */
 export const lettersOfAnswer = (shown: Json, raw: Json = shown): Letter[] => namedLettersOfAnswer(shown, raw).map(withoutNames)
 
@@ -175,20 +208,20 @@ const senderIn = (fields: Fields): Json | undefined => {
 const wordsOfInput = (fields: Fields): string[] => Object.entries(fields).flatMap(([key, one]) => (!NOT_NEW.has(key) && typeof one === 'string' && /\S\s+\S/u.test(one) && !(/^(?:subject|title|betreff)$/iu.test(key) && ANSWERS.test(one)) ? [one] : []))
 const NAMES = ['fromName', 'from_name', 'name', 'customerName', 'customer_name', 'kunde'] as const
 /** What a run begins with: the fields of a mail as its package calls them, a form of a page, a message of another system. So every text counts. */
-export const wholeLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): WholeLetter[] => [...upTo<WholeLetter>((function* () {
-  for (const { shown: fields, raw: true_, around } of groupsIn(shown, raw)) {
+export const wholeLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null, isColleague?: IsColleague): WholeLetter[] => [...upTo<WholeLetter>((function* () {
+  for (const { shown: fields, raw: true_, at: sentAt, sentOn, isPassedOn, around } of groupsIn(shown, raw, isColleague)) {
     const texts = wordsOfInput(fields)
     if (texts.length === 0) continue
     const sender = senderIn(true_)
     const contact = addressIn(senderIn(fields))
     yield {
-      text: texts.join('\n\n'), at: timeIn(fields) ?? at, by: addressIn(sender) === null ? 'page' : 'email', sender: addressIn(sender)?.toLowerCase() ?? null,
-      name: nameIn(fields, NAMES), contact, names: namesIn([true_, ...around]), called: calledIn(true_), rawText: wordsOfInput(true_).join('\n\n'),
+      text: texts.join('\n\n'), at: cameOn(sentOn, sentAt ?? at), by: addressIn(sender) === null ? 'page' : 'email', sender: addressIn(sender)?.toLowerCase() ?? null,
+      name: nameIn(fields, NAMES), contact, names: namesIn([true_, ...around]), called: calledIn(true_), rawText: wordsOfInput(true_).join('\n\n'), isPassedOn,
     }
   }
 })())]
-export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): NamedLetter[] => wholeLettersOfInput(shown, raw, at).map(named)
-export const lettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Letter[] => namedLettersOfInput(shown, raw, at).map(withoutNames)
+export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null, isColleague?: IsColleague): NamedLetter[] => wholeLettersOfInput(shown, raw, at, isColleague).map(named)
+export const lettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null, isColleague?: IsColleague): Letter[] => namedLettersOfInput(shown, raw, at, isColleague).map(withoutNames)
 
 const holds = (value: Json | undefined, file: string, depth = DEEPEST): boolean =>
   typeof value === 'string' ? value === file : typeof value === 'object' && value !== null && depth > 0 && Object.values(value).some((one) => holds(one, file, depth - 1))
@@ -202,10 +235,10 @@ export function cameInAnswer(shown: Json, raw: Json, file: string): Came | null 
   // the innermost one is the letter to which it belongs
   const of = around.findLast(({ shown: fields }) => isOurs(fields) || isSent(fields))
   if (of === undefined || isOurs(of.shown)) return null
-  const { shown: fields, raw: true_ } = of
+  const { shown: fields, raw: true_, at, sentOn } = of
   const contact = addressIn(fields.from)
   return {
-    text: titled(textOf(fields.subject), wordsOf(fields) ?? ''), at: timeIn(fields), by: 'email', sender: senderOf(true_), name: nameIn(fields, ['fromName', 'personName', ...(contact === null ? ['from'] : [])]), contact,
+    text: titled(textOf(fields.subject), wordsOf(fields) ?? ''), at: cameOn(sentOn, at), by: 'email', sender: senderOf(true_), name: nameIn(fields, ['fromName', 'personName', ...(contact === null ? ['from'] : [])]), contact,
     ...(isAnsweredIn(of.among, fields) && { isAnswered: true as const }), names: namesIn([true_, ...of.around]),
   }
 }
@@ -240,6 +273,6 @@ export const fieldsOfLetters = (value: Json, isInput: boolean): LetterFields[] =
 export function textsIn(value: Json): string[] {
   const texts: string[] = []
   if (typeof value === 'string') return [value]
-  for (const { shown } of groupsIn(Array.isArray(value) ? { all: value } : value, undefined, DEEPEST + 2)) for (const [key, one] of Object.entries(shown)) if (!NOT_NEW.has(key)) texts.push(...(typeof one === 'string' ? [one] : Array.isArray(one) ? one.filter((each) => typeof each === 'string') : []))
+  for (const { shown } of groupsIn(Array.isArray(value) ? { all: value } : value, undefined, undefined, DEEPEST + 2)) for (const [key, one] of Object.entries(shown)) if (!NOT_NEW.has(key)) texts.push(...(typeof one === 'string' ? [one] : Array.isArray(one) ? one.filter((each) => typeof each === 'string') : []))
   return texts
 }

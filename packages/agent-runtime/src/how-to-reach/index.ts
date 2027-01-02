@@ -13,6 +13,7 @@ import type { CaseFiles } from '../agent-step/index.ts'
 import { placeOfPhone } from '../night-rest/places.ts'
 import { clockThere } from '../night-rest/rule.ts'
 import { type ActionNames, reachedBy, wayTo } from '../night-rest/reaches.ts'
+import { colleaguesIn } from '../people/ours.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import { listFilesBehind, type Store } from '../store/index.ts'
 import { type Beside, isAboutWriter, knownBy, lettersOfCase, type LetterWithWishes, recordsWith, type SaidHere, WishesKept } from './letters.ts'
@@ -79,7 +80,8 @@ export class HowToReach {
     const all = await this.parts.said.each(scope, observationIds)
     const said: SaidHere[] = []
     for (const one of all) said.push({ ...one, ...(one.value !== undefined && { raw: await this.revealed(scope, one) }), isHidden: one.read !== undefined && isTheirs(one.read.tool, one.read.forPerson) })
-    const letters = [...lettersOfCase(said, this.kept), ...(await this.inFiles(scope))]
+    const isColleague = await colleaguesIn(this.parts.store, scope.areaId, said.flatMap(({ raw }) => raw ?? []))
+    const letters = [...lettersOfCase(said, this.kept, isColleague), ...(await this.inFiles(scope))]
     if (!letters.some(({ wishes }) => wishes.length > 0)) return null
 
     const records = new Map<Target, Beside[]>()

@@ -50,7 +50,7 @@ Then somebody means more than this case, and the page says so. Your yes or no co
 - **It is about one day:** "Please call me on Friday after 5 pm." That is an appointment and no rule, and it is over on Saturday.
 - **It is about something else:** "You did not call me." "Nobody answers the phone." "Please do not send the lamp to this address."
 - **A colleague says it** in a conversation with an agent, or **the company has written it** itself, such as "Please do not answer this email".
-- **What a letter quotes** of an earlier one.
+- **What a letter quotes** of an earlier one. In a letter that [a colleague has passed on](passed-on.md), the wish of whoever has written it counts.
 - **A letter that a program sends to everybody** and that no agent has written, such as the notice that the parcel is on its way. It goes out by email also to somebody who wants no emails. A call and a text message wait.
 
 ## What it does not see

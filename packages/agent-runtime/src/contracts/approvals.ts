@@ -331,8 +331,8 @@ export interface NobodyReads {
   /** Where the address stands. Null: the action answers something that was read, and its system writes to this address. */
   path: string | null
   address: string
-  /** `name`: the address says so. `says`: the mail does. `form`: the website of the company has passed on what somebody has typed there. */
-  why: 'name' | 'says' | 'form'
+  /** `name`: the address says so. `says`: the mail does. `form`: the website of the company has passed on what somebody has typed there. `colleague`: a colleague has passed on a letter, and the answer to it, which greets its writer, goes to them. */
+  why: 'name' | 'says' | 'form' | 'colleague'
   /** With `says`: the sentence, with the signs for hidden values. Null: it was read with the access of a person. */
   written: string | null
   /** Who has really written, the most likely first, at most three. */
@@ -496,7 +496,7 @@ export interface ApprovalRequest {
    * is `days-check` when a person is asked because of that alone.
    */
   moving?: { words: MovingWord[]; timeZone: string; askedFor?: string }
-  /** Nobody reads what goes to these addresses, at most five. `askedBy` is `no-reply-check` when a person is asked because of that alone. */
+  /** Nobody reads what goes to these addresses, at most five. `askedBy` is `no-reply-check` when a person is asked because of that alone, and `passed-on-check` when it goes to a colleague who has passed a letter on. */
   nobodyReads?: NobodyReads[]
   /** It says another day than the one on which something of its case came in. `askedBy` is `received-check` when a person is asked because of that alone. */
   cameIn?: CameIn

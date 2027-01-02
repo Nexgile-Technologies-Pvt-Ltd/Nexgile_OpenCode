@@ -37,6 +37,7 @@ In the order in which a person reads it:
 | It says that something came in on another day than the one on which it did | Yes | [The day on which something came in](came-in.md) |
 | Something else stands in the calendar at the time of an appointment, or that time is over | Yes | [Appointments](appointments.md) |
 | It goes to an address that nobody reads, such as `noreply@` | Yes | [An answer that nobody reads](nobody-reads-it.md) |
+| What is written for a customer goes to the colleague who has passed their letter on | Yes | [A letter that was passed on](passed-on.md#the-answer-goes-to-the-colleague) |
 | The values stand in several documents of one scan | Yes | [Files](files.md#several-documents-in-one-scan) |
 | "Tomorrow" is another day by the time it goes out | Yes, by itself | [Days that move](days-that-move.md) |
 | A day, a time or a number reads in two ways | No. A person decides | [Two ways to read it](approvals.md#a-day-or-a-number-that-can-be-read-in-two-ways) |

@@ -238,7 +238,7 @@ export const REFUSALS = {
   data_changed: 'What the decision rests on has changed since it was read',
   odd_time: 'Something else stands in the calendar at this time, or the time is over, or nobody works then',
   another_day: 'It takes something from a document that holds on other days than the one that the case is of',
-  nobody_reads: 'Nobody reads what goes to this address',
+  nobody_reads: 'Whoever waits for the answer does not read it at this address',
   came_earlier: 'It says another day than the one on which something came in',
   days_moved: 'It goes out on another day than it was written, and a word of its text such as "tomorrow" means another day by then',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',

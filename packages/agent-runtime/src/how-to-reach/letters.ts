@@ -3,6 +3,7 @@
  * letter came is about its writer, a record with another name and another address about somebody else. Pure.
  */
 import { asksToBe, type Way, type Wish, wishesIn } from '@nexgile/agent-spec/how-to-reach'
+import { handsIn } from '@nexgile/agent-spec/passed-on'
 import type { Json } from '../contracts/index.ts'
 import { wholeLettersOfAnswer, wholeLettersOfInput } from '../person-requests/letters.ts'
 import { formsIn, spellingsOf } from '../said-no/marks.ts'
@@ -54,19 +55,24 @@ export const knownBy = (value: Json): Set<string> => new Set([...formsIn(value).
 
 const wordsOf = (...texts: Array<string | null>): string => texts.flatMap((one) => one ?? []).join(' \n ').normalize('NFKC').toLowerCase().replace(/[^\S\n]+/gu, ' ')
 
-/** Each letter of the case, also those that wish nothing: a later one can take back what an earlier one says. */
-export function lettersOfCase(said: readonly SaidHere[], kept = new WishesKept()): LetterWithWishes[] {
+/**
+ * Each letter of the case, also those that wish nothing: a later one can take back what an earlier one says. What a colleague has passed on is the wish of whoever has
+ * written it.
+ */
+export function lettersOfCase(said: readonly SaidHere[], kept = new WishesKept(), isColleague?: (address: string) => boolean): LetterWithWishes[] {
   const letters: LetterWithWishes[] = []
-  const add = (shown: string, { raw = shown, at, from, names, isHidden }: { raw?: string; at: Date | null; from: string | null; names: readonly string[]; isHidden: boolean }): void => {
-    const { wishes, asks } = kept.of(shown)
+  const add = (shown: string, { raw = shown, at, from, names, isHidden, isPassedOn = false }: { raw?: string; at: Date | null; from: string | null; names: readonly string[]; isHidden: boolean; isPassedOn?: boolean }): void => {
+    // what stands below an answer was said earlier, and below what a colleague says in passing it on stands the letter
+    const parts = (isPassedOn ? handsIn(shown) : [shown]).map((text) => kept.of(text))
+    const [wishes, asks] = [parts.flatMap((one) => one.wishes), parts.flatMap((one) => one.asks)]
     const own = knownBy([raw, ...names, from ?? ''])
     letters.push({ wishes, asks, at, from: new Set(from === null ? [] : [...knownBy(from)].filter(isWay)), forms: own, words: wordsOf(raw, ...names, from), isHidden })
   }
   for (const { by, texts, value, raw = value, at = null, isOutside = false, isHidden = false } of said) {
     if (by === 'rule' || by === 'agent' || ((by === 'person' || by === 'answer') && !isOutside)) continue
     if (by === 'system' || (by === 'others' && typeof value === 'object' && value !== null && !Array.isArray(value))) {
-      const all = by === 'system' ? wholeLettersOfAnswer(value!, raw) : wholeLettersOfInput(value as never, raw as never, at)
-      for (const one of all) add(one.text, { raw: one.rawText, at: one.at ?? at, from: one.sender, names: [...one.names, one.name ?? '', one.called ?? ''], isHidden })
+      const all = by === 'system' ? wholeLettersOfAnswer(value!, raw, isColleague) : wholeLettersOfInput(value as never, raw as never, at, isColleague)
+      for (const one of all) add(one.text, { raw: one.rawText, at: one.at ?? at, from: one.sender, names: [...one.names, one.name ?? '', one.called ?? ''], isHidden, isPassedOn: one.isPassedOn })
     } else for (const text of texts) add(text, { at, from: null, names: [], isHidden })
   }
   return letters

@@ -199,11 +199,17 @@ describe('more from one sender than the package allows', () => {
     expect((await listStarts(world.t.store, area.id))[0]!.held).toEqual([{ runId: camera[2]!, runs: 1, since: expect.any(Date) }])
   })
 
-  test('takes everybody who uses the form of a website for themselves, also where the package says who has sent it', async () => {
+  const forwarded = (from: string, words: string): string => `Please answer.\n\n---------- Forwarded message ---------\nFrom: <${from}>\nDate: Mon, Nov 30, 2026 at 9:12 AM\nSubject: My lamp\nTo: <eddie@shop.test>\n\n${words}`
+  test.each([
+    ['uses the form of a website', 'noreply@shop.test', (from: string, words: string) => `E-Mail: ${from}\n${words}`],
+    ['has written what one colleague passes on', 'eddie@shop.test', forwarded],
+  ])('takes everybody who %s for themselves, also where the package says who has sent it', async (_, sender, written) => {
+    await world.sql`insert into people (id, issuer, subject, email, name, created_at) values ('mia-shop', 'https://id.example.com', 'mia-shop', 'mia@shop.test', 'Mia', now()) on conflict do nothing`
+    await world.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${area.id}, 'mia-shop', 'operator', 'hand', 'mia-shop', now())`
     const mail = async (trigger: string, text: string): Promise<string> => {
       await area.clock.advance(1000)
       const name = `mail-${++number}`
-      const entry: AppEntry = { name, at: area.clock.now(), output: { mail: name, from: 'noreply@shop.test', isAutomatic: false, text } }
+      const entry: AppEntry = { name, at: area.clock.now(), output: { mail: name, from: sender, isAutomatic: false, text } }
       const { result } = await area.program.starts.startByApp({ areaId: area.id, trigger, entry })
       if (result.kind !== 'started') throw new Error(JSON.stringify(result))
       return result.runId
@@ -211,11 +217,12 @@ describe('more from one sender than the package allows', () => {
     await area.inArea((tx) => putConnection(tx, { name: 'mailbox', kind: 'app', settings: { app: 'google-workspace', sign_in: 'key' }, secret: null, forTests: false, by: 'olga', at: area.clock.now() }))
     const triggers = ['', 'from: "${input.email}", '].map((from, at) => `- { id: came-${at}, kind: app, connection: mailbox, start: mail-came, version: "3", input: { order: "\${output.mail}", email: "\${output.from}", text: "\${output.text}" }, ${from}limit: { per_sender: 2 } }`.replace('"${input', '"${input'))
     await area.activate({ ...workflow({ triggers: triggers.join('\n  '), more: `${FROM}    text: { type: string, maxLength: 5000 }\n` }), 'connections.yaml': 'connections:\n  mailbox: { kind: app, app: google-workspace, title: Mailbox, access: itself }\n' })
-    for (const trigger of ['orders.returns.came-0', 'orders.returns.came-1']) {
+    // the same words over both starts would be one letter
+    for (const [trigger, thing] of [['orders.returns.came-0', 'lamp'], ['orders.returns.came-1', 'table']] as const) {
       const people = ['anna@example.test', 'ben@example.test', 'cleo@example.test', 'dora@example.test']
       const all: string[] = []
-      for (const one of people) all.push(await mail(trigger, `E-Mail: ${one}\nWhere is my lamp?`))
-      const again = [await mail(trigger, 'E-Mail: anna@example.test\nAnd now?'), await mail(trigger, 'E-Mail: anna@example.test\nAnd now?')]
+      for (const one of people) all.push(await mail(trigger, written(one, `Where is my ${thing}?`)))
+      const again = [await mail(trigger, written('anna@example.test', `And the ${thing}?`)), await mail(trigger, written('anna@example.test', `And now the ${thing}?`))]
       await area.pass(1000)
       expect(givenTo(area.program).filter((run) => [...all, ...again].includes(run)).toSorted()).toEqual([...all, again[0]!].toSorted())
       expect((await listStarts(world.t.store, area.id)).flatMap(({ held }) => held.map(({ runId }) => runId))).toContain(again[1]!)

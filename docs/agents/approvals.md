@@ -331,6 +331,10 @@ A mail can also be written to somebody else, with this mailbox only in its copy.
 
 Anna has written through the form on your website, and the answer goes to the `noreply@` from which the form has sent it on. The agent hears that first, with the address out of the form. When it stays with the other one, or when a step of a workflow sends it, a person decides, and gives the right address with one press: "No, take anna@hill.test". Which addresses these are, and how the Runtime finds out who waits for the answer, stands in [The answer goes to noreply@](nobody-reads-it.md).
 
+## It is written for a customer, and it goes to a colleague
+
+Eddie has passed on a letter of Anna, and the answer "Dear Ms Miller, …" goes to him, because the email came from him. The agent hears that first. When it stays with it, or when a step of a workflow sends it, a person decides, and gives the right address with one press. More on that, and on the day that counts for such a letter, stands in [A colleague passes a customer's letter on](passed-on.md).
+
 ## It goes to an address that the agent has read nowhere, or to people who do not know each other
 
 An agent can write an address wrongly or make one up, and it can put customers of different companies into one line "To". It hears both once and can do it better. When it stays with it, a person is asked, and reads above the buttons which address stands nowhere and which one the agent has read. The button "No, take mara@hill.test" gives it the right one. [Who gets this email, and who sees whom](who-gets-it.md) says what counts.

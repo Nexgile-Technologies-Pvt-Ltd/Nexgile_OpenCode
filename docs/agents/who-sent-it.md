@@ -22,6 +22,8 @@ When a run was begun by such a mail or has read one, everybody who is asked for 
 
 **When the letter came through a form.** A website sends on what somebody has typed there. Its own domain stands behind that mail, so the mail is `proven`, and it says nothing about Anna. So whoever decides reads: "The letter behind this came through a form of a website. Nothing proves who has filled it in." How the Runtime knows such a mail stands in [The answer goes to noreply@](nobody-reads-it.md). Such a request does not have to wait alone: with a form, every letter is like this.
 
+**When a colleague has passed the letter on.** Their own email is `proven`, and it says nothing about who has written the letter in it. So whoever decides reads: "A colleague has passed on the letter behind this. Nothing proves who has written it." More about such letters stands in [A colleague passes a customer's letter on](passed-on.md).
+
 It is a help for whoever reads, and no limit. What must never happen because of such a mail belongs into the package.
 
 Whether the mail is written to you at all is another question: [An email is written to somebody else, and we stand in the copy](only-in-copy.md).

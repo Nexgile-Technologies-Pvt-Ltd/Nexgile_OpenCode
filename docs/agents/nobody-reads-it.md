@@ -83,6 +83,10 @@ Better still, have the website set the field for answers (`Reply-To`) to the add
 
 When the email was read [with a person's own access](person-access.md), others read that it names somebody, and not whom. Where the area hides addresses from its models, the agent reads the [signs](personal-data.md) for both addresses, and can write to the right one with its sign.
 
+## The answer goes to a colleague
+
+What is written for Anna can go to Eddie as well, when he has passed her letter on. That [is held in the same way](passed-on.md#the-answer-goes-to-the-colleague).
+
 ## For developers
 
 - `takesNoMail(address)`, `saysNoReply(text)`, `answerTo(mail)`, `asWritten(value)` and `writerOf(mail)` of `@nexgile/agent-spec/no-reply` know all of it. A new word comes with one address or one sentence that is found and one that is not.

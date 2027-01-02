@@ -73227,6 +73227,7 @@
   "studio.try.ask.byNobodyReads": "It goes to an address that nobody reads.",
   "studio.try.ask.byOtherDay": "It takes something from a document that holds on other days than the one that this case is of.",
   "studio.try.ask.byPapers": "Its values stand in several documents of one scan: the amount of one invoice and the account of another.",
+  "studio.try.ask.byPassedOn": "What is written for the customer goes to whoever has passed their letter on.",
   "studio.try.ask.byPhone": "A telephone number in it costs more than an ordinary call, is in a country that the area has not named, or is not as the agent has read it.",
   "studio.try.ask.byPromised": "Somebody writes that the company has promised this, and nothing that the company has said itself names the amount.",
   "studio.try.ask.byReach": "Whoever this reaches has written that they want to be reached in another way.",

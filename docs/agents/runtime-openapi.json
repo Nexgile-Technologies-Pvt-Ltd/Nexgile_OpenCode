@@ -260378,6 +260378,7 @@
                               "not_proven",
                               "failed",
                               "passed_on",
+                              "through_colleague",
                               null
                             ]
                           },
@@ -263029,6 +263030,7 @@
                         "not_proven",
                         "failed",
                         "passed_on",
+                        "through_colleague",
                         null
                       ]
                     },
@@ -263748,7 +263750,8 @@
                             "enum": [
                               "name",
                               "says",
-                              "form"
+                              "form",
+                              "colleague"
                             ]
                           },
                           "written": {
@@ -269402,6 +269405,7 @@
                             "not_proven",
                             "failed",
                             "passed_on",
+                            "through_colleague",
                             null
                           ]
                         },
@@ -270121,7 +270125,8 @@
                                 "enum": [
                                   "name",
                                   "says",
-                                  "form"
+                                  "form",
+                                  "colleague"
                                 ]
                               },
                               "written": {
@@ -274761,6 +274766,7 @@
                             "not_proven",
                             "failed",
                             "passed_on",
+                            "through_colleague",
                             null
                           ]
                         },
@@ -275480,7 +275486,8 @@
                                 "enum": [
                                   "name",
                                   "says",
-                                  "form"
+                                  "form",
+                                  "colleague"
                                 ]
                               },
                               "written": {
@@ -280119,6 +280126,7 @@
                             "not_proven",
                             "failed",
                             "passed_on",
+                            "through_colleague",
                             null
                           ]
                         },
@@ -280838,7 +280846,8 @@
                                 "enum": [
                                   "name",
                                   "says",
-                                  "form"
+                                  "form",
+                                  "colleague"
                                 ]
                               },
                               "written": {
@@ -285478,6 +285487,7 @@
                             "not_proven",
                             "failed",
                             "passed_on",
+                            "through_colleague",
                             null
                           ]
                         },
@@ -286197,7 +286207,8 @@
                                 "enum": [
                                   "name",
                                   "says",
-                                  "form"
+                                  "form",
+                                  "colleague"
                                 ]
                               },
                               "written": {

@@ -97,6 +97,21 @@ describe('one letter to two addresses, within two hours', () => {
     expect(await area.runs()).toBe(3)
   })
 
+  test('one of them, passed on by a colleague: without a word of theirs it is the same letter, and with one somebody reads it', async () => {
+    await world.sql`insert into people (id, issuer, subject, email, name, created_at) values ('mia-lamps', 'https://id.example.com', 'mia-lamps', 'mia@lamps.test', 'Mia', now()) on conflict do nothing`
+    await world.sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${area.id}, 'mia-lamps', 'operator', 'hand', 'mia-lamps', now())`
+    await area.activate(both())
+    const first = await runOf('service')
+    const passed = (note: string, writer = 'Anna Weber <anna@kunde.test>'): JsonObject => ({
+      from: 'Eddie <eddie@lamps.test>', subject: 'Fwd: Broken lamp', text: `${note}---------- Forwarded message ---------\nFrom: ${writer}\nDate: Mon, Nov 30, 2026 at 9:12 AM\nSubject: Broken lamp\nTo: <eddie@lamps.test>\n\n${TEXT}`,
+    })
+    await area.clock.advance(20 * MINUTE)
+    expect(await mail('info', { more: passed('') })).toEqual(joins(first))
+    expect((await mail('info', { more: passed('She is right. Please send her two.\n\n') })).isNew).toBe(true)
+    expect((await mail('info', { more: passed('', 'Ben Weber <ben@kunde.test>') })).isNew).toBe(true)
+    expect(await area.runs()).toBe(3)
+  })
+
   test('two programs get it at the same moment, each from its mailbox: one run, every time', async () => {
     await area.activate(both())
     const other = area.newProgram()

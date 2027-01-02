@@ -34,6 +34,7 @@ import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { HowToReach } from '../how-to-reach/index.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
+import type { TellsPassedOn } from '../passed-on/index.ts'
 import type { DaysOfReceipt } from './came-in.ts'
 import type { SpokenFor } from '../speaks-for/index.ts'
 import type { MailboxesOfNobody } from './nobody-reads.ts'
@@ -461,6 +462,8 @@ export interface GatewayParts {
   whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
   /** Without it, the answer to a form goes to the `noreply` address of the website. */
   nobodyReads?: Pick<MailboxesOfNobody, 'look'>
+  /** Without it, an agent takes the letter that a colleague has passed on for a letter of the colleague. */
+  passedOn?: TellsPassedOn
   /** Without it, a cancellation of 30 November is booked for the day on which an agent has read it. */
   cameIn?: Pick<DaysOfReceipt, 'look'>
   /** Without it, nobody hears before an action that its system cuts a text or moves a day. */

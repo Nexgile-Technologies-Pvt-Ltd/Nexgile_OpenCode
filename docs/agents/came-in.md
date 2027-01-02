@@ -18,6 +18,8 @@ So the Runtime knows of each case on which day something came in, and holds the 
 | What a system says about a ticket, an email or a form that was read | `received_at` of a ticket, `date` of an email |
 | A person outside who has answered a question | the day of their answer |
 
+**A letter that a colleague has passed on** came in on the day on which its writer has sent it, and not on the day on which the colleague has pressed **Forward**. [More on that](passed-on.md).
+
 **The nearest word counts.** When a run has read the mailbox at night and has started one run for each mail, the day is the one of that mail. When an answer of a system holds several mails or tickets, it is the one that has a number or an address in common with the action, such as the number of the contract. Where none has, all their days are right, and of more than three days nobody knows which one is meant, so nothing is said. A run that somebody [repeats](repeat.md) keeps the day of the first one.
 
 **The day is the one in the time zone of the workflow.** Ten to midnight in Berlin is still 30 November, although it is the next day further east.

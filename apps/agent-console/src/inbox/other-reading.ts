@@ -9,7 +9,7 @@ import { asWrittenIn, longDayIn } from '../ui/time.ts'
 import type { Approval } from './words.ts'
 
 export interface OtherReading {
-  kind: 'reading' | 'address' | 'phone' | 'nobody' | 'came'
+  kind: 'reading' | 'address' | 'phone' | 'nobody' | 'colleague' | 'came'
   written: string
   /** As people read it. */
   value: string
@@ -38,11 +38,11 @@ export function otherReadings({ agent, takesBack, input, twoWays, unread, nobody
         return wanted === undefined ? [] : [{ kind: phone === null ? 'address' : 'phone', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }]
       }),
     ),
-    ...nobodyReads.flatMap(({ path, address, near }) =>
+    ...nobodyReads.flatMap(({ path, address, why, near }) =>
       near.flatMap((one): OtherReading[] => {
         // the name that stands before the address is the one of the form
         const wanted = path && changedAt(input, path, (now) => (typeof now === 'string' && !/[,;]/u.test(now) && now.trim().endsWith('>') ? withAnother(now, now, one) : withAnother(now, address, one)))
-        return wanted ? [{ kind: 'nobody', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }] : []
+        return wanted ? [{ kind: why === 'colleague' ? 'colleague' : 'nobody', written: address, value: one, along: [], wanted: wanted as Record<string, unknown> }] : []
       }),
     ),
     ...dayItCameIn(input, cameIn, language),

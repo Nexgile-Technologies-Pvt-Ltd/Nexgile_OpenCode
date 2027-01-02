@@ -32,6 +32,7 @@ import { beginsWithThanks, cameWithThanks, isLetterOfThanks } from '../came-agai
 import { letterIn } from '../came-again/same-letter.ts'
 import { thingNames } from '../ledger/things.ts'
 import { tellOfRefused, tellOfRun } from '../people/harm.ts'
+import { colleaguesIn } from '../people/ours.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { lettersOfInput, namedLettersOfInput } from '../person-requests/letters.ts'
 import { readStoppedForNow } from '../stops/for-new.ts'
@@ -176,11 +177,33 @@ const isToRead = ({ isThanks, sameLetter }: SomethingElse): boolean => !isThanks
 /** Who holds a run for which something else came, until a person has looked at it. */
 const KEEPS_NEWS = { kind: 'server', name: NEWS_KEEPER } as const
 
+interface Brought {
+  input: JsonObject
+  run: NonNullable<ExprValues['run']>
+  /** Whether somebody with this address belongs to the company, and passes on what others have written. */
+  isColleague: (address: string) => boolean
+}
+/**
+ * What begins the run, with the letter that a form or a colleague has passed on in place of what came. A workflow can take the text of a mail alone, and then only its system says whose
+ * letter that is.
+ */
+function asTheirs({ entry }: Asked, { input, isColleague }: Brought): { input: JsonObject; entry: JsonObject | undefined } {
+  const how = { isOurs: isColleague, isWhole: 'noted' } as const
+  const letter = entry && asWritten(entry, how)
+  const other = new Map(letter === entry ? [] : Object.entries(entry!).flatMap(([name, one]) => (typeof one === 'string' && one !== '' && letter![name] !== one ? [[one as Json, letter![name]!]] : [])))
+  const inside = (one: Json): Json =>
+    other.get(one) ?? (Array.isArray(one) ? one.map(inside) : typeof one === 'object' && one !== null ? Object.fromEntries(Object.entries(one).map(([name, each]) => [name, inside(each)])) : one)
+  const theirs = asWritten(input, how)
+  return { input: other.size === 0 ? theirs : (inside(theirs) as JsonObject), entry: letter }
+}
+
 /** As the package says it, or as the mail does. Null: nobody knows it. */
-function whoWrote({ entry }: Asked, trigger: Opened['trigger'], { input, run }: { input: JsonObject; run: NonNullable<ExprValues['run']> }): string | null {
-  // everybody who uses the form of the website would be one sender
-  const said = trigger.from && evaluate(trigger.from, { input: asWritten(input), run })
-  return sameSender(said ? (said.ok ? nameOfCase(said.value) : '') : ((entry && senderOfMail(entry)) ?? ''))
+function whoWrote(asked: Asked, trigger: Opened['trigger'], brought: Brought): string | null {
+  const { entry } = asked
+  const { run, isColleague } = brought
+  // everybody who uses the form of the website would be one sender, and so would everybody whose letters one colleague passes on
+  const said = trigger.from && evaluate(trigger.from, { input: asTheirs(asked, brought).input, run })
+  return sameSender(said ? (said.ok ? nameOfCase(said.value) : '') : ((entry && senderOfMail(entry, isColleague)) ?? ''))
 }
 
 /** A program has written it, and not only passed on what somebody has typed into a form. */
@@ -300,8 +323,9 @@ export class Starts {
    */
   async startByApp({ areaId, trigger, entry }: AppStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
     const troubles: NewTrouble[] = []
+    const isColleague = await colleaguesIn(this.options.store, areaId, [entry.output])
     const result = await this.untilDone({
-      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, happened: { things: entry.things ?? [], at: entry.at, isAutomatic: entry.output.isAutomatic === true, mailSender: senderDoubtIn(entry.output), mailInCopy: entry.output.inCopy === true }, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
+      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, happened: { things: entry.things ?? [], at: entry.at, isAutomatic: entry.output.isAutomatic === true, mailSender: senderDoubtIn(entry.output, isColleague), mailInCopy: entry.output.inCopy === true }, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
     })
     const trouble = troubles.at(-1) ?? null
     if (result.kind !== 'refused' || !isRefusedForGood(result.reason)) return { result, trouble }
@@ -507,7 +531,9 @@ export class Starts {
     const text = nameOfCase(given.value)
     if (text === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))
     const own = { package: row.package, workflow: row.workflow, key: shortened(text) }
-    const letter = this.letterOf(asked, { row, trigger, start }, { input: withDigests(input, digestsIn(files)), run, at })
+    // a package seldom gives a workflow to whom the mail went, so somebody has to know who a colleague is
+    const isColleague = await colleaguesIn(store, areaId, [input, asked.entry])
+    const letter = this.letterOf(asked, { row, trigger, start }, { input: withDigests(input, digestsIn(files)), run, at, isColleague })
 
     const [ofKey, before] = await store.inArea(areaId, async (tx) => {
       // The run before goes on when it is open, with a case of its own. When the same request was faster by a moment, the case is that one's
@@ -553,11 +579,11 @@ export class Starts {
     // what a clock or a program has written asks nothing, unless it has passed on what somebody has typed into a form, and nobody has written what somebody tries
     const isNobodys = !checked || asked.isTrial || asked.schedule || isByProgram(asked)
     const cameAt = asked.happened?.at ?? at
-    const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
-    const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
-    const wanted = isNobodys ? [] : (this.options.wanted?.find(areaId, () => lettersOfInput(checked.input, input, cameAt)) ?? [])
+    const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt, isColleague)) ?? [])
+    const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt, isColleague)) ?? [])
+    const wanted = isNobodys ? [] : (this.options.wanted?.find(areaId, () => lettersOfInput(checked.input, input, cameAt, isColleague)) ?? [])
     const standing = checked && !isJoined && (await this.standing(asked, { row, trigger }, { input, run, at }))
-    const from = checked && !isJoined ? this.senderOf(asked, { row, trigger }, { input, run }) : null
+    const from = checked && !isJoined ? this.senderOf(asked, { row, trigger }, { input, run, isColleague }) : null
     const { budgets } = this.options
     const budgetsNow = await budgets?.ready(areaId)
     const other = await budgets?.othersOf(areaId, pkg, row.workflow)
@@ -753,17 +779,17 @@ export class Starts {
   }
 
   /** Who has sent what begins the run, as a digest. Null: nobody knows it, or somebody tries it. */
-  private senderOf(asked: Asked, { row, trigger }: Pick<Opened, 'row' | 'trigger'>, values: { input: JsonObject; run: NonNullable<ExprValues['run']> }): string | null {
-    const from = asked.isTrial ? null : whoWrote(asked, trigger, values)
+  private senderOf(asked: Asked, { row, trigger }: Pick<Opened, 'row' | 'trigger'>, brought: Brought): string | null {
+    const from = asked.isTrial ? null : whoWrote(asked, trigger, brought)
     return from === null ? null : this.nameOfThing(JSON.stringify(['from', row.id, from]))
   }
 
   /** The letter that it is. Null: no person outside has written one, or nobody could know it again. */
-  private letterOf(asked: Asked, { row, trigger, start }: Pick<Opened, 'row' | 'trigger' | 'start'>, { at, ...values }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date }): LetterNow | null {
-    const { entry, isTrial, schedule, by, happened } = asked
+  private letterOf(asked: Asked, { row, trigger, start }: Pick<Opened, 'row' | 'trigger' | 'start'>, { at, ...brought }: Brought & { at: Date }): LetterNow | null {
+    const { isTrial, schedule, by, happened } = asked
     if (isTrial || schedule || by.kind === 'person' || isByProgram(asked)) return null
-    // what the form of the website has passed on is the letter of whoever has filled it in
-    const letter = letterIn({ input: asWritten(values.input), entry: entry && asWritten(entry), from: whoWrote(asked, trigger, values), start: row.id, ignore: start.workflow.case.again?.ignore, isOurs: !happened?.mailInCopy })
+    // what the form of the website has passed on is the letter of whoever has filled it in, and so is what a colleague has passed on without a word of their own
+    const letter = letterIn({ ...asTheirs(asked, brought), from: whoWrote(asked, trigger, brought), start: row.id, ignore: start.workflow.case.again?.ignore, isOurs: !happened?.mailInCopy })
     return letter && { letter, workflow: { package: row.package, workflow: row.workflow }, writtenAt: happened?.at ?? at, isEvent: asked.kind === 'event' }
   }
 

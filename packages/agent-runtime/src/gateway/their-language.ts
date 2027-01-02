@@ -9,6 +9,7 @@ import type { AgentLanguages } from '@nexgile/agent-spec/schema'
 import { textsOfInput } from '@nexgile/agent-spec/unfinished'
 import { asksForLanguage, customersIn, instructionsName, isSameLanguage, languagesFor, languagesOf, nameOfLanguage, otherLanguageOf, theirsIn, wayTo, writtenIn } from '@nexgile/agent-spec/written-in'
 import type { Approvals, JsonObject, RunScope, UnfinishedText } from '../contracts/index.ts'
+import { colleaguesIn } from '../people/ours.ts'
 import { listDecisionsOfRun, type Store, whoIsOurs } from '../store/index.ts'
 import type { PreparedAction } from './release.ts'
 import type { SaidAmounts } from './said-amounts.ts'
@@ -56,8 +57,10 @@ export class TheirLanguage {
     const addresses = ways.filter((way) => way.includes('@') && !isNamed(way))
     if (ways.length === 0 && !(await isAnswer())) return []
 
-    // whoever has filled in a form has written it, and its fields have their names from us
-    const values = (await this.parts.said.values(scope, observationIds)).map(({ by, value }) => ({ by, value: asWritten(value, undefined, typedIn) }))
+    // whoever has filled in a form has written it, and its fields have their names from us. So has whoever has written what a colleague has passed on
+    const read = await this.parts.said.values(scope, observationIds)
+    const isColleague = await colleaguesIn(this.parts.store, scope.areaId, read.map(({ value }) => value))
+    const values = read.map(({ by, value }) => ({ by, value: asWritten(value, { ofText: typedIn, isOurs: isColleague }) }))
     const own = new Set((await this.parts.store.inArea(scope.areaId, (tx) => whoIsOurs(tx, addresses), 'gateway.ours')).map(partyOf))
     const isOurs = (way: string): boolean => own.has(partyOf(way)) || isNamed(way)
     const who = ways.length === 0 ? null : new Set(ways.filter((way) => !way.includes('@') || !isOurs(way)))

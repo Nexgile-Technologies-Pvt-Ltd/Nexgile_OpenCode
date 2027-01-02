@@ -31,6 +31,14 @@ describe('the letters of a case', () => {
     expect([words('anna@one.test'), words('<anna@one.test>'), words(`${'a'.repeat(50_000)} ${'b'.repeat(50_000)}`)].map((one) => one.includes('miller'))).toEqual([false, false, false])
   })
 
+  test('what a colleague has passed on is the wish of whoever has written it, and only when it is a colleague', () => {
+    const passed = mail(`Please answer.\n\n---------- Forwarded message ---------\nFrom: Anna Miller <anna@one.test>\nDate: Sat, Jan 2, 2027 at 9:12 AM\nSubject: My lamp\nTo: <eddie@shop.test>\n\nIt flickers. ${NO_CALLS}`, { from: 'Eddie <eddie@shop.test>', subject: 'Fwd: My lamp' })
+    const [anna] = lettersOfCase([system(passed)], undefined, (address) => address === 'eddie@shop.test')
+    expect([[...anna!.from], anna!.wishes.map(({ sentence }) => sentence), anna!.words.includes('anna miller')]).toEqual([['email:anna@one.test'], [NO_CALLS], true])
+    expect([...lettersOfCase([system(passed)], undefined, () => false)[0]!.from]).toEqual(['email:eddie@shop.test'])
+    expect([wishesOfAnswer(passed, passed, (address) => address === 'eddie@shop.test'), wishesOfAnswer(passed), wishesOfInput({ mail: passed }, true), wishesOfInput({ mail: passed })].map((one) => one.length)).toEqual([1, 0, 1, 0])
+  })
+
   test('with the access of a person', () => expect(lettersOfCase([{ ...system(mail(NO_CALLS)), isHidden: true }])[0]!.isHidden).toBe(true))
 
   test('a number that the area hides is known by its true digits, and the sentence stays as it is shown', () => {

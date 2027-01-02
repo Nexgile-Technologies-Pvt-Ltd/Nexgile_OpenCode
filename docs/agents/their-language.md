@@ -11,7 +11,7 @@ Write nothing about it into the instructions. The rule is this one:
 | Where | Which language is right |
 | --- | --- |
 | **In a conversation** | The one of the newest message that says enough. "ok" and "INV-2027-0815" say nothing, and then the messages before count |
-| **In a mail, a ticket, a message of an action** | The one in which whoever gets it has written: in the mails, tickets and notes that the agent has read in this case. What a colleague of yours wrote there does not count, and neither does what stands quoted below a mail. Of a form, what somebody has typed counts, and not the names of its fields. A field of your system that says it, such as `language: pl-PL`, `locale` or `Sprache`, counts too |
+| **In a mail, a ticket, a message of an action** | The one in which whoever gets it has written: in the mails, tickets and notes that the agent has read in this case. What a colleague of yours wrote there does not count, and neither does what stands quoted below a mail. Of a form, what somebody has typed counts, and not the names of its fields. Of a letter that [a colleague has passed on](passed-on.md), the letter counts, and not what stands above it. A field of your system that says it, such as `language: pl-PL`, `locale` or `Sprache`, counts too |
 | **In the answer of an agent that a later step sends** | The same, for whoever the step sends it to |
 
 Who a letter goes to and who wrote what, the program sees from the addresses, and where an action answers a mail or a ticket by its number, from the record with this number.

@@ -53,6 +53,21 @@ test('a letter through the form of a website: nobody knows who has filled it in'
   expect(read('de', [], { mailSender: 'passed_on' })).toStartWith('Der Brief dahinter kam über ein Formular einer Website Nichts belegt, wer es ausgefüllt hat')
 })
 
+const EDDIE: One = { ...FORM, address: 'eddie@shop.test', why: 'colleague' }
+test('an answer to a customer that goes to the colleague who has passed the letter on', () => {
+  expect(read('en', [EDDIE])).toBe('What is written for the customer would go to a colleague To: “eddie@shop.test” is a colleague who has only passed the letter on. Most likely anna@hill.test waits for the answer. Say yes only when your colleague is to have this text, such as a draft that they send on themselves.')
+  expect(read('de', [EDDIE])).toStartWith('Was für den Kunden geschrieben ist, ginge an jemanden im Unternehmen To: „eddie@shop.test“ hat den Brief nur weitergeleitet. Auf die Antwort wartet höchstwahrscheinlich anna@hill.test.')
+  expect(read('en', [{ ...EDDIE, path: null }])).toContain('This answers something from “eddie@shop.test”, a colleague who has only passed the letter on. Most likely anna@hill.test waits for the answer. The system writes to this address by itself.')
+  // both at once are two things, and the address that nobody reads stands first
+  expect(read('en', [EDDIE, { ...FORM, path: ['cc'] }])).toMatch(/^Nobody would read this .* What is written for the customer would go to a colleague /u)
+  for (const language of ['en', 'de'] as const) expect(read(language, [EDDIE, { ...EDDIE, path: null, isHidden: true, near: [] }], { mailSender: 'through_colleague' })).not.toMatch(/inbox\.|\{\{/u)
+})
+
+test('a letter that a colleague has passed on: nobody knows who has written it', () => {
+  expect(read('en', [], { mailSender: 'through_colleague' })).toStartWith('A colleague has passed on the letter behind this Nothing proves who has written it')
+  expect(read('de', [], { mailSender: 'through_colleague' })).toStartWith('Den Brief dahinter hat jemand im Unternehmen weitergeleitet Nichts belegt, wer ihn geschrieben hat')
+})
+
 test('with one press the agent writes to whoever waits', () => {
   const input = { to: ['noreply@shop.test', 'lea@acme.test'], text: 'We are sorry.' }
   const of = { agent: 'writer', takesBack: false, input, twoWays: [], unread: [], cameIn: null, appointment: null, oneOf: [], nobodyReads: [{ ...FORM, path: ['to', '0'] }] }
@@ -61,6 +76,7 @@ test('with one press the agent writes to whoever waits', () => {
   // the name before the address is the one of the website, and of several in one text only this one changes
   expect(otherReadings({ ...of, input: { to: 'Lamp House <NoReply@shop.test>' }, nobodyReads: [FORM] }, 'en')[0]!.wanted).toEqual({ to: 'anna@hill.test' })
   expect(otherReadings({ ...of, input: { to: 'lea@acme.test, noreply@shop.test' }, nobodyReads: [FORM] }, 'en')[0]!.wanted).toEqual({ to: 'lea@acme.test, anna@hill.test' })
+  expect(otherReadings({ ...of, input: { to: 'Eddie Editor <eddie@shop.test>' }, nobodyReads: [EDDIE] }, 'en')).toEqual([{ kind: 'colleague', written: 'eddie@shop.test', value: 'anna@hill.test', along: [], wanted: { to: 'anna@hill.test' } }])
   // one choice between two people, and none where nobody knows, where a system writes by itself, and where a step has sent it
   expect(correctionsOf({ ...of, nobodyReads: [{ ...FORM, path: ['to', '0'], near: ['anna@hill.test', 'ben@one.test'] }] }, 'en').map(({ kind, ways }) => [kind, ways.map(({ name }) => name)])).toEqual([['nobody', ['anna@hill.test', 'ben@one.test']]])
   for (const change of [{ nobodyReads: [{ ...FORM, near: [] }] }, { nobodyReads: [{ ...FORM, path: null }] }, { nobodyReads: [{ ...FORM, path: ['gone'] }] }, { agent: null }]) expect(otherReadings({ ...of, ...change }, 'en')).toEqual([])

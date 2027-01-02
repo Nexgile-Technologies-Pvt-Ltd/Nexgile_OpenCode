@@ -298,3 +298,28 @@ export function splitMail(text: string, subject = ''): MailText {
   }
   return { text: written(own), older: all, passesOn: false }
 }
+
+/** The mail that somebody has passed on. */
+export interface PassedMail {
+  /** What they have written above it. */
+  note: string
+  /** What stands above the mail itself, one line for each: who wrote it, when, to whom, and about what. */
+  head: Partial<Record<'from' | 'at' | 'to' | 'subject', string>>
+  text: string
+}
+/** A mail that passes another one on, taken apart. Null: it passes none on, or nothing says who has written the other one. */
+export function passedIn(text: string, subject = ''): PassedMail | null {
+  const lines = linesOf(text)
+  const { own, cut } = partsOf(lines, false)
+  const kind = kindOf(subject)
+  if (cut === null || cut.head === null || cut.kind === 'head' || (cut.kind !== 'forwarded' && kind !== 'passed_on' && (kind === 'answer' || !own.every(isBlank)))) return null
+  const head: PassedMail['head'] = {}
+  for (const line of cut.head.split('\n')) {
+    const one = keyOf(line)
+    if (one !== null && one.key !== 'other') head[one.key] ??= one.value
+  }
+  // Apple's program draws the whole mail as a quote
+  const below = lines.slice(cut.body)
+  const depth = Math.min(...below.filter((line) => !isBlank(line)).map((line) => line.depth), lines[cut.body - 1]?.depth ?? 0)
+  return head.from === undefined ? null : { note: written(own), head, text: written(below.map((line) => ({ text: line.text, depth: Math.max(0, line.depth - depth) }))) }
+}

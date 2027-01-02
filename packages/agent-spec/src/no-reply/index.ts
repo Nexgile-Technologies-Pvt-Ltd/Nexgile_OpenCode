@@ -3,8 +3,10 @@
  * that nobody opens, and nothing comes back (#2215, docs/agents/nobody-reads-it.md). Pure: what it knows is what stands in the address and in the mail.
  */
 import { startOf } from '../cut/index.ts'
-import { addressesAt, addressesInText, partyOf } from '../mail-addresses/index.ts'
+import { addressesInText, partyOf } from '../mail-addresses/index.ts'
 import { splitMail } from '../mail-text/index.ts'
+import { addressesIn, ANSWERS_TO, AUTOMATIC, fieldsOfMail, FROM, isFields, NAME, nameOf, SUBJECT, TEXT, TO, type Fields, under, WAITS } from './fields.ts'
+import { passedOn } from '../passed-on/index.ts'
 import { LABELLED, NAMED, NOBODY_THERE, ONLY_IF, SAYS_SO } from './words.ts'
 
 /** What is looked at of one mail. */
@@ -38,20 +40,6 @@ export function saysNoReply(text: string): string | null {
   }
   return null
 }
-
-const nameOf = (field: string): string => field.normalize('NFD').replace(/[^\p{L}]/gu, '').toLowerCase()
-const FROM = new Set(['from', 'sender', 'fromaddress', 'fromemail', 'senderemail', 'senderaddress', 'absender', 'von', 'expediteur', 'remitente', 'mittente', 'afzender', 'remetente', 'nadawca'])
-/** In a ticket the system names whoever waits for the answer, and that is the form as well. */
-const WAITS = new Set(['requester', 'requesteremail', 'reporter', 'reporteremail', 'submitter', 'submitteremail', 'suppliedemail', 'customer', 'customeremail', 'contact', 'contactemail', 'email', 'mail', 'emailaddress', 'mailaddress', 'address', 'kunde', 'kundin', 'kontakt'])
-const ANSWERS_TO = new Set(['answersto', 'replyto', 'replytoaddress', 'replytoaddresses', 'antwortan', 'replyaddress', 'replyemail'])
-const TO = new Set(['to', 'cc', 'bcc', 'recipient', 'recipients', 'mailbox', 'empfanger', 'an', 'kopie'])
-const TEXT = new Set(['text', 'body', 'content', 'message', 'description', 'html', 'nachricht', 'inhalt', 'mailtext', 'messagetext', 'textbody', 'plain', 'plaintext', 'contenu', 'mensaje', 'messaggio', 'bericht', 'mensagem', 'wiadomosc', 'tresc'])
-const AUTOMATIC = new Set(['isautomatic'])
-
-type Fields = Readonly<Record<string, unknown>>
-const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
-const addressesIn = (value: unknown): string[] => [...new Set(addressesAt(value).map(({ address }) => address))]
-const under = (fields: Fields, names: ReadonlySet<string>): string[] => [...new Set(Object.entries(fields).flatMap(([name, one]) => (names.has(nameOf(name)) ? addressesIn(one) : [])))]
 
 /** A mail as a system gives it or as a run begins with it, and who has to read the answer to it. */
 export interface AnswerTo {
@@ -107,27 +95,41 @@ function nameIn(text: string, address: string): string | null {
   return null
 }
 
+export interface AsWrittenOptions {
+  depth?: number
+  /** What becomes of the text that somebody has typed into a form. */
+  ofText?: (text: string) => string
+  /** Whether somebody with this address belongs to the company (`passedOn`). */
+  isOurs?: (address: string) => boolean
+  /** What the colleague has written above a letter that they have passed on stays in its text. `noted`: only when they have written something. Otherwise the letter is there as if they had never had it, also with its own subject. */
+  isWhole?: boolean | 'noted'
+}
 /**
  * The same value with the real writer in the place of the address of the form, for every look at who has written something: in which language they write, how often
  * they have written, and whose letter it is. A letter that a form has passed on is the letter of a person, also when its head says that a program has sent it.
- * What nobody can be sure of stays as it is. Nothing changed: the very same value. `ofText`: what becomes of the text of such a letter.
+ * So is the one that a colleague has passed on. When it was sent says `passedOn`. What nobody can be sure of stays as it is. Nothing changed: the very
+ * same value.
  */
-export function asWritten<T>(value: T, depth = DEEPEST, ofText?: (text: string) => string): T {
+export function asWritten<T>(value: T, { depth = DEEPEST, ofText, isOurs, isWhole = false }: AsWrittenOptions = {}): T {
   if (typeof value !== 'object' || value === null || depth === 0) return value
+  const inside = <One>(one: One): One => asWritten(one, { depth: depth - 1, isWhole, ...(ofText && { ofText }), ...(isOurs && { isOurs }) })
   if (Array.isArray(value)) {
-    const all = value.map((one: unknown) => asWritten(one, depth - 1, ofText))
+    const all = value.map(inside)
     return all.some((one, at) => one !== value[at]) ? (all as T) : value
   }
   const passed = answerTo(value)
-  const writer = passed?.isTheirs ? passed.behind[0]! : null
+  const letter = passed === null ? passedOn(value, isOurs) : null
+  const isAlone = isWhole === 'noted' && letter?.note === ''
+  const writer = passed?.isTheirs ? { instead: passed.from, address: passed.behind[0]!, name: passed.name } : letter && { instead: letter.by, address: letter.from, name: letter.name }
   const fields = Object.entries(value as Fields).map(([name, one]): [string, unknown] => {
-    if (writer === null) return [name, asWritten(one, depth - 1, ofText)]
+    if (writer === null) return [name, inside(one)]
     const called = nameOf(name)
-    if (ofText && TEXT.has(called) && typeof one === 'string') return [name, ofText(one)]
-    if ((FROM.has(called) || WAITS.has(called)) && addressesIn(one).includes(passed!.from)) return [name, typeof one === 'string' ? writer : { address: writer }]
-    if (AUTOMATIC.has(called)) return [name, false]
-    if (called === 'fromname' || called === 'sendername') return [name, passed!.name]
-    return [name, asWritten(one, depth - 1, ofText)]
+    if (TEXT.has(called) && typeof one === 'string' && (letter || ofText)) return [name, letter ? (isWhole === true || (isWhole === 'noted' && !isAlone) ? one : letter.text) : ofText!(one)]
+    if (isAlone && SUBJECT.has(called) && typeof one === 'string') return [name, letter!.subject ?? one]
+    if ((FROM.has(called) || WAITS.has(called)) && addressesIn(one).includes(writer.instead)) return [name, typeof one === 'string' ? writer.address : { address: writer.address }]
+    if (AUTOMATIC.has(called) && letter === null) return [name, false]
+    if (NAME.has(called)) return [name, writer.name]
+    return [name, inside(one)]
   })
   return fields.some(([name, one]) => one !== (value as Fields)[name]) ? (Object.fromEntries(fields) as T) : value
 }
@@ -137,7 +139,7 @@ export const typedIn = (text: string): string =>
   startOf(text, MOST_READ).split('\n').map((line) => line.replace(/^[\s|*_#>-]*\p{L}[^:|?!.\n]{0,60}[:|][\s|*_]*/u, '')).filter((line) => /\p{L}\p{M}*\s+\S/u.test(line)).join('\n')
 
 /** The address alone, for a list of senders. */
-export const writerOf = (mail: unknown): string | null => {
+export const writerOf = (mail: unknown, isOurs?: (address: string) => boolean): string | null => {
   const passed = answerTo(mail)
-  return passed?.isTheirs ? passed.behind[0]! : null
+  return passed === null ? (passedOn(mail, isOurs)?.from ?? null) : passed.isTheirs ? passed.behind[0]! : null
 }

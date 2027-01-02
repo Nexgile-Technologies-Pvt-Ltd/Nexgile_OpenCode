@@ -131,8 +131,8 @@ describe('the letter as if its writer had sent it', () => {
     const polish = 'Dzień dobry, lampa jest zepsuta i nie świeci.'
     const text = `Vor- und Nachname: Anna Miller\nIhre E-Mail-Adresse: anna@hill.test\n**Ihre Nachricht an uns:**\n${polish}\nDziękuję: bardzo.`
     expect(typedIn(text)).toBe(`Anna Miller\n${polish}`)
-    expect(asWritten(FORM(text), undefined, typedIn)).toMatchObject({ from: ANNA, text: `Anna Miller\n${polish}` })
-    expect(asWritten({ from: ANNA, text }, undefined, typedIn).text).toBe(text)
+    expect(asWritten(FORM(text), { ofText: typedIn })).toMatchObject({ from: ANNA, text: `Anna Miller\n${polish}` })
+    expect(asWritten({ from: ANNA, text }, { ofText: typedIn }).text).toBe(text)
   })
 
   test('the very same value when there is nothing to change, or nobody can be sure', () => {

@@ -1,6 +1,7 @@
 /**
  * The website passes on what Anna has typed into its form (docs/agents/nobody-reads-it.md), with a whole program and the made-up Google: whoever is asked for a yes reads
- * that nobody would read the answer and who waits for it, and that somebody was hurt is not overlooked because a program has sent the email.
+ * that nobody would read the answer and who waits for it, and that somebody was hurt is not overlooked because a program has sent the email. And so with a letter that
+ * a colleague has passed on (docs/agents/passed-on.md).
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
@@ -21,7 +22,7 @@ const FILES: Record<string, string> = {
       id: 'letters', title: 'Answer a letter', time_zone: 'Europe/Berlin', case: { key: '${input.mail}' },
       triggers: [{ id: 'came', kind: 'app', connection: 'office', start: 'mail-came', version: '3', with: { person: MIA }, input: Object.fromEntries(['mail', 'from', 'to', 'answersTo', 'text'].map((name) => [name, `\${output.${name}}`])) }],
       input: { type: 'object', properties: { mail: TEXT, from: TEXT, to: { type: 'array', items: TEXT }, answersTo: { type: 'array', items: TEXT }, text: { ...TEXT, maxLength: 20_000 } }, required: ['mail', 'from'] },
-      steps: [{ id: 'work', title: 'Answer it', kind: 'action', on_failure: 'stop', action: 'answer', with: { mail: '${input.mail}', to: ['${input.from}'], text: 'Done ${input.mail}' } }, { id: 'done', title: 'Done', kind: 'end', result: 'done' }], deadline: '1d',
+      steps: [{ id: 'work', title: 'Answer it', kind: 'action', on_failure: 'stop', action: 'answer', with: { mail: '${input.mail}', to: ['${input.from}'], text: 'Dear customer, done ${input.mail}' } }, { id: 'done', title: 'Done', kind: 'end', result: 'done' }], deadline: '1d',
     })],
   ),
   'tests/comes-back.yaml': JSON.stringify({ id: 'comes-back', title: 'A mail', workflow: 'letters', input: { mail: 'm-1', from: 'nora@example.test' }, must: true, expect: { result: 'done' } }),
@@ -43,8 +44,8 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => world?.drop())
 
-const arrived = async (from: string, text: string, headers: Record<string, string> = {}): Promise<string> => {
-  const { id } = (await world.apps.do('google', 'mail', { to: 'mia', from, subject: 'Message from the website', text, proof: 'good', headers: { 'Auto-Submitted': 'auto-generated', ...headers } })) as { id: string }
+const arrived = async (from: string, text: string, headers: Record<string, string> = {}, subject = 'Message from the website'): Promise<string> => {
+  const { id } = (await world.apps.do('google', 'mail', { to: 'mia', from, subject, text, proof: 'good', headers: { 'Auto-Submitted': 'auto-generated', ...headers } })) as { id: string }
   await Bun.sleep(1_050)
   await world.program.runtime.appAsker.hurryConnection('finance', 'office')
   return id
@@ -58,7 +59,7 @@ const askedFor = async (mail: string) => {
   }, 30_000)
   return { line: found, approval: (await world.ask(otto, 'GET', `${AREA}/approvals/${found.id}`)).body }
 }
-const hurt = async () => (await world.t.owner`select d.* from danger_reports d where d.area_id = 'finance'`) as unknown[]
+const hurt = async () => (await world.t.owner`select d.* from danger_reports d where d.area_id = 'finance' order by d.id`) as unknown as Array<{ sender: string; came_at: Date }>
 
 test('the step answers the program of the website: a person reads who waits, and that nothing proves who has filled it in', async () => {
   const mail = await arrived('eddie', "The lamp has burnt my daughter's hand.", { 'Reply-To': `Anna Miller <${ANNA}>` })
@@ -82,3 +83,18 @@ test('the form of a shop that sends from its noreply address: whoever has filled
   expect((await askedFor(news)).approval).toMatchObject({ askedBy: 'no-reply-check', nobodyReads: [{ near: [] }] })
   expect(await hurt()).toHaveLength(before + 1)
 }, 120_000)
+
+test('a colleague passes on the letter of a customer: the danger in it is hers and of its day, and a person reads that the answer to her goes to him', async () => {
+  const before = (await hurt()).length
+  const sent = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10)
+  const day = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(sent))
+  const mail = await arrived('eddie', `Please look at this.\n\nFrom: Anna Miller <${ANNA}>\nSent: ${day} 9:12 AM\nTo: Eddie Editor\nSubject: My lamp\n\nDear Eddie,\n\nthe lamp has burnt my hand.`, { 'Auto-Submitted': 'no' }, 'FW: My lamp')
+  const { line, approval } = await askedFor(mail)
+  expect([line.mailSender, approval.mailSender]).toEqual(['through_colleague', 'through_colleague'])
+  expect(approval).toMatchObject({ askedBy: 'passed-on-check', nobodyReads: [{ path: ['to', '0'], why: 'colleague', written: null, near: [ANNA], isHidden: false }] })
+  const all = await hurt()
+  expect(all).toHaveLength(before + 1)
+  // the same person has filled in the form of the website before
+  expect(new Set(all.map((one) => one.sender)).size).toBe(1)
+  expect(all.at(-1)!.came_at.toISOString().slice(0, 10)).toBe(sent)
+}, 90_000)

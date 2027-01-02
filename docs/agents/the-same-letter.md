@@ -21,6 +21,8 @@ The same person has written the same words, and nothing that stands beside them 
 
 The second one can say less than the first one. When the first one had a photograph and the second one has none, nothing is lost. The other way round, a run begins.
 
+**What a colleague passes on** without a word of their own is the letter of [whoever has written it](passed-on.md). When something stands above it, such as "Please send her two", it is another letter.
+
 **A number that each letter gets,** such as the one of a ticket in your helpdesk, stands in the field of an event, and a program cannot know that it is no order. Say it in the workflow, and it makes no other letter: `case: { key: "${input.ticket}", again: { ignore: [ticket] } }`. It is the same `ignore` as for [what comes later](came-again.md). For a mailbox of a ready connection this is not needed.
 
 It is strict, because to lose a wish would be worse than to answer twice. Never taken for the same letter:

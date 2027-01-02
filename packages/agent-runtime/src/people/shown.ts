@@ -133,6 +133,7 @@ const FAR_WORDS: Record<FarAbove['what'], string> = { amount: 'The amount is far
 const SENDER_WORDS: Record<SenderDoubt, string> = {
   not_proven: 'Nothing proves that an email behind this comes from the address in it.',
   passed_on: 'A letter behind this came through a form of a website, and nothing proves who has filled it in.',
+  through_colleague: 'A colleague has passed on the letter behind this, and nothing proves who has written it.',
   failed: 'An email behind this comes from somebody else than it says: the check of its sender has failed.',
 }
 
@@ -239,14 +240,18 @@ function otherDayLines({ says, documents, of, day }: NonNullable<ApprovalRequest
 }
 
 /** Where it goes to an address that nobody reads, and who waits for the answer. */
-const nobodyLines = (all: NonNullable<ApprovalRequest['nobodyReads']>): string[] => [
-  'Nobody would read what goes to these addresses:',
-  ...all.map(({ path, address, why, written, near, isHidden }) => {
-    const is = why === 'name' ? 'nobody opens this mailbox' : why === 'says' ? `the email from there says itself that nobody reads an answer${written === null ? '' : ` (“${line(written)}”)`}` : 'the program of a website, which passes on what somebody has typed'
-    const who = near.length > 0 ? `Most likely waits for the answer: ${near.map(line).join(', ')}` : isHidden ? 'Who waits for the answer was read with the access of a person, so it is not shown' : 'Nothing says who waits for an answer'
-    return `  ${path === null ? 'The record that this answers' : line(path.slice(1))}: ${line(address)}, ${is}. ${who}`
-  }),
-]
+function nobodyLines(all: NonNullable<ApprovalRequest['nobodyReads']>): string[] {
+  const [toColleagues, toNobody] = [all.filter(({ why }) => why === 'colleague'), all.filter(({ why }) => why !== 'colleague')]
+  return [
+    ...(toNobody.length === 0 ? [] : ['Nobody would read what goes to these addresses:', ...toNobody.map(nobodyLine)]),
+    ...(toColleagues.length === 0 ? [] : ['What is written for a customer would go to a colleague who has passed their letter on:', ...toColleagues.map(nobodyLine)]),
+  ]
+}
+function nobodyLine({ path, address, why, written, near, isHidden }: NonNullable<ApprovalRequest['nobodyReads']>[number]): string {
+  const is = why === 'colleague' ? 'a colleague, who has only passed the letter on' : why === 'name' ? 'nobody opens this mailbox' : why === 'says' ? `the email from there says itself that nobody reads an answer${written === null ? '' : ` (“${line(written)}”)`}` : 'the program of a website, which passes on what somebody has typed'
+  const who = near.length > 0 ? `Most likely waits for the answer: ${near.map(line).join(', ')}` : isHidden ? 'Who waits for the answer was read with the access of a person, so it is not shown' : 'Nothing says who waits for an answer'
+  return `  ${path === null ? 'The record that this answers' : line(path.slice(1))}: ${line(address)}, ${is}. ${who}`
+}
 
 /** Where it says another day than the one on which something of its case came in, and that somebody was too late. */
 function cameInLines({ says, late, came }: NonNullable<ApprovalRequest['cameIn']>): string[] {

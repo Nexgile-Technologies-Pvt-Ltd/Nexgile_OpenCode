@@ -18,6 +18,11 @@ describe('who has sent it', () => {
     expect(senderOfMail({ mail: 'm-1' })).toBeNull()
   })
 
+  test('is whoever has written the letter that a colleague has passed on, and the colleague where nobody knows that they are one', () => {
+    const passed = { mail: 'm-1', from: 'eddie@shop.test', subject: 'FW: My lamp', text: 'Please answer.\n\nFrom: anna@example.org\nSent: Monday, 30 November 2026 09:12\nTo: eddie@shop.test\nSubject: My lamp\n\nIt is broken.' }
+    expect([senderOfMail({ ...passed, to: ['service@shop.test'] }), senderOfMail(passed), senderOfMail(passed, (address) => address === 'eddie@shop.test')]).toEqual(['anna@example.org', 'eddie@shop.test', 'anna@example.org'])
+  })
+
   test('is whoever has filled in the form, and the form itself where nobody knows that', () => {
     const form = { mail: 'm-1', from: 'noreply@shop.test', to: ['service@shop.test'] }
     expect(senderOfMail({ ...form, text: 'E-Mail: anna@example.org' })).toBe('anna@example.org')

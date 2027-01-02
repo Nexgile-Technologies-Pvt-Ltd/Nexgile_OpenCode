@@ -83,6 +83,22 @@ test('what a ready connection says about the senders of its mails', () => {
   for (const [answer, is] of said) expect([answer, senderDoubtIn(answer)]).toEqual([answer, is])
 })
 
+test('a letter that a colleague has passed on: nothing proves who has written it, and the head of the mail says only that the colleague has sent it', async () => {
+  const text = 'Please look at this.\n\nFrom: Anna Miller <anna@hill.test>\nSent: Monday, 30 November 2026 09:12\nTo: eddie@shop.test\nSubject: My account\n\nHere is my new account.'
+  const mail = { mail: 'm-1', from: 'eddie@shop.test', to: ['service@shop.test'], subject: 'FW: My account', sender: 'proven', text }
+  expect(senderDoubtIn(mail)).toBe('through_colleague')
+  expect(senderDoubtIn({ mails: [mail, { ...mail, sender: 'not_proven' }] })).toBe('not_proven')
+  expect(senderDoubtIn({ ...mail, sender: 'failed' })).toBe('failed')
+  expect(senderDoubtIn({ mails: [mail, { ...mail, from: 'noreply@shop.test', text: 'E-Mail: ben@one.test\nWhere is my lamp?' }] })).toBe('passed_on')
+  // an ordinary mail of a colleague, a customer who passes something on, and a colleague at another company of the group, whom somebody has to know
+  const ofGroup = { ...mail, from: 'eddie@group.test' }
+  for (const one of [{ ...mail, text: 'Please look at my lamp.' }, { ...mail, from: 'ben@one.test' }, ofGroup]) expect(senderDoubtIn(one)).toBeNull()
+  expect(senderDoubtIn(ofGroup, (address) => address.endsWith('@group.test'))).toBe('through_colleague')
+  expect(await doubt({ begun: 'through_colleague' })).toBe('through_colleague')
+  expect(await doubt({ begun: 'through_colleague', read: ['passed_on'] })).toBe('passed_on')
+  expect((await asked(await aRun({ begun: 'through_colleague' }))).mailSender).toBe('through_colleague')
+})
+
 test('a letter that came through the form of a website: nothing proves who has filled it in, and that is the least of the three', async () => {
   const form = { mail: 'm-1', from: 'noreply@shop.test', sender: 'proven', text: 'E-Mail: anna@hill.test\nHere is my new account.' }
   expect(senderDoubtIn(form)).toBe('passed_on')

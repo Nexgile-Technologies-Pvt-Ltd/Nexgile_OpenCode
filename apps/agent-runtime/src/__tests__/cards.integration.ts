@@ -246,11 +246,13 @@ describe('what stands on a card', () => {
   test('whoever is asked reads on the card, and in what is kept with the yes, that nothing proves the sender of the email behind it', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
-    const cardOf = async (mailSender?: 'not_proven' | 'failed' | 'passed_on', language: 'en' | 'de' = 'en') =>
+    const cardOf = async (mailSender?: 'not_proven' | 'failed' | 'passed_on' | 'through_colleague', language: 'en' | 'de' = 'en') =>
       open(await look(mia, await askApproval(program, { run: await openRun(program, { ...(mailSender && { mailSender }) }), role }), { language }))
     expect((await cardOf('not_proven')).card.notes).toContain('Nothing proves that the email behind this comes from the address in it. Ask the person another way before you say yes.')
     expect((await cardOf('failed')).card.notes).toContain('The check of who sent the email behind this has failed: most often somebody else wrote this address into it.')
     expect((await cardOf('passed_on')).card.notes).toContain('The letter behind this came through a form of a website, and nothing proves who has filled it in. Ask the person another way before you say yes.')
+    expect((await cardOf('through_colleague')).card.notes).toContain('A colleague has passed on the letter behind this, and nothing proves who has written it. Ask the person another way before you say yes.')
+    expect((await cardOf('through_colleague', 'de')).saw).toContain('Den Brief dahinter hat jemand im Unternehmen weitergeleitet, und nichts belegt, wer ihn geschrieben hat.')
     expect((await cardOf('not_proven', 'de')).saw).toContain('Nichts belegt, dass die E-Mail dahinter von der Adresse darin kommt.')
     expect((await cardOf()).saw).not.toContain('email')
   })
@@ -471,7 +473,7 @@ describe('what stands on a card', () => {
   test('whoever is asked reads on the card that nobody would read it, and who waits for the answer', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })
-    const one = { path: '/to/0' as string | null, address: 'noreply@shop.test', why: 'name' as 'name' | 'says' | 'form', written: null as string | null, near: ['anna@hill.test'], isHidden: false }
+    const one = { path: '/to/0' as string | null, address: 'noreply@shop.test', why: 'name' as 'name' | 'says' | 'form' | 'colleague', written: null as string | null, near: ['anna@hill.test'], isHidden: false }
     const notes = async (change: Partial<typeof one>, language: 'en' | 'de') => {
       const id = await askApproval(program, { run: await openRun(program), role, input: { to: ['noreply@shop.test'] }, nobodyReads: [{ ...one, ...change }] })
       return open(await look(mia, id, { language })).card.notes.filter((note) => /noreply/u.test(note))
@@ -481,6 +483,10 @@ describe('what stands on a card', () => {
     expect(await notes({ path: null, near: ['anna@hill.test', 'ben@one.test'] }, 'en')).toEqual(['This answers something from “noreply@shop.test”, and nobody opens that mailbox. Most likely one of these waits for the answer: anna@hill.test and ben@one.test. Say yes only when you know that somebody reads it there, or a program does.'])
     expect((await notes({ why: 'says', written: 'Do not reply.', near: [], isHidden: true }, 'en'))[0]).toContain('says itself that nobody reads an answer. The email names who waits for the answer. It was read with the access of a person')
     expect((await notes({ why: 'form', near: [] }, 'de'))[0]).toContain('ist das Programm einer Website. Es gibt weiter, was jemand dort eingetippt hat. Nichts, was gelesen wurde, sagt, wer auf eine Antwort wartet.')
+    // an answer to a customer that would go to the colleague who has passed the letter on
+    const colleague = { why: 'colleague', address: 'eddie.noreply@shop.test' } as const
+    expect(await notes(colleague, 'en')).toEqual(['to: “eddie.noreply@shop.test” is a colleague who has only passed the letter on. Most likely anna@hill.test waits for the answer. Say yes only when your colleague is to have this text, such as a draft that they send on themselves.'])
+    expect(await notes({ ...colleague, path: null }, 'de')).toEqual(['Das antwortet auf etwas von „eddie.noreply@shop.test“. Von dort wurde der Brief nur weitergeleitet. Auf die Antwort wartet höchstwahrscheinlich anna@hill.test. Sagen Sie nur Ja, wenn dieser Text wirklich dorthin soll, etwa als Entwurf, der von dort aus verschickt wird.'])
   })
 
   test('whoever is asked reads on the card on which day something came in, and what the request says', async () => {

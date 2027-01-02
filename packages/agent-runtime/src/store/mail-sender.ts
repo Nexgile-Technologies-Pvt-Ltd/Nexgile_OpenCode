@@ -3,29 +3,32 @@
  * mailboxes say so in `sender` of their answers, and whoever is asked for a yes reads it.
  */
 import { writerOf } from '@nexgile/agent-spec/no-reply'
+import { passedOn } from '@nexgile/agent-spec/passed-on'
 import type { Json } from '../contracts/json.ts'
 import { type AreaTx, sqlOf } from './internal.ts'
 import { runFamily } from './run-family.ts'
 
 /**
  * `failed`: the check has shown that it comes from somebody else. `not_proven`: nobody can say. `passed_on`: it comes from the form of a website, and nothing proves
- * who has filled that in. The worst stands first by the alphabet too, as `senderDoubtOf` reads them.
+ * who has filled that in. `through_colleague`: somebody of the company has passed it on, and nothing proves who has written the letter in it. The worst stands first
+ * by the alphabet too, as `senderDoubtOf` reads them.
  */
-export const SENDER_DOUBTS = ['not_proven', 'failed', 'passed_on'] as const
+export const SENDER_DOUBTS = ['not_proven', 'failed', 'passed_on', 'through_colleague'] as const
 export type SenderDoubt = (typeof SENDER_DOUBTS)[number]
 
 /** The mails of a conversation stand in a list, and that list can stand in a field. */
 const DEEPEST = 3
 
-/** What the answer of a ready connection says about the senders of its mails: the worst. Null: each of them is proven, or it is about no mail. */
-export const senderDoubtIn = (answer: Json, depth = DEEPEST): SenderDoubt | null => {
+/** What the answer of a ready connection says about the senders of its mails: the worst. Null: each of them is proven, or it is about no mail. `isColleague`: as `passedOn` has it. */
+export const senderDoubtIn = (answer: Json, isColleague?: (address: string) => boolean, depth = DEEPEST): SenderDoubt | null => {
   if (answer === null || typeof answer !== 'object' || depth === 0) return null
   const own = Array.isArray(answer) ? undefined : answer.sender
   if (own === 'failed') return own
-  const inner = new Set(Object.values(answer).map((one) => senderDoubtIn(one, depth - 1)))
+  const inner = new Set(Object.values(answer).map((one) => senderDoubtIn(one, isColleague, depth - 1)))
   if (inner.has('failed')) return 'failed'
   if (own === 'not_proven' || inner.has('not_proven')) return 'not_proven'
-  return inner.has('passed_on') || (own !== undefined && writerOf(answer) !== null) ? 'passed_on' : null
+  const through = own === undefined ? null : passedOn(answer, isColleague) !== null ? 'through_colleague' : writerOf(answer) !== null ? 'passed_on' : null
+  return through === 'passed_on' || inner.has('passed_on') ? 'passed_on' : through !== null || inner.has('through_colleague') ? 'through_colleague' : null
 }
 
 /** The worst of the emails that this run, or one that belongs together with it, was begun by or has read. */

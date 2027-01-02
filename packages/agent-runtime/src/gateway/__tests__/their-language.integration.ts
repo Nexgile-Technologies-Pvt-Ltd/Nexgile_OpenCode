@@ -186,6 +186,13 @@ describe('a letter that a later step of the workflow sends', () => {
     expect(c.mails.map(({ to }) => to)).toEqual([[ANNA]])
   })
 
+  test('a letter that a colleague has passed on: the language is the one of its writer, and not the one in which the colleague has asked for something', async () => {
+    const passed = mail(`Bitte beantworten Sie das, ich bin ab morgen im Urlaub und komme nicht mehr dazu. Vielen Dank!\n\nVon: Anna Nowak <${ANNA}>\nGesendet: Montag, 30. November 2026 09:12\nAn: ${LEA}\nBetreff: Lampa\n\n${IN_POLISH}`, { from: LEA })
+    expect((await acts([reads, sends(GERMAN), sends(POLISH)], [passed])).asked).toBeNull()
+    expect(c.heard()[1]).toContain('- "text" is in German. Write it in Polish.')
+    expect(c.mails.map(({ to }) => to)).toEqual([[ANNA]])
+  })
+
   const LETTER = (figures: string) => `- { id: mails, title: Mails, kind: read, read: read-mail }\n${figures}\n- { id: mail, title: Mail, kind: action, action: send-mail, with: { to: ["\${input.invoiceId}"], subject: Lamps, text: "\${steps.figures.output.answer}" } }`
   const MAILS = '    mails: { type: array, items: { type: object, properties: { id: { type: string }, from: { type: string }, to: { type: array, items: { type: string } }, language: { type: string }, text: { type: string } } } }'
   const pkg = () => writer({ steps: LETTER, tools: [], mode: 'read', answer: '{ type: string, maxLength: 2000 }', input: MAILS, with: '{ question: "${input.invoiceId}", mails: "${steps.mails.output}" }' })

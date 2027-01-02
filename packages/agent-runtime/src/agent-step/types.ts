@@ -45,6 +45,7 @@ import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
 import type { LettersInFiles } from '../letter-files/look.ts'
 import type { NotAttachedLetter } from '../not-attached/letters.ts'
+import type { TellsPassedOn } from '../passed-on/index.ts'
 import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
@@ -479,6 +480,8 @@ export interface AgentStepServices {
   writtenHere?: (areaId: string) => WrittenHere
   /** Whether a letter speaks of a file that did not come, and its answer of what is in it. Left out: nobody looks. */
   notAttached?: FindsNotAttached
+  /** Says whose letter it is that a colleague has passed on. Left out: nobody does. */
+  passedOn?: TellsPassedOn
   /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
   telephones?: Pick<Telephones, 'homeOf'>
   /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */

@@ -48,6 +48,7 @@ output:
   type: object
   properties:
     from: { type: string }
+    to: { type: array, items: { type: string } }
     subject: { type: string }
     body: { type: string }
     date: { type: string }
@@ -190,6 +191,19 @@ test('of several mails, the one counts that is about the same contract', async (
   c.ticket = mails(['K-1', 1], ['K-2', 2], ['K-3', 3])
   expect((await works([TICKET, books({ received_on: TODAY }), books({ received_on: TODAY })], { more: byHand })).asked).toMatchObject({ cameIn: { came: ['2027-01-01', '2027-01-02', '2027-01-03'] } })
 })
+const PASSED_ON = { from: 'eddie@acme.test', to: ['service@acme.test'], subject: 'FW: K-4711', received_at: `${TODAY}T07:00:00Z`, text: 'Please look at this.\n\nFrom: Anna Miller <anna@one.test>\nSent: Monday, 30 November 2026 09:12\nTo: eddie@acme.test\nSubject: K-4711\n\nI cancel my contract.' }
+test('a letter that a colleague has passed on came in on the day on which its writer has sent it', async () => {
+  const { asked } = await works([books({ received_on: TODAY }), books({ received_on: '2026-11-30' })], { input: { mail: PASSED_ON }, more: { ...ofMail, happenedAt: new Date(PASSED_ON.received_at) } })
+  expect([asked, done()]).toEqual([null, ['2026-11-30']])
+  expect(told()[0]).toContain('"received_on" says 2027-01-04. What this work is about came in on 2026-11-30.')
+})
+test('the same letter, read by the agent', async () => {
+  const { text: body, ...mail } = PASSED_ON
+  c.ticket = { ...mail, body }
+  const { asked } = await works([TICKET, books({ received_on: TODAY }), books({ received_on: TODAY })], { more: { isStart: true } })
+  expect(asked).toMatchObject({ askedBy: 'received-check', cameIn: { came: ['2026-11-30'] } })
+})
+
 test('of a whole mailbox nobody knows which mail is meant, and nothing is said', async () => {
   c.ticket = { mails: ['2026-12-28', '2026-12-29', '2026-12-30', '2027-01-02'].map((day) => ({ from: 'somebody@one.test', received_at: `${day}T09:00:00Z` })) }
   expect((await works([TICKET, books({ received_on: TODAY })], { more: { isStart: true } })).asked).toBeNull()

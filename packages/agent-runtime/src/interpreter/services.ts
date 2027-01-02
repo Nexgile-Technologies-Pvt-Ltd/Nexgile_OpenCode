@@ -5,6 +5,7 @@ import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
+import type { TellsPassedOn } from '../passed-on/index.ts'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, ConfirmedPromises, FindsGrants, FindsNotAttached, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
@@ -425,6 +426,8 @@ export interface InterpreterServices {
   notAttached?: FindsNotAttached
   /** How those write who write to an area, such as the day first. Left out: nobody has said it. */
   writtenHere?: AgentStepServices['writtenHere']
+  /** Says whose letter it is that a colleague has passed on (`../passed-on`). Left out: nobody does. */
+  passedOn?: TellsPassedOn
   /** Where a telephone number is at home that says no country. Left out: nobody looks at the numbers that an agent gives on. */
   telephones?: Pick<Telephones, 'homeOf'>
   /** The files that people gave with an answer in this case, for an agent whose input names one. */

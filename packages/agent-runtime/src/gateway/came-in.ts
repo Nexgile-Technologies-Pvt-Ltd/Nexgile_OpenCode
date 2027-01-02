@@ -4,11 +4,13 @@
  * case came in, as its start and the systems say them. An agent hears the right one first. When it stays with the other one, a person decides.
  */
 import { dayWritten, isDayOfReceipt, isOfGoods, namesDay, saidToHaveCome, saidTooLate } from '@nexgile/agent-spec/came-in'
+import { passedOn } from '@nexgile/agent-spec/passed-on'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { textsOfInput } from '@nexgile/agent-spec/unfinished'
 import { signsIn } from '../content-checks/signs.ts'
 import type { Approvals, CameIn, Json, JsonObject, Refusal, RunScope, SeenThrough } from '../contracts/index.ts'
 import { isLetter, isOurs } from '../person-requests/letters.ts'
+import { colleaguesIn } from '../people/ours.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { getRun, listEventsOfFamily, type RunRow, startOfRun, type Store } from '../store/index.ts'
 import { heardBefore } from './heard.ts'
@@ -100,13 +102,15 @@ export class DaysOfReceipt {
       for (const day of days) if (day <= today) came.set(day, isHidden && came.get(day) !== false)
     }
     const { starts, later } = await this.arrivals(scope)
+    const all = await this.parts.said.each(scope, observationIds)
+    const isColleague = await colleaguesIn(this.parts.store, scope.areaId, [...starts.map(({ input }) => input), ...later.map(({ input }) => input), ...all.map(({ value }) => value)])
+    const how = { timeZone, today, isColleague }
     // the mail that this run is about says more than the night in which a run above it has read the mailbox
-    add(starts.map((one) => daysOfStart(one, { timeZone, today })).find((days) => days.length > 0) ?? [])
-    for (const one of later) add(daysOfStart(one, { timeZone, today }))
+    add(starts.map((one) => daysOfStart(one, how)).find((days) => days.length > 0) ?? [])
+    for (const one of later) add(daysOfStart(one, how))
     const byUs = new Set<string>()
     const systems: Json[] = []
     const inSystems: Array<Arrival & { isHidden: boolean }> = []
-    const all = await this.parts.said.each(scope, observationIds)
     for (const one of all) {
       const { by, value, texts, read, at, isOutside } = one
       if (by === 'person' || (by === 'answer' && !isOutside)) {
@@ -114,7 +118,7 @@ export class DaysOfReceipt {
       } else if (by === 'answer' && at !== undefined) add([dayIn(at.toISOString(), timeZone)])
       else if (by === 'rule' && value !== undefined) for (const text of stringsIn(value)) for (const day of daysOfValue(text, timeZone, today)) byUs.add(day)
       else if (by === 'system' && value !== undefined && read) {
-        if (read.tool.kind !== 'action') inSystems.push(...arrivalsIn(value, timeZone, today).map((arrival) => ({ ...arrival, isHidden: isTheirs(read.tool, read.forPerson) })))
+        if (read.tool.kind !== 'action') inSystems.push(...arrivalsIn(value, how).map((arrival) => ({ ...arrival, isHidden: isTheirs(read.tool, read.forPerson) })))
         systems.push(value)
       }
     }
@@ -122,7 +126,7 @@ export class DaysOfReceipt {
     const given = new Set(namesIn(asked.input))
     const meant = inSystems.filter(({ names }) => names.some((name) => given.has(name)))
     for (const { day, isHidden } of meant.length > 0 ? meant : came.size > 0 ? [] : inSystems) add([day], isHidden)
-    return { came, byUs, named: (day) => all.some((one) => one.by !== 'agent' && namedIn(one, day, timeZone)), onDay: (day) => systems.some((value) => saysOfItself(value, day, timeZone)) }
+    return { came, byUs, named: (day) => all.some((one) => one.by !== 'agent' && namedIn(one, day, timeZone)), onDay: (day) => systems.some((value) => saysOfItself(value, day, how)) }
   }
 
   /**
@@ -175,8 +179,9 @@ interface Known {
 const isOfOthers = (kind: string): boolean => kind === 'event' || kind === 'api'
 
 /** When that came in with which a run has begun: as it says itself, as the system says from which it was fetched, or when it was here. */
-function daysOfStart({ input, at, isSure }: Start, { timeZone, today }: { timeZone: string; today: string }): string[] {
-  const said = arrivalsIn(input, timeZone, today)
+function daysOfStart({ input, at, isSure }: Start, how: HowDaysAreRead): string[] {
+  const { timeZone } = how
+  const said = arrivalsIn(input, how)
   const received = said.filter(({ isReceived }) => isReceived).map(({ day }) => day)
   if (received.length > 0) return received
   const here = at === null ? [] : [dayIn(at.toISOString(), timeZone)]
@@ -197,6 +202,12 @@ const OF_LETTER = /^(?:subject|from|sender|from_?address|reply_?to|betreff|absen
 /** When somebody wrote it down, or when it was read. That says nothing about what happened there. */
 const OF_RECORD = /^(?:created|made|opened|entered|registered|added|logged|booked|recorded|updated|modified|changed|edited|fetched|read|checked|exported|generated|printed|now|today|as_?of|current|angelegt|erstellt|erfasst|geaendert|geändert|heute)(?:_?(?:at|on|date|time|am|date_?time))?$|_(?:created|updated|modified)$/iu
 
+interface HowDaysAreRead {
+  timeZone: string
+  today: string
+  /** Whether somebody with this address belongs to the company: what they pass on was here on the day on which it was sent to them. */
+  isColleague: (address: string) => boolean
+}
 interface Arrival {
   day: string
   /** The moment at which it was sent. Left out: only a day stands there. */
@@ -208,7 +219,7 @@ interface Arrival {
 }
 
 /** The days in a value on which something came in, as its fields say it: `received_at`, or `date` in a mail. */
-function arrivalsIn(value: Json, timeZone: string, today: string): Arrival[] {
+function arrivalsIn(value: Json, { timeZone, today, isColleague }: HowDaysAreRead): Arrival[] {
   const found: Arrival[] = []
   const look = (one: Json | undefined, around: string, above: readonly string[]): void => {
     if (Array.isArray(one)) for (const each of one) look(each, around, above)
@@ -216,6 +227,11 @@ function arrivalsIn(value: Json, timeZone: string, today: string): Arrival[] {
     // what we have answered came in nowhere
     if (isOurs(one)) return
     const names = [...above, ...namesIn(Object.fromEntries(Object.entries(one).filter(([, each]) => typeof each !== 'object')))]
+    const letter = passedOn(one, isColleague)
+    if (letter !== null && letter.days.length > 0) {
+      found.push(...letter.days.map((day) => ({ day, isReceived: true, names: [...names, letter.from] })))
+      return
+    }
     const isMail = isLetter(one) || Object.keys(one).some((name) => OF_LETTER.test(name))
     for (const [name, each] of Object.entries(one)) {
       if (typeof each === 'string' && isDayOfReceipt(name, around)) found.push(...daysOfValue(each, timeZone, today).map((day) => ({ day, isReceived: true, names })))
@@ -268,10 +284,12 @@ function sayOfUs(text: string, saidOn: string): string[] {
 }
 const namedIn = ({ value, texts }: Said, day: string, timeZone: string): boolean =>
   (value === undefined ? texts : stringsIn(value)).some((text) => (ISO.test(text.trim()) ? daysOfValue(text, timeZone, day).includes(day) : namesDay(text, day)))
-function saysOfItself(value: Json, day: string, timeZone: string, name = ''): boolean {
-  if (typeof value === 'string') return !OF_RECORD.test(name) && ISO.test(value.trim()) && daysOfValue(value, timeZone, day).includes(day)
+function saysOfItself(value: Json, day: string, how: HowDaysAreRead, name = ''): boolean {
+  if (typeof value === 'string') return !OF_RECORD.test(name) && ISO.test(value.trim()) && daysOfValue(value, how.timeZone, day).includes(day)
   if (typeof value !== 'object' || value === null) return false
-  return Array.isArray(value) ? value.some((one) => saysOfItself(one, day, timeZone, name)) : Object.entries(value).some(([inside, one]) => one !== undefined && saysOfItself(one, day, timeZone, inside))
+  if (Array.isArray(value)) return value.some((one) => saysOfItself(one, day, how, name))
+  // on the day of this mail a colleague has passed the letter on, and nothing came in
+  return (passedOn(value, how.isColleague)?.days.length ?? 0) === 0 && Object.entries(value).some(([inside, one]) => one !== undefined && saysOfItself(one, day, how, inside))
 }
 
 /** What an agent hears before a person is asked. The days are ours: no word of whoever wrote to us stands beside them. */

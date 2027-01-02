@@ -221,6 +221,15 @@ test('to whom it goes that nobody reads, and who waits for the answer', () => {
   expect(read({ ...one, address: 'orders@market.test', why: 'says', written: 'Do not\nreply.', near: [] })[1]).toBe('  to/0: orders@market.test, the email from there says itself that nobody reads an answer (“Do not\\nreply.”). Nothing says who waits for an answer')
 })
 
+test('an answer to a customer that goes to the colleague who has passed the letter on', () => {
+  const letter = { path: '/to/0', address: 'eddie@shop.test', why: 'colleague', written: null, near: ['anna@hill.test'], isHidden: false } satisfies NonNullable<ApprovalRequest['nobodyReads']>[number]
+  const read = (...nobodyReads: NonNullable<ApprovalRequest['nobodyReads']>) => shownText({ ...request, askedBy: 'passed-on-check', nobodyReads }).split('\n').filter((line) => /colleague|[Nn]obody/u.test(line))
+  const [title, line] = ['What is written for a customer would go to a colleague who has passed their letter on:', '  to/0: eddie@shop.test, a colleague, who has only passed the letter on. Most likely waits for the answer: anna@hill.test']
+  expect(read(letter)).toEqual([title, line])
+  expect(read(letter, { ...letter, address: 'noreply@shop.test', why: 'name' })).toEqual(['Nobody would read what goes to these addresses:', '  to/0: noreply@shop.test, nobody opens this mailbox. Most likely waits for the answer: anna@hill.test', title, line])
+  expect(shownText(request, [], [], [], [], 'through_colleague')).toContain('A colleague has passed on the letter behind this, and nothing proves who has written it.')
+})
+
 test('the day on which something came in stands there beside the one that the request says', () => {
   const read = (cameIn: Partial<NonNullable<ApprovalRequest['cameIn']>>) => shownText({ ...request, askedBy: 'received-check', cameIn: { says: [], late: [], came: ['2026-11-30'], ...cameIn } }).split('\n').slice(4, -1).filter((line) => /came in|2026-12-02|late/u.test(line))
   expect(read({ says: [{ path: '/received_on', written: null, day: '2026-12-02' }, { path: '/text', written: 'We received it\non 2 December.', day: '2026-12-02' }] })).toEqual([

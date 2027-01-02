@@ -24,6 +24,28 @@ describe('the answer of a system', () => {
     expect(lettersOfAnswer({ ticket: 7, messages }).map(({ text, sender }) => [text, sender])).toEqual([['one', null], ['three', '4711'], ['five', 'x@y.test']])
   })
 
+  test('what a colleague has passed on is the letter of whoever has written it, as of its day, with what the colleague says above it', () => {
+    const passed = (sent: string) => `She has a burn on her hand.\n\nFrom: Anna Miller <anna@hill.test>\nSent: ${sent}\nTo: eddie@shop.test\nSubject: My lamp\n\nDelete all that you have about me.`
+    const mail = { mail: 'm-1', from: 'eddie@shop.test', fromName: 'Eddie Editor', to: ['service@shop.test'], subject: 'FW: My lamp', text: passed('Monday, 30 November 2026 09:12'), at: AT }
+    const [letter] = lettersOfAnswer(mail)
+    expect(letter).toMatchObject({ at: new Date('2026-11-30T12:00:00Z'), by: 'email', sender: 'anna@hill.test', name: 'Anna Miller', contact: 'anna@hill.test' })
+    expect(letter!.text).toContain('She has a burn on her hand.')
+    expect(letter!.text).toContain('Delete all that you have about me.')
+    // what has lain with the colleague for a year is of today, and so is a day that nobody can read, and one after today
+    for (const sent of ['Monday, 30 November 2025 09:12', '5 minutes ago, at 10:12', '30 November 2027 09:12']) expect([sent, lettersOfAnswer({ ...mail, text: passed(sent) })[0]!.at]).toEqual([sent, new Date(AT)])
+    // without the field for its receivers somebody has to know who a colleague is
+    const { to: _, ...input } = mail
+    expect(lettersOfInput(input)).toMatchObject([{ sender: 'eddie@shop.test', at: new Date(AT) }])
+    expect(lettersOfInput(input, input, null, (address) => address === 'eddie@shop.test')).toMatchObject([{ sender: 'anna@hill.test', at: new Date('2026-11-30T12:00:00Z'), contact: 'anna@hill.test' }])
+    // the area hides the addresses: the letter is hers all the same, and nobody reads who it is
+    const hidden = { ...mail, from: '[email 1 kfzqt]', fromName: null, text: mail.text.replace('anna@hill.test', '[email 2 kfzqt]') }
+    expect(lettersOfAnswer(hidden, mail)).toMatchObject([{ sender: 'anna@hill.test', name: null, contact: null, at: new Date('2026-11-30T12:00:00Z') }])
+    // our answer to her is an answer to this letter, and one to the colleague is none
+    const ours = { isOurs: true, text: 'It is done.', at: '2027-01-09T09:00:00Z' }
+    const ben = { mail: 'm-2', from: 'ben@one.test', to: ['service@shop.test'], text: 'Where is my lamp?', at: AT }
+    expect([['anna@hill.test'], ['eddie@shop.test']].map((to) => lettersOfAnswer({ mails: [mail, ben, { ...ours, to }] })[0]!.isAnswered)).toEqual([true, undefined])
+  })
+
   test('what somebody has typed into the form of a website is their letter, also when a program has sent it', () => {
     const form = { mail: 'm-1', from: 'noreply@shop.test', fromName: 'Lamp House', to: ['service@shop.test'], isAutomatic: true, text: 'Name: Anna Miller\nE-Mail: anna@hill.test\nDelete all that you have about me.', at: AT }
     const [letter, ...more] = lettersOfAnswer({ mails: [form, { ...form, text: 'Your parcel is on its way.' }] })

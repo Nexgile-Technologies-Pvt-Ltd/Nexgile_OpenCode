@@ -359,10 +359,11 @@ function nobodyOnCard(all: ApprovalView['nobodyReads'], fields: ApprovalView['in
   const say = writer.say.bind(writer)
   return [
     ...all.flatMap(({ path, address, why, near, isHidden }) => [
-      path === null ? say('nobody_answer', { address: written(address) }) : say(`nobody_${why}`, { field: written(nameOf(wayToList(path), fields)), address: written(address) }),
+      path === null ? say(why === 'colleague' ? 'colleague_answer' : 'nobody_answer', { address: written(address) }) : say(`nobody_${why}`, { field: written(nameOf(wayToList(path), fields)), address: written(address) }),
       near.length > 0 ? say(near.length === 1 ? 'nobody_near' : 'nobody_several', { near: writer.list(near.map((one) => written(one))) }) : say(isHidden ? 'nobody_hidden' : 'nobody_unknown'),
     ]),
-    say('nobody_yes'),
+    ...(all.some(({ why }) => why !== 'colleague') ? [say('nobody_yes')] : []),
+    ...(all.some(({ why }) => why === 'colleague') ? [say('colleague_yes')] : []),
   ].join(' ')
 }
 
