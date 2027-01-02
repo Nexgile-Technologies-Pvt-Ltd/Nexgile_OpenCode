@@ -59,6 +59,11 @@ function currencyMeant(written: string): string {
   return meant === undefined ? 'For example "EUR".' : `Did you mean "${meant}"?`
 }
 
+/** Whether the tax is in an amount. Both kinds are money of one currency, and a sum of the two is a number that nobody has. */
+export const TAXES = ['included', 'excluded', 'alone'] as const
+export type Tax = (typeof TAXES)[number]
+export const TaxSchema = z.enum(TAXES)
+
 export const CurrencySchema = z
   .string()
   .regex(/^[A-Z]{3}$/, { error: ({ input }) => `A currency has three capital letters, as in ISO 4217. ${currencyMeant(String(input))}` })

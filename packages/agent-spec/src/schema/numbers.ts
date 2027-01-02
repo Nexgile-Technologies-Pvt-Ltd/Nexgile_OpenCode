@@ -8,7 +8,7 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { RUNS_ALWAYS, sayMissing } from './problems.ts'
 import { KnownAnswerSchema, otherWords } from './questions.ts'
 import { FieldOfNumberSchema, IdSchema, text } from './text.ts'
-import { DateSchema, ExpressionSchema, isRealDate, LengthOfTimeSchema } from './values.ts'
+import { DateSchema, ExpressionSchema, isRealDate, LengthOfTimeSchema, TaxSchema } from './values.ts'
 
 const OBJECT = 'The business object over whose rows it is worked out: a file in ontology/objects/ with "questions".'
 
@@ -20,6 +20,7 @@ export const NumberSchema = z
     formula: ExpressionSchema.describe('How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. Over a thing, other numbers can stand in it by their names: 1000 * claims / orders. A field of another thing or object has its name in front: sum(invoice.net_amount).'),
     where: ExpressionSchema.describe('Which rows count, always: state != "cancelled". Without it, every row counts.').optional(),
     unit: text({ max: PACKAGE_LIMITS.unit, lines: 'one' }).describe('What it is counted in: a currency such as "EUR", "days", "%".').optional(),
+    tax: TaxSchema.describe('Whether the tax is in this amount: "included", "excluded", or "alone" for the tax itself. It is only needed where the fields in the formula do not say it, or where the formula adds the tax: sum(net_amount) * 1.19.').optional(),
     rates: z
       .strictObject({
         object: IdSchema.describe('The table of rates: an object with "rates", a file in ontology/objects/.'),

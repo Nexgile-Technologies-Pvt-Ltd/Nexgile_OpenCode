@@ -18,7 +18,7 @@ describe('an object out of a table of the list of sources (CMP-4)', () => {
   test('is called as people call it, and keeps what the database says about the table and its columns', () => {
     const { content } = of({})
     expect(content).toMatchObject({ title: 'Order', description: 'Every order that a customer sent.', table: 'sales.tbl_orders', key: ['order_id'] })
-    expect(field(of({}), 'net_amount')).toEqual({ type: 'string', format: 'decimal', nullable: true, description: 'Without tax', agents_may: ['show', 'add_up'] })
+    expect(field(of({}), 'net_amount')).toEqual({ type: 'string', format: 'decimal', nullable: true, tax: 'excluded', description: 'Without tax', agents_may: ['show', 'add_up'] })
   })
 
   test('has an id, a source and an owner only when somebody says them, and can be asked without a role that sees rows of it', () => {

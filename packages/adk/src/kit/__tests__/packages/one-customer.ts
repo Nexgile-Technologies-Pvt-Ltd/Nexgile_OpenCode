@@ -138,13 +138,13 @@ const plant = thing('plant', {
 
 const turnover = number('turnover', {
   description: 'What we have invoiced without tax. An invoice that was cancelled does not count.',
-  object: invoice, formula: ({ row, sum }) => sum(row.net_amount), where: ({ row }) => row.state.isNot('cancelled'), unit: 'EUR', day: 'day',
+  object: invoice, formula: ({ row, sum }) => sum(row.net_amount), where: ({ row }) => row.state.isNot('cancelled'), unit: 'EUR', tax: 'excluded', day: 'day',
   known: { from: '2026-10-01', to: '2026-12-31', is: '1240000.00' }, ...said('The head of finance'), owner: role('finance-head'),
   ...COPIED,
 })
 const freightCost = number('freight-cost', {
   description: 'What the freight company gets for our parcels. An amount in francs is changed with the rate of the day on which the parcel was sent.',
-  thing: lineOfOrder, formula: ({ row, sum }) => sum(row.cost), unit: 'EUR', rates: { object: rate, day: 'sent_on' }, day: 'sent_on',
+  thing: lineOfOrder, formula: ({ row, sum }) => sum(row.cost), unit: 'EUR', tax: 'excluded', rates: { object: rate, day: 'sent_on' }, day: 'sent_on',
   known: { from: '2026-10-01', to: '2026-12-31', is: '31000.00' }, ...said('The head of the warehouse'), owner: role('finance-head'),
 })
 const freightShare = number('freight-share', {

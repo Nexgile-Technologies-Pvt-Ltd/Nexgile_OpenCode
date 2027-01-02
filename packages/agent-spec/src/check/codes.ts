@@ -611,7 +611,7 @@ export const CODES = codes({
   },
   FIELD_TWO_KINDS: {
     group: 'things', severity: 'warning',
-    says: 'Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day.',
+    says: 'Two parts of a thing have a field of the same name, and one holds a number where the other one holds a text or a day, or one has the tax in it and the other one does not.',
     why: 'They hardly mean the same. An answer would hold two things against each other that have nothing to do with each other.',
   },
   FIELD_UNDECIDED: {
@@ -1087,6 +1087,7 @@ export const EXPRESSION_CODES = {
   wrong_type: 'A value has another type than the one that receives it, or the result is not true or false.',
   wrong_value: 'A fixed value is not possible here.',
   wrong_currency: 'Amounts in two currencies are compared or added.',
+  wrong_tax: 'An amount with the tax in it and one without it are put together.',
   never_equal: 'A field is compared with a value that it never has.',
   not_allowed: 'A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it.',
   unknown_function: 'There is no function with this name.',

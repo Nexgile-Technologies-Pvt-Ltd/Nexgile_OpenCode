@@ -73,6 +73,7 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 
 - Type a few letters wherever the form asks for a table, a column or another entry, and take one that it proposes.
 - **A source that keeps a day as `20261104`** tells nobody that it is a day. Open **Other words and examples** of the column and choose under **Days in this column** how it stands there. Then questions can ask for a month or a year ([days that are kept as digits](../agents/questions.md#days-that-are-kept-as-digits)). A draft of the agent finds such columns by itself.
+- **An amount with the tax and one without it** are both euros, and nothing in them says which is which. Open **Other words and examples** of the column and choose under **Tax in this amount**. From then on no question and no number adds the two up or compares them, and each answer says what its amounts are ([with the tax, or without it](../agents/questions.md#with-the-tax-or-without-it)). A number of the company says it below its formula, when its columns do not.
 - **What it says now** stands below the form and changes while you type: the sentence that everybody will read, what is still missing, and what the checks say. Of a mistake in a formula it also says at which place. Nothing is saved for that.
 - **Save as a draft** works too when something is missing. It can be approved when nothing is.
 - **Write all of it as text** shows the same as a file. You never need it.

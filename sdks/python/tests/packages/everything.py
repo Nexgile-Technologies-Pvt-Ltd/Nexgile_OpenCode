@@ -99,8 +99,9 @@ order = business_object(
             ),
             column="ORDER_NO", personal=False, ignore_changes=False,
         ),
-        "price": data.decimal("EUR", minimum="0.00", maximum=Decimal("9.99"), sent_as_number=True),
-        "other": data.decimal(currency_field="currency"),
+        "price": data.field(data.decimal("EUR", minimum="0.00", maximum=Decimal("9.99"), sent_as_number=True), tax="included"),
+        "other": data.field(data.decimal(currency_field="currency"), tax="excluded"),
+        "vat": data.field(data.decimal("EUR"), tax="alone"),
         "currency": data.text(),
         "line": data.field(
             data.integer(1, 2, minimum=1, maximum=2, title="Line", description="Its place.", nullable=False), column="LINE_NO", personal=False, ignore_changes=False

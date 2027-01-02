@@ -143,6 +143,15 @@ describe('the form', () => {
     expect(page.match(/data-role-form=/g)).toHaveLength(3)
     expect(textOf(page)).not.toMatch(RAW)
   })
+  test('asks of each amount whether the tax is in it, and of nothing else', () => {
+    const order = shown('object', 'order')
+    const fields = order.content.fields as Record<string, object>
+    const choices = (page: string) => [...page.matchAll(/<select[^>]*data-column-tax="".*?<\/select>/g)].map(([all]) => all)
+    const [only, ...others] = choices(form(order))
+    expect([textOf(only!).trim(), others]).toEqual(['Nobody has said The tax is in it Without the tax The tax itself', []])
+    const page = form({ ...order, content: { ...order.content, fields: { ...fields, net_amount: { ...fields.net_amount, tax: 'excluded' } } } } as StudioMapEntry)
+    expect(choices(page)[0]).toContain('<option value="excluded" selected="">Without the tax</option>')
+  })
   test('of a number has its formula and its known answer', () => {
     const page = form(shown('number', 'turnover'))
     expect(page).toContain('data-number-fields')

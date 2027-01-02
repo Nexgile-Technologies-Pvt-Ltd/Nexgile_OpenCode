@@ -1,4 +1,6 @@
 {
+  "agents.change.number.tax": "Whether the tax is in it",
+  "agents.change.object_field.tax": "Whether the tax is in this amount",
   "a2a.add": "Add an agent",
   "a2a.add.more": "Every agent has a card that says who it is and what it can do. Look at it first, then choose what of it your agents may use.",
   "a2a.address": "Address of the agent",

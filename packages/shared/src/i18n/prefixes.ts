@@ -887,6 +887,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.canvas.what.write.*': 'apps/web/src/studio/canvas/facts.ts',
   // FLW-9: what an email of an approval says, by its part.
   'studio.words.key.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.words.data.tax.*': 'apps/web/src/studio/data-words.ts',
   'studio.words.mail.*': 'apps/web/src/studio/words.ts',
   'studio.use.file.*': 'apps/platform-api/src/studio/all-runtimes/use-file.ts',
   'studio.builders.file.*': 'apps/platform-api/src/studio/builders/file.ts',
@@ -1204,6 +1205,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'companyMap.onMap.*': 'apps/web/src/company-map/notes/OnMap.tsx',
   'companyMap.paperChanges.what.*': 'apps/web/src/company-map/sources/changes.ts',
   'companyMap.plain.link.*': 'apps/web/src/company-map/plain.ts',
+  'companyMap.plain.numberTax.*': 'apps/web/src/company-map/plain.ts',
   'companyMap.risk.*': 'apps/web/src/company-map/EntryCard.tsx',
   'companyMap.sources.column.*': 'apps/web/src/company-map/sources/SourceList.tsx',
   'companyMap.sources.found.how.*': 'apps/web/src/company-map/sources/FoundCard.tsx',
@@ -1245,6 +1247,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.map.questions.condition.person.*': 'apps/web/src/studio/ontology/questions/form-parts.tsx',
   'studio.map.questions.database.why.*': 'apps/web/src/studio/ontology/questions/DatabasePage.tsx',
   'studio.map.questions.form.how.*': 'apps/web/src/studio/ontology/questions/NumberFields.tsx',
+  'studio.map.questions.form.taxIs.*': 'apps/web/src/studio/ontology/questions/TableFields.tsx',
   'studio.map.questions.may.*': 'apps/web/src/studio/ontology/questions/TableFields.tsx',
   'studio.map.questions.mayToo.*': 'apps/web/src/studio/ontology/questions/AskedCards.tsx',
   'studio.map.questions.newNumber.lacks.*': 'apps/web/src/studio/ontology/questions/NumberPage.tsx',

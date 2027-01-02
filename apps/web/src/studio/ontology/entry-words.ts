@@ -129,6 +129,7 @@ const HOW: Readonly<Record<string, Lines>> = {
   formula: one(v.formula),
   where: one(v.rowsCondition),
   unit: one(v.plain),
+  tax: one(v.word('tax')),
   day: one(v.plain),
   looks_back: (value) => [lengthInWords(String(value), activeLanguage())],
   known: one(v.known),
@@ -175,7 +176,7 @@ const MATCH_HOW: Readonly<Record<string, Lines>> = {
 /** The fields of each kind in the order in which a person reads them. What is not here comes behind them. */
 const ORDER: Readonly<Record<MapKind, readonly string[]>> = {
   object: ['description', 'questions', 'rates', 'fields', 'key', 'table'],
-  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'looks_back', 'also', 'known'],
+  number: ['description', 'object', 'thing', 'formula', 'where', 'unit', 'tax', 'rates', 'day', 'looks_back', 'also', 'known'],
   example: ['description', 'question', 'also', 'query'],
   link: ['description', 'from', 'to', 'many', 'when', 'missing'],
   thing: ['description', 'in', 'leading', 'leads'],

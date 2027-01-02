@@ -57,6 +57,7 @@ fields:
 - `examples` are for the model that puts a question together. Made-up ones are as good as real ones. A column with `personal: true` or `never` can
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
 - A day that its source keeps as digits says so with [`written`](#days-that-are-kept-as-digits). Without it, nobody can ask such a column for a month.
+- An amount says with [`tax`](#with-the-tax-or-without-it) whether the tax is in it.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
 - Two tables of the same name in two schemas are two objects with two ids, and need two titles.
 
@@ -85,6 +86,44 @@ fields:
 
 [The draft](#draft-from-the-database) finds such columns by itself. In Studio and in the company map you say it in the form of the column, under
 "Other words and examples".
+
+### With the tax, or without it
+
+A web shop keeps what people have paid, and the books keep the same order without the tax. Both are euros, and a sum of the two is a number that nobody has. `tax` says what an amount is:
+
+```yaml
+fields:
+  paid: { type: string, format: decimal, currency: EUR, tax: included, title: Paid, agents_may: [show, add_up] }
+  net_amount: { type: string, format: decimal, currency: EUR, tax: excluded, title: Net amount, agents_may: [show, add_up] }
+  vat: { type: string, format: decimal, currency: EUR, tax: alone, title: VAT, agents_may: [show, add_up] }
+```
+
+| `tax` | The amount is |
+| --- | --- |
+| `included` | with the tax in it, such as what somebody has paid |
+| `excluded` | without the tax. So is an amount on which there is none, such as a salary |
+| `alone` | the tax itself |
+
+| What is asked | What comes out |
+| --- | --- |
+| `sum(net_amount) + sum(vat)` | an amount with the tax in it |
+| `sum(paid) - sum(vat)` | an amount without the tax |
+| `sum(paid) - sum(net_amount)`, both of the same table | the tax |
+| `sum(paid) + sum(net_amount)`, and `+`, `-`, `/` or a comparison of two such amounts of different tables | nothing. It is refused, and the sentence says which one has the tax in it, which one has not, and what there is of one kind |
+| `sum(paid) + sum(shipping)`, when nobody has said it of `shipping` | the sum, and the answer says that it can be wrong by the tax |
+| `100 * sum(paid) / sum(net_amount) over ()` | nothing, for the same reason. The average of the months, a sum that grows and the middle one are what their amounts are |
+| `sum(net_amount) * 1.19` | the product. Nobody knows here whether 1.19 is a tax, so nothing is said about it. A number of the company says it with a `tax` of its own |
+
+- Every answer says below its numbers which of them are without the tax and which have it in them. An agent reads it beside each column and each number before it writes a query.
+- The same holds for [a number with one meaning](#a-number-with-one-meaning), over one source and over several. It takes `tax` from the fields in its formula. `tax` in its own file is for what they do not say.
+  A file that says something else than its formula gives is an error ([`wrong_tax`](checks.md#expressions-references-and-decision-tables)).
+- A thing of several sources can have an amount of one name in two of them, with the tax in one and without it in the other. Those are two amounts of one thing: nobody holds them against each
+  other, and the check says it ([`FIELD_TWO_KINDS`](checks.md#things-in-several-sources)).
+- Without `tax` everything is as before: nothing is refused, and no answer says anything about the tax.
+- There is one tax here. How much it is, and that food has another rate than books, stands in no field of this kind. A gross amount is never worked out from a net one: take the column that has it.
+- A profit before taxes is another matter. That tax is none of an amount that somebody pays.
+
+[The draft](#draft-from-the-database) finds what the comments and the names of the columns say. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
 
 ### Which rows a person sees
 
@@ -117,6 +156,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | `formula` | how it is worked out. What stands inside a function is worked out for each row |
 | `where` | which rows count, always. A question can only take fewer of them |
 | `unit` | what it is counted in. For money it is the currency of the column, because nothing is converted |
+| `tax` | whether [the tax is in it](#with-the-tax-or-without-it), when the fields do not say it or the formula adds it |
 | `day` | the column that says on which day a row counts, for "in 2025" or "last month" |
 | `also` | other words for it |
 | `known` | one answer that is known to be right, of a time that is over |
@@ -914,6 +954,8 @@ chooses some, and a draft comes back:
   whole comment is such a list, after a name in front of it or in brackets behind it;
 - days that are kept as digits: the database counts for whole numbers and short texts how many of their values are days, and no value leaves it for
   that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
+- whether the tax is in an amount, when a comment or a name says it in one of nine languages: "net, without VAT", `total_ttc`, `price_excl_vat`. `net` and `gross` alone say nothing,
+  because many lists mean a discount by them. Only with the tax itself in a column beside them, and no discount in the table, they are taken for it, and the draft asks whether that is right;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A whole number is added up when its name says that it counts something or is an amount, such as `net_cents`. A column that looks like personal data is
   `never`, whatever a model says. So is one whose example values are email addresses, telephone or account numbers, whatever its name is, and one that
   is linked to such a column. A column that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login) is `never` too, and the draft asks whether an agent needs it;

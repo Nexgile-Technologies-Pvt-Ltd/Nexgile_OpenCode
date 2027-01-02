@@ -5,7 +5,7 @@
  */
 import { add, compare as isAbove, divide, type Exact, multiply, negate, parseExact, round, subtract, wholeNumber, writeExact, ZERO } from '../expr/number.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
-import { columnsIn, partsOf } from '../meanings/index.ts'
+import { columnsIn, looksLikeRate, mixedTax, partsOf, taxOf, type TaxOf, unsaidTax } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable } from './askable.ts'
 import type { CheckedColumn, CheckedQuestion, HowMade } from './check.ts'
@@ -15,6 +15,7 @@ import { insideAll } from './numbers.ts'
 import { digitsOf, isZero } from './outside.ts'
 import { type AskedExpr, type AskedItem, type AskedQuery, MAX_ITEMS } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
+import { saysTax } from './tax.ts'
 
 export type LineHow = HowMade | 'median'
 export type LineFormula =
@@ -133,10 +134,10 @@ function howOf({ name, isDistinct, of, ...spot }: Pick<Extract<AskedExpr, { kind
 }
 
 /** Of a column of the lines what has to be known before something is made of it. `mayAdd` throws when the map says that a sum of it means nothing. */
-interface Cell { column: CheckedColumn; adds: boolean; isMixed: boolean; mayAdd(isSum: boolean): void }
-/** The columns that come out, when the lines are those of this question. Throws what does not go together. `limit`: the most lines of an answer. */
-export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Pick<Askable, 'tables'>, limit: number, mayAdd: (at: number, isSum: boolean) => void): OverLines {
-  const cells = question.columns.map((column, at): Cell => ({ column, adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), mayAdd: (isSum) => mayAdd(at, isSum) }))
+interface Cell { column: CheckedColumn; adds: boolean; isMixed: boolean; tax: TaxOf | null; mayAdd(isSum: boolean): void }
+/** The columns that come out, when the lines are those of this question. Throws what does not go together. `limit`: the most lines of an answer. `notes`: what whoever reads the answer has to know of it. */
+export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Pick<Askable, 'tables'>, limit: number, mayAdd: (at: number, isSum: boolean) => void, notes: Set<string>): OverLines {
+  const cells = question.columns.map((column, at): Cell => ({ column, adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
   const lines = (spot: Spot): void => {
     if (question.isGrouped && question.keys.length === 0) fail('not_allowed', 'The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for.', spot)
   }
@@ -144,14 +145,14 @@ export function overLinesOf({ query, each, one, names }: Split, question: Checke
     columns: each.items.map((item): LineColumn => {
       if ('at' in item) return { column: question.columns[item.at]!, from: { is: 'cell', at: item.at } }
       lines(item.item)
-      return { column: columnOf(item.formula, cells, item.digits, item.item, titleOf(item.item)), from: item.formula }
+      return { column: columnOf(item.formula, cells, item.digits, item.item, titleOf(item.item), notes), from: item.formula }
     }),
-    order: each.order.map(({ by, isDescending, spot }) => { if (by.is !== 'cell') { lines(spot); columnOf(by, cells, null, spot, '') } return { by, isDescending } }),
+    order: each.order.map(({ by, isDescending, spot }) => { if (by.is !== 'cell') { lines(spot); columnOf(by, cells, null, spot, '', notes) } return { by, isDescending } }),
     limit: Math.min(each.limit ?? limit, limit),
   }
   if (one === null) return { isOfAll: true, each: beside, one: null }
   // what stands beside each line can be added up too: the shares of the ten largest
-  const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? cells[from.at]! : { column, adds: isAdded(from, cells), isMixed: false, mayAdd: () => undefined }))
+  const own = beside === null ? cells : beside.columns.map(({ column, from }): Cell => (from.is === 'cell' ? cells[from.at]! : { column, adds: isAdded(from, cells), isMixed: false, tax: taxIn(column, question), mayAdd: () => undefined }))
   lines(one[0]!)
   return {
     isOfAll: each !== null || query.limit === null,
@@ -161,7 +162,7 @@ export function overLinesOf({ query, each, one, names }: Split, question: Checke
       const [expr, digits] = isRound && item.expr.kind === 'call' ? [item.expr.args[0]!, digitsOf(item.expr.args, item.expr)] : [item.expr, null]
       const formula = madeOfAll(expr, names)
       if (everyFormula(formula).every(({ is }) => is === 'number')) fail('unexpected', 'Name what is made of the lines, such as avg(turnover).', item)
-      return { column: columnOf(formula, own, digits, item, titleOf(item)), from: formula }
+      return { column: columnOf(formula, own, digits, item, titleOf(item), notes), from: formula }
     }),
   }
 }
@@ -223,56 +224,71 @@ function isInSeveralCurrencies({ from, unit }: CheckedColumn, { keys, tables }: 
     : key.kind === 'field' ? [key.field] : key.kind === 'number' ? columnsIn(key.expr) : []
   return paths.some((path) => fieldAt(path, tables, all)?.currency_field !== undefined)
 }
+/** Whether the tax is in a column of the lines. Two of them that come out of the same rows differ by the tax alone. */
+function taxIn({ title, tax, unit, from }: CheckedColumn, { keys }: CheckedQuestion): TaxOf | null {
+  const key = 'key' in from ? keys[from.key]! : null
+  const paths = key === null ? columnsIn((from as { formula: Expr }).formula) : key.kind === 'number' ? columnsIn(key.expr) : 'field' in key ? [key.field] : []
+  return taxOf({ tax, isAmount: /^[A-Z]{3}$/.test(unit ?? '') }, [...new Set(paths.map((path) => path.slice(0, path.indexOf('.') + 1) || path))].sort().join(' ') || title, title)
+}
 /** `t0.amount` */
 export function fieldAt(path: string, tables: CheckedQuestion['tables'], all: Askable['tables']): ObjectField | undefined {
   const at = path.indexOf('.')
   return all.find(({ id }) => id === tables.find(({ as }) => as === path.slice(0, at))?.id)?.fields[path.slice(at + 1)]
 }
 
-interface Made { kind: CheckedColumn['kind']; unit: string | null }
+interface Made { kind: CheckedColumn['kind']; unit: string | null; tax: TaxOf | null }
 const NUMBERS: ReadonlySet<CheckedColumn['kind']> = new Set(['number', 'whole'])
 /** Times are written so that the earlier one comes first. */
 const TIMES: ReadonlySet<CheckedColumn['kind']> = new Set(['time', 'year', 'quarter', 'month', 'week', 'day'])
-function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number | null, spot: Spot, title: string): CheckedColumn {
+function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number | null, spot: Spot, title: string, notes: Set<string>): CheckedColumn {
   const madeOf = (one: LineFormula): Made => {
     switch (one.is) {
-      case 'number': return { kind: one.value.includes('.') ? 'number' : 'whole', unit: null }
+      case 'number': return { kind: one.value.includes('.') ? 'number' : 'whole', unit: null, tax: null }
       case 'cell': {
-        const { column: { title: its, kind, unit }, isMixed } = cells[one.at]!
+        const { column: { title: its, kind, unit }, isMixed, tax } = cells[one.at]!
         if (isMixed) return fail('wrong_currency', `The amounts of "${its}" are in different currencies, and nothing is converted. Choose one currency in WHERE.`, spot)
-        return { kind, unit }
+        return { kind, unit, tax }
       }
       case 'minus': return numbered(madeOf(one.of))
       case 'over': {
         const ofDay = one.upTo && cells[one.upTo.at]!.column
         if (ofDay && !NUMBERS.has(ofDay.kind) && !TIMES.has(ofDay.kind)) return fail('wrong_type', `The lines have no order by "${ofDay.title}" that means something for a sum. Take a time such as date_trunc('month', …), or a number.`, spot)
-        if (one.of === null) return { kind: 'whole', unit: null }
+        if (one.of === null) return { kind: 'whole', unit: null, tax: null }
         const made = madeOf(one.of)
-        if (one.how === 'count' || one.how === 'count_different') return { kind: 'whole', unit: null }
+        if (one.how === 'count' || one.how === 'count_different') return { kind: 'whole', unit: null, tax: null }
         if (!NUMBERS.has(made.kind)) return (one.how === 'min' || one.how === 'max') && TIMES.has(made.kind) && one.of.is === 'cell' ? made : fail('wrong_type', `"${one.of.is === 'cell' ? cells[one.of.at]!.column.title : 'This'}" is no number, so there is no ${one.how === 'average' ? 'average' : one.how} of it.`, spot)
         if (one.how === 'sum' && !isAdded(one.of, cells)) {
           const its = everyFormula(one.of).flatMap((part) => (part.is === 'cell' && !cells[part.at]!.adds ? [cells[part.at]!.column.title] : []))[0] ?? 'This'
           return fail('not_allowed', `The lines of "${its}" cannot be added up: a share and an average are no sums, and who is counted once in each line can stand in several of them. For the whole, ask the same number without GROUP BY.`, spot)
         }
         if (one.how !== 'min' && one.how !== 'max') for (const part of everyFormula(one.of)) if (part.is === 'cell') cells[part.at]!.mayAdd(one.how === 'sum')
-        return { ...made, kind: one.how === 'average' || one.how === 'median' ? 'number' : made.kind }
+        // all lines together are other rows than one of them: what was paid in May and the whole year without the tax do not differ by the tax alone
+        const tax = made.tax && { ...made.tax, of: `${made.tax.of} ${JSON.stringify([one.by, one.upTo])}` }
+        return { ...made, kind: one.how === 'average' || one.how === 'median' ? 'number' : made.kind, tax }
       }
       case 'math': {
         const [left, right] = [numbered(madeOf(one.left)), numbered(madeOf(one.right))]
         const isMoney = ({ unit }: Made): boolean => unit !== null && unit !== '%'
+        const tax = (): TaxOf | null => taxOfBoth(one, left.tax, right.tax)
         const kind = one.op !== '/' && left.kind === 'whole' && right.kind === 'whole' ? 'whole' : 'number'
-        if (one.op === '/') return { kind, unit: isMoney(left) && isMoney(right) ? (left.unit === right.unit ? ofHundred(one.left) : fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)) : isMoney(left) ? left.unit : right.unit === null && left.unit === null ? ofHundred(one.left) : null }
-        if (one.op === '*') return { kind, unit: isMoney(left) && isMoney(right) ? fail('wrong_type', 'Two amounts are never multiplied.', spot) : isMoney(left) ? left.unit : isMoney(right) ? right.unit : isShare(one) ? '%' : null }
+        if (one.op === '/') return { kind, unit: isMoney(left) && isMoney(right) ? (left.unit === right.unit ? ofHundred(one.left) : fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)) : isMoney(left) ? left.unit : right.unit === null && left.unit === null ? ofHundred(one.left) : null, tax: tax() }
+        if (one.op === '*') return { kind, unit: isMoney(left) && isMoney(right) ? fail('wrong_type', 'Two amounts are never multiplied.', spot) : isMoney(left) ? left.unit : isMoney(right) ? right.unit : isShare(one) ? '%' : null, tax: tax() }
         if (isMoney(left) && isMoney(right) && left.unit !== right.unit) return fail('wrong_currency', `One is in ${left.unit} and the other one in ${right.unit}, and nothing is converted.`, spot)
-        return { kind, unit: left.unit === right.unit ? left.unit : one.left.is === 'number' ? right.unit : one.right.is === 'number' ? left.unit : null }
+        return { kind, unit: left.unit === right.unit ? left.unit : one.left.is === 'number' ? right.unit : one.right.is === 'number' ? left.unit : null, tax: tax() }
       }
     }
+  }
+  const taxOfBoth = ({ op, left, right }: Extract<LineFormula, { is: 'math' }>, a: TaxOf | null, b: TaxOf | null): TaxOf | null => {
+    const { tax, wrong, unsaid } = mixedTax(op, a, b, looksLikeRate({ ...(a === null ? left : right), kind: (a === null ? left : right).is }))
+    if (wrong !== undefined) return fail('wrong_tax', `${wrong} Show both beside each other, each in a column of its own.`, spot)
+    if (unsaid) notes.add(unsaidTax(unsaid))
+    return tax
   }
   const numbered = (made: Made): Made => (NUMBERS.has(made.kind) ? made : fail('wrong_type', 'Only numbers are worked out here, and no days or texts.', spot))
   const made = madeOf(formula)
   const named = everyFormula(formula).flatMap((part) => (part.is === 'cell' ? [cells[part.at]!.column] : []))
   return {
-    title, isOwnTitle: true, how: null, kind: digits !== null && made.kind === 'whole' ? 'number' : made.kind, unit: made.unit, digits,
+    title, isOwnTitle: true, how: null, kind: digits !== null && made.kind === 'whole' ? 'number' : made.kind, unit: made.unit, digits, ...saysTax(made.tax),
     isPersonal: everyFormula(formula).some((part) => part.is === 'over' && (part.how === 'min' || part.how === 'max' || part.how === 'median')) && named.some(({ isPersonal }) => isPersonal),
     number: null, from: named.find(({ from }) => 'formula' in from)?.from ?? { formula: { kind: 'literal', type: 'whole', value: '1', from: spot.from, to: spot.to } },
   }

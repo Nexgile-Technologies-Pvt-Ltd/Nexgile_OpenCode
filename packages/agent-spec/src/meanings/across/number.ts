@@ -11,8 +11,9 @@ import { closest, parseExpression, type Expr, type ExprProblem, type ExprType } 
 import type { PackageNumber } from '../../schema/numbers.ts'
 import type { ObjectField, Rates } from '../../schema/objects.ts'
 import { isSeveralRows, keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
-import { checkFormulaTree, checkNumber, type NumberProblem } from '../number.ts'
+import { checkFormulaTree, checkNumber, wrongTax, type NumberProblem } from '../number.ts'
 import { checkRowsTree, columnOf, columnsIn, fixedIn, isNever, partsOf } from '../rows.ts'
+import { taxOf, taxOfField, taxOfTree, type TaxOf, type TaxSaid } from '../tax.ts'
 import { whyNoDays } from './days.ts'
 import { fieldOfThing, isObjectPlace, isWay, placeId, Reach, thingPlace, whyIn, type MapForReach, type Place, type Step } from './reach.ts'
 
@@ -64,6 +65,8 @@ export interface AcrossNumber {
   values: Array<{ name: string; formula: Expr }>
   unit: string | null
   currency: string | null
+  /** Whether the tax is in it. Null: nobody has said it, or it is no amount. */
+  tax: TaxSaid | null
   /** Ids of the numbers in it, without itself. */
   numbers: string[]
   /** Only the rows of the known answer, for each part. Empty without one. */
@@ -89,7 +92,7 @@ const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined 
 const inNames = (id: string): string => id.replaceAll('-', '_')
 const listed = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
-interface Made { name: string; type: ExprType | null; formula: Expr | null }
+interface Made { name: string; type: ExprType | null; formula: Expr | null; tax: TaxOf | null }
 /** Conditions of the numbers around this one, which hold for its rows too. */
 interface Around { text: string; expr: Expr; number: string; over: Over }
 
@@ -145,7 +148,7 @@ class Across {
     this.top = id
     const number = own(this.map.numbers, id)
     if (number === undefined) return { number: null, problems: [] }
-    const { type } = this.number(id, [], [])
+    const { type, tax } = this.number(id, [], [])
     const currency = type?.kind === 'money' ? type.currency : null
     if (currency !== null && number.unit !== undefined && number.unit !== currency) this.say(['unit'], 'wrong_currency', `This number comes out in ${currency}, and "unit" says "${number.unit}". Write ${currency}${CURRENCY.test(number.unit) ? `, or name a table of rates that changes into ${number.unit}` : ''}.`)
     if (type !== null && number.known?.from !== undefined && this.parts.every(({ day }) => day === null)) this.say(['day'], 'not_allowed', 'The known answer is about some days, and nobody knows on which day a row counts. Name the field with "day".')
@@ -155,7 +158,7 @@ class Across {
     const isGood = type !== null && !this.problems.some(({ severity }) => severity === 'error')
     this.used.delete(id)
     return {
-      number: isGood ? { id, parts: this.parts, values: this.values, unit: number.unit ?? currency, currency, numbers: [...this.used], known: this.known, noDays: whyNoDays(this.map, this.parts) } : null,
+      number: isGood ? { id, parts: this.parts, values: this.values, unit: number.unit ?? currency, currency, tax: tax?.tax ?? null, numbers: [...this.used], known: this.known, noDays: whyNoDays(this.map, this.parts) } : null,
       problems: this.problems,
     }
   }
@@ -172,7 +175,7 @@ class Across {
     const key = `${id}\n${around.map(({ number }) => number).join('\n')}`
     const before = this.made.get(key)
     if (before) return before
-    const nothing: Made = { name: '', type: null, formula: null }
+    const nothing: Made = { name: '', type: null, formula: null, tax: null }
     this.used.add(id)
     const number = own(this.map.numbers, id)!
     const made = number.object !== undefined ? this.ofObject(id, number as PackageNumber & { object: string }, above, around) : this.ofThing(id, number, above, around)
@@ -185,19 +188,20 @@ class Across {
     // one number can stand in two others that have conditions of their own
     const name = same === 0 ? base : `${base}.${same + 1}`
     this.values.push({ name, formula: made.formula })
-    const whole = { name, type, formula: made.formula }
+    const said = number.tax ?? made.tax
+    const whole = { name, type, formula: made.formula, tax: taxOf({ tax: said, isAmount: type.kind === 'money' }, number.object ?? id, number.title) }
     this.made.set(key, whole)
     return whole
   }
 
   /** A number over the rows of one table, as it was before there were things. Its own check has said what is wrong with it. */
-  private ofObject(id: string, number: PackageNumber & { object: string }, above: readonly string[], around: readonly Around[]): { type: ExprType; formula: Expr } | null {
+  private ofObject(id: string, number: PackageNumber & { object: string }, above: readonly string[], around: readonly Around[]): { type: ExprType; formula: Expr; tax: TaxSaid | null } | null {
     const object = own(this.map.objects, number.object)
     const checked = object && checkNumber(number, object)
     if (object === undefined || !checked?.formula || checked.problems.some(({ severity }) => severity === 'error')) return this.broken(id, above)
     const fields = new Map<string, Named>(Object.entries(object.fields).map(([field, schema]) => [field, { object: number.object, field, written: field, schema }]))
     const at = this.part(id, number.object, [checked.formula], [...(checked.where ? [checked.where] : [])], fields, number.day === undefined ? null : { object: number.object, field: number.day }, around, null)
-    return at && { type: checked.currency === null ? { kind: 'decimal' } : { kind: 'money', currency: checked.currency }, formula: at[0]! }
+    return at && { type: checked.currency === null ? { kind: 'decimal' } : { kind: 'money', currency: checked.currency }, formula: at[0]!, tax: checked.tax }
   }
   private broken(id: string, above: readonly string[]): null {
     if (above.length === 0) return null
@@ -206,7 +210,7 @@ class Across {
     return this.say(['formula'], 'not_allowed', message)
   }
 
-  private ofThing(id: string, number: PackageNumber, above: readonly string[], around: readonly Around[]): { type: ExprType; formula: Expr } | null {
+  private ofThing(id: string, number: PackageNumber, above: readonly string[], around: readonly Around[]): { type: ExprType; formula: Expr; tax: TaxSaid | null } | null {
     const thing = own(this.map.things, number.thing ?? '')
     // names.ts says that it is not there
     if (thing === undefined) return above.length === 0 ? null : this.broken(id, above)
@@ -316,9 +320,18 @@ class Across {
     if (number.unit !== undefined && CURRENCY.test(number.unit)) this.unsaidCurrency(formula, number.unit, fields, fixed)
     if (this.problems.slice(mistakes).some(({ severity }) => severity === 'error')) return end()
 
+    const { tax, problems: ofTax } = taxOfTree(formula, (path) => {
+      const at = fields.get(path.join('.'))
+      return at ? taxOfField(at.schema, at.object, at.schema.title ?? at.written) : (others.get(path[0]!)?.tax ?? null)
+    })
+    for (const one of ofTax) this.say(['formula'], 'wrong_tax', one.message, one, one.isWarning ? 'warning' : 'error')
+    const ofSaid = wrongTax(number, tax?.tax ?? null, checked.type)
+    if (ofSaid !== null) this.say(['tax'], 'wrong_tax', ofSaid)
+    if (this.problems.slice(mistakes).some(({ severity }) => severity === 'error')) return end()
+
     const made = this.place(id, thing, whole, rows, fields, day, around, changing, number)
     if (made === null) return end()
-    return { type: checked.type, formula: mapColumns(made, (path) => (path.length > 1 ? path : ['number', others.get(path[0]!)!.name])) }
+    return { type: checked.type, formula: mapColumns(made, (path) => (path.length > 1 ? path : ['number', others.get(path[0]!)!.name])), tax: tax?.tax ?? null }
   }
 
   // names

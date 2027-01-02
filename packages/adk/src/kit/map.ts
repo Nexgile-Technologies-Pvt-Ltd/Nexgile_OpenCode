@@ -1,6 +1,6 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
-import type { GitAction, GitRead, WrittenDay } from '@nexgile/agent-spec/schema'
+import type { GitAction, GitRead, Tax, WrittenDay } from '@nexgile/agent-spec/schema'
 import { dataOf, list, objectOf, optional, text, type AnswerClock, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
@@ -13,7 +13,7 @@ const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'rates', 'questions', ...COPY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'tax', 'rates', 'questions', ...COPY_FIELDS],
   ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
@@ -22,7 +22,7 @@ export const MAP_FIELDS = {
   link: ['from', 'to', 'many', 'when', 'missing', ...COPY_FIELDS],
   linkEnd: ['object', 'thing', 'fields', 'keyRule'],
   linkWhen: ['field', 'equals'],
-  number: ['object', 'thing', 'formula', 'where', 'unit', 'rates', 'day', 'looksBack', 'also', 'known', ...COPY_FIELDS],
+  number: ['object', 'thing', 'formula', 'where', 'unit', 'tax', 'rates', 'day', 'looksBack', 'also', 'known', ...COPY_FIELDS],
   ratesOfNumber: ['object', 'day'],
   known: ['from', 'to', 'where', 'is'],
   example: ['question', 'also', 'query', ...ENTRY_FIELDS],
@@ -155,6 +155,8 @@ export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   ignoreChanges?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
   /** For a day that the source does not keep as one, how it stands there: "yyyymmdd" for 20261104, as a text or as a whole number, "yyyy-mm-dd" for a text such as 2026-11-04. What is no day there is empty. */
   written?: { readonly [Name in keyof F]?: WrittenDay }
+  /** For an amount, whether the tax is in it: "included" for what somebody pays, "excluded" for the price without it, "alone" for the tax itself. Both kinds are then never added up or compared as if they were the same. */
+  tax?: { readonly [Name in keyof F]?: Tax }
   /** This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day. */
   rates?: RatesSpec<F>
   /** Agents may answer questions in plain language out of its table: whose rows, which columns, and what people call them. */
@@ -204,6 +206,7 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
     for (const [name, mark] of marks(spec.personal)) known(name, 'personal').personal = mark
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
     for (const [name, way] of Object.entries(spec.written ?? {})) if (way !== undefined) known(name, 'written').written = way
+    for (const [name, tax] of Object.entries(spec.tax ?? {})) if (tax !== undefined) known(name, 'tax').tax = tax
     const { rates } = spec
     if (rates) { only(rates, '"rates"', MAP_FIELDS.ratesOfObject); needs(rates, 'currency', 'since', 'rate', 'into') }
     const changing = rates && said({ currency: rates.currency, since: rates.since, rate: rates.rate, into: rates.into, where: rates.where === undefined ? undefined : ofRow(rates.where, spec.fields, `the object "${id}"`, 'rates.where') })
@@ -342,6 +345,8 @@ export interface NumberSpec<F extends Shape> extends EntryFields, CopyFields {
   where?: RowCondition<F>
   /** What it is counted in: a currency such as "EUR", "days", "%". */
   unit?: string
+  /** Whether the tax is in this amount. Only needed where the fields in the formula do not say it, or where the formula adds the tax. */
+  tax?: Tax
   /** The field that says on which day a row counts, for "in 2025" or "last month". */
   day?: keyof F & string
   /** Other words that people use for it. */
@@ -420,7 +425,7 @@ export function number<const F extends Shape>(id: string, spec: NumberSpec<F> | 
       ...headOf(id, spec),
       ...said({ object: object.id, thing: thing?.id }),
       formula: text,
-      ...said({ where: where(spec.where, 'where'), unit: spec.unit, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, looks_back: (spec as ThingNumberSpec).looksBack, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
+      ...said({ where: where(spec.where, 'where'), unit: spec.unit, tax: spec.tax, rates: rates && said({ object: compiler.use(rates.object, 'rates.object', 'objects').id, day: rates.day }), day: spec.day, looks_back: (spec as ThingNumberSpec).looksBack, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
       ...fieldsOf(spec),
     }
   })

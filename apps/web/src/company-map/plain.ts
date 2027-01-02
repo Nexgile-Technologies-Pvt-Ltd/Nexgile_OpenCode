@@ -135,7 +135,7 @@ const number: Sentences = (about) => {
   const titles = titlesOfNumber(about, object, ofThing)
   const say = { ...speakerOf(t, 'action'), titles }
   const [day, back] = [textOf(content.day), textOf(content.looks_back)]
-  const rates = textOf(fieldsOf(content.rates).object)
+  const [rates, tax] = [textOf(fieldsOf(content.rates).object), textOf(content.tax)]
   const inIt = namedInNumber(content)
   const of = { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }
   // made of other numbers alone, it goes over no rows of its own
@@ -147,6 +147,7 @@ const number: Sentences = (about) => {
     : t(ofThing === null ? 'companyMap.plain.number' : isOfNumbers ? 'companyMap.plain.numberOfNumbers' : ofTables ? 'companyMap.plain.numberOfTables' : 'companyMap.plain.numberOfThing', of),
     inIt !== null && inIt.numbers.length > 0 && t('companyMap.plain.numberByItself'),
     textOf(content.where) !== null && t(ofThing === null ? 'companyMap.plain.numberWhere' : 'companyMap.plain.numberOnly', { condition: v.rowsCondition(content.where as Json, say) }),
+    tax !== null && t(`companyMap.plain.numberTax.${tax}`),
     rates !== null && t(isShort ? 'companyMap.plain.numberRatesShort' : 'companyMap.plain.numberRates', { table: named.titleOf({ kind: 'object', id: rates }) }),
     day !== null && t(isShort ? 'companyMap.plain.numberDayShort' : 'companyMap.plain.numberDay', { day: titles.columns.get(day) ?? day }),
     back !== null && t(isShort ? 'companyMap.plain.numberLooksBackShort' : 'companyMap.plain.numberLooksBack', { time: lengthInWords(back, activeLanguage()) }),

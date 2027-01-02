@@ -7,7 +7,7 @@
  */
 import { startOf } from '../cut/index.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
-import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, daysOfPart, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, rightsOf, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
+import { type AcrossNumber, type AskedNumber, taxOf, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, daysOfPart, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, rightsOf, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
 import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings, queryName } from './askable.ts'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
@@ -19,6 +19,7 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, compare, countOf, day, not, onlyOneIn, Rows, typeOf, wordsUsed } from './rows.ts'
 import { found, listOf, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 import { idOfThing, objectsOf, openNote, placeOf, renamed } from './things.ts'
+import { saysTax } from './tax.ts'
 import { wordsFor } from './words.ts'
 
 /** So many sums are asked for one question. Each of them is a question to a source, and some are two. */
@@ -255,7 +256,7 @@ class Numbers {
     const question: CheckedQuestion = {
       tables: this.named(), where: both([...(where.only ? [where.only] : []), ...(where.spans ? [inSpans(where.spans)] : [])]), keys, isGrouped: true, columns: columns.filter((one) => one !== null), having, order: sorted, ...(this.chosen.size > 0 && { chosen: [...this.chosen.values()].map(({ asked }) => asked) }),
       limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-      used: { numbers: [...this.numbers.keys()].filter((id) => !this.ofFields.has(id)), links: [...new Set([...this.links, ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) }, notes: [...this.notes], across,
+      used: { numbers: [...this.numbers.keys()].filter((id) => !this.ofFields.has(id)), links: [...new Set([...this.links, ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) }, notes: [...this.notes, ...this.scope.unsaidTax], across,
     }
     return { ok: true, question }
   }
@@ -471,7 +472,7 @@ class Numbers {
     const type = typeOf(column.field, column.used, this.scope) ?? this.fail('not_allowed', `"${column.name}" holds several values in one row, and a line of an answer has one.`, expr)
     if (type.is === 'day') return ofDay('day', column)
     const at = this.fieldAt(column)
-    return { key: { kind: 'field', field: column.path }, of: at, column: { title: at.title, kind: type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is, unit: type.is === 'number' ? (type.money?.currency ?? null) : null, isPersonal: column.field.personal === true, ...wordsFor(column.field) } }
+    return { key: { kind: 'field', field: column.path }, of: at, column: { title: at.title, kind: type.is === 'number' ? (type.isWhole ? 'whole' : 'number') : type.is, unit: type.is === 'number' ? (type.money?.currency ?? null) : null, ...saysTax(type.is === 'number' ? type.tax : null), isPersonal: column.field.personal === true, ...wordsFor(column.field) } }
   }
 
   private column({ expr, as, from, to }: AskedQuery['items'][number], isOpen: boolean): CheckedColumn {
@@ -482,7 +483,7 @@ class Numbers {
       const made = this.outside(expr)
       const words = this.text.slice(from, to).replace(/\s+/g, ' ').trim()
       return {
-        title: title ?? made.title ?? (words.length > 60 ? `${startOf(words, 57)}...` : words), isOwnTitle, how: this.howMade(made.expr), kind: made.isWhole && made.digits === null ? 'whole' : 'number', unit: made.unit, digits: made.digits,
+        title: title ?? made.title ?? (words.length > 60 ? `${startOf(words, 57)}...` : words), isOwnTitle, how: this.howMade(made.expr), kind: made.isWhole && made.digits === null ? 'whole' : 'number', unit: made.unit, digits: made.digits, ...saysTax(made.tax),
         isPersonal: false, number: made.number?.id ?? null, from: { formula: made.expr },
       }
     }
@@ -501,7 +502,7 @@ class Numbers {
     switch (expr.kind) {
       case 'number': return plainNumber(expr)
       case 'minus': { const of = this.outside(expr.of); return { ...of, expr: { kind: 'minus', of: of.expr, from: expr.from, to: expr.to }, title: null, number: null } }
-      case 'math': return workedOut(expr, this.outside(expr.left), this.outside(expr.right))
+      case 'math': return workedOut(expr, this.outside(expr.left), this.outside(expr.right), this.scope)
       case 'name': {
         const item = this.itemOf(expr)
         if (item && this.isNumber(item)) {
@@ -534,6 +535,7 @@ class Numbers {
     if (at < 0) at = this.entries.push({ key, number, ...only }) - 1
     return {
       expr: { kind: 'reference', reference: { root: 'row', path: ['number', one.id, String(at)] }, from: expr.from, to: expr.to },
+      tax: taxOf({ tax: number.tax, isAmount: number.currency !== null }, [...new Set(number.parts.map(({ object }) => object))].join(' '), one.title),
       money: number.currency === null ? null : { currency: number.currency, holder: null }, isWhole: isWhole(number), isDay: false, unit: number.unit, title: one.ofField ? null : one.title, number: one.ofField ? null : { id: one.id }, digits: null,
     }
   }
@@ -559,7 +561,9 @@ class Numbers {
       case 'between': return both([this.having({ kind: 'compare', op: '>=', left: expr.of, right: expr.low, from, to }), this.having({ kind: 'compare', op: '<=', left: expr.of, right: expr.high, from, to })])!
       case 'compare': {
         if (!this.isOutside(expr.left) && !this.isOutside(expr.right)) return this.fail('not_allowed', 'HAVING compares numbers of the company. A condition about single rows belongs to WHERE.', expr)
-        return compare(({ '=': '==', '<>': '!=' } as Record<string, '==' | '!='>)[expr.op] ?? (expr.op as '<'), this.outside(expr.left).expr, this.outside(expr.right).expr, expr)
+        const [left, right] = [this.outside(expr.left), this.outside(expr.right)]
+        this.scope.tax('compare', left.tax, right.tax, expr)
+        return compare(({ '=': '==', '<>': '!=' } as Record<string, '==' | '!='>)[expr.op] ?? (expr.op as '<'), left.expr, right.expr, expr)
       }
       default: return this.fail('wrong_type', 'HAVING needs a comparison: HAVING turnover > 1000.', expr)
     }

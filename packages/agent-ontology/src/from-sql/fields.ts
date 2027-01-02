@@ -1,5 +1,5 @@
 /** From the columns of a table to the fields of a business object. */
-import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema, type WrittenDay } from '@nexgile/agent-spec/schema'
+import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema, type Tax, type WrittenDay } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { inLatin } from '@nexgile/agent-spec/writing'
 import type { ColumnDescription, TableDescription } from './describe.ts'
@@ -9,7 +9,7 @@ import { looksPersonal } from './personal.ts'
 
 /** A field of an object as a draft has it: the shape, with where it lies. */
 export type FieldDraft = DataSchema & {
-  column?: string; written?: WrittenDay; personal?: boolean; ignore_changes?: boolean
+  column?: string; written?: WrittenDay; tax?: Tax; personal?: boolean; ignore_changes?: boolean
   // for questions in plain language (meanings.ts)
   agents_may?: ProposedRight; also?: string[]; examples?: (string | number)[]; value_words?: { word: string; values: (string | number)[] }[]
 }

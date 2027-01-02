@@ -1,4 +1,6 @@
 {
+  "agents.change.number.tax": "Ob die Steuer enthalten ist",
+  "agents.change.object_field.tax": "Ob die Steuer in diesem Betrag enthalten ist",
   "a2a.add": "Einen Agenten hinzufügen",
   "a2a.add.more": "Jeder Agent hat eine Karte, auf der steht, wer er ist und was er kann. Sehen Sie sie zuerst an und wählen Sie dann, was davon Ihre Agenten verwenden dürfen.",
   "a2a.address": "Adresse des Agenten",
