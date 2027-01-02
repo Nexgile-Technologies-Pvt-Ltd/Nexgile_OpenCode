@@ -9,7 +9,7 @@
 import { fieldName, listIn, type Json, objectIn, readObject, wordIn } from '../calls.ts'
 import { newestOf, saidAbove } from '../above.ts'
 import { type Channel, type ChannelEvent, ChannelProblem, type HomePage, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type Room, type SaidBefore, type StandingMessage } from '../channel.ts'
-import { inPieces, piecesOf } from '../markdown.ts'
+import { inPieces, meant, piecesOf } from '../markdown.ts'
 import { say } from '../words.ts'
 import { blocksOf, homeOf, markdownOf, MOST_OF_A_PART, wordsOf } from './blocks.ts'
 import { SlackLine } from './line.ts'
@@ -499,7 +499,10 @@ export class SlackChannel implements Channel {
   // ── what goes out ──────────────────────────────────────────────────────────
 
   parts(message: Message): Message[] {
-    return message.agent === undefined ? [message] : inPieces(message, piecesOf(message.text, { most: MOST_OF_A_PART, sizeOf: (part) => markdownOf(part).length }))
+    if (message.agent === undefined) return [message]
+    // it knows no address that stands somewhere else in the text
+    const said = meant(message, /^ {0,3}\[[^\]\n]+\]:/m.test(message.text))
+    return inPieces(said, piecesOf(said.text, { most: MOST_OF_A_PART, sizeOf: (part) => markdownOf(part).length }))
   }
 
   async answer(place: string, message: Message, key: string): Promise<string> {

@@ -14,6 +14,7 @@ import { isQuestionId, nameOfQuestion } from '@nexgile/agent-spec/content'
 import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions/titles'
 import { answerInWords, titleOfQuestion } from '../inbox/own-title.ts'
 import { dollarsIn } from '../ui/dollars.ts'
+import { languageName } from '../ui/language-name.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
 import { someAct, someWork } from './act-words.ts'
@@ -311,6 +312,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
       return say('plain', sentence(asked.repeats === event ? 'runs.story.repeats' : 'runs.story.repeated', values), fact('runs.fact.reason', event.reason), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
     }
+    case 'run.settled':
+      return say('plain', sentence('runs.story.settled', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.tried_again': {
       const [step] = event.from
       const values = { number: event.number, step: step === undefined ? '' : words.step(step) }
@@ -615,6 +618,12 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const values = { who: words.person(event.person ?? ''), before: nameOfClass(event.before), class: event.class === null ? '' : nameOfClass(event.class) }
       const isNone = event.decision === 'approved' && event.class === null
       return say(event.decision === 'rejected' ? 'bad' : 'plain', sentence(`runs.story.${event.file === null ? 'case' : 'file'}ClassDecided.${isNone ? 'approvedNone' : event.decision}`, values), fact('runs.fact.reason', event.note))
+    }
+    case 'text.translated': {
+      const said = event.texts.flatMap(({ pieces }) => pieces.flatMap(({ text, said }) => (said === null ? [] : [{ name: shortened(text), value: shortened(said) }])))
+      const other = event.texts.flatMap(({ differs: { missing, added } }) => [...missing, ...added])
+      const values = { who: words.person(event.person), language: languageName(words.texts.language, event.language), model: event.model ?? '' }
+      return say('plain', sentence(`runs.story.translated.${event.approvalId === null ? 'question' : 'approval'}`, values), named(words, 'runs.fact.translated', said), fact('runs.fact.notSame', other.join(' · ') || null))
     }
     case 'run.stopped': {
       const values = { who: words.person(event.person), until: event.v === 1 ? '' : words.times.moment(event.until) }

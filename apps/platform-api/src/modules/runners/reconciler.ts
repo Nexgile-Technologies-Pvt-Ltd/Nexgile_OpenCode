@@ -46,6 +46,7 @@ import { runnerEnvContext, runnerSpec } from './env.ts'
 import { AGENT_NETWORK_REST_MINUTES, idleVerdict, workspaceActivitySource, type IdleVerdict, type WorkspaceActivitySource } from './idle.ts'
 import { imageChoice, readRunnerImageSetting } from './image.ts'
 import { afterCrash, CRASH_WINDOW_MS, nextStep, providerBackoffSeconds, STOP_FORCE_MS } from './lifecycle.ts'
+import { MachinePlaces, PLACES_OF_ONE } from './machine-places.ts'
 import type { InOrg, MachineOf, MachineRunners } from './machines.ts'
 import { RunnersAwayError, type RunnerProvider, type RunnerSpec, type RunnerStatus } from './provider.ts'
 import { copyIsLost, diskFor, hasNoRoom, NOT_A_COPY_EXIT, THREAD_START_LIMIT_MS, threadBegins, THREADS_JOB } from './threads/disks.ts'
@@ -57,6 +58,7 @@ import {
   countCrashRestarts,
   dueWakes,
   dueWorkspaces,
+  type DueWorkspace,
   getWorkspace,
   insertInstance,
   lockWorkspace,
@@ -186,6 +188,28 @@ export interface OrphanSweepResult {
 /** MCH-10: `no_machine`: the machines of its pool take nothing now; `only_on_machines`: a rule keeps it out of the place where it lies. */
 const isMachineProblem = (err: unknown): boolean => /^(machine_|(no_machine|only_on_machines|pools_conflict|pool_removed)$)/.test(String((err as { details?: { reason?: unknown } }).details?.reason ?? ''))
 
+/** So long a job waits for a place at a machine of an organisation. Without one it ends, and the next pass goes on. */
+const PLACE_MS = 5_000
+/** And so long one of a lane does, for which nobody waits. */
+const LANE_PLACE_MS = 60_000
+/** A pass waits so long for the lanes of organisations after everything else is done. They go on without it. */
+const LANES_MS = 5_000
+
+/** `work` for each of `items`, `most` at a time. It does not throw. */
+async function inTurn<T>(items: readonly T[], most: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) await work(items[next++]!)
+  }
+  await Promise.all(Array.from({ length: Math.min(most, items.length) }, worker))
+}
+
+/** Until `work` is done, or `ms` are over. */
+async function within(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([work, new Promise((resolve) => (timer = setTimeout(resolve, ms)))]).finally(() => clearTimeout(timer))
+}
+
 /** Steps one `reconcileOne` takes at most (pending → provisioning → starting → create → start → running is 5). */
 const MAX_STEPS = 12
 
@@ -196,6 +220,10 @@ export class Reconciler {
   private readonly orphanSeen = new Map<string, number>()
   /** Scheduled wakes refused for the running limit: not tried again before this time. */
   private readonly wakeDeferred = new Map<string, number>()
+  /** For steps that wait for a machine of an organisation. */
+  private readonly places = new MachinePlaces()
+  /** The organisations whose workspaces on their own machines are being looked at, by this pass or by one before. */
+  private readonly lanes = new Map<string, Promise<void>>()
 
   constructor(private readonly o: ReconcilerOptions) {
     this.cloudImageFor = o.imageFor ?? (async (ws) => imageChoice(await readRunnerImageSetting(o.db, o.logger, o.config.env), ws.threadOf ?? ws.id, o.config.runners.image).image)
@@ -251,9 +279,32 @@ export class Reconciler {
 
   /** Take steps on one workspace until it settles, waits or another reconciler holds it. */
   async reconcileOne(orgId: string, workspaceId: string): Promise<StepResult> {
+    return this.steps({ orgId, id: workspaceId, machineId: await this.machineOf(orgId, workspaceId) }, PLACE_MS)
+  }
+
+  private async steps(ws: DueWorkspace, waitMs: number): Promise<StepResult> {
     let result: StepResult = 'again'
-    for (let i = 0; i < MAX_STEPS && result === 'again'; i++) result = await this.step(orgId, workspaceId)
+    for (let i = 0; i < MAX_STEPS && result === 'again'; i++) result = await (ws.machineId === null ? this.step(ws.orgId, ws.id) : this.stepThere(ws.orgId, ws.id, ws.machineId, waitMs))
     return result === 'again' ? 'poll' : result
+  }
+
+  private async machineOf(orgId: string, workspaceId: string): Promise<string | null> {
+    if (!this.o.machines) return null
+    const rows = await this.o.db.withOrg(orgId, (tx) => tx.named('runners.machine_of')<{ id: string | null }>`select own_machine_id as id from workspaces where id = ${workspaceId}`, { name: 'runners.machine_of' })
+    return rows[0]?.id ?? null
+  }
+
+  /** LST-7: what waits for a machine of an organisation: for one that answers, and in one of the places that there are for that. */
+  private async stepThere(orgId: string, workspaceId: string, machineId: string, waitMs: number): Promise<StepResult> {
+    const machine = { orgId, machineId }
+    if (!(await this.o.machines!.answers(machine))) return this.step(orgId, workspaceId, true)
+    const leave = await this.places.take(machine, this.o.machines!.isDoubtful(machineId), waitMs)
+    if (!leave) return 'backoff'
+    try {
+      return await this.step(orgId, workspaceId)
+    } finally {
+      leave()
+    }
   }
 
   /**
@@ -276,23 +327,31 @@ export class Reconciler {
     const woken = await this.wakeScheduled()
     const due = await dueWorkspaces(this.o.db, new Date(this.o.now()))
     const results: Record<StepResult, number> = { again: 0, settled: 0, poll: 0, backoff: 0, busy: 0, gone: 0 }
-    let next = 0
-    const worker = async () => {
-      for (;;) {
-        const i = next++
-        if (i >= due.length) return
-        const w = due[i]!
-        try {
-          results[await this.reconcileOne(w.orgId, w.id)] += 1
-        } catch (err) {
-          this.o.logger.error('Reconciling a workspace failed', { event: 'runner_reconcile_failed', org_id: w.orgId, workspace_id: w.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 500) })
-        }
+    const one = async (w: DueWorkspace) => {
+      try {
+        results[await this.steps(w, LANE_PLACE_MS)] += 1
+      } catch (err) {
+        this.o.logger.error('Reconciling a workspace failed', { event: 'runner_reconcile_failed', org_id: w.orgId, workspace_id: w.id, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 500) })
       }
     }
-    await Promise.all(Array.from({ length: Math.min(this.o.concurrency ?? 8, Math.max(1, due.length)) }, worker))
+    const lanes = this.onMachines(due.filter((w) => w.machineId !== null), one)
+    await inTurn(due.filter((w) => w.machineId === null), this.o.concurrency ?? 8, one)
+    await within(lanes, LANES_MS)
     for (const [resourceClass, n] of Object.entries(await runningByClass(this.o.db))) this.o.metrics.runnersRunning.set(n, { resource_class: resourceClass })
     for (const [state, n] of Object.entries(await workspacesByState(this.o.db))) this.o.metrics.runnersByState.set(n, { state })
     return { workspaces: due.length, ms: performance.now() - started, woken, results }
+  }
+
+  /**
+   * LST-7: the workspaces on machines of organisations, each organisation in a lane of its own: a machine that says nothing holds up those of nobody else, nor those in
+   * our cloud. An organisation whose lane of a pass before still goes on is left out.
+   */
+  private onMachines(due: readonly DueWorkspace[], one: (w: DueWorkspace) => Promise<void>): Promise<unknown> {
+    for (const [orgId, theirs] of Map.groupBy(due, (w) => w.orgId)) {
+      if (this.lanes.has(orgId)) continue
+      this.lanes.set(orgId, inTurn(theirs, PLACES_OF_ONE, one).finally(() => this.lanes.delete(orgId)))
+    }
+    return Promise.all(this.lanes.values())
   }
 
   /**
@@ -435,22 +494,23 @@ export class Reconciler {
     // MCH-9: each machine that has a connection, with what was left there; one that fails keeps nobody else from it
     const { machines } = this.o
     const connected = machines ? await machines.connected() : []
-    let next = 0
-    const worker = async () => {
-      for (;;) {
-        const machine = connected[next++]
-        if (!machine) return
-        try {
-          await machines!.tidy(machine)
-          await this.sweepOf(machines!.providerFor(machine), machine, result, current)
-        } catch (err) {
-          if (err instanceof RunnersAwayError) continue
-          this.o.logger.warn('The runners of a machine could not be looked through', { event: 'runner_orphan_sweep_failed', machine_id: machine.machineId, error_message: errorText(err) })
-        }
+    const there = async (machine: MachineOf) => {
+      try {
+        if (!(await machines!.answers(machine))) return
+        await machines!.tidy(machine)
+        await this.sweepOf(machines!.providerFor(machine), machine, result, current)
+      } catch (err) {
+        if (err instanceof RunnersAwayError) return
+        this.o.logger.warn('The runners of a machine could not be looked through', { event: 'runner_orphan_sweep_failed', machine_id: machine.machineId, error_message: errorText(err) })
       }
     }
-    await Promise.all(Array.from({ length: Math.min(this.o.concurrency ?? 8, connected.length) }, worker))
-    if (this.o.provider) await this.sweepOf(this.o.provider, null, result, current)
+    // Ours do not wait for theirs (LST-7)
+    const theirs = inTurn(connected, this.o.concurrency ?? 8, there)
+    try {
+      if (this.o.provider) await this.sweepOf(this.o.provider, null, result, current)
+    } finally {
+      await theirs
+    }
     // Orphans that went away on their own (adopted, removed elsewhere) start their grace again if they come back.
     for (const key of [...this.orphanSeen.keys()]) if (!current.has(key)) this.orphanSeen.delete(key)
     return result
@@ -491,6 +551,7 @@ export class Reconciler {
       try {
         await provider.delete(m.providerRef)
       } catch (err) {
+        if (machine && err instanceof RunnersAwayError) throw err
         this.providerError({ id: m.workspaceId, ownMachineId: machine?.machineId ?? null }, 'delete', err)
         continue
       }
@@ -519,6 +580,7 @@ export class Reconciler {
       try {
         await provider.deleteWorkspaceResources!(workspaceId)
       } catch (err) {
+        if (machine && err instanceof RunnersAwayError) throw err
         this.providerError({ id: workspaceId, ownMachineId: machine?.machineId ?? null }, 'deleteWorkspaceResources', err)
         continue
       }
@@ -528,7 +590,8 @@ export class Reconciler {
     }
   }
 
-  private async step(orgId: string, workspaceId: string): Promise<StepResult> {
+  /** `isSilent`: its machine says nothing now, so nobody asks it. */
+  private async step(orgId: string, workspaceId: string, isSilent = false): Promise<StepResult> {
     const at = new Date(this.o.now())
     return this.o.db.withOrg(
       orgId,
@@ -543,7 +606,8 @@ export class Reconciler {
         const starting = ws.state === 'starting' || ws.state === 'provisioning'
         const timedOut = at.getTime() - ws.stateChangedAt.getTime() >= (ws.threadOf ? THREAD_START_LIMIT_MS : this.startTimeoutFor(ws))
         if (starting && ws.desiredState === 'running' && ws.providerErrors > 0 && timedOut) return this.fail(tx, ws, 'provider_error', at)
-        const machine = ws.ownMachineId ? (await this.o.machines!.presenceOf(tx, ws.ownMachineId)).presence : null
+        const seen = ws.ownMachineId ? (await this.o.machines!.presenceOf(tx, ws.ownMachineId)).presence : null
+        const machine = seen === 'works' && isSilent ? 'away' : seen
         if (machine === 'removed') {
           const ended = await this.withoutMachine(tx, ws, at)
           if (ended) return ended

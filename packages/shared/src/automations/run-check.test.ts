@@ -49,7 +49,15 @@ async function onOwnWindows<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-it('does not run where no sandbox holds it, also when a launcher is there', async () => {
+/** On Windows no sandbox holds a check, so none starts there: the rest of this file is for the other systems. */
+const isWindows = process.platform === 'win32';
+
+it.skipIf(!isWindows)('does not run on Windows', async () => {
+  expect(await run('yes.sh', 'touch ran')).toEqual({ answer: 'failed', problem: 'not_started' });
+  expect(existsSync(join(folder, 'ran'))).toBe(false);
+});
+
+it.skipIf(isWindows)('does not run where no sandbox holds it, also when a launcher is there', async () => {
   expect(await run('yes.sh', 'exit 0')).toMatchObject({ answer: 'yes' });
   asked = [];
   expect(await onOwnWindows(() => run('yes.sh', 'touch ran'))).toEqual({ answer: 'failed', problem: 'not_started' });
@@ -96,7 +104,7 @@ describe('what the end of a script means (AUT-4)', () => {
   });
 });
 
-describe('running it (AUT-4)', () => {
+describe.skipIf(isWindows)('running it (AUT-4)', () => {
   it('gets the event as JSON on its input and the rest in its environment, in the folder of the task', async () => {
     writeFileSync(join(folder, 'limit.txt'), 'high');
     const said = await run('check.py', `

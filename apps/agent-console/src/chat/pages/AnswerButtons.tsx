@@ -14,7 +14,7 @@ import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Waiting } from '../../ui/Page.tsx'
 import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
 import { type AnswerMessage, type Talk, textOf } from '../talk.ts'
-import { takenAlong } from './AnswerText.tsx'
+import { answerReader } from './LaterAnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 
 const LONGEST_WHY = 2000
@@ -81,7 +81,7 @@ export function AnswerButtons({ place, answer, talk }: AnswerButtonsProps) {
   }
   const copy = async (): Promise<void> => {
     // a page that came without encryption has no clipboard at all
-    const isDone = (await navigator.clipboard?.writeText(outOfItsPlace(takenAlong(texts, answer))).then(() => true, () => false)) ?? false
+    const isDone = await answerReader().then(({ takenAlong }) => takenAlong(texts, answer), () => textOf(answer)).then((words) => navigator.clipboard?.writeText(outOfItsPlace(words))).then(() => navigator.clipboard !== undefined, () => false)
     setCopied(isDone)
     voice.say(t(isDone ? 'chat.copied' : 'chat.notCopied'))
   }

@@ -459,7 +459,7 @@ function demandJson(d: DemandRow, requirements: DemandRequirement[], delivery: D
 
 export const cursorOf = (d: Pick<DemandRow, 'position' | 'id'>) => Buffer.from(`${d.position}.${d.id}`, 'utf8').toString('base64url')
 export function readCursor(cursor: string): { position: number; id: string } {
-  const [, position, id] = /^(\d{1,9})\.([0-9a-f-]{36})$/.exec(Buffer.from(cursor, 'base64url').toString('utf8')) ?? []
+  const [, position, id] = /^(\d{1,9})\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(Buffer.from(cursor, 'base64url').toString('utf8')) ?? []
   if (position === undefined || id === undefined) throw new ApiError('validation_failed', 'This place in the list is not known.', { details: [{ path: 'query.cursor', code: 'custom', message: 'is not a cursor of this list' }] })
   return { position: Number(position), id }
 }

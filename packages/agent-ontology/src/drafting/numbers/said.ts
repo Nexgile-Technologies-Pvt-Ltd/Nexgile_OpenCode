@@ -9,6 +9,7 @@
  *
  * What could not be taken goes back to the model once, each with its reason.
  */
+import { isOfColumn, isSameName } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { closest, parseExpression, type Expr } from '@nexgile/agent-spec/expr'
 import { checkAcross, checkNumber, fieldOfThing, idOfName, isObjectPlace, isWay, namesInText, nameOfId, objectPlace, placeId, Reach, type MapForNumbers, type NameAt } from '@nexgile/agent-spec/meanings'
@@ -97,6 +98,10 @@ const LIMIT = /\{\s*limit\s*\}/g
 /** Stands in its place while a text is read. */
 const MARK = '987654321'
 const CURRENCY = /^[A-Z]{3}$/
+const ENGLISH_WORD = /^[a-z][a-z ]{2,}$/
+/** The app knows the first three in every language, and the others are read everywhere. */
+const MEASURES: ReadonlySet<string> = new Set('days hours minutes seconds weeks months years kwh mwh percent'.split(' '))
+const isOfAsia = (text: string): boolean => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text) && !/[a-z]/i.test(text)
 /** They change how a number is written and not what it counts: a percent, hours in place of days, cents. */
 const SCALES: ReadonlySet<number> = new Set([0, 1, 7, 12, 24, 60, 100, 1_000, 3_600, 1_000_000])
 const own = <T>(record: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(record, id) ? record[id] : undefined)
@@ -284,7 +289,7 @@ class Reader {
     const backFrom = back?.looks_back === undefined ? null : back.day!
     const objects = this.withNeeds(inFormula.expr, { home, used, dayAt: dayAt ?? (backFrom === null ? null : at(backFrom)), rates, asTheyStand })
     const currencies = new Set(added.flatMap(({ schema }) => ('currency' in schema && schema.currency ? [schema.currency] : [])))
-    const unit = this.unitOf(said.unit, proof, rates?.into ?? null, currencies)
+    const unit = this.unitOfRows(this.unitOf(said.unit, proof, rates?.into ?? null, currencies), inFormula, { title, home })
     const rows = back?.looks_back !== undefined ? back : { ...(inWhere && { where: filled(inWhere.text) }), ...(ownDay !== null && { day: ownDay }) }
     const now: SaidNumber = {
       ...(home.thing ? { thing: home.thing.id } : { object: home.object.id }), formula: filled(inFormula.text), ...(rows.where !== undefined && { where: rows.where }), ...(unit !== null && { unit }),
@@ -610,6 +615,18 @@ class Reader {
     if (into !== null) return unit === null || CURRENCY.test(unit) ? into : unit
     if (unit === null || !CURRENCY.test(unit)) return unit
     return proof.hasCurrency(unit) || currencies.has(unit) ? unit : null
+  }
+  /**
+   * A model that finds no currency for the turnover of orders writes "orders", and then the card says "2,486,077 orders". And where a company writes Chinese, Japanese or Korean it writes "customers" all
+   * the same, so what is counted is called there as the company calls it.
+   */
+  private unitOfRows(unit: string | null, { expr, text, names }: { expr: Expr; text: string; names: ReadonlyArray<{ isNumber: boolean }> }, { title, home }: { title: string; home: Home }): string | null {
+    if (unit === null) return null
+    const rows = home.thing?.title ?? home.object.title
+    const isAddedUp = isOfColumn(expr) && !names.some(({ isNumber }) => isNumber)
+    if (isAddedUp && [rows, home.object.title].some((name) => name !== undefined && isSameName(unit, name))) return null
+    if (!ENGLISH_WORD.test(unit) || MEASURES.has(unit) || !isOfAsia(title) || rows === undefined || !isOfAsia(rows)) return unit
+    return /^count\(\s*\)$/.test(text.trim()) ? startOf(rows, 20) : null
   }
 
   // ── what it needs of the tables ────────────────────────────────────────────

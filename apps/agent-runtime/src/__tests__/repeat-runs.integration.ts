@@ -338,6 +338,17 @@ describe('what cannot be repeated', () => {
     const { groups } = (await call(program, otto, 'GET', at('runs/failed'))).body
     expect(groups.flatMap(({ runs }: any) => runs.map(({ id }: any) => id))).not.toContain(first)
   })
+
+  test('of a run that somebody has settled it says who has said so and why, before anybody has the work done a second time', async () => {
+    const first = await refused({ invoiceId: invoice() })
+    expect((await look(first, 'book')).body.settled).toBeNull()
+    const settle = async (runs: string[]) => (await call(program, otto, 'POST', at('runs/settled'), { runs, reason: 'Mia has booked it by hand.' })).body.results
+    expect(await settle([first])).toEqual([{ id: first, outcome: 'settled' }])
+    expect((await look(first, 'book')).body).toMatchObject({ whyNot: null, settled: { person: { id: otto.id, name: 'Otto' }, reason: 'Mia has booked it by hand.' } })
+    const again = await repeated(first, 'book')
+    expect((await ends(again)).state).toBe('done')
+    expect(await settle([again])).toEqual([{ id: again, outcome: 'done' }])
+  })
 })
 
 describe('other values', () => {

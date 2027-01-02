@@ -34,7 +34,7 @@ Each call of a model and each use of a tool is added to the day on which it was,
 - **Test runs count too**, because they cost money. They stand under "Times, events and tests".
 - **A call without a price** adds nothing to the cost, and the report says how many there are. Put the price into the [settings](models.md).
 
-The sums stay when the runs are deleted. When the part is switched on, the program counts what the record still has, from the newest to the oldest, beside its work: about a thousand events in half a second. Until it is through, the page says so and there is no file, because the file would look like all of it (409, `still_counting`).
+The sums stay when the runs are deleted. When the part is switched on, the program counts what the record still has, from the newest to the oldest, beside its work: about a thousand events in half a second. All areas begin within moments of the start, and then the old record of one after the other is counted. Before an area has begun, its reports answer 503 with `still_counting`, and the page Use says so and asks again by itself. Until it is through, the page says so and there is no file, because the file would look like all of it (409, `still_counting`).
 
 There is one currency, the US dollar, because the [prices of the models](models.md) are in it.
 
@@ -54,11 +54,43 @@ A model is also asked when no agent is at work: by a judge that looks at runs th
 | Texts of other programs | The checks that [other programs ask for](checks-for-programs.md) |
 | Findings | Which findings have something in common, when [Studio](connect-studio.md) asks |
 | Tests of the models | Whether [a model still works](models.md) |
+| Texts and questions for the search by meaning | The model that [turns texts into numbers](search.md#a-model-of-a-vendor), and the one that sorts what was found |
+| Translations | What waits for somebody, [in their own language](approvals.md#in-another-language) |
 
-- **The runs and this together are what the area used of its models.** What a whole test run or a simulation uses for which Studio starts a program of its own stands with its result in Studio, and a model that turns texts into numbers for the [search](knowledge.md) has no price here.
+- **The runs and this together are what the area used of its models.** What a whole test run or a simulation uses for which Studio starts a program of its own stands with its result in Studio.
 - **Checks by rules in words** are the one thing that two places say: the page of a run has them in the cost of the run, because its limits count them, and the page Cost has them here.
-- It is counted with each answer, from the day on which the Runtime got the version that can do it. The sums stay as long as those of the reports, and 24 months in an area without the part. A call is missing only when the database does not answer at that moment: then the log says `cost_beside_runs_not_counted`.
+- It is counted with each answer, from the day on which the Runtime got the version that can do it. The sums stay as long as those of the reports, and 24 months in an area without the part. A call is missing only when the database does not answer at that moment: then the log says `cost_beside_runs_not_counted`. Those of the search wait for the database in the memory of the program.
 - Programs ask `GET /api/v1/areas/<area>/costs/beside-runs?from=2027-03-01&to=2027-03-31`.
+
+### Beside the bill of the maker
+
+At the end of a month, the maker of a model sends a bill, and somebody wants to know whether it is right. The reports above cannot answer that: they follow the runs, in the days of the area, and a bill follows an account, in days of its own. So the page **Cost** has a link, **Compare with the bill of the maker** (`areas/<area>/cost/bill`). It is there in every area, with or without the part. Choose the month, and each [connection](models.md) has a card:
+
+| On the card | On the bill |
+| --- | --- |
+| Tokens read, from the cache, into the cache, written | Each of them has a line of its own, because each has its own price |
+| Searches | Models that sort are paid for each search. One with more than a hundred texts, or with long ones, counts as several |
+| Pictures | Those of models that make [pictures](pictures.md) |
+| The days | They end where the maker ends them: at midnight in UTC, and at Google at midnight in California |
+
+**Every question that went out is in it**, whoever asked it: runs, tests, everything of [beside the runs](#beside-the-runs), and questions whose answer nobody waited for, such as the ones of a run that was canceled. Questions that the maker does not charge are not in it ([who charges what](models.md#a-question-without-an-answer)). **Save as CSV** has a line for each model and each day.
+
+What can still differ stands on the page, as far as it can know it:
+
+| The page says | Why |
+| --- | --- |
+| The maker said no numbers for 3 calls | The numbers come with the last piece of an answer. One that broke off has none, and then the highest that it can have used counts. So the bill is lower, never higher |
+| 1 question got no answer in time | It is not counted here. A maker that has read it can charge it |
+| 88 calls have no price | The sum is too low, and the line of the model says it too. Write a price to it on the page Models or in the settings. It counts from then on |
+| Other areas ask with the same account | What they use is on the same bill. Whoever sees those areas finds it there |
+| Counted from 4 Jan 2027 on | The Runtime counts by account since the version that can do it |
+
+Nobody can see here what other programs use with the same account, which discounts, credits and taxes a contract has, and what a maker writes down late: in Azure, a call can come onto the bill [three days later](https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/understand-cost-mgt-data).
+
+- **Sums by the account** stay as long as those of the reports, and 24 months in an area without the part. They have no text, no name and no run.
+- A program asks `GET /api/v1/areas/<area>/costs/by-account?month=2027-01`, and with `format=csv` it gets the file. With `language=de` the file is for people: German headings, a semicolon and a comma.
+- While the database does not answer, the sums wait in the memory of the program. When it ends before the database is back, they are lost. When the database refuses them, the log says `cost_by_account_not_counted` with the number of calls.
+- The rules of the makers were read on 2 January 2027 and tried against made-up makers that write a bill by these rules. Nobody here has laid it beside a real bill yet.
 
 ## Cost centres
 

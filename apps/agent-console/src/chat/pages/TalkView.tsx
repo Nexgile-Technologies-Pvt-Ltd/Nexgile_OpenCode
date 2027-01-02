@@ -21,7 +21,7 @@ import { daysAbove, entriesOf } from '../entries.ts'
 import { toldOf } from '../sheets.ts'
 import { type AnswerMessage, isOver, partsOf, type PersonMessage, Talk, type TalkState, textOf } from '../talk.ts'
 import { problemWords, standingOf } from '../words.ts'
-import { inWords, spoken } from './AnswerText.tsx'
+import { answerReader } from './LaterAnswerText.tsx'
 import type { TalkPlace } from './Card.tsx'
 import { Composer } from './Composer.tsx'
 import { NotTaken } from './NotTaken.tsx'
@@ -351,9 +351,10 @@ export function useNewsHeard(messages: TalkState['messages'], agentTitle: string
       // one that had failed can be over again without a word in between: it was tried once more while the page was cut off
       if (!isOver(answer) || (was?.isOver && was.failedAt === failedAt(answer))) continue
       // whoever hears it cannot see which sentences are marked. What they have heard already is not said once more
-      const words = was?.heard && textOf(answer).startsWith(was.heard) ? spoken(textOf(answer).slice(was.heard.length)) : spoken(inWords(texts, answer))
+      const heard = was?.heard && textOf(answer).startsWith(was.heard) ? was.heard.length : 0
+      const words = answerReader().then(({ inWords, spoken }) => spoken(heard > 0 ? textOf(answer).slice(heard) : inWords(texts, answer)), () => textOf(answer).slice(heard))
       const why = answer.state === 'failed' && answer.problem ? problemWords(texts, answer.problem) : answer.state === 'stopped' ? texts.t('chat.state.stopped') : ''
-      voice.say([`${visible(agentTitle)}:`, visible(words), why].filter((part) => part !== '').join(' '), { from: `answer ${answer.turn}` })
+      void words.then((said) => voice.say([`${visible(agentTitle)}:`, visible(said), why].filter((part) => part !== '').join(' '), { from: `answer ${answer.turn}` }))
     }
   }, [messages, agentTitle, place.area.id])
 }

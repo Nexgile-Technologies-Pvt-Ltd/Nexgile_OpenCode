@@ -46,7 +46,8 @@ describe('what is not pushed', () => {
     const found = await look(mine)
     // The branch is not at the host: the thread belongs to the one that it came from
     expect(found).toMatchObject({ base: mine.git('rev-parse', 'origin/main'), branch: 'main', commits: 2, left: [], isBehind: false })
-    expect(found.files.toSorted()).toEqual(['a.ts', 'b.ts', 'c.ts', 'd.ts', 'link', 'moved.ts', 'new dir/ü ß.ts', 'staged.ts'].toSorted())
+    // d.ts may run now: no file of Windows says that
+    expect(found.files.toSorted()).toEqual(['a.ts', 'b.ts', 'c.ts', ...(process.platform === 'win32' ? [] : ['d.ts']), 'link', 'moved.ts', 'new dir/ü ß.ts', 'staged.ts'].toSorted())
     const files = await arrives(all, mine)
     expect([mine.status, mine.git('count-objects')]).toEqual(before)
     // The same as if the person had added everything

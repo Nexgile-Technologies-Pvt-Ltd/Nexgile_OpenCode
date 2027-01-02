@@ -12,7 +12,7 @@ const OTHERS = `
   no_parts no_pictures no_price no_records no_room no_score no_secret no_sense no_settings no_site no_test_system no_tool_call no_trace no_workbench not_all not_begun
   not_for_agent not_for_case not_for_tests not_in_time not_known not_set_up not_tested not_there not_wanted not_whole not_with_this_sign_in not_written nothing_offered
   nothing_there off_topic other_connection other_differs other_missing output people_missing plan_refused price_unknown rate_limited read_only refused_by_owner rights_missing
-  rule_not_in_use run_too_large server_error settings_away several_sources sign_in_needed step_too_large taken_out timeout too_deep too_expensive too_long too_many_calls
-  too_many_items too_many_tokens too_slow took_too_long unreadable value_too_large wrong_shape wrong_value
+  rule_not_in_use run_too_large server_error settings_away several_sources sign_in_needed step_too_large taken_out takes_turns timeout too_deep too_expensive too_long too_many_calls
+  too_many_items too_many_rows too_many_tokens too_slow took_too_long unreadable value_too_large wrong_shape wrong_value
 `
 export const OWN_CODES: ReadonlySet<string> = new Set([...Object.keys(REFUSALS), ...CODE_REFUSALS, ...OTHERS.trim().split(/\s+/)])

@@ -132,6 +132,8 @@ export const SAYS: Readonly<Record<string, string>> = {
   taxWithout: 'Is the tax left out of {fields:and}?',
   taxWith: 'Is the tax in {fields:and}?',
   taxBeside: 'The tax stands beside it by itself, in {fields:and}.',
+  unitSame: 'Is everything in {fields:and} counted in {unit}?',
+  unitOnly: 'Nothing else is in {fields:and} today. If that can change, name the field with the unit of each row instead: then nobody adds up several units.',
   fieldsLeftOut: '"{place}" has {columns:number} columns, and an object has at most {most:number} fields. {left:number} were left out, such as {fields:and}. Is one of them needed?',
   noShape: 'One column holds something that an agent cannot read, such as a picture, or a name that no file may hold: {fields:and}.',
   noShapes: '{number:number} columns hold something that an agent cannot read, such as a picture, or a name that no file may hold: {fields:and}.',
@@ -274,6 +276,7 @@ export const SAYS: Readonly<Record<string, string>> = {
   newWords: '"{field}" can also hold {words:and} in the source now. Questions can use [it|them] already. Name [it|them] here too, and say what [it means|they mean] when people call it otherwise.',
   clockUnsaid: '{fields:and} [has|have] no time zone, and nobody has said by which clock the source writes [it|them]. So [it counts|they count] as UTC. When the source writes the local time of its country, what happens in the last hours of a month counts for the next one. Whoever looks after the databases can say it: Settings, Databases, this source, Change, More settings, Time zone.',
   looksPast: 'The map says of "{field}" of "{table}": "{text:words}" This number does not look at that, and counts every row. When some of them do not count, leave them out in its condition. When all of them are meant, say so in its description, and name "{again}" there.',
+  inCents: '"{field}" of "{table}" is kept in cents, and the unit of this number is "{unit}". So it reads a hundred times too large. Divide the formula by 100, or write "cents" as the unit.',
   looksPastHere: 'Every row counts in {numbers:and}, whatever stands in "{field}", and its explanation says that some of them do not count. Leave those rows out in the condition of the number, or say in its description that all of them are meant, and name "{again}" there.',
   // a model of another program (`from-models/draft.ts` and `NOTES` of `from-models/why.ts`), and a query of the database that counts like one
   modelLinks: 'The model of {format} says that these belong together. Nobody has looked yet whether the values of both sides fit.',

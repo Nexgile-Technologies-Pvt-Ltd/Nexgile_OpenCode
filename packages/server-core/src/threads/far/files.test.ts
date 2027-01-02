@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { dirname, join } from 'path'
+import { basename, dirname, join, resolve } from 'path'
 import { createArtifact, listArtifactVersions, readArtifactConfig, readArtifactVersion, updateArtifact } from '@nexgile/shared/artifacts/store'
 import { addProjectLibraryFiles, createProject, getProjectAssetsPath, listProjectLibrary, replaceProjectLibraryItem } from '@nexgile/shared/projects'
 import { getSessionFilePath, getSessionPath } from '@nexgile/shared/sessions'
@@ -64,8 +64,9 @@ describe('the files of a thread elsewhere', () => {
   })
 
   it('go nowhere else: not into another chat, not over the chat, not out of their folder', async () => {
+    const chatFile = basename(getSessionFilePath('/', CHAT))
     const heads: FarFile[] = [
-      { place: 'chat', chat: '261231-other-chat', path: 'x' }, { place: 'chat', chat: CHAT, path: getSessionFilePath('/', CHAT).split('/').at(-1)! },
+      { place: 'chat', chat: '261231-other-chat', path: 'x' }, ...['', './', 'x/../'].map((before): FarFile => ({ place: 'chat', chat: CHAT, path: `${before}${chatFile}` })), { place: 'chat', chat: CHAT, path: chatFile.toUpperCase() }, { place: 'chat', chat: CHAT, path: `${chatFile}.tmp` },
       { place: 'browser', chat: '261231-other-chat', path: 'x' }, { place: 'artifact', artifact: '../../x', path: 'artifact.json' },
     ]
     const pack = await writePack(join(dir, 'a.pack'), heads.map(head => ({ head, text: 'x' })))
@@ -75,7 +76,7 @@ describe('the files of a thread elsewhere', () => {
       const bad = await writePack(join(dir, 'bad.pack'), [{ head: { place: 'chat', chat: CHAT, path }, text: 'x' }])
       await expect(placeFiles(bad.file, here, join(dir, 'scratch'), () => true, async () => {})).rejects.toThrow('not in its folder')
     }
-    expect(inside('/a/b', 'c/../d')).toBe('/a/b/d')
+    expect(inside('/a/b', 'c/../d')).toBe(resolve('/a/b/d'))
     expect(existsSync(join(dir, 'scratch'))).toBe(false)
   })
 

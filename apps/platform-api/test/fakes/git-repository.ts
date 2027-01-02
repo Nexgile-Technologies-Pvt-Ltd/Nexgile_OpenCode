@@ -241,7 +241,8 @@ export class FakeGitRepository {
         data(Buffer.from('link' in content ? content.link : content.executable))
       }
     }
-    const r = spawnSync('git', ['fast-import', '--quiet', '--date-format=raw'], { cwd: this.dir, env: gitEnv(), input: Buffer.concat(parts), maxBuffer: 16 * 1024 * 1024 })
+    // nothing is checked out here, so a file may have a name that Windows does not have
+    const r = spawnSync('git', ['-c', 'core.protectNTFS=false', 'fast-import', '--quiet', '--date-format=raw'], { cwd: this.dir, env: gitEnv(), input: Buffer.concat(parts), maxBuffer: 16 * 1024 * 1024 })
     if (r.status !== 0) throw new Error(`git fast-import failed: ${r.stderr.toString().slice(0, 500)}`)
     const sha = this.git(['rev-parse', made]).trim()
     const moved = this.setRef(`refs/heads/${branch}`, sha, current === null || o.force ? current : parent, o.by)

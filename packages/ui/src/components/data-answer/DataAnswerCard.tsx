@@ -17,9 +17,10 @@ import { fileStem } from '../canvas/canvas-spec'
 import { csvFileText } from '../charts/chart-spec'
 import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table-export'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
+import { WholeAmounts } from '../WholeAmounts'
 import { DataAnswerEntryContext } from './actions'
 import { AnswerChart, type AnswerMark } from './AnswerChart'
-import { changeOf, checkOf, countedOnce, isSafe, notTakenInWords, numberInWords, olderInWords, otherOf, priceInWords, sizeInWords, unitBeside, withNames } from './answer-format'
+import { changeOf, checkOf, countedOnce, isSafe, notTakenInWords, numberInWords, olderInWords, otherOf, periodInWords, priceInWords, sizeInWords, unitBeside, untilInWords, withNames } from './answer-format'
 import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
@@ -63,7 +64,7 @@ export function DataAnswerCard({ card: asKept, actions, said, marks, beside: bel
   const approved = card.counted?.find((one) => one.kind === 'number' && one.id === card.checkedNumber)?.title
   const ofRows = approved === undefined ? beside : beside === null || approved.toLowerCase().includes(beside.toLowerCase()) ? approved : `${approved} (${beside})`
   const older = card.older && olderInWords(card.older, language)
-  const time = [card.period, card.dataUntil && t('dataAnswer.asOf', { time: card.dataUntil })].filter(Boolean).join(', ')
+  const time = [card.period && periodInWords(card.period, language), card.dataUntil && t('dataAnswer.asOf', { time: untilInWords(card.dataUntil, language) })].filter(Boolean).join(', ')
   const [many, apart] = [card.missing?.filter(isBeside) ?? [], card.says?.filter(isBesideNote) ?? []]
   // the sources say by themselves which tables they were asked about, and when
   const hasSources = (card.from?.length ?? 0) > 0
@@ -79,7 +80,7 @@ export function DataAnswerCard({ card: asKept, actions, said, marks, beside: bel
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-48 flex-col gap-0.5">
             {kind === 'number' && value !== null
-              ? <div className="text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere" title={value} data-answer-number={value}>{numberInWords(value, unit, language)}{beside !== null && ` ${beside}`}</div>
+              ? <div className="text-[1.75rem] leading-tight font-semibold tracking-tight wrap-anywhere" title={value} data-answer-number={value}><WholeAmounts>{numberInWords(value, unit, language)}</WholeAmounts>{beside !== null && ` ${beside}`}</div>
               : <div className="text-title font-semibold wrap-anywhere" data-answer-title="">{kind === 'nothing' ? t('dataAnswer.doesNotSay') : hasTitle ? (ofRows ?? t('dataAnswer.rows')) : card.question}</div>}
             {(time !== '' || change !== null) && <div className="text-label text-secondary wrap-anywhere" data-answer-time="">{[time, change && t(change.key, change.values)].filter(Boolean).join(' · ')}</div>}
           </div>

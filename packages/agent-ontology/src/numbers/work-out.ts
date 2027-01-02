@@ -5,6 +5,7 @@
  * A group that one of them does not have stays: no claims are 0 claims, and an average of nothing is no number. Divided by zero there is no number either,
  * and the line says why.
  */
+import { exprChangedFrom } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { parseDay, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { backFrom, daysOfPart, isCycle, linesBack, MOST_LINES_BACK, WHOLE, type AcrossNumber, type DaySplit, type FieldAt, type NumberPart, type WantedOf } from '@nexgile/agent-spec/meanings'
@@ -12,8 +13,8 @@ import { by, exactOf, minus, plus, times, type Exact } from '../questions/exact.
 import { callsFor, NoNumber, ofOwnRows, questionFor, type Ask, type PartCall, type PartLine, type PartQuestion } from './ask.ts'
 import { noRateFor, Rates, type Unchanged } from './rates.ts'
 
-/** Why a line has no number: nothing counts there, something is divided by zero, or one of the sources has nothing of that time yet, so that its 0 would be no answer. */
-export type NoValue = 'nothing' | 'divided_by_zero' | 'not_begun'
+/** Why a line has no number: nothing counts there, something is divided by zero, something has changed from 0 or from a loss, or one of the sources has nothing of that time yet, so that its 0 would be no answer. */
+export type NoValue = 'nothing' | 'divided_by_zero' | 'from_nothing' | 'not_begun'
 export type WorkedValue = { value: Exact; why: null } | { value: null; why: NoValue }
 export interface WorkedLine {
   /** Of each split, and then of the day. */
@@ -268,6 +269,8 @@ export function workFormula(formula: Expr, of: (path: readonly string[]) => Work
       const [left, right] = [workFormula(formula.left, of), workFormula(formula.right, of)]
       if (isNone(left)) return left
       if (isNone(right)) return right
+      const before = exprChangedFrom(formula)
+      if (before !== null) { const from = workFormula(before, of); if (from.value !== null && from.value.over <= 0n) return { value: null, why: 'from_nothing' } }
       if (formula.op !== '/') return { value: MATH[formula.op](left.value, right.value), why: null }
       const value = by(left.value, right.value)
       return value ? { value, why: null } : { value: null, why: 'divided_by_zero' }

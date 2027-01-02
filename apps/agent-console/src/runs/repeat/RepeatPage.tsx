@@ -101,6 +101,16 @@ function Looked({ area, run, step, look, known, times }: { area: string; run: Ru
           )}
         </Notice>
       )}
+      {look.settled && (
+        <Notice kind="bad" title={t('repeat.settled', { who: look.settled.person.name === null ? t('shell.somebody') : visible(look.settled.person.name), at: times.moment(look.settled.at) })}>
+          {look.settled.reason !== null && (
+            <blockquote className="my-1 border-s-2 border-control ps-3 break-words whitespace-pre-line">
+              <bdi>{visible(look.settled.reason)}</bdi>
+            </blockquote>
+          )}
+          <p>{t('repeat.settled.twice')}</p>
+        </Notice>
+      )}
       <section aria-labelledby="repeat-begins" className={CARD}>
         <h2 id="repeat-begins" className="text-lg font-semibold break-words">
           {t('repeat.begins', { step: begins })}
@@ -226,7 +236,7 @@ function Decide({ area, run, step, look, refresh, onUnsure, times }: { area: str
     const why = reason.trim()
     setLacksReason(why === '')
     const { changed, unclear } = isChanging && form ? valuesOf(form, values.input!, first, draft) : { changed: null, unclear: [] }
-    if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])))
+    if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('unsure.number')])))
     if (why === '') return focusOn(() => element.current?.querySelector<HTMLElement>('[name="reason"]'))
     if (release === null) return
     const body = { step, release, reason: why, ...(changed && { input: changed }) }

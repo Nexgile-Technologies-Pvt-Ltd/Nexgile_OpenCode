@@ -25,7 +25,7 @@ function folder(adds: number, { isLost = false } = {}) {
       for await (const part of file.read()) parts.push(part)
       const whole = Buffer.concat(parts)
       const bytes = adds < 0 ? whole.subarray(0, adds) : Buffer.concat([whole, bytesOf(adds)])
-      const about: There = { id: name, name, mediaType: null, size: bytes.length, folder: 'Claims', address: null, changedAt: null, version: `${there.size + 1}` }
+      const about: There = { id: name, name, mediaType: null, size: bytes.length, folder: 'Claims', address: null, changedAt: null, version: `${there.size + 1}`, mark: `${there.size + 1}` }
       there.set(name, { about, bytes })
       if (isLost) throw new Error('the line broke')
       return about

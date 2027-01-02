@@ -15,7 +15,7 @@ import { Doors } from '../src/doors.ts'
 import type { Log } from '../src/log.ts'
 import { REGION } from '../src/machine.ts'
 import { Disks, DiskSnapshots, hasEachFolder } from '../src/native/disks.ts'
-import { familyOf, straysOf } from '../src/native/tree.ts'
+import { familyOf, loginNameOf, namedSo, straysOf, takeLoginName } from '../src/native/tree.ts'
 import { SameAccount } from '../src/native/account.ts'
 import { LOG, startFileIn } from '../src/native/keeper.ts'
 import { accountFor, closeFolder, removeNative, startKeeper } from '../src/native/native.ts'
@@ -89,6 +89,8 @@ runSnapshotContract('native', async () => ({
   crossRegionCopy: 'never' as const,
 }), { timeoutMs: 60_000 })
 
+/** Where a program in a session of its own, outside of the disk, is known by its login name alone: a Mac with the account. */
+const hasLoginNames = isWhole && systemHere() === 'macos'
 const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0)
@@ -206,10 +208,11 @@ describe('a runner without a container', () => {
   test('a stop ends what it started too, also when it does not listen', async () => {
     const { pid } = await ask<{ pid: number }>('/env')
     const { pid: child } = await ask<{ pid: number }>('/child')
+    const left = hasLoginNames ? [(await ask<{ pid: number }>('/stray')).pid] : []
     await fetch(new URL('/deaf', (await runners.status(ref)).endpoint!.healthUrl))
-    expect([pid, child].map(isAlive)).toEqual([true, true])
+    expect([pid, child, ...left].every(isAlive)).toBe(true)
     await runners.stop(ref, { graceSeconds: 1 })
-    await until(() => ![pid, child].some(isAlive), 5_000)
+    await until(() => ![pid, child, ...left].some(isAlive), 5_000)
     expect(await runners.status(ref)).toMatchObject({ phase: 'failed', exitCode: 137 })
   }, 30_000)
 
@@ -239,15 +242,20 @@ describe('a runner without a container', () => {
     expect((JSON.parse(readFileSync(at, 'utf8')) as { pid: number }).pid).not.toBe(first.pid)
   }, 40_000)
 
-  test('a keeper that is killed takes the runner with it, and the machine says that it failed', async () => {
+  test('a keeper that is killed takes the runner with it, and the machine says that it failed; what was left behind ends when the runner is deleted', async () => {
     const next = { ...contractSpec(IMAGE, spec), env: spec.env }
     ref = (await runners.wake(ref, next)).providerRef
     await until(async () => (await fetch((await runners.status(ref)).endpoint?.healthUrl ?? 'http://127.0.0.1:1').catch(() => null))?.status === 200)
     const { pid } = await ask<{ pid: number }>('/env')
     const keeper = (JSON.parse(readFileSync(join(foldersIn(folder).runner(next.runnerInstanceId), 'keeper.json'), 'utf8')) as { pid: number }).pid
+    const left = hasLoginNames ? [(await ask<{ pid: number }>('/stray')).pid] : []
     process.kill(keeper, 'SIGKILL')
     await until(() => !isAlive(pid), 10_000)
     expect(await runners.status(ref)).toMatchObject({ phase: 'failed', exitCode: 137 })
+    expect(left.every(isAlive)).toBe(true)
+    await runners.delete(ref)
+    expect(left.some(isAlive)).toBe(false)
+    expect(await runners.status(ref)).toEqual({ phase: 'absent' })
   }, 40_000)
 })
 
@@ -310,5 +318,21 @@ describe('who belongs to a program', () => {
     const standing = `p100\nfcwd\nn${disk}/workspace/shop\np101\nfcwd\nn/\np102\nfcwd\nn${disk}x/workspace\np103\nfcwd\nn${disk}\n`
     const started = `  200 node server.js NEXGILE_RUNNER_DATA_DIR=${disk} LANG=C\n  201 node server.js NEXGILE_RUNNER_DATA_DIR=${disk}x LANG=C\n  202 npm start HOME=${disk}/home PATH=/bin\n  203 vi ${disk}/home/notes\n`
     expect(straysOf(disk, standing, started).sort()).toEqual([100, 103, 200, 202])
+  })
+  test('on a Mac all of it has the login name of its workspace, also a program of the system that stands elsewhere; its gateway and another workspace are not ended with it', () => {
+    const [mine, other] = ['0199b1c2-aabb-7ccd-8dd0-112233445566', '0199b1c2-aabb-7ccd-8dd0-112233445567'].map(loginNameOf) as [string, string]
+    expect([mine === other, mine, mine.length]).toEqual([false, expect.stringMatching(/^nx[0-9a-f]{9}$/), 11])
+    const ps = `  1     0 root\n  300   561 ${mine}\n  301   561 ${other}\n  302     0 ${mine}\n  303     1 ${mine}\n  304   561 \n  305   561 ${mine}\n${process.pid}   561 ${mine}\n  306  5610 ${mine}\n`
+    expect(namedSo(mine, 561, ps)).toEqual([300, 305])
+    expect(namedSo('', 561, ps)).toEqual([])
+  })
+  test('only root of a Mac gives a session a login name', async () => {
+    if (process.platform !== 'darwin' || process.getuid!() !== 0) expect(await takeLoginName(loginNameOf('x'))).toBe(false)
+    else {
+      // the session of another program, so that this one keeps its own
+      const program = `import{takeLoginName}from${JSON.stringify(join(import.meta.dir, '../src/native/tree.ts'))};console.log(await takeLoginName("nxtest00001"));console.log(Bun.spawnSync(["/bin/sh","-c","ps -o logname= -p $$"],{uid:1,gid:1}).stdout.toString().trim())`
+      const child = Bun.spawn([process.execPath, '-e', program], { detached: true, stdout: 'pipe' })
+      expect(await new Response(child.stdout).text()).toBe('true\nnxtest00001\n')
+    }
   })
 })

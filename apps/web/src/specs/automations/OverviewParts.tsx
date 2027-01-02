@@ -310,7 +310,7 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
       {missing && (
         <Note id={noteId} data-line-missing={line.missing ?? ''}>
           {t(missing.text)}{' '}
-          {missing.link && <ShellLink href={missing.link.href} className={`${SPECS_LINK} text-accent`}>{t(missing.link.label)}</ShellLink>}
+          {missing.link && <ShellLink href={missing.link.href} aria-describedby={`${id}-name`} className={`${SPECS_LINK} text-accent`}>{t(missing.link.label)}</ShellLink>}
         </Note>
       )}
       {!can.can && can.why === 'adminsOnly' && (
@@ -322,13 +322,13 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
       {waits?.waitsUntil && (
         <Note icon={Clock} data-line-waits={waits.waitsUntil.limit}>
           {waits.waitsUntil.limit === 'month' ? t('specs.automations.lines.waitsMonth', { when: formatDay(waits.waitsUntil.at.slice(0, 10)) }) : t('specs.automations.lines.waitsDay', { when: formatDateTime(waits.waitsUntil.at) })}{' '}
-          {overview.canManage && <ShellLink href={automationPath(orgSlug, projectKey, waits.automationId)} className={`${SPECS_LINK} text-accent`}>{t('specs.automations.lines.raise')}</ShellLink>}
+          {overview.canManage && <ShellLink href={automationPath(orgSlug, projectKey, waits.automationId)} aria-describedby={`${id}-name`} className={`${SPECS_LINK} text-accent`}>{t('specs.automations.lines.raise')}</ShellLink>}
         </Note>
       )}
       {line.on && overview.canManage && line.repositories && line.repositories.covered < line.repositories.all && (
         <Note data-line-covered="">
           {t('specs.automations.lines.covered', { covered: line.repositories.covered, all: line.repositories.all })}{' '}
-          <button type="button" aria-disabled={busy || undefined} onClick={() => !busy && p.onSwitch(line.id, { on: true })} className={`${SPECS_LINK} text-accent`} data-line-cover-all="">
+          <button type="button" aria-disabled={busy || undefined} aria-describedby={`${id}-name`} onClick={() => !busy && p.onSwitch(line.id, { on: true })} className={`${SPECS_LINK} text-accent`} data-line-cover-all="">
             {t('specs.automations.lines.coverAll')}
           </button>
         </Note>

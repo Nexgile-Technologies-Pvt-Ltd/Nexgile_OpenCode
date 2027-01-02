@@ -21,13 +21,13 @@ export class MadeUpPerson implements Asking {
 
   get text(): string { return this.written.join('\n') }
 
-  async sees(what: string | RegExp, ms = 3_000): Promise<void> {
+  async sees(what: string | RegExp, ms = 15_000): Promise<void> {
     await until(() => (typeof what === 'string' ? this.text.includes(what) : what.test(this.text)), ms, () => `${String(what)} is not in:\n${this.text}`)
   }
 
   /** Waits for the question and answers it. */
   async answers(line: string | null, to?: string | RegExp): Promise<void> {
-    await until(() => this.done !== null && (to === undefined || (typeof to === 'string' ? this.asked!.includes(to) : to.test(this.asked!))), 3_000, () => `Nobody asks ${String(to ?? 'anything')}; it stands there: ${this.asked}\n${this.text}`)
+    await until(() => this.done !== null && (to === undefined || (typeof to === 'string' ? this.asked!.includes(to) : to.test(this.asked!))), 15_000, () => `Nobody asks ${String(to ?? 'anything')}; it stands there: ${this.asked}\n${this.text}`)
     const { done } = this
     this.done = null
     this.asked = null

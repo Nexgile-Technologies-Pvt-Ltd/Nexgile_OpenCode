@@ -44,6 +44,7 @@ import {
 import { isOpenCodeRuntimeHook, type LoadedHooksJsonHook } from './hooks-file.ts';
 import { escapeHookAgentText } from './contract.ts';
 import { lastWords } from './last-words.ts';
+import { wordsForWindowsBash } from '../terminal/windows-bash.ts';
 import { normalizeModeSlug } from '../modes/builtin.ts';
 
 /** Exit code that means "block" (Claude Code's and the Coding Agent's). */
@@ -340,11 +341,12 @@ function spawnHookCommand(spec: HookCommandSpec, plan?: LaunchPlan): Promise<Hoo
     const executable = resolveHookExecutable(spec.command, spec.cwd);
     // Windows runs .cmd / .bat files only through cmd.exe
     const viaShell = !plan && process.platform === 'win32' && /\.(cmd|bat)$/i.test(executable);
-    const verbatim = viaShell || plan ? undefined : cmdExeVerbatimArgs(executable, spec.args);
+    const args = wordsForWindowsBash(executable, spec.args);
+    const verbatim = viaShell || plan ? undefined : cmdExeVerbatimArgs(executable, args);
     // Through the cloud runner's process limits when it set them (RUN-09; never on Windows), or as its launcher says (RUN-16)
     const launch = plan
       ? { command: plan.file, args: plan.args }
-      : verbatim || viaShell ? { command: executable, args: verbatim ?? spec.args } : wrapChildCommand(executable, spec.args);
+      : verbatim || viaShell ? { command: executable, args: verbatim ?? args } : wrapChildCommand(executable, args);
     try {
       child = spawn(launch.command, launch.args, {
         cwd: spec.cwd,

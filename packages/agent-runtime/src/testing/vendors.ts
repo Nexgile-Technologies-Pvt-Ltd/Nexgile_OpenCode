@@ -27,6 +27,10 @@ export type VendorPlan =
   /** Says in the stream that it cannot go on. */
   | { kind: 'error_in_stream'; code: string; message: string }
   | { kind: 'filtered' }
+  /** Claude says no before it has written anything, and names the subject or none. Only for the form of Claude. */
+  | { kind: 'refused'; category: string | null }
+  /** Gemini does not take the question, and says so with numbers and without an answer. Only for the form of Google. */
+  | { kind: 'blocked' }
   /** Closes the connection without an answer. */
   | { kind: 'hang_up' }
   /** Takes the request and says nothing. `afterHeaders`: after it said that an answer begins. */
@@ -65,12 +69,23 @@ export interface SeenRequest {
   body: Record<string, unknown>
 }
 
+/** A line of the bill that a made-up maker writes by its own rules, whatever it has said of a request. */
+export interface OnTheBill {
+  path: string
+  input: number
+  cacheRead: number
+  cacheWrite: number
+  output: number
+}
+
 export interface MadeUpVendors {
   /** `http://127.0.0.1:<port>`. */
   address: string
   seen: SeenRequest[]
   /** Why the real vendors would not have taken requests that came here. Each of them was answered with 400, whatever the plan was. */
   refused: string[]
+  /** What each of them wants money for. A question that nobody answered is on it when its maker has read it. */
+  bill: OnTheBill[]
   /** The bytes of an endless answer that somebody has read, or that wait in between. */
   endlessBytes: number
   /** The answers to the next requests, in their order. A function looks at the request first: for requests that come side by side. */
@@ -97,6 +112,7 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
   const plans: Array<VendorPlan | ((request: SeenRequest) => VendorPlan)> = []
   const seen: SeenRequest[] = []
   const refused: string[] = []
+  const bill: OnTheBill[] = []
   const answer = (request: http.IncomingMessage, response: http.ServerResponse): void => {
     const pieces: Buffer[] = []
     request.on('data', piece => pieces.push(piece as Buffer))
@@ -118,6 +134,20 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
         refused.push(fault, ...more)
         return void write(shapeOf(path), refusalOf(shapeOf(path), fault), response)
       }
+      let isOnBill = false
+      const onBill = (usage: MadeUpUsage | null): void => {
+        if (usage && !isOnBill) bill.push({ path, input: usage.input, cacheRead: usage.cacheRead ?? 0, cacheWrite: usage.cacheWrite ?? 0, output: usage.output })
+        isOnBill = true
+      }
+      if (plan.kind === 'broken' || plan.kind === 'hang_up') onBill(wantedFor(path, plan))
+      // it stands there before the last piece goes out, so that nobody has to wait for it
+      const end = response.end.bind(response) as (...pieces: unknown[]) => http.ServerResponse
+      response.end = (...pieces: unknown[]) => {
+        onBill(wantedFor(path, plan))
+        return end(...pieces)
+      }
+      // who goes away in the middle pays for what was done by then
+      response.on('close', () => onBill(wantedWhenCut(path, response.headersSent)))
       if (plan.kind === 'endless') return void writeEndless(response, vendors)
       void write(shapeOf(path), plan, response)
     })
@@ -129,12 +159,14 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
     address: `${tls ? 'https' : 'http'}://127.0.0.1:${port}`,
     seen,
     refused,
+    bill,
     endlessBytes: 0,
     plan: (...next) => void plans.push(...next),
     reset: () => {
       plans.length = 0
       seen.length = 0
       refused.length = 0
+      bill.length = 0
       vendors.endlessBytes = 0
     },
     close: async () => {
@@ -144,6 +176,34 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
   }
   return vendors
 }
+
+const isGeminiApi = (path: string): boolean => path.startsWith('/v1beta/')
+
+/** By the rules that `../models/billed.ts` names, written a second time. */
+function wantedFor(path: string, plan: VendorPlan): MadeUpUsage | null {
+  const all = { ...MADE_UP_USAGE, ...('usage' in plan && plan.usage) }
+  switch (plan.kind) {
+    case 'error': {
+      const isAzure = path.startsWith('/openai/') || path.includes('api-version=')
+      return isAzure && (plan.status === 408 || (plan.status === 400 && plan.code === 'content_filter')) ? { ...all, output: 0 } : null
+    }
+    case 'hang_up':
+    case 'no_json':
+      return null
+    case 'broken':
+      return { ...all, output: 4 }
+    case 'refused':
+      return plan.category === null || ['cyber', 'cryptanalysis', 'general_harms'].includes(plan.category) ? null : { ...all, output: 0 }
+    case 'blocked':
+      return isGeminiApi(path) ? null : { ...all, output: 0 }
+    case 'text':
+      // a model that answers with nothing has written nothing
+      return plan.text?.every((text) => text === '') ? { ...all, output: 0 } : all
+    default:
+      return all
+  }
+}
+const wantedWhenCut = (path: string, hasBegun: boolean): MadeUpUsage | null => (isGeminiApi(path) && !hasBegun ? null : { ...MADE_UP_USAGE, output: hasBegun ? 4 : 0 })
 
 async function writeEndless(response: http.ServerResponse, vendors: MadeUpVendors): Promise<void> {
   response.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -238,6 +298,22 @@ function errorBody(shape: VendorShape, plan: { status: number; code?: string; me
   }
 }
 
+/** An answer without a word, that says why. https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback and https://ai.google.dev/api/generate-content */
+function nothingSaid(shape: VendorShape, plan: Extract<VendorPlan, { kind: 'refused' | 'blocked' }>): string[] {
+  const { input, cacheRead = 0 } = MADE_UP_USAGE
+  if (plan.kind === 'blocked') {
+    if (shape !== 'vertex') throw new Error('only Google blocks a question like this')
+    return [`data: ${JSON.stringify({ responseId: 'g1', modelVersion: MADE_UP_VERSION, promptFeedback: { blockReason: 'PROHIBITED_CONTENT' }, usageMetadata: { promptTokenCount: input + cacheRead, cachedContentTokenCount: cacheRead, totalTokenCount: input + cacheRead } })}\n\n`]
+  }
+  if (shape !== 'anthropic') throw new Error('only Claude says no like this')
+  const event = (type: string, value: object): string => `event: ${type}\ndata: ${JSON.stringify({ type, ...value })}\n\n`
+  return [
+    event('message_start', { message: { id: 'm1', type: 'message', role: 'assistant', model: MADE_UP_VERSION, content: [], stop_reason: null, usage: { input_tokens: input, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 1 } } }),
+    event('message_delta', { delta: { stop_reason: 'refusal', stop_sequence: null, stop_details: { type: 'refusal', category: plan.category, explanation: 'made up' } }, usage: { output_tokens: 1 } }),
+    event('message_stop', {}),
+  ]
+}
+
 type Streamed = Exclude<VendorPlan, { kind: 'error' | 'hang_up' | 'silent' | 'endless' | 'no_json' }>
 
 function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array> {
@@ -248,6 +324,7 @@ function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array
   const ended = plan.kind === 'text' ? (plan.ended ?? 'stop') : 'stop'
   const tool = plan.kind === 'tool' ? { id: plan.id ?? 'call_1', name: plan.name, input: plan.input } : null
   const complete = plan.kind === 'text' || plan.kind === 'tool'
+  if (plan.kind === 'refused' || plan.kind === 'blocked') return nothingSaid(shape, plan)
   const thinks = plan.kind === 'text' ? plan.thinks : undefined
   const silence = plan.kind === 'text' && plan.beforeMs ? [SILENCE] : []
   const data = (value: unknown, event?: string): string => `${event ? `event: ${event}\n` : ''}data: ${JSON.stringify(value)}\n\n`

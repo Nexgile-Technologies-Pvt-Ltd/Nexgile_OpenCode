@@ -9,6 +9,14 @@ export function getComposerMaxHeight(availableHeight: number, mode: 'freeform' |
     : Math.min(available, getStructuredInputMaxHeight(available))
 }
 
+/**
+ * The most height of the text alone, where the chat scrolls as a whole: the rows around the text stand in full there, so the box as a whole
+ * has no limit. Half of what the box may take anywhere else: two lines at least, as the box is told 255 px there or more.
+ */
+export function composerTextMaxHeight(composerMaxHeight: number): number {
+  return Math.floor(composerMaxHeight / 2)
+}
+
 /** A one-line message box with its row of buttons, and a two-line notice above it. */
 const COMPOSER_WITH_NOTICE_HEIGHT = 168
 

@@ -694,7 +694,7 @@ A file names something that the package does not have: an agent, a read, an acti
 
 ### UNKNOWN_OBJECT_FIELD
 
-A link, an action, a thing or the currency of an amount names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is.
+A link, an action, a thing, the currency of an amount or the unit of a number names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is or in what a number is counted.
 
 `ontology/links/letter-invoice.yaml`, where `-` is wrong and `+` is right:
 
@@ -2688,6 +2688,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_value` | A fixed value is not possible here. | `amount: "0.00"` | This is less than 0.01. At "steps[3].branches[0].steps[0].with.amount" in workflows/refund.yaml: write at least 0.01. |
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `wrong_tax` | An amount with the tax in it and one without it are put together. | `formula: sum(paid) + sum(net_amount)` | "Paid" has the tax in it, and "Net amount" is without the tax. They are never added up, taken from each other, divided or compared: what comes out is wrong by the tax. At "formula" in ontology/numbers/turnover.yaml: use amounts that all have the tax in them, or amounts that are all without it. |
+| `wrong_unit` | Numbers in two units, such as kilograms and pieces, are added or compared. | `formula: sum(weight) + sum(parcels)` | "Weight" is counted in kg, and "Parcels" in pcs. They are never added up, taken from each other or compared, because nothing is converted. At "formula" in ontology/numbers/turnover.yaml: use numbers that are counted in the same unit, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
 | `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Write average(pieces), take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: write average(pieces), take another column, or add "add_up" when a sum of it means something. |
 | `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
@@ -3272,6 +3273,22 @@ them leads to a person. A word for nothing, such as `none`, is not reported: no 
 
 - **The check says:** A person is asked about "move-delivery" only when "reason" has certain words in it, and the agent "dispatcher" writes it freely. The same in other letters or other words goes past the approval.
 - **Repair:** Name the possible values of "reason" with "enum" in "input". Or turn the condition around in line 30 of ontology/actions/move-delivery.yaml, so that each word that you do not know leads to a person: ${input.reason} != "…". Or write "when: always".
+
+### APPROVAL_NOT_BELOW_ZERO
+
+**A warning.** An action needs an approval above an amount, and the amount can also be below zero. Many systems keep a credit note as -4000.00. That is not above 500, so nobody is asked, although it is as much money as 4000.00.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { count_of: actions, max: 50, per: day, for: area }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
++approval: { when: "decimal(${input.amount}) > 500 or decimal(${input.amount}) < -500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
+ state: approved
+```
+
+- **The check says:** A person is asked about "book-refund" when "amount" is above 500, and "amount" can also be below zero: many systems keep a credit note as -4000.00, and for that nobody is asked.
+- **Repair:** Should it never be below zero, say so at "amount" in "input": minimum: "0". Otherwise ask for both in line 23 of ontology/actions/book-refund.yaml: decimal(${input.amount}) > 500 or decimal(${input.amount}) &lt; -500.
 
 ### BRANCH_BY_A_WORD
 

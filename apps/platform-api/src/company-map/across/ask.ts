@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, fromNothing, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -296,7 +296,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const [said, until, told] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), oncePutBeside(question)])
     // what has no line is not in the average either
     const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
-    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes.flatMap((note) => (told.has(note) ? told.get(note) ?? [] : [note])), ...gone] }
+    const changed = worked ? [] : fromNothing(question, lines.rows)
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...changed, ...until, ...said.notes.flatMap((note) => (told.has(note) ? told.get(note) ?? [] : [note])), ...gone] }
     if (worked) answer = { ...answer, columns: [...worked.question.columns], rows: worked.rows, isCut: worked.more, facts: factsOf(worked.question, worked.rows, worked.more), orderedBy: orderOf(worked.question), notes: [...worked.notes, ...answer.notes] }
   } catch (error) {
     no = await whyNot(error)
@@ -422,8 +423,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
     const rowsOf = (one: CheckedQuestion | null) => (one === null ? null : askBeside(one, until).catch(() => null))
     const [amounts, explained] = await Promise.all([
-      Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, currency }) => {
-        const which = currency === null ? null : checkQuestion(`SELECT "${currency.column}" AS currency, count(*) AS n FROM "${currency.table}" GROUP BY "${currency.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+      Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, saidIn }) => {
+        const which = saidIn === null ? null : checkQuestion(`SELECT "${saidIn.column}" AS said, count(*) AS n FROM "${saidIn.table}" GROUP BY "${saidIn.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
         const rows = await rowsOf(which?.ok ? which.question : null)
         return [note, rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? null : note] as const
       })),

@@ -35,9 +35,12 @@ export function followed(path: string, realPath: (path: string) => string, depth
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string';
-/** `..` in it, or a beginning that a rule could take for an option, a variable or an address: what it stands for is judged, not what it looks like. */
-const UNUSUAL = /(?:^|[\\/])\.\.(?:[\\/]|$)|^[-$]|^~[^\\/]|^[a-z][a-z0-9+.-]*:[\\/]{2}/i;
+/** `..` in it, or a beginning that a rule could take for an option, a variable or an address, or `C:x`, which Windows opens from where it stands on that drive: what it stands for is judged, not what it looks like. */
+const UNUSUAL = /(?:^|[\\/])\.\.(?:[\\/]|$)|^[-$]|^~[^\\/]|^[a-z][a-z0-9+.-]*:[\\/]{2}|^[a-z]:(?![\\/])/i;
 const UNUSUAL_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+
+/** `/x` on Windows is on the drive that a program stands on, which need not be the drive of the folder that it works in. */
+const isWithoutDrive = (path: string, platform: NodeJS.Platform): boolean => platform === 'win32' && /^[\\/](?![\\/])/.test(path);
 
 /** The other ways to write a name that a tool tries when there is nothing under the first one (Pi's `readCandidates`, and Claude's NFC). */
 function otherSpellings(path: string): string[] {
@@ -83,7 +86,7 @@ export function plainFilePath(raw: string, base: string, isThere = false, platfo
   const given = written(raw, platform);
   if (!given?.path) return raw;
   const at = openedPath(raw, base, isThere, platform);
-  const isUsual = !given.isAddress && !UNUSUAL.test(given.path) && at === openedPath(raw, base, false, platform);
+  const isUsual = !given.isAddress && !UNUSUAL.test(given.path) && !isWithoutDrive(given.path, platform) && at === openedPath(raw, base, false, platform);
   return isUsual ? given.path : at;
 }
 

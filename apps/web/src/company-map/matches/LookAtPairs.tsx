@@ -85,8 +85,8 @@ export function LookingAt({ view, names, until, onSay, onTakeBack, onSettle, onA
     <>
       {view.others.map((other) => (
         <Notice key={other.id} tone="info">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" data-match-first={other.theirs}>
-            <p className="min-w-0 flex-1 basis-56 wrap-anywhere">{t(`companyMap.match.beside.first.${other.theirs}`, { name: somebody(other.by), ...both(other.pair) })}</p>
+          <div role="group" aria-labelledby={`beside-${other.id}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2" data-match-first={other.theirs}>
+            <p id={`beside-${other.id}`} className="min-w-0 flex-1 basis-56 wrap-anywhere">{t(`companyMap.match.beside.first.${other.theirs}`, { name: somebody(other.by), ...both(other.pair) })}</p>
             <SecondaryButton onClick={() => onSettle(other, false)} data-match-leave="">{t('companyMap.match.beside.leave')}</SecondaryButton>
             {other.said !== 'later' && other.theirs !== 'gone' && <SecondaryButton onClick={() => onSettle(other, true)} data-match-instead="">{t(`companyMap.match.beside.instead.${other.said}`)}</SecondaryButton>}
           </div>

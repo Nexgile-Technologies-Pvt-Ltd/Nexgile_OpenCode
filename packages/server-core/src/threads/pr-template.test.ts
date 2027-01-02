@@ -101,7 +101,7 @@ describe('reading the template of a repository', () => {
   })
 
   it('of three the one for the kind of change, in folders of any letters and with odd names', async () => {
-    commit('main', { '.github/Pull_Request_Template/bug fix.md': '## Bug\n', '.github/Pull_Request_Template/feature.md': '## Feature\n', '.github/Pull_Request_Template/ünïcode "name".md': '## Other\n' })
+    commit('main', { '.github/Pull_Request_Template/bug fix.md': '## Bug\n', '.github/Pull_Request_Template/feature.md': '## Feature\n', [`.github/Pull_Request_Template/ünïcode ${process.platform === 'win32' ? "'name'" : '"name"'}.md`]: '## Other\n' })
     expect(await read('github', { title: 'Fix the price' })).toEqual({ text: '## Bug\n', from: '.github/Pull_Request_Template/bug fix.md', isChosen: true })
     expect((await read('github', { title: 'Add a button' }))?.text).toBe('## Feature\n')
   })

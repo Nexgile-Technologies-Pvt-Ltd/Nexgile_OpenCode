@@ -133,7 +133,8 @@ job's own limit (two macOS e2e shards on 3 Dec 2026, runs 47016844775 and 470392
   and each file has its own globals. Part 1 then also runs `scripts/run-isolated-tests.ts` (each `*.isolated.ts`
   file in its own `bun test ./<file>` process), also when a file before was red. A red file of the parallel run runs
   once more alone, and that counts: some tests measure how long something takes, and beside three others on a busy
-  machine they can be red for that alone. Such a file is named in a warning of the run, since a test can also have
+  machine they can be red for that alone. On the Mac and Windows machines, which take several times as long for the same test, a
+  test that names no time of its own has 20 seconds instead of Bun's five (`longerOn`). Such a file is named in a warning of the run, since a test can also have
   found two things that meet; look at one that comes back. With more than 60 red files none runs again. A run
   that says nothing for ten minutes is ended, with the list of the programs it was waiting for (`scripts/ci/watched-run.ts`), so
   the red tests before it are still named. In one job, one file after the

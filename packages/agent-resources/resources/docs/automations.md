@@ -13,7 +13,7 @@ Automations allow you to trigger actions automatically when specific events occu
 
 ## automations.json Location
 
-Automations are configured in `automations.json` at the root of your workspace:
+Automations are configured in `automations.json` at the root of your workspace. People change the same file on the app's pages, so read it right before you write it, and keep every entry and every `id` that you were not asked to change:
 
 ```
 {workspace folder}/automations.json
@@ -55,6 +55,8 @@ Automations are configured in `automations.json` at the root of your workspace:
 | `SchedulerTick` | Runs every minute | Uses cron matching |
 
 > **Note:** `TodoStateChange` is a deprecated alias for `SessionStatusChange`. Existing configs using the old name will continue to work but will show a deprecation warning during validation.
+
+> **These events are about Nexgile Code itself.** `LabelAdd` is a label of a chat here, not of an issue or a pull request at a code host, and `SessionStatusChange` is no ticket's status. For "whenever an issue gets the label bug", "when a pull request is merged", "when an alarm comes in" or "when somebody writes in our channel" see [Start a Task When Something Happens](#start-a-task-when-something-happens-cloud-workspaces).
 
 > **Only these events run actions.** Agent hook events such as `PreToolUse`, `PostToolUse`, `UserPromptSubmit` or `Stop` are not automation triggers: `automations.json` still accepts them, but no action ever runs for them. Do not create automations on them.
 
@@ -365,6 +367,17 @@ A scheduled task can run inside a project. Add `projectId` (the `id` in the proj
 ```
 
 In the app, open the project and use **Scheduled → New scheduled task**. The tab lists the project's scheduled tasks, where you can pause or delete them; open one to see its runs. If the project is deleted, its scheduled tasks stop running and their history shows why. Scheduled tasks run while Nexgile Code is open or running in the background.
+
+### Start a Task When Something Happens (cloud workspaces)
+
+In a cloud workspace a scheduled task (`SchedulerTick`) can also start when something happens in the tools of a team: an issue of a repository gets a label, a pull request is opened or merged, checks fail, a ticket moves, an alarm comes in, a message is written in a channel. This needs no times: a `SchedulerTick` entry without `cron` runs only when something starts it. What starts it is added by the person who owns the workspace, on the task's page, where this is switched on. It cannot be written in `automations.json`.
+
+So when somebody asks you for such a task:
+
+1. Add the entry under `SchedulerTick`, without `cron`, with its `name` and the `prompt`. Name what came in as `{{event.title}}`, `{{event.link}}` and `{{event.text}}`.
+2. Say that nothing starts it yet, and what is left for them: open **Toolkit**, **Automations**, the task, and press **Add another start** under **When …**.
+
+Never make a `LabelAdd` or another event of the table above in its place: it would never run. The desktop app has no such starts.
 
 ### Start a Task From Outside (cloud workspaces)
 

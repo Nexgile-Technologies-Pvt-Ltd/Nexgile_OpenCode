@@ -413,7 +413,7 @@
   &[aria-pressed=true] { border-color: var(--focus-ring); box-shadow: 0 0 0 1px var(--focus-ring); }
   &:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
   @media (pointer: coarse) { min-height: 2.75rem; padding-inline: .75rem; }
-  @media (forced-colors: active) { border-color: CanvasText; &[data-open]::before { background: CanvasText; } &[aria-pressed=true] { outline: 2px solid Highlight; } }
+  @media (forced-colors: active) { border-color: CanvasText; &[data-open]::before { background: CanvasText; } &[aria-pressed=true] { outline: 2px solid Highlight; &::before { background: HighlightText; } } }
 }
 :is(.map-row-features, .map-tray > ul) { display: flex; min-width: 0; flex-wrap: wrap; gap: .3125rem; & > li { min-width: 0; max-width: 100%; } }
 .map-row-features { padding-block-start: .375rem; padding-inline-start: 2.375rem; }

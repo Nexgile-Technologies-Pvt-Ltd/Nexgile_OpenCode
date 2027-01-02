@@ -55,7 +55,8 @@ describe('reading the files of a package', () => {
     expect(joined.kind === 'joined' && joined.files.get('workflows/a.yaml')).toBe(`${large.replace('before', 'theirs')}title: mine\n`)
     expect(conflict).toEqual({ kind: 'conflict', conflicts: [{ file: 'workflows/a.yaml', path: ['steps', 'step-0', 'title'], what: 'value', base: 'before', theirs: 'theirs', mine: 'mine' }] })
     // on the thread of the requests each of these three takes longer than that
-    expect(longest).toBeLessThan(100)
+    // (and much longer on the slow computers with Windows and macOS of GitHub; the service runs on Linux)
+    expect(longest).toBeLessThan(process.platform === 'linux' ? 100 : 400)
   }, 30_000)
 
   test('the files of a version become the archive that a Runtime takes, at once or in a process, and never one that a Runtime cannot open', async () => {

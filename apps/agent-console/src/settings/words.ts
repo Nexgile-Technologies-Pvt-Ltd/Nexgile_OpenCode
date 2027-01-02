@@ -51,9 +51,11 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   tellsUse: 'setting.tellsUse',
   tellsWhoChanged: 'setting.tellsWhoChanged',
   testsFromCases: 'setting.testsFromCases',
+  translations: 'setting.translations',
   usage: 'setting.usage',
   work: 'setting.work',
   workingTime: 'setting.workingTime',
+  writing: 'setting.writing',
 }
 /** `models.main` is one of many: without a value there is none. `observationDays` has always one. */
 export const isOneOfMany = (name: string): boolean => name.includes('.')

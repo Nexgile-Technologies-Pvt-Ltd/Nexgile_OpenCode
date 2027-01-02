@@ -2,9 +2,9 @@
  * A question names things and objects, and a source knows tables. Here each thing becomes the tables of its parts: the one that leads says which ones there are, and each other part that the
  * question needs is put beside it by the common key. What comes out names tables of sources alone.
  */
-import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf, openNote, saysWhichRow } from '@nexgile/agent-spec/asked'
+import { type AskablePart, type AskableTable, type CheckedQuestion, type CommonKey, everyTableOf, type History, historyOf, openNote, saysWhichRow } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { columnsIn } from '@nexgile/agent-spec/meanings'
+import { columnsIn, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { Missing } from '@nexgile/agent-spec/schema'
 import { everyOf, fieldOf, fitsWithout, formulasOf, type Gone, pathsOfKey, renamed, renamedQuestion, tableOf } from './trees.ts'
 import { NoPlan, type PlanTable } from './types.ts'
@@ -34,7 +34,7 @@ export interface UsedTable {
   /** It only says which rows count, and this is the place of its choice in the question. Null: its rows are in the lines. */
   choice: number | null
   /** The key of the thing of which it is a part. A thing is there once, whatever its source says, so of two rows with this key one counts. */
-  once: CommonKey | null
+  once: OnceKey | null
   /** What people call the thing of which it is a part, and all of its parts. Not there: it is none. */
   called?: string
   parts?: readonly AskablePart[]
@@ -43,8 +43,10 @@ export interface UsedTable {
   /** It is there together with the table of `on`, or neither of them is. That one is in the question for this alone. */
   isWith?: true
 }
+/** `now`: its rows say what held from a day until another one, and the one of today counts. */
+export type OnceKey = CommonKey & { now?: Pick<History, 'from' | 'until'> }
 /** The map says which of its rows with one key counts. So none of its rows may be missing when that is looked at, and a condition is about the row that counts. */
-export const isChosen = ({ once }: Pick<UsedTable, 'once'>): boolean => once !== null && saysWhichRow(once)
+export const isChosen = ({ once }: Pick<UsedTable, 'once'>): boolean => once !== null && (saysWhichRow(once) || once.now !== undefined)
 /** Something happens to its rows before they are put together, so no other table can be put to it in its source. */
 export const isAlone = ({ once, needs }: UsedTable): boolean => once !== null || needs.length > 0
 
@@ -71,8 +73,8 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
   // one of them can have been left out again, so their number says nothing about their names
   let free = Math.max(...every.map(({ as }) => Number(as.slice(1)))) + 1
   /** The key by which one row of a part counts. Null: its source has no second one. */
-  const onceOf = ({ table, key }: AskablePart): CommonKey | null =>
-    key.moved === undefined && key.paired === undefined && (isOnce(table.id) || (Object.keys(key.rule).length === 0 && table.key.length > 0 && table.key.every((name) => key.fields.includes(name)))) ? null : key
+  const onceOf = ({ table, key }: AskablePart): OnceKey | null =>
+    key.moved === undefined && key.paired === undefined && (isOnce(table.id) || (Object.keys(key.rule).length === 0 && table.key.length > 0 && table.key.every((name) => key.fields.includes(name)))) ? null : ofToday(table, key)
   const nameOf = (as: string, part: string): string => {
     const key = `${as} ${part}`
     const known = parts.get(key)
@@ -191,9 +193,35 @@ export function expand(question: CheckedQuestion, askable: readonly AskableTable
     })
     return [lead, ...others]
   })
-  const sure = inner(all, made, things)
+  const sure = inner(chosenByDay(all, made), made, things)
   whole(sure, things, { leads, parts: keys }, (as) => used.get(as)!.title)
   return { tables: sure, question: made, notes: [...notes] }
+}
+
+/** The addresses of a partner, each from a day until another one: nobody has written down which of them counts, and it is the one of today. */
+function ofToday(table: Pick<AskableTable, 'key' | 'fields'>, key: CommonKey): OnceKey {
+  const history = saysWhichRow(key) || key.paired ? null : historyOf(table)
+  const isOfKey = history !== null && history.of.length === key.fields.length && history.of.every((name) => key.fields.includes(name))
+  return isOfKey && [history.from, history.until].every((name) => rightsOf(table.fields[name]).length > 0) ? { ...key, now: { from: history.from, until: history.until } } : key
+}
+/**
+ * "The town in which they lived on 30 June" says itself which row counts: then its source chooses among the rows by these days. The day of each bill cannot do that here: by then one row of each
+ * partner is left, and whoever has moved since would be gone without a word.
+ */
+function chosenByDay(tables: readonly UsedTable[], question: CheckedQuestion): UsedTable[] {
+  const conditions = [question.where, ...(question.chosen ?? []).map(({ where }) => where), ...tables.flatMap(({ on, own }) => [...(on?.only ?? []), ...own])].flatMap(everyOf)
+  return tables.map((one) => {
+    const { as, once, table } = one
+    if (!once?.now) return one
+    const { from, until } = once.now
+    const asked = conditions.map((expr) => columnsIn(expr)).filter((paths) => paths.some((path) => tableOf(path) === as && [from, until].includes(fieldOf(path))))
+    if (asked.length === 0) return one
+    if (asked.some((paths) => paths.some((path) => tableOf(path) !== as))) {
+      throw new NoPlan('not_possible', `"${table.title}" has a row for each time, and one row of each counts here. This question chooses it by a day of another table, and whoever has changed since would be lost. Leave the condition with ${from} and ${until} out: then the row of today counts. Or choose one day for all of them, such as ${from} <= '${question.today}' AND (${until} IS NULL OR ${until} >= '${question.today}').`)
+    }
+    const { now: _, ...key } = once
+    return { ...one, once: key }
+  })
 }
 
 /** The table of a source in which these fields of it stand. Null: they stand in several. */

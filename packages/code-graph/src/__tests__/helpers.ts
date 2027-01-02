@@ -57,7 +57,9 @@ function portableUses(store: string, view: string, { hidden, ...args }: Record<s
   const { file } = readGraphManifest(store)!
   const key = JSON.stringify([store, file, hidden ?? []])
   if (!packed.has(key)) {
-    const all = new Database(graphDatabase(store, { file }), { readonly: true }).query('SELECT path FROM files ORDER BY path').all().map(row => (row as { path: string }).path)
+    const graph = new Database(graphDatabase(store, { file }), { readonly: true })
+    const all = graph.query('SELECT path FROM files ORDER BY path').all().map(row => (row as { path: string }).path)
+    graph.close()
     packed.set(key, { bytes: pack(store, all.filter((_, index) => (hidden as number[] | undefined)?.includes(index))), files: all })
   }
   const db = Database.deserialize(packed.get(key)!.bytes)

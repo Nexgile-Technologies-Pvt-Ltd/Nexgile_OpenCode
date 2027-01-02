@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import {
-  ANSWERED_BY_A_LOOK, approve, contentText, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, sharedIds, aloneBecause, takeProposal, turnDown, type EntryContent, type MapEntry,
+  ANSWERED_BY_A_LOOK, approve, contentText, contentTextOrNull, dropDraft, freeId, idFrom, keepsAlone, markOutdated, newEntry, riskOf, sharedIds, aloneBecause, takeProposal, turnDown, type Actor, type EntryContent, type MapEntry,
 } from '@nexgile/agent-ontology/entry'
 import { withIds } from '@nexgile/agent-ontology/edit'
 import { idProblem, OwnerSchema } from '@nexgile/agent-spec/schema'
@@ -139,7 +139,7 @@ export async function mapHistory(tx: OrgTx, viewer: Viewer, key: CompanyMapKey, 
   const { written: [row], texts: [text] } = await seenRows(tx, viewer, open, [key])
   const content = row?.entry.content ?? text?.content
   if (!content) throw notThere()
-  const [cut] = await withoutClosedParts(tx, open, row ? 'entries' : 'texts', [{ kind: key.kind, content }])
+  const [cut] = await withoutClosedParts(tx, open, row ? 'entries' : 'texts', [{ kind: key.kind, content, inUse: row?.entry.inUse }])
   return historyOf(tx, open, key, cut!.more, { before, counts: !row })
 }
 
@@ -152,8 +152,8 @@ async function digestsOfParts(tx: OrgTx, viewer: Viewer, open: OpenSources, rows
   const things = rows.filter(({ kind }) => kind === 'thing').map(({ kind, id }) => ({ kind, id }))
   if (open.all || things.length === 0) return digests
   const { written, texts } = await seenRows(tx, viewer, open, things)
-  for (const [table, contents] of [['entries', written.map(({ entry }) => entry.content)], ['texts', texts.map(({ content }) => content)]] as const) {
-    const cut = await withoutClosedParts(tx, open, table, contents.map((content) => ({ kind: 'thing', content })))
+  for (const [table, contents] of [['entries', written.map(({ entry }) => entry)], ['texts', texts]] as const) {
+    const cut = await withoutClosedParts(tx, open, table, contents)
     for (const { content, more } of cut) if (more) digests.set(content.id, (await digestOf(asEntry({ kind: 'thing', content } as CompanyEntry)))!)
   }
   return digests
@@ -247,7 +247,7 @@ async function seenRow(now: Situation, key: CompanyMapKey, revision: number): Pr
   const row = await readEntry(tx, key, open)
   // they see the text that counts, and there is a draft that is not for them
   if (!row) return (await readText(tx, key, open)) ? refuse('more') : Promise.reject(notThere())
-  const [cut] = await withoutClosedParts(tx, open, 'entries', [{ kind: key.kind, content: row.entry.content }])
+  const [cut] = await withoutClosedParts(tx, open, 'entries', [row.entry])
   if (cut!.more) refuse('more')
   if (row.revision !== revision) refuse('changed')
   return row
@@ -390,6 +390,12 @@ async function given(now: Situation, row: MapRow, owner: string, note: string): 
 
 /** Whether taking it out is a decision about what counts. What nobody approved counts for nobody, and whoever writes could have written something else over it. */
 export const isApproved = ({ entry }: Pick<MapRow, 'entry'>): boolean => entry.inUse !== undefined || entry.approved !== undefined
+
+/** Who takes it out, by itself or with others. */
+function mayGo(now: Situation, row: MapRow): void {
+  if (row.removed) refuse('taken_out')
+  needs(now, isApproved(row) ? 'company_map.approve' : 'company_map.write')
+}
 
 /** Somebody wants it out who does not decide about what counts. It waits for somebody who does, and counts as before. */
 function wantedOut(now: Situation, row: MapRow, note: string): Outcome {
@@ -595,8 +601,7 @@ async function outcomeOf(now: Situation, row: MapRow, body: Decide): Promise<Out
     case 'stop': return stopped(now, row, body.note)
     case 'bring_back': return broughtBack(now, row)
     case 'take_out': {
-      if (row.removed) refuse('taken_out')
-      needs(now, isApproved(row) ? 'company_map.approve' : 'company_map.write')
+      mayGo(now, row)
       return takenOut(now, row, body.note, 'company_map.entry_taken_out')
     }
     case 'want_out': {
@@ -622,7 +627,7 @@ async function outcomeOf(now: Situation, row: MapRow, body: Decide): Promise<Out
       if (body.decision === 'turn_down') {
         return { key, before: row, digestAfter: row.digest, note: body.note, area: row.area, row: { ...bare(row), entry: fromEntry(turnDown(asEntry(row.entry), body.proposal)) }, audit: auditOf(now, key, 'company_map.proposal_turned_down', row.digest, row.digest) }
       }
-      const taken = takeProposal(asEntry(row.entry), body.proposal, me(now), at.toISOString())
+      const taken = takenOver(asEntry(row.entry), body.proposal, me(now), at.toISOString())
       if (!taken) return refuse('no_such_proposal')
       const digestAfter = await digestOf(taken)
       const from = row.given?.[body.proposal]
@@ -630,6 +635,12 @@ async function outcomeOf(now: Situation, row: MapRow, body: Decide): Promise<Out
     }
     case 'area': throw new Error('the area is no part of the text')
   }
+}
+
+/** Somebody takes over what waits beside an entry. When it says what counts, that goes on as if nothing had been, as when they write it by hand. Null: nothing of this kind waits. */
+export function takenOver(entry: MapEntry, digest: string, by: Actor, at: string): MapEntry | null {
+  const taken = takeProposal(entry, digest, by, at)
+  return taken?.inUse && contentTextOrNull(taken.content) === contentTextOrNull(taken.inUse.content) ? writtenAs(taken, taken.content, by, at) : taken
 }
 
 /** The area of these entries. It is no part of what they say, so nobody has to approve it, and whoever has one of them open can still decide. */
@@ -696,8 +707,10 @@ export async function decide(env: MapEnv, tx: OrgTx, act: Decider, key: CompanyM
  * (`keepsAlone`, `warnedOf`). Of a thing with what belongs to it the thing itself is the one that the person has open (`lead`): what is asked there and what is unsure there they have read.
  */
 export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: DecideMany): Promise<CompanyMapDecidedMany> {
+  // what is taken out asks for one right or for the other, whatever it is taken out with (`mayGo`)
+  if (!seesDrafts(act.viewer)) throw new AuthzRefusal('company_map.write', 'role')
   const now = await begin(env, tx, act)
-  needs(now, body.decision === 'give' || body.decision === 'area' ? 'company_map.write' : 'company_map.approve')
+  if (body.decision !== 'take_out') needs(now, body.decision === 'give' || body.decision === 'area' ? 'company_map.write' : 'company_map.approve')
   const keys = body.entries.map(({ kind, id }) => ({ kind, id }))
   let owner = ''
   try {
@@ -726,7 +739,7 @@ export async function decideMany(env: MapEnv, tx: OrgTx, act: Decider, body: Dec
       } else if (body.decision === 'give') outcomes.push(await given(now, row, owner, body.note))
       else if (body.decision === 'reject') outcomes.push(await rejected(now, row, { means: body.entries[index]!.means, note: body.note }))
       else {
-        if (row.removed) refuse('taken_out')
+        mayGo(now, row)
         outcomes.push(await takenOut(now, row, body.note, 'company_map.entry_taken_out'))
       }
     } catch (error) {

@@ -66,7 +66,7 @@ test('wherever words take the presses of their row, the button or the box of the
       const box = text.slice(0, label.index).split('<input').at(-1)!
       // `isolate` on the row: above the words, and not above the foot of a window that the row scrolls under
       const row = text.slice(0, label.index).split('<div').at(-1)!
-      rows.push(`${file}: ${box.includes('relative z-1 ') && row.includes('relative isolate') ? 'above' : 'below'}`)
+      rows.push(`${file.replaceAll('\\', '/')}: ${box.includes('relative z-1 ') && row.includes('relative isolate') ? 'above' : 'below'}`)
     }
   }
   expect(rows.sort()).toEqual(['cloud/chat-programs/RoomDialog.tsx: above', 'settings/components/form-fields.tsx: above'])

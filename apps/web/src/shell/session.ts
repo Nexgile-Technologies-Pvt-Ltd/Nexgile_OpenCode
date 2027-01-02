@@ -43,11 +43,13 @@ import { flagsStore, type FlagsStore } from './flags'
 import { keepTyping, returnComments } from './kept-typing'
 import { keepWords } from './new-build'
 import { noteRefusal } from './address-refusals'
+import { requestIdOf, statusOf } from './errors'
 import { noteKeyRefusal } from './key-refusals'
 import { platform, setAddressRefusedHandler, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setOwnKeyRefusedHandler, setSamePersonHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { switcherOrg } from './org-switch'
 import { rememberReauth } from './reauth-back'
 import { keepHash } from './kept-hash'
+import { owedSignOut, type OwedSignOut } from './owed-sign-out'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
 import { clearWorkspaceDataFromBrowser, forgetChats, keepOnlyFor } from '../security/clear-browser-data'
 
@@ -76,6 +78,10 @@ export interface SessionSnapshot {
   error?: unknown
   /** Signed out because the session ended by itself, while somebody worked in this tab: the sign-in page says so. */
   ended?: boolean
+  /** The person has pressed "Sign out", and the platform could not do it yet: the sign-in page says so (`owed-sign-out.ts`). */
+  owesSignOut?: boolean
+  /** That sign-out is done now. */
+  signedOutLate?: boolean
   /** Set while the tab waits to sign in again (`reauth_required`, or `sso_required` with `sso`). */
   reauth?: { signInUrl: string; sso?: boolean }
 }
@@ -99,6 +105,8 @@ export const ERROR_RETRY_MS = 5_000
 export const ERROR_RETRY_MAX_MS = 60_000
 /** The wait after the `failures`-th failure in a row (from 0). `random`, 0 to 1: tabs that lost the service together do not all ask again together. */
 export const retryWaitMs = (failures: number, random = Math.random()): number => Math.min(ERROR_RETRY_MAX_MS, ERROR_RETRY_MS * 2 ** failures) * (1 + random / 2)
+/** How long a sign-out waits before each further try, while the platform does not answer. After these the sign-in page goes on with it. */
+export const SIGN_OUT_RETRY_MS: readonly number[] = [300, 1_000]
 /** How long the reauth notice shows before the tab goes to sign in. */
 export const REAUTH_NOTICE_MS = 1_500
 
@@ -131,6 +139,8 @@ export interface SessionStoreDeps {
   keepOnlyFor?: (person: string) => void
   /** What somebody wrote and did not send (`kept-typing.ts`): kept when the session ends by itself or the page is left for a new sign-in, and given back to the same person. */
   unsent?: { keep(userId: string): void; giveBack(userId: string): void }
+  /** The session that is still to end (default: this browser's). */
+  owed?: OwedSignOut
   /** The page the tab shows, for a `reauth_required` that names none (default: the address bar's path and query). */
   pagePath?: () => string
   /** Keeps the page the person comes back to after signing in again (default: this tab's `sessionStorage`). */
@@ -158,16 +168,20 @@ export class SessionStore {
   private failures = 0
   /** Whose session it was before this tab was signed out. */
   private person: string | null = null
+  /** The id of the session that the last `me.get` was of. */
+  private sessionId: string | null = null
   /** The page is on its way to be loaded anew for somebody else. */
   private isLeaving = false
   /** The last clearing of browser data, which a sign-out waits for. */
   private clearing: Promise<unknown> = Promise.resolve()
+  private readonly owed: OwedSignOut
   private readonly now: () => number
   private readonly assign: (url: string) => void
   private readonly later: (fn: () => void, ms: number) => unknown
 
   constructor(private readonly deps: SessionStoreDeps) {
     this.now = deps.now ?? (() => Date.now())
+    this.owed = deps.owed ?? owedSignOut
     // The app's own page load: the terminal does not ask "Leave site?" for it (page-leave.ts)
     this.assign = deps.assign ?? (url => leavePageOnPurpose(() => window.location.assign(url)))
     this.later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms))
@@ -232,8 +246,11 @@ export class SessionStore {
     try {
       const me = await this.deps.client.call('me.get', {})
       if (mine !== this.sequence) return
+      if (await this.paysSignOut(me)) return
+      if (mine !== this.sequence) return
       if (!this.isSamePerson(me)) return
       this.person = me.user.id
+      this.sessionId = me.session?.id ?? null
       this.deps.client.setCsrfToken(me.csrfToken)
       this.deps.flags?.setSession(me)
       this.loadedAt = this.now()
@@ -262,8 +279,53 @@ export class SessionStore {
         return
       }
       // An attempt of the tab's own leaves the screen as it is: nothing is announced again
-      if (this.snap.state !== 'error') this.set({ state: 'error', error })
+      const owesSignOut = this.owed.read() !== null
+      if (this.snap.state !== 'error' || (this.snap.owesSignOut ?? false) !== owesSignOut) this.set({ state: 'error', error, ...(owesSignOut && { owesSignOut }) })
       this.askAgainLater()
+    }
+  }
+
+  /**
+   * The person has signed out of this session before, and the platform could not end it then. It ends now, and nothing of it is shown. Throws while
+   * the platform still cannot: the tab asks again by itself (`askAgainLater`). Somebody has signed in anew since when it is another session.
+   */
+  private async paysSignOut(me: Me): Promise<boolean> {
+    // one that is on its way in this tab has its own tries
+    const owed = this.signingOut ? null : this.owed.read()
+    if (owed === null) return false
+    if (owed !== me.session?.id) {
+      this.owed.write(null)
+      return false
+    }
+    this.deps.client.setCsrfToken(me.csrfToken)
+    const ended = await this.endsSession()
+    if (!ended) throw new Error('The session goes on: the platform did not end it')
+    this.owed.write(null)
+    this.clear(true, true)
+    this.set({ state: 'signed-out', signedOutLate: true })
+    if (ended.endSessionUrl) this.assign(ended.endSessionUrl)
+    return true
+  }
+
+  /** Ends the session on the platform, with further tries while it does not answer. Null: the session goes on. */
+  private async endsSession(): Promise<{ endSessionUrl: string | null } | null> {
+    let hasNewToken = false
+    for (let tryNo = 0; ; tryNo++) {
+      try {
+        const { endSessionUrl } = await this.deps.client.call('auth.signOut', {})
+        return { endSessionUrl: endSessionUrl && /^https?:\/\//i.test(endSessionUrl) ? endSessionUrl : null }
+      } catch (error) {
+        const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown }
+        if (code === 'unauthenticated') return { endSessionUrl: null }
+        const wait = SIGN_OUT_RETRY_MS[tryNo]
+        if (wait === undefined) return null
+        if (code === 'csrf_invalid' && this.snap.state === 'legal' && !hasNewToken) {
+          hasNewToken = true
+          const again = await this.deps.client.call('legal.required', {}).catch(() => null)
+          if (again) this.deps.client.setCsrfToken(again.csrfToken)
+        } else if (typeof status === 'number' && status >= 400 && status < 500) return null
+        else await new Promise<void>((done) => void this.later(done, wait))
+      }
     }
   }
 
@@ -299,7 +361,8 @@ export class SessionStore {
   private askAgainLater(): void {
     const after = this.sequence
     this.later(() => {
-      if (this.sequence === after && !(this.deps.hidden?.() ?? false)) this.askAgain()
+      // a sign-out that is owed does not wait for somebody to look
+      if (this.sequence === after && (this.snap.owesSignOut || !(this.deps.hidden?.() ?? false))) this.askAgain()
     }, retryWaitMs(this.failures++, (this.deps.random ?? Math.random)()))
   }
 
@@ -329,6 +392,7 @@ export class SessionStore {
       this.later(() => this.assign(target), REAUTH_NOTICE_MS)
       return
     }
+    this.owed.write(null)
     this.clear(true)
   }
 
@@ -401,7 +465,8 @@ export class SessionStore {
 
   /**
    * Signs out (step 11): `auth.signOut`, then every tab is told, then the provider's sign-out page
-   * when it has one, else `/sign-in`. A failed call still clears the tab and goes to `/sign-in`.
+   * when it has one, else `/sign-in`. A failed call still clears the tab and goes to `/sign-in`, and is not forgotten
+   * there: the session goes on until the platform has ended it (`paysSignOut`).
    * `next` (a path of this origin) replaces both: the invitation's "Use another account" goes
    * straight to the sign-in page or the account chooser (`otherAccountUrl`).
    * On the acceptance screen the client may have no CSRF token yet, or the documents that bring it did not load, and
@@ -415,25 +480,17 @@ export class SessionStore {
 
   private async signOutOnce(options: SigningOut): Promise<void> {
     const person = this.snap.session?.user.id
-    let endSessionUrl: string | null = null
-    const end = () => this.deps.client.call('auth.signOut', {})
-    try {
-      const ended = await end().catch(async (error: unknown) => {
-        if (this.snap.state !== 'legal' || (error as { code?: unknown } | null)?.code !== 'csrf_invalid') throw error
-        this.deps.client.setCsrfToken((await this.deps.client.call('legal.required', {})).csrfToken)
-        return end()
-      })
-      endSessionUrl = ended.endSessionUrl
-    } catch {
-      endSessionUrl = null
-    }
+    // Until the platform has ended the session: a page that is closed now, or opened by the next person, goes on with it
+    if (this.snap.state !== 'legal' && this.sessionId !== null) this.owed.write(this.sessionId)
+    const ended = await this.endsSession()
+    if (ended) this.owed.write(null)
     if (this.snap.state === 'signed-in' || this.snap.state === 'legal') this.clear(true, true)
     else this.clear(false, true)
     // Leaving the page could stop the clearing half-way
     await this.clearing
     if (options.forgetsChats && person !== undefined) await (this.deps.forgetChats ?? forgetChats)(person).catch(() => undefined)
     if (options.next && options.next.startsWith('/') && !options.next.startsWith('//')) this.assign(options.next)
-    else this.assign(endSessionUrl && /^https?:\/\//i.test(endSessionUrl) ? endSessionUrl : '/sign-in')
+    else this.assign(ended?.endSessionUrl ?? '/sign-in')
   }
 
   /**
@@ -455,9 +512,20 @@ export class SessionStore {
     }
   }
 
-  /** Makes `orgId` the session's current organisation, then reads the session again. */
+  /**
+   * Makes `orgId` the session's current organisation, then reads the session again. The service only remembers by it where the person was last, and every page asks for
+   * its organisation by name. So where the service answers and cannot write it down, because its database can only be read for example, this tab goes there all the same.
+   */
   async setCurrentOrg(orgId: string): Promise<void> {
-    await this.deps.client.call('me.currentOrg.set', { body: { orgId } })
+    try {
+      await this.deps.client.call('me.currentOrg.set', { body: { orgId } })
+    } catch (error) {
+      const { session } = this.snap
+      if (!session || (statusOf(error) ?? 0) < 500 || requestIdOf(error) === undefined) throw error
+      this.deps.warn?.('[session] PUT /api/v1/me/current-org failed; only this tab knows where it is', error)
+      this.set({ ...this.snap, session: { ...session, currentOrgId: orgId } })
+      return
+    }
     await this.refresh()
   }
 

@@ -9,7 +9,7 @@ import type { BusinessObject } from '@nexgile/agent-spec/schema'
 import { answersOfOne, askThree, namingMap, NUMBERS_TODAY, NumbersByChance, type OddKind, oddQuestion, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
 import { isAcross } from '@nexgile/data-across/numbers'
 import type { JsonObject, ToolConnector, ToolOutcome } from '../../../contracts/index.ts'
-import { columnIn, type FigureRow, tableStatements } from '../../../testing/figures.ts'
+import { columnIn, type FigureRow, endlessStatements, tableStatements } from '../../../testing/figures.ts'
 import { type Answered, askAcross, askNumbers, planOf, type Sources } from '../../across/index.ts'
 import { type AskedShop, openPostgresAsked } from './asked-read-tests.ts'
 import { callOf } from './world.ts'
@@ -39,10 +39,12 @@ export const inShop = (shop: AskedShop): ChanceSource => ({
   ignoresCase: ['mysql', 'mariadb', 'sqlserver'].includes(shop.system),
   // for Oracle an empty text is none
   ...(shop.system === 'oracle' && { held: (value) => (value === '' ? null : value) }),
+  // a `timestamp` of these two knows only the seconds from 1970 on that fit into four bytes
+  ...((shop.system === 'mysql' || shop.system === 'mariadb') && { held: (value, field) => ((field as { format?: string }).format === 'date-time' && value !== null && (value < '1970-01-01 00:00:01' || value > '2038-01-19 03:14:07') ? null : value) }),
   async make(id, fields, rows) {
     const table = `shop.chance_${id}`
     const named = Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, { ...field, column: columnIn(shop.system, name) }])) as Fields
-    for (const statement of tableStatements(shop.system, named, rows, shop.t(table), shop.q)) await shop.run(statement)
+    for (const statement of [...tableStatements(shop.system, named, rows, shop.t(table), shop.q), ...(shop.system === 'postgresql' ? endlessStatements(named, shop.t(table), shop.q) : [])]) await shop.run(statement)
     await shop.grant(table)
     return { table, fields: named }
   },

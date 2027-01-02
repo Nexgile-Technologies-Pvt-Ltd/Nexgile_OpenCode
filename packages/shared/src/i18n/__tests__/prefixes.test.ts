@@ -620,6 +620,8 @@ describe("prefix registry", () => {
       "studio.sentences.end.most.*": "apps/web/src/studio/sentences/words.ts",
       "studio.sentences.source.*": "apps/web/src/studio/sentences/words.ts",
       "studio.sentences.without.*": "apps/web/src/studio/sentences/words.ts",
+      "studio.sentences.work.share.*": "apps/web/src/studio/sentences/words.ts",
+      "studio.sentences.work.state.*": "apps/web/src/studio/sentences/words.ts",
       "studio.form.label.*": "apps/web/src/studio/form/labels.ts",
       "studio.form.way.*": "apps/web/src/studio/form/labels.ts",
       "studio.findings.audit.csv.*":

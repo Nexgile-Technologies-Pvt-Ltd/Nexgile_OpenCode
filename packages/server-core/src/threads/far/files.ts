@@ -2,8 +2,8 @@
  * The files of a thread on a machine of its own (MCH-2): what is in the folders of its chats, what its browser kept, its artifacts and what it
  * saved in the Library. `FilesThere` finds on that machine what changed since it was sent, `placeFiles` puts it where the workspace looks.
  */
-import { existsSync, readdirSync, rmSync, statSync } from 'fs'
-import { basename, join, resolve, sep } from 'path'
+import { existsSync, readdirSync, realpathSync, rmSync, statSync } from 'fs'
+import { basename, dirname, join, relative, resolve, sep } from 'path'
 import { adoptArtifact } from '@nexgile/shared/artifacts/adopt'
 import { getWorkspaceArtifactsPath } from '@nexgile/shared/artifacts/store'
 import { isArtifactId } from '@nexgile/shared/artifacts/validation'
@@ -98,7 +98,11 @@ export async function placeFiles(
   const last: Array<() => Promise<void>> = []
   const where = (head: FarFile & PackHead): string | null => {
     switch (head.place) {
-      case 'chat': return isItsChat(head.chat) && !head.path.startsWith(basename(getSessionFilePath(root, head.chat))) ? inside(getSessionPath(root, head.chat), head.path) : null
+      case 'chat': {
+        if (!isItsChat(head.chat)) return null
+        const to = inside(getSessionPath(root, head.chat), head.path)
+        return isChatItself(getSessionFilePath(root, head.chat), to) ? null : to
+      }
       case 'browser': return isItsChat(head.chat) ? inside(join(places.browserFolder, head.chat), head.path) : null
       case 'film': return inside(tryFilmsPath(root, slug, places.threadId), head.path)
       case 'artifact': return isArtifactId(head.artifact) ? inside(join(scratch, 'artifacts', head.artifact), head.path) : null
@@ -135,6 +139,14 @@ export function inside(folder: string, path: string): string {
   const to = resolve(folder, path)
   if (!path || path.includes('\0') || !to.startsWith(resolve(folder) + sep)) throw new Error('This path is not in its folder')
   return to
+}
+
+/** Whether `to` is the chat's own file `chat`, or one beside it that is made from its name, however it is written: `./`, other letters (Windows and macOS), its short name (Windows). */
+function isChatItself(chat: string, to: string): boolean {
+  const own = relative(dirname(chat), to).toLowerCase()
+  const name = basename(chat).toLowerCase()
+  if (own.startsWith(name)) return true
+  return /^[^\\/]*~\d/.test(own) && existsSync(to) && basename(realpathSync.native(to)).toLowerCase().startsWith(name)
 }
 
 function foldersIn(folder: string): string[] {

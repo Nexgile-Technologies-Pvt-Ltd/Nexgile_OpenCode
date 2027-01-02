@@ -3,6 +3,7 @@
  * Asana and Notion each have a form of their own. All of them go through this tree, in both directions (docs/agents/ready-connections.md, "Texts keep
  * their form").
  */
+import { littleSigns } from '../file-templates/little-signs.ts'
 
 /** How some letters look. `link`: they lead to this address. */
 export interface Look {
@@ -41,7 +42,12 @@ export type Tone = (typeof TONES)[number]
 /** What a system shows around some blocks: a coloured box with a sign, or a part that opens when somebody presses its title. */
 export type Box = { kind: 'notice'; tone: Tone; title: string | null } | { kind: 'fold'; title: string }
 /** What a text can have beside the usual, for the systems that know it. In every other text the same signs are what somebody typed. */
-export interface Has { boxes?: boolean; pictures?: boolean }
+export interface Has {
+  boxes?: boolean
+  pictures?: boolean
+  /** It has nothing above or below the line, so "x²" and "H₂O" get the letters that look so. */
+  littleAsLetters?: boolean
+}
 export type Block =
   | { kind: 'paragraph'; inside: Inline[] }
   | { kind: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; inside: Inline[] }
@@ -83,6 +89,13 @@ export function joined(inside: readonly Inline[]): Inline[] {
 
 export const plainOf = (inside: readonly Inline[]): string => inside.map((piece) => (piece.kind === 'text' ? piece.text : piece.kind === 'break' ? '\n' : piece.kind === 'mention' ? `@${piece.name}` : partText(piece))).join('')
 
+/** The words of a link show another address than the one that it opens: this one. So no word can hide where it leads. */
+export function elsewhere(words: string, address: string): string | null {
+  const shown = /^\s*(?:https?:\/\/)?((?:[\p{L}\d-]+\.)+[\p{L}]{2,})(?:[/?#:].*)?\s*$/iu.exec(words)?.[1]?.toLowerCase()
+  const host = URL.canParse(address) ? new URL(address).hostname : ''
+  return shown !== undefined && host !== '' && shown !== host && `www.${shown}` !== host && shown !== `www.${host}` ? host : null
+}
+
 /** What stands in a cell, or in another place that has room for one line only: the words of all of it, one below the other. */
 export function inlineOf(blocks: readonly Block[], depth = 0): Inline[] {
   const lines = blocks.flatMap((block): Inline[][] => {
@@ -115,3 +128,31 @@ export function partOf(what: string, raw: string): PartMark {
 }
 /** It says nothing, and nobody sees it. Between two signs of Markdown it keeps them apart: "**a**<!-- -->*b*". */
 export const SEPARATOR = '<!-- -->'
+
+/** For a system that `has` no letters above or below the line. */
+export const littleAsLetters = (blocks: readonly Block[]): Block[] => blocks.map((block): Block => {
+  switch (block.kind) {
+    case 'paragraph':
+    case 'heading': return { ...block, inside: asLetters(block.inside) }
+    case 'quote': return { ...block, blocks: littleAsLetters(block.blocks) }
+    case 'list': return { ...block, items: block.items.map((item) => ({ ...item, blocks: littleAsLetters(item.blocks) })) }
+    case 'table': return { ...block, head: block.head?.map(asLetters) ?? null, rows: block.rows.map((row) => row.map(asLetters)) }
+    default: return block
+  }
+})
+function asLetters(inside: readonly Inline[]): Inline[] {
+  const all: Inline[] = []
+  for (let at = 0; at < inside.length; at++) {
+    const piece = inside[at]!
+    if (piece.kind !== 'text' || (!piece.sup && !piece.sub) || piece.code) {
+      all.push(piece)
+      continue
+    }
+    const { sup, sub, ...look } = piece
+    let { text } = piece
+    // in several pieces, it is one thing all the same
+    for (let next = inside[at + 1]; next?.kind === 'text' && next.sup === sup && next.sub === sub && !next.code; next = inside[++at + 1]) text += next.text
+    all.push({ ...look, text: littleSigns(text, sup ? 'up' : 'down') })
+  }
+  return joined(all)
+}

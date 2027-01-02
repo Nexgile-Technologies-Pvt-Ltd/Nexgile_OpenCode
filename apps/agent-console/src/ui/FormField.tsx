@@ -1,6 +1,7 @@
 /** A field of a form that the page did not make: that of a question to a person, and that of the input of a workflow. */
 import { useId } from 'react'
 import { wordsOf, type FormField } from '@nexgile/agent-spec/answers'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import type { Language, TextKey } from '../i18n/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { FIELD } from './field.ts'
@@ -123,7 +124,7 @@ export function Field({ field, place = field.name, value, file, error, isOff, on
       ) : kind === 'text' ? (
         <textarea {...shared} rows={Number(field.most ?? 1000) <= 256 ? 1 : 4} value={text} onChange={write} className={`${FIELD} py-1 ${Number(field.most ?? 1000) <= 256 ? 'field-sizing-content max-h-40' : ''}`} />
       ) : kind === 'integer' || kind === 'decimal' ? (
-        <input {...shared} inputMode={kind === 'integer' ? 'numeric' : 'decimal'} autoComplete="off" value={text} onChange={write} />
+        <input {...shared} {...numberKeys({ isWhole: kind === 'integer', least })} autoComplete="off" value={text} onChange={write} />
       ) : (
         <input {...shared} type={INPUTS[kind]} {...(kind === 'date' && { min: least ?? undefined, max: most ?? undefined })} value={text} onChange={write} />
       )}

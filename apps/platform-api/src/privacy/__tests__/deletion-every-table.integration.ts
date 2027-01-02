@@ -1,7 +1,8 @@
 /**
  * Somebody who stands in every table is deleted, and an organisation with something in every table (END-3, #2213). fill-every-table.ts makes the rows from
  * what the database says about itself, so a new table and a new column are in this test without a line here. After the job no row may name the
- * person or hold a word of the organisation. What stays has its reason here, and the data inventory says it to customers.
+ * person or hold a word of the organisation. What stays has its reason here, and the data inventory says it to customers. Before that the person
+ * has another name for a moment (END-5), and no row may hold the old one.
  *
  * What lies outside the database, such as files, volumes and Runtimes that we host, is in privacy.integration.ts and studio/hosted.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
@@ -13,6 +14,7 @@ import { registerAutomationDeletionStep } from '../../automations/privacy.ts'
 import { testConfig } from '../../config.ts'
 import { registerFeedbackDeletionStep } from '../../feedback/privacy.ts'
 import { registerOAuthDeletionStep } from '../../modules/oauth/deletion.ts'
+import { registerHandoverRenameStep } from '../../handover/renamed.ts'
 import { registerNotificationsDeletionStep } from '../../notifications/privacy.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { MetricsRegistry } from '../../observability/metrics.ts'
@@ -26,6 +28,7 @@ import { registerRuleChecksDeletionStep } from '../../specs/rule-checks/privacy.
 import { registerStudioDeletionStep } from '../../studio/privacy.ts'
 import { type DeletionDeps, runDueDeletions } from '../deletion-job.ts'
 import { privacyMetricsFor } from '../metrics.ts'
+import { writeNewName } from '../renamed.ts'
 import { Filler, type FillOptions, madeWhole, readCatalogue, type Table, withoutChecks } from './fill-every-table.ts'
 
 setDefaultTimeout(180_000)
@@ -59,6 +62,11 @@ const STAYS: Record<string, string> = {
   'studio_hosted_doors.person_name': 'whom of us a customer let look at their Runtime: the customer keeps who could see their data',
 }
 
+/** What still has the old name when somebody has another one from today, and why. docs/agents/another-name.md says it to customers. */
+const KEEPS_THE_NAME: Record<string, string> = {
+  'studio_hosted_doors.person_name': 'one of us, whom a customer let look at their Runtime on that day',
+}
+
 /** Tables to which a row of an organisation leads, and which are not of the organisation. */
 const NOT_OF_AN_ORGANISATION: Record<string, string> = {
   plans: 'what Nexgile sells',
@@ -90,6 +98,7 @@ beforeAll(async () => {
   registerQuestionSetsDeletionStep()
   registerFeedbackDeletionStep()
   registerNotificationsDeletionStep()
+  registerHandoverRenameStep()
   registerStudioDeletionStep()
   registerAutomationDeletionStep(() => ({
     audit: auditSink, notifier: { notify: async () => ({ created: 0 }) }, now: () => Date.now(), log: captured.logger, featureEnabled: () => true,
@@ -179,6 +188,16 @@ describe('a person who stands in every table', () => {
     const before = await columnsWith([id, NAME])
     expect(before.length).toBeGreaterThan(700)
     expect(before).toContain('studio_ways.steps')
+
+    // they have another name from today: no table holds the old one beside their id any more (renamed.ts)
+    const after = 'Zenobia Inkwell'
+    await t.admin`update users set display_name = ${after} where id = ${id}`
+    await writeNewName(t.db, id, NAME)
+    expect((await columnsWith([NAME])).filter((name) => !(name in KEEPS_THE_NAME))).toEqual([])
+    expect(await columnsWith([after])).toEqual(expect.arrayContaining(['notifications.actor_name', 'handover_things.from_name', 'users.display_name']))
+    await t.admin`update users set display_name = ${NAME} where id = ${id}`
+    await writeNewName(t.db, id, after)
+    expect(await columnsWith([after])).toEqual([])
 
     await t.admin`update users set deleted_at = now() where id = ${id}`
     await deleted('user', id)

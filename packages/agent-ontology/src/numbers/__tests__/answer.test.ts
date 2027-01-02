@@ -51,6 +51,17 @@ describe('the lines of a query', () => {
     expect((await ask(query('orders > 0'), { map })).notes).toEqual(['"Orders for each claim" has no number in 1 of these 3 lines, because it is divided by something that is 0 there. Say so, and do not write 0.'])
   })
 
+  test('have no percentage of a change from a loss, and say why', async () => {
+    const map = company()
+    map.numbers.result = number('result', { title: 'Result', thing: 'customer', formula: 'turnover - 300' })
+    const change = 'SELECT region, result, 100 * (turnover - result) / result AS change FROM customer GROUP BY region'
+    const { lines: found, notes } = await ask(change, { map })
+    expect(found).toEqual(['North | 30.1 | 996.6777', 'South | -140 | -', '- | -292.23 | -'])
+    expect(notes).toContain('"change" has no number in 2 of these 3 lines, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.')
+    // no order and no condition takes it for a number either
+    expect(await lines(`${change} HAVING 100 * (turnover - result) / result < 0`, { map })).toEqual([])
+  })
+
   test('of the largest are never what belongs to nobody, and it says what that is', async () => {
     const { lines: found, notes } = await ask('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover LIMIT 1')
     expect(found).toEqual(['South | 160'])

@@ -14,6 +14,7 @@ import type { Handlers } from '../../http/bind-routes.ts'
 import type { Principal } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment } from '../../http/moments.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { policyOf } from '../approval-policy.ts'
 import { mayReopen, projectPeople, type SpecPolicyRef } from '../approvals.ts'
@@ -31,7 +32,7 @@ function decode(cursor: string | undefined): OpenSourcesAfter | null {
   if (cursor === undefined) return null
   try {
     const [approved, changedAt, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
-    if (typeof approved === 'boolean' && typeof changedAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/.test(changedAt) && !Number.isNaN(Date.parse(changedAt)) && typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)) {
+    if (typeof approved === 'boolean' && isMoment(changedAt) && typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
       return { approved, changedAt, id }
     }
   } catch {

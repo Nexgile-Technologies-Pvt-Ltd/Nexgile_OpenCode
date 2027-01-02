@@ -4,7 +4,7 @@
  * comes out of approved entries of the package: no value of a row, and nothing that whoever asks has written.
  */
 import { startOf } from '../cut/index.ts'
-import { rightsOf, splitsOf, type TaxSaid } from '../meanings/index.ts'
+import { isMoneyField, rightsOf, splitsOf, type TaxSaid } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { openColumns, type Askable, type AskableAcross, type AskableLink, type AskableNumber, type AskableTable } from './askable.ts'
 import { sayHistory } from './histories.ts'
@@ -184,14 +184,18 @@ const hasTime = ({ fields }: AskableTable): boolean => Object.values(fields).som
 const TAX_IN = { included: ', with the tax in it', excluded: ', without the tax', alone: ', the tax alone' } as const
 const taxIn = (tax: TaxSaid | null | undefined): string => (tax ? TAX_IN[tax] : '')
 
+const unitIn = ({ unit, unit_field: holder }: { unit?: string | undefined; unit_field?: string | undefined }): string => (unit !== undefined ? ` in ${unit}` : holder !== undefined ? ` in the unit that ${holder} names` : '')
+
 function kindOf(field: ObjectField): string {
   if (field.type === 'string') {
     if (field.format === 'date') return 'day'
     if (field.format === 'date-time') return 'time, counted by its day'
-    if (field.format === 'decimal') return `${field.currency !== undefined ? `amount in ${field.currency}` : field.currency_field !== undefined ? `amount in the currency that ${field.currency_field} names` : field.tax ? 'amount' : 'number'}${taxIn(field.tax)}`
+    if (field.format === 'decimal' && !isMoneyField(field)) return `${field.tax ? 'amount' : 'number'}${unitIn(field)}${taxIn(field.tax)}`
+    if (field.format === 'decimal') return `${field.currency !== undefined ? `amount in ${field.currency}` : `amount in the currency that ${field.currency_field} names`}${taxIn(field.tax)}`
     return 'text'
   }
-  return { integer: 'whole number', number: 'number', boolean: 'TRUE or FALSE', object: 'several values', array: 'several values' }[field.type]
+  if (field.type === 'integer') return `whole number${unitIn(field)}`
+  return { number: 'number', boolean: 'TRUE or FALSE', object: 'several values', array: 'several values' }[field.type]
 }
 const RIGHTS: Readonly<Record<string, string>> = { show: 'show', group: 'group', add_up: 'add up', join: 'join' }
 

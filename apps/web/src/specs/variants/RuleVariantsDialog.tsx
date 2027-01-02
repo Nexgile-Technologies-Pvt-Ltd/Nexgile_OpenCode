@@ -91,9 +91,9 @@ export function RuleFields({ variants, form, places, faults, onChange, onAdded }
               {isNowhere(value) && <p role="status" className="text-label-sm text-foreground/70 wrap-anywhere" data-variant-nowhere="">{t('specs.variants.rule.nowhere', { name: `{${value.name.trim() || '…'}}` })}</p>}
             </div>
             <ul className="flex min-w-0 flex-col gap-3" aria-label={t('specs.variants.rule.rows', { name: value.name })}>
-              {value.rows.map((row) => (
+              {value.rows.map((row, i) => (
                 <li key={row.key} className="flex min-w-0 flex-col gap-1" data-variant-row={row.codes.join(',')}>
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <div role="group" aria-label={row.codes.join(', ') || t('specs.variants.rule.row', { number: i + 1 })} className="flex min-w-0 flex-wrap items-center gap-2">
                     <VariantSelects variants={variants} codes={row.codes} onChange={(codes) => putRow(value, row.key, { codes })} none={t('specs.variants.rule.choose')} label={t('specs.variants.rule.rowFor')} describedBy={faultOf(`codes${row.key}`) ? `${id}-codes${row.key}` : undefined} />
                     <input value={row.text} maxLength={VARIANT_LIMITS.valueChars} dir="auto" aria-label={t('specs.variants.rule.rowValue')} onChange={(event) => putRow(value, row.key, { text: event.target.value })} className={`${SPECS_FIELD} min-w-24 flex-1 basis-32`} data-variant-row-value="" {...aria(`text${row.key}`)} />
                     <SecondaryButton onClick={() => put(value.key, { rows: value.rows.filter((r) => r.key !== row.key) })} data-variant-row-remove="">{t('specs.variants.rule.removeRow')}</SecondaryButton>

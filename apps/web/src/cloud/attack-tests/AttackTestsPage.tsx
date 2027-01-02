@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { saveBlobAs } from '../../settings/audit-export'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
-import { useSetFlags } from '../../shell/flags'
+import { useFlagOffByDefault } from '../../shell/flags'
 import { LoadingRows } from '../../shell/LoadingState'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
@@ -237,7 +237,8 @@ function OpenAttackTests({ client, rest }: { client: AttackTestsClient; rest: st
 export default function AttackTestsPage({ params, client = platform }: ShellPageProps & { client?: AttackTestsClient }) {
   const { orgId } = useCurrentOrg()
   const rest = params['*'] ?? ''
-  const isOn = useSetFlags(orgId)
-  if (!isOn('cloud.attack_tests') || !isOn('cloud.findings')) return <FeatureDisabledPage flag="cloud.attack_tests" />
+  // where the platform could not be asked what is on, the page itself says what is wrong: that it is turned off nobody knows
+  const states = [useFlagOffByDefault('cloud.attack_tests', orgId), useFlagOffByDefault('cloud.findings', orgId)]
+  if (states.includes('off')) return <FeatureDisabledPage flag="cloud.attack_tests" />
   return <OpenAttackTests key={orgId} client={client} rest={rest} />
 }

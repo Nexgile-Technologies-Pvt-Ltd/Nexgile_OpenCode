@@ -7,7 +7,7 @@ import type { CompanyMapDraftNumber, CompanyMapDraftRun } from '@nexgile/platfor
 import { viewerNow } from '../../across/propose.ts'
 import { draftedMap } from '../numbers/map.ts'
 import { type DraftWorld, draftWorld } from './draft-world.ts'
-import { CRM, ERP, KNOWN, LAST, OF_A_ROW } from './numbers-world.ts'
+import { CRM, ERP, KNOWN, LAST, OLD, OF_A_ROW } from './numbers-world.ts'
 
 let w: DraftWorld
 beforeAll(async () => { w = await draftWorld({ instead: { crm: CRM, erp: ERP } }) }, 110_000)
@@ -39,7 +39,7 @@ describe('numbers out of 14 views of two systems', () => {
       'v_margin.MARGE_EUR': { state: 'asks', formula: 'sum(net - cost)', where: real, day: 'ordered_on', tried: same(KNOWN.MARGE_EUR), notTried: null, why: null },
       'v_margin_alt.MARGE_EUR': { state: 'asks', formula: 'sum(net - cost)', where: null, day: 'ordered_on', tried: same(KNOWN.MARGE_EUR_ALT), notTried: null, why: null },
       'v_billed.billed': { state: 'left', formula: 'sum(amount)', where: null, day: 'billed_on', tried: null, notTried: null, why: 'two_currencies' },
-      'v_kpi_2024.AKTIVE_KUNDEN': { state: 'left', formula: 'count_different(customer)', where: null, day: 'ordered_on', tried: { from: '2024-12-01', to: '2024-12-31', value: expect.any(String), there: expect.any(String), isSame: true, percent: 0 }, notTried: null, why: 'not_used' },
+      'v_kpi_2024.AKTIVE_KUNDEN': { state: 'left', formula: 'count_different(customer)', where: null, day: 'ordered_on', tried: { ...OLD, value: expect.any(String), there: expect.any(String), isSame: true, percent: 0 }, notTried: null, why: 'not_used' },
       'v_long.*': { state: 'left', formula: null, where: null, day: null, tried: null, notTried: null, why: 'text_closed' },
       'v_ranks.place': { state: 'left', formula: null, where: null, day: null, tried: null, notTried: null, why: 'over_rows' },
     })

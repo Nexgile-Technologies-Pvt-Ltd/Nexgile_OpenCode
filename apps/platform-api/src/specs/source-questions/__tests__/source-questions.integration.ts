@@ -375,7 +375,8 @@ describe('waiting for an answer', () => {
       cursor = page.nextCursor
     } while (cursor)
     expect(seen).toEqual(threads.map((t) => t.id))
-    for (const bad of ['?cursor=x', '?limit=0', '?limit=51', '?mine=yes', `?cursor=${Buffer.from('["2026-13-45T00:00:00.000000Z","a"]').toString('base64url')}`]) expect([bad, (await w.call(P.viewer, 'GET', orgPath(`/spec-projects/${at.projectId}/source-questions${bad}`))).status]).toEqual([bad, 400])
+    // a day that there is not, which the database would answer with an error
+    for (const bad of [`?cursor=${Buffer.from('["2026-02-30T00:00:00.000000Z","01a2273d-97a2-7000-9e62-918f72541c90"]').toString('base64url')}`, '?cursor=x', '?limit=0', '?limit=51', '?mine=yes', `?cursor=${Buffer.from('["2026-13-45T00:00:00.000000Z","a"]').toString('base64url')}`]) expect([bad, (await w.call(P.viewer, 'GET', orgPath(`/spec-projects/${at.projectId}/source-questions${bad}`))).status]).toEqual([bad, 400])
     for (const who of ['apart', 'outsider'] as const) expect((await w.call(P[who], 'GET', orgPath(`/spec-projects/${at.projectId}/source-questions`))).status).toBe(404)
 
     // answered by its owner: it is no longer there

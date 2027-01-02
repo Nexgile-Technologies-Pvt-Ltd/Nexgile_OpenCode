@@ -11,6 +11,9 @@
  * "Claims of customers with a service contract": most customers never had a claim, so that the lists of two sources differ in length says nothing. A claim is missing only when its customer is one
  * with a contract and the two did not find each other, so it is missing in both lists. Where many of those that were chosen have no partner, the rows are therefore counted from their own side
  * too (`instead`), and no more can be missing than are without a partner there. Whoever may not see all of them hears that nobody counted.
+ *
+ * "How many partners are in the billing?", counted over the customers, of whom the CRM says which ones there are (#2481): a partner whom the CRM does not know is not in that number. So where a number
+ * is made of what another system keeps of a thing, its rows that the leading one does not know are counted too. That alone never takes the number away: who leads is right about which ones there are.
  */
 import { type CheckedChoice, type CheckedColumn, type CheckedQuestion, type CheckedTable, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
@@ -20,7 +23,7 @@ import { isAlone, sourceTable, type UsedTable } from './expand.ts'
 import type { Group } from './groups.ts'
 import { type Divided, onceOf, overParts, pairsIn, Part } from './parts.ts'
 import { sizeOf } from './size.ts'
-import { call, everyOf, type OverRows, ref, tableOf, together } from './trees.ts'
+import { call, everyOf, formulasOf, functionsIn, type OverRows, ref, tableOf, together } from './trees.ts'
 import type { InPlaceOf, Partners, PartnerSide } from './types.ts'
 
 /** A part that is asked for this alone. `from`: the part that gives it its keys, and what is the same in both. */
@@ -67,8 +70,13 @@ export function partnersOf({ named, stays, groups, left, divided: { last, parts 
     today: last.today, used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
   }) - 1
 
-  /** `isOther`: from the side of the rows, where those that were chosen were looked at first. Null: there is nothing to say. */
-  const look = (own: Group, isOther: boolean, also: CheckedQuestion[]): Partners | null => {
+  /** What the answer adds up or counts is made of columns of these parts. */
+  const isCounted = new Set(formulasOf(last).flatMap(functionsIn).flatMap(columnsIn).map(tableOf))
+  /**
+   * `from`: `chosen`, or `rows` from the side of the rows, where those that were chosen were looked at first, or `part` for the rows of a system that does not lead. Null: there is nothing to say.
+   */
+  const look = (own: Group, from: 'chosen' | 'rows' | 'part', also: CheckedQuestion[]): Partners | null => {
+    const [isOther, isPart] = [from === 'rows', from === 'part']
     const counts = counting(also)
     const on = own.tables[0]!.on
     if (own.other === null || on === null || on.finds === null) return null
@@ -81,11 +89,12 @@ export function partnersOf({ named, stays, groups, left, divided: { last, parts 
     const isAsked = behind !== null && everyOf(last.where).some((expr) => expr.kind === 'call' && expr.name === 'is_missing' && columnsIn(expr).some((path) => behind.has(tableOf(path))))
     const by = behind && choosesBy(own, behind, groups)
     if (own.isOptional && on.finds === 'own' && isAsked) return null
+    if (isPart && (on.finds !== 'own' || own.choice !== null || own.isNot || isAsked || by !== null || !isCounted.has(own.id))) return null
     /** The thing as the source of the parent knows it, where the question chooses by what lies behind this part. Then those that were chosen look for it, and not the other way round. */
     const chosenOne = by === 'with' || (by === 'without' && (own.isOptional || own.isNot)) ? thingIn(parent, other, own.tables[0]!) : null
     if (isOther || by === 'without' ? !chosenOne : on.finds === 'own' && own.isNot && !chosenOne) return null
     const thing = isOther ? null : chosenOne
-    const isOwn = on.finds === 'own' && thing === null
+    const isOwn = on.finds === 'own' && thing === null && !isPart
     const [of, partner, looking, sought] = isOwn ? [parent, own, other, own.tables[0]!] : [own, parent, own.tables[0]!, thing?.table ?? other]
     // a row that is there only together with its partner is gone without it
     const kind = isOwn && ((own.isOptional && !own.isWith) || own.tables.some(({ as }) => stays?.has(as))) ? 'empty' : 'lost'
@@ -93,7 +102,7 @@ export function partnersOf({ named, stays, groups, left, divided: { last, parts 
       const asked = table.called === undefined && !thing ? (group.tables.find(({ as }) => named.has(as)) ?? table) : table
       return { connection: group.connection, object: asked.table.id, title: asked.called ?? asked.table.title }
     }
-    const said = { kind, of: side(of, thing ? looking : finest(of)), partner: side(partner, sought), ...(on.link !== undefined && { link: on.link }), missing: bordersOf(on.missing) } as const
+    const said = { kind, of: side(of, thing ? looking : finest(of)), partner: side(partner, sought), ...(on.link !== undefined && { link: on.link }), missing: { ...bordersOf(on.missing), ...(isPart && { no_number: 100 }) } } as const
     const not = (notCounted: NonNullable<Partners['notCounted']>): Partners => ({ ...said, counts: null, notCounted, extra: [] })
 
     // a match finds the partners of somebody who sees them, and no others
@@ -117,7 +126,7 @@ export function partnersOf({ named, stays, groups, left, divided: { last, parts 
     const add = (group: Group, mode: Part['mode'], from: (part: Part) => Extra['from']): Part => {
       const part = new Part({ ...group, id: `p${known + found.extra.length}`, other: null, isOptional: false, choice: null, isNot: false, only: [] }, mode, NO_TIME)
       extra.push(part.group.id)
-      found.extra.push({ part, from: from(part), once: onceOf(part), isIfNeeded: isOther })
+      found.extra.push({ part, from: from(part), once: onceOf(part, last.today), isIfNeeded: isOther })
       return part
     }
     const [lead, ...others] = many.tables as [UsedTable, ...UsedTable[]]
@@ -143,12 +152,14 @@ export function partnersOf({ named, stays, groups, left, divided: { last, parts 
     }
   }
   for (const own of groups) {
-    const one = look(own, false, found.also)
+    const part = look(own, 'part', found.also)
+    if (part?.counts) found.partners.push(part)
+    const one = look(own, 'chosen', found.also)
     if (one === null) continue
     const at = found.partners.push(one) - 1
     if (one.counts === null) continue
     const also: CheckedQuestion[] = []
-    const other = look(own, true, also)
+    const other = look(own, 'rows', also)
     if (other?.counts || other?.notCounted === 'rights') found.instead.push({ of: at, partners: other, also })
   }
   return found

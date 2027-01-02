@@ -50,6 +50,7 @@ export function useFeaturePairs({ org, project, client, onChanged }: FeaturePair
   return {
     notice: (
       <>
+        {isOn && state.status === 'loading' && <div data-answer-waits="" />}
         {card && <div data-pairs-card={list.total > 0 ? 'pairs' : 'joined'}><AlertCard {...card} /></div>}
         {isOpen && list && (
           <PairsDialog

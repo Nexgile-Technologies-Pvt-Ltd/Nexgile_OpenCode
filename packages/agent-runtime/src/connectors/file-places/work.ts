@@ -4,12 +4,12 @@
  * as well as for a second run.
  */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { CallMemory, FoundWrite, Json, JsonObject, PlacedFile, SentFile, ToolCall, ToolOutcome } from '../../contracts/index.ts'
+import type { CallMemory, FoundWrite, Json, JsonObject, MetFile, PlacedFile, SentFile, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import { placeOfFile, STILL_AT_WORK } from '../../contracts/index.ts'
 import { type Arrived, arriving, placeOfOneFile } from '../coming-files.ts'
-import { CallFailure } from '../failure.ts'
+import { CallFailure, VERSION_CHANGED } from '../failure.ts'
 import { fitted } from '../output.ts'
-import { type Keeper, NameTaken, stillWritten, type There } from './keeper.ts'
+import { type Keeper, metAs, NameTaken, stillWritten, type There } from './keeper.ts'
 import { isCalled, nameThere, numbered } from './names.ts'
 import type { FileWork } from './operation.ts'
 
@@ -19,6 +19,7 @@ export interface AtWork {
   keeper: Keeper
   schema: DataSchema | null
   now(): Date
+  lastMet?: ToolCall['lastMet']
 }
 
 const EMPTY = 'empty_file'
@@ -42,16 +43,21 @@ const only = (schema: DataSchema, value: JsonObject): JsonObject => (schema.type
 export async function readFiles(work: Extract<FileWork, { do: 'list' | 'fetch' }>, { keeper, schema, now }: AtWork, { takeFile, mostOfAFile }: Pick<ToolCall, 'takeFile' | 'mostOfAFile'>): Promise<Done> {
   const at = now().toISOString()
   const files: Arrived['file'][] = []
+  const met: MetFile[] = []
   const fetched = async (file: There, field: DataSchema | null): Promise<Json> => {
     const place = placeOfOneFile(field, mostOfAFile)
-    if (!place) return field ? only(field, seen(file)) : seen(file)
+    if (!place) {
+      met.push(metAs(file, null))
+      return field ? only(field, seen(file)) : seen(file)
+    }
     const came = await keeper.open(file, (coming) => arriving(coming, { most: place.most, system: keeper.system, ...(takeFile && { takeFile }) }))
     if (!came) throw new CallFailure('unusable', EMPTY, `The file "${file.name}" of ${keeper.system} is empty.`)
     files.push({ ...came.file, name: file.name })
+    met.push(metAs(file, came.sha256))
     const here = placeOfFile(files.length - 1)
     return place.inObject ? only(field!, { ...seen(file), size: came.size, sha256: came.sha256, file: here }) : here
   }
-  const done = (output: Json, { more = false, notes = [] }: { more?: boolean; notes?: string[] } = {}): Done => ({ kind: 'done', output: fitted(schema, output, keeper.system), at, version: null, more, notes, ...(files.length > 0 && { files }) })
+  const done = (output: Json, { more = false, notes = [] }: { more?: boolean; notes?: string[] } = {}): Done => ({ kind: 'done', output: fitted(schema, output, keeper.system), at, version: null, more, notes, ...(files.length > 0 && { files }), met })
   const takesBytes = (field: DataSchema | null): boolean => placeOfOneFile(field, mostOfAFile) !== null
   const asksWhole = (field: DataSchema | null): boolean => field?.type === 'object' && Object.hasOwn(field.properties, 'whole')
   /** Whoever takes the file, or asks whether it is whole, waits for a second look. */
@@ -100,7 +106,7 @@ const newestFirst = (a: There, b: There): number => (b.changedAt ?? '').localeCo
 
 // --- Actions ------------------------------------------------------------------------------------------------------------------------------
 
-export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder' | 'remove' }>, { keeper, schema, now }: AtWork, memory: CallMemory | undefined): Promise<Done> {
+export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder' | 'remove' }>, { keeper, schema, now, lastMet }: AtWork, memory: CallMemory | undefined): Promise<Done> {
   const said = (output: JsonObject, notes: string[] = [], version: string | null = null): Done => ({ kind: 'done', output: answered(schema, output, keeper.system, notes), at: now().toISOString(), version, more: false, notes })
   if (work.do === 'folder') {
     const { folder, isNew } = await keeper.makeFolder(work.folder)
@@ -109,7 +115,12 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
   if (work.do === 'remove') {
     const file = await beforehand(() => keeper.one(work.file, work.from))
     if (!file) return said({ id: work.file }, ['The file was not there any more.'])
-    const notes = await keeper.remove(file)
+    const no = (since: string, restsOn: readonly string[]) => hasChanged(keeper, file, since, 'It was not taken away.', restsOn)
+    const other = await beforehand(() => otherThan({ keeper, lastMet }, file, work.file))
+    if (other) throw no(other.since, other.restsOn)
+    const notes = await keeper.remove(file).catch((error: unknown) => {
+      throw error instanceof NameTaken ? no('it was looked at, a moment ago', []) : error
+    })
     return { ...said(known(file), notes), takenAway: file.id }
   }
 
@@ -122,7 +133,7 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
   const labelled = async (there: There, { isMine, was, more = [] }: { isMine: boolean; was: boolean; more?: string[] }): Promise<Done> => {
     // last, and after a lost answer once more: whoever waits for the sign takes the file as soon as it is there
     await keeper.sign?.put(there)
-    return { ...said(known(there, { sha256: file.digest, is_new: isMine }), [...notes, ...more], there.version), placed: await placedAt(keeper, work, there, isMine && !was) }
+    return { ...said(known(there, { sha256: file.digest, is_new: isMine }), [...notes, ...more], there.version), placed: await placedAt(keeper, work, there, isMine && !was), met: [metAs(there, file.digest)] }
   }
 
   let remembered = memory?.known ?? null
@@ -133,6 +144,9 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
     const target = await beforehand(() => targetOf(keeper, work, wanted, remembered))
     // what this same call has put there before is as new as if it had heard the answer
     if ('same' in target) return labelled(target.same, remembered === null ? { isMine: false, was: true, more: ['This file was there already, with the same name and the same bytes. It was not sent again.'] } : { isMine: true, was: isText(remembered['before']) })
+    // whoever lets it take the place of another file means the one that the run knows, if it knows one
+    const other = target.inPlaceOf && (await beforehand(() => otherThan({ keeper, lastMet }, target.inPlaceOf!)))
+    if (other) throw hasChanged(keeper, target.inPlaceOf!, other.since, 'Nothing was put there.', other.restsOn)
     // a look after a lost answer has to know under which name it left
     const leaves: JsonObject = { name: target.name, before: target.inPlaceOf ? markOf(target.inPlaceOf) : null, ...(keeper.draft !== undefined && { draft: keeper.draft }) }
     if (memory) await beforehand(() => memory.write(leaves))
@@ -151,6 +165,20 @@ export async function changeFiles(work: Extract<FileWork, { do: 'put' | 'folder'
     }
   }
 }
+
+/**
+ * Since when this file is another one than the run knows, for whoever wants to take it away or to write over it. Null: it is still that one, also with
+ * another date, or the run has met none there. `called`: how the action calls it, when it does not go by its place.
+ */
+async function otherThan({ keeper, lastMet }: Pick<AtWork, 'keeper' | 'lastMet'>, there: There, called?: string): Promise<{ since: string; restsOn: readonly string[] } | null> {
+  const met = (await lastMet?.(called === there.id ? there.id : (there.place ?? there.id))) ?? null
+  if (met === null || met.mark === there.mark) return null
+  const { digest, size, observationId } = met
+  if (digest !== null && size !== null && there.size === size && (await keeper.hasBytesOf(there, { digest, size }))) return null
+  return observationId === null ? { since: 'this run put it there', restsOn: [] } : { since: 'this run read it', restsOn: [observationId] }
+}
+const hasChanged = (keeper: Keeper, { name }: There, since: string, soThat: string, restsOn: readonly string[]): CallFailure =>
+  new CallFailure('refused', VERSION_CHANGED, `The file "${name}" of ${keeper.system} has changed since ${since}. ${soThat}`, false, null, restsOn)
 
 /** For the record and the people of the case. A place without a name is still the place: its number says it. */
 async function placedAt(keeper: Keeper, { file, place }: Put, there: There, isNew: boolean): Promise<PlacedFile> {
@@ -194,9 +222,8 @@ async function sameOf(keeper: Keeper, those: readonly There[], file: SentFile, r
 const WRITTEN_INTO_BYTES = 64 * 1024
 
 /** Whether an attempt has done what it was for. Nothing is changed. Null: this is no action. */
-export async function findDone(work: FileWork, { keeper, schema }: AtWork, memory: CallMemory | undefined): Promise<FoundWrite | null> {
-  const found = (output: JsonObject, about: Pick<Done, 'placed' | 'takenAway'> = {}): FoundWrite => {
-    const notes: string[] = []
+export async function findDone(work: FileWork, { keeper, schema, lastMet }: AtWork, memory: CallMemory | undefined): Promise<FoundWrite | null> {
+  const found = (output: JsonObject, about: Pick<Done, 'placed' | 'takenAway' | 'met'> = {}, ...notes: string[]): FoundWrite => {
     return { kind: 'found', times: 1, output: answered(schema, output, keeper.system, notes), notes, ...about }
   }
   // a folder and a file that is gone are the same after one time and after two, whoever did it
@@ -204,7 +231,12 @@ export async function findDone(work: FileWork, { keeper, schema }: AtWork, memor
     const folder = await keeper.folder(work.folder)
     return folder ? found(known(folder, { is_new: true })) : { kind: 'not_found' }
   }
-  if (work.do === 'remove') return (await keeper.one(work.file, work.from)) ? { kind: 'not_found' } : found({ id: work.file }, { takenAway: work.file })
+  if (work.do === 'remove') {
+    const there = await keeper.one(work.file, work.from)
+    if (!there) return found({ id: work.file }, { takenAway: work.file })
+    // the one that it was about is not there any more, and the same call must not take away the next one
+    return (await otherThan({ keeper, lastMet }, there, work.file)) ? found({ id: work.file }, { takenAway: work.file }, 'Another file has this name now. It stays there.') : { kind: 'not_found' }
+  }
   if (work.do !== 'put') return null
   const remembered = memory?.known ?? null
   // it is written down before the first byte leaves
@@ -212,7 +244,7 @@ export async function findDone(work: FileWork, { keeper, schema }: AtWork, memor
   const wanted = isText(remembered?.['name']) ? remembered['name'] : nameThere(work.name, keeper.names)
   const there = await sameOf(keeper, await keeper.called(work.place, wanted), work.file, remembered)
   // without its sign nobody takes it, so the rest of the work is still to be done
-  return there && (await keeper.sign?.isThere(there)) !== false ? found(known(there, { sha256: work.file.digest, is_new: true }), { placed: await placedAt(keeper, work, there, !isText(remembered?.['before'])) }) : { kind: 'not_found' }
+  return there && (await keeper.sign?.isThere(there)) !== false ? found(known(there, { sha256: work.file.digest, is_new: true }), { placed: await placedAt(keeper, work, there, !isText(remembered?.['before'])), met: [metAs(there, work.file.digest)] }) : { kind: 'not_found' }
 }
 
 /** That it was done must not be lost with an answer that does not fit. */

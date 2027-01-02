@@ -14,9 +14,9 @@ import { CannotJoinError, type NewChat, type Partner } from '../take'
 import { MoveOffer } from '../offer'
 import { ChatsToComputer, type ToComputerOptions } from '../to-computer'
 import { FakeChatsCloud } from './fake-chats-cloud'
-import { commit, files, git, put, says, setUp, tearDown, top, world, type World } from './move-lib'
+import { commit, files, git, patient, put, says, setUp, shown, tearDown, top, world, type World } from './move-lib'
 
-setDefaultTimeout(60_000)
+setDefaultTimeout(patient(60_000))
 beforeAll(setUp)
 afterAll(tearDown)
 
@@ -177,8 +177,8 @@ describe('the way of a chat to the computer', () => {
       folders: [{ name: 'shop-demo', branch: 'fix/voucher', commits: 2, commitTitles: ['rounding', 'voucher'], fileCount: 1 }],
     })
     expect(look.places).toEqual([
-      { kind: 'beside', at: d.w.computer, folder: `${d.w.computer}-voucher`, shown: '~/shop-demo-voucher', beside: '~/shop-demo', branch: 'fix/voucher' },
-      { kind: 'in', at: d.w.computer, folder: d.w.computer, shown: '~/shop-demo', beside: '~/shop-demo', branch: 'fix/voucher', branchNow: 'voucher', blocked: 'open_changes' },
+      { kind: 'beside', at: d.w.computer, folder: `${d.w.computer}-voucher`, shown: shown('~/shop-demo-voucher'), beside: shown('~/shop-demo'), branch: 'fix/voucher' },
+      { kind: 'in', at: d.w.computer, folder: d.w.computer, shown: shown('~/shop-demo'), beside: shown('~/shop-demo'), branch: 'fix/voucher', branchNow: 'voucher', blocked: 'open_changes' },
     ])
     expect(stateOf(d.w.computer)).toEqual(before)
     expect(rest(d)).toEqual([])
@@ -265,7 +265,7 @@ describe('the way of a chat to the computer', () => {
     const engine = d.start()
     const { places } = await lookOf(engine, d)
     expect(places.map(({ kind, shown, beside }) => [kind, shown, beside])).toEqual([
-      ['beside', '~/work/shop-voucher', '~/work/shop'], ['beside', '~/shop-demo-voucher', '~/shop-demo'], ['in', '~/work/shop', '~/work/shop'], ['in', '~/shop-demo', '~/shop-demo'],
+      ['beside', shown('~/work/shop-voucher'), shown('~/work/shop')], ['beside', shown('~/shop-demo-voucher'), shown('~/shop-demo')], ['in', shown('~/work/shop'), shown('~/work/shop')], ['in', shown('~/shop-demo'), shown('~/shop-demo')],
     ])
     const done = await bring(d, engine, all => all[1])
     expect(done.here!.folder).toBe(`${d.w.computer}-voucher`)
@@ -276,7 +276,7 @@ describe('the way of a chat to the computer', () => {
     const d = desk({ hasRepository: false })
     const engine = d.start()
     const { places } = await lookOf(engine, d)
-    expect(places).toEqual([{ kind: 'new', at: d.home, folder: join(d.home, 'shop-demo'), shown: '~/shop-demo', branch: 'fix/voucher' }])
+    expect(places).toEqual([{ kind: 'new', at: d.home, folder: join(d.home, 'shop-demo'), shown: shown('~/shop-demo'), branch: 'fix/voucher' }])
     const done = await bring(d, engine)
     expect(done.here!.folder).toBe(join(d.home, 'shop-demo'))
     expect(files(done.here!.folder!)).toEqual(files(d.w.cloud))
@@ -289,7 +289,7 @@ describe('the way of a chat to the computer', () => {
     const engine = d.start()
     const empty = join(d.home, 'elsewhere')
     mkdirSync(empty)
-    expect(await engine.folder(d.chat, empty)).toMatchObject({ places: [{ kind: 'new', at: empty, shown: '~/elsewhere/shop-demo' }] })
+    expect(await engine.folder(d.chat, empty)).toMatchObject({ places: [{ kind: 'new', at: empty, shown: shown('~/elsewhere/shop-demo') }] })
     // A folder inside of the repository means the repository
     expect(await engine.folder(d.chat, join(d.w.computer, 'src'))).toMatchObject({ places: [{ kind: 'beside', at: d.w.computer }, { kind: 'in', at: d.w.computer }] })
     expect(await engine.folder(d.chat, join(d.home, 'nowhere'))).toEqual({ problem: 'no_folder' })
@@ -314,7 +314,7 @@ describe('the way of a chat to the computer', () => {
     writeFileSync(join(plain, 'a.md'), 'a\n')
     d.cloud.chat = { ...d.cloud.chat!, workingDirectory: plain }
     const { places } = await lookOf(engine, d)
-    expect(places).toMatchObject([{ kind: 'new', at: d.home, shown: '~/notes', branch: null }])
+    expect(places).toMatchObject([{ kind: 'new', at: d.home, shown: shown('~/notes'), branch: null }])
     expect((await bring(d, engine)).here!.folder).toBe(join(d.home, 'notes'))
     expect(readFileSync(join(d.home, 'notes', 'a.md'), 'utf8')).toBe('a\n')
   })

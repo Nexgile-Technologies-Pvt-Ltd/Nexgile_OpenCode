@@ -39,9 +39,11 @@ export const SETTINGS_OF_PAGES = {
   tellsUse: 'one',
   tellsWhoChanged: 'one',
   testsFromCases: 'one',
+  translations: 'one',
   usage: 'one',
   work: 'one',
   workingTime: 'one',
+  writing: 'one',
 } as const satisfies Record<string, 'one' | 'many'>
 export type SettingOfPages = keyof typeof SETTINGS_OF_PAGES
 

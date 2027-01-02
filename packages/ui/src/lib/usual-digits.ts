@@ -9,8 +9,8 @@ export const usualDigits = (text: string): string => text.replace(UNUSUAL, (sign
   return nought === undefined ? OTHERS[sign]! : String(sign.charCodeAt(0) - nought)
 })
 
-/** A field for a number, or for the code of a sign-in: it says so itself, because a phone shows its keys by the same word. */
-const isForNumbers = (target: EventTarget | null): target is HTMLInputElement => target instanceof HTMLInputElement && target.type === 'text' && (target.inputMode === 'numeric' || target.inputMode === 'decimal')
+/** A field for a number, or for the code of a sign-in: it says so itself, because a phone shows its keys by the same word. One that can take a minus says it apart (number-keys.ts). */
+const isForNumbers = (target: EventTarget | null): target is HTMLInputElement => target instanceof HTMLInputElement && target.type === 'text' && (target.inputMode === 'numeric' || target.inputMode === 'decimal' || target.dataset.takesNumber !== undefined)
 
 /** `ｏｗｎｅｒ＠ａｃｍｅ．ｔｅｓｔ` as an address is written. Letters of a name in another script stay, and so does the length. */
 export const usualLetters = (text: string): string =>

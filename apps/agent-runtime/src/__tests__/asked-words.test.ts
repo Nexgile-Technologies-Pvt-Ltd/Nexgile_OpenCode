@@ -295,3 +295,10 @@ test('an approval that another program shows to the person: only in an area for 
   expect(real!.text).toContain('Book the refund\n\nThis comes from an area for tests, but nothing says that the system behind "ledgerly" is one for tests too. So it can happen for real. This needs your yes.')
   expect(more!.data).toMatchObject({ realSystem: 'ledgerly' })
 })
+
+test('an approval that another program shows to the person says when nothing proves who sent the email behind it', () => {
+  const asked = (mailSender: string) => approvalToAsk({ kind: 'approval', id: 'a1', runId: 'r1', title: 'Change the bank details', about: { action: 'change-bank', effect: 'final', mailSender } })
+  expect(asked('not_proven')[0]!.text).toContain('Nothing proves that the email behind this comes from the address in it, so ask the person another way first. This needs your yes.')
+  expect(asked('failed')[0]!.text).toContain('The check of who sent the email behind this has failed: most often somebody else wrote this address into it. This needs your yes.')
+  expect(asked('failed')[1]!.data).toMatchObject({ mailSender: 'failed' })
+})

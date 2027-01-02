@@ -53,6 +53,8 @@ interface Base {
   isElsewhere?(areaId: string, base: string): boolean
   /** A document has its vectors now. */
   onVectors?(): void
+  /** Each call of a vendor's model that makes vectors or sorts. */
+  counts?: VectorModelsParts['counts']
   clock: Clock
   /** For the signatures that a vendor checks. */
   machineClock: Clock
@@ -99,14 +101,14 @@ export interface SearchInProgram {
   part: Part
 }
 
-export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, classes, memoryServices, rules, outside, ownIndexes, isElsewhere, onVectors, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, classes, memoryServices, rules, outside, ownIndexes, isElsewhere, onVectors, counts, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const remembers = (area: string): boolean => hasFeature(settings, area, 'memory')
   const memories = (): string[] => settings.areas.map(({ id }) => id).filter(remembers)
   const areas = (): string[] => settings.areas.map(({ id }) => id).filter((area) => isOn(area) || remembers(area))
   const models = given ?? createVectorModels({
     connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE],
-    whyNot, stops, secrets, network, azure, clock: machineClock, ...(here && { here }), ...(sortsHere && { sortsHere }),
+    whyNot, stops, secrets, network, azure, clock: machineClock, ...(counts && { counts }), ...(here && { here }), ...(sortsHere && { sortsHere }),
   })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 

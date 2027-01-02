@@ -8,6 +8,7 @@ import { lateFiles } from '@nexgile/ui/late-files'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { lateRoutes } from './scripts/late-routes.ts'
 import { lateTexts } from './scripts/late-texts.ts'
 import { olderBrowsers } from './scripts/older-browsers.ts'
 import { sizeBudget } from './scripts/size-budget.ts'
@@ -28,7 +29,7 @@ export default defineConfig({
   root: resolve(import.meta.dirname, 'src'),
   // Relative to the <base> of the document, into which the Runtime writes the path of its settings
   base: './',
-  plugins: [lateTexts(), react(), tailwindcss(), sizeBudget(), olderBrowsers(), unusedTokens(), windowOfVisitors(), firstFiles({ box: '.not-begun', says: LOST }), lateFiles()],
+  plugins: [lateRoutes(), lateTexts(), react(), tailwindcss(), sizeBudget(), olderBrowsers(), unusedTokens(), windowOfVisitors(), firstFiles({ box: '.not-begun', says: LOST }), lateFiles()],
   cacheDir: resolve(import.meta.dirname, 'node_modules/.vite'),
   build: {
     outDir: resolve(import.meta.dirname, 'dist'),

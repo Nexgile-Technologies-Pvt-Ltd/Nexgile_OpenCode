@@ -76,8 +76,9 @@ Spelling is counted apart, and an answer says nothing of it. Two amounts in diff
 
 `company_map.count_fields` (`apps/platform-api/src/company-map/leads/`) counts for each thing in how many records its systems differ:
 
-- when the thing is new, when its systems, its key or one of its tables says something else, when somebody presses **Count again**, and once a week. Each night it is looked whether one of these is so,
-  which asks no source;
+- when the thing is new, when its systems, its key or one of its tables says something else, when somebody presses **Count again**, and once a week. A new text of the thing
+  or of one of its tables is noticed about six minutes after its approval, and until then the page says that the records are being counted. Each night it is looked whether one of these is so, which
+  asks no source;
 - in the name of whoever is responsible for the thing, or else of who approved it, as far as they get every row of its systems;
 - in a closed process, which forgets the rows when it ends. Kept are numbers alone (`company_map_key_counts.fields`).
 

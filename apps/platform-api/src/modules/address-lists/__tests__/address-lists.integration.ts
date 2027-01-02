@@ -498,7 +498,8 @@ describe('the way back of an owner', () => {
   })
 
   test('an email that does not go out leaves nothing behind, and the next try is a new one', async () => {
-    a.w.clock.now += 16 * 60_000
+    // more than twice the quarter of an hour of the limit: what the tests before sent counts in part for the one that follows
+    a.w.clock.now += 31 * 60_000
     await a.w.signIn(people().owner.email)
     await a.save({ entries: [{ ...OFFICE_RANGE }] }, await a.w.signIn(people().owner.email))
     a.provider.fails = new Error('smtp down')
@@ -507,6 +508,6 @@ describe('the way back of an owner', () => {
     a.provider.fails = null
     expect((await send()).status).toBe(200)
     expect(a.mail.length).toBe(1)
-    a.w.clock.now -= 16 * 60_000
+    a.w.clock.now -= 31 * 60_000
   })
 })

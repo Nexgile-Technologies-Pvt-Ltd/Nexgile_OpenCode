@@ -3,12 +3,15 @@
  * without the key) gets a wish in the words of a person, finds the guide, and does it on the pages. A program looks at what is there afterwards. Where it stops, or where a guide and the
  * page do not agree, is printed: that is what this test is for. `WISH=budget,role` tries some of them.
  */
-import type { PlatformClient } from '@nexgile/platform-client'
+import type { BrowserContext } from '@playwright/test'
+import type { PlatformClient, TaskOverview } from '@nexgile/platform-client'
 import { setFlag } from './support/admin.ts'
 import { seedPast, shopPast } from './support/benefit.ts'
-import { expect, signInAs, test } from './support/fixtures.ts'
-import { withTheGuides, type Reading } from './support/guide-reader.ts'
-import { asOwner } from './support/workspace.ts'
+import { expect, signInAs, test, type RealModel } from './support/fixtures.ts'
+import { withTheGuides } from './support/guide-reader.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { TASK_STARTS_FLAG } from './support/task-starts.ts'
+import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
 
 const FLAGS = ['comment_commands', 'auto_review', 'auto_approve', 'incident_agent', 'start_outside', 'person_budgets', 'own_roles', 'rule_sets', 'personal_secrets', 'message_rules', 'ip_list', 'local_folder', 'previews', 'shared_chats', 'published_creations', 'signed_commits', 'person_commits', 'repository_rights',
   'public_code_check', 'repository_wiki', 'identity_tokens', 'environments', 'own_machines', 'plugin_rules', 'adoption_numbers', 'findings', 'languages', 'terminal_program', 'voice_talk', 'dictation_languages', 'push', 'tunnels',
@@ -335,10 +338,60 @@ const WISHES: Record<string, Wish> = {
   },
 }
 
+const WORKSPACE_WISHES: Record<string, { gap: number; says: string; task: string; holds(task: TaskOverview): unknown }> = {
+  bugs: {
+    gap: 33,
+    says: 'Whenever somebody puts the label bug on an issue of the repository hello-world, the agent should look at it and say what could be behind it. Set that up in the workspace that your company has, with the name "Look at bugs".',
+    task: 'Look at bugs',
+    holds: ({ task, triggers }) => unless(task.enabled && triggers.some(({ type, trigger }) => type.includes('issue') && JSON.stringify(trigger).includes('bug')), triggers),
+  },
+  builds: {
+    gap: 34,
+    says: 'Your build server can send a message to an address when a build is over. The agent should then look into it, but only when the message has the field "status" with the value "failed"; all others should cost nothing. Set that up in the workspace that your company has, with the name "Broken build", and get the address for your build server.',
+    task: 'Broken build',
+    holds: ({ task, address, check }) => unless(task.enabled && address !== null && JSON.stringify(check?.settings ?? null).includes('failed'), { address, check }),
+  },
+}
+
+/** Each wish on a page of its own, `AT_ONCE` at a time, those for the end one after the other. */
+async function tryAll(context: BrowserContext, path: string, realModel: RealModel, wishes: ReadonlyArray<{ name: string; gap: number; says: string; last?: boolean; missing(): Promise<unknown> }>): Promise<void> {
+  const model = { baseUrl: realModel.proxy.baseUrl, model: realModel.upstreamModel }
+  const notThere: string[] = []
+  let waiting = wishes.filter(({ last }) => !last)
+  const one = async (): Promise<void> => {
+    for (let wish = waiting.shift(); wish; wish = waiting.shift()) {
+      const own = await context.newPage()
+      await own.goto(path)
+      const reading = await withTheGuides(own, model, wish.says)
+      if (process.env.SHOTS) await own.screenshot({ path: `${process.env.SHOTS}/wish-${wish.name}.png` })
+      const missing = await wish.missing().catch((error: Error) => error.message)
+      if (missing !== null) notThere.push(wish.name)
+      const lines = [
+        `[guides] ${wish.gap} ${wish.name}: ${missing === null ? 'is there' : `NOT THERE: ${JSON.stringify(missing).slice(0, 700)}`}`,
+        `  ${reading.done ?? `stuck: ${reading.stuck}`}`,
+        `  ${reading.steps.length} steps, guides: ${reading.guides.join(', ')}`,
+        ...reading.notes.map((note) => `  NOTE ${note}`),
+        ...(process.env.STEPS ? reading.steps.map((step) => `    ${step}`) : []),
+      ]
+      console.log(lines.join('\n'))
+      await own.close()
+    }
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, one))
+  waiting = wishes.filter(({ last }) => last)
+  await one()
+  const used = { input: 0, cached: 0, output: 0 }
+  for (const { usage } of realModel.proxy.responses) for (const part of ['input', 'cached', 'output'] as const) used[part] += usage?.[part] ?? 0
+  console.log(`[guides] ${realModel.upstreamModel}, ${realModel.proxy.responses.length} calls, ${used.input} tokens in (${used.cached} from the cache), ${used.output} out`)
+  expect(notThere).toEqual([])
+}
+const chosenOf = <T,>(wishes: Record<string, T>): Array<[string, T]> => Object.entries(wishes).filter(([name]) => !process.env.WISH || process.env.WISH.split(',').includes(name))
+
 test('@nightly somebody who knows only the guides does on the pages what they wish for', async ({ context, page, org, addMember, fakeGithub, realModel, consoleGuard }) => {
   test.setTimeout(3_600_000)
+  const chosen = chosenOf(WISHES)
+  test.skip(chosen.length === 0, 'WISH names none of these')
   consoleGuard.allow(/status of 4\d\d/)
-  const chosen = Object.entries(WISHES).filter(([name]) => !process.env.WISH || process.env.WISH.split(',').includes(name))
   for (const flag of FLAGS) await setFlag(flag, '--enabled', 'true', '--allow-org', org.slug)
   await addMember(org, 'member@acme.test', 'editor')
   const { repositories } = await fakeGithub.installApp(org, { repositories: ['hello-world', 'specs-demo'] })
@@ -348,29 +401,31 @@ test('@nightly somebody who knows only the guides does on the pages what they wi
   // the page of the benefit has its two fields once an agent has worked
   if (chosen.some(([name]) => name === 'benefit')) await seedPast(org, shopPast())
   await signInAs(page, org.owner.email)
+  await tryAll(context, `/o/${org.slug}`, realModel, chosen.map(([name, { gap, says, last, holds }]) => ({ name, gap, says, last, missing: () => asOwner(org, (client) => holds(client, params, repositoryId)) })))
+})
 
-  const readings = new Map<string, Reading & { missing: unknown; minutes: number }>()
-  let waiting = chosen.filter(([, { last }]) => !last)
-  const one = async (): Promise<void> => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) {
-      const [name, wish] = next
-      const own = await context.newPage()
-      const began = Date.now()
-      await own.goto(`/o/${org.slug}`)
-      const reading = await withTheGuides(own, { baseUrl: realModel.proxy.baseUrl, model: realModel.upstreamModel }, wish.says)
-      if (process.env.SHOTS) await own.screenshot({ path: `${process.env.SHOTS}/wish-${name}.png` })
-      const missing = await asOwner(org, (client) => wish.holds(client, params, repositoryId)).catch((error: Error) => error.message)
-      readings.set(name, { ...reading, missing, minutes: (Date.now() - began) / 60_000 })
-      console.log(`[guides] ${wish.gap} ${name}: ${missing === null ? 'is there' : `NOT THERE: ${JSON.stringify(missing).slice(0, 700)}`}\n  ${reading.done ?? `stuck: ${reading.stuck}`}\n  ${reading.steps.length} steps, guides: ${reading.guides.join(', ')}\n${reading.notes.map((note) => `  NOTE ${note}\n`).join('')}${process.env.STEPS ? reading.steps.map((step) => `    ${step}\n`).join('') : ''}`)
-      await own.close()
-    }
+test('@nightly the same in an open workspace', async ({ context, page, org, fakeGithub, realModel, consoleGuard }) => {
+  test.setTimeout(3_600_000)
+  const chosen = chosenOf(WORKSPACE_WISHES)
+  test.skip(chosen.length === 0, 'WISH names none of these')
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  consoleGuard.allow(/status of 4\d\d/)
+  await setFlag(TASK_STARTS_FLAG, '--enabled', 'true', '--allow-org', org.slug)
+  const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: realModel, guard: consoleGuard })
+  const params = { orgId: org.id, workspaceId: workspace.id }
+  const overview = (name: string): Promise<TaskOverview | null> =>
+    asOwner(org, async (client) => {
+      const { tasks } = await client.call('tasks.list', { params, query: { limit: 100 } })
+      const task = tasks.find((one) => one.name === name)
+      return task ? client.call('tasks.read', { params: { ...params, taskId: task.id } }) : null
+    })
+  const missing = async ({ task, holds }: (typeof WORKSPACE_WISHES)[string]): Promise<unknown> => {
+    const found = await overview(task)
+    return found ? holds(found) : `there is no task ${task}`
   }
-  await Promise.all(Array.from({ length: AT_ONCE }, one))
-  waiting = chosen.filter(([, { last }]) => last)
-  await one()
-
-  const used = { input: 0, cached: 0, output: 0 }
-  for (const { usage } of realModel.proxy.responses) for (const part of ['input', 'cached', 'output'] as const) used[part] += usage?.[part] ?? 0
-  console.log(`[guides] ${realModel.upstreamModel}, ${realModel.proxy.responses.length} calls, ${used.input} tokens in (${used.cached} from the cache), ${used.output} out`)
-  expect([...readings].filter(([, { missing }]) => missing !== null).map(([name]) => name)).toEqual([])
+  try {
+    await tryAll(context, `/o/${org.slug}`, realModel, chosen.map(([name, wish]) => ({ name, gap: wish.gap, says: wish.says, missing: () => missing(wish) })))
+  } finally {
+    await deleteWorkspaces(org)
+  }
 })

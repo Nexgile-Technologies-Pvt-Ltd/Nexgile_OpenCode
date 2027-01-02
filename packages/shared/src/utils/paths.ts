@@ -9,6 +9,9 @@ import { homedir } from 'os';
 import { resolve, join, normalize, isAbsolute } from 'path';
 import { existsSync, statSync } from 'fs';
 
+/** A path written from the home folder; a backslash is part of a name everywhere but on Windows. */
+const STARTS_AT_HOME = process.platform === 'win32' ? /^~[\\/]/ : /^~\//;
+
 /**
  * Expand path variables (~, ${HOME}, $HOME) to absolute paths.
  *
@@ -33,8 +36,8 @@ export function expandPath(inputPath: string, basePath?: string): string {
     return home;
   }
 
-  // Handle ~/ prefix
-  if (expanded.startsWith('~/')) {
+  // Handle ~/ prefix (on Windows also `~\`)
+  if (STARTS_AT_HOME.test(expanded)) {
     expanded = join(home, expanded.slice(2));
   }
 
@@ -66,8 +69,9 @@ export function expandPath(inputPath: string, basePath?: string): string {
 export function toPortablePath(absolutePath: string): string {
   if (!absolutePath) return absolutePath;
 
+  // Portable already: made absolute first, or Windows would write `~\work`, which nobody reads as the home folder
   const home = homedir();
-  const normalized = normalize(absolutePath);
+  const normalized = normalize(STARTS_AT_HOME.test(absolutePath) ? expandPath(absolutePath) : absolutePath);
 
   // Exact match with home directory
   if (normalized === home) {

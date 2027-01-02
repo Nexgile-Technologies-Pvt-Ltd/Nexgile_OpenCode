@@ -123,9 +123,9 @@ function Comparison({ comparison, locale }: { comparison: EnvironmentComparison;
             const [a, b] = [c.from?.slice(0, 7), c.to?.slice(0, 7)]
             return (
               <li key={c.repositoryId} className="[overflow-wrap:anywhere]">
-                {c.fullName && <span className="font-medium">{c.fullName}: </span>}
+                {c.fullName && <span id={`commit-${c.repositoryId}`} className="font-medium">{c.fullName}: </span>}
                 {a === b ? t('web.settings.environments.compare.sameCommit', { commit: b ?? '' }) : <code className="font-mono text-caption">{[a, b].filter(Boolean).join(' → ')}</code>}
-                {c.url && <> · <a href={c.url} target="_blank" rel="noopener noreferrer" className="rounded-sm text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('web.settings.environments.compare.onHost')}</a></>}
+                {c.url && <> · <a href={c.url} target="_blank" rel="noopener noreferrer" aria-describedby={c.fullName ? `commit-${c.repositoryId}` : undefined} className="rounded-sm text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('web.settings.environments.compare.onHost')}</a></>}
               </li>
             )
           })}

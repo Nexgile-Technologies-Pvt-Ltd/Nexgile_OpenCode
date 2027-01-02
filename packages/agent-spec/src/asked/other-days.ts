@@ -17,6 +17,7 @@ const OF_ANY_DAY = new Set((
   + 'datum tage zeit zeitpunkt monat jahr woche letzte letzter letztes naechste nachste erste erster gueltig gultig fecha hora jour heure dernier derniere data giorno ultima ultimo primo proxima proximo primeira primeiro'
 ).split(' '))
 /** `during('2026-12')` and `date_trunc('month')` name no column: they go by the day of the number. */
+const DURING_ITS_DAY = /\bduring\s*\(\s*'[^']*'(?:\s*,\s*'[^']*')*\s*\)/i
 const BY_ITS_DAY = /\b(?:during|date_trunc|extract)\s*\(\s*'[^']*'\s*\)/i
 
 export interface OtherDay {
@@ -40,6 +41,35 @@ export function otherDayIn(left: readonly string[], text: string, question: Chec
       if (other === column || named.has(other.toLowerCase()) || !isDay(field) || field.personal === true || !rightsOf(field).includes('show')) continue
       const word = left.find((one) => one.length > 3 && !OF_ANY_DAY.has(one) && wordsOfDay(other, field).some((name) => isSaid(one, name)) && !own.some((name) => isSaid(one, name)))
       if (word !== undefined) return { by: table.fields[column]!.title ?? column, table: table.name, column: other, word }
+    }
+  }
+  return null
+}
+
+export interface TwoDays {
+  /** The number whose day chooses the time, and that day, as people call it. */
+  number: string
+  chosen: string
+  /** The day of the same rows by which there is a line each. */
+  line: string
+}
+/**
+ * "On time by month of 2026" as `date_trunc('month', ordered_on) … WHERE during('2026')` (#2481): the time is that in which the orders left, and each line has those that were ordered in its month. Nobody
+ * asks for that, and the lines look like months of one and the same day. Null: both go by one day, or the query names the day of its time.
+ */
+export function twoDaysIn(text: string, { tables: used, keys, used: { numbers } }: CheckedQuestion, { tables, numbers: all, overThings }: Askable): TwoDays | null {
+  if (!DURING_ITS_DAY.test(text)) return null
+  for (const key of keys) {
+    if (key.kind !== 'part') continue
+    const dot = key.field.lastIndexOf('.')
+    const [of, line] = [key.field.slice(0, dot), key.field.slice(dot + 1)]
+    const table = tables.find(({ id }) => id === (used.find(({ as }) => as === of)?.id ?? of))
+    if (!table || !isDay(table.fields[line])) continue
+    for (const { id, name, table: own, written: { day } } of [...all, ...(overThings?.numbers ?? [])]) {
+      if (day === undefined || !numbers.includes(id)) continue
+      const at = day.lastIndexOf('.')
+      const chosen = day.slice(at + 1)
+      if ((at < 0 ? table.id === own : table.name === day.slice(0, at)) && chosen !== line && isDay(table.fields[chosen])) return { number: name, chosen: table.fields[chosen]!.title ?? chosen, line: table.fields[line]!.title ?? line }
     }
   }
   return null

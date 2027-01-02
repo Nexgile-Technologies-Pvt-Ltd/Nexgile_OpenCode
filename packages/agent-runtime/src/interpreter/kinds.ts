@@ -21,6 +21,7 @@ import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
 import { type AnswerLengths, answerUntil } from '../work-time/index.ts'
 import { untilContinued } from '../stops/index.ts'
+import { withDeeds } from './deeds.ts'
 import { agentRequest, askedByRules, type AskedByRules, earlier, later, mayGoAgain, mustFit, pinnedReads, untilOf } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { subjectOf } from './case-name.ts'
@@ -441,7 +442,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
   let { retries, ...asks }: { retries: number } & AskedByRules = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
-    const request = agentRequest(run, step, key, value, rests, asks)
+    const request = await withDeeds(run, work, agentRequest(run, step, key, value, rests, asks), turn)
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
     const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), ...(words && { chat: words.message, files: words.files, isWatched: true }), ...(reader && { reader }), ...(onAsked && { onAsked }), budgets, until: frame.deadline, allowed: run.allowed, waitsForModel, waitsForRepair, agent: { ...request.agent, limits: { ...limits, activeMs } } }

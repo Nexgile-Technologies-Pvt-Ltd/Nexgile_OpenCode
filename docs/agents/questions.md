@@ -58,6 +58,7 @@ fields:
   have none, and a condition never compares it with a value that is written out: the package is read by more people than the table.
 - A day that its source keeps as digits says so with [`written`](#days-that-are-kept-as-digits). Without it, nobody can ask such a column for a month.
 - An amount says with [`tax`](#with-the-tax-or-without-it) whether the tax is in it.
+- Any other number says with [`unit` or `unit_field`](#several-units) in what it is counted.
 - A table without a key is possible here: `key: []`. Its rows can be counted and added up, and nobody can name a single one.
 - Two tables of the same name in two schemas are two objects with two ids, and need two titles.
 
@@ -125,6 +126,48 @@ fields:
 
 [The draft](#draft-from-the-database) finds what the comments and the names of the columns say. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
 
+### Several units
+
+200 boxes and 65 kilograms are no 265 of anything. Still the lines of an order, a stock and a delivery keep both in one column, with the unit in the column beside it, and a sum adds them up without a word. So a number says in
+what it is counted:
+
+```yaml
+fields:
+  quantity: { type: string, format: decimal, unit_field: uom, title: Quantity, agents_may: [show, add_up] }
+  uom: { type: string, title: Unit, agents_may: [show, group] }
+  weight: { type: string, format: decimal, unit: kg, title: Weight, agents_may: [show, add_up] }
+```
+
+| Field | It says |
+| --- | --- |
+| `unit` | the unit of every row, as the company writes it: `kg`, `pcs`, `Paletten` |
+| `unit_field` | the field that names the unit of each row. It can stand in another table: `material.unit` for a stock, when a link leads to `material` |
+
+An amount of money has neither: it is counted in its `currency`.
+
+| What is asked | What comes out |
+| --- | --- |
+| `sum(quantity)`, and its average, its smallest and its largest | nothing. It is refused, and the sentence says how to ask: for one unit `WHERE uom = 'kg'`, and for all of them one line for each, `GROUP BY uom` |
+| `sum(quantity) … WHERE uom = 'kg'` | the kilograms. The answer says that it has no other unit in it |
+| `uom, sum(quantity) … GROUP BY uom` | one line for each unit |
+| `sum(quantity * kg_of_one)` | the sum, because the column says how much one of them weighs. Nobody knows here in what the product is counted, so nothing is said about it |
+| `sum(weight) + sum(quantity)`, when the second one is counted in pieces, and `-` or a comparison of the two | nothing. It is refused, and the sentence says which one is in what |
+| `sum(weight) + sum(pallets)`, when nobody has said it of `pallets` | the sum, and the answer says that it can be wrong |
+| the lines themselves, without the column with their unit | the lines. The answer says that each of them has a unit of its own, and where it stands |
+
+- **Nothing is converted.** Grams and kilograms are two units, too. Whoever wants them as one divides: `sum(weight_g) / 1000`, and a number of the company then says with its own `unit` what came out.
+- `kg`, `KG`, `KGM` and `Kilogramm` are one unit, and so are `ST`, `pcs`, `EA` and `C62`: the codes of orders and invoices, those of large systems and what people write. `mW` and `MW` are two. A word that only your company
+  has is one unit only when it is written in one way.
+- The same holds for [a number with one meaning](#a-number-with-one-meaning), over one source and over several. Over a table with several units it takes one of them in `where`: `uom == "kg"`. A file that says another unit than
+  its formula gives is an error ([`wrong_unit`](checks.md#expressions-references-and-decision-tables)).
+- A thing of several sources can have a quantity of one name in two of them. In one unit they are held against each other, also where each source writes it in its own way. In two, nobody compares them, and the answer says so. When
+  one source has kilograms in every row and the other one pieces, the check says it ([`FIELD_TWO_KINDS`](checks.md#things-in-several-sources)).
+- An agent reads the unit beside each column and each number before it writes a query.
+- Without `unit` and `unit_field` everything is as before, and nothing is refused.
+- Over several sources, `GROUP BY` the unit makes a line for each way in which the unit is written: `KG` of one source and `kg` of the other are two lines.
+
+[The draft](#draft-from-the-database) finds the column beside a quantity and what the comments and the names say. In Studio and in the company map you say it in the form of the column, under "Other words and examples".
+
 ### Which rows a person sees
 
 `rows` has one line for each role. `where` is a condition over the rows, `all: true` is every row. Who has several of these roles sees the rows of
@@ -173,7 +216,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 - Inside a function there can be `+ - * /`, `days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
 - **How long something took in hours** is `average(minutes_between(opened, closed)) / 60`, for two columns that hold a time. Each time counts without its seconds. An hour that is there twice in the night in which the clock changes counts twice, also when the two times come from two sources. A day without a time has no minutes, and is refused.
 - A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`.
-- Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error.
+- Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error. By how many percent something has changed is no answer either when it was 0 or less before (`packages/agent-spec/src/asked/change.ts`).
 - A column alone, such as `net_amount - 5`, is refused: it has another value in each row. So is a sum of a column that does not say `add_up`, and
   a number made of a column that is `never`.
 - When the currency stands in a column of its own, one has to be chosen: `where: currency == "EUR"`.
@@ -297,6 +340,9 @@ FROM customer GROUP BY region
 - **Names of another system for the same ones.** The CRM calls its regions "North" and "South", the list of sales offices calls them "Nord" and "Süd". An answer grouped by one of the two says where its names come from, and which column has others for the same ones. Take the column whose names the question uses.
 - **A code that nobody explained.** `LOEKZ` is `X` for customers who were deleted, and the map does not say so. An answer that counts customers and looks at no such column says "Nobody has explained" it, with its title. Look at its values, and leave out what certainly does not belong to the question. Say it in the `description` of the column, such as "X: the customer was deleted", and every answer knows it. It is said of the rows inside of `EXISTS` too: whoever has an open job is found by a cancelled one as well.
 - **An explanation that nobody looked at.** The map says of `state`: "void: entered by mistake, it does not count", and `count(*)` takes the void ones too, or a number of the company does that somebody approved before. The answer repeats what the map says and adds "Nothing here looks at that, and every row counts", with how many of these rows have each value. Write `WHERE state <> 'void'`, or put it into the `where` of the number. When all rows are meant, say so in the `description` of the number with the name of the column, such as "All jobs, whatever their state is". An explanation that takes no row away, such as "10: web, 20: shop", is never repeated, and neither is one of which most numbers of the table say it already.
+- **An amount in cents.** `net_ct`, "Net in cents" and "what was billed, in cents" say that the source keeps whole cents, and 11,414,244 looks like eleven million euros. What a question makes of such a column has the unit `cents` until it is divided by 100, as in `sum(net_ct) / 100`, and the answer adds "“net” is an amount in cents" where no unit stands beside it. This holds for a number of the company as well: one over cents with the unit "EUR" is shown in cents, and its page says what is wrong. `visit_ct` is a count, because its name says nothing of money. A limit is held against the same cents: "more than 10,000 euros" as `net_ct > 10000` begins at 100 euros. Ask tells it to the model once, and when it stays so, the answer says "“Net in cents” is held against 10,000 cents here, and that is 100 in the currency itself".
+- **What is taken off with `CASE`.** `sum(CASE WHEN kind = 'G' THEN -1 ELSE 1 END * net)` is how SQL usually takes credit notes off. It counts as `sum(net) - 2 * sum(net) FILTER (WHERE kind = 'G')`, which is the same also where `kind` is empty. Several `WHEN` are possible when each holds the same column against another value, so that no row is in two of them.
+- **A split that only the lines have.** "Turnover by product" is refused when the number goes over invoices, because an invoice has several products. The refusal names the table whose rows are parts of an invoice and have one product each (`invoice_line`, whose key begins with the number of the invoice), and its amount.
 - **A value that the question forgets.** The map says of `status`: "AN: an offer, no contract yet. ST: cancelled, the machine never went out", and `WHERE status <> 'AN'` keeps the cancelled ones. The answer repeats what the map says of `ST` and adds "Such rows count here too", with how many they are. Write `WHERE status NOT IN ('AN', 'ST')`. The other way round, `WHERE kind = 'R'` leaves out the credit notes, of which the map says "its amount is taken off": a sum then stands there with "Such rows are left out here, and nothing is taken off for them". Take them off, as in `sum(net) FILTER (WHERE kind = 'R') - sum(net) FILTER (WHERE kind = 'G')`. This is read from descriptions that name each value with a colon, a dash or an equals sign, or with "is" or "means", and it is silent about a value that the question names itself.
 - **A day that says what is over.** The map explains that `disposed_on` is the day on which a machine was sold, and `count(*)` takes the sold ones too. An answer that names no time and does not look there says that this day "says which ones are gone or over, and they count here too". Write `WHERE disposed_on IS NULL` when those that are still there are meant.
 - **An amount without a currency, beside a column that has one.** A system that keeps whole cents writes `12900` in `net_ct` and `CHF` in `currency`. A whole number has no currency in the map, so `sum(net_ct)` adds francs to euros. The answer says that the amount "is added up as it stands, whatever currency" that column names. The lines of an invoice have the currency of their invoice, and an answer that adds up lines says it of them too. Look which currencies there are, and change each amount with its rate inside of the sum, as in `sum(net_ct * rate)`, or take one currency. An answer that looks at the currency, or that takes an exchange rate, says nothing. Neither does one whose amounts are all in the same currency: the source is asked for that beside the question, and only when it gives no answer does the sentence stay.
@@ -337,6 +383,10 @@ fields:
 A number over a thing finds the order through the links of the map, and changes each line with the rate of its day. Each row has to lead to one order, and in one way. A question that adds these amounts up
 itself has to join that table and take one currency, or group by it. Without this word nobody knows that the amounts are in two currencies, and they would be added up as they are.
 
+**The largest ones.** A list is not refused, because nothing is added up in it. Still `ORDER BY net_amount DESC` puts 90,000 yen above 900 euros, and the first line is not the largest order. So the answer says that its lines are
+in the order of the amount, whatever currency each of them is in, also when the amount itself is not shown. And when it shows the amounts without their currency, it says in which column the currency stands. To find the largest
+ones, choose one currency in `WHERE`, or take a number of the company that changes all of them into one. The same holds for [quantities in several units](#several-units).
+
 ## A condition over rows
 
 The conditions of `rows`, `where` and `known` are written in the [language of the expressions](expressions.md), with two differences: the name of a
@@ -355,6 +405,8 @@ days_between(order_day, shipped_day) > 14
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
 - **A time without a zone is read by the clock of its connection** (`time_zone` in the connection, [databases.md](databases.md)). Without one it is taken as UTC, and an answer that has days, months
   or minutes of such a column says so: an order that Berlin wrote down at 23:30 on 31 March is one of April then.
+- **A day that a program keeps as the moment of its midnight stays this day**, also a birthday in the summer of 1980 and the end of a contract in the summer of 2045. Every change of a clock since 1916
+  and in the next ten years is known. After that a time goes by its month. In the two months in which the clock changes it can be an hour later than it is, and it is on the right day.
 - **A day that stands for "always" or for "none" is the same by every clock.** 31.12.9999 and 01.01.0001 are not moved by `time_zone`. `infinity` of PostgreSQL and each day after the
   year 9999 count as 31.12.9999, `-infinity` and each day before the year 1 as 01.01.0001. `0000-00-00` of MySQL and MariaDB is an empty column. An average of `days_between` takes 31.12.9999
   as a day in 7,972 years, so leave these rows out of it: `valid_until < 9999-12-31`.
@@ -483,6 +535,8 @@ select max(turnover) from (select order_no, turnover from order group by order_n
 - **What may not be added up is not added up here either**: averages, the customers of two months, amounts in several currencies. Shares of all lines may be: together they are 100 %.
 - **A month without an order has no line**, so it is in no average. The answer names the months that are missing.
 - The answer says what its number is made of: "Worked out of 12 lines, one for each "month"."
+- **The average of averages.** In `avg(orders_on_time)` over the months, a month with 10 orders counts as much as one with 10,000. For "an average month" that is right, and the rate of the whole year is another number. So the
+  answer says that each line counts the same (`packages/agent-spec/src/asked/same-weight.ts`). Not of sums or of how many there are.
 - **The largest order** is one number out of all orders, so the key of the order may stand inside also where it may only be shown. `select turnover from order order by turnover desc limit 1` would be the turnover of all orders
   together, so it is refused with the way to write it. In the cloud product one number can come out of up to 50,000 lines, in an agent out of as many as its read lets through.
 - Other functions over a window, such as `row_number`, `rank` and `lag`, are refused. For the first ones, sort and take `limit`. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
@@ -976,6 +1030,8 @@ chooses some, and a draft comes back:
   that. At least 98 of 100 have to be. The ones that are not are named in the draft, so that somebody looks at them;
 - whether the tax is in an amount, when a comment or a name says it in one of nine languages: "net, without VAT", `total_ttc`, `price_excl_vat`. `net` and `gross` alone say nothing,
   because many lists mean a discount by them. Only with the tax itself in a column beside them, and no discount in the table, they are taken for it, and the draft asks whether that is right;
+- in what a quantity is counted: in the unit of each row, when a column with units stands beside it (`uom`, `MEINS`, `Mengeneinheit`), or in the one that its comment or its name says ("weight in kg", `weight_kg`). When values of
+  the columns may be read and all rows have the same unit, that is the unit of the number, and the draft asks whether it stays so;
 - what a column may be used for: a text can be shown and grouped, an amount added up, a key joined. A whole number is added up when its name says that it counts something or is an amount, such as `net_cents`. A column that looks like personal data is
   `never`, whatever a model says. So is one whose example values are email addresses, telephone or account numbers, whatever its name is, and one that
   is linked to such a column. A column that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login) is `never` too, and the draft asks whether an agent needs it;

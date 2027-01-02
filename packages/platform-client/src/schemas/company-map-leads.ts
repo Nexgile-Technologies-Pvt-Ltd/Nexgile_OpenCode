@@ -27,7 +27,7 @@ const L = MAP_LEADS_LIMITS
 const Count = z.number().int().min(0)
 const Share = z.number().min(0).max(1)
 
-/** `different`: the systems say two things. `spelling`: the same, written in another way. `apart`: amounts in two currencies, which nobody can compare. */
+/** `different`: the systems say two things. `spelling`: the same, written in another way. `apart`: amounts in two currencies or quantities in two units, which nobody can compare. */
 export const MAP_DIFFER_KINDS = ['different', 'spelling', 'apart'] as const
 export type MapDifferKind = (typeof MAP_DIFFER_KINDS)[number]
 

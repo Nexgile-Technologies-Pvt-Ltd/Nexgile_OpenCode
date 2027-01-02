@@ -8,7 +8,7 @@ import { isAddress, sent } from '../asking.ts'
 import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { type Written, writeTeams } from '../texts/teams.ts'
-import { treeOf } from '../texts/there.ts'
+import { meantTree } from '../texts/there.ts'
 import { listed, timeOf } from './common.ts'
 import { calledAs, peopleWith, type User } from './people.ts'
 import { beginningIn, channelIn, chatIn, oneASecond } from './talk-places.ts'
@@ -50,7 +50,7 @@ const findChats: AppFunction = async (parts) => {
 const MOST_BYTES = 100 * 1024
 /** The text with those whom it names, who are looked up first. */
 async function bodyOf(parts: FunctionParts): Promise<JsonObject> {
-  const blocks = treeOf(String(parts.input.text))
+  const blocks = meantTree(String(parts.input.text))
   const named = new Set<string>()
   writeTeams(blocks, (id) => (named.add(id), { id, name: id }))
   const mails = [...named]

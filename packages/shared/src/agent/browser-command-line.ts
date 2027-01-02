@@ -28,6 +28,23 @@ function decodeEscapes(input: string): string {
   });
 }
 
+const WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)/;
+
+/** Whether the word behind these is the path of a file: each one of `upload`, and the one behind `--path` of `drop`. */
+function isPathNext(words: readonly string[]): boolean {
+  const name = words[0]?.toLowerCase();
+  return name === 'upload' || (name === 'drop' && words.at(-1) === '--path');
+}
+
+/**
+ * A path as Windows writes it. Its `\` stand between folders: `C:\new\report.pdf` holds no line break, no tab and no carriage
+ * return. One whose `\` are doubled is the same path.
+ */
+function readWindowsPath(word: string): string {
+  const server = /^\\\\(?!\\)/.test(word) ? 2 : 0; // `\\server\share`, with its two in front as they are
+  return word.slice(0, server) + word.slice(server).replace(/\\([\\;])/g, '$1');
+}
+
 const UNCLOSED_QUOTE_ERROR = 'Parse error: unclosed quote in browser_tool command. '
   + 'An argument that starts with a quote must end with the same quote (escape inner quotes with \\, or use array mode).';
 
@@ -262,7 +279,7 @@ function tokenizeArguments(input: string): string[] {
 
   const pushCurrent = () => {
     if (!tokenStarted) return;
-    tokens.push(decodeEscapes(current));
+    tokens.push(WINDOWS_PATH.test(current) && isPathNext(tokens) ? readWindowsPath(current) : decodeEscapes(current));
     current = '';
     tokenStarted = false;
   };

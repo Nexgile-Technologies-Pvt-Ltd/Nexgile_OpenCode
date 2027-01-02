@@ -20,7 +20,7 @@ import { LoopbackBridge } from './loopback.ts'
 import { peerAddress, Peers } from './peers.ts'
 import { MachineReleases } from './releases.ts'
 import { Placement, type CloudPlace } from './placement.ts'
-import { OwnMachineRunners } from './runners.ts'
+import { OwnMachineRunners, type Patience } from './runners.ts'
 import { OWN_MACHINES_FLAG, OwnMachines, type SignedIn } from './service.ts'
 import { networkOf } from '../../http/middleware/client-ip.ts'
 
@@ -38,6 +38,8 @@ export interface OwnMachinesOptions {
   now(): number
   enabled(orgId: string): boolean
   timing?: DoorsDeps['timing']
+  /** How long a machine that says nothing is waited for (tests). */
+  patience?: Partial<Patience>
 }
 
 export interface OwnMachinesMetrics {
@@ -122,6 +124,7 @@ export class OwnMachineServices {
       serviceUrl: config.specsAgent.mcpUrl,
       isLocal: config.env === 'development' || config.env === 'test',
       counted: (work, result) => this.metrics.calls.inc({ work, result }),
+      ...(o.patience ? { patience: o.patience } : {}),
     })
     this.doors = new MachineDoors({
       service: this.service,

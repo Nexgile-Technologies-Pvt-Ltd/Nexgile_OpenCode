@@ -115,6 +115,8 @@ In a [Runtime that Nexgile hosts](hosted-runtime.md#sign-in) nobody can give thi
 | [Indexes of your company](company-index.md) with the rights of people | The names or numbers of the groups, as the new service writes them |
 | Access keys, [workers](workers.md), links in Slack, Teams and Telegram, [accounts of people at business systems](person-access.md) | Nothing. They belong to the person here, and the person stays |
 
+One person who has another name needs nothing of this page: [somebody has another name from today](another-name.md).
+
 Another address of the Runtime itself is something else: [copies.md](copies.md#the-runtime-has-another-address-now).
 
 ## What it does not do

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type { RunnerRepository } from '@nexgile/platform-client/internal'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
-import { lineIn } from '../../__tests__/helpers/line-in.ts'
+import { lineIn, shortFolder } from '../../__tests__/helpers/line-in.ts'
 import { setLogWriters } from '../../log.ts'
 import { Checkouts } from '../checkouts.ts'
 import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
@@ -64,7 +64,7 @@ beforeAll(async () => {
   const repositories = NAMES.map(n => `acme-dev/${n}`)
   const access = { token: t.token, expiresAt: t.expiresAt, repositories, installations: [{ token: t.token, repositories }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
   broker = { get: async () => access, current: () => access, allows: (name: string) => connected.has(name.toLowerCase()), refused: () => false }
-  const sock = lineIn(mkdtempSync('/tmp/sm-'), 'git.sock')
+  const sock = lineIn(shortFolder('sm-'), 'git.sock')
   socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
   mkdirSync(join(dir, 'home'))
   env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1' }

@@ -4,6 +4,11 @@ import type { TableNames } from '../across/told.ts'
 
 const namesDays = (text: string): boolean => /\bduring\s*\(/i.test(text) || daysIn(text) !== ''
 
+const AGO = /(?<![\p{L}\p{M}])(?:ago|vor|il y a|hace|fa|há|atrás|geleden|पहले|قبل|منذ)(?![\p{L}\p{M}])|[前전]$/iu
+const BY_AGE = /\b(?:days|hours|minutes)_between\s*\([^()]*\btoday\s*\(\s*\)\s*\)\s*(?:[<>]=?|=|between\b)|[<>]=?\s*today\s*\(\s*\)/i
+/** "Parcels that left us more than 30 days ago", asked as `days_between(sent_on, today()) > 30`: the query has the time that is meant. `meant`: the words of the question, such as "30 days ago". */
+export const isByAge = (meant: string, query: string): boolean => AGO.test(meant) && BY_AGE.test(query)
+
 /**
  * Whether the time of a query is the one of this column: `turnover FILTER (WHERE during('2026-12')) AS december, complaints` is of December only in its first one. What stands in WHERE holds for
  * all of them. What stands in ORDER BY and HAVING puts the rows in order or chooses them, and the number that is shown beside them is still of all days. `at`: the place of the column behind SELECT. What nobody can read is of some time when the query names one.

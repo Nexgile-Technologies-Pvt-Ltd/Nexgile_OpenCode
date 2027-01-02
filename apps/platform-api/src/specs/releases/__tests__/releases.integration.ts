@@ -222,6 +222,22 @@ describe('one moment', () => {
     }
   })
 
+  test('the history of the project shows every version that the freeze made, page by page (#2538)', async () => {
+    const p = await project()
+    for (let n = 1; n <= 40; n++) for (const id of Object.values((await spec(p, `Page ${n}`)).documents)) await setText(id, `# Page ${n}\n\nWritten by an import.\n`)
+    const { counts } = await freeze(p)
+    expect(counts!.documents).toBe(120)
+    const shown: string[] = []
+    for (let cursor = ''; ;) {
+      const { status, body } = await call(P.admin, 'GET', `/api/v1/orgs/${A}/spec-projects/${p}/versions?kind=baseline&limit=50${cursor}`)
+      expect(status).toBe(200)
+      shown.push(...body.items.map((one: { id: string }) => one.id))
+      if (body.nextCursor === null) break
+      cursor = `&cursor=${body.nextCursor}`
+    }
+    expect([shown.length, new Set(shown).size]).toEqual([120, 120])
+  })
+
   test('a document typed in a moment ago is written to the database first, and one nobody changed keeps the version it has', async () => {
     const p = await project()
     const s = await spec(p, 'Fresh words')

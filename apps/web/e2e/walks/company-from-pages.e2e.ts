@@ -177,7 +177,7 @@ test('a company gets its rules from nothing with the pages alone, and they hold 
       await hands.tick(form.locator(`[data-invite-role="${role}"]`).getByRole('radio'))
       await hands.press(page.locator('[data-invite-send]'))
       await expect(page.locator(`[data-invite-sent="${whom.length}"]`)).toBeVisible({ timeout: 20_000 })
-      for (const who of whom) links[who] = await page.locator(`[data-invited="${emailOf(who)}"]`).getByLabel(en('web.settings.invite.done.linkFor', { email: emailOf(who) })).inputValue()
+      for (const who of whom) links[who] = await page.locator(`[data-invited="${emailOf(who)}"]`).getByRole('textbox', { name: en('web.settings.invite.done.linkFor', { email: emailOf(who) }) }).inputValue()
       if (role === 'viewer') await shot(page, '03-invited')
       await hands.press(page.getByRole('button', { name: en('web.settings.members.done') }))
       await expect(form).toHaveCount(0)

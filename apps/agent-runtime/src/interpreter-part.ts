@@ -12,6 +12,7 @@ import type { Calculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, ModelClient, Observations, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import { type LiveTalks, StoredChatTurns } from '@nexgile/agent-runtime/conversations'
+import { StoredDeeds } from '@nexgile/agent-runtime/deeds'
 import type { OpensOldFiles, Printer } from '@nexgile/agent-runtime/documents'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { peopleOfRuns, type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
@@ -135,6 +136,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     topicsByMeaning: base.around?.topics?.(base.search.topics) ?? base.search.topics,
     kept: base.around?.kept?.(kept) ?? kept,
     bases: base.around?.bases?.(base.bases, base.engine) ?? base.bases,
+    deeds: new StoredDeeds({ store }),
     chats: new StoredChatTurns({ store, keys: base.settings.encryptionKeys, clock, live: base.live, cancel, observations: base.observations }),
     plans: new StoredPlanTalk({ store, record, keys: base.settings.encryptionKeys, clock }),
     people: peopleOfRuns(base.facts),

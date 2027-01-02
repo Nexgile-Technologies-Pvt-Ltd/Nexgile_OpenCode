@@ -7,6 +7,7 @@ import { installAboveKeyboard } from '@nexgile/ui/above-keyboard'
 import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
 import { installAsTyped } from '@nexgile/ui/as-typed'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
+import { installFieldHistory } from '@nexgile/ui/field-history'
 import { installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installHalfDates, type HalfDate } from '@nexgile/ui/half-dates'
@@ -36,6 +37,8 @@ export function lookAfterHabits(address: Address, cut: (characters: number, max:
   installFrameFocus()
   // Somebody presses "Save" and types on in the next field: when the answer comes, the page does not take the keyboard to what came of it
   installFocusWhileTyping()
+  // The next person at this computer is not offered what this one looked for
+  installFieldHistory()
   // Why something was not done stands below its form, which can be below the window
   installAnswerInSight()
   // A name that is taken is marked at its field, a moment after the press: the keyboard goes there, and its words are read out

@@ -24,12 +24,12 @@ import { VoiceBox } from './ui/Voice.tsx'
 type Me = Answer<'me.get'>
 
 /** The page behind the link in an email to somebody outside. */
-const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.no', 'inbox.problem', 'inbox.question', 'inbox.values', 'runs.head')).AnswerPage }
+const ANSWER = { path: 'answer', load: async () => (await withLateTexts(import('./outside/pages/AnswerPage.tsx'), 'answer', 'content.kind', 'files', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.no', 'inbox.problem', 'inbox.question', 'inbox.values', 'runs.head', 'unsure')).AnswerPage }
 
 /** The pages for employees: they have a frame of their own, with nothing in it for whoever looks after an area. */
 const WORK = { path: 'work', load: async () => (await withLateTexts(import('./work/WorkApp.tsx'), 'work')).WorkApp }
 /** What is kept about somebody, in an area in which they have no role. */
-const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'agents.list', 'documents', 'files', 'inbox.files', 'inbox.values', 'memories', 'memories.owners', 'memory')).MyMemory }
+const MINE = { path: 'memory/me', load: async () => (await withLateTexts(import('./memory/pages/MyMemory.tsx'), 'agents.list', 'files', 'inbox.files', 'inbox.values', 'memories', 'memories.owners', 'memory', 'unsure')).MyMemory }
 /** A page that is there, and not for the roles of this person. */
 const OTHER_ROLE = { path: 'other-role', load: async () => (await withLateTexts(import('./shell/OtherRole.tsx'), 'otherRole')).OtherRole }
 const SIGNED_IN_AGAIN = { path: 'signed-in-again', load: async () => (await withLateTexts(import('./shell/SignedInAgain.tsx'), 'shell.signedInAgain')).SignedInAgain }
@@ -157,6 +157,8 @@ function ForPerson({ me, lost }: { me: Me; lost: string | undefined }) {
   const place = usePlace()
   const areas: readonly AreaOfMe[] = me.areas
   const area = place.kind === 'area' ? (areas.find((one) => one.id === place.area) ?? null) : null
+  const ofArea = areas.length > 1 ? area?.name : undefined
+  const whose = useMemo(() => ({ of: PRODUCT, area: ofArea }), [ofArea])
   const pages = area ? PAGES.filter((page) => mayOpen(page, area)) : []
   const wanted = place.kind === 'area' ? place.page : ''
   const page = pages.find((one) => one.path === wanted)
@@ -198,7 +200,7 @@ function ForPerson({ me, lost }: { me: Me; lost: string | undefined }) {
   else content = other && area ? <OpenPage key={`${area.id} ${other.path} other`} page={OTHER_ROLE} area={area} me={me} wanted={other} /> : <NoSuchPage />
   return (
     <Frame me={me} area={area} page={page?.path ?? ''}>
-      <WhosePages value={area && areas.length > 1 ? `${area.name} · ${PRODUCT}` : PRODUCT}>
+      <WhosePages value={whose}>
         <PagesForTests value={area?.isForTests === true}><PageGuard>{content}</PageGuard></PagesForTests>
       </WhosePages>
     </Frame>

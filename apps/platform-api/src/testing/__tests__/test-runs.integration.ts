@@ -722,6 +722,39 @@ describe('the lists', () => {
     expect((await list({}, P.editor2)).body.mayManage).toBe(false)
   })
 
+  test('untested tests that are answered while they are read page by page: each is read once, in every order, also after a tester got another name (#2538)', async () => {
+    for (const groupBy of ['none', 'result', 'tester']) {
+      const p = await project()
+      const cs = await cases(p, 7)
+      const { run, executions } = await aRun(P.editor, p, { caseIds: cs.map((x) => x.id), testers: [0, 3, 5].map((i) => ({ caseId: cs[i]!.id, testerId: (i === 3 ? P.editor : P.editor2).userId })) })
+      const seen: string[] = []
+      for (let cursor: string | null = null; ;) {
+        const page = await call(P.editor, 'GET', `${runPath(run.id)}/executions?${new URLSearchParams({ result: 'untested', groupBy, limit: '2', ...(cursor && { cursor }) })}`)
+        expect(page.status).toBe(200)
+        for (const { id, version } of page.body.items) {
+          seen.push(id)
+          expect((await record(P.editor, id, { version, result: 'pass' })).status).toBe(200)
+        }
+        cursor = page.body.nextCursor
+        if (!cursor) break
+      }
+      expect([groupBy, seen.toSorted()]).toEqual([groupBy, executions.map((e) => e.id).toSorted()])
+      // the whole run by the same order, one at a time
+      const whole = (await executionsOf(P.editor, run.id, { groupBy })).map((e) => e.id)
+      const one: string[] = []
+      for (let cursor: string | null = null; ;) {
+        const page = await call(P.editor, 'GET', `${runPath(run.id)}/executions?${new URLSearchParams({ groupBy, limit: '1', ...(cursor && { cursor }) })}`)
+        one.push(...page.body.items.map((e: { id: string }) => e.id))
+        cursor = page.body.nextCursor
+        if (!cursor) break
+        // the tester of the last row has another name from now on, which stands at the same place
+        if (groupBy === 'tester') await w.t.admin`update users set display_name = display_name || ' ' where id = ${P.editor2.userId}`
+      }
+      expect(one).toEqual(whole)
+      expect(errorOf(await call(P.editor, 'GET', `${runPath(run.id)}/executions?cursor=${Buffer.from("n.none..5' or true").toString('base64url')}`))).toEqual([400, 'validation_failed'])
+    }
+  })
+
   test("a case's executions in every run, newest run first; a deleted run is left out", async () => {
     const p = await project()
     const [x] = await cases(p, 1)

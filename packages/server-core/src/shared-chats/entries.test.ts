@@ -3,7 +3,7 @@ import { withOutsideFiles } from '@nexgile/shared/threads/outside-files'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { Message } from '@nexgile/core/types'
 import { NOTHING_HIDDEN, SHARED_CHAT_LIMITS, SharedChatEntry, type SharedChatHides, SharedChatLook } from '@nexgile/platform-client'
 import type { LookedAt } from '@nexgile/shared/message-rules'
@@ -107,7 +107,7 @@ describe('the copy of a chat', () => {
       step('Read', { file_path: join(folder, 'customers.csv') }, 'x', { toolDisplayName: 'Read File' }), step('Read', { file_path: '/etc/hosts' }, 'x'), step('Grep', { pattern: 'tulip-42', path: ' ' }, 'x'),
       step('WebFetch', { url: 'https://example.org/tax' }, 'x', { toolIntent: 'Read about the tax' }), step('browser_tool', {}, 'x', { toolDisplayName: 'Browser' }), step('list', { path: folder }, 'x'),
     ]), NOTHING_HIDDEN)
-    expect(look.items.map(({ label }) => label)).toEqual(['ls -la', 'src/tax.ts', 'Read File customers.csv', 'Read /etc/hosts', expect.stringMatching(/^Grep (?!.*tulip)/), 'Read about the tax', 'Browser', `list ${folder}`])
+    expect(look.items.map(({ label }) => label)).toEqual(['ls -la', 'src/tax.ts', 'Read File customers.csv', `Read ${resolve('/etc/hosts').replaceAll('\\', '/')}`, expect.stringMatching(/^Grep (?!.*tulip)/), 'Read about the tax', 'Browser', `list ${folder}`])
   })
 
   it('leaves out what may hold personal data until somebody lets it through', async () => {

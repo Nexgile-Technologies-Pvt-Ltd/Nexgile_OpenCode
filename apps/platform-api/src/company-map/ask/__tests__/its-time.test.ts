@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isOfSomeTime, isOneAtTimes, looksInAllDays, twoAtOnce } from '../its-time.ts'
+import { isByAge, isOfSomeTime, isOneAtTimes, looksInAllDays, twoAtOnce } from '../its-time.ts'
 
 const TWO = "SELECT region, turnover FILTER (WHERE during('2026-12')) AS december, complaints, december / complaints AS each, 100 * (december - complaints) FROM customer GROUP BY region"
 
@@ -90,4 +90,11 @@ test('two times in which one row cannot lie at once', () => {
   for (const where of ["during(v.held_on, '2026')", "during(v.held_on, '2026') AND during(v.held_on, '2026-03')", "during('2026-Q1') AND during('2026-03')", "during(v.held_on, '2024') OR during(v.held_on, '2025')", "during(v.held_on, '2025') AND NOT during(v.held_on, '2024')",
     "during(v.held_on, '2025') AND during(v.paid_on, '2026')", "during(v.held_on, '2025') AND EXISTS (SELECT 1 FROM bill b WHERE b.visit = v.no AND during(b.sent_on, '2026'))", "v.note = 'during(2024) and during(2025)'", 'NOT v.is_test']) expect([where, both(where)]).toEqual([where, null])
   expect(twoAtOnce("SELECT visits FILTER (WHERE during('2025')) AS a, visits FILTER (WHERE during('2026')) AS b FROM visit WHERE during('2026')")).toBeNull()
+})
+
+test('"more than 30 days ago" is chosen by the age of a row, and no other time is', () => {
+  const OLD = 'SELECT late_parcels FROM parcel WHERE days_between(sent_on, today()) > 30'
+  for (const meant of ['30 days ago', 'two weeks ago', 'vor zwei Wochen', 'il y a deux semaines', 'hace un mes', 'due settimane fa', 'três meses atrás', '3か月前', '两周前', '3개월 전', 'तीन महीने पहले', 'قبل شهرين']) expect([meant, isByAge(meant, OLD)]).toEqual([meant, true])
+  expect(isByAge('30 days ago', 'SELECT parcels FROM parcel WHERE sent_on < today() - 30')).toBe(true)
+  for (const [meant, query] of [['last year', OLD], ['2026', OLD], ['先月', OLD], ['30 days ago', 'SELECT parcels FROM parcel'], ['30 days ago', 'SELECT avg(days_between(sent_on, today())) FROM parcel']] as const) expect([meant, query, isByAge(meant, query)]).toEqual([meant, query, false])
 })

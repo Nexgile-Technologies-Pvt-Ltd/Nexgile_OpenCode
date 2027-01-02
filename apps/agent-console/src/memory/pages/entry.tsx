@@ -225,7 +225,7 @@ const REFUSED = { changed: 'memory.refused.changed', hidden: 'memory.refused.hid
 
 export function NotDone({ failure: { error, isHeard } }: { failure: Pick<Failure, 'error' | 'isHeard'> }) {
   const { t } = useTexts()
-  if (error === null) return <Notice kind="bad" title={t(isHeard ? 'shell.notDone' : 'documents.unsure')} />
+  if (error === null) return <Notice kind="bad" title={t(isHeard ? 'shell.notDone' : 'unsure.done')} />
   if (error.reason !== null && Object.hasOwn(REFUSED, error.reason)) return <Notice kind="bad" title={t(REFUSED[error.reason as keyof typeof REFUSED])} />
   return <ErrorWords error={error} />
 }

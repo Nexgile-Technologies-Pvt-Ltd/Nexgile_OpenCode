@@ -4,6 +4,8 @@ import { type Block, type Inline, joined, type ListItem, type Look, LOOKS } from
 const WORDS = [
   'a', 'word', 'Größe', '数量', '🙂', '*', '**', '_', '__', 'snake_case', '~', '~~5', '`', '``', '#', '# x', '1.', '2) y', '-', '- z', '+', '>', '> q', '=', '===', '---', '|', 'a|b', '[', ']', '](', '[x]', '[ ]', '(b)', 'http://x.test/_a_?b=c', 'www.x.test', '!', '![', '<', '<b>', '</u>',
   '<!-- c -->', '&', '&amp;', '&#65;', '&lt', '\\', '\\*', 'C:\\temp\\new', '"quoted"', '(round)', '...', '100%', '$1', '{x}', ':-)', '@somebody', '[[x', 'x]]', '5 * 3 * 2', '* * *', 'a*b*c', "O'Neill", '2<3', 'x>y', '\u00a0', '–',
+  // what only a model means with it
+  '$x^2$', '$5', '$', '\\(a\\)', '\\[b\\]', 'x^2', '^', 'H~2~O', '2*3*4', '[^1]', '[^1]: note', '•', '• point', '· a', '– a', ': means', '##x', '| a | b |', '|', '<b>b</b>', '<br>', '<sub>', '&alpha;', '&copy;', '[!INFO]', '☐',
 ]
 const LINKS = ['https://example.test/a_b(c)?x=1&y=2', 'https://example.test/', 'mailto:kim@kunde.test', 'http://example.test/ä b'.replace(' ', '%20'), 'https://example.test/?a=1&amp;b=2']
 
@@ -28,8 +30,8 @@ export function madeTree(seed: number): Block[] {
       if (kind === 2) return { kind: 'part', what: 'macro "toc"', id: '1a2b3c4d' }
       const spoken = look()
       const words = text()
-      // code in one line holds no lonely room at its ends, and a code of nothing but room is none
-      return { kind: 'text', text: spoken.code ? words.trim() || 'x' : words, ...spoken }
+      // code in one line holds no lonely room at its ends, and a code of nothing but room is none. In a cell, none can hold "\\|"
+      return { kind: 'text', text: spoken.code ? words.trim().replaceAll('\\|', '|') || 'x' : words, ...spoken }
     })
     return tidy(all)
   }

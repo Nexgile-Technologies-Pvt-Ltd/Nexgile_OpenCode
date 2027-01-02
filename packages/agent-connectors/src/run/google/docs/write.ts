@@ -7,7 +7,7 @@
  *
  * The requests of one batch are done one after the other, and each one moves what stands behind it. So whoever changes several places begins with the last.
  */
-import { type Block as Tree, type Inline, inlineOf, joined, type ListItem, type Look, lookOf, treeOf } from '@nexgile/agent-spec/text-tree'
+import { type Block as Tree, type Inline, inlineOf, joined, type ListItem, type Look, lookOf, meantTree } from '@nexgile/agent-spec/text-tree'
 import { BadInput } from '../../../calls/fill.ts'
 import type { Json, JsonObject } from '../../../json.ts'
 import { PAGE, withPages } from './markdown.ts'
@@ -127,14 +127,14 @@ export function blocksOf(markdown: string): NewBlock[] {
       }
     }
   }
-  for (const tree of treeOf(withPages(markdown))) block(tree, 0)
+  for (const tree of meantTree(withPages(markdown))) block(tree, 0)
   return all
 }
 export const MOST_COLUMNS = 20
 /** What stands in a new cell. The letters of a head are bold. */
 export const cellOf = (runs: readonly Run[], style: JsonObject = {}, isHead = false): NewParagraph => ({ kind: 'paragraph', runs: runs.map((run) => (isHead ? { ...run, look: { ...run.look, strong: true } } : run)), style: { namedStyleType: 'NORMAL_TEXT', ...style }, bullet: null })
 /** What a list or a table in a cell says, on lines of its own: a cell holds text. */
-export const cellRuns = (markdown: string): Run[] => runsOf(inlineOf(treeOf(markdown)))
+export const cellRuns = (markdown: string): Run[] => runsOf(inlineOf(meantTree(markdown)))
 
 /**
  * How the new blocks stand beside the others.

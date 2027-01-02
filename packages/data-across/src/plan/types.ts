@@ -61,10 +61,15 @@ export interface PlanPairs {
     isMovedOnly: boolean
   }
 }
-/** Which of several rows with one key counts, when the map says it: one that did not move goes before one that did, then the earlier one, and then the one whose own key comes first. */
+/**
+ * Which of several rows with one key counts, when the map says it: one that did not move goes before one that did, then the earlier one, and then the one whose own key comes first.
+ * Or, of a table that keeps a row for each time (`historyOf`), the row of today.
+ */
 export interface PlanFirst {
   /** The field with the day or the time. */
   by?: string
+  /** The fields with the days between which a row held, and today. A row that holds today goes before the others, and of those the one that began last. */
+  now?: { from: string; until: string; day: string }
   then: readonly string[]
 }
 

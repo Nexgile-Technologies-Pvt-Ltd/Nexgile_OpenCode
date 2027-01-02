@@ -263,13 +263,13 @@ for (const [width, language] of [[390, 'en'], [320, 'de']] as const) {
 }
 
 test('with 1,000 runs and a long conversation the page has its content in under a second', { tag: '@speed' }, async ({ bench, context }) => {
-  await filled(bench, 'oracle', 1_000)
-  const page = await open(bench, context, 'oracle', ['operator'], '?last=30d', 'Tim')
+  await filled(bench, 'pythia', 1_000)
+  const page = await open(bench, context, 'pythia', ['operator'], '?last=30d', 'Tim')
   for (const question of ['How many runs were there?', 'Why have runs become slower?', 'Which errors came most often?']) await expect(await ask(page, question)).toContainText('Reads only what you may see.')
   const took: number[] = []
   for (let time = 0; time < 10; time++) {
     await page.goto('about:blank')
-    await page.goto(`${bench.address}/areas/oracle/runs?last=30d`, { waitUntil: 'commit' })
+    await page.goto(`${bench.address}/areas/pythia/runs?last=30d`, { waitUntil: 'commit' })
     // asked in the page with each frame: `expect` looks again only after half a second
     took.push(await (await page.waitForFunction(() => {
       const isThere = document.querySelectorAll('main [aria-label="Questions and answers of today"] ol > li').length === 3 && document.querySelector('main tbody input[type=checkbox]')?.checkVisibility()

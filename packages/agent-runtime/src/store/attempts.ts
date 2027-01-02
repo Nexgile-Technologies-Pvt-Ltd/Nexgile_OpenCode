@@ -156,6 +156,8 @@ export interface NewAttempt {
   inputDigest: string
   keyIsSent: boolean
   undoes?: string | null
+  /** What the run takes back itself with it. */
+  makesUpFor?: string | null
   note?: JsonObject
   at: Date
 }
@@ -165,9 +167,9 @@ export async function addAttempt(tx: AreaTx, a: NewAttempt): Promise<AttemptRow 
   const input = toColumns(a.input, `runs/${a.runId}`)
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_digest, input_size, input_canonical, is_repeatable, undoes, note, claimed_at, changed_at)
+      insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_digest, input_size, input_canonical, is_repeatable, undoes, makes_up_for, note, claimed_at, changed_at)
       values (${tx.area}, ${a.id}, ${a.runId}, ${a.caseId}, ${a.releaseDigest}, ${a.requestKey}, ${a.action}, ${a.key}, ${JSON.stringify(a.keyFields)}::text::jsonb,
-        ${input.json}::text::jsonb, ${input.digest ?? a.inputDigest}, ${input.size}, ${a.inputDigest}, ${a.keyIsSent}, ${a.undoes ?? null}, ${JSON.stringify(a.note ?? {})}::text::jsonb, ${a.at}, ${a.at})
+        ${input.json}::text::jsonb, ${input.digest ?? a.inputDigest}, ${input.size}, ${a.inputDigest}, ${a.keyIsSent}, ${a.undoes ?? null}, ${a.makesUpFor ?? null}, ${JSON.stringify(a.note ?? {})}::text::jsonb, ${a.at}, ${a.at})
       on conflict do nothing
       returning ${columns(tx)}`,
   )

@@ -71,6 +71,20 @@ export function kindsBehind(left: readonly string[], text: string, question: Che
   return kindsIn(text, far, askable).filter((one) => one.known === null)
 }
 
+/**
+ * "How many kWh of gas did we bill?" counted every bill of the customers who have a contract for gas, with their electricity in it (#2481). Each line of a bill says itself whether it is gas, and the query
+ * chose by the contracts. Here are the kinds of the rows that are counted or added up, also where a number of the company has them, and the words of the question by which the query chooses elsewhere.
+ */
+export function kindsCounted(asking: string, text: string, question: CheckedQuestion, askable: Askable): { kinds: KindColumn[]; words: string[] } {
+  const said = [...text.matchAll(/'((?:[^']|'')*)'/g)].flatMap(([, value]) => wordsOf(value!)).filter((word) => /\p{L}{3}/u.test(word))
+  const words = [...new Set(wordsOf(asking))].filter((word) => said.some((one) => isSame(one, word)))
+  if (words.length === 0) return { kinds: [], words }
+  const counted = new Set(lookedAt(text, question, askable).rows.map(({ id }) => id))
+  const own = askable.tables.filter(({ id }) => counted.has(id))
+  const things = askable.tables.filter(({ thing }) => thing?.parts.length === 1 && counted.has(thing.parts[0]!.table.id) && !own.some(({ id }) => id === thing.parts[0]!.table.id))
+  return { kinds: kindsIn(text, { ...question, tables: [...own, ...things].map(({ id }) => ({ as: id, id, isOptional: false, on: null })), chosen: [] }, askable), words }
+}
+
 /** The words of a question of which neither the query nor the names of what it uses say anything. */
 export function wordsLeft(asking: string, text: string, question: CheckedQuestion, { tables, numbers, overThings }: Askable): string[] {
   const used = new Set([...question.tables, ...(question.chosen ?? []).flatMap((one) => one.tables)].map(({ id }) => id))

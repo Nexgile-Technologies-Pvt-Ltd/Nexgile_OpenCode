@@ -89,7 +89,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('entry.valid.until', { as: v.lastDay }),
   // since when the text counts in the company map, which is the version that it is a copy of
   ...all('test.at object.company_map link.company_map map_match.company_map map_thing.company_map map_word.company_map number.company_map', { as: v.moment }),
-  ...all('agent.sources.every_sentence step.sources.every_sentence agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
+  ...all('agent.sources.every_sentence step.sources.every_sentence agent.sources.what_was_done step.sources.what_was_done agent.memory.propose.ask data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
   ...all('agent_call.data call.headers call.query call.record call.search call.facts call.ask_facts call.to call.values document.fields check.times check.with prompt.values row.then step.fields step.key step.output step.with table.otherwise test.input', { as: v.any }),
@@ -285,6 +285,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['object.questions.rows', { as: v.rowsOfRole }],
   ['object_field.agents_may', { as: v.rights }],
   ...all('object_field.written', { as: v.word('writtenDay') }),
+  ...all('object_field.unit object_field.unit_field', PLAIN),
   ...all('number.tax object_field.tax', { as: v.word('tax') }),
   ['object_field.value_words', { as: v.wordOfValues }],
   ['object_field', { as: v.dataType }],

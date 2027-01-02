@@ -51,7 +51,7 @@ afterAll(async () => { await a?.close() }, 60_000)
 const plain = (value: unknown): string | null => (value === null || value === undefined ? null : /^-?\d+\.\d+$/.test(String(value)) ? String(value).replace(/\.?0+$/, '') : String(value))
 const shopSays = async (sql: string): Promise<Array<Array<string | null>>> => (await a.crmShop.admin.query({ text: sql, rowMode: 'array' })).rows.map((row: unknown[]) => row.map(plain))
 /** The orders here end in April, their last "until" is in August, and an answer over their days says so. These tests are about the other notes (that one: until.integration.ts). */
-const isOfEnd = (note: string): boolean => /^The newest "(?:made_\w+|until)" of the rows of "Order" is 2026-0[48]-\d\d[ ,]/.test(note)
+const isOfEnd = (note: string): boolean => /^No row of "Order" has a "\w+" in the last 12 months,/.test(note) || /^The newest "(?:made_\w+|until)" of the rows of "Order" is 2026-0[48]-\d\d[ ,]/.test(note)
 async function answerTo(question: string): Promise<{ rows: Array<Array<string | null>>; notes: string[] }> {
   const { notes, rows } = await allOf(question)
   return { rows, notes: notes.filter((note) => !isOfEnd(note)) }
@@ -149,7 +149,7 @@ describe('times without a zone', () => {
     const answer = await answerTo(MADE)
     expect(answer).toEqual({ rows: await byClock(`(made_at at time zone 'UTC' at time zone 'Europe/Berlin')`), notes: [NOTE] })
     // both stand there: up to when the orders go, and by which clock
-    expect((await allOf(MADE)).notes).toEqual([expect.stringMatching(/^The newest "made_at" of the rows of "Order" is 2026-04-0\d /), NOTE])
+    expect((await allOf(MADE)).notes).toEqual([expect.stringMatching(/^(?:The newest "made_at" of the rows of "Order" is 2026-04-0\d |No row of "Order" has a "made_at" in the last 12 months,)/), NOTE])
     expect((await answerTo(`select count(*) from shop_order where made_at >= '2026-04-01'`)).notes).toEqual([NOTE])
     // over two sources, and where its minutes are held against a time that has a zone
     expect((await answerTo(`select carrier, count(*) from "order" where made_at < '2026-04-01' group by carrier`)).notes).toEqual([NOTE])

@@ -32,6 +32,21 @@ test('the share of each region in all of them, over two systems and with the num
   expect([JSON.stringify(answer!.facts).includes('sum'), answer!.isCut]).toEqual([false, false])
 })
 
+test('by how many percent something has changed has no number where it was a loss before, over two systems and with the number of the company', async () => {
+  // as if each region had cost the same: the smaller ones have made a loss
+  const regions = by(({ customer }) => regionOf(customer)).toSorted()
+  const costs = Math.round(ALL / regions.length / 100)
+  const right = regions.map(([region, cents]) => [region, cents <= costs * 100 ? null : shown((100 * costs * 100) / (cents - costs * 100))])
+  const lost = right.filter(([, value]) => value === null).length
+  expect([lost > 0, lost < right.length]).toEqual([true, true])
+  for (const [name, query, number] of REGIONS) {
+    const { question, answer } = await a.ask(query.replace('%s', `100 * (${number} - (${number} - ${costs})) / (${number} - ${costs}) AS change`))
+    expect([name, question.message, answer?.rows.map(([region, value]) => [region, value === null ? null : shown(Number(value))])]).toEqual([name, null, right])
+    const why = answer!.notes.filter((note) => note.includes('has no number'))
+    expect([name, why]).toEqual([name, [`"change" has no number in ${lost} of these ${right.length} lines, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.`]])
+  }
+})
+
 test('of the customers with the largest sums, out of more lines than an answer shows', async () => {
   // no line of an answer is left for a share of the whole when the source gives a few at once
   await a.limits(a.erp, { rows: 50 })

@@ -20,6 +20,7 @@ setDefaultTimeout(120_000)
 
 /** The request in `route-fixtures.ts` meets something that is not there, or that is so already. This is the line when there is something. */
 const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
+  'approvals.translate': 'text.translated',
   'asked.change': 'asked.changed',
   'asked.switch': 'asked.switched_on',
   'case_tests.withdraw': 'case.kept_back',
@@ -88,6 +89,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'public_agents.open': 'public_agent.opened',
   'quality_rounds.stop': 'quality.round_stopped',
   'questions.add_file': 'file.refused',
+  'questions.translate': 'text.translated',
   'releases.activate': 'release.activated',
   'rechecks.again': 'recheck.opened_again',
   'rechecks.change': 'recheck.changed',
@@ -100,6 +102,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.program_again': 'code.run_again',
   'runs.raise_class': 'case.class_decided',
   'runs.retry_step': 'step.retried',
+  'runs.settle': 'run.settled',
   'runs.stop_tries': 'tries.stopped',
   'runs.stop_worker': 'job.stopped',
   'runs.take_computer': 'computer.taken',

@@ -113,6 +113,20 @@ export interface SaidOutside {
   answer?: JsonObject
 }
 
+/** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
+export interface TwoWays {
+  /** `/day`, `/parts/1/on` */
+  path: string
+  kind: 'day' | 'number'
+  /** As it stands in the text. */
+  written: string
+  took: string
+  other: string
+  /** What says that the other one is meant: the same text, with `by`; what the area says about how people write there; the language of the text, in `by`, such as `fr`; or nothing. */
+  tells: 'text' | 'area' | 'language' | 'nothing'
+  by?: string
+}
+
 export interface ApprovalRequest {
   scope: RunScope
   requestKey: string
@@ -153,6 +167,11 @@ export interface ApprovalRequest {
    * `askedBy` is `calculation-check` then, unless there is another reason too.
    */
   isCalculated?: boolean
+  /**
+   * Days and numbers of the input that somebody took out of a text where they can be two, such as "03/04/2027", and nothing in the case says that it is
+   * the one that was taken. `askedBy` is `reading-check` when a person is asked because of it alone.
+   */
+  twoWays?: TwoWays[]
   /**
    * Why the system itself wants a person to say yes, also when the package asks nobody: everybody can see it, it goes to many, and so on. `askedBy` is
    * `system-check` then, unless there is another reason too.

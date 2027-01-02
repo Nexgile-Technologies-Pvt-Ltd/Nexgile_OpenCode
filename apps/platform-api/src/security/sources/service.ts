@@ -267,9 +267,11 @@ interface ShownProjectRow {
   problem: FindingSourceProblem | null
   lastReadAt: Date | null
   open: number
+  /** The name as the database writes it in small letters: here it can be another word, in some languages. */
+  sort: string
 }
 
-const cursorOf = (row: ShownProjectRow): string => Buffer.from(JSON.stringify([row.name.toLowerCase(), row.id])).toString('base64url')
+const cursorOf = (row: ShownProjectRow): string => Buffer.from(JSON.stringify([row.sort, row.id])).toString('base64url')
 function readCursor(cursor: string): [string, string] {
   try {
     const [name, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as [unknown, unknown]
@@ -289,12 +291,12 @@ export async function shownProjects(
     ${id ? tx.fragment`and p.id = ${id}` : tx.fragment`and p.is_there`} and ${holdsWords(tx, tx.fragment`concat_ws(' ', p.name, r.full_name)`, query)}
     ${only === 'unplaced' ? tx.fragment`and p.repository_id is null and p.is_on` : only === 'troubled' ? tx.fragment`and p.problem is not null and p.is_on` : tx.fragment``}`
   const rows = await tx.named('security.source_projects')<ShownProjectRow>`
-    select p.id, p.name, p.url, p.branch, p.repository_id as "repositoryId", r.full_name as "repositoryName", p.is_on as "isOn", p.is_there as "isThere", p.problem, p.last_read_at as "lastReadAt", p.open
+    select p.id, p.name, p.url, p.branch, p.repository_id as "repositoryId", r.full_name as "repositoryName", p.is_on as "isOn", p.is_there as "isThere", p.problem, p.last_read_at as "lastReadAt", p.open, lower(p.name) as sort
     ${from} ${after ? tx.fragment`and (lower(p.name), p.id) > (${after[0]}, ${after[1]}::uuid)` : tx.fragment``} order by lower(p.name), p.id limit ${limit + 1}`
   const [counted] = await tx.named('security.source_projects_count')<{ n: number }>`select count(*)::int as n ${from}`
   const items = rows.slice(0, limit)
   return {
-    items: items.map(({ repositoryId, repositoryName, lastReadAt, ...row }) => ({ ...row, repository: repositoryId ? { id: repositoryId, fullName: repositoryName ?? '' } : null, lastReadAt: lastReadAt?.toISOString() ?? null })),
+    items: items.map(({ repositoryId, repositoryName, lastReadAt, sort: _sort, ...row }) => ({ ...row, repository: repositoryId ? { id: repositoryId, fullName: repositoryName ?? '' } : null, lastReadAt: lastReadAt?.toISOString() ?? null })),
     nextCursor: rows.length > limit ? cursorOf(items.at(-1)!) : null, total: counted!.n,
   }
 }

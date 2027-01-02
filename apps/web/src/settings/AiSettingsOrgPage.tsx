@@ -70,7 +70,7 @@ import { TalkPanel } from './TalkPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
 import { AcceptOneByOnePanel } from './AcceptOneByOnePanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
-import { UsesAiPanel, useUsesAi } from './UsesAiPanel'
+import { UsesAiNotRead, UsesAiPanel, useUsesAi } from './UsesAiPanel'
 import {
   connectionChoiceName,
   aiPageControls,
@@ -154,7 +154,7 @@ function AiSettings() {
   const atLimit = snapshot.status !== 'loading' && atConnectionLimit(connections.length, limit.current)
   const takenSlugs = useMemo(() => connections.map(c => c.slug), [connections])
 
-  const [readUsesAi, setUsesAi, isAsked] = useUsesAi(org.orgId)
+  const { usesAi: readUsesAi, isAsked, error: usesAiError, again: askUsesAi, put: setUsesAi } = useUsesAi(org.orgId)
   // an organisation without AI sees its switch, and the connections that it may want to delete
   const usesAi = readUsesAi !== false
   const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit && usesAi
@@ -284,6 +284,7 @@ function AiSettings() {
       </div>
       {isAsked && <div data-answer-waits="" />}
       {readUsesAi !== null && <UsesAiPanel key={org.orgId} canEdit={controls.editPolicy} usesAi={usesAi} onChanged={setUsesAi} />}
+      {usesAiError !== null && <UsesAiNotRead error={usesAiError} onRetry={askUsesAi} />}
 
       {(usesAi || connections.length > 0) && <SettingsCard
         id="settings-ai-connections"

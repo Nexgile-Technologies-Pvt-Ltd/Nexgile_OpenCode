@@ -28,6 +28,7 @@ const PACKAGES_SHOWN = 6
 
 function Piece({ piece }: { piece: RepairBatchPiece }) {
   const { t } = useTranslation()
+  const id = useId()
   const { state, repository, packages, pullRequest, link, why, said, findings } = piece
   const { icon: Icon, look } = PIECE[state]
   const names = packages.slice(0, PACKAGES_SHOWN).map((one) => `${written(one.name)} ${raiseWords(one)}`)
@@ -35,14 +36,14 @@ function Piece({ piece }: { piece: RepairBatchPiece }) {
   return (
     <li className="flex min-w-0 flex-col gap-0.5 border-t border-border py-2 text-label-sm first:border-t-0" data-piece={piece.n} data-piece-state={state}>
       <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{written(repository.fullName)}</span>
+        <span id={id} dir="auto" className="min-w-0 font-medium wrap-anywhere">{written(repository.fullName)}</span>
         <span className={`inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 font-medium ${look}`}><Icon aria-hidden="true" className="size-3.5 shrink-0" />{t(PIECE_KEYS[state])}</span>
         {pullRequest && (
           <a href={pullRequest.url} target="_blank" rel="noreferrer" className={`${LINK} inline-flex min-h-6 items-center gap-1`} data-piece-pull-request={pullRequest.number}>
             {t('web.security.repair.pullRequest', { number: pullRequest.number })}<ExternalLink aria-hidden="true" className="size-3 shrink-0" /><span className="sr-only">{t('web.security.detail.newTab')}</span>
           </a>
         )}
-        {link && <a href={link} className={`${LINK} inline-flex min-h-6 items-center`} data-piece-thread="">{t('web.security.repair.thread')}</a>}
+        {link && <a href={link} aria-describedby={id} className={`${LINK} inline-flex min-h-6 items-center`} data-piece-thread="">{t('web.security.repair.thread')}</a>}
       </span>
       <span dir="auto" className="text-secondary wrap-anywhere">
         {[left > 0 ? t('web.security.batch.packagesMore', { packages: names.join(', '), number: formatNumber(left) }) : names.join(', '), closesWords(t, piece.closes) || t('web.security.list.found', { count: findings, number: formatNumber(findings) })].filter(Boolean).join(' · ')}

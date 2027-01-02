@@ -16,6 +16,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { openDialog } from '../../ui/open-dialog.ts'
+import { noSourceKey } from '../../sentences/words.ts'
 import { visible } from '../../ui/outside.ts'
 import { Waiting } from '../../ui/Page.tsx'
 import { firstPlace, inBase, isForPeople, onWeb } from '../source-place.ts'
@@ -81,7 +82,7 @@ function Over({ onClose, ...rest }: Omit<SourcePanelProps, 'isBeside'>) {
 }
 
 const headOf = (texts: Words, source: Opened): { title: string; number: number | null } =>
-  source.kind === 'source' ? { title: sourceTitle(texts, source), number: source.number } : { title: source.kind === 'words' ? source.title : texts.t(source.is === 'none' ? 'sentences.none' : 'sentences.unknown'), number: null }
+  source.kind === 'source' ? { title: sourceTitle(texts, source), number: source.number } : { title: source.kind === 'words' ? source.title : texts.t(noSourceKey(source)), number: null }
 
 function Head({ id, heading, title, number, onClose }: { id: string; heading?: React.RefObject<HTMLHeadingElement>; title: string; number: number | null; onClose(): void }) {
   const { t } = useTexts()
@@ -123,18 +124,18 @@ function Body({ place, conversation, source, times, onOpen }: Pick<SourcePanelPr
 }
 
 /** What is missing, what the sources say instead, and a way to each of them. */
-function Unsourced({ sentence: { text, missing, says, sources }, onOpen }: { sentence: Extract<Opened, { kind: 'unsourced' }>; onOpen(source: Opened): void }) {
+function Unsourced({ sentence: { text, deed, missing, says, sources }, onOpen }: { sentence: Extract<Opened, { kind: 'unsourced' }>; onOpen(source: Opened): void }) {
   const { t, language } = useTexts()
   return (
     <Scrolls>
       <blockquote dir="auto" className="border-s-4 border-control ps-3 break-words whitespace-pre-wrap">{visible(text)}</blockquote>
-      {missing.length > 0 && <p className="break-words">{t('sentences.missing', { missing: new Intl.ListFormat(language, { type: 'conjunction' }).format(missing.map(visible)) })}</p>}
-      {says !== '' && <p className="break-words">{t('sentences.says', { says: visible(says) })}</p>}
+      {missing.length > 0 && <p className="break-words">{t(deed ? 'sentences.work.missing' : 'sentences.missing', { missing: new Intl.ListFormat(language, { type: 'conjunction' }).format(missing.map(visible)) })}</p>}
+      {says !== '' && <p className="break-words">{t(deed ? 'sentences.work.says' : 'sentences.says', { says: visible(says) })}</p>}
       {sources.length === 0 ? (
-        missing.length === 0 && says === '' && <p className="text-secondary">{t('sentences.nothingAbout')}</p>
+        missing.length === 0 && says === '' && <p className="text-secondary">{t(deed ? 'sentences.work.nothingAbout' : 'sentences.nothingAbout')}</p>
       ) : (
         <div>
-          <p className="font-medium">{t('sentences.about')}</p>
+          <p className="font-medium">{t(deed ? 'sentences.work.about' : 'sentences.about')}</p>
           <ul className="mt-1 space-y-1">
             {sources.map(({ name, opens }, index) => (
               <li key={index} className="break-words">

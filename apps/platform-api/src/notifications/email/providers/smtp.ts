@@ -53,6 +53,9 @@ export function smtpError(err: unknown): EmailPermanentError | EmailTransientErr
   return new EmailTransientError(`SMTP ${e.code ?? 'error'}: ${reply}`)
 }
 
+/** Whether the server has every letter of a message. */
+interface Sent { isWhole: boolean }
+
 /** The domain of an address in `Name <user@domain>` or `user@domain` form. */
 export function domainOf(from: string): string {
   const m = /@([A-Za-z0-9.-]+)>?\s*$/.exec(from)
@@ -89,14 +92,12 @@ export function createSmtpProvider(o: { url: string; requireTls: boolean; token?
       return await work()
     }
   }
-  /** The messages of which the server has every letter, by their `Message-ID`. */
-  const whole = new Set<string>()
   transport.use('stream', (mail, done) => {
-    const id = String(mail.data.messageId)
+    const { sent } = mail.data as { sent?: Sent }
     mail.message.processFunc((message) => {
       const read = new PassThrough()
       message.once('error', (error) => read.destroy(error))
-      read.once('end', () => whole.add(id))
+      read.once('end', () => { if (sent) sent.isWhole = true })
       return message.pipe(read)
     })
     done()
@@ -108,7 +109,10 @@ export function createSmtpProvider(o: { url: string; requireTls: boolean; token?
       signal.throwIfAborted()
       const messageId = `<${msg.idempotencyKey}@${domainOf(msg.from)}>`
       const headers = Object.fromEntries(Object.entries({ ...BY_A_PROGRAM, ...msg.headers }).map(([k, v]) => [k, { prepared: true, value: v.replace(/[\r\n]+/g, ' ') }]))
+      // of this send alone: the same message may be on its way a second time
+      const sent: Sent = { isWhole: false }
       const sending = signedIn(() => transport.sendMail({
+        ...{ sent },
         from: msg.from,
         to: msg.to,
         ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
@@ -122,7 +126,7 @@ export function createSmtpProvider(o: { url: string; requireTls: boolean; token?
         disableFileAccess: true,
       }))
       const aborted = new Promise<never>((_, reject) => {
-        const onAbort = () => reject(whole.has(messageId) ? new EmailUnansweredError('SMTP: no answer to the message yet') : new EmailTransientError('SMTP send timed out'))
+        const onAbort = () => reject(sent.isWhole ? new EmailUnansweredError('SMTP: no answer to the message yet') : new EmailTransientError('SMTP send timed out'))
         if (signal.aborted) onAbort()
         else signal.addEventListener('abort', onAbort, { once: true })
       })
@@ -132,10 +136,10 @@ export function createSmtpProvider(o: { url: string; requireTls: boolean; token?
       } catch (err) {
         if (err instanceof EmailTransientError || err instanceof EmailPermanentError) throw err
         const error = smtpError(err)
-        throw whole.has(messageId) && (err as SmtpError).responseCode === undefined ? new EmailUnansweredError(error.message) : error
+        throw sent.isWhole && (err as SmtpError).responseCode === undefined ? new EmailUnansweredError(error.message) : error
       } finally {
         // a send that lost the race still ends on its own (socket timeout); its result is ignored
-        void sending.catch(() => {}).finally(() => whole.delete(messageId))
+        void sending.catch(() => {})
       }
     },
     async close() {

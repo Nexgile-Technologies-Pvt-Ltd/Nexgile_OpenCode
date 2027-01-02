@@ -58,6 +58,7 @@ internal static class Api
         agents.get GET /api/v1/areas/{area}/agents/{package}/{agent}
         costs.list GET /api/v1/areas/{area}/costs
         costs.beside_runs GET /api/v1/areas/{area}/costs/beside-runs
+        costs.by_account GET /api/v1/areas/{area}/costs/by-account
         budgets.list GET /api/v1/areas/{area}/budgets
         alerts.list GET /api/v1/areas/{area}/alerts
         alerts.told GET /api/v1/areas/{area}/told-alerts
@@ -358,6 +359,9 @@ internal static class Api
         run_files.records GET /api/v1/areas/{area}/run-files/{file}/records
         runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+        runs.left GET /api/v1/areas/{area}/runs/{run}/left
+        stops.would_end GET /api/v1/areas/{area}/stops/would-end
+        stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
         models.times GET /api/v1/areas/{area}/models/times
         actions.find GET /api/v1/areas/{area}/actions
@@ -422,7 +426,7 @@ public sealed record MeAreas
     [JsonPropertyName("name")] public string Name { get; init; } = null!;
     [JsonPropertyName("roles")] public IReadOnlyList<string> Roles { get; init; } = null!;
     [JsonPropertyName("sees")] public MeAreasSees Sees { get; init; } = null!;
-    /// <summary>a2a, across, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench</summary>
+    /// <summary>a2a, across, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, translations, usage, web, workbench</summary>
     [JsonPropertyName("features")] public IReadOnlyList<string>? Features { get; init; }
     [JsonPropertyName("classes")] public IReadOnlyList<MeAreasClasses>? Classes { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }

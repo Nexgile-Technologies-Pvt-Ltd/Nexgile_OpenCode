@@ -1,5 +1,6 @@
 /** A no to an approval: with a reason, and with the values that the person would have wanted. */
 import { nameOf } from '@nexgile/agent-spec/values'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -83,7 +84,7 @@ export function SayNo({ view, isOff, onSend }: SayNoProps) {
               </label>
             ))}
           </div>
-          {bad && <p id={`${id}-problem`} className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('inbox.field.unclear')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
+          {bad && <p id={`${id}-problem`} className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('unsure.number')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
         </details>
       )}
       <Button type="submit" disabled={isOff}>
@@ -104,6 +105,6 @@ function Wanted({ value, isNumber, problemId, onChange }: { value: string | bool
         <option value="false">{t('runs.no')}</option>
       </select>
     )
-  if (isNumber) return <input inputMode="decimal" defaultValue={value} {...wrong} onChange={(event) => onChange(event.target.value)} className={FIELD} />
+  if (isNumber) return <input {...numberKeys()} defaultValue={value} {...wrong} onChange={(event) => onChange(event.target.value)} className={FIELD} />
   return /\n/.test(value) || value.length > 80 ? <textarea rows={3} defaultValue={value} onChange={(event) => onChange(event.target.value)} className={`${FIELD} py-1`} /> : <input defaultValue={value} {...wrong} onChange={(event) => onChange(event.target.value)} className={FIELD} />
 }

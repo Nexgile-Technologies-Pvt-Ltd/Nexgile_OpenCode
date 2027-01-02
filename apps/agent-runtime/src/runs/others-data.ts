@@ -112,6 +112,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     // whoever is asked reads the question in the inbox
     case 'question.asked':
     case 'question.answered':
+    // the texts of an approval and of a question in the language of somebody who reads them
+    case 'text.translated':
     // who outside was asked can stand in what was said, and the words of the email and of the page are written from it
     case 'outside.asked':
     case 'outside.sent':
@@ -143,6 +145,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'kept.found':
     case 'knowledge.kept':
     case 'run.repeated':
+    case 'run.settled':
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':

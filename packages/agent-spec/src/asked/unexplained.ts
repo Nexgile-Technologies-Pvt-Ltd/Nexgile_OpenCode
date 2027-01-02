@@ -5,7 +5,7 @@
  */
 import type { Expr } from '../expr/tree.ts'
 import { columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
-import { isCurrency, isExchangeRate, namesMoney, nameWords } from '../names/index.ts'
+import { CURRENCIES, isCurrency, isExchangeRate, looksLikeUnits, namesMoney, nameWords, unitColumnOf } from '../names/index.ts'
 import { isObjectLink } from '../schema/links.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableTable } from './askable.ts'
@@ -97,7 +97,7 @@ const explainsAnother = (description: string | undefined, [value]: readonly stri
 export function areUnexplained(values: readonly string[], name: string, field: ObjectField, table: Pick<AskableTable, 'key'>): boolean {
   if (field.type !== 'string' || field.format !== undefined || explainsCodes(field.description, values) || explainsAnother(field.description, values) || !isSeen(name, field, table) || says(KNOWN, name, field)) return false
   if ((field.enum !== undefined && !areCodes(field.enum)) || (field.value_words?.length ?? 0) > 0) return false
-  return values.length > 0 && areCodes(values) && !(says(MARK, name, field) && values.every((value) => YES_NO.test(value)))
+  return values.length > 0 && areCodes(values) && !values.every((value) => CURRENCIES.has(value.toLowerCase())) && !(says(MARK, name, field) && values.every((value) => YES_NO.test(value)))
 }
 
 export type Rows = Pick<AskableTable, 'id' | 'name' | 'title' | 'key' | 'fields'>
@@ -158,6 +158,8 @@ function isOpenAmount(name: string, field: ObjectField | undefined): boolean {
   if (field === undefined || (field.type !== 'integer' && !(field.type === 'string' && field.format === 'decimal'))) return false
   return !hasCurrency(field) && isNamed(namesMoney, name, field)
 }
+/** A number of which the map does not say in what it is counted. */
+const isOpenQuantity = (field: ObjectField): boolean => (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')) && !hasCurrency(field) && field.unit === undefined && field.unit_field === undefined
 const isRate = (field: ObjectField | undefined, name: string, amount: string): boolean => field !== undefined && name !== amount && isNamed((text) => isExchangeRate(text, [amount]), name, field)
 const LINE = word('lines?', 'items?', 'positions?', 'pos', 'posten', 'details?', 'zeilen?', 'lignes?', 'l(?:i|í)neas?', 'righe', 'riga', 'linhas?', 'regels?')
 /** The invoices, when these are their lines: what stands on an invoice counts for each line of it, such as its currency and that it is a credit note. */
@@ -221,21 +223,25 @@ export function overToo(text: string, question: CheckedQuestion, askable: Askabl
   }).slice(0, 1)
 }
 
-/** An amount that a question adds up as it stands, although a column says in which currency each of them is. */
+/** An amount that a question adds up as it stands, although a column says in which currency each of them is, or a quantity beside which a column says its unit. */
 export interface AsItStands {
   /** The sentence for whoever reads the answer. */
   note: string
-  /** Where the currency stands, by the names that a query has for it. Null: nobody can ask for that table by itself. */
-  currency: { table: string; column: string } | null
+  /** What the column says of each of them. */
+  says: 'currency' | 'unit'
+  /** Where the currency or the unit stands, by the names that a query has for it. Null: nobody can ask for that table by itself. */
+  saidIn: { table: string; column: string } | null
 }
-/** In the note of such an amount. */
+/** In the note of such an amount, and of such a quantity. */
 export const AS_IT_STANDS = 'is added up as it stands, whatever currency'
+export const IN_ANY_UNIT = 'is added up as it stands, whatever unit'
 /**
  * 13,000 invoices in cents, 800 of them in Swiss francs: `sum(net)` adds francs to euros, and the number looks right (#2519). A whole number has no currency in the map, and the lines of an invoice do
  * not say theirs. Silent when the sum takes an exchange rate, and when the query looks at the currency.
  */
 export function asItStandsIn(text: string, question: CheckedQuestion, askable: Askable): AsItStands[] {
   const { named, rows, added } = lookedAt(text, question, askable)
+  const canBeAsked = ({ id }: Rows, field: ObjectField): boolean => askable.tables.some((one) => one.id === id) && rightsOf(field).includes('group')
   const found = rows.flatMap((table) => added.flatMap(({ of, name, with: beside }): AsItStands[] => {
     const field = table.fields[name]
     if (of !== table.id || field === undefined || !isOpenAmount(name, field) || beside.some(([where, other]) => isRate(tableAt(where, askable)?.fields[other], other, name))) return []
@@ -244,10 +250,21 @@ export function asItStandsIn(text: string, question: CheckedQuestion, askable: A
       if (currencies.length === 0) continue
       if (currencies.some(([other, one]) => named.has(other.toLowerCase()) || ('enum' in one && one.enum?.length === 1))) return []
       const [column, one] = currencies[0]!
-      const canBeAsked = askable.tables.some(({ id }) => id === place.id) && rightsOf(one).includes('group')
-      return [{ note: `"${titleOf(name, field)}" of "${table.title}" ${AS_IT_STANDS} "${titleOf(column, one)}" of "${place.title}" names.`, currency: canBeAsked ? { table: place.name, column } : null }]
+      return [{ note: `"${titleOf(name, field)}" of "${table.title}" ${AS_IT_STANDS} "${titleOf(column, one)}" of "${place.title}" names.`, says: 'currency', saidIn: canBeAsked(place, one) ? { table: place.name, column } : null }]
     }
     return []
   }))
+  // 200 boxes and 65 kilograms: only the table itself can say it, because the lines of an order have other units than the one before them
+  for (const table of rows) {
+    const units = Object.entries(table.fields).filter(([, one]) => one.type === 'string' && one.format === undefined && (one.enum === undefined ? one.examples === undefined || looksLikeUnits(one.examples.map(String)) : one.enum.length > 1 && looksLikeUnits(one.enum.map(String)))).map(([name]) => name)
+    for (const { of, name, with: beside } of added) {
+      const field = table.fields[name]
+      if (of !== table.id || field === undefined || beside.length > 1 || !isOpenQuantity(field)) continue
+      const column = unitColumnOf(name, units)
+      if (column === null || named.has(column.toLowerCase())) continue
+      const one = table.fields[column]!
+      found.push({ note: `"${titleOf(name, field)}" of "${table.title}" ${IN_ANY_UNIT} "${titleOf(column, one)}" of "${table.title}" names.`, says: 'unit', saidIn: canBeAsked(table, one) ? { table: table.name, column } : null })
+    }
+  }
   return [...new Map(found.map((one) => [one.note, one])).values()].slice(0, MOST_TABLES)
 }

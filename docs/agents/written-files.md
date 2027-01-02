@@ -413,7 +413,7 @@ Places can stand in the texts and tables of the slides and in the notes for the 
 
 ### A text that somebody writes freely
 
-A model knows nothing of Word. It writes Markdown, and seldom as its rules want it. So a free text is read as it was meant, in `{{free letter}}` of a template, in the tool **Write a file** of an agent, and in a page of HTML:
+A model knows nothing of Word. It writes Markdown, and seldom as its rules want it. So a free text is read as it was meant, in `{{free letter}}` of a template, in the tool **Write a file** of an agent, and in a page of HTML. The same holds for what an agent says in the Console, in Studio, in the [window for visitors](public-agents.md), in [Slack](slack-channel.md), [Teams](teams-channel.md) and [Telegram](telegram-channel.md), and for a text that goes into [another system](work-systems.md) which knows headings, lists and bold letters:
 
 | What somebody writes | What stands in the file |
 | --- | --- |

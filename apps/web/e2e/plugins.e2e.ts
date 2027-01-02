@@ -425,7 +425,8 @@ test('@speed a thousand plugins: found within a second, and the next page comes'
   await card(page).getByRole('searchbox').fill('')
   await expect(card(page).locator('[data-plugin]')).toHaveCount(50)
   await card(page).locator('[data-plugins-more]').click()
-  await expect(card(page).locator('[data-plugin]')).toHaveCount(100)
+  // the last row of the first page comes once more with the second, which shows whether one before it was taken away
+  await expect(card(page).locator('[data-plugin]')).toHaveCount(99)
 })
 const isGoodWide = async (page: Page) => { expect((await onPhone(page)).wide).toEqual([]); await expectNoSeriousViolations(page) }
 

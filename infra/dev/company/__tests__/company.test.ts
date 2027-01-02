@@ -165,7 +165,8 @@ describe('no product holds it', () => {
   })
   test('no program of the product imports it', () => {
     const found: string[] = []
-    for (const folder of ['apps', 'packages']) for (const file of new Bun.Glob('*/src/**/*.{ts,tsx,js,mjs}').scanSync({ cwd: join(ROOT, folder), onlyFiles: true })) {
+    for (const folder of ['apps', 'packages']) for (const one of new Bun.Glob('*/src/**/*.{ts,tsx,js,mjs}').scanSync({ cwd: join(ROOT, folder), onlyFiles: true })) {
+      const file = one.replaceAll('\\', '/')
       if (/__tests__|\.(test|spec|integration)\.|\/testing\//.test(file)) continue
       // a list of which tests walk through the map. It says where they are, and opens none
       if (folder === 'apps' && file === 'web/src/company-map/walks.ts') continue

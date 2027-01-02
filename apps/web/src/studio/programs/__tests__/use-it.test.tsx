@@ -27,7 +27,7 @@ const t = i18n.getFixedT('en')
 function modelOf(name: string): AgentPackage {
   const root = join(FIXTURES, name)
   const files = new Map<string, Uint8Array>()
-  for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' })) if (statSync(join(root, path)).isFile()) files.set(relative(root, join(root, path)), readFileSync(join(root, path)))
+  for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' })) if (statSync(join(root, path)).isFile()) files.set(relative(root, join(root, path)).replaceAll('\\', '/'), readFileSync(join(root, path)))
   return readPackage(files).package!.model as AgentPackage
 }
 const [helpdesk, everything] = [modelOf('helpdesk'), modelOf('everything')]

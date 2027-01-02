@@ -10,7 +10,7 @@ import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
 import { FAR_ABOVE } from '../../inbox/far-above.ts'
 import { pace, TOO_FAST } from '../../inbox/pace.ts'
 import { MORE_TO_KNOW } from '../../inbox/more-to-know.ts'
-import { useReadFirst } from '../../inbox/read-first.ts'
+import { standsOut, useReadFirst } from '../../inbox/read-first.ts'
 import { SAY_NO } from '../../inbox/say-no.ts'
 import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import type { FarAboveProps } from '../../inbox/pages/FarAbove.tsx'
@@ -82,7 +82,7 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
         <Values value={view.input} fields={view.inputFields} times={times} behind={<RuledRow name={t('chat.card.undo')}><Undo effect={view.effect} /></RuledRow>} />
       </div>
       {view.shows && <div className="text-label"><OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} onShown={first.onText} /></div>}
-      {view.state === 'open' && view.farAbove.length > 0 && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={first.onFar} />}
+      {view.state === 'open' && standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={first.onFar} />}
       <TrueValues kinds={view.trueValues} />
       {view.takesBack && <p className="text-label">{t('inbox.what.takesBack')}</p>}
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}

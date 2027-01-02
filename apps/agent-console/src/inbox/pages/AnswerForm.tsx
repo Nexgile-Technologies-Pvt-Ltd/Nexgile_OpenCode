@@ -111,7 +111,7 @@ export function QuestionForm({ title, fields: all, isShown, begins = {}, given, 
     const { answer: body, unclear } = answerOf(fields, { ...written, ...Object.fromEntries(Object.entries(files).map(([name, { id }]) => [name, id])) })
     setSaid(null)
     setSentFile(null)
-    if (unclear.length > 0) return show(Object.fromEntries(unclear.map((name) => [name, t('inbox.field.unclear')])))
+    if (unclear.length > 0) return show(Object.fromEntries(unclear.map((name) => [name, t('unsure.number')])))
     await sendAnswer(() => ask(body), false)
   }
   const sendAnswer = async (how: () => Promise<Outcome>, isDeclined: boolean): Promise<void> => {

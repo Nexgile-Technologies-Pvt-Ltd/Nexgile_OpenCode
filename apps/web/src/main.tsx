@@ -31,6 +31,7 @@ import { SHELL_ROUTES } from './shell/routes'
 import { ShellApp } from './shell/ShellApp'
 import { startAreaCode } from './shell/routes'
 import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
+import { installFieldHistory } from '@nexgile/ui/field-history'
 import { installFocusClear } from '@nexgile/ui/focus-clear'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
 import { installTranslatedPage } from '@nexgile/ui/translated-page'
@@ -108,6 +109,7 @@ const cleanupSteadyPlaces = installSteadyPlaces()
 const cleanupTypingPlace = installTypingPlace()
 const cleanupTranslated = installTranslatedPage()
 const cleanupFrameFocus = installFrameFocus()
+const cleanupFieldHistory = installFieldHistory()
 const cleanupFocusClear = installFocusClear()
 const cleanupAnswerInSight = installAnswerInSight()
 const cleanupRefusedField = installRefusedField()
@@ -135,6 +137,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupSteadyPlaces)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTypingPlace)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFrameFocus)
+if (import.meta.hot) import.meta.hot.dispose(cleanupFieldHistory)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocusClear)
 if (import.meta.hot) import.meta.hot.dispose(cleanupAnswerInSight)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRefusedField)

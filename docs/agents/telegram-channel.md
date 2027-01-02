@@ -86,6 +86,7 @@ Agents and workflows that write by themselves use [a connection that signs in as
 | Who begins | The person. Telegram lets no bot write to somebody who has not written to it before |
 | Photos and files | The bot takes photos and documents with the text under them, up to 20 MB each: more than that, Telegram gives to no bot. Several photos that are sent as one are one question. A file that an agent has made comes after its words, up to 50 MB |
 | Voice, video, stickers, places | The bot says that it can only read texts, photos and files, and that it cannot hear a spoken message. The agent hears nothing of it |
+| Tables, lists and code | A table is shown in letters of one width, with its columns below each other. What the agent has written without keeping the rules of Markdown is shown [as it was meant](written-files.md#a-text-that-somebody-writes-freely) |
 | A long answer | It comes in several messages, because one has 4,096 letters at most |
 | An answer that grows | It changes in its place, at most once a second |
 | Links | A link that shows another address than the one it opens says where it leads. Telegram shows no preview of any, and so does not open them |

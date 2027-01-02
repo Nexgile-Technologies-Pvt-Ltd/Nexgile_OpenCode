@@ -67,7 +67,7 @@ export function termsIn(draft: TermsDraft): { terms: Body } | { problems: Proble
   const [perVisitor, perNetwork, keepDays] = [whole('perVisitor'), whole('perNetwork'), whole('keepDays')]
   const forAll = draft.forAll.trim() === '' ? null : whole('forAll')
   const dayUsd = amountIn(draft.dayUsd)
-  if (isUnclear(draft.dayUsd.trim())) problems.dayUsd = { text: 'inbox.field.unclear' }
+  if (isUnclear(draft.dayUsd.trim())) problems.dayUsd = { text: 'unsure.number' }
   else if (dayUsd === null) problems.dayUsd = { text: 'public.wrong.amount' }
   if (Object.keys(problems).length > 0) return { problems }
   // what somebody typed for a window that they do not want is not kept, and what is wrong in it holds nothing up

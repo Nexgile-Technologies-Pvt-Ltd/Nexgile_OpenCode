@@ -54,7 +54,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
   return (
     <Page
       title={t('agents.title')}
-      actions={maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: data?.openRuns ?? null }]} stops={stops} onStopped={refresh} />}
+      actions={maySetStops(area.roles) && <StopButton area={area} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: data?.openRuns ?? null }]} stops={stops} onStopped={refresh} />}
     >
       {holding.length > 0 && (
         <section aria-labelledby="stops" className="mb-6">

@@ -428,7 +428,7 @@ test('PGE-7: it fits at 1440, 1280, zoomed, 390 and 320 pixels, light, dark and 
   await page.evaluate(() => { document.documentElement.dir = 'rtl' })
   expect(await sideways(page)).toEqual([])
 
-  // QAL-1: beside a page with the beginning of its name, the summary is cut off before what tells the two apart
+  // QAL-1: beside a page with the beginning of its name, what tells the two apart is never cut off
   const whole = 'Returning things that were bought in a shop in another town'
   const title = `${whole} on one page`
   for (const [name, called] of [['returning', whole], ['returning-on-one-page', title]] as const) await clientOf(team).call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: s.project.id }, body: { kind: 'product', name, title: called } })
@@ -439,7 +439,7 @@ test('PGE-7: it fits at 1440, 1280, zoomed, 390 and 320 pixels, light, dark and 
   await inTree.scrollIntoViewIfNeeded()
   const seen = await inTree.locator('.tree-name-parts').evaluate((name) => {
     const [box, start, end] = [name, name.firstElementChild!, name.lastElementChild!].map((el) => el.getBoundingClientRect())
-    return { isCut: name.firstElementChild!.scrollWidth > name.firstElementChild!.clientWidth, isWhole: end!.right <= box!.right + 1 && end!.left >= start!.right - 1 }
+    return { isCut: name.firstElementChild!.scrollWidth > name.firstElementChild!.clientWidth, isWhole: end!.right <= box!.right + 1 && (end!.left >= start!.right - 1 || end!.top >= start!.bottom - 1) }
   })
   expect(seen).toEqual({ isCut: true, isWhole: true })
   await page.screenshot({ path: test.info().outputPath('names-in-the-tree.png') })

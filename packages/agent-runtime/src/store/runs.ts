@@ -2,6 +2,7 @@
 import type { RunConnections } from '../connection-choices/choose.ts'
 import type { Decimal, Json, JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import type { SenderDoubt } from './mail-sender.ts'
 import { runsThatFit } from './run-filter.ts'
 import { saveableJson } from './saveable.ts'
 import { fromColumns, toColumns, type Kept, readPassedOn } from './values.ts'
@@ -154,6 +155,8 @@ export interface NewRun {
   at: Date
   deadlineAt?: Date
   repeats?: RepeatOf
+  /** Of the email that begins it: nothing proves who has sent it (`mail-sender.ts`). */
+  mailSender?: SenderDoubt | null
 }
 
 /** Which run another one repeats, and from where (`../repeats`). */
@@ -181,7 +184,7 @@ export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
   const says = saveableJson(shortValuesOf('inline' in run.input ? run.input.inline : (run.whole ?? null)))
   await sqlOf(tx)`
     insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test,
-      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, parent_step, asked_by, settings_number, passed_on, connections, cost_centre)
+      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, parent_step, asked_by, settings_number, passed_on, connections, mail_sender, cost_centre)
     values (${tx.area}, ${run.id}, ${run.caseId}, ${run.releaseId}, ${run.package}, ${run.workflow}, ${run.parentRunId ?? null}, ${run.state}, ${run.startedBy.kind}, ${run.startedBy.id}, ${run.isTest ?? false},
       ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null},
       ${run.subject ?? null}, lower(${run.subject ?? null}::text),
@@ -190,7 +193,7 @@ export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
       -- a run that another one has started works with the settings of that one
       coalesce((select settings_number from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}), (select settings_number from areas where id = ${tx.area})),
       coalesce(${run.passOn ? JSON.stringify(run.passOn) : null}::text::jsonb, (select passed_on from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null})),
-      ${run.connections ? JSON.stringify(run.connections) : null}::text::jsonb,
+      ${run.connections ? JSON.stringify(run.connections) : null}::text::jsonb, ${run.mailSender ?? null},
       -- and counts for the cost centre of that one
       case when ${run.parentRunId ?? null}::text is null then cost_centre_of(${tx.area}, ${run.forPerson ?? (run.startedBy.kind === 'person' ? run.startedBy.id : null)}, ${says}::text::jsonb)
         else (select cost_centre from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}) end)`
@@ -329,7 +332,7 @@ export interface RunFilter {
   begunBy?: string
   /** Only what people call a case: no answer in a conversation, and no run that another one has started. */
   onlyCases?: boolean
-  /** Without those that nobody has to look at: another run has repeated them, or they are tried again by themselves after this moment. The same goes for a run that such a run has started. */
+  /** Without those that nobody has to look at: another run has repeated them, or they are tried again by themselves after this moment, or a person has said that nothing is left to do there. The same goes for a run that such a run has started. */
   withoutTriedAgainAt?: Date
   /** Only those that work with this choice of a connection, as the package calls it. */
   choice?: { connection: string; key: string }

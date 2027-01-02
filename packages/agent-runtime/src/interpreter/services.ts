@@ -22,6 +22,7 @@ import type { WriteRights } from '../teams/rights.ts'
 import type { PlanTalk } from '../plans/talk.ts'
 import type { ComputersOfRun } from './computers.ts'
 import type { WorkbenchesOfRun } from './workbenches.ts'
+import type { DeedsDone } from '../deeds/index.ts'
 import type { ChatTurns } from './chat-turn.ts'
 
 export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
@@ -427,6 +428,8 @@ export interface InterpreterServices {
   plans?: PlanTalk
   /** Left out: nobody can talk with an agent here. */
   chats?: ChatTurns
+  /** What was done in a case or a conversation, for an answer that says so. Left out: only what the step itself and the workflow around it have done is known. */
+  deeds?: DeedsDone
   /** Who the person is for whom a run works, now. Left out: nobody is known here. */
   people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>

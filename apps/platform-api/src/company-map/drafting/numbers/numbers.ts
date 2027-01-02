@@ -11,7 +11,7 @@
  * It begins anew after each answer of a person. What a source was asked is kept until the end of the run, so nothing is asked twice.
  */
 import {
-  calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, lengthsIn, LONGEST_LENGTH, type Measure, measureIn, measuresOf, namesMoney, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
+  againstPapers, calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, lengthsIn, LONGEST_LENGTH, type Measure, measureIn, measuresOf, namesMoney, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
   readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, thingToFind, whereToday, withAllRows, withEnd, withLimit, withNeeds, withoutRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn, refOf } from '@nexgile/agent-ontology/drafting'
@@ -89,6 +89,8 @@ export class DraftNumbers {
   private kept: Kept = { there: {}, own: {}, currencies: {}, made: {} }
   /** Somebody has to say first which one counts, so a sentence about one of them has no place yet. */
   isAsking = false
+  /** What the papers say of a number that a view counts, and the view does not do. */
+  private against: OpenRows[] = []
   /** The entry to which a sentence of a document belongs, because a number was read out of it. */
   readonly belongs = new Map<string, string>()
   constructor(private readonly work: DraftWork, private readonly said: SaidNumbers) {}
@@ -235,7 +237,9 @@ export class DraftNumbers {
     const isOpen = ({ number }: OfModel): boolean => !groups.some(({ places }) => places.some(({ measure }) => isSame(measure, number.measure)))
     // what one of them needs of a table is there for all
     const map = withObjects(now.flatMap(({ number }) => number.objects))
-    for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), map, await this.said.sentences()).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
+    const [counted, sentences] = [groups.map(({ id, title, places: [first] }) => ({ id, title, said: first!.said })), await this.said.sentences()]
+    for (const [at, open] of openRows(now.filter(isOpen).map(({ number }) => number), counted, map, sentences).entries()) this.withRows(now, open, { before, map, isAsked: at < MOST_ROWS })
+    this.against = againstPapers(now.filter(isOpen).map(({ number }) => number), counted, map, sentences)
     const placeIn = new Map(all.flatMap(({ objects, source }) => [...objects].map(([place, { id }]) => [id, { place, connection: source.connection }] as const)))
     const parts = now.map(({ number }) => number)
     return now.flatMap((one) => { const number = shareOfAll(one.number, parts, map); return number ? [{ ...one, number }] : [] }).filter(({ number, paper, means }) => {
@@ -620,7 +624,7 @@ export class DraftNumbers {
       // what a document says stands at the number as its own sentence, for those who may open it
       const words = sentences.length === 0 ? description : null
       return numberToFind({
-        title: row.title, ...(words !== null && { description: words }), also: group.also, said, instead: first!.instead, notes: first!.notes, places: group.places, tried: triedInWords(row), waitsFor: objects.flatMap(({ content, waits }) => (waits !== null && own.has(content.id) ? [waits] : [])), at: at.toISOString(),
+        title: row.title, ...(words !== null && { description: words }), also: group.also, said, instead: first!.instead, notes: first!.notes, places: group.places, tried: triedInWords(row), waitsFor: objects.flatMap(({ content, waits }) => (waits !== null && own.has(content.id) ? [waits] : [])), at: at.toISOString(), asks: this.against.filter(({ numbers }) => numbers.includes(group.id)).map((open) => sayRows(open, [row.title], map)),
         ...(ofModel && { by: { model: this.said.model, prompt: NUMBERS_PROMPT_VERSION, leftOut, nowhere, answers: ofModel.answers, unsaid: ofModel.unsaid } }),
       }) as CompanyFind
     }

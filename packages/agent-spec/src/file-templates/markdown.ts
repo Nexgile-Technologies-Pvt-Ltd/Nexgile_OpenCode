@@ -6,8 +6,9 @@
 import type { Token, Tokens } from 'marked'
 import { markdownTokens } from '../text-tree/careful-lexer.ts'
 import { Footnotes } from './footnotes.ts'
-import { asMeant, freeTokens, type OwnToken } from './free-text.ts'
-import { attributeOfTag, markdownOfHtml, pairsOfTags, saysTag, withoutEntities } from './html-words.ts'
+import { asMeant } from './as-meant.ts'
+import { freeTokens, type OwnToken } from './free-text.ts'
+import { attributeOfTag, codeInHtml, markdownOfHtml, pairsOfTags, saysTag, withoutEntities } from './html-words.ts'
 import { littleSigns } from './little-signs.ts'
 import { clean } from './xml-map.ts'
 
@@ -102,8 +103,8 @@ export function blocksOf(markdown: string, { rich = false, isFree = false }: Rea
     if (words.some(({ text, picture }) => text.trim() !== '' || picture !== undefined)) blocks.push({ kind: 'paragraph', words, quoted, depth })
   }
   const html = (text: string, quoted: number, depth: number): void => {
-    const [, code] = /^\s*<pre\b[^<>]*>([\s\S]*?)<\/pre>\s*$/i.exec(text) ?? []
-    if (code !== undefined) return void blocks.push({ kind: 'code', text: withoutEntities(code.replace(/<\/?[a-z][^<>]*>/gi, '')).replace(/^\n|\s+$/g, ''), depth })
+    const code = codeInHtml(text)
+    if (code !== null) return void blocks.push({ kind: 'code', text: code, depth })
     const meant = isInHtml ? null : markdownOfHtml(text)
     if (meant === null) return paragraph(wordsOf([{ type: 'html', raw: text.trimEnd(), text }]), quoted, depth)
     isInHtml = true

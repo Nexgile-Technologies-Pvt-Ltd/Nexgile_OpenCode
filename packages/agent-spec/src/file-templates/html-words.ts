@@ -69,6 +69,15 @@ function withoutComments(html: string): string {
   return words + html.slice(at)
 }
 
+/** So many lists stand in each other. What lies deeper stands at the last of them. */
+const MOST_LISTS = 20
+
+/** What `<pre>` holds. Null: this is none. */
+export function codeInHtml(html: string): string | null {
+  const [, code] = /^\s*<pre\b[^<>]*>([\s\S]*?)<\/pre>\s*$/i.exec(html) ?? []
+  return code === undefined ? null : withoutEntities(code.replace(/<\/?[a-z][^<>]*>/gi, '')).replace(/^\n|\s+$/g, '')
+}
+
 /** A block of HTML as Markdown, which is read again after that. Null: there is nothing in it that is known here. */
 export function markdownOfHtml(typed: string): string | null {
   const html = withoutComments(typed)
@@ -109,7 +118,7 @@ export function markdownOfHtml(typed: string): string | null {
       if (lists.length === (isEnd ? 0 : 1)) put(table ? ' ' : '\n\n')
     } else if (name === 'li') {
       const list = lists.at(-1)
-      if (!isEnd) put(table ? '<br>• ' : `\n${'    '.repeat(Math.max(0, lists.length - 1))}${list?.isNumbered ? `${list.count++}.` : '-'} `)
+      if (!isEnd) put(table ? '<br>• ' : `\n${'    '.repeat(Math.min(MOST_LISTS, Math.max(0, lists.length - 1)))}${list?.isNumbered ? `${list.count++}.` : '-'} `)
     } else if (name === 'table') {
       if (!isEnd) table ??= []
       else if (table) {

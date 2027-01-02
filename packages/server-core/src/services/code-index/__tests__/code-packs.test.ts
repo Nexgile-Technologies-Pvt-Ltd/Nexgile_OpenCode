@@ -1,5 +1,5 @@
 /** The index and the graph of a repository as files that platform-api takes (WIS-1): real Git repositories, the real index and the packed engine. */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,6 +14,9 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { CodeGraphs, hiddenFiles, resolveCodeGraphRuntime } from '../../code-graph/index.ts'
 import { desktopLimits } from '../../code-graph/limits.ts'
 import { CodePackFailure, CodePacks, RepoCodeIndexes, type CodeIndexRoot, type CodePacksOptions } from '../index.ts'
+
+// Each of these starts dozens of programs, and Windows needs long to start one
+setDefaultTimeout(30_000)
 
 let tmp: string
 let n = 0

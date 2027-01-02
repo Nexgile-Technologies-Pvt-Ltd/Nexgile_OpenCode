@@ -616,7 +616,7 @@ function decodeCursor(cursor: string | undefined): { name: string; id: string } 
   try {
     if (!CURSOR.test(cursor)) throw new Error('shape')
     const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown
-    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'string' && /^[0-9a-f-]{36}$/.test(v[1])) return { name: v[0], id: v[1] }
+    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v[1])) return { name: v[0], id: v[1] }
   } catch {
     // answered below
   }

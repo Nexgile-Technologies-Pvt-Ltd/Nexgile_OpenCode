@@ -26,7 +26,7 @@ beforeAll(async () => {
   w = await acrossWorld(async ({ crmShop, erpShop }) => {
     await crmShop.admin.query(`alter table sales.complaints add column kind text, add column sort text, add column code text, add column note_kind text, add column vip boolean;
       update sales.complaints set kind = (array['damage', 'late delivery', 'repair', 'recall'])[1 + id % 4], sort = (array['Reparatur', 'Wartung'])[1 + id % 2], code = (array['R', 'W'])[1 + id % 2], note_kind = 'note ' || id, vip = id % 3 = 0;
-      alter table sales.accounts add column sort text; update sales.accounts set sort = case when right(account_no, 1) in ('1', '3', '5', '7', '9') then 'B' else 'P' end`)
+      alter table sales.accounts add column best text, add column sort text; update sales.accounts set best = case when right(account_no, 1) in ('1', '2', '3') then 'Reparatur' else 'Wartung' end, sort = case when right(account_no, 1) in ('1', '3', '5', '7', '9') then 'B' else 'P' end`)
     await erpShop.admin.query(`alter table sales.invoices add column net_ct int, add column currency text, add column home text, add column half text, add column paid_on date, add column rate numeric(9, 4);
       update sales.invoices set paid_on = sent_on + 40, net_ct = (amount * 100)::int, currency = case when no % 10 = 0 then 'CHF' else 'EUR' end, home = 'EUR', half = case when no % 3 = 0 then '' when no % 3 = 1 then 'EUR' end, rate = case when no % 10 = 0 then 1.05 else 1 end;
       create table sales.invoice_items (no int, pos int, item_ct int, primary key (no, pos));
@@ -99,6 +99,17 @@ test('a question that says it in another language: the model hears the values on
   const all = await ask('How many complaints came from our repairs?', EACH, EACH)
   expect([all.rounds, all.card.value, all.card.says ?? []]).toEqual([2, ALL, []])
 })
+test('the query chooses by this word at the customers, and the complaints say it themselves: the model hears where', async () => {
+  await complaints({ sort: field('Type of work') })
+  await w.change('object/account', { fields: { ...fieldsOf('object/account'), best: field('Best known for') } })
+  const far = "SELECT count(*) AS n FROM complaint c WHERE EXISTS (SELECT 1 FROM account k WHERE k.account_no = c.account_no AND k.best = 'Reparatur')"
+  const near = "SELECT count(*) AS n FROM complaint WHERE sort = 'Reparatur'"
+  const { told, rounds, card } = await ask('How many complaints for Reparatur did we have?', far, near)
+  expect(told[0]).toContain("The question says so: sort of complaint has the value 'Reparatur', and query does not look there: it takes all the others too.")
+  expect([rounds, card.value, card.says ?? []]).toEqual([2, String(COMPLAINTS.filter((_, n) => (n + 1) % 2 === 0).length), []])
+  const same = await ask('How many complaints for Reparatur are there?', far, far)
+  expect([same.rounds, same.card.says]).toEqual([2, ['"Type of work" of "Complaint" can be "Reparatur", and all the others count here too.']])
+})
 test('nothing is asked and nothing is told when it cannot matter', async () => {
   await complaints({ kind: field('Kind') })
   const before = await howMany('(what stands there)')
@@ -137,6 +148,13 @@ test('the question names another day of the same rows than the number goes by: t
   // it was told once, and what nobody asked is not told
   expect((await ask('Which amount did customers pay in May 2026, by the day when it was paid?', sent, sent)).rounds).toBe(2)
   expect((await ask('What was our turnover in May 2026?', sent)).rounds).toBe(1)
+
+  // a time by the day of the number, and a line for each month of the other one
+  const [mixed, one] = ["SELECT date_trunc('month', paid_on) AS month, turnover FROM invoice WHERE during('2026') GROUP BY 1", "SELECT date_trunc('month') AS month, turnover FROM invoice WHERE during('2026') GROUP BY 1"]
+  const months = await ask('Turnover of 2026 by month', mixed, one)
+  expect(months.told[0]).toContain('during without a column goes by "sent_on", the day of turnover, and query gives a line for each "Paid on": two days of the same rows.')
+  expect(months.rounds).toBe(2)
+  expect((await ask('Turnover of each month of 2026', one)).rounds).toBe(1)
 })
 
 const NET = 'SELECT sum(net_ct) / 100 AS net FROM invoice'

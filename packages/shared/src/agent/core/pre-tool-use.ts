@@ -61,6 +61,7 @@ import { permissionsConfigCache, type PermissionsContext } from '../permissions-
 import { commandShellOf } from '../command-shell.ts';
 import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
+import type { SeenSettings } from './seen-settings.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandDomains, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
@@ -827,6 +828,8 @@ export interface PrerequisiteManagerLike {
   checkPrerequisites(toolName: string): PrerequisiteCheckResult;
   /** Bash's check: files the command prints (cat, head, sed -n …) count as read. */
   checkBashPrerequisites(command: string): PrerequisiteCheckResult;
+  /** Keeps a call from replacing a list of the app that somebody else changed since this session read it. */
+  settings?: Pick<SeenSettings, 'refusal'>;
 }
 
 /** Built-in MCP servers that are always available (not user sources) */
@@ -1668,6 +1671,10 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   if (!configResult.valid) {
     return { type: 'block', reason: configResult.error! };
   }
+
+  // 5c2. Not over what somebody else wrote there since this session read it
+  const takesAway = ctx.prerequisiteManager?.settings?.refusal(toolName, currentInput, workingDirectory);
+  if (takesAway) return { type: 'block', reason: takesAway };
 
   // 5d. Config file CLI redirect (labels + automations)
   if (FEATURE_FLAGS.craftAgentsCli) {

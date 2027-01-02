@@ -24,7 +24,8 @@ describe('the time of an answer is in the language of the question', () => {
     // some of them, in the order in which they stand there, and the day behind "as of"
     ['October 2026 and November 2026', hi, 'अक्टूबर 2026 और नवंबर 2026'], ['November 2026 gegenüber Oktober 2026', ja, '2026年11月、2026年10月'], ['October and November 2026', arDigits, 'أكتوبر ٢٠٢٦ ونوفمبر ٢٠٢٦'],
     ['2026-12-31 und 2025-12-31', en, '31 December 2026 and 31 December 2025'], ['as of 2026-12-31', ja, '2026年12月31日'], ['November 2026 compared to October 2026', de, 'November 2026 und Oktober 2026'],
-  ])('%s, asked as %s', (period, question, said) => { expect(timeAsAsked(period, question)?.replace(/[\s\u2009]+/gu, ' ')).toBe(said) })
+    // A Mac writes October in Hindi with another letter in it
+  ])('%s, asked as %s', (period, question, said) => { expect(timeAsAsked(period, question)?.replace(/[\s\u2009]+/gu, ' ').replaceAll('अक्तूबर', 'अक्टूबर')).toBe(said) })
   test.each([
     // it is in the language already, it is no day, or something else stands beside it
     ['Dezember 2026', de], ['31 December 2026', en], ['December 31, 2026', en], ['April 2026', de], ['2026年12月', ja], ['2026', ja], ['Q4 2026', hi], ['2026年', ja], ['last week', ja], ['Q3 und Q4 2026', ja], ['November 2026 ohne Oktober 2026', ja],

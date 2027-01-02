@@ -17,9 +17,9 @@ import { PackReader } from '../pack-file'
 import { chatAddress } from '../cloud-line'
 import { ChatsToCloud, type ToCloudOptions } from '../to-cloud'
 import { FakeMovesCloud } from './fake-moves-cloud'
-import { commit, git, put, setUp, tearDown, world, type World } from './move-lib'
+import { commit, git, patient, put, setUp, tearDown, world, type World } from './move-lib'
 
-setDefaultTimeout(30_000)
+setDefaultTimeout(patient(30_000))
 beforeAll(setUp)
 afterAll(tearDown)
 

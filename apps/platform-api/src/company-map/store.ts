@@ -7,7 +7,7 @@
  * What counts is in `company_map_texts`, and only `countFrom` puts a text there. Whoever gives an answer, or something to an agent, reads it with `counting.ts`.
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { aloneBecause, canonicalText, keepsOf, meaningText, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
+import { aloneBecause, canonicalText, contentTextOrNull, keepsOf, meaningText, proposedContent, reviewRank, riskOf, textDigest, type Approved, type EntryContent, type MapEntry, type RemovedEntry } from '@nexgile/agent-ontology/entry'
 import {
   COMPANY_MAP_OWNER_GONE as GONE, COMPANY_MAP_STATES, type CompanyMapDecision, type CompanyMapDecisionKind, type CompanyMapItem, type CompanyMapKey, type CompanyMapKind, type CompanyMapState, type CompanyMapVersionMark, type StudioMapAlone, type StudioMapRisk,
 } from '@nexgile/platform-client'
@@ -365,6 +365,15 @@ export async function countProposals(tx: OrgTx, viewer: Viewer, open: OpenSource
 export type NewRow = Omit<MapRow, 'revision' | 'digest' | 'updatedAt' | 'countsFrom' | 'needs' | 'sources' | 'proposed'> & { restart?: true }
 
 const PART = 200
+/** What waits beside an entry and says what the entry says now is nothing that somebody has to decide: somebody wrote it by hand meanwhile, or went back to it. */
+function withoutAgreed(row: NewRow): NewRow {
+  const { proposals, ...entry } = row.entry
+  if (!proposals) return row
+  const now = contentTextOrNull(entry.content)
+  const left = proposals.filter((one) => now === null || contentTextOrNull(proposedContent(one, entry.content)) !== now)
+  return left.length === proposals.length ? row : { ...row, entry: { ...entry, ...(left.length > 0 && { proposals: left }) } }
+}
+
 const inParts = <T>(rows: readonly T[]): T[][] => Array.from({ length: Math.ceil(rows.length / PART) }, (_, part) => rows.slice(part * PART, (part + 1) * PART))
 
 function aboutText({ entry, removed, documents, writers, approvers, putBy, from, given, leaving, inCode }: NewRow): string {
@@ -386,9 +395,12 @@ function columnsOf(entry: CompanyEntry, objects: ReadonlyMap<string, Node>) {
   const both = [content, ...(entry.inUse ? [entry.inUse.content] : [])]
   return {
     title: titleOf(content), owner: typeof content.owner === 'string' ? clip(content.owner, 400) : null, risk: riskOf(asEntry(entry)), rank: reviewRank(asEntry(entry)), alone: aloneBecause(asEntry(entry)),
-    sources: sourceNames(kind, content, objects), words: wordsOf(content), names: namesOf(kind, both, objects), own: [...new Set(both.flatMap((one) => ownNeeds(kind, one, objects)))].sort(),
+    words: wordsOf(content), names: namesOf(kind, both, objects), ...placesOf(kind, both, objects),
   }
 }
+/** The sources that an entry lies in, and what it needs by itself to be seen. `contents`: what is written, and then the text in use. */
+const placesOf = (kind: CompanyMapKind, contents: readonly EntryContent[], objects: ReadonlyMap<string, Node>): { sources: string[]; own: string[] } =>
+  ({ sources: sourceNames(kind, contents[0]!, objects), own: [...new Set(contents.flatMap((one) => ownNeeds(kind, one, objects)))].sort() })
 /** What each change that waits beside the entry rests on by itself: whoever may see one of them is told that there is one. */
 function besideOf({ kind, proposals = [] }: CompanyEntry): { own: string[]; names: string[] }[] | null {
   const rests = proposals.map(({ content }) => ({ own: [...ownNeeds(kind, content)].sort(), names: [...new Set([...namesIn(kind, content), ...leansOn(kind, content)].map(nameOf))].sort() }))
@@ -509,10 +521,39 @@ async function renameNumbers(tx: OrgTx, table: MapTable, changed: ReadonlyArray<
   return next.map(({ id }) => `number/${id}`)
 }
 
+/**
+ * A part of a thing lies where its object lies. When somebody writes that the object is in another source, the thing is for other people, and nobody has to write it again for that: whoever may ask
+ * none of its sources any more would go on reading its name, and whoever may ask one now would not find it. Gives those that need something else than before.
+ */
+async function moveThings(tx: OrgTx, table: MapTable, changed: readonly CompanyMapKey[]): Promise<string[]> {
+  const names = changed.filter(({ kind }) => kind === 'object').map(nameOf)
+  if (names.length === 0) return []
+  const isNow = table === 'entries' ? tx.fragment`true` : tx.fragment`x.to_version is null`
+  const found = await tx.named('company_map.things_over')<{ kind: CompanyMapKind; id: string; own: string[]; sources: string[]; content: string; inUse: string | null }>`
+    select x.kind, x.entry_id as id, to_jsonb(x.own) as own, to_jsonb(x.sources) as sources, x.content::text as content, ${table === 'entries' ? tx.fragment`(x.about->'inUse'->'content')::text` : tx.fragment`null`} as "inUse"
+    from ${tableOf(tx, table)} x where x.org_id = ${tx.orgId} and ${isNow} and x.kind in ('thing', 'match') and x.names && ${textList(tx, names)}`
+  const rows = found.map(({ content, inUse, ...row }) => ({ ...row, contents: [content, ...(inUse === null ? [] : [inUse])].map((text) => JSON.parse(text) as EntryContent) }))
+  const objects = await objectsOf(tx, table, rows.flatMap(({ kind, contents }) => contents.map((content) => ({ kind, content }))))
+  const next = rows.flatMap(({ kind, id, own, sources, contents }) => {
+    const now = placesOf(kind, contents, objects)
+    const isOther = JSON.stringify(now.own) !== JSON.stringify(own)
+    return isOther || JSON.stringify(now.sources) !== JSON.stringify(sources) ? [{ kind, id, ...now, isOther }] : []
+  })
+  for (const part of inParts(next)) {
+    await tx.named('company_map.move_things')`
+      update ${tableOf(tx, table)} x set own = r.own, sources = r.sources from (
+        select r->>'kind' as kind, r->>'id' as id, array(select jsonb_array_elements_text(r->'own')) as own, array(select jsonb_array_elements_text(r->'sources')) as sources from jsonb_array_elements((${{ part }}::jsonb)->'part') r) r
+      where x.org_id = ${tx.orgId} and ${isNow} and x.kind = r.kind and x.entry_id = r.id`
+  }
+  return next.filter(({ isOther }) => isOther).map(nameOf)
+}
+
 /** Writes entries, new ones and those that are there. */
-export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRow[]): Promise<void> {
-  if (rows.length === 0) return
-  const objects = await objectsOf(tx, 'entries', rows.flatMap(({ entry }) => [entry, ...(entry.inUse && entry.kind === 'number' ? [{ kind: entry.kind, content: entry.inUse.content }] : [])]))
+export async function writeEntries(tx: OrgTx, write: Write, sent: readonly NewRow[]): Promise<void> {
+  if (sent.length === 0) return
+  const rows = sent.map(withoutAgreed)
+  // what is written comes last: whoever names one of them names that
+  const objects = await objectsOf(tx, 'entries', rows.flatMap(({ entry }) => [...(entry.inUse ? [{ kind: entry.kind, content: entry.inUse.content }] : []), entry]))
   const spread: string[] = []
   for (const part of inParts(rows)) {
     const values = await Promise.all(part.map(async (row) => {
@@ -545,8 +586,10 @@ export async function writeEntries(tx: OrgTx, write: Write, rows: readonly NewRo
   }
   const written = rows.map(({ entry }) => entry)
   await notePapers(tx, rows.flatMap(({ documents = {} }) => Object.entries(documents)))
+  const keys = rows.map(keyOfRow)
   // a text that counts can name an entry of which nothing counts yet
-  await spreadNeeds(tx, write, ['entries', 'texts'], [...spread, ...(await renameNumbers(tx, 'entries', written)), ...(await renameNumbers(tx, 'texts', written))])
+  const others = [await renameNumbers(tx, 'entries', written), await renameNumbers(tx, 'texts', written), await moveThings(tx, 'entries', keys), await moveThings(tx, 'texts', keys)]
+  await spreadNeeds(tx, write, ['entries', 'texts'], [...spread, ...others.flat()])
 }
 
 /** Writes what is known about entries that say the same as before, such as who has checked them. Their revision stays, so somebody who has one open can still decide. */
@@ -682,7 +725,7 @@ export async function countFrom(tx: OrgTx, write: Write, texts: ReadonlyArray<{ 
         rank smallint, alone text, sources jsonb, words text, names jsonb, own jsonb, needs jsonb, needs_before jsonb)`
   }
   // also those of which nothing counts any more: for the entries that name them they are what is written now
-  await spreadNeeds(tx, write, ['texts'], [...keys.map(nameOf), ...(await renameNumbers(tx, 'texts', keys.map(({ kind, id }) => ({ kind, content: { id, title: '' } }))))])
+  await spreadNeeds(tx, write, ['texts'], [...keys.map(nameOf), ...(await moveThings(tx, 'texts', keys)), ...(await renameNumbers(tx, 'texts', keys.map(({ kind, id }) => ({ kind, content: { id, title: '' } }))))])
 }
 
 /** The area of an entry is no part of its text, so it changes without an approval, for everybody at once. Whoever has the entry open can still decide about what they read. */

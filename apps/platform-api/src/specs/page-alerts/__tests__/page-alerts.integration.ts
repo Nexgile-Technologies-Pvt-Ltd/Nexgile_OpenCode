@@ -552,7 +552,7 @@ describe('telling the person who looks after the page', () => {
     expect((await alertsOf(page.requirements, P.viewer)).total).toBe(1)
   })
 
-  test('when the account of whom they told is deleted, the card says so without the name', async () => {
+  test('when whom they told has another name from today, the card says that one; when their account is deleted, it says so without the name', async () => {
     const [kept, many] = [await newPage(await newProject()), await newPage(await newProject())]
     const kim = await w.signIn(uniqueEmail('kim'))
     await w.t.admin`update users set display_name = 'Kim Example' where id = ${kim.userId}`
@@ -570,7 +570,13 @@ describe('telling the person who looks after the page', () => {
     await w.t.admin`insert into memberships (org_id, user_id, role) values (${A}, ${twin.userId}, 'viewer')`
     expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(0)
     expect(await names()).toEqual(['Kim Example', 'Mia Member, Kim Example'])
+    const renamed = { was: ['Kim Example'], now: 'Kim $& Roe' }
+    await w.t.admin`update users set display_name = ${renamed.now} where id = ${kim.userId}`
+    expect(await forgetNameInAlerts(w.t.db, kim.userId, renamed)).toBe(0)
     await w.t.admin`update users set display_name = 'Tom Twin' where id = ${twin.userId}`
+    expect(await forgetNameInAlerts(w.t.db, kim.userId, renamed)).toBe(2)
+    expect(await names()).toEqual(['Kim $& Roe', 'Mia Member, Kim $& Roe'])
+    expect(await forgetNameInAlerts(w.t.db, kim.userId, renamed)).toBe(0)
     expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(2)
     expect(await names()).toEqual([null, 'Mia Member'])
     expect(await forgetNameInAlerts(w.t.db, kim.userId)).toBe(0)

@@ -33,7 +33,7 @@ export function inFormula({ kind, content }: MapText, map: MapTexts): string[] {
 
 export function usesIn(text: MapText, map: MapTexts): Use[] {
   const named = referencesIn(text.kind, text.content).flatMap(([field, to]): Use[] => { const id = fieldOf(text.content as EntryContent, field); return typeof id === 'string' && id !== '' ? [{ text, field, to: `${to}/${id}` }] : [] })
-  const currencies = text.kind === 'object' ? currenciesElsewhere(text.content).map(({ amount, id }): Use => ({ text, field: `fields.${amount}.currency_field`, to: tableIn(map, id) })) : []
+  const currencies = text.kind === 'object' ? currenciesElsewhere(text.content).map(({ amount, by, id }): Use => ({ text, field: `fields.${amount}.${by}`, to: tableIn(map, id) })) : []
   return [...named, ...askedIn(text).map((one): Use => ({ text, ...one })), ...inFormula(text, map).map((to): Use => ({ text, field: 'formula', to })), ...currencies]
 }
 
@@ -95,13 +95,13 @@ function holderAt(map: MapTexts, key: string, field: string): string | null {
     : (keyOf(entry) === key ? [field] : partsOf(entry.content).flatMap(([, part]) => (textOf(part.object) === id ? [nameInThing(groupOf(part.fields), field)] : []))).filter((name) => name !== null && hasFields(map, entry.content, [name]))
   return names.length === 0 ? null : `${nameOfId(id)}.${names[0]!}`
 }
-/** An object whose amount gets its currency from there now. Null: from nowhere, and then nobody adds the amount up, because its rows can be in several currencies. */
-function withHolder(content: Content, amount: string, holder: string | null): Content {
+/** An object whose amount gets its currency, or whose quantity gets its unit, from there now. Null: from nowhere, and then nobody adds it up, because its rows can be in several of them. */
+function withHolder(content: Content, { amount, by }: Pick<ReturnType<typeof currenciesElsewhere>[number], 'amount' | 'by'>, holder: string | null): Content {
   const fields = groupOf(content.fields)
-  const { currency_field: _was, agents_may: may, ...rest } = groupOf(fields[amount])
+  const { [by]: _was, agents_may: may, ...rest } = groupOf(fields[amount])
   const left = Array.isArray(may) ? may.filter((right) => right !== 'add_up') : may
   // without a word about it nobody may do anything with it, and an empty list is no word
-  const field = holder !== null ? { ...groupOf(fields[amount]), currency_field: holder } : { ...rest, ...(left !== undefined && !(Array.isArray(left) && left.length === 0) && { agents_may: left }) }
+  const field = holder !== null ? { ...groupOf(fields[amount]), [by]: holder } : { ...rest, ...(left !== undefined && !(Array.isArray(left) && left.length === 0) && { agents_may: left }) }
   return { ...content, fields: { ...fields, [amount]: field } }
 }
 /** The numbers that are made of this field of an object, also where a thing has the object as a part and calls the field something else. */
@@ -114,22 +114,22 @@ function numbersWith(map: MapTexts, object: string, field: string): MapText[] {
   return [...new Set(places.flatMap(([key, name]) => usesOf(map, new Set([key])).filter(({ text }) => text.kind === 'number' && fieldsOfNumber(text, key)?.includes(name)).map(({ text }) => text)))]
 }
 /**
- * The currency of an amount can stand in another table. It follows when that one is a part of another thing now, and when nobody says it any more, the numbers that are made of the amount go: they
- * would add euros to pounds. `moved`: where a field of an entry that goes, or that lost it, can be now. Gives the keys of those that went.
+ * The currency of an amount can stand in another table, and so can the unit of a quantity. It follows when that one is a part of another thing now, and when nobody says it any more, the numbers
+ * that are made of it go: they would add euros to pounds, and kilograms to boxes. `moved`: where a field of an entry that goes, or that lost it, can be now. Gives the keys of those that went.
  */
 export function followCurrencies(map: MapTexts, draft: Draft, moved: (key: string, field: string) => (readonly [key: string, field: string])[] = () => []): string[] {
   const now = draft.all()
   const gone: string[] = []
   for (const before of map.values()) {
-    for (const { amount, id, field } of before.kind === 'object' && !draft.isOut(keyOf(before)) ? currenciesElsewhere(before.content) : []) {
+    for (const { amount, by, id, field } of before.kind === 'object' && !draft.isOut(keyOf(before)) ? currenciesElsewhere(before.content) : []) {
       const text = draft.now(keyOf(before))!
       const was = tableIn(map, id)
       const held = holderAt(map, was, field)
       // what led nowhere before is no matter of this step
-      if (held === null || textOf(groupOf(groupOf(text.content.fields)[amount]).currency_field) === '') continue
+      if (held === null || textOf(groupOf(groupOf(text.content.fields)[amount])[by]) === '') continue
       const holder = [[was, field] as const, ...moved(was, field)].map(([key, name]) => holderAt(now, key, name)).find((name) => name !== null) ?? null
       if (holder === held) continue
-      draft.put({ ...text, content: withHolder(text.content, amount, holder) })
+      draft.put({ ...text, content: withHolder(text.content, { amount, by }, holder) })
       if (holder !== null) { draft.say(text, { becomes: 'follows', choice: 'follows' }); continue }
       draft.say(text, { becomes: 'changes', choice: 'stays', why: 'without_it' })
       for (const number of numbersWith(now, text.id, amount)) {

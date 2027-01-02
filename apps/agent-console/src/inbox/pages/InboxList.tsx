@@ -184,9 +184,10 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
   const texts = useTexts()
   const { t } = texts
   const id = useId()
-  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, isFarAbove, isTest } = entry
+  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, isTest } = entry
   const marks = [
     isGone && t('inbox.list.gone'),
+    mailSender !== null && t(`inbox.list.mail.${mailSender}`),
     isFarAbove && t('inbox.list.far'),
     isOwn && !goesAt && t('inbox.list.own'),
     hasSaidYes && t(goesAt ? 'inbox.list.yoursLater' : 'inbox.list.saidYes'),

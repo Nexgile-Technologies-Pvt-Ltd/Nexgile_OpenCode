@@ -174,6 +174,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const { consent, certificate } = app.sign_in
   const way: 'none' | 'key' | { [kind: string]: { client_id: string; acts_for?: string[]; user?: string } } = app.sign_in.none ? 'none' : app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : !consent && certificate ? { certificate: { ...client, ...(certificate.account && { user: certificate.account.example }) } } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
   const certified = typeof way === 'object' && 'certificate' in way ? { ...way.certificate, ...selfSignedClient() } : null
+  /** After a no to a number, a system with a bin is asked whether its record was made one with another one. That changes nothing, and has its own tests (made-up/merged.test.ts). */
+  const isMergeAsk = ({ method, path, query }: Seen): boolean => app.merged !== undefined && method === 'GET' && path.endsWith('/queryAll') && query.some(([, value]) => value.startsWith('SELECT Id, IsDeleted, MasterRecordId FROM '))
   const isTokenAsk = ({ path, body }: Seen): boolean => path.endsWith('/made-up-token') || (typeof way === 'object' && !('person' in way) && /(?:^|&)grant_type=/.test(body ?? ''))
   const forPerson = typeof way === 'object' && 'person' in way ? 'person-1' : null
   /** `/bot<key>` for a system that finds the key in the address. */
@@ -321,7 +323,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const isChange = (one: ExchangeExample): boolean => action.changes && !isQuestion(one) && one.prepares !== true && (one.status ?? 200) < 400
     /** What is known when nobody answers the first request, or answers something else. */
     const unclear = !action.changes || isChange(example) ? 'not_known' : 'not_sent'
-    const requests = (seen: Seen[]) => seen.filter((one) => !isTokenAsk(one) && !early(example, one, itsOwn(example)))
+    const requests = (seen: Seen[]) => seen.filter((one) => !isTokenAsk(one) && !isMergeAsk(one) && !early(example, one, itsOwn(example)))
 
     test.concurrent('a good answer gives what the examples say, for exactly their requests', async () => {
       for (const raw of examples.actions[id]!) {
@@ -333,7 +335,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         expect(outputOf(outcome)).toEqual({ output: one.output as Json, kept: one.kept ?? {} })
         const its = [...(one.before ?? []), ...exchangesOf(one)]
         const asksWho = (sent: Seen) => account.some((each) => isAsked(sent, each))
-        const others = seen.filter((sent) => !isTokenAsk(sent) && !asksWho(sent))
+        const others = seen.filter((sent) => !isTokenAsk(sent) && !isMergeAsk(sent) && !asksWho(sent))
         expect([others.length, seen.filter(isTokenAsk).length <= 1, seen.filter(asksWho).length <= 1]).toEqual([its.length, true, true])
         expect(itsCall.written.at(-1)).toEqual(one.written as JsonObject | undefined)
         // what is written down is for the next try, so an example has to show that one too

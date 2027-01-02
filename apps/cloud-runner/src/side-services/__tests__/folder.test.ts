@@ -23,7 +23,7 @@ describe('the folder', () => {
     prepareServicesFolder(files)
     expect(readdirSync(files.own)).toEqual([])
     expect(readdirSync(files.ports)).toEqual([])
-    expect(statSync(files.own).mode & 0o777).toBe(0o700)
+    if (process.platform !== 'win32') expect(statSync(files.own).mode & 0o777).toBe(0o700)
     expect(files.own.startsWith(`${files.shared}/`)).toBe(false)
   })
   test('ports come and go one by one; what is no port stays', () => {
@@ -41,7 +41,8 @@ describe('the folder', () => {
     writeVariables(files, [])
     expect(readdirSync(files.shared).sort()).toEqual(['bin', 'ports', 'run'])
   })
-  test('programs of those that are on; MySQL\'s know who they are, unless somebody says it', () => {
+  // The programs are scripts of the image, which is Linux; a computer with Windows has no databases beside a workspace (docs/cloud/own-machines-windows-macos.md)
+  test.skipIf(process.platform === 'win32')('programs of those that are on; MySQL\'s know who they are, unless somebody says it', () => {
     const home = join(root, 'home')
     mkdirSync(join(home, 'bin'), { recursive: true })
     for (const name of ['mysql', 'mysqldump', 'redis-cli']) writeFileSync(join(home, 'bin', name), '#!/bin/sh\necho "$@"\n', { mode: 0o755 })

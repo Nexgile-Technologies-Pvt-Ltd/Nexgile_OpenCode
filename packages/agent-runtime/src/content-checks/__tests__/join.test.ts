@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import * as inStudio from '@nexgile/agent-spec/content'
 import { FIT_AWAY, FIT_RULES, SEVERAL_TOPICS, SURENESS } from '@nexgile/agent-spec/content-rules'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '../../contracts/index.ts'
-import { chosenLines, type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, parseContentPolicy, KINDS_FOR_PEOPLE, withAtLeast, withoutChosen, writeContentPolicy } from '../index.ts'
+import { chosenLines, type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, NOTHING_ASKED, parseContentPolicy, KINDS_FOR_PEOPLE, withAtLeast, withoutChosen, writeContentPolicy } from '../index.ts'
 import { movesDays } from '../policy.ts'
 
 const policy = (input: Parameters<typeof parseContentPolicy>[0]): ContentPolicy => parseContentPolicy(input)
@@ -121,6 +121,19 @@ test('sources of answers: what lets more go on is named, and what cannot be read
   expect(policy({ sources: null }).sources).toBeNull()
 })
 
+test('what an answer says was done: what lets more go on is named, and it is asked apart from the sources', () => {
+  const [none, usual, loose, strict] = [undefined, {}, { below: 'say_so' }, { below: 'try_again' }].map((whatWasDone) => policy({ whatWasDone }))
+  expect([none, usual, loose, strict].map((one) => one!.whatWasDone)).toEqual([null, { below: 'person' }, { below: 'say_so' }, { below: 'try_again' }])
+  expect([DEFAULT_CONTENT_POLICY.whatWasDone, NOTHING_ASKED.whatWasDone, usual!.sources, policy({ sources: {} }).whatWasDone]).toEqual([null, null, null, null])
+  expect(wordsOf(usual!, none!)).toEqual(['whatWasDone is missing, so nobody would look whether it is true what an answer says was done'])
+  expect(wordsOf(usual!, loose!)).toEqual(['whatWasDone.below is "say_so", and "person" asks for more'])
+  expect([wordsOf(none!, loose!), wordsOf(loose!, strict!)]).toEqual([[], []])
+  expect(joinPolicies(loose!, strict!).whatWasDone).toEqual({ below: 'try_again' })
+  expect(joinPolicies(none!, loose!)).toMatchObject({ sources: null, whatWasDone: { below: 'say_so' } })
+  // a row that an older or a newer program has written
+  expect([policy({ whatWasDone: { below: 'ask_twice' } }).whatWasDone, policy({ whatWasDone: null }).whatWasDone]).toEqual([{ below: 'person' }, null])
+})
+
 test('the topics that agents speak about and texts without sense: what lets more through is named, and what cannot be read keeps the careful word', () => {
   const [computers, rooms] = [{ name: 'Computers', about: 'Laptops, screens and printers' }, { name: 'Rooms', about: 'Meeting rooms and keys', examples: ['Where is room 4?'] }]
   const [none, one, two, strict] = [undefined, { topics: [computers] }, { topics: [computers, rooms], says: 'I can help with computers and rooms.' }, { topics: [computers], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait' }].map((onlyTopics) => policy({ onlyTopics }))
@@ -180,7 +193,7 @@ test('written as the settings file has it, and read again: the same', () => {
     { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' },
     { own: [{ name: 'One alone', words: ['Bluebird'] }] }, { topics: [{ name: 'Law', about: 'A question about the law' }] }, { readable: ['Acme'] },
     { places: { to_model: { date: 'hide', link: 'hide' } }, hiddenAs: { date: 'moved', link: 'person' } }, { places: { input: { date: 'hide' } }, hiddenAs: { date: 'year' } },
-    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
+    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
     { onlyTopics: { topics: [{ name: 'Law', about: 'A question about the law', examples: ['May I …?'] }] } }, { onlyTopics: [{ topics: [{ name: 'Law', about: 'The law' }], says: 'Only the law.', then: 'ask_again' }, { topics: [{ name: 'Health', about: 'Health' }], sure: 'loose', several: 'refuse', away: 'wait' }] }, { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
     { own: [{ name: 'Project "x"', words: ['Bluebird'], pattern: 'P-[0-9]{4}', places: { to_person: 'note' } }, { name: 'Only words', words: ['ab'], then: 'ask' }], topics: [{ name: 'Law', about: 'A question about the law', places: ['to_person'], then: 'approval' }] },
   ] as Array<Parameters<typeof parseContentPolicy>[0]>) {

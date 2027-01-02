@@ -15,7 +15,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { CompanyMapVersionMark } from './company-map.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
 import { StudioFinding } from './studio-finding.ts'
 import { StudioMapChange } from './studio-map.ts'
 import { STUDIO_CONFLICT_KINDS, STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioConflict, StudioMessage, StudioSaved } from './studio-projects.ts'
@@ -110,7 +110,7 @@ export const StudioMapEntriesQuery = z.strictObject({
   search: z.string().max(L.search).default(''),
   kind: z.enum(STUDIO_SHARED_KINDS).optional(),
   source: SourceKey.optional(),
-  after: z.string().max(300).optional(),
+  after: z.string().max(NAME_CURSOR_CHARS).optional(),
 })
 export const StudioMapEntriesPage = z.strictObject({
   map: CompanyMapVersionMark.nullable(),

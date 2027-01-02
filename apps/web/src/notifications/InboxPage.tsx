@@ -16,6 +16,7 @@ import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'rea
 import { useTranslation } from 'react-i18next'
 import { Bell, Bot, Building2, CheckCheck, CreditCard, FileText, Inbox, Shield, UserRound, type LucideIcon } from 'lucide-react'
 import { hasGoneOn } from '@nexgile/ui/focus-soon'
+import { WholeAmounts } from '@nexgile/ui/whole-amounts'
 import { useGuestOrgs } from '../guest/orgs'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -257,7 +258,7 @@ const InboxRow = memo(function InboxRow({ item, store, minute, locale, fromOrg, 
           {unread && <span className="sr-only">{t('web.notifications.unreadMark')}</span>}
         </div>
         {subject && <p className="text-label-sm" data-inbox-subject="">{subject}</p>}
-        {detail && <p className="text-label-sm" data-inbox-detail="">{t(detail.key, detail.values)}</p>}
+        {detail && <p className="text-label-sm" data-inbox-detail=""><WholeAmounts>{t(detail.key, detail.values)}</WholeAmounts></p>}
         <p className="text-label-sm text-muted-foreground">
           {[item.actor?.displayName ? t('web.notifications.inbox.by', { name: item.actor.displayName }) : null, fromOrg, when].filter(Boolean).join(' · ')}
         </p>

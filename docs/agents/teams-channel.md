@@ -118,7 +118,7 @@ Teams does this in chats, and [not in channels](https://learn.microsoft.com/en-u
 | An answer that grows | It is one message that is changed, so Teams can show beside it that it was changed. Teams has another way to let a text grow, which this bot does not use: such a text can never be taken back, and ends after ten minutes. Here, a check of the content or a person can stop an answer at any time |
 | Files | In a chat with the bot alone. Teams asks you first whether you want a file from the bot, and puts it into your OneDrive. In a group and in a channel, a sentence leads to it in the Console |
 | A long answer | It comes in several messages |
-| Tables, lists and code | Are shown as such. A picture in an answer becomes a link, so nothing is loaded from a stranger's address |
+| Tables, lists and code | Are shown as such, and [as they were meant](written-files.md#a-text-that-somebody-writes-freely) when the agent has not kept the rules of Markdown. A picture in an answer becomes a link, so nothing is loaded from a stranger's address |
 | Every answer | Has the mark **AI generated** of Teams, and the name of the agent |
 | A card for an [approval or a question](channels.md#approvals-and-questions) | It comes in the chat of the person with the bot. The fields stand on the card itself, above the buttons |
 | A card that was sent twice | Teams cannot say whether it has a message. When a program of the Runtime stops in the very moment in which it sends a card, the person can get it twice. The answer counts once, and an old button only says who has answered |

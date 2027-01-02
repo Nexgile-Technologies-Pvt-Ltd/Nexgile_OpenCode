@@ -76,7 +76,7 @@ test('a number as people write it, in both ways and never guessed', () => {
   const draft = emptyDraft('runs_failed', true)
   const percent = (text: string): unknown => problemsOf({ ...draft, percent: text })[0]?.[1] ?? (ruleFrom({ ...draft, percent: text }).rule.when.percent)
   expect(['5', ' 2,5 ', '2.5', '0', '', 'five', '-1', '100', '1.250', '99999999999'].map(percent)).toEqual([
-    5, 2.5, 2.5, 0, 'alerts.form.number.missing', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'inbox.field.unclear', 'alerts.form.number.wrong',
+    5, 2.5, 2.5, 0, 'alerts.form.number.missing', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'unsure.number', 'alerts.form.number.wrong',
   ])
   expect(problemsOf({ ...draft, atLeast: '2.5' })).toEqual([['atLeast', 'alerts.form.number.whole']])
   // nobody means one and a half runs

@@ -9,4 +9,5 @@ acrossByChance('three PostgreSQL, with contacts that are a thing and name their 
 acrossByChance('three PostgreSQL with a few rows', three, { isSmall: true })
 acrossByChance('three PostgreSQL, with strange values', three, { odd: 'all' })
 acrossByChance('three PostgreSQL, with amounts of 14 digits', three, { odd: 'large' })
+acrossByChance('three PostgreSQL, with strange days', three, { odd: 'days' })
 numbersByChance('three PostgreSQL', three)

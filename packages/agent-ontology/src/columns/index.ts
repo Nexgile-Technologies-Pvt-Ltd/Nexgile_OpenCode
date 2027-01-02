@@ -1,4 +1,5 @@
 /** What a column is, by its name and by what stands in it: the same words for a table of a database and for one that comes as a file. */
 export { taxesIn, taxSaid, withTaxes, type TaxGuess } from './tax.ts'
+export { unitsIn, unitSaid, withUnits, type UnitGuess, type UnitSaid } from './units.ts'
 export { rightInFile } from '../from-sql/meanings.ts'
 export { isShortCode, looksPersonal, mayHoldAnything, saysWho } from '../from-sql/personal.ts'

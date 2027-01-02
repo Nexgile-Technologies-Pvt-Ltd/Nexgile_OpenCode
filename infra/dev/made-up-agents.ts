@@ -21,6 +21,7 @@ import { type Company, playCommentWriter, playVisitWriter } from './made-up-sale
 import { playBookkeeper, playShopWriter } from './made-up-shop.ts'
 import { asksForTopics, playMadeUpTopics } from './made-up-topics.ts'
 import { playTurnover } from './made-up-turnover.ts'
+import { playTranslator } from './translated-texts.ts'
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 
 interface Message { role: string; content: unknown }
@@ -237,6 +238,11 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   if (offered.at(-1) === 'answer' && offered.every((name) => ['count_runs', 'compare_times', 'find_runs', 'open_run', 'answer'].includes(name ?? ''))) {
     const { name, values } = playRunQuestion(messageText(messages.find(({ role }) => role === 'user') ?? {}), seen.map(messageText))
     return call(name, values)
+  }
+
+  // it puts what waits for a person into their language
+  if (offered.length === 1 && offered[0] === 'translated') {
+    return call('translated', playTranslator(messages.filter(({ role }) => role !== 'user').map(messageText).join('\n'), messages.filter(({ role }) => role === 'user').map(messageText).join('\n\n')))
   }
 
   if (tool('^open-page$') && tool('^press$')) {

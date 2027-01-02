@@ -150,6 +150,15 @@ describe('what an agent is told', () => {
     for (const text of ['Umsatz im Geschäftsjahr 2025/26', 'des letzten Geschäftsjahres', 'GJ25', 'turnover FY26', 'this fiscal year', 'the financial years', "l'exercice 2025", "l'année fiscale", 'año fiscal', 'del ejercicio 2025', 'anno fiscale', "dell'esercizio contabile", 'ano fiscal', 'exercício social', 'het boekjaar', 'w roku obrotowym', 'rok fiskalny', 'az üzleti évben', 'a pénzügyi év', '2025年度の売上', '今年度', '이번 회계연도', '上一财年', '会计年度']) expect([text, speaksOfYear(text)]).toEqual([text, true])
     for (const text of ['Umsatz dieses Jahr', 'turnover last year', 'exercice de sécurité', 'in the years of our business', 'ejercicio físico', 'Geschäftspartner', 'codice fiscale', 'rok kalendarzowy', '']) expect([text, speaksOfYear(text)]).toEqual([text, false])
   })
+  test('as people say it in Japan, in Hindi, in Arabic and for the last one', () => {
+    for (const text of [
+      '今期の売上', '来期の予算', '2026年3月期', '通期の売上', '前期の売上', '上期は', 'last FY', 'FY26', 'वित्तीय वर्ष 2026', 'इस वित्त वर्ष', 'العام المالي', 'للسنة المالية 2026', 'dernier exercice', 'ejercicio anterior', 'scorso esercizio',
+      'neste exercício', 'tax year 2026',
+    ]) expect([text, speaksOfYear(text)]).toEqual([text, true])
+    for (const text of [
+      '今期待できる', '長期の契約', '期限切れ', '12月期間限定', '定期注文', 'Fyn', 'وزير المالية', 'تقرير مالي', 'exercice physique', 'ejercicio', 'l’esercizio commerciale', '今四半期', '今年の売上',
+    ]) expect([text, speaksOfYear(text)]).toEqual([text, false])
+  })
 
   test('every example in what it is told can be asked', () => {
     const examples = [...tellYear(YEAR.businessYears).matchAll(/'([^']*(?:business year|quarter|this year)[^']*)'/gi)].map(([, words]) => words!).filter((words) => words !== 'business')

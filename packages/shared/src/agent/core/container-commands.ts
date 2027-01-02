@@ -130,7 +130,7 @@ export function containerLine(argv: readonly string[]): ContainerLine | null {
     const value = read.takesNext ? words[at] ?? '' : read.value ?? '';
     const sources = read.option === '--volume' ? [sourceOfVolume(value)].filter(source => source !== undefined)
       : read.option === '--mount' ? sourcesOfMount(value)
-        : read.option === '--device' ? [value.split(':')[0]!] : undefined;
+        : read.option === '--device' ? [/^(?:[A-Za-z]:(?=[\\/]))?[^:]*/.exec(value)![0]] : undefined;
     for (const word of sources ?? []) hostFiles.push({ word, access: 'write' });
     if (read.option === '--env-file' || read.option === '--label-file') hostFiles.push({ word: value, access: 'read' });
     else if (!sources && !IN_CONTAINER.has(read.option)) continue;

@@ -229,7 +229,7 @@ function Correct({ params, kept, at, refresh }: ChangeProps) {
   }
   const isReady = (): boolean => {
     const { unclear } = inputOf(form, draft)
-    setProblems(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])))
+    setProblems(new Map(unclear.map((place) => [place, t('unsure.number')])))
     return unclear.length === 0
   }
   const send = async (reason: string): Promise<void> => {
@@ -354,7 +354,7 @@ const REFUSED = { changed: 'keeps.refused.changed', unused: 'keeps.refused.unuse
 
 function NotDone({ failure: { error, isHeard } }: { failure: Pick<Failure, 'error' | 'isHeard'> }) {
   const { t } = useTexts()
-  if (error === null) return <Notice kind="bad" title={t(isHeard ? 'shell.notDone' : 'documents.unsure')} />
+  if (error === null) return <Notice kind="bad" title={t(isHeard ? 'shell.notDone' : 'unsure.done')} />
   if (error.reason && Object.hasOwn(REFUSED, error.reason)) return <Notice kind="bad" title={t(REFUSED[error.reason as keyof typeof REFUSED])} />
   return <ErrorWords error={error} />
 }

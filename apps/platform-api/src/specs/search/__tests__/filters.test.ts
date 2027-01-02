@@ -108,6 +108,9 @@ describe('the request rules', () => {
     const second = encodeSpecsSearchCursor({ page: 2, offset: 20 })
     expect(decodeSpecsSearchCursor(second)).toEqual({ page: 2, offset: 20 })
     expect(parse({ q: 'a', cursor: encodeSpecsSearchCursor({ page: 10, offset: 450 }) }).success).toBe(true)
+    // after a first page that had room for nothing but what the words are the name of
+    expect(decodeSpecsSearchCursor(encodeSpecsSearchCursor({ page: 2, offset: 0 }))).toEqual({ page: 2, offset: 0 })
+    expect(field({ q: 'a', cursor: encodeSpecsSearchCursor({ page: 4, offset: 1 }) })).toEqual(['cursor'])
     // the eleventh page, a first page, an offset no pages could reach, junk
     expect(field({ q: 'a', cursor: encodeSpecsSearchCursor({ page: 11, offset: 500 }) })).toEqual(['cursor'])
     expect(field({ q: 'a', cursor: encodeSpecsSearchCursor({ page: 1, offset: 0 }) })).toEqual(['cursor'])

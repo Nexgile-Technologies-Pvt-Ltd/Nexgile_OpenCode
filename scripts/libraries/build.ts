@@ -14,11 +14,19 @@ export const DOTNET = [process.env.DOTNET_ROOT && join(process.env.DOTNET_ROOT, 
 /** Without the compiler and the nodes of MSBuild that stay for the next build: they hold on to the output of the program that started them, and to its home. */
 export const DOTNET_QUIET = { DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1', DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1', UseSharedCompilation: 'false', MSBUILDDISABLENODEREUSE: '1' }
 
+/** The line for cmd.exe. Each word stands in quotes and so does the whole line, or a script in `C:\Program Files` with a second word in quotes is looked for as `C:\Program`. */
+export function scriptLine(words: string[]): string {
+  const wrong = words.find((word) => /["%\r\n]/.test(word))
+  if (wrong !== undefined) throw new Error(`cmd.exe would take this apart: ${JSON.stringify(wrong)}`)
+  return `"${words.map((word) => `"${word}"`).join(' ')}"`
+}
+
 /** Runs a program to its end. What it says is only shown when it fails. */
 export async function run(command: string[], { cwd, env = {}, minutes = 10, hide = [] }: { cwd: string; env?: Record<string, string | undefined>; minutes?: number; hide?: string[] }): Promise<string> {
   // on Windows npm and mvn are scripts of the shell, which `which` finds with their ending
   const program = Bun.which(command[0]!) ?? command[0]!
-  const child = Bun.spawn([program, ...command.slice(1)], { cwd, env: { ...process.env, ...env }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: minutes * 60_000 })
+  const isScript = process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(program)
+  const child = Bun.spawn(isScript ? ['cmd.exe', '/d', '/s', '/c', scriptLine([program, ...command.slice(1)])] : [program, ...command.slice(1)], { windowsVerbatimArguments: isScript, cwd, env: { ...process.env, ...env }, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', timeout: minutes * 60_000 })
   const [out, wrong, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   if (code === 0) return out
   const said = hide.filter((one) => one !== '').reduce((text, secret) => text.replaceAll(secret, '…'), `${out}${wrong}`)

@@ -102,7 +102,7 @@ function readAs(was: string | number | boolean, typed: string): { value: string 
   if (typeof was === 'string') return { value: typed }
   if (typeof was === 'boolean') return { value: typed === 'true' }
   const read = readTypedNumber(typed)
-  return read.is === 'number' ? { value: read.value } : { problem: read.is === 'two_ways' ? 'inbox.field.unclear' : 'caseTests.right.value.number' }
+  return read.is === 'number' ? { value: read.value } : { problem: read.is === 'two_ways' ? 'unsure.number' : 'caseTests.right.value.number' }
 }
 
 /** The test has changed: a value was replaced by hand, or somebody has sent it back. What the person has typed stays, and the rest is as the test has it now. */

@@ -22,6 +22,7 @@ import { systemsFiles } from '@nexgile/shared/sandbox/systems'
 import { commandDevServerRoute, createRunnerPortRouter } from '../dev-server-ports.ts'
 import { commandEnv, createSandboxLauncher, hiddenFoldersOnDisk, droppedForCommands, makeHiddenFolders, ownGitSocketOf, ownSecretsDirOf, runnerHiddenPaths, sandboxEnv, sessionGitDirOf, sessionIdentityDirOf, type LaunchOutcome } from '../sandbox-launcher.ts'
 import { browsersFolder, COMMANDS_BASH_ENV, GO_TEMP_FOLDER, linkImageBrowsers, linkImagePythons, linkNodeHeaders, makeToolFolders, pythonsFolder, toolFolders } from '../tool-folders.ts'
+import { shortFolder } from './helpers/line-in.ts'
 
 const dropped = new Set(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
 const rules = { dropped, workspaceSecrets: () => ({ NPM_TOKEN: 'npm-secret', STRIPE_KEY: 'sk_test_x', ANTHROPIC_API_KEY: 'never-from-secrets', NEXGILE_RUNNER_X: 'never' }) }
@@ -123,7 +124,7 @@ describe('makeHiddenFolders', () => {
 
 describe('makeToolFolders', () => {
   it('makes what is missing, keeps what is there, and goes on after one that cannot be made', () => {
-    const home = mkdtempSync('/tmp/nx-tool-folders-')
+    const home = shortFolder('nx-tool-folders-')
     try {
       writeFileSync(join(home, '.gradle'), 'a file in its place')
       mkdirSync(join(home, '.m2'))
@@ -230,7 +231,8 @@ describe('makeToolFolders', () => {
 })
 
 describe('linkImagePythons', () => {
-  it('links the image\'s Python beside the versions a project installed', () => {
+  // The image is Linux
+  it.skipIf(process.platform === 'win32')('links the image\'s Python beside the versions a project installed', () => {
     const root = mkdtempSync('/tmp/nx-pythons-')
     try {
       const image = join(root, 'image')

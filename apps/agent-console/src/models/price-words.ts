@@ -2,4 +2,4 @@
 import type { TextKey } from '../i18n/index.ts'
 import type { WrongPrices } from './price.ts'
 
-export const OF_PRICES = { wrong: 'models.price.wrong', unclear: 'inbox.field.unclear' } as const satisfies Record<WrongPrices['why'], TextKey>
+export const OF_PRICES = { wrong: 'models.price.wrong', unclear: 'unsure.number' } as const satisfies Record<WrongPrices['why'], TextKey>

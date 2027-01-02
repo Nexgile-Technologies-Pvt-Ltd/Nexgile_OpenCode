@@ -12,7 +12,7 @@ import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Js
 import { limitsLeft } from '../ledger/index.ts'
 import {
   addApproval, addDecision, addQuestion, farAbove, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
-  lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, senderDoubtOf, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn, untilWords } from '../stops/index.ts'
 import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
@@ -93,11 +93,13 @@ export class PostgresApprovals implements Approvals {
       const asks = { rule: request.askedBy, effect: request.effect, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role) }
       // what takes an action back is as large as the action, and who tries a draft changes nothing
       const above = run.isTry || isOver || isUndoKey(request.requestKey) ? [] : await farAbove(tx, { runId, ...asks, ...sizes, at: now })
+      // who takes something back needs no email for it
+      const mailSender = isOver || isUndoKey(request.requestKey) ? null : await senderDoubtOf(tx, runId)
       await addApproval(
         tx,
         {
           ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, title: request.title,
-          ...asks, ...sizes, farAbove: above, request: kept, standIn,
+          ...asks, ...sizes, farAbove: above, mailSender, request: kept, standIn,
           peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: run.isTry ? [] : wantedBy, retries: request.retries ?? 0, askedAt: now, lastStep: null,
           standInAskedAt: null, clock,
         },
@@ -169,7 +171,7 @@ export class PostgresApprovals implements Approvals {
       if (!mine && answer === 'yes' && row.goesAt !== null) return { kind: 'late', row }
       const wrongTime = goesAt === null ? null : timeProblem(goesAt, latestOf(request, row, now), now)
       if (wrongTime) return wrongTime
-      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove)
+      const saw = here?.saw !== undefined ? saveable(here.saw) : shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now), filesShown(await listFilesBehind(tx, row.runId), request.input), row.farAbove, row.mailSender)
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
         asStandIn: may.role !== row.role, channel: here?.channel, goesAt, turn: mine === undefined ? 0 : mine.turn + 1, at: now,

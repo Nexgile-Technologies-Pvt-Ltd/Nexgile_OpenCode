@@ -6,6 +6,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Severity } from '@nexgile/agent-spec/content-rules'
 import type { Decimal } from '../contracts/json.ts'
 import { partOf, type AreaTx } from './internal.ts'
+import { hasSomethingLeft, isLeftAlone, isPieceOfWork } from './run-left.ts'
 import { FINAL_RUN_STATES, type RunState, type StarterKind } from './runs.ts'
 
 /** In place of the name of a model. */
@@ -13,9 +14,11 @@ export const ANY_MODEL = '*'
 
 /**
  * What a run has when one of the numbers above the list is counted from it (SEE-3), or a file that belongs to it. `sources`: a question over several sources (#2471), `sources_refused`: one
- * that got no answer, `sources_unmatched`: an answer in which more found no partner than may.
+ * that got no answer, `sources_unmatched`: an answer in which more found no partner than may. `left`: it ended in the middle, nobody has repeated it or will, and what it has done in
+ * other systems stands there (`run-left.ts`). `half_done`: it is open, and something that it has done there stands. Both are said of the run around, and not of those that it has started.
+ * `answers_unsourced`: an answer went on with sentences that no source says, `answers_untrue`: one that says that something was done or will be done, and nothing shows it.
  */
-export const RUN_HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'sources', 'sources_refused', 'sources_unmatched'] as const
+export const RUN_HAS = ['time', 'first_word', 'tokens', 'cost', 'talk', 'person', 'score', 'wait', 'tool', 'cache', 'file', 'sources', 'sources_refused', 'sources_unmatched', 'left', 'half_done', 'answers_unsourced', 'answers_untrue'] as const
 export type RunHas = (typeof RUN_HAS)[number]
 
 /** Whoever started a run, or in whose name it works. */
@@ -108,6 +111,10 @@ export const RUNS_WITH: Readonly<Record<RunHas, (tx: AreaTx) => SqlFragment>> = 
   sources: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'database.put_together'`),
   sources_refused: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'database.put_together' and x.details->>'code' is not null`),
   sources_unmatched: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'database.put_together' and (x.details->'partners' @> '[{"level": "beside"}]' or x.details->'partners' @> '[{"level": "no_number"}]')`),
+  left: (tx) => partOf(tx)`f.state in ('failed', 'canceled', 'overdue') and ${isPieceOfWork(tx, partOf(tx)`f.run_id`)} and ${isLeftAlone(tx, partOf(tx)`f.run_id`)} and ${hasSomethingLeft(tx, partOf(tx)`f.run_id`)}`,
+  half_done: (tx) => partOf(tx)`f.state not in ('done', 'failed', 'canceled', 'overdue') and ${isPieceOfWork(tx, partOf(tx)`f.run_id`)} and ${hasSomethingLeft(tx, partOf(tx)`f.run_id`)}`,
+  answers_unsourced: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'sentences.checked' and x.details->>'became' in ('said', 'let_go') and (x.details->>'held')::int < (x.details->>'claims')::int`),
+  answers_untrue: (tx) => isIn(tx, partOf(tx)`run_events x`, partOf(tx)`x.type = 'sentences.checked' and x.details->>'became' in ('said', 'let_go') and (x.details->'deeds'->>'held')::int < (x.details->'deeds'->>'said')::int`),
 }
 
 /** A list as one value of the question. A name can hold a comma, so the values go as JSON. */

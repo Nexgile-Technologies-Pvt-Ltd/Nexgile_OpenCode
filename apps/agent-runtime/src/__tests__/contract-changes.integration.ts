@@ -85,6 +85,20 @@ test('the archive says no at the end: what was put into the folder and beside th
   expect(gone).toEqual(placed!)
 })
 
+test('what a colleague has written into the comparison meanwhile is not taken away with it, and the record says why it stays', async () => {
+  await supplierWith('Eastsea')
+  desk.sftp.fault('OPEN', 'no_right')
+  const runId = await desk.begin('Eastsea', paper('Eastsea delivers.'), { ticket: 'INC0010007' })
+  const path = 'Comparisons Eastsea/Comparison Eastsea.docx'
+  // it is in the folder while the ticket waits for a yes
+  const run = await desk.toTheEnd(runId, async () => void (await desk.put(path, paper('With the notes of Olivia.'))))
+  expect(run.state).toBe('failed')
+  expect(desk.inSharePoint().get(path)).toMatchObject({ sha256: sha256(paper('With the notes of Olivia.')), by: 'olivia' })
+  // beside the ticket nobody has changed it
+  expect(desk.atTicket().filter(({ name }) => name.includes('Eastsea'))).toEqual([])
+  expect(await desk.whyFailed(runId)).toContain('data_changed: The file "Comparison Eastsea.docx" of the system "contracts" has changed since this run put it there. It was not taken away.')
+})
+
 test('a name that is there already, and one with signs that the systems do not take', async () => {
   const supplier = 'Grüße & Söhne: 100% #1'
   // the folder of a supplier has no colon in SharePoint, so somebody has put it there with another sign

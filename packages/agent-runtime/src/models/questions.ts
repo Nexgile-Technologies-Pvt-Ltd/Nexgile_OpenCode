@@ -110,7 +110,8 @@ export function whyNoTool(answer: Answered): string {
 }
 
 async function askShape(ask: AskModel): Promise<{ answer: ModelAnswer; lines: ModelLines }> {
-  const begun = performance.now()
+  // both times count from one moment, or the first words come after the last ones when the machine has much to do
+  let begun = 0
   let pieces = 0
   let firstAfter = 0
   const reader: ModelWatch = {
@@ -119,7 +120,10 @@ async function askShape(ask: AskModel): Promise<{ answer: ModelAnswer; lines: Mo
     },
     enough: new AbortController().signal,
   }
-  const [answer, ms] = await timed(() => ask(SHAPE_QUESTION, { reader }))
+  const [answer, ms] = await timed((at) => {
+    begun = at
+    return ask(SHAPE_QUESTION, { reader })
+  })
   // what stops one question and not the first one, such as a limit for each minute, says nothing about the model
   if (answer.kind === 'failed') return { answer, lines: { shape: { state: 'not_tested', message: answer.message, ms }, stream: { state: 'not_tested', message: answer.message, ms: null } } }
   const read = readAnswer(answer.message.text, shape)
@@ -147,9 +151,9 @@ async function askPicture(ask: AskModel, isUnknown: boolean): Promise<{ answer: 
   return { answer, line: { state: 'yes', message: isUnknown ? 'Agents show it no pictures yet, because neither the settings nor the list of models say that it takes them ("sees: true").' : null, ms } }
 }
 
-async function timed(work: () => Promise<ModelAnswer>): Promise<[ModelAnswer, number]> {
+async function timed(work: (begun: number) => Promise<ModelAnswer>): Promise<[ModelAnswer, number]> {
   const begun = performance.now()
-  const answer = await work()
+  const answer = await work(begun)
   return [answer, Math.round(performance.now() - begun)]
 }
 

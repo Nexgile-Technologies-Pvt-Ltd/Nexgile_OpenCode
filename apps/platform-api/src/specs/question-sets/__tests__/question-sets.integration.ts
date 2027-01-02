@@ -456,6 +456,18 @@ describe('the answers side by side', () => {
     const kept = async () => ((await w.t.admin`select e.body from open_point_events e join open_points o on o.id = e.point_id where o.project_id = ${p.id} and e.event = 'edited'`) as Array<{ body: string }>).map((e) => e.body).join()
     expect(await kept()).toContain('Dispatch Person (Dispatch)')
     const was = await texts()
+    // one of them has another name for a moment: it stands there, and in the search
+    const call1 = async (from: string, now: string) => {
+      await w.t.admin`update users set display_name = ${now} where id = ${people[0]!.userId}`
+      return forgetAnswerer(w.t.db, people[0]!.userId, { was: [from], now })
+    }
+    expect(await call1('Dispatch Person', 'Dora $& New')).toBeGreaterThanOrEqual(2)
+    const newly = (text: string) => text.replaceAll('Dispatch Person (Dispatch)', () => 'Dora $& New (Dispatch)')
+    expect(await texts()).toEqual({ note: newly(was.note), body: newly(was.body) })
+    expect(await kept()).not.toContain('Dispatch Person')
+    expect(await found()).toContain('Dora $& New (Dispatch)')
+    expect(await call1('Dora $& New', 'Dispatch Person')).toBeGreaterThanOrEqual(2)
+    expect(await texts()).toEqual(was)
     expect(await forgetAnswerer(w.t.db, Bun.randomUUIDv7())).toBe(0)
     expect(await texts()).toEqual(was)
     expect(await forgetAnswerer(w.t.db, people[0]!.userId)).toBeGreaterThanOrEqual(2)

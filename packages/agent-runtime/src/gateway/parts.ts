@@ -17,6 +17,7 @@ import type { ReleaseIndex } from '../search/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { TakenFromTexts } from './taken.ts'
 import type { HeardCall } from './systems.ts'
 
 export interface RunFacts {
@@ -356,6 +357,8 @@ export interface GatewayParts {
   isTest?: boolean
   /** Without it, each action with money that rests on a program of an agent waits for a person. */
   saidAmounts?: Pick<SaidAmounts, 'unsaid'>
+  /** Without it, nobody hears that a day or a number could have been read as another one. */
+  taken?: Pick<TakenFromTexts, 'look'>
   clock: Clock
   log: GatewayLog
 }

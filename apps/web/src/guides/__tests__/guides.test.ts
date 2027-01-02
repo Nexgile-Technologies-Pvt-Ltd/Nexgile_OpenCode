@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_PARTS } from '../../cloud/KnowledgeGuide'
 import { WEAK_CODE_PARTS } from '../../cloud/WeakCodeGuide'
 import { readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { API_CALLER_LIMITS, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
 import { ACCOUNT_FIELDS, browserEnvironmentKinds, parseBrowserProjectFile } from '@nexgile/shared/config/browser-project-file'
 import { isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
@@ -222,7 +222,7 @@ describe('the links of the pages of the settings and the account', () => {
     const folder = join(REPO, 'apps/web/src')
     const links = [...new Bun.Glob('**/*.tsx').scanSync(folder)].flatMap((file) =>
       [...readFileSync(join(folder, file), 'utf8').matchAll(/<SettingsGuide guide="([\w-]+)"(?: section="([\w-]+)")? \/>/g)].map(([, id, section]) => ({ file, id: id as GuideId, section })))
-    expect(links.map(({ file, id }) => `${file.split('/').at(-1)} ${id}`).sort()).toEqual([
+    expect(links.map(({ file, id }) => `${basename(file)} ${id}`).sort()).toEqual([
       'BrowserSignInsPage.tsx show-others', 'DictationPanel.tsx phone-voice-languages', 'EnvironmentsPage.tsx workspace-machines', 'GroupsPage.tsx company-control', 'HowOwnSecretsWork.tsx company-control',
       'LanguagesPage.tsx phone-voice-languages', 'MachinesPage.tsx workspace-machines', 'OrgAutomationsPage.tsx automations', 'OrgContainersPanel.tsx workspace-machines', 'OrgPhonesPanel.tsx workspace-machines',
       'OrgPushPanel.tsx phone-voice-languages', 'OwnNow.tsx company-control', 'OwnSourcesCard.tsx company-control', 'PersonalSecretsCard.tsx company-control', 'PreviewsPage.tsx show-others',

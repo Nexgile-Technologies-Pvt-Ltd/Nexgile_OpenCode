@@ -42,7 +42,7 @@ import { READ_ONLY_COMMANDS } from './always-ask.ts';
 import { getDangerousSedReason, onlyReadsByItsArguments, sedScriptArguments } from '../bash-validator.ts';
 import { READ_ONLY_ARGUMENT_INSPECTORS } from '../read-only-arguments.ts';
 import { containerLine } from './container-commands.ts';
-import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand, wrapperFolders } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathFrom, unwrapCommand, wrapperFolders } from './shell-commands.ts';
 import { foldersReadBelow, literalVariables, searchPatternIndex, withVariables } from './shell-reach.ts';
 
 export type ScopeAccess = 'read' | 'write';
@@ -137,14 +137,12 @@ const toAbsolute = (path: string, base: string): string | null => (path.trim() ?
  * A word of a shell command as an absolute path, or null when it is no path or a
  * device (`/dev/null`, `nul`). On Windows, Git Bash paths (`/c/x`, `/tmp`) are
  * converted first: `2>/dev/null` used to be read as a write to `C:\dev\null` and
- * `cd /c/x` as `C:\c\x` (Windows QA run, items 4 and 5). `platform` is for tests.
+ * `cd /c/x` as `C:\c\x` (Windows QA run, items 4 and 5). `platform` is for tests, `goesIn`: the word of a `cd`.
  */
-export function shellWordToPath(word: string, base: string, platform: NodeJS.Platform = process.platform): string | null {
+export function shellWordToPath(word: string, base: string, platform: NodeJS.Platform = process.platform, goesIn = false): string | null {
   if (!word || isDeviceTarget(word)) return null;
   if (word.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(word) || word.includes('$(') || word.includes('`')) return null;
-  const pathApi = platform === 'win32' ? win32 : posix;
-  const expanded = expandHome(shellPathToNative(word, platform), pathApi.resolve);
-  return pathApi.isAbsolute(expanded) ? pathApi.resolve(expanded) : pathApi.resolve(base, expanded);
+  return shellPathFrom(base, expandHome(word, (platform === 'win32' ? win32 : posix).resolve), platform, goesIn);
 }
 
 function longPathName(path: string): string {
@@ -545,9 +543,10 @@ export function changedDirectory(argv: string[], base: string, platform: NodeJS.
   const name = commandBaseName(argv[0] ?? '');
   if (name !== 'cd' && name !== 'pushd') return null;
   const args = argv.slice(1).filter(a => a !== '--' && !/^-[LPe@]+$/.test(a));
+  const followsLinks = argv.some(a => /^-[Le@]*P[Pe@]*$/.test(a));
   if (args.length > 1) return null;
   if (args.length === 0) return platform === 'win32' ? win32.resolve(homedir()) : posix.resolve(homedir());
-  return shellWordToPath(args[0]!, base, platform);
+  return shellWordToPath(args[0]!, base, platform, !followsLinks);
 }
 
 /**

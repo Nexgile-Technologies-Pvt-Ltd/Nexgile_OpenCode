@@ -213,20 +213,29 @@ test('at the width of a phone, in the chat and on the first page', async ({ page
   }
 })
 
-test('in a low window (zoom 200 %) everything around the box can still be reached', async ({ page, org, fakeModel }) => {
-  await setFlag('cloud.prompt_hints', '--enabled', 'true', '--allow-org', org.slug)
-  await shareModel(org, fakeModel)
-  await page.setViewportSize({ width: 640, height: 360 })
-  await page.goto(`/o/${org.slug}/agents/open`)
-  await type(page, words(page), 'fix login')
-  await expect.poll(() => asks(page)).toBe('repository')
-  expect(await sideways(page)).toEqual([])
-  const last = page.locator('[data-composer-actions] button').first()
-  await last.scrollIntoViewIfNeeded()
-  await expect(last).toBeInViewport({ ratio: 1 })
-  await words(page).scrollIntoViewIfNeeded()
-  await expect(words(page)).toBeInViewport({ ratio: 1 })
-})
+for (const { zoom, width, height } of [{ zoom: 200, width: 640, height: 360 }, { zoom: 400, width: 320, height: 256 }]) {
+  test(`in a low window (zoom ${zoom} %) everything around the box can still be reached`, async ({ page, org, fakeModel }) => {
+    await setFlag('cloud.prompt_hints', '--enabled', 'true', '--allow-org', org.slug)
+    await shareModel(org, fakeModel)
+    await page.setViewportSize({ width, height })
+    await page.goto(`/o/${org.slug}/agents/open`)
+    await type(page, words(page), 'fix login')
+    await expect.poll(() => asks(page)).toBe('repository')
+    expect(await sideways(page)).toEqual([])
+    const last = page.locator('[data-composer-actions] button').first()
+    await last.scrollIntoViewIfNeeded()
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await words(page).scrollIntoViewIfNeeded()
+    await expect(words(page)).toBeInViewport({ ratio: 1 })
+    // A long text scrolls in the box, and the line that is written stays in sight
+    await words(page).press('End')
+    for (let n = 1; n <= 12; n++) { await words(page).press('Shift+Enter'); await page.keyboard.type(`line ${n}`) }
+    await expect(sendButton(page)).toBeInViewport({ ratio: 1 })
+    const box = page.locator('[data-composer-content]')
+    expect(await box.evaluate(el => el.scrollHeight > el.clientHeight && el.scrollTop + el.clientHeight > el.scrollHeight - 30), 'the last line is in sight').toBe(true)
+    await shot(page, `low-${zoom}`)
+  })
+}
 
 test('in the dark, and with the keyboard alone', async ({ page, org, fakeGithub }) => {
   test.setTimeout(120_000)

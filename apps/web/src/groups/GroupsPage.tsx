@@ -53,7 +53,7 @@ function Loaded() {
       if (asked === '') setTotal({ all: page.total, isFull: page.total >= page.limit && page.groups.filter(group => !group.fromDirectory).length >= page.limit })
       return { items: page.groups, nextCursor: page.groups.length > 0 && offset + page.groups.length < page.total ? String(offset + page.groups.length) : null }
     },
-    { keyOf: group => group.id, quiet: true },
+    { keyOf: group => group.id, quiet: true, counts: true },
   )
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
   const wanted = new URLSearchParams(useShellSearch()).get(GROUP_QUERY)

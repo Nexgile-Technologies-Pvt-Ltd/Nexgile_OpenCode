@@ -164,6 +164,17 @@ describe('the list', () => {
     expect(await list(P.owner, '?q=%25')).toMatchObject({ items: [], total: 0 })
     expect((await app.call(P.owner, 'GET', `${LIST()}?cursor=nonsense`)).status).toBe(400)
 
+    // the project on which the next page rests is gone when it is asked for
+    const [one, two] = first.items
+    const old = Buffer.from(one!.trackerId).toString('base64url')
+    const after = async (cursor: string) => (await list(P.owner, `?limit=2&cursor=${encodeURIComponent(cursor)}`)).items.map((i) => i.name)
+    expect(await after(old)).toEqual(['Project B', 'Project C'])
+    await w.t.admin`delete from tracker_projects where id = ${two!.trackerId}`
+    expect(await after(first.nextCursor!)).toEqual(['Project C', 'Project D'])
+    expect(await after(old)).toEqual(['Project C', 'Project D'])
+    expect((await app.call(P.owner, 'GET', `${LIST()}?cursor=${Buffer.from(`${two!.trackerId}`).toString('base64url')}`)).status).toBe(400)
+    await add(connection, jira[1]!.id)
+
     const made = await app.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${project}/automations`, {
       name: 'Build it', trigger: { type: 'work_item_labeled', labels: ['ship it'], startedBy: { roles: ['admin'], people: [P.editor.userId] } }, action: { type: 'cloud_task', prompt: 'Build the item', useTriggerWorkItem: true }, restrictions: { cloudTaskPermissionMode: 'allow-all', mayOpenPullRequests: true },
     })

@@ -32,7 +32,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { resolveConfigDir } from '../../config/paths.ts';
 import { openedPath, realPlace } from '../../utils/file-place.ts';
-import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathToNative, unwrapCommand, wrapperFolders, type ShellCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathFrom, shellPathToNative, unwrapCommand, wrapperFolders, type ShellCommand } from './shell-commands.ts';
 
 /** `rules`: a set of rules of the chat asks (CTL-6, `rule-checks.ts`). */
 export type AlwaysAskKind = 'deletion' | 'protected_path' | 'own_rights' | 'rules';
@@ -99,16 +99,17 @@ function expandHome(path: string): string {
   return path;
 }
 
+const baseOf = (ctx: AlwaysAskContext): string => ctx.workingDirectory ?? ctx.workspaceRootPath ?? process.cwd();
+const isNoPath = (word: string): boolean => !word || word.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(word);
+
 function toAbsolute(path: string, ctx: AlwaysAskContext): string | null {
-  if (!path || path.startsWith('-') || /^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return null;
-  const expanded = expandHome(path);
-  if (isAbsolute(expanded)) return resolve(expanded);
-  return resolve(ctx.workingDirectory ?? ctx.workspaceRootPath ?? process.cwd(), expanded);
+  if (isNoPath(path)) return null;
+  return resolve(baseOf(ctx), expandHome(path));
 }
 
 /** A path word of a shell command (Git Bash `/c/x` on Windows), or null for a device such as `/dev/null`. */
 function shellWordToAbsolute(word: string, ctx: AlwaysAskContext): string | null {
-  return isDeviceTarget(word) ? null : toAbsolute(shellPathToNative(word), ctx);
+  return isDeviceTarget(word) || isNoPath(word) ? null : shellPathFrom(baseOf(ctx), expandHome(word));
 }
 
 function isInside(base: string, target: string): boolean {

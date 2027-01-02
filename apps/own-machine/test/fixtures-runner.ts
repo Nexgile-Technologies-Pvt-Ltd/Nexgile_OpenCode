@@ -30,6 +30,12 @@ Bun.serve({
       }
     }
     if (url.pathname === '/child') return Response.json({ pid: Bun.spawn([process.execPath, '-e', 'setInterval(() => {}, 1000)'], { stdio: ['ignore', 'ignore', 'ignore'] }).pid })
+    // a program of the system outside of its disk, with nothing of this one in its environment and in no family of it
+    if (url.pathname === '/stray') {
+      const stray = Bun.spawn(['/bin/sleep', '3000'], { cwd: '/', env: {}, detached: true, stdio: ['ignore', 'ignore', 'ignore'] })
+      stray.unref()
+      return Response.json({ pid: stray.pid })
+    }
     if (url.pathname === '/die') setTimeout(() => process.exit(Number(url.searchParams.get('code') ?? 1)), 20)
     if (url.pathname === '/deaf') isDeaf = true
     return new Response('ok')

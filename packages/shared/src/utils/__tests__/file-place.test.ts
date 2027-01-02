@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,7 +30,8 @@ describe('the path that a file tool opens', () => {
     ['through a name like a command', () => '$(x)/../../secret/key.txt'],
     ['through a name like a variable', () => '$HOME/../../secret/key.txt'],
     ['through a name like an option', () => '-x/../../secret/key.txt'],
-    ['through a name like an address', () => 'a://../../secret/key.txt'],
+    // On Windows this is the drive A:
+    ...(process.platform === 'win32' ? [] : [['through a name like an address', () => 'a://../../secret/key.txt'] as [string, () => string]]),
     ['through a name like a home folder', () => '~nobody/../../secret/key.txt'],
     ['through a name in its own folder', file => file.replace('key.txt', '`/../key.txt')],
   ];
@@ -42,19 +43,23 @@ describe('the path that a file tool opens', () => {
   });
 
   it('leaves a usual path as it is written', () => {
-    for (const path of ['src/a.ts', './src/a.ts', '/etc/hosts', '~/notes.txt', '~', 'a b.txt', '[id].tsx', 'x..y/z', '@scope/a', 'C:/x']) expect(plainFilePath(path, at('work'))).toBe(path);
+    const fromTop = process.platform === 'win32' ? [] : ['/etc/hosts'];
+    for (const path of [...fromTop, 'src/a.ts', './src/a.ts', '~/notes.txt', '~', 'a b.txt', '[id].tsx', 'x..y/z', '@scope/a', 'C:/x']) expect(plainFilePath(path, at('work'))).toBe(path);
     const input = { file_path: 'src/a.ts', path: 5, old_string: '../x' };
     expect(withPlainPaths('Edit', input, at('work'))).toBe(input);
   });
 
   it('reads a name with a sign as a name: no shell reads it', () => {
-    expect(openedPath('$HOME/x', '/w')).toBe('/w/$HOME/x');
-    expect(openedPath('~anna/x', '/w')).toBe('/w/~anna/x');
-    expect(openedPath('~/x', '/w')).toBe(join(homedir(), 'x'));
+    expect(openedPath('$HOME/x', at('work'))).toBe(at('work', '$HOME', 'x'));
+    expect(openedPath('~anna/x', at('work'))).toBe(at('work', '~anna', 'x'));
+    expect(openedPath('~/x', at('work'))).toBe(join(homedir(), 'x'));
   });
 
   it('leaves what no tool opens, and what is no path', () => {
-    for (const path of ['', '  ', 'file:///a%2Fb', 'file://server/x']) expect(plainFilePath(path, '/w')).toBe(path);
+    for (const path of ['', '  ', 'file:///a%2Fb']) expect(plainFilePath(path, at('work'))).toBe(path);
+    // Windows reads the name of a computer in it
+    expect(plainFilePath('file://server/x', '/w', false, 'linux')).toBe('file://server/x');
+    expect(plainFilePath('file://server/share/x', 'C:\\w', false, 'win32')).toBe('\\\\server\\share\\x');
     expect(withPlainPaths('Bash', { path: '../x' }, '/w')).toEqual({ path: '../x' });
     expect(withPlainPaths('constructor', { path: '../x' }, '/w')).toEqual({ path: '../x' });
   });
@@ -64,7 +69,10 @@ describe('the path that a file tool opens', () => {
     for (const name of real) writeFileSync(at('work', name), 'x');
     const typed = ['Bildschirmfoto 9.41 AM.png', "L'\u00e9cran.txt", 'two\u00a0words.txt'];
     for (const [i, name] of typed.entries()) {
-      expect(plainFilePath(name, at('work'), true)).toBe(at('work', real[i]!));
+      const found = plainFilePath(name, at('work'), true);
+      // The disk of a Mac finds a letter in one piece and in two under the same name, so either spelling is the file's
+      if (process.platform === 'darwin') expect([found.normalize('NFC'), statSync(found).ino]).toEqual([at('work', real[i]!).normalize('NFC'), statSync(at('work', real[i]!)).ino]);
+      else expect(found).toBe(at('work', real[i]!));
       // A new file gets the name that was given
       expect(plainFilePath(name, at('work'))).toBe(name);
     }
@@ -81,6 +89,16 @@ describe('the path that a file tool opens', () => {
     expect(opened('/cc/x')).toBe('D:\\cc\\x');
     expect(opened('~\\x')).toBe(win32.resolve('D:\\work', homedir(), 'x'));
     for (const path of ['\\\\?\\UNC\\server\\share\\x', '\\\\server\\share\\x', '//server/share/x', 'file://server/share/x']) expect(opened(path)).toBe('\\\\server\\share\\x');
+  });
+
+  // Seen from a program that was started on C: for a folder on D:, the same words are two files
+  it('gives a path of Windows without its drive the drive that was judged', () => {
+    const plain = (path: string) => plainFilePath(path, 'D:\\work', false, 'win32');
+    expect(plain('/Users/a/key.txt')).toBe('D:\\Users\\a\\key.txt');
+    expect(plain('\\Users\\a\\key.txt')).toBe('D:\\Users\\a\\key.txt');
+    expect(plain('D:own\\a.txt')).toBe('D:\\work\\own\\a.txt');
+    for (const path of ['src/a.ts', 'src\\a.ts', 'D:\\x', 'C:/x', '\\\\server\\share\\x', '~\\x']) expect(plain(path)).toBe(path);
+    expect(plainFilePath('/Users/a/key.txt', '/work', false, 'darwin')).toBe('/Users/a/key.txt');
   });
 
   it('knows a path on another computer, on Windows alone', () => {

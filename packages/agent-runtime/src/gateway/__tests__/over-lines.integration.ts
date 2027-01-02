@@ -39,6 +39,27 @@ test('the share of each line, of one system and of two, is the share of what thi
   expect(seen.get('olivia true')).toBeGreaterThan(seen.get('mia true')!)
 })
 
+test('by how many percent something has changed has no number where it was a loss, of one system and of two', async () => {
+  // as if each had cost the same: the smaller ones have made a loss
+  for (const query of [BY_REGION, BY_SEGMENT]) {
+    const turnover = (await asked('olivia', query.replace('%s', ''))).rows.map(([, value]) => Number(value ?? 0))
+    const costs = Math.round(turnover.reduce((sum, one) => sum + one, 0) / turnover.length)
+    const before = `(turnover - ${costs})`, change = `100 * (turnover - ${before}) / ${before}`
+    const { rows, result } = await asked('olivia', query.replace('%s', `, ${change} as change`))
+    const lost = turnover.filter((one) => one <= costs).length
+    expect([lost > 0, lost < turnover.length]).toEqual([true, true])
+    for (const [at, [, , value]] of rows.entries()) {
+      if (turnover[at]! <= costs) expect([at, value]).toEqual([at, null])
+      else expect(Math.abs(Number(value) - (100 * costs) / (turnover[at]! - costs))).toBeLessThan(0.001)
+    }
+    expect(JSON.stringify(result)).toContain(`\\"change\\" has no number in ${lost} of these ${rows.length} lines, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.`)
+    // the largest change is that of one that has earned something, and no line with a loss fits a condition
+    const [by] = query.split(',')
+    const most = await asked('olivia', query.replace('%s', `, ${change} as change`).replace(/ order by .*$/, ` having ${change} > -1000000000 order by 3 desc`))
+    expect([by, most.rows.length, most.rows.every(([, , value]) => Number(value) > 0)]).toEqual([by, turnover.length - lost, true])
+  }
+})
+
 test('a sum that grows, and the average and the middle one of the months, with a word of what they are made of', async () => {
   const { rows: months } = await asked('olivia', MONTHS.replace('%s', ''))
   const cents = months.map(([, value]) => Math.round(Number(value) * 100))

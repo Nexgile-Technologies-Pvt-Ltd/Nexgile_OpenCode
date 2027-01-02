@@ -443,7 +443,7 @@ export function FileRow(p: FileRowProps) {
           </SecondaryButton>
         )}
         {p.canManage && canRetry(p.file) && (
-          <SecondaryButton onClick={p.onRetry} disabled={p.busy} data-knowledge-retry="">
+          <SecondaryButton onClick={p.onRetry} disabled={p.busy} aria-label={t('specs.knowledge.retryOf', { name: p.file.name })} data-knowledge-retry="">
             {t('specs.knowledge.retry')}
           </SecondaryButton>
         )}

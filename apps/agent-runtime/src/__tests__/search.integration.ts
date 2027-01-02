@@ -326,6 +326,13 @@ test('an administrator names the model in the Console: the documents are read at
     expect(vendors.seen.at(-1)!.body).toMatchObject({ model: 'text-embedding-3-large', dimensions: 256 })
     expect(vendors.refused).toEqual([])
     expect(JSON.stringify(own.lines)).not.toContain('made-up-key')
+    // what it has read costs money, and stands with its account and on the page Cost: seven tokens for each text, as the vendor says
+    const read = vendors.seen.reduce((count, { body }) => count + [body.input].flat().length * 7, 0)
+    const sums = async () => (await call(program!, olga, 'GET', `${AREA}/costs/by-account`)).body.accounts
+    await until('all is counted', async () => (await sums())[0]?.total.tokensIn === read)
+    expect(await sums()).toMatchObject([{ connection: 'house', isShared: false, total: { calls: vendors.seen.length, callsWithoutPrice: vendors.seen.length, costUsd: '0' } }])
+    const beside = (await call(program!, olga, 'GET', `${AREA}/costs/beside-runs?from=2027-01-01&to=2036-01-01`)).body
+    expect(JSON.stringify(beside)).toContain('"what":"search"')
   } finally {
     await own.drop()
     program = null

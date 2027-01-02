@@ -22,7 +22,7 @@ test('every budget that the form can make has one limit, and names a package or 
 test('what is missing is said at its field', () => {
   expect(valueOf(draft({ for: 'package', amount: '' }))).toEqual({ problems: { package: 'budgets.form.package.missing', amount: 'budgets.form.amount.missing' } })
   expect(valueOf(draft({ for: 'agent' }))).toEqual({ problems: { agent: 'budgets.form.agent.missing' } })
-  expect(valueOf(draft({ amount: '1.500' }))).toEqual({ problems: { amount: 'inbox.field.unclear' } })
+  expect(valueOf(draft({ amount: '1.500' }))).toEqual({ problems: { amount: 'unsure.number' } })
   expect(valueOf(draft({ amount: '1.5', what: 'runs' }))).toEqual({ problems: { amount: 'budgets.form.amount.whole' } })
   // what was chosen for another kind of budget before does not go along
   expect(valueOf(draft({ package: 'refunds', agent: 'refunds/clerk' }))).toEqual({ value: { for: 'area', per: 'day', money: '20', atEnd: 'wait', asks: 'calls' } })

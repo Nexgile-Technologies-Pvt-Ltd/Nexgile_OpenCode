@@ -157,6 +157,33 @@ const codeEnded = z.strictObject({
   errors: personal(printed),
   files: personal(codeFiles),
 })
+const heldSentence = z.strictObject({ field: name, start: count, end: count, is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(words), by: z.array(count), says: words.optional() })
+const heldSource = z.strictObject({
+  kind: z.enum(['input', 'file', 'person', 'earlier', 'read', 'action', 'rule', 'calculation', 'memory', 'know_how', 'package']), title: words, tool: name.nullable(), receipt: name.nullable(),
+  document: z.strictObject({ page: name, version: name, address: words }).optional(), number: count.optional(),
+})
+const checkedSentences = z.strictObject({
+  texts: z.array(z.strictObject({ field: name, text: z.string() })),
+  sentences: z.array(heldSentence),
+  passages: z.array(z.strictObject({ source: count, place: words, quote: words, mark: name })),
+  sources: z.array(heldSource),
+})
+const sentencesChecked = z.strictObject({
+  type: z.literal('sentences.checked'),
+  v: v1,
+  step: name,
+  answer: count,
+  claims: count,
+  held: count,
+  percent: count,
+  least: decimal,
+  below: z.enum(['person', 'say_so', 'try_again']),
+  became: z.enum(['enough', 'said', 'again', 'asks', 'let_go', 'taken_out', 'stopped']),
+  person: name.nullable(),
+  without: name.nullable(),
+  output: personal(checkedSentences),
+})
+
 const computerOpened = z.strictObject({ type: z.literal('computer.opened'), v: v1, step: name, times: count, sites: hosts, never: hosts, forms: hosts, ms: milliseconds, place: name.optional() })
 const databaseAsked = z.strictObject({
   type: z.literal('database.asked'),
@@ -396,6 +423,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       type: z.literal('run.repeated'), v: v1, run: name, as: name, from: z.array(name).min(1).max(10), person: name, reason: personal(words), changed: z.array(name).max(1_000), input: personal(jsonObject.nullable()),
     }),
   },
+  'run.settled': {
+    1: z.strictObject({ type: z.literal('run.settled'), v: v1, person: name, reason: personal(words) }),
+  },
   'run.tried_again': {
     1: z.strictObject({ type: z.literal('run.tried_again'), v: v1, run: name, as: name, from: z.array(name).max(10), number: z.int().min(2).max(1_000) }),
   },
@@ -538,30 +568,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     }),
   },
   'sentences.checked': {
-    1: z.strictObject({
-      type: z.literal('sentences.checked'),
-      v: v1,
-      step: name,
-      answer: count,
-      claims: count,
-      held: count,
-      percent: count,
-      least: decimal,
-      below: z.enum(['person', 'say_so', 'try_again']),
-      became: z.enum(['enough', 'said', 'again', 'asks', 'let_go', 'taken_out', 'stopped']),
-      person: name.nullable(),
-      without: name.nullable(),
-      output: personal(
-        z.strictObject({
-          texts: z.array(z.strictObject({ field: name, text: z.string() })),
-          sentences: z.array(z.strictObject({ field: name, start: count, end: count, is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(words), by: z.array(count), says: words.optional() })),
-          passages: z.array(z.strictObject({ source: count, place: words, quote: words, mark: name })),
-          sources: z.array(z.strictObject({
-            kind: z.enum(['input', 'file', 'person', 'earlier', 'read', 'action', 'rule', 'calculation', 'memory', 'know_how', 'package']), title: words, tool: name.nullable(), receipt: name.nullable(),
-            document: z.strictObject({ page: name, version: name, address: words }).optional(), number: count.optional(),
-          })),
-        }),
-      ),
+    1: sentencesChecked,
+    // what the answer says of its own work was held against what was done
+    2: sentencesChecked.extend({
+      v: v2,
+      deeds: z.strictObject({ said: count, held: count }).nullable(),
+      output: personal(checkedSentences.extend({
+        sentences: z.array(heldSentence.extend({ deed: z.enum(['did', 'will']).optional() })),
+        sources: z.array(heldSource.extend({ state: z.enum(['done', 'failed', 'unknown', 'approved', 'refused', 'over', 'withdrawn', 'open', 'comes', 'may_come']).optional() })),
+      })),
     }),
   },
   'fit.checked': {
@@ -1117,6 +1132,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
     1: z.strictObject({
       type: z.literal('case.class_decided'), v: v1, change: name, file: name.nullable(), before: z.enum(INFORMATION_CLASSES), class: z.enum(INFORMATION_CLASSES).nullable(),
       decision: z.enum(['approved', 'rejected', 'withdrawn', 'outdated']), askedBy: name, person: name.nullable(), note: personal(words.nullable()),
+    }),
+  },
+  'text.translated': {
+    1: z.strictObject({
+      type: z.literal('text.translated'), v: v1, approvalId: name.nullable(), questionId: name.nullable(), person: name, language: name, model: name.nullable(), costUsd: decimal, leftOut: count,
+      texts: personal(z.array(z.strictObject({
+        text: z.string(), from: name, pieces: z.array(z.strictObject({ text: z.string(), said: z.string().nullable() })),
+        differs: z.strictObject({ missing: z.array(z.string()), added: z.array(z.string()), isShort: z.boolean() }),
+      }))),
     }),
   },
   'run.stopped': {

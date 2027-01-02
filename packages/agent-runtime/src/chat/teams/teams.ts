@@ -8,7 +8,7 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { createHash } from 'node:crypto'
 import { addressOf, fieldName, isObject, type Json, listIn, objectIn, wordIn } from '../calls.ts'
 import { type AnswerFile, type AtOnce, type Channel, ChannelProblem, type ChannelEvent, type Language, type Message, type OutgoingFile, type Place, type Proof, type RawEvent, type Read, type ReceivedFile } from '../channel.ts'
-import { inPieces, plainText } from '../markdown.ts'
+import { inPieces, meant, plainText } from '../markdown.ts'
 import { type Card, cardOf, cardTexts } from './cards.ts'
 import { checkMessage, directoryIdOf, whoSignedIn } from './proof.ts'
 import { type TeamsDeps, TeamsService, type TeamsSettings } from './service.ts'
@@ -183,7 +183,9 @@ export class TeamsChannel implements Channel {
   }
 
   parts(message: Message): Message[] {
-    return message.agent === undefined ? [message] : inPieces(message, cardTexts(message.text, message.sources))
+    if (message.agent === undefined) return [message]
+    const said = meant(message)
+    return inPieces(said, cardTexts(said.text, said.sources))
   }
 
   async answer(place: string, message: Message, key = ''): Promise<string> {

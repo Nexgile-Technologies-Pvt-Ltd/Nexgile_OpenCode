@@ -19,6 +19,39 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 
 When an agent has [calculated with code](calculate.md#what-it-says-about-a-decision) and asks for an action with an amount of money that nobody else has said, a person is asked, also where the package asks for no approval. The page of the approval says so, and shows the program beside the values on which the action rests. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked.
 
+## A day or a number that can be read in two ways
+
+A letter says "Please deliver it on 03/04/2027". In London that is 3 April, in Chicago 4 March. "1.234 kg" is more than a ton in Berlin and a little more than a kilogram in Dublin. An agent that takes such a value over has chosen one of two, and a delivery that was moved to the wrong month looks like every other one.
+
+So before an action is done, the Runtime looks for each day and each number of its input in the texts of the case: what started it, what people wrote, what the systems answered and the files. Where it stands there only in a way that can be read in two ways, this is what happens:
+
+| What says which one is meant | What happens |
+| --- | --- |
+| The text itself says the one that the agent took: "Saturday 03/04/2027", "28/03/2027" beside it, "3 April 2027" in another place, "1.234,50 kg" | Nobody is asked for this |
+| The text itself says **the other one** | A person is asked, in every area, whatever the package says |
+| Nothing in the texts but the language: in a French or a German letter the day comes first | A person is asked only when the agent took the month first, in every area. English says nothing |
+| Nothing in the texts, and the area says how people write here | As the area says it: a person is asked only when the agent took the other one |
+| Nothing in the texts, and the area says `ask` | A person is asked |
+| Nothing at all | Nobody is asked for this alone. Where a person decides about the action anyway, they read it |
+
+Whoever is asked reads above the buttons: "The text says “03/04/2027”. That can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027." So do the cards in a conversation and in a [chat program](#in-a-chat-program). The button "No, take 4 March 2027" says no and gives the agent the input with the other day, and the agent can go on with it. Nobody is asked about the same day twice in a run. Such a request is never decided together with others (`approval.together`). The people who approve this action otherwise decide, also where somebody decides alone about what they asked for. Where the package names nobody, those who answer for the action (`owner`) are asked.
+
+**Say once how people write here.** An administrator chooses it on the first page of the area, under **How people write days and numbers here** (with the part `settings`), or writes it into the settings file:
+
+```yaml
+areas:
+  orders:
+    writing:
+      days: day_first      # 03/04/2027 is 3 April. month_first: 4 March. ask: people write both here, so a person decides
+      numbers: comma       # 1.234 is more than a thousand, and 1.234,50 has a comma. point: 1,234.50. ask: a person decides
+```
+
+- **What can be two.** A day whose day and month are both 12 or less and not the same, with a year, or without one behind a word such as "on" or "by". With points, as in 03.04.2027, and with the year first it is never two. A number of one to three digits, one sign and three digits: `1.234`, `12,345`. An amount of money in euros or dollars is not one of them, because nobody writes a thousandth of a cent: EUR 1.234 is more than a thousand. Nor is a number of pieces or people.
+- **What counts as one text.** A letter, a file, an email, all that one person wrote in a conversation. The values that a system gives are one text, and a letter in a field of it is a text of its own: each has a writer, and each writer one way.
+- **What the texts say counts more than the setting.** One customer from Chicago writes 03/28/2027 in a letter to Dublin, and the other days of this letter are read like it. Where the setting says `month_first` and a letter is in French, each says something else, so a person is asked.
+- **Only actions are looked at**, and only fields of the input that are a day (`format: date`), a moment (`format: date-time`), a decimal or a whole number. An answer that names its sources is held to them: where the document shows how it writes its days, [only the one that it means counts](sources-of-answers.md).
+- **A day that an agent works out** stands in no text, so mostly nothing is said about it. By chance it can be the other one: 30 days after 04/03/2027 is 3 April. Then it is looked at like one that was taken over, and whoever is asked sees what it is.
+
 ## What a system asks for by itself
 
 Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.
@@ -38,6 +71,10 @@ For weeks the refunds were of 40 euros or so, and two hundred of them got a yes.
 - **It waits alone.** Where a package lets people decide equal small ones together (`approval.together`), such a one is never among them.
 
 It is a help for whoever reads, and no limit. What must never happen without somebody else belongs into the package: a [limit](gateway.md#limits), or `approval.people: 2`.
+
+## An email stands behind it
+
+Anybody can write any address into an email. When such a mail began the run, or the run has read one, and nothing proves that it comes from this address, the page says so above the buttons: "Nothing proves who sent the email behind this." So do the list and the cards. Whoever sees it asks the person another way before they say yes. [An email says that it comes from Anna. Does it?](who-sent-it.md) says which mails count, and what a package can do before anybody is asked.
 
 ## A rule that asks too often
 
@@ -241,6 +278,38 @@ An area can let its people answer approvals and questions in Microsoft Teams and
 - **Somebody with a card needs no email.** The notice ends as `in_chat` in the table [`notices`](database.md), once the chat program has the card. When it does not have it after two minutes, or the card goes while the person is still asked, the email goes out.
 - **Not in Telegram.** The bot there can say that something waits, with a link to the Console, and only when an administrator has switched that on. The answer is given in the Console. That message takes the place of the email, as a card does ([Telegram](telegram-channel.md#say-when-something-waits)).
 
+## In another language
+
+An agent answers a customer in Polish, and whoever has to say yes reads German. With the switch `translations`, the page of an approval and of a question has **Read it in**: the person chooses a language and presses **Translate**, and a model of the area puts each text into it that is in another one. The translation stands below the text, paragraph by paragraph.
+
+- **What is decided on is the text itself.** It stays where it is, and the page says that a model has written the other one. Nothing of a translation goes to the run, to a system or to a customer, and an answer goes to the run as the person writes it.
+- **What is translated:** what will happen and why, what the action is done with, what would come of it, what checks of the company say, what people asked and answered, and the data behind it. Of a question also the titles of its form and the words of its choices. Single words, codes, files, pictures and the emails about an approval are not.
+- **A program compares the two.** It looks for each number, amount, day, code, address and sign, and the page names in red what stands in one of them alone. `1.500,00` and `1,500.00` are the same to it, and so are `14 500` and `14,500`. A day in numbers whose parts have changed places, such as 03/04/2027 and 04/03/2027, is not. When whole sentences are missing it says that too. A word that is wrong, such as a "not" that got lost, it cannot find.
+- **A text that gives orders is only translated.** The model is told that somebody else has written it, and it has nothing but the one tool that gives the translation. Should a text talk it into something all the same, the amount and the account that it has left out are still named on the page.
+- **It is all of it or nothing.** When an answer of the model lacks a paragraph, the Runtime asks for it again, twice at the most. Then the page says that there is no translation, and why.
+- **All texts together** up to 20,000 characters. When there is more, the data behind an action is left out first, and the page says how many texts stand there only as they are. A single text that is longer is left out too, as a whole.
+
+**Who may:** whoever sees what stands there. Others get no translation either.
+
+**What goes to the model:** only what this person sees there, when they press the button, and by the same rules as the texts of an agent. What the [content rules](content-checks.md) hide from a model it does not get, and its sign stays where it stood. Whoever decides reads the true value in both. When the rules refuse the text, or the [class of the case](classes-of-information.md) keeps it from this model, there is no translation, and the page says so.
+
+**In the [record](record.md)** of the run, `text.translated` says who has read it in which language and when, which model wrote it, what it cost, and every word of it beside the text. So it can be seen later what somebody had before them when they said yes. It belongs to the personal data of the case and is deleted with it. When a second person wants the same language, they get these words again, without a model and without a cost.
+
+```yaml
+areas:
+  finance:
+    features: [translations, settings]   # "settings": administrators change the two values in the Console, under Models
+    translations:
+      model: main        # a role in the models of the area
+      money: "2.00"      # for all translations of a day together, in US dollars
+```
+
+Both values can be left out: then `main` translates for at most 2 US dollars a day. The most that a call can cost is set aside before it is made, so several programs together keep to the amount. By its length, a letter of one page costs one to two cents at 3 dollars for a million tokens in and 15 for a million out. The page Cost has all of them under [Beside the runs](usage.md#beside-the-runs).
+
+Programs ask `POST /api/v1/areas/<area>/approvals/<id>/translate` and `POST /api/v1/areas/<area>/questions/<id>/translate` with `{ "language": "de" }`, for a person who is signed in.
+
+**What is not there:** a translation in the cards of chat programs, in emails and on the page for [somebody outside](outside-answers.md), and an answer that a model puts into the language of the customer. It was tried with made-up models. How well a real one translates was not measured yet.
+
 ## Somebody outside the company
 
 A package can ask a customer or an auditor who has no account here, when the area allows their domain. They open one page with a code from an email and answer once. What cannot be taken back they never approve alone. [People outside who answer](outside-answers.md) says all of it.
@@ -358,6 +427,7 @@ await new InboxClockwork(deps, { mail }).run(signal) // reminders, stand-ins, en
 - `approvals.useIn(tx, …)` uses an approval inside the transaction that claims the key of the action. `approvalDigest(subject)` makes the digest.
 - A decision, its event and its emails are one transaction. The signal to the run follows (`approval:<id>`, `question:<id>`). When the engine does not take it, the clockwork sends it again; the engine knows it by its id.
 - `fileMailer(folder)` writes each email as a file, for a developer's machine.
+- `readTwoWays` of `@nexgile/agent-spec/claims` finds the days and numbers that can be two and says what speaks for the other one. `TakenFromTexts` of `@nexgile/agent-runtime/gateway` gives it the texts of a case, and the gateway keeps what it found as `twoWays` of the request.
 - `listInbox` and `countInbox` of the store give what waits for a person. `namesOf(person)` gives the names under which a person can be asked.
 
 ### A question of the Runtime itself

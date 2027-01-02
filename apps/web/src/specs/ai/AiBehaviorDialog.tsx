@@ -67,7 +67,7 @@ export function AiBehaviorView({ state, language, at, onSetTargets }: AiBehavior
                 <p className="min-w-0 text-foreground/70 wrap-anywhere">
                   {target.set === null ? t('specs.ai.noTestSet') : target.set.is === 'missing' ? t('specs.ai.testSetMissing', { name: target.set.name }) : t('specs.ai.testSet', { name: target.set.name })}
                   {at && target.set?.is === 'there' && <> <ShellLink href={aiTestSetPath(at.orgSlug, at.projectKey, target.set.id)} className={LINK} aria-label={t('specs.ai.openTestSet', { name: target.set.name })} data-ai-open-set="">{t('specs.ai.openIt')}</ShellLink></>}
-                  {at && target.set?.is === 'missing' && <> <ShellLink href={`${aiTestSetsPath(at.orgSlug, at.projectKey)}?new=${encodeURIComponent(target.set.name)}`} className={LINK} data-ai-import-set="">{t('specs.ai.importIt')}</ShellLink></>}
+                  {at && target.set?.is === 'missing' && <> <ShellLink href={`${aiTestSetsPath(at.orgSlug, at.projectKey)}?new=${encodeURIComponent(target.set.name)}`} className={LINK} aria-label={t('specs.ai.importItOf', { name: target.set.name })} data-ai-import-set="">{t('specs.ai.importIt')}</ShellLink></>}
                 </p>
               </li>
             ))}

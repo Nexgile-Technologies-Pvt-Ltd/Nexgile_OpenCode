@@ -34,7 +34,7 @@ import { recheckPath } from './paths.ts'
 import { leftOf, nameIn, type Outcome, type Recheck, type RecheckPageOf, type RunInRecheck, STATES } from './words.ts'
 
 /** One case needs the words for everything that a run can do. Whoever looks at the numbers alone does not load them. */
-const CASE = { path: 'runs/recheck/case', load: async () => (await withLateTexts(import('./OneCase.tsx'), 'files', 'inside', 'outside', 'quality.problem', 'quality.result', 'rechecks', 'runs.asker', 'runs.code', 'runs.column', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.panel', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).OneCase }
+const CASE = { path: 'runs/recheck/case', load: async () => (await withLateTexts(import('./OneCase.tsx'), 'files', 'inside', 'outside.why', 'quality.problem', 'quality.result', 'rechecks', 'runs.asker', 'runs.code', 'runs.column', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.panel', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).OneCase }
 
 const EVERY_MS = 10_000
 /** The filter of a recheck is asked again for what has come since. */

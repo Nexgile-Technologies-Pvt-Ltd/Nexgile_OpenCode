@@ -11,7 +11,7 @@ import { type ConsolePageProps, isHere } from './index.ts'
 const LIST = { path: 'knowledge-bases/list', load: async () => (await withLateTexts(import('../knowledge/pages/BaseList.tsx'), 'bases', 'bases.form', 'files', 'inside', 'sending')).BaseList }
 const DOCUMENT = { path: 'knowledge-bases/document', load: async () => (await withLateTexts(import('../knowledge/pages/BaseDocumentPage.tsx'), 'bases', 'bases.form', 'documents', 'files', 'inbox.files', 'inbox.values', 'inside', 'onPaper', 'sending')).BaseDocumentPage }
 
-const AS_ONE_TEST = { path: 'knowledge-bases/as-one', load: async () => (await withLateTexts(import('../knowledge/pages/TestAsOne.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'bases.together', 'files', 'inbox.field', 'inside', 'sending')).TestAsOne }
+const AS_ONE_TEST = { path: 'knowledge-bases/as-one', load: async () => (await withLateTexts(import('../knowledge/pages/TestAsOne.tsx'), 'bases', 'bases.age', 'bases.known', 'bases.test', 'bases.together', 'files', 'inside', 'sending', 'unsure')).TestAsOne }
 const AS_ONE_MEASURED = { path: 'knowledge-bases/as-one-measured', load: async () => (await withLateTexts(import('../knowledge/pages/AsOneMeasurement.tsx'), 'bases', 'bases.known', 'bases.measured', 'bases.test', 'bases.together', 'files', 'inside', 'sending')).AsOneMeasurement }
 
 const INDEX = { path: 'knowledge-bases/index', load: async () => (await withLateTexts(import('../knowledge/pages/ConnectIndex.tsx'), 'bases', 'bases.index', 'changes', 'setting')).ConnectIndex }

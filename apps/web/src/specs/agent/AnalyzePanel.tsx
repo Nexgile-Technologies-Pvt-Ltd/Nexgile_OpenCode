@@ -126,6 +126,7 @@ export function AnalyzePanelView(p: AnalyzePanelViewProps) {
 
 function FindingRow({ finding, p }: { finding: ShownFinding; p: AnalyzePanelViewProps }) {
   const { t } = useTranslation()
+  const id = useId()
   const place = finding.criterionId
     ? t('specs.agent.analyze.goCriterion', { id: finding.criterionId })
     : finding.requirementId
@@ -140,12 +141,12 @@ function FindingRow({ finding, p }: { finding: ShownFinding; p: AnalyzePanelView
         <span className={`spec-check-badge spec-check-badge-${finding.severity}`}>{t(SEVERITY_KEYS[finding.severity] ?? SEVERITY_KEYS.info!)}</span>
         <span className="text-foreground/70">{t(finding.from === 'agent' ? 'specs.agent.analyze.fromAgent' : 'specs.agent.analyze.fromChecks')}</span>
         {place && hasPlace(finding) && since !== 'gone' && (
-          <button type="button" className="rounded underline underline-offset-2 hover:bg-foreground/[0.06]" onClick={() => p.onGo(finding)} data-finding-go="">
+          <button type="button" className="rounded underline underline-offset-2 hover:bg-foreground/[0.06]" aria-describedby={`${id}-message`} onClick={() => p.onGo(finding)} data-finding-go="">
             {place}
           </button>
         )}
       </div>
-      <p className="whitespace-pre-wrap break-words">{finding.message}</p>
+      <p id={`${id}-message`} className="whitespace-pre-wrap break-words">{finding.message}</p>
       {since && (
         <p className="text-foreground/70" data-finding-since={since}>
           {t(since === 'gone' ? 'specs.agent.analyze.wordsGone' : 'specs.agent.analyze.wordsChanged')}
@@ -155,7 +156,7 @@ function FindingRow({ finding, p }: { finding: ShownFinding; p: AnalyzePanelView
       {finding.suggestionId && (
         <div className="flex flex-wrap items-baseline gap-1.5">
           <span className="text-foreground/70">{t('specs.agent.analyze.fixProposed')}</span>
-          <button type="button" className="rounded underline underline-offset-2 hover:bg-foreground/[0.06]" onClick={() => p.onShowSuggestion(finding.suggestionId!)} data-finding-suggestion={finding.suggestionId}>
+          <button type="button" className="rounded underline underline-offset-2 hover:bg-foreground/[0.06]" aria-describedby={`${id}-message`} onClick={() => p.onShowSuggestion(finding.suggestionId!)} data-finding-suggestion={finding.suggestionId}>
             {t('specs.agent.analyze.showSuggestion')}
           </button>
         </div>

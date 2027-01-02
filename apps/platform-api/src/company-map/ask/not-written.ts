@@ -2,7 +2,8 @@
  * "How many claims came within 14 days after the order had left us?" counted as all claims, and "L-20: pieces in stock?" as the whole stock: a small model leaves out a condition now and then, and the
  * number looks right (#2478). What a question says in digits is found again in the query, or in the line of the map about a number of the company that the query uses.
  */
-import { monthsIn, quarterIn, timeIn } from '@nexgile/shared/databases/asked-in'
+import { speaksOfYear } from '@nexgile/agent-spec/asked'
+import { halfIn, monthsIn, quarterIn, timeIn } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits, writtenShort } from '@nexgile/shared/databases/given-numbers'
 import { countriesIn, hasCountry } from './countries.ts'
 
@@ -40,8 +41,9 @@ const A_LINE_EACH = /\b(?:date_trunc\s*\(\s*'(?:day|week|month|quarter)'|(?:year
  * counts as chosen: rather one month too many than somebody who is asked about a right query. Where each month has its line, the one that is meant stands there.
  */
 function monthLeftOut(question: string, query: string, days: string): string | null {
-  const quarter = quarterIn(question)
-  const named = [...monthsIn(question), ...(quarter ? [{ said: quarter.said, month: quarter.quarter * 3 }] : [])]
+  // the quarters and halves of a business year have other months, and what is counted by the calendar there is told elsewhere
+  const [quarter, half] = speaksOfYear(question) ? [null, null] : [quarterIn(question), halfIn(question)]
+  const named = [...monthsIn(question), ...(quarter ? [{ said: quarter.said, month: quarter.quarter * 3 }] : []), ...(half ? [{ said: half.said, month: half.half * 6 }] : [])]
   if (named.length === 0 || A_LINE_EACH.test(query)) return null
   const all = `${query} ${days}`.match(/(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?!\d)/g)?.map((month) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1) ?? []
   // a year stands beside it: that a query has no time at all is said elsewhere, also when it is about today
@@ -53,8 +55,45 @@ function monthLeftOut(question: string, query: string, days: string): string | n
   return named.find(({ month }) => !alone.has(month) && !isBetween(month))?.said ?? null
 }
 
+const PERCENT = '[%％٪]|per ?cent|prozent|procent|pour ?cent|por ?ciento|por ?cento|percento|パーセント|퍼센트|प्रतिशत|بالمئة|بالمائة|في المئة|في المائة'
+/** `78 percent`, `7,5 %`. */
+const A_SHARE = new RegExp(`(?<![\\p{L}\\p{N}.,])(\\d{1,2}(?:[.,]\\d+)?)\\s?(?:${PERCENT})(?!\\p{Script=Latin})`, 'giu')
+/** The line of the map about a number that is in percent, or what the map says of it, as it is kept. */
+const IN_PERCENT = new RegExp(`^- ([\\w-]+) \\(in (?:${PERCENT})[,)]|"unit":"(?:${PERCENT})"`, 'iu')
+/** `1.0` and `.78`, and no part of a day. */
+const A_NUMBER = /(?<![\p{L}\p{N}_.-])\d*\.?\d+(?![\p{L}\p{N}_-]|\.\d)/gu
+/**
+ * "In which months did less than 78 percent leave on time?" came back with all twelve months, and 78 stood nowhere (#2481). 0.78 says the same of a column, and "10 % more than" is 1.1. A number of the
+ * company that is in percent is 78 and not 0.78, so one that is held against 0.78 takes every line or none.
+ */
+function shareLeftOut(question: string, query: string, lines: readonly string[]): string | null {
+  const numbers = [...query.matchAll(A_NUMBER)].map(([one]) => Number(one))
+  const isThere = (wanted: number): boolean => numbers.some((one) => Math.abs(one - wanted) < 1e-9)
+  const known = digitsIn(lines.join('\n'))
+  const isInPercent = lines.some((line) => IN_PERCENT.test(line))
+  for (const [said, written] of question.matchAll(A_SHARE)) {
+    const share = Number(written!.replace(',', '.'))
+    if (share === 0 || known.has(String(share)) || [share, 100 - share, 100 + share].some(isThere)) continue
+    if (isInPercent || ![share / 100, 1 - share / 100, 1 + share / 100].some(isThere)) return said
+  }
+  return null
+}
+
+const TOO_LATE = /(?<!\p{L})(?:too late|late|delayed|behind time|unpünktlich\p{L}*|zu spät|verspätet\p{L}*|en retard|trop tard|con retraso|tarde|in ritardo|atrasad\p{L}*|com atraso)(?!\p{L})|遅れ|遅延|늦|지연|迟|晚|延误|देर|متأخر/iu
+const ON_TIME = /(?<!\p{L})(?:on[ _-]time|punctual\p{L}*|pünktlich\p{L}*|rechtzeitig\p{L}*|à temps|à l['’]heure|a tiempo|puntual\p{L}*|in tempo|no prazo)(?!\p{L})|期日どおり|定刻|제때|정시|准时|按时/iu
+/**
+ * "How many of a hundred left too late?" was answered with the 80 that left on time (#2481): the number of the company is the other part of the whole. `said`: the word of the question, `name`: the number, when
+ * its line names it. Null: query takes the rest already, or the number counts what is late.
+ */
+export function restAsked(question: string, query: string, lines: readonly string[]): { said: string; name: string | null } | null {
+  const said = TOO_LATE.exec(question)?.[0]
+  if (said === undefined || /(?<![\d.])100(?:\.0+)?\s*-/.test(query) || ON_TIME.test(question)) return null
+  const line = lines.find((one) => IN_PERCENT.test(one) && ON_TIME.test(one) && !TOO_LATE.test(one))
+  return line === undefined ? null : { said, name: IN_PERCENT.exec(line)?.[1] ?? null }
+}
+
 /** What the question says and the query does not, as it was said. `lines`: what the map says of the numbers of the company that the query uses, `days`: the days that the words of a time in it stand for. Null: nothing. */
-export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'month' } | { said: string; is: 'country'; code: string } | null {
+export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'share' | 'month' } | { said: string; is: 'country'; code: string } | null {
   const question = plainDigits(asked).replace(/\s+/g, ' ')
   const written = digitsIn([query, ...lines].join('\n'))
   for (const [is, pattern] of [['code', A_CODE], ['number', A_LONG_NUMBER]] as const) {
@@ -75,6 +114,8 @@ export function notWritten(asked: string, query: string, lines: readonly string[
       || spans.some((span) => span >= many * least - 1 && span <= many * most + 1)
     if (!isWritten) return { said, is: 'span' }
   }
+  const share = shareLeftOut(question, query, lines)
+  if (share !== null) return { said: share, is: 'share' }
   const country = countriesIn(asked).find(({ code }) => !hasCountry(code, query, lines))
   if (country) return { said: country.name, is: 'country', code: country.code }
   const month = monthLeftOut(asked, query, daysOfQuery)

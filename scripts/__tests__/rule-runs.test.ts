@@ -2,7 +2,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { ProposedRule } from '@nexgile/spec-model/skills/proposed-rules'
 import { readRulesFile, writeRulesFile } from '../../apps/web/e2e/specs/support/rules-file.ts'
 import { readArgs, runAll, runsReport, type StartRun } from '../rule-runs.ts'
@@ -90,8 +90,8 @@ describe('the runs', () => {
 
 describe('the command line', () => {
   test('reads its arguments and refuses others', () => {
-    expect(readArgs(['compare', '/a.json', '/b.json'])).toEqual({ compare: ['/a.json', '/b.json'] })
-    expect(readArgs(['run', '--runs', '4', '--repository', '/shop', '--out', '/out'])).toEqual({ run: { runs: 4, repository: '/shop', out: '/out' } })
+    expect(readArgs(['compare', '/a.json', '/b.json'])).toEqual({ compare: [resolve('/a.json'), resolve('/b.json')] })
+    expect(readArgs(['run', '--runs', '4', '--repository', '/shop', '--out', '/out'])).toEqual({ run: { runs: 4, repository: resolve('/shop'), out: resolve('/out') } })
     for (const wrong of [[], ['compare', '/a.json'], ['compare', '/a.json', '--x'], ['run', '--runs'], ['run', '--model', 'x'], ['other']]) expect(() => readArgs(wrong)).toThrow('Usage')
     for (const runs of ['1', '11', 'two', '2.5']) expect(() => readArgs(['run', '--runs', runs, '--out', '/x'])).toThrow('from 2 to 10')
   })
@@ -99,7 +99,7 @@ describe('the command line', () => {
     const out = folder()
     const files = [run([LIMIT(500), REASON], out), run([LIMIT(500), REASON_2], out, 1)]
     const env = { PATH: process.env.PATH!, HOME: root }
-    const cli = (...args: string[]) => Bun.spawnSync(['bun', join(import.meta.dir, '../rule-runs.ts'), ...args], { env, stdout: 'pipe', stderr: 'pipe' })
+    const cli = (...args: string[]) => Bun.spawnSync([process.execPath, join(import.meta.dir, '../rule-runs.ts'), ...args], { env, stdout: 'pipe', stderr: 'pipe' })
     const compared = cli('compare', ...files)
     expect(compared.stdout.toString()).toContain('| Together | 2 | 100 % |')
     expect(compared.exitCode).toBe(0)

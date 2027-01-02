@@ -27,6 +27,7 @@ Who wants no machines of their own for real work either can order one there: [a 
 Above the [audit log](audit-overview.md) stands what is unusual in it, each with why, and until when it is whole.
 The list of the [members](members.md) says who was here last when, and what each one uses.
 A works council asks what of all this is about one person, and how you switch it off: [what the program shows of single people](single-people.md).
+After a wedding, or because the law lets somebody change their first name: [somebody has another name from today](another-name.md).
 A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md) and [from a build server](build-server.md).
 
 ## Your page

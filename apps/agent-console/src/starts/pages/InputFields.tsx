@@ -157,8 +157,8 @@ function Rows({ schema, field, place, isRequired, draft, onWrite, ...shared }: O
             schema={schema.items} field={{ ...fieldOf(field.name, schema.items, true), title: nameOf(index) }} place={`${place}.${index}`} isRequired usual={usual} {...shared}
             draft={row} onWrite={(value) => onWrite(rows.map((other, at) => (at === index ? value : other)))}
           />
-          <Button aria-label={t('sending.takeOut.of', { title: visible(nameOf(index)) })} disabled={isOff} onClick={() => takeOut(index)}>
-            {t('sending.takeOut')}
+          <Button aria-label={t('shell.takeOut.of', { title: visible(nameOf(index)) })} disabled={isOff} onClick={() => takeOut(index)}>
+            {t('shell.takeOut')}
           </Button>
         </div>
       ))}

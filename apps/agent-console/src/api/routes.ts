@@ -34,7 +34,7 @@ export interface ApiRoutes {
           studio?: boolean
           help?: boolean
         }
-        features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench">
         classes?: Array<{
           id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
           name: string
@@ -227,6 +227,9 @@ export interface ApiRoutes {
         }
         sources: {
           least: string
+          below: "person" | "say_so" | "try_again"
+        } | null
+        whatWasDone: {
           below: "person" | "say_so" | "try_again"
         } | null
         onlyTopics: Array<{
@@ -598,7 +601,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "places" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench">
       firstSteps?: {
         hasOperator: boolean
         hasModel: boolean
@@ -4398,12 +4401,80 @@ export interface ApiRoutes {
       countedFrom: string | null
       costUsd: string
       lines: Array<{
-        what: "checks" | "quality" | "signs" | "questions" | "pages" | "knowledge" | "memory" | "guard" | "findings" | "tests"
+        what: "checks" | "quality" | "signs" | "questions" | "pages" | "knowledge" | "memory" | "guard" | "findings" | "tests" | "search" | "translations"
         calls: number
         callsWithoutPrice: number
         tokensIn: number
         tokensOut: number
         costUsd: string
+      }>
+    }
+  }
+  /** What the models of the area cost in a month by the connection whose account pays for them, to lay it beside the bill of their maker: in the days of that bill, by the kinds of tokens that stand on it, and with everything that the area asked, also beside its runs. As JSON, or as a CSV file with a line for each model and day. */
+  'costs.by_account': {
+    params: {
+      area: string
+    }
+    query: {
+      month?: string
+      format?: "json" | "csv"
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
+    body: undefined
+    answer: {
+      month: string
+      months: Array<string>
+      countedFrom: string | null
+      currency: "USD"
+      accounts: Array<{
+        connection: string
+        kind: string
+        at: string | null
+        isShared: boolean
+        timeZone: string
+        isOver: boolean
+        total: {
+          calls: number
+          callsWithoutPrice: number
+          callsEstimated: number
+          callsWithoutAnswer: number
+          tokensIn: number
+          tokensFromCache: number
+          tokensIntoCache: number
+          tokensOut: number
+          searches: number
+          pictures: number
+          costUsd: string
+        }
+        models: Array<{
+          calls: number
+          callsWithoutPrice: number
+          callsEstimated: number
+          callsWithoutAnswer: number
+          tokensIn: number
+          tokensFromCache: number
+          tokensIntoCache: number
+          tokensOut: number
+          searches: number
+          pictures: number
+          costUsd: string
+          model: string
+        }>
+        days: Array<{
+          calls: number
+          callsWithoutPrice: number
+          callsEstimated: number
+          callsWithoutAnswer: number
+          tokensIn: number
+          tokensFromCache: number
+          tokensIntoCache: number
+          tokensOut: number
+          searches: number
+          pictures: number
+          costUsd: string
+          day: string
+        }>
       }>
     }
   }
@@ -9212,7 +9283,7 @@ export interface ApiRoutes {
     answer: {
       results: Array<{
         id: string
-        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "repeated" | "not_tried"
+        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "repeated" | "settled" | "not_tried"
         after: {
           id: string
           workflow: string
@@ -9698,6 +9769,14 @@ export interface ApiRoutes {
         input: Record<string, unknown> | null
         whyNot: "in_their_name" | "no_values" | null
       }
+      settled: {
+        at: string
+        person: {
+          id: string
+          name: string | null
+        }
+        reason: string | null
+      } | null
     }
   }
   /** Repeats a run from one of its steps, as a new run in the same case. It takes over the results of the steps before. An action whose key was used is not done a second time, and people are asked again. The name, the reason and changed values stand in the record of both runs. With the header Idempotency-Key, the same request can be sent again. */
@@ -21872,11 +21951,11 @@ export interface ApiRoutes {
     answer: {
       timeZone: string
       parts: Array<{
-        name: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        name: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench"
         state: "on" | "off" | "waits"
         from: "file" | "page" | "start" | "nobody"
         fixed: "in_file" | "locked" | null
-        lacks: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+        lacks: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench">
         needs: Array<{
           kind: "model" | "box" | "browser_box" | "computer_box" | "workbench_box" | "studio" | "mail" | "office" | "closed_process"
           must: boolean
@@ -21900,7 +21979,7 @@ export interface ApiRoutes {
           reason: string
         } | null
       }>
-      began: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench">
+      began: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench">
       isForTests: boolean
       waiting: Array<{
         id: string
@@ -21924,7 +22003,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       parts: Array<{
-        part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+        part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench"
         on: boolean
         replaces: number | null
       }>
@@ -21946,7 +22025,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
-      part?: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part?: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench"
       before?: number
       limit?: number
     }
@@ -21974,7 +22053,7 @@ export interface ApiRoutes {
   'new_parts.stops': {
     params: {
       area: string
-      part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "usage" | "web" | "workbench"
+      part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench"
     }
     query: undefined
     body: undefined
@@ -22167,6 +22246,8 @@ export interface ApiRoutes {
           price: {
             input: string
             output: string
+            searches?: string
+            letters?: string
             from: "settings" | "list"
             changed: {
               at: string
@@ -22179,6 +22260,8 @@ export interface ApiRoutes {
           listed: {
             input: string
             output: string
+            searches?: string
+            letters?: string
           } | null
           limits: {
             reads: number | null
@@ -22267,6 +22350,8 @@ export interface ApiRoutes {
             price: {
               input: string
               output: string
+              searches?: string
+              letters?: string
               from: "settings" | "list"
               changed: {
                 at: string
@@ -22279,6 +22364,8 @@ export interface ApiRoutes {
             listed: {
               input: string
               output: string
+              searches?: string
+              letters?: string
             } | null
             source: {
               day: string
@@ -22341,6 +22428,8 @@ export interface ApiRoutes {
             price: {
               input: string
               output: string
+              searches?: string
+              letters?: string
               from: "settings" | "list"
               changed: {
                 at: string
@@ -22353,6 +22442,8 @@ export interface ApiRoutes {
             listed: {
               input: string
               output: string
+              searches?: string
+              letters?: string
             } | null
             source: {
               day: string
@@ -22415,6 +22506,8 @@ export interface ApiRoutes {
             price: {
               input: string
               output: string
+              searches?: string
+              letters?: string
               from: "settings" | "list"
               changed: {
                 at: string
@@ -22427,6 +22520,8 @@ export interface ApiRoutes {
             listed: {
               input: string
               output: string
+              searches?: string
+              letters?: string
             } | null
             source: {
               day: string
@@ -22623,6 +22718,8 @@ export interface ApiRoutes {
         price: {
           input: string
           output: string
+          searches?: string
+          letters?: string
           from: "settings" | "list"
           changed: {
             at: string
@@ -22674,6 +22771,8 @@ export interface ApiRoutes {
           price: {
             input: string
             output: string
+            searches?: string
+            letters?: string
             from: "settings" | "list"
             changed: {
               at: string
@@ -22767,6 +22866,7 @@ export interface ApiRoutes {
         output: string
         cacheRead?: string
         cacheWrite?: string
+        searches?: string
         above?: Array<{
           inputTokens: number
           input: string
@@ -23058,6 +23158,7 @@ export interface ApiRoutes {
           output: string
           cacheRead?: string
           cacheWrite?: string
+          searches?: string
           above?: Array<{
             inputTokens: number
             input: string
@@ -27082,6 +27183,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27092,6 +27197,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -27109,6 +27215,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -27227,6 +27334,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27237,6 +27348,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -27254,6 +27366,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -27724,6 +27837,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27734,6 +27851,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -27751,6 +27869,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -27869,6 +27988,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -27879,6 +28002,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -27896,6 +28020,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -28209,6 +28334,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -28219,6 +28348,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -28236,6 +28366,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -28354,6 +28485,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           became: "enough" | "said" | "let_go" | "taken_out"
           without: string | null
           sentences: Array<{
@@ -28364,6 +28499,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -28381,6 +28517,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | {
@@ -30930,6 +31067,120 @@ export interface ApiRoutes {
       action: string | null
     }
   }
+  /** What a run has done in other systems, with the runs that it has started and the one that it repeats, the last first: in this order somebody takes it back. What failed is not there. Of a run that ended in the middle, also what it has not done any more. */
+  'runs.left': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      actions: Array<{
+        id: string
+        action: string
+        title: string | null
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | null
+        about?: Array<string>
+        at: string
+        run: {
+          id: string
+          caseKey: string
+          subject: string | null
+          workflow: string
+        } | null
+        undo?: {
+          action: string
+          title: string
+        } | null
+        takenBack: {
+          id: string
+          action: string
+          title: string | null
+          state: "claimed" | "sent" | "done" | "failed" | "unknown"
+          at: string
+          by: "person" | "run"
+          person: {
+            id: string
+            name: string | null
+          } | null
+        } | null
+      }>
+      numbers: {
+        stand: number
+        unknown: number
+        atWork: number
+        takenBack: number
+      }
+      goesOn: boolean
+      notDone: Array<{
+        step: string
+        title: string
+        kind: string
+        uses: string
+        state: "not_begun" | "partly" | "not_finished" | "failed"
+        isPossible: boolean
+        items: {
+          left: number
+          of: number
+        } | null
+      }> | null
+      settled: {
+        at: string
+        person: {
+          id: string
+          name: string | null
+        }
+        reason: string | null
+      } | null
+    }
+  }
+  /** A person says of runs that ended in the middle that nothing is left to do there, such as because somebody has done the rest by hand. The name and the reason stand in the record of each run, `has=left` finds it no more, and no step of it is tried again. Nothing changes in other systems. When no answer comes, send the same again. */
+  'runs.settle': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      runs: Array<string>
+      reason: string
+    }
+    answer: {
+      results: Array<{
+        id: string
+        outcome: "no_such_run" | "open" | "done" | "goes_on" | "settled" | "data_deleted" | "not_tried"
+      }>
+    }
+  }
+  /** Before somebody sets a stop with the form "end": how many open runs it would end, and how many of them have done something in other systems already. That stays there. */
+  'stops.would_end': {
+    params: {
+      area: string
+    }
+    query: {
+      covers: "run" | "workflow" | "release" | "area"
+      id?: string
+    }
+    body: undefined
+    answer: {
+      runs: number
+      begun: number
+    }
+  }
+  /** How many runs a stop with the form "end" has ended, and how many of them have left something in other systems that nobody has taken back. `runs.find` with `has=left` finds them. */
+  'stops.ended': {
+    params: {
+      area: string
+      stop: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      runs: number
+      left: number
+    }
+  }
   /** Where the time of a run went, with the runs that its steps have started: every moment belongs to one of the `parts`, so together they are the whole time. With a line for each step, and every call of a model with its first word, its tokens for thinking, and why it stopped. What a vendor does not tell is null, and never 0. */
   'runs.times': {
     params: {
@@ -31413,6 +31664,7 @@ export interface ApiRoutes {
         hasSaidYes: boolean
         goesAt: string | null
         isFarAbove: boolean
+        mailSender: "not_proven" | "failed" | null
         run: string
         caseKey: string
         subject: string | null
@@ -31576,6 +31828,10 @@ export interface ApiRoutes {
         held: number
         percent: number
         least: string
+        deeds?: {
+          said: number
+          held: number
+        } | null
         below: "person" | "say_so" | "try_again"
         became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
         without: string | null
@@ -31591,6 +31847,7 @@ export interface ApiRoutes {
           missing: Array<string>
           by: Array<number>
           says?: string
+          deed?: "did" | "will"
         }>
         passages: Array<{
           source: number
@@ -31608,6 +31865,7 @@ export interface ApiRoutes {
             version: string
             address: string
           }
+          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
           number?: number
         }>
       }>
@@ -31733,6 +31991,16 @@ export interface ApiRoutes {
         highest: string
         half: string | null
         since: string
+      }>
+      mailSender: "not_proven" | "failed" | null
+      twoWays: Array<{
+        path: Array<string>
+        kind: "day" | "number"
+        written: string
+        took: string
+        other: string
+        tells: "text" | "area" | "language" | "nothing"
+        by: string | null
       }>
       notReached: Array<{
         name: string
@@ -31956,6 +32224,39 @@ export interface ApiRoutes {
       isCut: boolean
     }
   }
+  /** What an approval says, in the language of whoever reads it: each text that is in another one, paragraph by paragraph, by a model of the area. What is decided on stays the text itself. The record of the run keeps who has read what. For whoever sees the values of the approval. */
+  'approvals.translate': {
+    params: {
+      area: string
+      approval: string
+    }
+    query: undefined
+    body: {
+      language: string
+    }
+    answer: {
+      reading: {
+        language: string
+        texts: Array<{
+          text: string
+          from: string
+          pieces: Array<{
+            text: string
+            said: string | null
+          }>
+          differs: {
+            missing: Array<string>
+            added: Array<string>
+            isShort: boolean
+          }
+        }>
+        leftOut: number
+        model: string | null
+        at: string
+      } | null
+      reason: "no_model" | "no_price" | "model_not_allowed" | "no_money" | "area_stopped" | "model_stopped" | "model_away" | "too_slow" | "no_answer" | "held_back" | null
+    }
+  }
   /** What the commits of an approval with `push` change, line by line, as they were when the question was made: exactly they go out with a yes. For whoever sees the values of the approval, until the folder of the workbench is deleted. */
   'approvals.change': {
     params: {
@@ -32166,6 +32467,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -32181,6 +32486,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -32198,6 +32504,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         }>
@@ -32323,6 +32630,16 @@ export interface ApiRoutes {
           highest: string
           half: string | null
           since: string
+        }>
+        mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
         }>
         notReached: Array<{
           name: string
@@ -32664,6 +32981,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -32679,6 +33000,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -32696,6 +33018,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         }>
@@ -32821,6 +33144,16 @@ export interface ApiRoutes {
           highest: string
           half: string | null
           since: string
+        }>
+        mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
         }>
         notReached: Array<{
           name: string
@@ -33160,6 +33493,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -33175,6 +33512,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -33192,6 +33530,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         }>
@@ -33317,6 +33656,16 @@ export interface ApiRoutes {
           highest: string
           half: string | null
           since: string
+        }>
+        mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
         }>
         notReached: Array<{
           name: string
@@ -33770,6 +34119,10 @@ export interface ApiRoutes {
         held: number
         percent: number
         least: string
+        deeds?: {
+          said: number
+          held: number
+        } | null
         below: "person" | "say_so" | "try_again"
         became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
         without: string | null
@@ -33785,6 +34138,7 @@ export interface ApiRoutes {
           missing: Array<string>
           by: Array<number>
           says?: string
+          deed?: "did" | "will"
         }>
         passages: Array<{
           source: number
@@ -33802,6 +34156,7 @@ export interface ApiRoutes {
             version: string
             address: string
           }
+          state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
           number?: number
         }>
       } | null
@@ -33830,6 +34185,39 @@ export interface ApiRoutes {
         why: "closed" | "not_here" | "not_asked" | "not_yet" | null
         asStandIn: boolean
       }
+    }
+  }
+  /** What a question says and what its form is called, in the language of whoever reads it, as in `approvals.translate`. The answer goes to the run as the person writes it. */
+  'questions.translate': {
+    params: {
+      area: string
+      question: string
+    }
+    query: undefined
+    body: {
+      language: string
+    }
+    answer: {
+      reading: {
+        language: string
+        texts: Array<{
+          text: string
+          from: string
+          pieces: Array<{
+            text: string
+            said: string | null
+          }>
+          differs: {
+            missing: Array<string>
+            added: Array<string>
+            isShort: boolean
+          }
+        }>
+        leftOut: number
+        model: string | null
+        at: string
+      } | null
+      reason: "no_model" | "no_price" | "model_not_allowed" | "no_money" | "area_stopped" | "model_stopped" | "model_away" | "too_slow" | "no_answer" | "held_back" | null
     }
   }
   /** Answers. The first answer that fits the form counts; what does not fit is said for each field, and the question stays open. Null: the person does not answer what a business system asks. */
@@ -33962,6 +34350,10 @@ export interface ApiRoutes {
           held: number
           percent: number
           least: string
+          deeds?: {
+            said: number
+            held: number
+          } | null
           below: "person" | "say_so" | "try_again"
           became: "enough" | "said" | "again" | "asks" | "let_go" | "taken_out" | "stopped"
           without: string | null
@@ -33977,6 +34369,7 @@ export interface ApiRoutes {
             missing: Array<string>
             by: Array<number>
             says?: string
+            deed?: "did" | "will"
           }>
           passages: Array<{
             source: number
@@ -33994,6 +34387,7 @@ export interface ApiRoutes {
               version: string
               address: string
             }
+            state?: "done" | "failed" | "unknown" | "approved" | "refused" | "over" | "withdrawn" | "open" | "comes" | "may_come"
             number?: number
           }>
         } | null
@@ -37533,6 +37927,7 @@ agents.list 1agents boua
 .get 2{package}/{agent} boua
 costs.list 1costs boua
 .beside_runs 2* boua
+.by_account 2* boua
 budgets.list 1budgets boua
 .give +2{budget}/more a
 alerts.list 1alerts
@@ -38022,7 +38417,11 @@ run_questions.list 1run-questions
 .stop +2{question}/*
 runs.picture 1runs/{run}/*
 .step_input 3*
-.times 3*
+.left 3*
+.settle +2settled o
+stops.would_end 1stops/* o
+.ended 2{stop}/* ou
+runs.times 1runs/{run}/*
 models.times 1models/* boua
 actions.find 1actions
 .get 2{action} ou
@@ -38033,6 +38432,7 @@ inbox.list 1inbox
 me.waiting 0/api/v1/me/* -
 approvals.get 0~/approvals/{approval}
 .now 3*
+.translate +3*
 .change 3*
 .change_picture 4picture
 .decide +3*
@@ -38042,6 +38442,7 @@ approvals.get 0~/approvals/{approval}
 .alike 3*
 .decide_together +2*
 questions.get 1questions/{question}
+.translate +3*
 .answer +3*
 .add_file +3files * application/octet-stream
 unknown_results.list 1unknown-results ou

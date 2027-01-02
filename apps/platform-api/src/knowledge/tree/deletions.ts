@@ -10,6 +10,7 @@ import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { KNOWLEDGE_DELETED_DAYS, type KnowledgeDeletion, type KnowledgeFileStatus, type KnowledgeTreeRef } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment, momentOf } from '../../http/moments.ts'
 import { recordSpecsEvent } from '../../specs/activity.ts'
 import { changeActor, changeAuditActor, everyFile, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 
@@ -31,6 +32,8 @@ export interface GoneFolder {
 
 export interface DeletionRow {
   id: string
+  /** When, with microseconds. */
+  moment: string
   kind: KnowledgeDeletion['kind']
   name: string
   parentId: string | null
@@ -99,13 +102,13 @@ export const deletionJson = (r: DeletionRow): KnowledgeDeletion => ({
 export const tooOld = (now: Date): Date => new Date(now.getTime() - KNOWLEDGE_DELETED_DAYS * DAY_MS)
 
 /** The deletions of the place that the transaction's reader is told of, the last first. */
-async function read(tx: OrgTx, projectId: string | null, q: { now: Date; limit: number; only?: string; after?: { at: Date; id: string } | null; lock?: boolean }): Promise<DeletionRow[]> {
+async function read(tx: OrgTx, projectId: string | null, q: { now: Date; limit: number; only?: string; after?: { at: string; id: string } | null; lock?: boolean }): Promise<DeletionRow[]> {
   const [closed] = await tx.named('knowledge.tree.closed')<{ ids: string[] | null }>`select array_to_json(hidden_knowledge_files()) as ids`
   const ids = uuids(closed?.ids ?? [])
   const only = q.only === undefined ? tx.fragment`` : tx.fragment`and d.id = ${q.only}`
-  const further = q.after ? tx.fragment`and (d.deleted_at, d.id) < (${q.after.at}, ${q.after.id}::uuid)` : tx.fragment``
+  const further = q.after ? tx.fragment`and (d.deleted_at, d.id) < (${q.after.at}::timestamptz, ${q.after.id}::uuid)` : tx.fragment``
   return everyFile(tx, () => tx.named('knowledge.tree.deletions')<DeletionRow>`
-    select d.id, d.kind, d.name, d.parent_id as "parentId", d.position, array_to_json(d.above) as above, d.folders, n.pages, n.files, u.id as "byId", u.display_name as "byName", d.deleted_at as "deletedAt"
+    select d.id, d.kind, d.name, d.parent_id as "parentId", d.position, array_to_json(d.above) as above, d.folders, n.pages, n.files, u.id as "byId", u.display_name as "byName", d.deleted_at as "deletedAt", ${momentOf(tx, tx.fragment`d.deleted_at`)} as moment
     from knowledge_deletions d left join users u on u.id = d.deleted_by
       cross join lateral (
         select count(*) filter (where f.kind = 'note')::int as pages, count(*) filter (where f.kind = 'file')::int as files, coalesce(bool_or(f.id = any(${ids}::uuid[])), false) as closed
@@ -114,12 +117,12 @@ async function read(tx: OrgTx, projectId: string | null, q: { now: Date; limit: 
     order by d.deleted_at desc, d.id desc limit ${q.limit} ${q.lock ? tx.fragment`for update of d` : tx.fragment``}`)
 }
 
-const markOf = (r: DeletionRow): string => Buffer.from(JSON.stringify([r.deletedAt.toISOString(), r.id]), 'utf8').toString('base64url')
+const markOf = (r: DeletionRow): string => Buffer.from(JSON.stringify([r.moment, r.id]), 'utf8').toString('base64url')
 
-function readMark(cursor: string): { at: Date; id: string } {
+function readMark(cursor: string): { at: string; id: string } {
   try {
     const m = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown
-    if (Array.isArray(m) && m.length === 2 && typeof m[0] === 'string' && !Number.isNaN(Date.parse(m[0])) && typeof m[1] === 'string' && /^[0-9a-f-]{36}$/.test(m[1])) return { at: new Date(m[0]), id: m[1] }
+    if (Array.isArray(m) && m.length === 2 && isMoment(m[0]) && typeof m[1] === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(m[1])) return { at: m[0], id: m[1] }
   } catch {
     // answered below
   }

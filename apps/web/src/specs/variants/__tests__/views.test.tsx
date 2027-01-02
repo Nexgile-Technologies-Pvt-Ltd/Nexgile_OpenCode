@@ -146,6 +146,11 @@ describe('the list in the settings', () => {
     full.variants = Array.from({ length: 60 }, (_, i) => ({ key: 8000 + i, code: `C${i}`, name: `Customer ${i}` }))
     expect(render(<VariantsForm form={[full]} faults={[]} disabled={false} onChange={noop} onFocus={noop} />)).toContain('data-variants-full')
   })
+  test('two lists that have no name yet are told apart by their number', () => {
+    const named = (...names: string[]) => [...render(<VariantsForm form={names.map((name) => newDimension(name))} faults={[]} disabled={false} onChange={noop} onFocus={noop} />).matchAll(/<legend[^>]*>([^<]*)</g)].map(([, name]) => name)
+    expect(named('Country', '')).toEqual(['Country', 'New list'])
+    expect(named('Country', '', ' ')).toEqual(['Country', 'New list 2', 'New list 3'])
+  })
   test('what each variant has, and the documents with differences', () => {
     const tests = { cases: 0, pass: 0, fail: 0, other: 0, untested: 0 }
     const state: SpecVariantStates = {

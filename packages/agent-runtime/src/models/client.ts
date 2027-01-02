@@ -21,6 +21,8 @@ import { alwaysThinks } from './by-maker.ts'
 import { chancesOf } from './chances.ts'
 import { type Chosen, nameOf, type NextChosen, placeOf, seesPictures } from './chosen.ts'
 import { compare, highest, sum } from './decimal.ts'
+import { billedOf, isCutPaid, mayBeBilled } from './billed.ts'
+import type { CountsCalls } from './by-account.ts'
 import { failureOf, MAY_PASS, retryAfterIn, retryAfterOf, sentenceFor, withAnswer } from './failures.ts'
 import { googleAccess, GoogleAccessProblem, type GoogleAccess } from './google-access.ts'
 import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens, pictureTokensOf } from './highest-use.ts'
@@ -107,8 +109,12 @@ export interface ModelClientParts {
   measures?(areaId: string): boolean
   /** An administrator has saved this connection on a page, where its address was looked at. So it leads there alone, and to no other one that a server names. */
   staysAtItsAddress?(areaId: string, connection: string): boolean
+  /** Each question that its maker counts, for whoever compares the two (`by-account.ts`). */
+  counts?: CountsCalls
   /** The check of a connection listens to each question that goes out, to hold what the vendor says of it beside what is made of it here. */
   hears?(): HeardAnswer
+  /** So long a question stands in the line of its maker at the most. */
+  inLineMs?: number
   /** Between 0 and 1. Only a test gives another one. */
   random?(): number
 }
@@ -135,6 +141,8 @@ const WAITS_MS = [1_000, 4_000]
 const LONGEST_WAIT_MS = 20_000
 /** So long a question stands in the line here at the most, until the maker takes it. Who would wait longer comes back later. */
 const IN_LINE_MS = 20_000
+/** So long for the test of a model: somebody looks at it, and a question that gets no turn says nothing about the model. */
+export const IN_LINE_OF_A_TEST_MS = 6_000
 /** So long, where another model can answer. */
 const IN_LINE_BEFORE_ANOTHER_MS = 5_000
 /** One question that is refused so often, while the maker takes those of others, is too much for the account by itself. */
@@ -469,7 +477,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       if (reader?.enough.aborted) return { answer: endedEarly(chosen, tries), goesOn: false }
       // the reserve model answers sooner than a long line
       const hasReserve = pace.hasLine && request.role === 'main' && (await reserveFor(request, chosen)) !== null
-      const turn = await line(pace, hasReserve ? IN_LINE_BEFORE_ANOTHER_MS : IN_LINE_MS)
+      const turn = await line(pace, hasReserve ? IN_LINE_BEFORE_ANOTHER_MS : (parts.inLineMs ?? IN_LINE_MS))
       if (turn.kind === 'left') {
         if (!isCut()) signal?.throwIfAborted()
         continue
@@ -583,6 +591,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const sent = await send(request, chosen, values, tries, about, asking, begun, watch)
     const { usage, costUsd } = sent
     const { prices } = chosen
+    count(request, chosen, begun, usage, costUsd, about.mayBeBilled)
     /** The vendor can have charged less than its list says, and then a part of it was less too. */
     const partOf = (part: Decimal): Decimal => {
       const counted = costOf(prices!, usage!, begun)
@@ -598,6 +607,10 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       tries: tries.slice(before),
     })
     return { ...answer, measured, ...(chosen.choice.keepsThinking && answer.kind === 'answer' && { keepsThinking: true as const }) }
+  }
+
+  function count({ areaId }: ModelRequest, { connectionId, connection, choice: { model } }: Chosen, at: Date, usage: ModelUsage | null, costUsd: Decimal | null, isUnsure = false): void {
+    parts.counts?.({ areaId, connection: connectionId, kind: connection.kind, model, at, usage, costUsd, isUnsure })
   }
 
   async function send(request: ModelRequest, chosen: Chosen, values: ModelValues, tries: ModelTry[], about: AboutCall, { signal, reader, slowAfter, mine, isBlind, withChances }: Asking, begun: Date, watch: RequestWatch | null): Promise<ModelAnswer> {
@@ -621,6 +634,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     let billed: Decimal | null = null
     /** The thinking that its vendor charges beside the output that it names. */
     let beside = 0
+    /** Why its maker did not answer, as far as that says whether the question is on the bill. */
+    let refusedFor: string | null | undefined
+    let isBlocked = false
     const record = (failure: ModelFailure | null) => tries.push({ connection: chosen.connectionId, model: chosen.choice.model, failure })
 
     const way = parts.hasNewWays?.(request.areaId) === false ? newWay(chosen.connection, chosen.choice.model) : null
@@ -716,6 +732,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
           counted.version ??= facts.version
           billed = facts.billed ?? billed
           if (facts.isThinkingApart) beside = facts.thinking!
+          if ('refusedFor' in facts) refusedFor = facts.refusedFor
+          isBlocked ||= facts.isBlocked === true
           watch?.piece(facts)
         },
       })
@@ -739,19 +757,26 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     } finally {
       clearTimeout(timer)
     }
-    if (!request.tellsWhenCut) signal?.throwIfAborted()
+    const wentOut = isSent || seen.status !== null || pieces > 0
+    /** What its maker has done until it was broken off from here. */
+    const untilCut = (): ModelUsage | null => (wentOut && isCutPaid(chosen.connection.kind, { status: seen.status, pieces }) ? usageSoFar(answer, counted.usage, request, chosen) : null)
+    if (signal?.aborted && !request.tellsWhenCut) {
+      // whoever asked hears nothing of it, and it is on the bill all the same
+      const usage = untilCut()
+      count(request, chosen, begun, usage, usage === null ? '0' : costNow(usage))
+      signal.throwIfAborted()
+    }
 
     if (signal?.aborted && (answer.stopReason === 'aborted' || answer.stopReason === 'error')) {
-      if (!isSent && seen.status === null && pieces === 0) return failed('canceled', chosen, '', tries)
+      if (!wentOut) return failed('canceled', chosen, '', tries)
       record('canceled')
-      // a vendor that had said no by then did no work
-      const usage = pieces === 0 && seen.status !== null && seen.status >= 400 ? null : usageSoFar(answer, counted.usage, request, chosen)
+      const usage = untilCut()
       return { ...failed('canceled', chosen, '', tries, usage), costUsd: usage === null ? '0' : costNow(usage), model: nameOf(chosen, counted.version) }
     }
 
     if (reader?.enough.aborted && (answer.stopReason === 'aborted' || answer.stopReason === 'error')) {
       record(null)
-      const usage = usageSoFar(answer, counted.usage, request, chosen)
+      const usage = untilCut() ?? NOTHING_USED
       const message = fromPi({ ...answer, content: answer.content.filter(({ type }) => type === 'text') }, { ...placeOf(chosen), api: vendor.model.api, tokens: null, countedFor: '' })
       return { kind: 'answer', message, ended: 'enough', model: nameOf(chosen, counted.version), usage, costUsd: costNow(usage), tries }
     }
@@ -797,21 +822,22 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
               code: typeof bedrock?.errorCode === 'string' ? bedrock.errorCode : null,
               text: own.words,
               stopReason: answer.rawStopReason ?? null,
-              begun: pieces > 0 && (answer.content.length > 0 || counted.usage !== 'none'),
+              begun: pieces > 0 && !isBlocked && (answer.content.length > 0 || counted.usage !== 'none'),
             })
     const repair = pieces === 0 && late === null ? (leadsElsewhere(chosen.connectionId, chosen.choice.model, seen.status) ?? vendor.repair?.(seen.status, own.words) ?? null) : null
     record(repair?.code ?? code)
     if (code === 'rate_limited') seen.retryAfterMs ??= retryAfterIn(said)
     about.isSilent = late === 'first'
     about.isSlow = late === 'first' && slowAfter !== undefined
+    about.mayBeBilled = mayBeBilled(chosen.connection.kind, { status: seen.status, isSilent: about.isSilent })
     about.said = own.words
     if (repair) return fail(repair.code, repair.isLikely ? text : '', null, repair.isLikely && own.repeats, repair.message)
     const within = late === 'first' ? firstWithin : chosen.connection.nextPieceWithin
-    // The vendor did work as soon as it sent a piece of an answer, and it may count that work
-    const paid = code === 'broken_answer' || (code === 'filtered' && pieces > 0)
+    // the vendor did work as soon as it sent a piece of an answer, and it may count that work
+    const paid = billedOf(usage, { kind: chosen.connection.kind, code, status: seen.status, pieces, hasWords: answer.content.length > 0, stopReason: answer.rawStopReason ?? null, refusedFor, isBlocked })
     // what the library of the vendor makes of it names neither the proxy nor the setting that somebody has to change
     if (seen.noAnswer && code === 'no_connection') return fail(code, '', null, false, whyNoAnswer(seen.noAnswer.error, placeOf(chosen)))
-    return late ? fail(code, `Nothing came for ${within} seconds.`, paid ? usage : null) : fail(code, text, paid ? usage : null, own.repeats)
+    return late ? fail(code, `Nothing came for ${within} seconds.`, paid) : fail(code, text, paid, own.repeats)
 
     function endAfter(which: 'first' | 'next', seconds: number): ReturnType<typeof setTimeout> {
       return setTimeout(() => {

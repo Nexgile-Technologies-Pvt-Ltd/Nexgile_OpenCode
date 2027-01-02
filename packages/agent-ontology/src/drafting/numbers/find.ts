@@ -22,6 +22,8 @@ export interface NumberToPut extends NumberWords {
   waitsFor?: readonly string[]
   /** When the places were read. */
   at: string
+  /** What a paper says otherwise than the place where it is counted, as questions. */
+  asks?: readonly string[]
   /** Nobody counts it today: a model said how, out of a paper or out of the tables. */
   by?: { model: string; prompt: string; /** Conditions that its table cannot take. */ leftOut: readonly string[]; /** States that it leaves out and that no row has. */ nowhere?: readonly NoState[]; /** What a person said where nobody had written it down, such as a limit. */ answers?: readonly { question: string; answer: string }[]; /** What was asked of a person, and nobody knew. */ unsaid?: readonly string[] }
 }
@@ -37,7 +39,7 @@ export function sayPlace({ place: { id, kind, name }, column }: NumberToPut['pla
   return kind === 'answer' ? `a kept answer (${last}): ${column}` : `a question that is asked often (${last}): ${column}`
 }
 
-export function numberToFind({ title, description, also, said, instead, notes, places, tried, waitsFor = [], at, by }: NumberToPut): Find {
+export function numberToFind({ title, description, also, said, instead, notes, places, tried, waitsFor = [], at, asks = [], by }: NumberToPut): Find {
   const found = by && ({ method: 'model', model: by.model, prompt: by.prompt } as const)
   // a document and a table give many numbers, and each of them is a place of its own: otherwise the second one would be taken for the first
   const placeOf = (one: NumberToPut['places'][number]): string => (by ? `${sayPlace(one)}: ${title}` : sayPlace(one))
@@ -47,7 +49,7 @@ export function numberToFind({ title, description, also, said, instead, notes, p
     { kind: 'guess', code: 'guessed_number', field: 'formula', risk: 'high', text: `Is this what your company means by "${title}"? ${by ? saidBy(places) : `It is counted like this in ${listed(places.slice(0, MOST_PLACES).map(sayPlace))}.`}`, value: ofToday === undefined ? said.formula : `${said.formula} where ${ofToday}`, reason: tried },
     ...notes.map((note): OpenPoint => ({ kind: 'warning', code: note.code, field: 'formula', risk: NOTES_OF_LOW_RISK.has(note.code) ? 'low' : 'middle', text: ofQuery(sayNote(note)) })),
     ...(by?.answers ?? []).map(({ question, answer }): OpenPoint => ({ kind: 'warning', code: 'chosen_limit', field: 'formula', risk: 'low', text: `"${question}" A person answered: "${answer}".` })),
-    ...(by?.unsaid ?? []).map((question): OpenPoint => ({ kind: 'question', code: 'open_rows', field: 'where', risk: 'middle', text: question })),
+    ...[...asks, ...(by?.unsaid ?? [])].map((question): OpenPoint => ({ kind: 'question', code: 'open_rows', field: 'where', risk: 'middle', text: question })),
     ...(by?.leftOut ?? []).map((condition): OpenPoint => ({ kind: 'warning', code: 'left_condition', field: 'where', risk: 'middle', text: `"${condition}" is left out, because its table leads to nothing that says it. So rows of it are counted here.` })),
     ...(by?.nowhere ?? []).map(({ value, column }): OpenPoint => ({ kind: 'warning', code: 'no_such_state', field: 'where', risk: 'middle', text: `No row has "${value}" as "${column}" today, so this number leaves nothing out for it. Look at how the source writes it.` })),
     ...(instead ? [{ kind: 'warning', code: 'other_column', field: 'formula', risk: 'low', text: `There ${instead.from} is added up, and here ${instead.to}: the map changes an amount only with the currency that stands beside it. In the try both gave the same.` } satisfies OpenPoint] : []),

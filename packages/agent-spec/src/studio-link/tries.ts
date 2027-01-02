@@ -330,9 +330,13 @@ export const TryStep = z.object({
     became: z.string().max(40),
     /** Why no model has compared the meaning. Null: one has, or a program was enough. */
     without: z.string().max(100).nullable(),
+    /** So many sentences say that something was done, or that somebody will do it, and so many of these are true. Null: nobody could look. Left out: nobody had to. */
+    deeds: z.object({ said: z.int().min(0), held: z.int().min(0) }).nullable().optional(),
     lines: list(z.object({
       field: Name, text: Text, is: z.enum(['held', 'none', 'nothing', 'unknown']), missing: z.array(Name).max(20), says: Text,
-      by: z.array(z.object({ kind: z.string().max(40), title: Name, tool: Name.nullable(), place: Name, quote: Text })).max(8),
+      /** It says that something was done (`did`), or that somebody is going to do it (`will`). */
+      deed: z.string().max(40).optional(),
+      by: z.array(z.object({ kind: z.string().max(40), title: Name, tool: Name.nullable(), place: Name, quote: Text, /** Of an action or a step: how it stood, such as `done` or `open`. */ state: z.string().max(40).optional() })).max(8),
     })),
     /** So many more sentences than those in `lines`. */
     more: z.int().min(0),

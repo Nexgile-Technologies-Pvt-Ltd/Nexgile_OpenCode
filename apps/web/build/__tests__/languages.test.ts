@@ -1,6 +1,6 @@
 /** EVR-5: the texts of the other languages in the web build (build/languages.ts): in the same parts as the English ones, and only what is good. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build, type Rollup } from 'vite'
@@ -74,7 +74,8 @@ describe('in a real build', () => {
     return JSON.parse(new Function(`return ${literal}`)() as string) as Record<string, string>
   }
   beforeAll(async () => {
-    folder = mkdtempSync(join(tmpdir(), 'languages-'))
+    // The build asks where its files really are: on a Mac the folder for temporary files stands behind a link
+    folder = realpathSync(mkdtempSync(join(tmpdir(), 'languages-')))
     mkdirSync(join(folder, 'locales'))
     const write = (path: string, text: string) => writeFileSync(join(folder, path), text)
     write('locales/en.json', JSON.stringify(ENGLISH))

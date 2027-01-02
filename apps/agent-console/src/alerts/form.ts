@@ -158,7 +158,7 @@ const withoutGroups = (text: string): string => (/^\d{1,3}(?:\.\d{3})+,\d+$/.tes
 function numberIn(text: string, { from, to, isWhole }: { from: number; to: number; isWhole: boolean }): number | TextKey {
   const written = withoutGroups(text.replaceAll(/\s/g, ''))
   if (written === '') return 'alerts.form.number.missing'
-  if (!isWhole && isUnclear(written)) return 'inbox.field.unclear'
+  if (!isWhole && isUnclear(written)) return 'unsure.number'
   const value = isWhole ? String(wholeNumberOf(text) ?? '') : decimalOf(written)
   const number = Number(value)
   return /^\d{1,9}(?:\.\d{1,4})?$/.test(value) && number >= from && number <= to ? number : isWhole ? 'alerts.form.number.whole' : 'alerts.form.number.wrong'

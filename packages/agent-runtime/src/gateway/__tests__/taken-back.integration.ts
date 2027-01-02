@@ -2,9 +2,11 @@
  * What a person has taken back is not done any more. Whoever asks for it again is not told that it is, and does not do it again by themselves:
  * a person says whether it is done once more. The real gateway, ledger and approvals with PostgreSQL, and a made-up business system.
  */
+import { SQL } from 'bun'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ActionRequest, ActionResult, Approval, RunScope } from '../../contracts/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
+import { listActionsOfRun } from '../../store/index.ts'
 import { Gateway, type UndoResult } from '../index.ts'
 import { refundsPackage } from './package.ts'
 import { book, type GatewayWorld, gatewayWorld } from './world.ts'
@@ -254,5 +256,70 @@ describe('the key of an undo', () => {
     expect(w.finance.refunds.get(invoiceId)!.status).toBe('booked')
     expect(await undo(canceled)).toEqual({ kind: 'undone_before', attemptId: undone })
     expect(w.finance.writes).toHaveLength(3)
+  })
+})
+
+describe('what the package takes back itself', () => {
+  const cancelInput = (invoiceId: string) => ({ tool: { kind: 'action', id: 'cancel-refund' } as const, input: { refundId: `rf-${invoiceId}`, invoiceId, amount: '100.00' } })
+  const leftOf = (runId = scope.runId) => w.people.t.store.inArea('finance', (tx) => listActionsOfRun(tx, runId))
+  const takesBack = async (receipt: string): Promise<string | null> => {
+    const owner = new SQL(w.people.t.ownerUrl, { max: 1 })
+    try {
+      const [row] = (await owner`select makes_up_for from action_attempts where id = ${receipt}`) as [{ makes_up_for: string | null }]
+      return row.makes_up_for
+    } finally {
+      await owner.close()
+    }
+  }
+
+  beforeEach(() => {
+    w.package.agents['refund-agent']!.tools.push('action:cancel-refund')
+    // the amount is there for whoever takes the cancellation back
+    Object.assign(w.package.actions['cancel-refund']!.input.properties, { amount: { type: 'string', format: 'decimal', currency: 'EUR' } })
+    w.restart()
+  })
+
+  test('a step that cancels the booking is known as what takes it back, and the run has left nothing', async () => {
+    const [one, other] = [newInvoice(), newInvoice()]
+    const first = receiptOf(await act(book(scope, { invoiceId: one })))
+    const second = receiptOf(await act(book(scope, { invoiceId: other })))
+    expect((await leftOf()).numbers).toEqual({ stand: 2, unknown: 0, atWork: 0, takenBack: 0 })
+    const canceled = receiptOf(await act(book(scope, { requestKey: 'cancel', ...cancelInput(one) })))
+    expect(await takesBack(canceled)).toBe(first)
+    const { actions, numbers } = await leftOf()
+    expect(numbers).toEqual({ stand: 1, unknown: 0, atWork: 0, takenBack: 1 })
+    expect(actions.map(({ id, takenBack }) => [id, takenBack])).toEqual([[second, null], [first, { id: canceled, action: 'cancel-refund', state: 'done', by: 'run', person: null, at: expect.any(Date) }]])
+    // an undo of a person for the same booking finds that it was done
+    expect(await undo(first)).toMatchObject({ kind: 'undone_before', attemptId: canceled })
+
+    // a person takes the cancellation back: the booking stands again
+    const again = receiptOf(await undo(canceled))
+    expect(await takesBack(again)).toBeNull()
+    expect((await leftOf()).numbers).toEqual({ stand: 2, unknown: 0, atWork: 0, takenBack: 0 })
+  })
+
+  test('something else with the same action, or the same in another case, takes nothing back', async () => {
+    const mine = newInvoice()
+    const first = receiptOf(await act(book(scope, { invoiceId: mine })))
+    const others = receiptOf(await act(book(scope, { requestKey: 'cancel other', ...cancelInput(newInvoice()) })))
+    expect(await takesBack(others)).toBeNull()
+    const elsewhere = await w.newRun()
+    const late = receiptOf(await act(book(elsewhere, { requestKey: 'cancel', ...cancelInput(mine) })))
+    expect(await takesBack(late)).toBeNull()
+    expect((await leftOf()).actions.find(({ id }) => id === first)!.takenBack).toBeNull()
+  })
+
+  test('the ledger does not answer while it looks for it: the action waits, and is not done without a word about it', async () => {
+    const invoiceId = newInvoice()
+    receiptOf(await act(book(scope, { invoiceId })))
+    const { doneBefore } = w.ledger
+    w.ledger.doneBefore = async () => {
+      throw Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' })
+    }
+    const writes = w.finance.writes.length
+    expect(codeOf(await w.gateway.act(book(scope, { requestKey: 'cancel', ...cancelInput(invoiceId) })))).toBe('refused unavailable')
+    expect(w.finance.writes).toHaveLength(writes)
+    w.ledger.doneBefore = doneBefore
+    receiptOf(await act(book(scope, { requestKey: 'cancel', ...cancelInput(invoiceId) })))
   })
 })

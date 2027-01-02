@@ -10,14 +10,19 @@ export interface Money {
 const tagOf = (language: Language): string => (language === 'en' ? 'en-GB' : 'de-DE')
 const placesIn = (value: string): number => /\.(\d+)$/.exec(value)?.[1]!.length ?? 0
 
-/** `EUR 1,800.00`, `1.800,00 EUR`. Every digit that is there is shown, and the currency by its code: "$" has many. */
+/**
+ * `EUR 1,800.00`, `1.800,00 EUR`. Every digit that is there is shown, and the currency by its code: "$" has many. The minus stands right at the digits,
+ * `EUR -1,800.00`: a browser breaks `-EUR 1,800.00` behind the minus, and on the next line stands an amount that nobody owes.
+ */
 export function moneyIn(language: Language, { value, currency }: Money): string {
   if (!/^-?\d+(?:\.\d+)?$/.test(value)) return `${value} ${currency}`.trim()
   try {
     const options = { style: 'currency', currency, currencyDisplay: 'code' } as const
     const usual = new Intl.NumberFormat(tagOf(language), options).resolvedOptions().maximumFractionDigits ?? 0
     const digits = Math.max(placesIn(value), usual)
-    return new Intl.NumberFormat(tagOf(language), { ...options, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value as `${number}`)
+    const parts = new Intl.NumberFormat(tagOf(language), { ...options, minimumFractionDigits: digits, maximumFractionDigits: digits }).formatToParts(value as `${number}`)
+    const first = parts.findIndex(({ type }) => type === 'integer')
+    return parts.flatMap(({ type, value: part }, at) => (type === 'minusSign' ? [] : at === first && value.startsWith('-') ? ['-', part] : [part])).join('')
   } catch {
     // no code of three letters
     return `${decimalIn(language, value)} ${currency}`.trim()

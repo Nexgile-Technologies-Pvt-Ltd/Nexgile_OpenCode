@@ -6,7 +6,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { CHAT_DATA_LIMITS, DATA_NOTE_LIMITS, MAP_WRONG_LIMITS } from '@nexgile/platform-client'
-import { askedInChat, couldAskOfThings, QUESTION_CHARS, withoutTaskSign } from '@nexgile/shared/databases/asks-numbers'
+import { askedInChat, couldAskOfThings, withoutTaskSign } from '@nexgile/shared/databases/asked-in-chat'
+import { QUESTION_CHARS } from '@nexgile/shared/databases/asks-numbers'
 import { readTypedNumber } from '@nexgile/shared/databases/typed-number'
 import { memberAllows } from '../../../authz/policy.ts'
 import { type ApiError, isApiError } from '../../../http/errors.ts'

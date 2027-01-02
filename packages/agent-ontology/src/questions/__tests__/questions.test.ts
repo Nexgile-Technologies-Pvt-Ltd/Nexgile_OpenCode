@@ -1,9 +1,9 @@
 /** What stands in a query for a condition and a formula. Which rows come out of it: packages/agent-runtime/src/ontology-checks, on real servers. */
 import { describe, expect, test } from 'bun:test'
-import { parseExpression, type Expr } from '@nexgile/agent-spec/expr'
+import { parseDay, parseExpression, type Expr, writeDay } from '@nexgile/agent-spec/expr'
 import { checkNumber, type Columns } from '@nexgile/agent-spec/meanings'
 import { table } from '../../from-sql/__tests__/memory-database.ts'
-import { beginOf, shiftsOf, shiftsWithin } from '../clock.ts'
+import { beginOf, minuteInYear, shiftsOf, shiftsWithin, summersOf } from '../clock.ts'
 import { exactOf, isAsWritten, minus, NotWritten, QUESTION_SQL, RowsWriter, written, writeNumber, writtenWith, type AskedRows, type Asking } from '../index.ts'
 
 const fields = {
@@ -136,9 +136,12 @@ describe('the clock of the company', () => {
   })
   test('knows when the difference changes, the newest time first, and that two clocks can always be the same', () => {
     const shifts = shiftsOf({ from: 'UTC', to: 'Europe/Berlin' }, '2027-03-31')
-    expect(shifts.slice(0, 3)).toEqual([{ since: '2029-10-28 01:00:00', minutes: 60 }, { since: '2029-03-25 01:00:00', minutes: 120 }, { since: '2028-10-29 01:00:00', minutes: 60 }])
+    expect(shifts.slice(1, 4)).toEqual([{ since: '2036-10-26 01:00:00', minutes: 60 }, { since: '2036-03-30 01:00:00', minutes: 120 }, { since: '2035-10-28 01:00:00', minutes: 60 }])
+    // what comes later goes by its month. March and October have both, and the larger one keeps a midnight on its day
+    expect(shifts[0]).toEqual({ since: '2037-01-01 00:00:00', minutes: 60, months: [60, 60, 120, 120, 120, 120, 120, 120, 120, 120, 60, 60] })
     expect(shifts.at(-1)).toEqual({ since: null, minutes: 60 })
-    expect([shiftsOf({ from: 'UTC', to: 'UTC' }, '2027-03-31'), shiftsOf({ from: 'UTC', to: 'Asia/Kolkata' }, '2027-03-31')]).toEqual([[{ since: null, minutes: 0 }], [{ since: null, minutes: 330 }]])
+    expect([shiftsOf({ from: 'UTC', to: 'UTC' }, '2027-03-31'), shiftsOf({ from: 'UTC', to: 'Asia/Kolkata' }, '2027-03-31')]).toEqual([[{ since: null, minutes: 0 }], expect.arrayContaining([{ since: '1945-10-14 17:30:00', minutes: 330 }])])
+    expect(shiftsOf({ from: 'UTC', to: 'America/Panama' }, '2027-03-31')).toEqual([{ since: null, minutes: -300 }])
     // the clocks of New York and Berlin change on other days, so for some weeks the difference is another one
     expect(new Set(shiftsOf({ from: 'America/New_York', to: 'Europe/Berlin' }, '2027-03-31').map(({ minutes }) => minutes))).toEqual(new Set([300, 360, 420]))
   })
@@ -160,6 +163,39 @@ describe('the clock of the company', () => {
     expect(within('2026-03-29', '2026-03-29')).toEqual([{ since: '2026-03-29 01:00:00', minutes: 120 }, { since: null, minutes: 60 }])
     expect([within('2026-03-28', '2026-03-28'), within('2026-03-30', '2026-03-30'), within('2026-02-01', '2026-01-01')]).toEqual([[{ since: null, minutes: 60 }], [{ since: null, minutes: 120 }], [{ since: null, minutes: 0 }]])
     expect(within('0001-01-01', '9999-12-31')).toEqual(all)
-    expect(within('2027-01-01', '9999-12-31').length).toBe(7)
+    expect(within('2027-01-01', '9999-12-31').length).toBe(22)
+    expect(within('2050-01-01', '2050-12-31')).toEqual([{ ...all[0]!, since: null }])
+  })
+  test('the years of one rule stand together, and what does not fit stays as it is', () => {
+    const shifts = shiftsOf({ from: 'UTC', to: 'Europe/London' }, '2027-03-31')
+    const all = summersOf(shifts)
+    expect([shifts.length > 230, all.length < 20]).toEqual([true, true])
+    const [ahead, newest, winter, allSummer] = all as [(typeof all)[0], Extract<(typeof all)[0], { years: unknown }>, (typeof all)[0], (typeof all)[0]]
+    expect(ahead).toBe(shifts[0]!)
+    expect({ ...newest, years: [newest.years[0], newest.years.at(-1)] }).toEqual({
+      since: '1972-01-01 00:00:00', minutes: 0, other: 60, years: [{ year: 2036, spans: [[minuteInYear(3, 30, 1, 0), minuteInYear(10, 26, 0, 59)]] }, { year: 1972, spans: [[minuteInYear(3, 19, 2, 0), minuteInYear(10, 29, 1, 59)]] }],
+    })
+    // from February 1968 to October 1971 it was summer there
+    expect([winter, allSummer]).toEqual([{ since: '1971-10-31 02:00:00', minutes: 0 }, { since: '1968-02-18 02:00:00', minutes: 60 }])
+    // the winter of the south lies in the middle of the year, and two clocks can differ in two parts of it
+    expect(summersOf(shiftsOf({ from: 'UTC', to: 'Australia/Sydney' }, '2027-03-31'))[1]).toMatchObject({ minutes: 660, other: 600 })
+    expect(summersOf(shiftsOf({ from: 'America/New_York', to: 'Europe/Berlin' }, '2027-03-31')).slice(1).find((one) => 'years' in one)).toMatchObject({ minutes: 360, other: 300, years: expect.arrayContaining([{ year: 2026, spans: [expect.anything(), expect.anything()] }]) })
+  })
+  test('a midnight that somebody kept as a moment stays on its day, whenever and wherever it was', () => {
+    // each of these clocks has a history of its own: two summers in one year, a war, a day that was left out, parts of a minute, a summer that goes by the moon
+    for (const zone of ['Europe/Berlin', 'America/New_York', 'Europe/London', 'Europe/Lisbon', 'Europe/Moscow', 'Europe/Amsterdam', 'Africa/Casablanca', 'Africa/Cairo', 'Asia/Kolkata', 'Asia/Tokyo', 'Australia/Lord_Howe', 'America/St_Johns', 'Pacific/Apia', 'Pacific/Kiritimati', 'Pacific/Kwajalein']) {
+      const clocks = { from: 'UTC', to: zone }
+      const all = summersOf(shiftsOf(clocks, '2027-03-31'))
+      for (let day = parseDay('1916-01-03')!; day < parseDay('2100-01-01')!; day += 11) {
+        const begin = beginOf(writeDay(day), clocks)
+        const [year, month, date, hour, minute] = begin.split(/\D/).map(Number) as [number, number, number, number, number]
+        const one = all.find(({ since }) => since === null || begin >= since)!
+        const at = minuteInYear(month, date, hour, minute)
+        const minutes = 'years' in one ? (one.years.find((each) => each.year === year)?.spans.some(([from, to]) => at >= from && at <= to) ? one.other : one.minutes) : one.months ? one.months[month - 1]! : one.minutes
+        const there = new Date(Date.parse(`${begin.replace(' ', 'T')}Z`) + minutes * 60_000).toISOString().slice(0, 16).replace('T', ' ')
+        // and until ten years from now it is midnight there, but where a clock went forward at midnight
+        if (there.slice(0, 10) !== writeDay(day) || (year < 2036 && !/ 0[01]:0[01]$/.test(there))) throw new Error(`${zone}: ${writeDay(day)} began at ${begin}, and that is ${there}`)
+      }
+    }
   })
 })

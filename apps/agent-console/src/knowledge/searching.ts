@@ -72,7 +72,7 @@ export function wrongSettings({ limit, draft, draftUsd, length, shared, where, a
     ...((parts === null || parts < 1 || parts > 50) && { limit: 'bases.how.wrong.limit' }),
     ...(wrongInAge && { age: wrongInAge }),
     // the money of drafts that nobody makes is asked for only once they are wanted
-    ...(draft && (usd === null || usd < 0.01 || usd > 1_000) && { draftUsd: isUnclear(draftUsd.trim()) ? 'inbox.field.unclear' : 'bases.how.wrong.usd' }),
+    ...(draft && (usd === null || usd < 0.01 || usd > 1_000) && { draftUsd: isUnclear(draftUsd.trim()) ? 'unsure.number' : 'bases.how.wrong.usd' }),
     ...((letters === null || letters < 200 || letters > 4_000) && { length: 'bases.how.wrong.length' }),
     ...((again === null || (letters !== null && again > letters / 2)) && { shared: 'bases.how.wrong.shared' }),
     ...(wrong && { where: wrong }),

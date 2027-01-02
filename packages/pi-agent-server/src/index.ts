@@ -20,7 +20,9 @@ import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createPortableFindTool } from './tools/find.ts';
 import { offerRipgrep } from './tools/ripgrep-path.ts';
-import { createFolderTool, createTextEditTool, createTextReadTool, createTextWriteTool } from './tools/text-files.ts';
+import { createFolderTool, createTextEditTool, createTextReadTool, createTextWriteTool, isWrittenByCommand, mayReplace, mayReplaceByCommand } from './tools/text-files.ts';
+import { writtenTexts } from './tools/written-texts.ts';
+import { SeenFiles } from './tools/seen-files.ts';
 
 // Pi SDK
 import {
@@ -672,6 +674,8 @@ async function createAuthenticatedRuntime(): Promise<{
 
 // Isolated execution for the bash tool (issue #11): one sandbox per session.
 let sessionSandbox: SessionSandbox | null = null;
+/** What the model last saw of each file (`write` asks it). */
+let seenFiles: SeenFiles | null = null;
 const addressRefused = (host: string): void => send({ type: 'address_refused', host });
 function getSessionSandbox(): SessionSandbox {
   if (!initConfig) throw new Error('Cannot create sandbox: init not received');
@@ -760,13 +764,14 @@ async function createMainSession(): Promise<AgentSession> {
   //   - Do NOT pass tool *objects* to `tools` — names are matched as strings, so
   //     objects match nothing → zero tools active.
   offerRipgrep(initConfig.ripgrepPath);
+  seenFiles = new SeenFiles(initConfig.sessionPath, initConfig.branchFromSessionPath);
   const builtinDefs = [
-    withLineNumberAdvice(createTextReadTool(cwd)),
+    withLineNumberAdvice(createTextReadTool(cwd, seenFiles)),
     withTimeLimitAdvice(initConfig.shellProfile
       ? createProfileBashToolDefinition(cwd, initConfig.shellProfile, getSessionSandbox(), withHookEnvFiles)
       : createBashToolDefinition(cwd, { operations: withHookEnvFiles(createSandboxedBashOperations(getSessionSandbox())) })),
-    createTextEditTool(cwd),
-    createTextWriteTool(cwd),
+    createTextEditTool(cwd, seenFiles),
+    createTextWriteTool(cwd, seenFiles),
     createGrepToolDefinition(cwd),
     // With the app's ripgrep where fd cannot search; without it, Pi's own with the repair for Windows.
     initConfig.ripgrepPath
@@ -1097,6 +1102,10 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     const intent = typeof inputObj._intent === 'string' ? inputObj._intent : undefined;
 
     if (isOwn) inputObj = toJudge(sdkToolName, inputObj, tool.parameters, resolvedCwd());
+    const seen = isOwn ? seenFiles : null;
+    if (sdkToolName === 'Write' && seen) await mayReplace(resolvedCwd(), inputObj, seen);
+    const textsOf = (command: unknown) => (sdkToolName === 'Bash' && typeof command === 'string' ? writtenTexts(command, resolvedCwd()) : []);
+    if (seen) await mayReplaceByCommand(textsOf(inputObj.command), seen);
 
     // Send to main process for permission checking + transforms
     let ignoreFilter: PiIgnoreResultFilter | undefined;
@@ -1131,7 +1140,17 @@ function wrapSingleTool(tool: ToolDefinition<any, any>, isOwn: boolean): ToolDef
     try {
       const inEditor = editor.writesInEditor ? (path: string, text: string) => writeInEditor(toolCallId, path, text) : undefined;
       const execute = () => shownIn.run(editor.showsIn, () => editorWrites.run(inEditor, () => originalExecute(toolCallId, inputObj, signal, update, ctx)));
-      rawResult = await (sdkToolName === 'Bash' ? inTurn(execute, signal) : execute());
+      const run = async () => {
+        const texts = textsOf(inputObj.command);
+        if (!seen || texts.length === 0) return execute();
+        await mayReplaceByCommand(texts, seen);
+        try {
+          return await execute();
+        } finally {
+          await isWrittenByCommand(texts, seen);
+        }
+      };
+      rawResult = await (sdkToolName === 'Bash' ? inTurn(run, signal) : execute());
       rawResult = withoutUnseenWords(mask ? maskTexts(rawResult, mask) : rawResult);
     } catch (error) {
       if (error instanceof Error) error.message = withoutUnseenWords(mask ? mask(error.message) : error.message);

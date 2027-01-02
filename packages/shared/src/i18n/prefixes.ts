@@ -921,6 +921,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.sentences.end.most.*': 'apps/web/src/studio/sentences/words.ts',
   'studio.sentences.source.*': 'apps/web/src/studio/sentences/words.ts',
   'studio.sentences.without.*': 'apps/web/src/studio/sentences/words.ts',
+  'studio.sentences.work.share.*': 'apps/web/src/studio/sentences/words.ts',
+  'studio.sentences.work.state.*': 'apps/web/src/studio/sentences/words.ts',
   // FLW-8: why a file or a part of it did not come in, what a drawing says that a workflow cannot, and what was done with a note.
   'studio.notes.colours.*': 'apps/web/src/studio/notes/NotePanel.tsx',
   'studio.asFile.as.*': 'apps/web/src/studio/as-file/SaveAsFileDialog.tsx',

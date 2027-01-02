@@ -198,7 +198,7 @@ describe.skipIf(typeof browser === 'string')('the focus after an answer', () => 
       await page.evaluate(`installFocusWhileTyping(); document.getElementById('one').addEventListener('input', () => { ${next} })`)
       await page.locator('#one').click()
       await page.keyboard.type('1')
-      await page.waitForTimeout(50)
+      await page.waitForFunction(() => document.activeElement!.id === 'two', undefined, { timeout: 5_000 })
       await page.keyboard.type('2')
       expect(await page.evaluate(() => [...document.querySelectorAll('input')].map(one => one.value)), next).toEqual(['1', '2'])
       await page.close()

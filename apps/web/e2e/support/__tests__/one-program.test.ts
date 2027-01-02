@@ -1,7 +1,6 @@
 /** One program for many questions: who gets which answer, and what is heard when it says no, falls or is silent. */
 import { describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { oneProgram } from '../one-program.ts'
 
 /** Answers with its number and what was asked, says no to `no`, falls at `fall`, is silent at `silent`, and says other things between its answers. */
@@ -44,7 +43,7 @@ describe('one program that stays', () => {
     expect(await ask(['two'])).toContain('two')
   })
   test('it holds back no Node process that is done, and ends with it', () => {
-    const own = fileURLToPath(new URL('../one-program.ts', import.meta.url))
+    const own = new URL('../one-program.ts', import.meta.url).href
     const { stdout, status } = spawnSync('node', ['--input-type=module', '-e', `
       const { oneProgram } = await import(${JSON.stringify(own)})
       console.log(await oneProgram(${JSON.stringify(process.execPath)}, ['-e', ${JSON.stringify(PROGRAM)}], {})(['one']))`], { encoding: 'utf8', timeout: 20_000 })

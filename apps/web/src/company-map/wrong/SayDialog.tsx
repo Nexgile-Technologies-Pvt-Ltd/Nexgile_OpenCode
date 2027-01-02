@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { type AnswerCard } from '@nexgile/shared/databases/answer'
 import { cycleName } from '@nexgile/shared/databases/answer-words'
 import { MAP_WRONG_LIMITS as L, type MapRightNumber, type MapWrongAbout, type MapWrongSaid } from '@nexgile/platform-client'
+import { numberKeys } from '@nexgile/ui/number-keys'
 import { FIELD, FOCUS, LABEL } from '../../cloud/looks'
 import { useStep } from '../../cloud/use-step'
 import { activeLanguage } from '../../format'
@@ -81,7 +82,7 @@ export default function SayDialog({ store, about, card, before, note, onClose }:
             )}
             <span className="flex min-w-0 flex-col gap-1.5">
               <TextField
-                id={`${place}-number`} className="max-sm:h-11" label={t('companyMap.wrong.dialog.right')} hint={t('companyMap.quality.dialog.numberHint')} value={number} maxLength={60} inputMode="decimal" autoComplete="off" dir="ltr" required={false}
+                id={`${place}-number`} className="max-sm:h-11" label={t('companyMap.wrong.dialog.right')} hint={t('companyMap.quality.dialog.numberHint')} value={number} maxLength={60} {...numberKeys()} autoComplete="off" dir="ltr" required={false}
                 error={isTried && isNumberWrong ? t('companyMap.quality.dialog.noNumber') : null} onChange={({ target }) => setNumber(target.value)} data-wrong-number=""
               />
               {is !== null && <span role="status" className="min-w-0 text-label-sm text-secondary wrap-anywhere" data-understood="">{t('companyMap.quality.dialog.understood')} <bdi>{numberWords(is)}</bdi></span>}

@@ -5,12 +5,13 @@ import { visible } from '../ui/outside.ts'
 import { toolName } from './tool-name.ts'
 import type { PackageNames } from './words.ts'
 
-/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `taken-back-check`, `company-check`, `system-check`: who wanted that a person looks. */
+/** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `reading-check`, `taken-back-check`, `company-check`, `system-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {
   if (askedBy === 'content-check') return t('inbox.why.content')
   if (askedBy === 'documents-check') return t('inbox.why.documents')
   if (askedBy === 'taken-back-check') return t('inbox.why.takenBack')
   if (askedBy === 'calculation-check') return t('inbox.why.calculated')
+  if (askedBy === 'reading-check') return t('inbox.why.reading')
   if (askedBy === 'company-check') return t('inbox.why.company')
   if (askedBy === 'system-check') return t('inbox.why.system')
   const [kind = '', id = ''] = askedBy.split(/:(.*)/s)

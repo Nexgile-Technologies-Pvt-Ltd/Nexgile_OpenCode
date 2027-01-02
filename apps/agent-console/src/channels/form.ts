@@ -196,7 +196,7 @@ export function problemsOf(form: ProgramForm, { texts, yes, agents, approvals: {
   else if (agents.length > MOST_AGENTS) problems.set('agents', 'channels.agents.tooMany')
   if (may === 'upTo') {
     if (most.trim() === '') problems.set('most', 'connect.problem.missing')
-    else if (isUnclear(most.replace(/\s/g, ''))) problems.set('most', 'inbox.field.unclear')
+    else if (isUnclear(most.replace(/\s/g, ''))) problems.set('most', 'unsure.number')
     else if (!/^(?=.*[1-9])(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/.test(amountOf(most))) problems.set('most', 'channels.answers.most.wrong')
     if (!/^[a-z]{3}$/i.test(currency.trim())) problems.set('currency', 'channels.answers.currency.wrong')
   }

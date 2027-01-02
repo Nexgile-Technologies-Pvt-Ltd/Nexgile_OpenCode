@@ -1,6 +1,7 @@
 /** The list of the stops that hold: who set each and why, what waits, and how the actions ended that were at work. Operators take them away here. */
 import { useId } from 'react'
 import { withLateTexts } from '../../i18n/index.ts'
+import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { stoppedPath } from '../../stopped/paths.ts'
@@ -13,14 +14,17 @@ import { Said } from '../../ui/Voice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { actionsText } from '../held-actions.ts'
 import { coveredBy, type OpenStop } from '../words.ts'
+import type { EndedRunsProps } from './EndedRuns.tsx'
 import { Lift } from './Lift.tsx'
 import { maySetStops } from './StopsThatHold.tsx'
 
 /** With it come the words of its field, and a page on which something is stopped is large enough without them. */
 const END = { path: 'agents/held/end', load: async () => (await withLateTexts(import('./OtherEnd.tsx'), 'agents.lift', 'agents.stop.until')).OtherEnd }
+/** Only on a stop that ends runs. */
+const ENDED = { path: 'agents/held/ended', load: async () => (await withLateTexts(import('./EndedRuns.tsx'), 'runs.behind')).EndedRuns }
 
 export interface StopsProps {
-  area: { id: string; roles: readonly string[] }
+  area: Pick<AreaOfMe, 'id' | 'roles' | 'features'>
   names?: ReadonlyMap<string, string>
   /** When the stops came. */
   at: number | null
@@ -64,6 +68,7 @@ function OneStop({ area, stop, names, at, refresh: refreshStops }: StopsProps & 
       </blockquote>
       {stop.allowsReserve && <p>{t('agents.lift.withReserve')}</p>}
       {stop.waitingRuns !== null && stop.waitingRuns > 0 && <p>{t('agents.lift.waiting', { count: stop.waitingRuns })} <Link to={stoppedPath(area.id, stop.stopId)} className="font-medium underline underline-offset-2">{t('agents.lift.see')}</Link></p>}
+      {stop.form === 'end' && maySee({ needs: 'stops.ended' }, area.roles) && <OpenPage<EndedRunsProps> page={ENDED} area={area} stop={stop.stopId} isQuiet />}
       {actions && (
         <Said isAside>
           <p>{actions.summary}</p>

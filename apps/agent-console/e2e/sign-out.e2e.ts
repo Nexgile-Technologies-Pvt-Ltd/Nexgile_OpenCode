@@ -83,8 +83,8 @@ test('without a sign-out, Back shows the page at once as it was', async ({ page,
 
 test('somebody else at the same computer: nothing of the first person is in the browser, and what they looked for does not stand behind Back', async ({ page, context, bench }) => {
   const kept = () => page.evaluate(() => [localStorage, sessionStorage].map((one) => Object.entries(one).filter(([name]) => name.startsWith('nexgile')).map(([name, value]) => `${name} ${value}`).join('\n')))
-  await bench.signInAs(context, 'Olivia Sign-Out', { visits: ['administrator', 'builder'], finance: ['administrator'] })
-  await open(page, bench, 'areas/finance/models', 'Models')
+  await bench.signInAs(context, 'Olivia Sign-Out', { visits: ['administrator', 'builder'], tongs: ['administrator'] })
+  await open(page, bench, 'areas/tongs/models', 'Models')
   await page.goto(CATALOGUE(bench))
   const search = page.getByRole('searchbox', { name: 'Find an action' })
   await search.fill('complaint of Mrs Vogel')
@@ -105,4 +105,35 @@ test('somebody else at the same computer: nothing of the first person is in the 
   await page.goBack()
   await expect(search).toBeVisible()
   await expect(search).toHaveValue('')
+})
+
+test('a page whose session is over shows nothing of what stood there, and all of it again after the sign-in', async ({ page, context, bench }) => {
+  await signIn(bench, context)
+  await open(page, bench, 'areas/finance/runs', 'Runs')
+  const search = page.getByRole('main').getByRole('searchbox').first()
+  await search.fill('Miller')
+  // what is looked for is not offered to the next person by the browser
+  await expect(search).toHaveAttribute('autocomplete', 'off')
+  const [cookies, width, height] = [await context.cookies(), ...Object.values(page.viewportSize()!)]
+  await context.clearCookies()
+  const dialog = page.getByRole('dialog', { name: 'You are signed out' })
+  await expect(dialog).toBeVisible({ timeout: 70_000 })
+  // all that is to be seen beside the window has one colour
+  const colours = await page.evaluate(async (shot) => {
+    const picture = new Image()
+    await new Promise((done) => void ((picture.onload = done), (picture.src = `data:image/png;base64,${shot}`)))
+    const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height })
+    const drawn = canvas.getContext('2d')!
+    drawn.drawImage(picture, 0, 0)
+    const { left, top, right, bottom } = document.querySelector('dialog[open]')!.getBoundingClientRect()
+    const seen = new Set<string>()
+    for (let y = 2; y < picture.height; y += 3)
+      for (let x = 2; x < picture.width; x += 3) if (x < left - 120 || x > right + 120 || y < top - 120 || y > bottom + 120) seen.add(drawn.getImageData(x, y, 1, 1).data.join())
+    return [...seen]
+  }, (await page.screenshot({ scale: 'css', animations: 'disabled' })).toString('base64'))
+  expect({ width, height, colours: colours.length }).toEqual({ width, height, colours: 1 })
+  await context.addCookies(cookies)
+  await expect(dialog).toBeHidden({ timeout: 70_000 })
+  await expect(search).toHaveValue('Miller')
+  await expect(search).toBeInViewport()
 })

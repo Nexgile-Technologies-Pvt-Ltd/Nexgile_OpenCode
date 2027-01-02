@@ -95,7 +95,7 @@ describe('the addresses from files', () => {
       expect(said).not.toContain('made-up-secret')
     }
     const { system: _, ...three } = good
-    expect(() => readAddresses(folder(three), ALL)).toThrow('/system is missing')
+    expect(() => readAddresses(folder(three), ALL)).toThrow(/[\\/]system is missing/)
   })
 
   test('a wrong word is wrong usage, and a server that does not answer ends with 1, without the password', async () => {

@@ -34,9 +34,10 @@ describe('setCommandLauncher / getCommandLauncher', () => {
     expect(getCommandLauncher()).toBeNull()
   })
 
-  it('shellArgv: a shell request runs as /bin/sh -c, a program as it is', () => {
-    expect(shellArgv({ command: 'npm ci && npm run build', shell: true })).toEqual({ file: '/bin/sh', args: ['-c', 'npm ci && npm run build'] })
-    expect(shellArgv({ command: 'echo', args: ['a', 'b'], shell: true })).toEqual({ file: '/bin/sh', args: ['-c', 'echo a b'] })
+  it('shellArgv: a shell request runs as /bin/sh -c (Windows: bash), a program as it is', () => {
+    const sh = process.platform === 'win32' ? 'bash.exe' : '/bin/sh'
+    expect(shellArgv({ command: 'npm ci && npm run build', shell: true })).toEqual({ file: sh, args: ['-c', 'npm ci && npm run build'] })
+    expect(shellArgv({ command: 'echo', args: ['a', 'b'], shell: true })).toEqual({ file: sh, args: ['-c', 'echo a b'] })
     expect(shellArgv({ command: '/usr/bin/env', args: ['x'] })).toEqual({ file: '/usr/bin/env', args: ['x'] })
     expect(shellArgv({ command: 'true' })).toEqual({ file: 'true', args: [] })
   })

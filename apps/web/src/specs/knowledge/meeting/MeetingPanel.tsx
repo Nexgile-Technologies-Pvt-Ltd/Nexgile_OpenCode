@@ -3,7 +3,7 @@
  * where in the project it belongs. An agent reads when a person presses, and what it finds waits here: the person takes ticks away, chooses
  * other pages, and presses once more. Then it stands as suggestions in the pages, each with the words of the meeting.
  */
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { MeetingPoint, MeetingPoints, MeetingReading } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
@@ -326,7 +326,7 @@ function Cases({ open: { store, state }, meeting, client, at, address }: FoundPr
   if (looking > 0) {
     return (
       <div className="flex min-w-0 flex-col items-start gap-1" data-meeting-cases="looking">
-        <LoadingStatus>{t('specs.knowledge.meeting.needs.looking', { count: looking })}</LoadingStatus>
+        <LoadingStatus data-answer-waits={undefined}>{t('specs.knowledge.meeting.needs.looking', { count: looking })}</LoadingStatus>
         <p className={QUIET}>{t('specs.knowledge.meeting.needs.takeAlready')}</p>
       </div>
     )
@@ -356,7 +356,7 @@ function AskPeople({ open: { store, state }, meeting, address }: FoundProps) {
   if (openOnes.length === 0 && sent.length === 0) return null
   return (
     <div ref={link} tabIndex={-1} className="flex min-w-0 flex-col items-start gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-meeting-ask-people="">
-      {[...new Set(sent)].map((id) => <p key={id}>{t('specs.knowledge.meeting.needs.sentAll', { count: sent.filter((s) => s === id).length })} <ShellLink href={questionSetPath(address.orgSlug, address.projectKey, id)} className={LINK} data-meeting-question-set="">{t('specs.knowledge.meeting.needs.openSet')}</ShellLink></p>)}
+      {[...new Set(sent)].map((id) => <p key={id}><span id={`meeting-sent-${id}`}>{t('specs.knowledge.meeting.needs.sentAll', { count: sent.filter((s) => s === id).length })}</span> <ShellLink aria-describedby={`meeting-sent-${id}`} href={questionSetPath(address.orgSlug, address.projectKey, id)} className={LINK} data-meeting-question-set="">{t('specs.knowledge.meeting.needs.openSet')}</ShellLink></p>)}
       {openOnes.length > 0 && (
         <>
           <SecondaryButton onClick={() => void ask()} disabled={state.busy !== null} data-meeting-ask-them={openOnes.length}>{t(state.busy === 'ask' ? 'specs.knowledge.meeting.needs.asking' : 'specs.knowledge.meeting.needs.askPeople', { count: openOnes.length })}</SecondaryButton>
@@ -401,7 +401,7 @@ function Progress({ open, meeting, reading, client, at, address }: FoundProps) {
       <div className="flex min-w-0 flex-col items-start gap-2" data-meeting-progress={`${reading.partsRead}/${reading.parts}`}>
         {waits.card}
         {waits.live}
-        {!waits.card && <LoadingStatus>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>}
+        {!waits.card && <LoadingStatus data-answer-waits={undefined}>{t(reading.parts > 1 ? 'specs.knowledge.meeting.readingPart' : 'specs.knowledge.meeting.reading', { part: reading.partsRead + 1, parts: reading.parts })}</LoadingStatus>}
         <p className={QUIET}>{t(meeting.points.length > 0 ? 'specs.knowledge.meeting.soFar' : 'specs.knowledge.meeting.mayLeave')}</p>
         {reading.jobId !== null && mayRead && !waits.card && <SecondaryButton onClick={() => void store.stop(reading.jobId!)} disabled={isBusy} data-meeting-stop="">{t('specs.knowledge.meeting.stop')}</SecondaryButton>}
       </div>
@@ -443,18 +443,19 @@ interface TodoProps {
 /** Something that somebody has to do: a work item, when a person says so. */
 function Todo({ point, me, address, mayTake, isBusy, hasRecording, onMake, onShow }: TodoProps) {
   const { t } = useTranslation()
+  const id = useId()
   const outcome = outcomeWords(t, point, me)
   const href = resultHref(address, point)
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-xl border border-border px-3 py-2.5 outline-none" tabIndex={-1} data-meeting-card={point.id} data-meeting-kind="todo" data-meeting-state={point.state}>
       <div className="flex min-w-0 items-start gap-2">
-        <p className="min-w-0 flex-1 wrap-anywhere" dir="auto">{point.short}{point.who !== null && <span className="text-foreground/70"> ({point.who})</span>}</p>
+        <p id={`${id}-short`} className="min-w-0 flex-1 wrap-anywhere" dir="auto">{point.short}{point.who !== null && <span className="text-foreground/70"> ({point.who})</span>}</p>
         {point.second !== null && <MinuteButton second={point.second} hasRecording={hasRecording} onShow={onShow} />}
       </div>
-      {outcome !== null && <p className="text-label-sm wrap-anywhere" data-meeting-outcome="">{outcome} {href !== null && <ShellLink href={href} className={LINK} data-meeting-result={point.result!.type}>{t('specs.knowledge.meeting.openItem')}</ShellLink>}</p>}
+      {outcome !== null && <p className="text-label-sm wrap-anywhere" data-meeting-outcome="">{outcome} {href !== null && <ShellLink href={href} aria-describedby={`${id}-short`} className={LINK} data-meeting-result={point.result!.type}>{t('specs.knowledge.meeting.openItem')}</ShellLink>}</p>}
       {point.problem !== null && point.state !== 'done' && <p className="text-label-sm text-destructive" data-meeting-why="">{t('specs.knowledge.meeting.problem.failed')}</p>}
       <details className="text-label-sm">
-        <summary className="min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.knowledge.meeting.words')}</summary>
+        <summary aria-describedby={`${id}-short`} className="min-h-6 w-fit cursor-pointer rounded-sm py-0.5 text-foreground/70 outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.knowledge.meeting.words')}</summary>
         <div className="flex min-w-0 flex-col gap-2 pb-1 pt-1"><Said point={point} />{point.text !== '' && <p className="wrap-anywhere" dir="auto">{point.text}</p>}</div>
       </details>
       {mayTake && canTake(point) && <SecondaryButton onClick={onMake} disabled={isBusy} aria-label={t('specs.knowledge.meeting.makeItemOf', { what: point.short })} className="self-start" data-meeting-make-item="">{t('specs.knowledge.meeting.makeItem')}</SecondaryButton>}

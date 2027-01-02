@@ -34,8 +34,8 @@ const DEEPEST_LIST = 4
 /** So many columns have room for their numbers above them. */
 const FEW_COLUMNS = 8
 
-const inline = ({ text, bold, italic, struck, code, link }: Run, more: Record<string, unknown>): object => ({
-  type: 'TextRun', text, ...(bold && { weight: 'Bolder' }), ...(italic && { italic: true }), ...(struck && { strikethrough: true }), ...(code && { fontType: 'Monospace' }),
+const inline = ({ text, bold, italic, struck, underlined, code, link }: Run, more: Record<string, unknown>): object => ({
+  type: 'TextRun', text, ...(bold && { weight: 'Bolder' }), ...(italic && { italic: true }), ...(struck && { strikethrough: true }), ...(underlined && { underline: true }), ...(code && { fontType: 'Monospace' }),
   ...(link !== undefined && { color: 'Accent', selectAction: { type: 'Action.OpenUrl', url: link } }), ...more,
 })
 /** An element for each line: a line that ends within a run is not shown everywhere. */

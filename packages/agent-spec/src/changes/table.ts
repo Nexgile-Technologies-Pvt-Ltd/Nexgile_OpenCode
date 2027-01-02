@@ -169,6 +169,8 @@ const OBJECT_FIELD: NamedShape = {
     written: value(unclear, { ...optional, types: ['string'] }),
     // with it, sums that nobody had refused before are refused, and the other way round
     tax: value(unclear, { ...optional, types: ['string'] }),
+    unit: value(unclear, { ...optional, types: ['string', 'integer'] }),
+    unit_field: value(unclear, { ...optional, types: ['string', 'integer'] }),
     also: { as: 'set', one: neutral, optional: true },
     agents_may: value(more(rights), { ...absent('never'), same: (a, b) => rights(a, b) === 0 }),
     examples: { as: 'set', one: neutral, optional: true, types: ['string', 'integer'] },
@@ -676,11 +678,12 @@ const budget = (name: string): Shape => ({
 
 /** Whether the sentences of an answer need a source. In a step it holds in place of what the agent's file says, so there "false" lets more through than nothing. */
 const answerSources = (name: string): Field => ({
-  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : own(sources, 'every_sentence') === true ? 1 : -1))),
+  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : own(sources, 'every_sentence') === true ? 2 : own(sources, 'what_was_done') === true ? 1 : -1))),
   shape: {
     name,
     fields: {
       every_sentence: value(less(yes)),
+      what_was_done: value(less(yes), absent(false)),
       least: value(less(level((share) => Number(share))), { ...absent(USUAL_LEAST), ...sameAmount }),
       // after its second try, a person decides too
       below: value(less(level((below) => (below === 'say_so' ? 0 : 1))), absent(USUAL_BELOW)),

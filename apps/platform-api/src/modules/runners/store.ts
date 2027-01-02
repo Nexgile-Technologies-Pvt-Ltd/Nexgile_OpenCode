@@ -632,6 +632,8 @@ export async function repositoriesOf(tx: OrgTx, ids: readonly string[], opts: { 
 export interface DueWorkspace {
   orgId: string
   id: string
+  /** The machine of its organisation that it lies on; null: our cloud. */
+  machineId: string | null
 }
 
 /**
@@ -642,13 +644,13 @@ export async function dueWorkspaces(db: Db, at: Date): Promise<DueWorkspace[]> {
   return db.system(
     'runner.reconcile',
     async (tx: Tx) => {
-      const rows = await tx.named('runners.due')<{ org_id: string; id: string }>`
-        select org_id, id from workspaces
+      const rows = await tx.named('runners.due')<{ org_id: string; id: string; machine_id: string | null }>`
+        select org_id, id, own_machine_id as machine_id from workspaces
         where state <> 'deleted'
           and not (state in ('stopped', 'failed') and desired_state = 'stopped')
           and (retry_at is null or retry_at <= ${at} or state in ('provisioning', 'starting'))
         order by state_changed_at, id`
-      return rows.map((r) => ({ orgId: r.org_id, id: r.id }))
+      return rows.map((r) => ({ orgId: r.org_id, id: r.id, machineId: r.machine_id }))
     },
     { name: 'runners.due' },
   )
@@ -763,7 +765,7 @@ export async function markWorkspaceActive(tx: OrgTx, workspaceIds: readonly stri
 }
 
 /** Stopped workspaces whose scheduled wake (`next_wake_at`) has come, and whose owner is still a member. A thread's machine wakes for its thread only. */
-export async function dueWakes(db: Db, at: Date): Promise<DueWorkspace[]> {
+export async function dueWakes(db: Db, at: Date): Promise<Array<Omit<DueWorkspace, 'machineId'>>> {
   return db.system(
     'runner.reconcile',
     async (tx: Tx) => {

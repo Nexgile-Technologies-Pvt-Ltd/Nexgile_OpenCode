@@ -103,6 +103,11 @@ order = business_object(
         "other": data.field(data.decimal(currency_field="currency"), tax="excluded"),
         "vat": data.field(data.decimal("EUR"), tax="alone"),
         "currency": data.text(),
+        "weight": data.field(data.decimal(), unit="kg"),
+        "quantity": data.field(data.integer(), unit_field="uom"),
+        "loaded": data.field(data.decimal(), unit_field="uom"),
+        "pallets": data.field(data.integer(), unit="pallets"),
+        "uom": data.text(title="Unit"),
         "line": data.field(
             data.integer(1, 2, minimum=1, maximum=2, title="Line", description="Its place.", nullable=False), column="LINE_NO", personal=False, ignore_changes=False
         ),
@@ -378,7 +383,7 @@ helper = agent(
         disk_mb=256,
         ask=computing.asked(LEAD, "2h", stand_in=HEAD, give_up="3h", clock="working_hours"),
     ),
-    sources=every_sentence(least="0.85", below="try_again", model=small),
+    sources=every_sentence(what_was_done=True, least="0.85", below="try_again", model=small),
     write_files=write_files(
         kinds=["docx", "csv", "picture"],
         templates=[
@@ -496,7 +501,7 @@ def everything(w: Steps) -> Mapping[str, Value]:
         description="First.",
         after=[],
         when=True,
-        sources=every_sentence(least="1", below="say_so", model=small),
+        sources=every_sentence(what_was_done=True, least="1", below="say_so", model=small),
         retry=retry(2, "1s", errors="any_error"),
         timeout="1m",
         on_failure="continue",

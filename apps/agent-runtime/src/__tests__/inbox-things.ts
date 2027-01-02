@@ -22,12 +22,13 @@ export interface ReadOptions {
   receipt?: string
   /** The step that reads it. */
   step?: string
+  area?: string | undefined
 }
 
 /** A run asked a system, and the answer stands in its record. In the name of a person, it also has its row, as the gateway writes one. Returns the receipt. */
-export async function readBefore(program: Program, run: string, output: JsonObject, { tool = 'get-invoice', input = { invoiceId: 'INV-1' }, forPerson = null, receipt = `seen-${crypto.randomUUID()}`, step = 'read' }: ReadOptions = {}): Promise<string> {
+export async function readBefore(program: Program, run: string, output: JsonObject, { tool = 'get-invoice', input = { invoiceId: 'INV-1' }, forPerson = null, receipt = `seen-${crypto.randomUUID()}`, step = 'read', area }: ReadOptions = {}): Promise<string> {
   const requestKey = `read/${receipt}`
-  const scope = await scopeOf(program, run)
+  const scope = await scopeOf(program, run, area)
   const at = program.runtime.clock.now()
   if (forPerson !== null) await program.runtime.store.inArea(scope.areaId, (tx) => addObservation(tx, { id: receipt, runId: run, tool: { kind: 'read', id: tool }, input, forPerson, at, version: null, digest: 'a'.repeat(64), kept: { digest: 'b'.repeat(64), size: 1, keyId: null, until: at } }))
   await addEvents(program, scope, [
@@ -69,7 +70,7 @@ export const ADDRESS_FORM: JsonObject = {
   required: ['address'],
 }
 
-export async function askQuestion(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ours, ...more }: { run?: string; area?: string; role?: string; standIn?: string | null; hours?: number; ours?: true } & Partial<Omit<QuestionRequest, 'scope' | 'people'>> = {}): Promise<string> {
+export async function askQuestion(program: Program, { run, area = 'finance', role = 'approver', standIn = null, hours = 48, ours, ...more }: { run?: string; area?: string; role?: string; standIn?: string | null; hours?: number; ours?: true } & Partial<Omit<QuestionRequest, 'scope'>> = {}): Promise<string> {
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
   const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR), ...(ours && { ours }) }
   return (await program.runtime.questions.ask({ scope, requestKey: 'ask', title: 'Which address is right?', text: 'The letter of the customer has another address than the master data.', form: ADDRESS_FORM, people, ...more })).questionId

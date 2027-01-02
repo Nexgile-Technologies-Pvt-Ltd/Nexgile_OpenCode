@@ -283,6 +283,15 @@ export const AREA_PARTS = {
     tried: { with: 'program', on: '2026-12-28', how: ONLY_THE_RUNTIME },
     guide: 'tours',
   },
+  translations: {
+    title: { en: 'Reading in your own language', de: 'Lesen in der eigenen Sprache' },
+    does: { en: 'Whoever has to decide and cannot read the text has it translated by a model, beside the text itself. A program compares the numbers, days and addresses of both.', de: 'Wer entscheiden soll und den Text nicht lesen kann, lässt ihn von einem Modell übersetzen, neben dem Text selbst. Ein Programm vergleicht die Zahlen, Tage und Adressen in beiden.' },
+    beside: ['settings'],
+    needs: [{ kind: 'model', roles: ['main'], must: true, why: { en: 'for the translation', de: 'für die Übersetzung' } }],
+    leaves: TO_THE_MODELS({ en: 'The texts of an approval or a question go to the model of this area when somebody presses the button, by the same rules as the texts of an agent.', de: 'Die Texte einer Freigabe oder einer Frage gehen an das Modell dieses Bereichs, wenn jemand die Schaltfläche drückt, nach denselben Regeln wie die Texte eines Agenten.' }),
+    tried: { with: 'made_up', on: '2027-01-02', how: { en: 'With made-up models that translate well, leave something out or follow an order in the text. How well a real one translates was not measured yet.', de: 'Mit nachgebauten Modellen, die gut übersetzen, etwas weglassen oder einer Anweisung im Text folgen. Wie gut ein echtes übersetzt, wurde noch nicht gemessen.' } },
+    guide: 'approvals',
+  },
   usage: {
     title: { en: 'Reports of the use of agents', de: 'Berichte über die Nutzung der Agenten' },
     does: { en: 'What any days cost, how fast agents were and how many runs failed, for each person, program or cost centre. Finance gets a file, or reads it with a key that can do nothing else.', de: 'Was beliebige Tage gekostet haben, wie schnell Agenten waren und wie viele Läufe gescheitert sind, je Person, Programm oder Kostenstelle. Die Buchhaltung bekommt eine Datei oder liest es mit einem Schlüssel, der sonst nichts kann.' },

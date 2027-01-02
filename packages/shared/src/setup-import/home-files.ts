@@ -19,11 +19,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** The repository that the setup is for, on that computer: its folder, or only its name */
 export interface RepositoryThere { folder?: string; name?: string }
 const folderName = (path: string): string => path.replace(/[^A-Za-z0-9]/g, '-');
+/** A folder of Windows is written as `C:\shop`, `C:/shop` and `c:/shop`, and is one folder */
+const sameFolder = (path: string): string => (/^[A-Za-z]:[\\/]/.test(path) ? path.replace(/\\/g, '/').replace(/(?<=[^:])\/+$/, '').toLowerCase() : path);
 export const isRepositoryFolder = (folder: string, there: RepositoryThere): boolean =>
-  (there.folder !== undefined ? folder === there.folder : there.name !== undefined && folder.replace(/\\/g, '/').split('/').at(-1) === there.name);
+  (there.folder !== undefined ? sameFolder(folder) === sameFolder(there.folder) : there.name !== undefined && folder.replace(/\\/g, '/').split('/').at(-1) === there.name);
 /** `-home-ada-shop`: the name that one tool gives to the memory of a folder */
 export const isMemoryOfRepository = (name: string, there: RepositoryThere): boolean =>
-  (there.folder !== undefined ? name === folderName(there.folder) : there.name !== undefined && name.endsWith(`-${folderName(there.name)}`));
+  (there.folder !== undefined ? name === folderName(there.folder) || (/^[A-Za-z]:/.test(there.folder) && name.toLowerCase() === folderName(there.folder).toLowerCase()) : there.name !== undefined && name.endsWith(`-${folderName(there.name)}`));
 
 /** Folders whose files are all wanted (a skill has pictures and scripts, a hook names its script) */
 const WHOLE = [...USER_SOURCES.skills.map(row => row.path), ...READ_IN_PLACE_AT_HOME.skills, `${OUR_FOLDER}/skills`, ...['.claude', '.cursor', '.codex', '.copilot', '.gemini'].map(folder => `${folder}/hooks`)];

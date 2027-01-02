@@ -68,5 +68,6 @@ describe('what leads on after an answer', () => {
       if (late.length > 0) found.push(`${name}: ${late.length}`)
     }
     expect(found.sort()).toEqual(Object.entries(RIGHT).map(([name, [count]]) => `${name}: ${count}`).sort())
-  })
+    // it reads the whole app, which takes a busy computer with Windows more than the usual five seconds
+  }, 60_000)
 })

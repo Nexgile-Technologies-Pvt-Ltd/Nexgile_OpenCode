@@ -138,9 +138,11 @@ export function WalkSteps({ state, label, title, onPress }: WalkStepsProps) {
   }
   // in a narrow window the count gives the steps a line of their own
   const isOnTheWay = !place && state.failed !== 'list'
+  const outside = place && !place.isIn ? t('specs.walk.outsideSays') : undefined
   return (
     <nav ref={nav} aria-label={t('specs.walk.label', { list: label })} className={`walk ${isOnTheWay ? 'max-sm:opacity-0' : ''}`} data-walk={place ? (place.isIn ? 'in' : 'outside') : 'unread'}>
-      {count !== null && <span className="walk-count" title={place && !place.isIn ? t('specs.walk.outsideSays') : undefined} data-walk-count="">{count}</span>}
+      {count !== null && <span className="walk-count" title={outside} data-walk-count="">{count}</span>}
+      {count !== null && outside && <span className="sr-only">{outside}</span>}
       {isOnTheWay && <span className="sm:hidden" data-answer-waits="" />}
       {step('before')}
       {step('after')}

@@ -8,7 +8,8 @@ import { Pill } from '../../ui/Pill.tsx'
 import { type AgentToChooseFor, askedIn, CATALOGUE, type Catalogue, type ModelOfCatalogue, pickedIn, placeOf, pricesOf, queryOf, testsOf, whyNot } from '../catalogue.ts'
 import { endText, labelsIn, perPictureText, pricesText, rightIn } from '../catalogue-words.ts'
 import { notAllowedText } from '../not-allowed.ts'
-import { namesIn, numberIn, whereOf } from '../words.ts'
+import { whereOf } from '../where.ts'
+import { namesIn, numberIn } from '../words.ts'
 import type { Connection } from '../draft.ts'
 
 export const modelPath = (area: string, one: Pick<ModelOfCatalogue, 'connection' | 'model'>): string => `${areaPath(area, 'models', CATALOGUE, 'one')}${queryOf({}, [], { model: placeOf(one) })}`

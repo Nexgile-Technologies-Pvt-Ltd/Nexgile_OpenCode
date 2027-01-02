@@ -3,7 +3,7 @@
  * decision, which says all three once more, so that nobody hears a button before them.
  */
 import { moneyIn } from '@nexgile/agent-spec/values'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useAnswer, useNow, useTexts } from '../../state/console.tsx'
 import { areaPath } from '../../state/address.ts'
 import { withLateTexts } from '../../i18n/index.ts'
@@ -18,6 +18,7 @@ import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
 import { FAR_ABOVE } from '../far-above.ts'
+import { type InLanguage, InLanguageContext, READ_IN } from '../in-language.tsx'
 import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
 import { deedOf } from '../own-title.ts'
@@ -38,15 +39,16 @@ import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
 import { AllSeen, WhyAsked } from './Reasons.tsx'
+import type { ReadInProps } from './ReadIn.tsx'
 import { Undo } from './Undo.tsx'
-import { useReadFirst } from '../read-first.ts'
+import { standsOut, useReadFirst } from '../read-first.ts'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { CaseLine, Section, TrueValues, Until, Ways, type InboxPlace } from './parts.tsx'
 import { Earlier, SaidBefore } from './Said.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 /** The sentences of a run with their texts are larger than the rest of the page. They come after it, as what comes of a yes does. */
-const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'files', 'inbox.before', 'inside', 'outside', 'runs.asker', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'severity')).Before }
+const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'files', 'inbox.before', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'severity')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */
@@ -68,26 +70,30 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
   const times = useTimes(view?.run.createdAt, view?.endsAt)
   // of a computer or a workbench other things stand there than the lines of a change
   const first = useReadFirst(view && { ...view, push: view.computer || view.workbench ? null : view.push })
+  const [reading, setReading] = useState<InLanguage | null>(null)
   if (isNone) return null
   return (
-    <Page title={view?.title ? deedOf(texts, { title: view.title, amount: null }) : t('inbox.approval')} known={known}>
-      {view && (
-        <div className="max-w-3xl space-y-6">
-          <Standing place={place} view={view} times={times} />
-          <Head place={place} view={view} times={times} onFar={first.onFar} />
-          {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
-          <TrueValues kinds={view.trueValues} />
-          {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} first={first} />}
-          <OpenPage<BeforeProps> page={BEFORE} place={place} view={view} times={times} />
-          <SaidBefore view={view} times={times} />
-          {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} about={{ about: 'approval', id }} outside={view.outside} rule={view.outsideRule} times={times} refresh={known.refresh} at={known.at} />}
-          <Earlier view={view} times={times} />
-          {first.isRead && <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />}
-          <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
-          <Ways place={place} id={id} />
-        </div>
-      )}
-    </Page>
+    <InLanguageContext.Provider value={reading}>
+      <Page title={view?.title ? deedOf(texts, { title: view.title, amount: null }) : t('inbox.approval')} known={known}>
+        {view && (
+          <div className="max-w-3xl space-y-6">
+            <Standing place={place} view={view} times={times} />
+            <Head place={place} view={view} times={times} onFar={first.onFar} />
+            {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
+            <TrueValues kinds={view.trueValues} />
+            {view.values === 'shown' && place.area.features?.includes('translations') && <OpenPage<ReadInProps> page={READ_IN} isQuiet area={place.area.id} about={{ kind: 'approval', id }} title={view.title} reading={reading} onRead={setReading} />}
+            {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} first={first} />}
+            <OpenPage<BeforeProps> page={BEFORE} place={place} view={view} times={times} />
+            <SaidBefore view={view} times={times} />
+            {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} about={{ about: 'approval', id }} outside={view.outside} rule={view.outsideRule} times={times} refresh={known.refresh} at={known.at} />}
+            <Earlier view={view} times={times} />
+            {first.isRead && <Decide place={place} view={view} at={known.at} refresh={known.refresh} times={times} />}
+            <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
+            <Ways place={place} id={id} />
+          </div>
+        )}
+      </Page>
+    </InLanguageContext.Provider>
   )
 }
 
@@ -131,7 +137,7 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
       <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
-      {view.farAbove.length > 0 && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={onFar} />}
+      {standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={onFar} />}
       {view.account && <p className="break-words">{t('inbox.what.account', { name: visible(view.account.nameTitle ?? view.account.name), choice: visible(view.account.title ?? view.account.key) })}</p>}
       {view.limits.map((limit) => {
         const words = limitWords(texts, limit)

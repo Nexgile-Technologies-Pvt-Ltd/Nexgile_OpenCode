@@ -33,7 +33,7 @@ test('and not when the question says it, when it is explained, when everybody kn
   expect(chosen('Bills of customers of the kind P', "c.kind = 'P'")).toEqual([])
   expect(chosen('How many gas bills?', "b.medium = 'GAS'")).toEqual([])
   for (const more of [{ description: 'P is a private person.' }, { enum: ['B', 'P'], value_words: [{ word: 'company', values: ['B'] }] }]) expect([more, chosen('Bills of companies', "c.kind = 'B'", world(more))]).toEqual([more, []])
-  for (const where of ["b.country = 'DE'", "b.paid_in = 'EUR'", "b.deleted = 'N'", "c.segment = 'wholesale'", "c.kind <> 'P'", "c.kind not in ('P')", "b.customer_no = 'C20'"]) expect([where, chosen('Bills of companies', where)]).toEqual([where, []])
+  for (const where of ["b.country = 'DE'", "b.paid_in = 'EUR'", "c.segment in ('EUR', 'CHF')", "b.deleted = 'N'", "c.segment = 'wholesale'", "c.kind <> 'P'", "c.kind not in ('P')", "b.customer_no = 'C20'"]) expect([where, chosen('Bills of companies', where)]).toEqual([where, []])
 })
 test('a description explains codes when it names them, or most of them', () => {
   for (const text of ['B: a company. P: a person.', 'A company is "B".', 'B = Firma, sonst privat', 'B-customers are companies']) expect([text, explainsCodes(text, ['B', 'P'])]).toEqual([text, true])

@@ -24,6 +24,8 @@ export type ExprCode =
   | 'wrong_currency'
   /** An amount with the tax in it and one without it are put together. */
   | 'wrong_tax'
+  /** Two numbers that are counted in different things are put together, or each row has a unit of its own. */
+  | 'wrong_unit'
   | 'never_equal'
   /** A column is used in a way that its table does not allow, or a word that a database does not know. */
   | 'not_allowed'

@@ -622,5 +622,17 @@ describe('applyGuardedModeCheck in a project thread: pushes and git history (HND
     expect(isOwnBranchPush(`git push origin ${BRANCH}`, { branches: [BRANCH], worktrees: [repo, join(repo, 'missing')] }, repo)).toBe(false);
     git('config', 'remote.origin.mirror', 'true');
     expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, repo)).toBe(false);
+    // Git knows a setting and its answer is lost on the way: nobody knows where the push goes
+    if (process.platform === 'win32') return;
+    const silent = mkdtempSync(join(tmpdir(), 'silent-git-'));
+    const path = process.env.PATH;
+    try {
+      writeFileSync(join(silent, 'git'), '#!/bin/sh\n', { mode: 0o755 });
+      process.env.PATH = `${silent}:${path}`;
+      expect(isOwnBranchPush(`git push origin ${BRANCH}`, own, repo)).toBe(false);
+    } finally {
+      process.env.PATH = path;
+      rmSync(silent, { recursive: true, force: true });
+    }
   });
 });

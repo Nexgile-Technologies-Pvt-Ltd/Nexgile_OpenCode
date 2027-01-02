@@ -55,7 +55,7 @@ it("answers with a secret's name instead of its value, for the model and the hos
     { name: 'bash', arguments: { command: 'echo "token=$DEPLOY_TOKEN names=[$NEXGILE_SECRET_ENV_NAMES]"' } },
     { name: 'bash', arguments: { command: 'echo "failed with $DEPLOY_TOKEN"; exit 3' } },
     { name: 'read', arguments: { path: join(scratchDir, 'notes.txt') } },
-    { name: 'bash', arguments: { command: `cat ${join(scratchDir, 'amazon.jwt')}` } },
+    { name: 'bash', arguments: { command: `cat ${join(scratchDir, 'amazon.jwt').replaceAll('\\', '/')}` } },
     { name: 'bash', arguments: { command: `printf '%s' '[["API_KEY","${OWN}"]]' > ${join(scratchDir, 'own', OWN_SECRETS_FILES.known)}; echo "own=${OWN} and $DEPLOY_TOKEN"` } },
   ];
   /** The tool answers the model was sent, in the order of `calls` */

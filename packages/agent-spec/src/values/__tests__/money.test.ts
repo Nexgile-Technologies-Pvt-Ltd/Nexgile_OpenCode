@@ -12,7 +12,16 @@ test('an amount has its currency by its code, every digit that is there, and the
   expect(plain(moneyIn('en', { value: '1.234', currency: 'KWD' }))).toBe('KWD 1.234')
   // a part of a cent is not rounded away
   expect(plain(moneyIn('en', { value: '0.005', currency: 'EUR' }))).toBe('EUR 0.005')
-  expect(plain(moneyIn('en', { value: '-3.1', currency: 'EUR' }))).toBe('-EUR 3.10')
+})
+
+test('the minus stands right at the digits, where no line breaks', () => {
+  expect(moneyIn('en', { value: '-3.1', currency: 'EUR' })).toBe('EUR\u00a0-3.10')
+  expect(moneyIn('en', { value: '-1234567.125', currency: 'USD' })).toBe('USD\u00a0-1,234,567.125')
+  expect(moneyIn('de', { value: '-4000', currency: 'EUR' })).toBe('-4.000,00\u00a0EUR')
+  expect(moneyIn('en', { value: '-5', currency: 'points' })).toBe('-5 points')
+  // below the smallest part of a cent, and zero with a minus
+  expect(plain(moneyIn('en', { value: '-0.004', currency: 'EUR' }))).toBe('EUR -0.004')
+  expect(plain(moneyIn('en', { value: '-0.00', currency: 'EUR' }))).toBe('EUR -0.00')
 })
 
 test('a number with more digits than a computer counts with keeps each of them', () => {

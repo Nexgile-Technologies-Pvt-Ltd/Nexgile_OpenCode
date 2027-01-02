@@ -4,6 +4,7 @@
  */
 import type { FileReader, OrgTx } from '@nexgile/db'
 import type { AgentJobStatus, AgentJobTarget, ModelWord } from '@nexgile/platform-client'
+import { isMoment, momentOf } from '../../http/moments.ts'
 import { answerModelJson } from './answer-model.ts'
 import { jobSourceViews } from './sources.ts'
 
@@ -102,17 +103,15 @@ export interface ListJobsQuery {
   cursor?: string | undefined
 }
 
-export function encodeJobCursor(r: Pick<AgentJobRow, 'createdAt' | 'id'>): string {
-  return Buffer.from(JSON.stringify([r.createdAt.toISOString(), r.id])).toString('base64url')
+export function encodeJobCursor(r: { moment: string; id: string }): string {
+  return Buffer.from(JSON.stringify([r.moment, r.id])).toString('base64url')
 }
 
 /** The cursor's position, or null when it is not one of ours. */
-export function decodeJobCursor(cursor: string): { at: Date; id: string } | null {
+export function decodeJobCursor(cursor: string): { at: string; id: string } | null {
   try {
     const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown
-    if (!Array.isArray(v) || v.length !== 2 || typeof v[0] !== 'string' || typeof v[1] !== 'string' || !UUID.test(v[1])) return null
-    const at = new Date(v[0])
-    return Number.isNaN(at.getTime()) ? null : { at, id: v[1] }
+    return Array.isArray(v) && v.length === 2 && isMoment(v[0]) && typeof v[1] === 'string' && UUID.test(v[1]) ? { at: v[0], id: v[1] } : null
   } catch {
     return null
   }
@@ -124,14 +123,14 @@ export async function listJobs(tx: OrgTx, projectId: string, q: ListJobsQuery): 
   if (q.cursor && !after) throw new RangeError('not a cursor of this list')
   const statuses: readonly string[] | null =
     q.status === 'active' ? ACTIVE_STATUSES : q.status === 'final' ? ['succeeded', 'failed', 'canceled', 'refused'] : q.status ? [q.status] : null
-  const rows = await tx.named('specs.agent_jobs.list')<AgentJobRow>`
-    select ${COLUMNS(tx)} from agent_jobs j left join users u on u.id = j.requested_by
+  const rows = await tx.named('specs.agent_jobs.list')<AgentJobRow & { moment: string }>`
+    select ${COLUMNS(tx)}, ${momentOf(tx, tx.fragment`j.created_at`)} as moment from agent_jobs j left join users u on u.id = j.requested_by
     where j.org_id = ${tx.orgId} and j.project_id = ${projectId}
       ${q.specId ? tx.fragment`and j.spec_id = ${q.specId}` : tx.fragment``}
       ${q.documentId ? tx.fragment`and j.document_id = ${q.documentId}` : tx.fragment``}
       ${q.kind ? tx.fragment`and j.kind = any(string_to_array(${q.kind}, ','))` : tx.fragment``}
       ${statuses ? tx.fragment`and j.status = any(${`{${statuses.join(',')}}`}::text[])` : tx.fragment``}
-      ${after ? tx.fragment`and (j.created_at, j.id) < (${after.at}, ${after.id})` : tx.fragment``}
+      ${after ? tx.fragment`and (j.created_at, j.id) < (${after.at}::timestamptz, ${after.id}::uuid)` : tx.fragment``}
     order by j.created_at desc, j.id desc
     limit ${q.limit + 1}`
   const jobs = rows.slice(0, q.limit)

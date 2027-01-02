@@ -303,7 +303,7 @@ describe('shellModules', () => {
   test('what a token may do is said by the areas alone, so that its texts need not be there at the start', async () => {
     const src = resolve(import.meta.dir, '../../src')
     const readers: string[] = []
-    for await (const file of new Glob('**/*.{ts,tsx}').scan(src)) if (!/__(?:tests|fixtures)__/.test(file) && /\bAPI_TOKEN_SCOPES\b/.test(readFileSync(join(src, file), 'utf8'))) readers.push(file)
+    for await (const file of new Glob('**/*.{ts,tsx}').scan(src)) if (!/__(?:tests|fixtures)__/.test(file) && /\bAPI_TOKEN_SCOPES\b/.test(readFileSync(join(src, file), 'utf8'))) readers.push(file.replaceAll('\\', '/'))
     expect(LISTS_OF_AREAS).toEqual(['/packages/platform-client/src/schemas/api-tokens.ts'])
     expect(readers.length).toBeGreaterThan(0)
     expect(readers.filter((file) => !/^(?:account|settings|specs|studio)\//.test(file))).toEqual([])
