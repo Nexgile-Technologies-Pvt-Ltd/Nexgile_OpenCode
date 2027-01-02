@@ -56,11 +56,11 @@ export function toastBesideButtons(corner: ToastCorner, box: Pick<DOMRect, 'righ
  * The buttons with words that the person sees near the toasts' corner and cannot scroll out from under it. Not the message box: the toasts stand above it
  * already (`toastBottomOver`).
  */
-export function buttonsNear(corner: ToastCorner, right: number, doc: Document = document): Box[] {
-  const height = doc.documentElement.clientHeight
+export function buttonsNear(corner: ToastCorner, right: number, within: ParentNode = document): Box[] {
+  const height = document.documentElement.clientHeight
   const { top, bottom } = areaOf(corner, height)
   const near: Box = { left: corner.left, right: Math.max(right, corner.left + corner.width), top: height / 3, bottom }
-  return [...doc.querySelectorAll<HTMLElement>('button, [role="button"]')].flatMap((one) => {
+  return [...within.querySelectorAll<HTMLElement>('button, [role="button"]')].flatMap((one) => {
     const box = one.getBoundingClientRect()
     if (!shares(box, near) || !one.textContent?.trim() || one.closest('[data-sonner-toaster], [data-message-box]')) return []
     if (!one.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return []
@@ -112,4 +112,18 @@ export function toastBottomOverDialog(
   if (below >= ROOM_UNDER_DIALOG) return TOAST_BOTTOM
   if (buttons && buttons.height > 0) return Math.max(TOAST_BOTTOM, Math.round(windowHeight - buttons.top) + 8)
   return Math.max(TOAST_BOTTOM, Math.round(below) + 12)
+}
+
+/** As wide as `--width` of the toasts over a dialog. */
+const OVER_DIALOG = 356
+
+/**
+ * The same, and clear of the last button of a page in the dialog, which nobody can scroll out from under a toast: "Review MCP servers" stays until it is answered,
+ * and lay over "Take over what is ticked" at the end of a page of Settings.
+ */
+export function toastBottomInDialog(dialog: Element, windowHeight: number): number {
+  const { left, right, bottom } = dialog.getBoundingClientRect()
+  const footer = dialog.querySelector('[data-slot="dialog-footer"]')?.getBoundingClientRect() ?? null
+  const corner = { left: Math.round((left + right - OVER_DIALOG) / 2), width: OVER_DIALOG, bottom: toastBottomOverDialog({ bottom }, footer, windowHeight) }
+  return toastBesideButtons(corner, null, buttonsNear(corner, corner.left + corner.width, dialog), windowHeight).bottom
 }

@@ -57,6 +57,32 @@ describe.skipIf(typeof browser === 'string')('the buttons that notices keep free
   })
 })
 
+/** How far above the window's lower edge the toasts stand over a dialog of 900 x 560 px whose page is scrolled down but for so many pixels. */
+async function inDialog(page_: string, { left = 0, footer = '' } = {}): Promise<number> {
+  await page.setContent(`<!doctype html><style>* { margin: 0; box-sizing: border-box } button { height: 30px }</style><button style="position:fixed;left:400px;bottom:40px">Behind</button>
+    <div data-slot="dialog-content" style="position:fixed;left:50px;top:20px;width:900px;height:560px;display:flex;flex-direction:column"><main style="flex:1;overflow-y:auto"><div style="height:900px">A page</div>${page_}</main>${footer}</div>
+    <script>{${HELPER}; window.bottom = toastBottomInDialog}</script>`)
+  return page.evaluate((rest) => {
+    const main = document.querySelector('main')!
+    main.scrollTop = main.scrollHeight - main.clientHeight - rest
+    return (window as unknown as { bottom(dialog: Element, height: number): number }).bottom(document.querySelector('[data-slot]')!, innerHeight)
+  }, left)
+}
+
+describe.skipIf(typeof browser === 'string')('over a dialog the notices keep free', () => {
+  const end = '<div style="height:50px;padding:10px 280px"><button>Take over</button></div>'
+  test('the last button of its page, which cannot be scrolled out from under them, and not one of the page behind the dialog', async () => {
+    expect(await inDialog('')).toBe(32)
+    // The button begins 60 px above the lower edge of the window: 20 under the dialog, 10 under the button, 30 itself
+    expect(await inDialog(end)).toBe(68)
+  })
+
+  test('no button that the person can scroll up, and no more than the row of buttons where there is one', async () => {
+    expect(await inDialog(`${end}<div style="height:300px"></div>`, { left: 290 })).toBe(32)
+    expect(await inDialog('', { footer: '<div data-slot="dialog-footer" style="height:50px;padding:10px 400px"><button>Save</button></div>' })).toBe(78)
+  })
+})
+
 /** The list of the toasts as the library draws it: a line at the edge from which they come, 356 px wide and 16 px from it. */
 const toasts = (at: 'top' | 'bottom', each: readonly { state?: string; style?: string }[] = [{}]) =>
   `<ol data-sonner-toaster data-y-position="${at}" style="position:fixed;list-style:none;padding:0;left:10px;width:356px;${at}:16px">${each.map(({ state = '', style = '' }) =>

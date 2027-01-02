@@ -950,7 +950,7 @@ fixtures).
 - A group access token with `api`, `read_repository` and `write_repository`, made on the first start and
   kept in `infra/.data/fake-gitlab/token` (mode 600). It is never printed, and the stack's log filter
   replaces it with `[redacted]` in the fake's output.
-- platform-api gets `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS=127.0.0.1/32` (added to yours) and
+- platform-api gets `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS=127.0.0.1/32,::1/128` (added to yours) and
   `NODE_EXTRA_CA_CERTS` set to the fake's certificate (unless you set one), so a connection to
   `https://localhost:4111` passes PLT-06's checks. The host runner gets the same `NODE_EXTRA_CA_CERTS`
   for its GitLab calls, and `NEXGILE_DEV_GITLAB_HOST=localhost:4111` with `NEXGILE_DEV_GITLAB_CA_FILE`, so
