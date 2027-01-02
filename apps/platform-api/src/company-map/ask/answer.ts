@@ -43,7 +43,7 @@ import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, off
 import { isByAge, isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows } from './since.ts'
 import { byCalendar } from './business-year.ts'
-import { averageOfOther, firstOfAll, oneForEach } from './one-for-each.ts'
+import { averageOfOther, endOfPlace, firstOfAll, linesOf, oneForEach } from './one-for-each.ts'
 import { goesOn, notYetCome, timeOfCard, timeOfNobody } from './time-before.ts'
 import { moneyNotCounted } from './money-asked.ts'
 import { countriesIn, countryInMap, countryOfNobody } from './countries.ts'
@@ -426,6 +426,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfOneLine = false
     let isToldOfWeight = false
     let isToldOfShared = false
+    // the LIMIT of a query whose last line shares its place with others
+    let sharedAt: number | null = null
     let isToldOfNone = false
     let isToldOfOne = false
     let isToldOfUnlike = false
@@ -1135,7 +1137,14 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         if (!isToldOfShared && card.says?.includes(SHARED_PLACE)) {
           isToldOfShared = true
+          sharedAt = linesOf(query)
           hints.push('Others have the same number as the last line of query, and the LIMIT leaves them out. So that one is not the first alone. Take a larger LIMIT, such as 20, with row all, and name all that share the place, or say how many they are. When a few out of many are enough, count again as it is.')
+        } else if (sharedAt !== null) {
+          const end = endOfPlace(sharedAt, card.points?.series[0]?.values ?? [])
+          if (end !== null) {
+            hints.push(`Before, query had LIMIT ${sharedAt}, and now it gives ${card.points!.labels.length} lines. ${end === sharedAt ? `More share the place of line ${sharedAt} than anybody names` : `The place of line ${sharedAt} ends with line ${end}`}. Count again with LIMIT ${end}, and change nothing else. When the question does want more of them, count again as it is.`)
+            sharedAt = null
+          }
         }
         if (!isToldOfNone && card.says?.includes(WITHOUT_NONE)) {
           isToldOfNone = true
@@ -1252,7 +1261,8 @@ const WORKED: Readonly<Record<WorkedOut, string>> = {
 /** How a query says what the question says in digits. */
 const WRITTEN_AS = {
   month: ", such as during('2026-12') for a month and during('2026-Q4') for a quarter. When the question names no year, take the last one of them that there was",
-  code: ', as a value of the column that has it. When you do not know how it is written there, look with look_with_map', number: ', or into HAVING when a number of each line is held against it', share: ', or into HAVING when a share of each line is held against it. A number in % is 78 there, and not 0.78', span: ": between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during('last 14 days')" } as const
+  code: ', as a value of the column that has it. When you do not know how it is written there, look with look_with_map', number: ', or into HAVING when a number of each line is held against it', share: ', or into HAVING when a share of each line is held against it. A number in % is 78 there, and not 0.78',
+  limit: ', or into HAVING when a number of each one is held against it, such as SELECT count(*) FROM (SELECT customer.no FROM … GROUP BY customer.no HAVING … < 3)', span: ": between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during('last 14 days')" } as const
 /** `100 * orders FILTER (…) / orders`: a share, also when nobody says its unit. */
 const WORKS_OUT = /[-/]|\bover\b/i
 /** So many months, or years, a question names. */

@@ -48,6 +48,29 @@ describe('what the question says in digits, and the query does not', () => {
   })
 })
 
+describe('less than, more than and at least so many', () => {
+  test('in digits and in words, in front of what is counted and behind it', () => {
+    for (const [question, limit] of [
+      ['How many of our active customers gave us less than three stars on average?', 'less than three'], ['Customers with at least 4 orders', 'at least 4'], ['Who has more than ten claims?', 'more than ten'], ['Customers below 3.5 stars, and more than 2.5', 'more than 2.5'],
+      ['Wie viele Kunden gaben uns weniger als drei Sterne?', 'weniger als drei'], ['Kunden mit mindestens 4 Aufträgen', 'mindestens 4'], ['Clients avec au moins trois commandes', 'au moins trois'], ['Clients de moins de 3 étoiles', 'moins de 3'],
+      ['Clientes con menos de tres estrellas', 'menos de tres'], ['Clienti con almeno quattro ordini', 'almeno quattro'], ['Clientes com pelo menos 4 pedidos', 'pelo menos 4'], ['3回以上注文した顧客は何人ですか', '3回以上'], ['订购超过三次的客户有多少', '超过三'],
+      ['주문이 3개 이상인 고객은 몇 명입니까?', '3개 이상'],
+    ] as const) expect([question, said(question, "SELECT count(*) FROM customer WHERE during('2026')")]).toEqual([question, limit])
+    expect(notWritten('Customers with at least 4 orders', 'SELECT count(*) FROM customer', [], TODAY)?.is).toBe('limit')
+  })
+  test('"more than three" is "at least four" too, and the line of a number can say it', () => {
+    const question = 'Customers with more than three orders'
+    for (const limit of ['> 3', '>= 4', '>= 3.0']) expect([limit, said(question, `SELECT count(*) FROM (SELECT no FROM customer GROUP BY no HAVING orders ${limit})`)]).toEqual([limit, null])
+    expect(said(question, 'SELECT count(*) FROM (SELECT no FROM customer GROUP BY no HAVING orders > 8)')).toBe('more than three')
+    for (const line of ['- regulars: Regulars. Customers with more than three orders.', '- regulars: Regulars. It is count() of the rows with orders > 3.']) expect([line, said(question, 'SELECT regulars FROM customer', [line])]).toEqual([line, null])
+  })
+  test('one is any, and a share, a span of time and a word with noughts are read elsewhere', () => {
+    for (const question of ['Customers with at least one order', 'Kunden mit mehr als einem Auftrag', 'Customers with more than 1 order', 'The best three regions', 'Three of our customers', 'One more than that']) expect([question, said(question)]).toEqual([question, null])
+    for (const [question, is] of [['Regions with more than ten percent', 'limit'], ['In more than 10 % of the cases', 'share'], ['Claims after more than three days', 'span'], ['3日以上', 'span'], ['More than 2 million euros', 'number'], ['More than 1,500 euros', 'number']] as const) expect([question, notWritten(question, 'SELECT claims FROM claim', [], TODAY)?.is ?? null]).toEqual([question, is])
+    for (const limit of ['share > 10', 'share > 0.1', 'n > 1.1 * before']) expect([limit, said('Groups with more than ten percent', `SELECT product.group FROM order GROUP BY product.group HAVING ${limit}`)]).toEqual([limit, null])
+  })
+})
+
 describe('nothing is missing', () => {
   test('where a number of the company says it in its own line', () => {
     const line = '- lost_parcels: Lost parcels. Parcels that left us more than 30 days ago and have not arrived.'

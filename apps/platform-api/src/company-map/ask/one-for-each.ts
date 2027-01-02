@@ -76,3 +76,21 @@ export function firstOfAll(question: string, query: string): string | null {
   if (each === undefined || limit === undefined || groups === undefined || Number(limit) > FIRST_ONES || /\bover\s*\(|\bqualify\b/i.test(query)) return null
   return groups.replace(/\([^()]*\)/g, '').includes(',') ? each : null
 }
+
+const LIMIT = /\blimit\s+(\d{1,3})\s*;?\s*$/i
+/** How many lines a query is to give at most. Null: it does not end with a LIMIT. */
+export const linesOf = (query: string): number | null => { const many = LIMIT.exec(query)?.[1]; return many === undefined ? null : Number(many) }
+/** So many more than were asked for can share the last place and still be named. */
+const MORE_NAMED = 10
+/**
+ * "Which three products got the most claims?" where two share the third place: with a larger LIMIT the model sees who shares it, and then leaves all twenty in the answer (#2481). `wanted`: the LIMIT
+ * before. Where the place ends, or `wanted` itself when more share it than anybody names. Null: nothing stands behind it.
+ */
+export function endOfPlace(wanted: number, values: readonly (string | null)[]): number | null {
+  const last = values[wanted - 1]
+  if (last == null || values.length <= wanted) return null
+  const end = values.findIndex((value, at) => at >= wanted && value !== last)
+  if (end > wanted + MORE_NAMED) return wanted
+  // all of them share it, as far as they are shown
+  return end < 0 ? (values.length > wanted + MORE_NAMED ? wanted : null) : end
+}

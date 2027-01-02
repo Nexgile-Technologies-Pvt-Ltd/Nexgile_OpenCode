@@ -97,6 +97,36 @@ function shareLeftOut(question: string, query: string, lines: readonly string[])
   return null
 }
 
+/** "Less than" and "at least", as they stand in front of a number, as Chinese writes them there without a space, and as Japanese, Chinese, Korean and Hindi write them behind it. */
+const MORE_OR_LESS = ['(?:less|fewer|more) than|at (?:least|most)|(?:weniger|mehr) als|mindestens|höchstens|(?:moins|plus) de|au (?:moins|plus)|(?:menos|más|mais) de|al menos|pelo menos|(?:como|no) m[íá][nx]imo|(?:meno|più) di|almeno|al (?:massimo|minimo)|(?:[أا]قل|[أا]كثر) من|على ال[أا]قل|कम से कम|ज़्यादा से ज़्यादा', '超过|少于|多于|不到|至少|最多|低于|高于', '以上|以下|未満|より|を超え|以内|이상|이하|미만|보다| ?से (?:कम|अधिक|ज़्यादा)'] as const
+const A_LIMIT = `(?<limit>\\d{1,3}(?:[.,]\\d+)?|${IN_WORDS.flat().join('|')})`
+const LIMITS = [
+  new RegExp(`(?:(?<!\\p{L})(?:${MORE_OR_LESS[0]})|${MORE_OR_LESS[1]})\\s?${A_LIMIT}(?![.,'’ ]?\\d)`, 'giu'),
+  new RegExp(`(?<![\\p{N}.,第제])${A_LIMIT}\\s?[\\p{Script=Han}\\p{Script=Hangul}つ]{0,2}?\\s?(?:${MORE_OR_LESS[2]})`, 'giu'),
+]
+const PER_HUNDRED = new RegExp(`^\\s?(?:${PERCENT})`, 'iu')
+/** What another rule reads: a span of time, and what is written with a word for the noughts. */
+const NO_LIMIT = new RegExp(`^(?:[ -]?(?:${UNITS.map(({ words }) => words).join('|')})(?!\\p{L})| ?(?:${UNITS.map(({ joined }) => joined).join('|')})|\\s?(?:thousand|million|billion|tausend|milli|mille|mil(?!\\p{L})|mila|milion|milh|हज़ार|लाख|करोड़|ألف|آلاف|مليون|[万萬億亿千百만억천백]))`, 'iu')
+/**
+ * "How many of our active customers gave us less than three stars on average?" came back with everybody who had given any, and 3 stood nowhere (#2481). "At least four" is "more than three" too. One is
+ * none of these: with at least one order is whoever has an order.
+ */
+function limitLeftOut(question: string, query: string, lines: readonly string[]): string | null {
+  const all = lines.join('\n')
+  const numbers = [...`${query}\n${all}`.matchAll(A_NUMBER)].map(([one]) => Number(one))
+  for (const found of LIMITS.flatMap((pattern) => [...question.matchAll(pattern)])) {
+    const written = found.groups!['limit']!.toLowerCase()
+    const many = /\d/.test(written) ? Number(written.replace(',', '.')) : IN_WORDS.findIndex((words) => words.includes(written)) + 2
+    const behind = question.slice(found.index + found[0].toLowerCase().indexOf(written) + written.length)
+    // 78 % in digits was looked for already (`shareLeftOut`)
+    const isShare = PER_HUNDRED.test(behind)
+    if (many < 2 || NO_LIMIT.test(behind) || (isShare && /\d/.test(written))) continue
+    const near = isShare ? [0, 100].flatMap((whole) => [many, many / 100, whole / 100 - many / 100, whole / 100 + many / 100, whole - many, whole + many]) : Number.isInteger(many) ? [many - 1, many, many + 1] : [many]
+    if (!numbers.some((one) => near.some((other) => Math.abs(one - other) < 1e-9)) && !(/\D/.test(written) && new RegExp(`(?<!\\p{L})${RegExp.escape(written)}(?!\\p{L})`, 'iu').test(all))) return found[0]
+  }
+  return null
+}
+
 const TOO_LATE = /(?<!\p{L})(?:too late|late|delayed|behind time|unpünktlich\p{L}*|zu spät|verspätet\p{L}*|en retard|trop tard|con retraso|tarde|in ritardo|atrasad\p{L}*|com atraso)(?!\p{L})|遅れ|遅延|늦|지연|迟|晚|延误|देर|متأخر/iu
 const ON_TIME = /(?<!\p{L})(?:on[ _-]time|punctual\p{L}*|pünktlich\p{L}*|rechtzeitig\p{L}*|à temps|à l['’]heure|a tiempo|puntual\p{L}*|in tempo|no prazo)(?!\p{L})|期日どおり|定刻|제때|정시|准时|按时/iu
 /**
@@ -111,7 +141,7 @@ export function restAsked(question: string, query: string, lines: readonly strin
 }
 
 /** What the question says and the query does not, as it was said. `lines`: what the map says of the numbers of the company that the query uses, `days`: the days that the words of a time in it stand for. Null: nothing. */
-export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'share' | 'month' } | { said: string; is: 'country'; code: string } | null {
+export function notWritten(asked: string, query: string, lines: readonly string[], today: string, daysOfQuery = ''): { said: string; is: 'code' | 'number' | 'span' | 'share' | 'limit' | 'month' } | { said: string; is: 'country'; code: string } | null {
   const question = plainDigits(asked).replace(/\s+/g, ' ')
   const written = digitsIn([query, ...lines].join('\n'))
   for (const [is, pattern] of [['code', A_CODE], ['number', A_LONG_NUMBER]] as const) {
@@ -134,6 +164,8 @@ export function notWritten(asked: string, query: string, lines: readonly string[
   }
   const share = shareLeftOut(question, query, lines)
   if (share !== null) return { said: share, is: 'share' }
+  const limit = limitLeftOut(question, query, lines)
+  if (limit !== null) return { said: limit, is: 'limit' }
   const country = countriesIn(asked).find(({ code }) => !hasCountry(code, query, lines))
   if (country) return { said: country.name, is: 'country', code: country.code }
   const month = monthLeftOut(asked, query, daysOfQuery)

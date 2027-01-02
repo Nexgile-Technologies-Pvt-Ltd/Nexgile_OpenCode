@@ -90,3 +90,17 @@ test('a table that leads a thing has the same rows, so what the numbers of the o
   const letters = askable({ a: { object: 'letter', formula: 'count()', where: 'reason != "spam"' }, b: { object: 'letter', formula: 'sum(stars)', where: 'reason != "spam" and stars > 0' } })
   expect([usualOf(letters, 'letter'), usualOf(letters, 'claim')]).toEqual([["reason != 'spam'"], ["reason != 'spam'"]])
 })
+
+test('the first of the lines in the order of an amount can be one that no number of the company takes, and the newest ones are only looked at', () => {
+  const over = askable({ ...SAY })
+  const said = (query: string) => expect(notes(over, query)).toEqual([`${COUNTED_MORE}: most of them take only the rows of order with not customer.is_test, and this question says nothing about that.`])
+  said('SELECT order_no, weight FROM order ORDER BY weight DESC LIMIT 1')
+  said("SELECT order_no FROM order WHERE during(ordered_on, '2026') ORDER BY weight LIMIT 5")
+  said('SELECT order_no, weight * 2 AS twice FROM order ORDER BY twice DESC LIMIT 5')
+  for (const looked of [
+    // of a time nobody reads which one is the most, and all lines are what they are
+    'SELECT order_no, weight FROM order ORDER BY ordered_on DESC LIMIT 5', 'SELECT order_no, weight FROM order LIMIT 5', 'SELECT order_no, weight FROM order ORDER BY weight DESC',
+    'SELECT order_no, weight FROM order JOIN customer ON order.buyer_no = customer.account_no WHERE NOT customer.is_test ORDER BY weight DESC LIMIT 1',
+    'SELECT id, reason FROM letter ORDER BY id DESC LIMIT 5',
+  ]) expect(notes(over, looked)).toEqual([])
+})

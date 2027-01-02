@@ -31,7 +31,7 @@ import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays
 import { sumOfCases } from './sum-of-cases.ts'
 import { withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { aboutTax, saysTax } from './tax.ts'
-import { aboutUnits, type ChosenUnits, howToChoose, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
+import { aboutUnits, type ChosenUnits, howToChoose, inOrderOf, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
 import { lookedIn, ONE_CURRENCY } from './unexplained.ts'
 import { columnsNamed, sayUnusual } from './usual.ts'
@@ -395,13 +395,14 @@ class Check {
     if (sorted.length === 0 && isGrouped) sorted.push(...this.keys.map((_, key) => ({ by: { key }, isDescending: false })))
     this.hints(where)
     const partly = this.onlySomeRows()
-    if (isGrouped || chosen.length > 0) this.countedMore(chosen)
+    const hidden = [...this.keyColumns, ...this.orderedBy]
+    if (isGrouped || chosen.length > 0 || (query.limit !== null && this.isAmount(inOrderOf([...good, ...hidden], sorted)))) this.countedMore(chosen)
     return {
       ok: true, always,
       question: withRatesOf(this.scope.ratesAt, {
         tables, where: both([where, this.pushed].filter((one) => one !== null)), ...(chosen.length > 0 && { chosen }), keys: this.keys, isGrouped, columns: withNamesFor(good, this.keys), having, order: sorted, limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
         used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) },
-        notes: [...this.notes, ...[...this.units.values()].flatMap(oneUnit), ...this.scope.unsaid, ...aboutUnits({ columns: good, keys: this.keys, order: sorted }, [...this.keyColumns, ...this.orderedBy], this.scope.used)],
+        notes: [...this.notes, ...[...this.units.values()].flatMap(oneUnit), ...this.scope.unsaid, ...aboutUnits({ columns: good, keys: this.keys, order: sorted }, hidden, this.scope.used)],
       }),
     }
   }
@@ -412,6 +413,13 @@ class Check {
     const looked = new Set(lookedIn(this.scope.askable, chosen, this.scope.used.map(({ table }) => table)))
     const tables = new Set([...this.scope.used.slice(0, 1), ...this.countedBeside(), ...this.choices.used().filter(({ table }) => looked.has(table.id))].map(({ table }) => table))
     for (const note of sayUnusual(this.scope.askable, [...tables], this.text)) this.notes.add(note)
+  }
+
+  /** "The largest order of 2026" can be one of a test customer, and no number of the company has it. Nobody asks for the largest number of an order. */
+  private isAmount(first: InOrder | undefined): boolean {
+    if (first?.kind !== 'number' && first?.kind !== 'whole') return false
+    const key = 'key' in first.from ? this.keys[first.from.key] : undefined
+    return !(key?.kind === 'field' && this.scope.used.some(({ as, table }) => table.key.some((field) => `${as}.${field}` === key.field)))
   }
 
   /** What is counted though FROM does not begin with it: `count(distinct c.customer_no)`, and the customers that HAVING leaves of their parcels. */
