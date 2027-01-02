@@ -186,7 +186,8 @@ export function talkingProcess({ child, atOnce, ready, readyMs = READY_MS, mostM
         gone,
         send: (bytes) => atItsTurn(async () => {
           try {
-            void into.write(bytes)
+            // what does not go into the pipe at once is a promise, whatever its type says. When the process has just died it fails, `flush` knows nothing of it, and a promise that fails unheard ends a program
+            void Promise.resolve(into.write(bytes)).catch(() => {})
             await Promise.race([into.flush(), gone])
           } catch {
             // it has ended, and `gone` says so
