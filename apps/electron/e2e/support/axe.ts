@@ -32,10 +32,15 @@ export async function scanAccessibility(window: Page, include?: string): Promise
   }, AXE_SOURCE)
   return window.evaluate(async ({ tags, include }) => {
     const axe = (window as any).axe
+    // On Windows 11 and macOS the canvas lets the system's own material through, which has the colour of the theme. axe knows nothing
+    // behind a page and counts it as white, so a dark page seemed to have too little contrast: for the scan the canvas is whole
+    const root = document.documentElement
+    const material = root.dataset.vibrancy
+    delete root.dataset.vibrancy
     const result = await axe.run(include ? { include: [include] } : document, {
       runOnly: { type: 'tag', values: tags },
       resultTypes: ['violations'],
-    })
+    }).finally(() => { if (material !== undefined) root.dataset.vibrancy = material })
     return result.violations.map((v: any) => ({
       id: v.id,
       impact: v.impact,
