@@ -72,6 +72,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'scripts/__tests__/role-names.test.ts', keeps: 'every place asks for a right, never for the name of a role: own roles count there too (docs/cloud/roles.md)' },
   { path: 'scripts/__tests__/private-area-readers.test.ts', keeps: 'the code that sees private areas which are not its reader\'s is listed with its reason' },
   { path: 'scripts/__tests__/company-map-words.test.ts', keeps: 'texts (keys with companyMap) and guides (company-map*.md) of the company map use the words of docs/cloud/company-map-words.md' },
+  { path: 'scripts/__tests__/map-point-words.test.ts', keeps: 'packages/shared/src/databases/point-words.ts: each sentence that a program writes beside a draft of the company map has a text in every language of the app' },
   { path: 'scripts/__tests__/company-map-run.test.ts', keeps: 'docs/cloud/company-map-run.md: each job and switch of the company map that it names is there, and no job is left out' },
   { path: 'scripts/__tests__/skills-guide.test.ts', keeps: 'the table of docs/specs/skills.md says the version of every built-in skill' },
   { path: 'scripts/__tests__/limits-catalogue.test.ts', keeps: 'docs/cloud/limits.md (bun scripts/limits/catalogue.ts)' },

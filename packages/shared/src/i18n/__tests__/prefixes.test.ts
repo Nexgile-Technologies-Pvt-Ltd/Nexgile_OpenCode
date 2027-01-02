@@ -729,6 +729,7 @@ describe("prefix registry", () => {
       "studio.map.results.count.*": "apps/web/src/studio/ontology/FilePage.tsx",
       "studio.map.results.leftOut.*": "apps/web/src/studio/ontology/FilePage.tsx",
       "studio.map.risk.*": "apps/web/src/studio/ontology/MapList.tsx",
+      "studio.map.says.*": "packages/shared/src/databases/point-words.ts",
       "studio.map.service.address.refused.*": "apps/web/src/studio/ontology/service/FromWhere.tsx",
       "studio.map.service.connection.access.*": "apps/web/src/studio/ontology/service/ServicePage.tsx",
       "studio.map.service.becomes.*": "apps/web/src/studio/ontology/service/Operations.tsx",

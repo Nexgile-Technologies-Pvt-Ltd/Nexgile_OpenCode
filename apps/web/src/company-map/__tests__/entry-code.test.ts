@@ -4,7 +4,7 @@ import type { MapEntry } from '../../studio/ontology/map-entry'
 import { askFor, matchCode, numberCode, openCode, problemCode, thingCode, withItsCode } from '../entry-code'
 import { ruleCode } from '../rule-code'
 
-const entry = (kind: MapEntry['kind'], over: Partial<MapEntry> = {}) => ({ kind, id: 'x', approved: null, proposals: [], problems: [], ...over }) as unknown as MapEntry
+const entry = (kind: MapEntry['kind'], over: Partial<MapEntry> = {}) => ({ kind, id: 'x', approved: null, proposals: [], problems: [], open: [], ...over }) as unknown as MapEntry
 const read = (one: MapEntry) => withItsCode(async () => one)({ kind: one.kind, id: one.id })
 const codes = { openCode, numberCode, thingCode, matchCode, ruleCode, changeWords, problemCode, variantCode }
 /** What these tests asked for. Other files in the same process may have asked for some of it before, and code that came once stays. */

@@ -21,6 +21,7 @@ import { SourceNames, useMapText } from './map-text'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
 import { canApprove, waits } from './map-store'
 import { keyText } from './place'
+import { usePointWords } from './point-code'
 import { NumberCard, TableCards } from './questions/AskedCards'
 import { isAsked } from './questions/asked-words'
 import './rule-pair.css'
@@ -108,14 +109,15 @@ export function Origin({ source, papers }: { source: StudioMapSource; papers?: P
 /** What nobody knows yet stands out, because the agent does not guess it. `onAnswer`: where the person can write the answer, at the field that it is about. */
 export function Points({ points, entry, onAnswer }: { points: readonly StudioMapPoint[]; entry: Pick<MapEntry, 'kind'>; onAnswer?: (field: string | null) => void }) {
   const t = useMapText()
+  const inWords = usePointWords()
   return (
     <ul role="list" className="flex min-w-0 flex-col gap-2">
       {points.map(({ kind, field, text, value, reason, risk }, index) => (
         <li key={index} className="rule-point" data-risk={risk} data-entry-point={kind}>
           <p className={LABEL}>{[t(`studio.map.point.${kind}`), field && fieldLabel(t, entry.kind, field.split('.')[0]!)].filter(Boolean).join(', ')}</p>
-          <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}</p>
+          <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(inWords(text))}</p>
           {value !== undefined && <p dir="auto" className="wrap-anywhere">{t('studio.map.point.value', { value: valueWords(t, value) })}</p>}
-          {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason: written(reason) })}</p>}
+          {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason: written(inWords(reason)) })}</p>}
           {onAnswer && kind === 'guess' && <p data-guess-right="">{t('studio.map.point.guessRight')}</p>}
           {onAnswer && kind !== 'warning' && <SecondaryButton onClick={() => onAnswer(field ?? null)} className="mt-2" data-answer-point={field ?? ''}>{t(kind === 'question' ? 'studio.map.point.answer' : 'studio.map.point.correct')}</SecondaryButton>}
         </li>
