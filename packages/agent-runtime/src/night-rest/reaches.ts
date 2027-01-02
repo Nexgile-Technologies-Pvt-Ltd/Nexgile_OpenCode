@@ -152,6 +152,16 @@ export function sendsText(action: ActionNames): boolean {
   return has(all, AS_TEXT) && !has(all, AS_CALL)
 }
 
+/** In the name of an action, and not in its title: "Write the text of the letter" is a sentence. */
+const IS_SMS = new Set(['sms', 'mms', 'rcs'])
+const IS_MAIL = new Set(['email', 'emails', 'mail', 'mails', 'letter', 'letters', 'brief', 'briefe', 'courriel', 'correo'])
+/** What its name alone says that goes out. Its input can say no more than the number of a customer, and the system behind it knows the address. */
+export function saysItSends(action: ActionNames): 'text' | 'email' | null {
+  const { does } = wordsOfAction(action)
+  if (has(does, ONLY_KEEPS) || has(does, AS_CALL)) return null
+  return has(does, IS_SMS) ? 'text' : has(does, IS_MAIL) ? 'email' : null
+}
+
 const SPEAKS = new Set([...AS_CALL].filter((word) => word !== 'whatsapp' && word !== 'fax'))
 const WRITES = new Set([...AS_TEXT, 'whatsapp', 'viber', 'imessage', 'message', 'messages', 'messaging', 'nachricht', 'nachrichten'])
 /** Whether a telephone rings until somebody answers it, or shows something to read. Null: the names of the action do not say it. */

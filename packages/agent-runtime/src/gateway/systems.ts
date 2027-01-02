@@ -695,6 +695,13 @@ export class Systems {
     return !('code' in found) && found.connector.answered?.isFor(tool.operation) === true
   }
 
+  /** Whether its system gives the signs of Markdown their form when it is told to (`ToolConnector.marks`). */
+  async takesMarks(asking: Asking, tool: PreparedAction): Promise<boolean> {
+    if (tool.connection.kind !== 'app') return false
+    const found = await this.connectorFor(asking, tool)
+    return !('code' in found) && found.connector.marks?.isFor(tool.operation) === true
+  }
+
   /** Whether this action takes a time in a calendar, and its system can say who is busy then. Under which account: two of ours can write into the same one. */
   async takesTime(asking: Asking, tool: PreparedAction): Promise<{ account: string } | null> {
     if (tool.connection.kind !== 'app') return null

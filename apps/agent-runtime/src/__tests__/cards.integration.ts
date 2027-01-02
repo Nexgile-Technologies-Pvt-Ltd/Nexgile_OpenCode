@@ -756,6 +756,26 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card which signs stay, and how many text messages it is', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text: '**Your lamp** is on its way – it comes on Friday.' },
+      unfinished: [{ kind: 'marks', path: '/text', written: '**Your lamp**' }, { kind: 'messages', path: '/text', written: '– …', messages: { are: 3, could: 1 } }, { kind: 'messages', path: '/text', written: 'Your lamp is on its way', messages: { are: 6, could: 6 } }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([
+      'text says “**Your lamp**”. Nobody turns these signs into anything there: whoever gets it reads them as they stand.',
+      'text goes out as 3 text messages, and each of them is paid for. Without “– …” it would be 1.',
+      'text goes out as 6 text messages, and each of them is paid for.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text sagt „**Your lamp**“. Aus diesen Zeichen macht dort niemand etwas: Sie kommen so an, wie sie dastehen.',
+      'text geht als 3 Textnachrichten hinaus, und jede davon kostet. Ohne „– …“ käme es mit 1 aus.',
+      'text geht als 6 Textnachrichten hinaus, und jede davon kostet.',
+    ])
+  })
+
   test('whoever is asked reads on the card that the letter says "du" and "Sie"', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

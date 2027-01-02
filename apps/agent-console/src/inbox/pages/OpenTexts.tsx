@@ -1,7 +1,7 @@
 /**
  * What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another
  * customer, something for colleagues, a link that whoever gets it cannot open, an amount without the tax, another language, a promise that nobody has made, a writer who does not exist,
- * a discount that nobody has allowed, thanks for a file that did not come, "du" where "Sie" belongs, a day that its reader takes for another one, the time of Greenwich.
+ * a discount that nobody has allowed, thanks for a file that did not come, "du" where "Sie" belongs, a day that its reader takes for another one, the time of Greenwich, signs that nobody turns into anything.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
@@ -49,7 +49,7 @@ const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['not_attached', 'promised', 'w
 
 function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.seesNothing' | 'inbox.far.confirms' | 'inbox.far.amounts' | 'inbox.far.gives' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.closed' | 'inbox.far.language'> {
   const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
-  return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('form_of_you') ? 'inbox.far.form' : has('other_day', 'other_number', 'other_clock') ? 'inbox.far.otherwise' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
+  return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('form_of_you') ? 'inbox.far.form' : has('other_day', 'other_number', 'other_clock') ? 'inbox.far.otherwise' : has('marks', 'messages') ? 'inbox.far.arrives' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
 
 const ASKS = {
@@ -66,13 +66,15 @@ const ASKS = {
   'inbox.far.writer': ['inbox.far.writer.agent', 'inbox.far.writer.step'],
   'inbox.far.form': ['inbox.far.form.agent', null],
   'inbox.far.otherwise': ['inbox.far.worked.agent', 'inbox.far.worked.step'],
+  'inbox.far.arrives': ['inbox.far.worked.agent', null],
   'inbox.far.nowhere': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
   'inbox.far.worked': ['inbox.far.worked.agent', 'inbox.far.worked.step'],
   // what a step of the workflow sends nobody writes anew
   'inbox.far.open': ['inbox.far.open.agent', null],
 } as const
 
-function wordsOf({ kind, read, is, inField, amountIs = 'without_tax' }: Open) {
+function wordsOf({ kind, read, is, inField, amountIs = 'without_tax', messages }: Open) {
+  if (kind === 'messages') return messages !== undefined && messages.could < messages.are ? 'inbox.far.open.messages.signs' : 'inbox.far.open.messages'
   if (kind === 'wrong_amount') return AMOUNTS[amountIs]
   if (kind === 'sum' || kind === 'weekday') return is === null ? (`inbox.far.open.${kind}.unknown` as const) : (`inbox.far.open.${kind}` as const)
   if (read === null) return `inbox.far.open.${kind}` as const
@@ -112,7 +114,7 @@ function Together({ all, says, view: { inputFields, agent } }: { all: readonly O
             {t(wordsOf(one), {
               field: visible(nameOf(wayOf(one.path), inputFields)), written: visible(one.written), read: visible(one.read ?? ''), zone: visible(/\[(.+)\]/u.exec(one.is ?? '')?.[1] ?? ''),
               is: one.is === null ? '' : one.kind === 'weekday' ? weekdayIn(language, `2024-01-0${one.is}`) : one.kind === 'other_day' ? longDayIn(language, one.is) : one.kind === 'other_clock' ? (one.is.includes('T') ? asWrittenIn(language, one.is) : longDayIn(language, one.is.slice(0, 10))) : one.kind === 'other_number' ? decimalIn(language, one.is) : visible(one.is),
-              language: languageOf(one.language ?? 'und'), theirs: new Intl.ListFormat(language, { type: 'disjunction' }).format((one.theirs ?? []).map(languageOf)),
+              are: one.messages?.are ?? '', could: one.messages?.could ?? '', language: languageOf(one.language ?? 'und'), theirs: new Intl.ListFormat(language, { type: 'disjunction' }).format((one.theirs ?? []).map(languageOf)),
             })}
             {one.kind === 'wrong_amount' && <MoreOfAmount one={one} />}
           </li>

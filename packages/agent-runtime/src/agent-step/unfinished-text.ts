@@ -6,6 +6,7 @@
 import { asksPerson, formsOfTexts, type Given, knownIn, MOST_UNFINISHED, nowhereIn, otherwiseOfTexts, type Reader, salutationsOfTexts, signedOfTexts, strayIn, textsOfInput, unfinishedIn, type Unfinished, type UnfinishedKind, type WorkedOut } from '@nexgile/agent-spec/unfinished'
 import { nameOfLanguage } from '@nexgile/agent-spec/written-in'
 import type { Json, JsonObject, Refusal } from '../contracts/index.ts'
+import { toldOfMarks } from '../gateway/as-it-arrives.ts'
 
 /** So often it hears of it for one tool in one step. Whoever has not found the name after that does not find it at the next time either. */
 const MOST_ROUNDS = 3
@@ -136,6 +137,8 @@ const WHAT: Record<UnfinishedKind, (field: string, found: Unfinished) => string>
   sum: (field, found) => `"${field}" ${SAYS.sum(found)}`,
   weekday: (field, found) => `"${field}" ${SAYS.weekday(found)}`,
   // the gateway finds these, and tells them in its own words (`gateway/confirmed.ts`, `gateway/of-others.ts`, `gateway/grants.ts`, `not-attached`)
+  marks: (field, { written }) => toldOfMarks(`"${field}"`, [written]),
+  messages: (field, { written }) => `"${field}" goes out as more text messages than it has to: “${written}”`,
   wrong_amount: (field, { written }) => `"${field}" says “${written}”, and where that was read it is without the tax, in cents or in another currency`,
   not_attached: (field, { written }) => `"${field}" speaks of something that did not come with their letter: “${written}”`,
   granted: (field, { written }) => `"${field}" gives something at the cost of this company: “${written}”`,

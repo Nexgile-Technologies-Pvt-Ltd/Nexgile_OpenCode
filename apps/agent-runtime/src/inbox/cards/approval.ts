@@ -130,10 +130,11 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
   const came = cameOnCard(view.cameAgain, writer)
   const real = realNow(view.checks, view.input)
   const openIn = (isOfThese: (one: ApprovalView['unfinished'][number]) => boolean): string[] =>
-    view.unfinished.filter(isOfThese).map(({ path, kind, written: there, read, is, language = '', theirs = [], inField, amountIs = 'without_tax' }) => {
+    view.unfinished.filter(isOfThese).map(({ path, kind, written: there, read, is, language = '', theirs = [], inField, amountIs = 'without_tax', messages }) => {
       const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
       if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
       if (kind === 'wrong_amount') return [say(`open_wrong_amount_${amountIs}`, words), ...(read === null ? [] : [say('open_wrong_amount_field', { read: written(read) })]), ...(is === null ? [] : [say(amountIs === 'without_tax' ? 'open_wrong_amount_with_tax' : 'open_wrong_amount_right', { is: rightAmount(is, writer) })])].join(' ')
+      if (kind === 'messages') return say(messages !== undefined && messages.could < messages.are ? 'open_messages_signs' : 'open_messages', { ...words, are: String(messages?.are ?? ''), could: String(messages?.could ?? '') })
       if (kind === 'for_colleagues' && read !== null) return say(inField ? 'open_for_colleagues_field' : 'open_for_colleagues_read', { ...words, read: written(read) })
       if (kind === 'form_of_you' && read !== null) return say(inField ? 'open_form_of_you_field' : 'open_form_of_you_read', { ...words, read: written(read) })
       if (kind === 'closed_link' && read !== null) return say('open_closed_link_read', { ...words, read: written(read) })

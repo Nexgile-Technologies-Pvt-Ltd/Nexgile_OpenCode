@@ -149,6 +149,14 @@ test('a time and a day by the clock of Greenwich', () => {
   expect(read('en', open({ kind: 'other_clock', path: ['text'], written: '14:00' }))).toContain('The letter says “14:00”, and that is the time of Greenwich.')
 })
 
+test('signs that stay as they are, and how many text messages it is', () => {
+  const marks = { kind: 'marks' as const, path: ['text'], written: '**Your lamp**' }
+  const dear = { kind: 'messages' as const, path: ['text'], written: '– …', messages: { are: 3, could: 1 } }
+  expect(read('en', open(marks, dear))).toBe('It does not arrive as it is meant The letter says “**Your lamp**”. Nobody turns these signs into anything there: whoever gets it reads them as they stand. The letter goes out as 3 text messages, and each of them is paid for. Without “– …” it would be 1. Say yes only when it is right as it stands. Otherwise change the text, or say no and write what is right.')
+  expect(read('de', open(marks, dear))).toContain('Das kommt nicht so an, wie es gemeint ist The letter sagt „**Your lamp**“. Aus diesen Zeichen macht dort niemand etwas: Sie kommen so an, wie sie dastehen. The letter geht als 3 Textnachrichten hinaus, und jede davon kostet. Ohne „– …“ käme es mit 1 aus.')
+  expect(read('en', open({ ...dear, written: 'Dear Anna', messages: { are: 6, could: 6 } }))).toContain('The letter goes out as 6 text messages, and each of them is paid for. Say yes')
+})
+
 test('something for colleagues stands by itself, with where the agent has read it', () => {
   const price = { kind: 'for_colleagues' as const, path: ['text'], written: '31.20 EUR', read: 'purchase_price', inField: true }
   const march = { kind: 'for_colleagues' as const, path: ['text'], written: 'the batch of March was faulty', read: 'do not tell customers', inField: false }

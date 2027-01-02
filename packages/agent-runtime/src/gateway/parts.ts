@@ -29,6 +29,7 @@ import type { SaidAmounts } from './said-amounts.ts'
 import type { NightRests } from '../night-rest/index.ts'
 import type { Telephones } from '../telephones/index.ts'
 import type { Recipients } from './recipients.ts'
+import type { AsItArrives } from './as-it-arrives.ts'
 import type { RightAmounts } from './right-amounts.ts'
 import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
@@ -448,6 +449,8 @@ export interface GatewayParts {
   forColleagues?: Pick<LettersForColleagues, 'look'>
   /** Without it, nobody hears that an amount is without the tax, in cents or in another currency where it was read. */
   rightAmounts?: Pick<RightAmounts, 'look'>
+  /** Signs of Markdown that stay as they are, and a text that is more text messages than it has to be (docs/agents/as-it-arrives.md). */
+  arrives?: Pick<AsItArrives, 'look'>
   /** Out of which papers of a scan the values of an action are. Without it, nobody looks. */
   papers?: Pick<ValuesOfPapers, 'look' | 'left'>
   /** Without it, nobody hears that an amount stands only where somebody writes that we have promised it. */

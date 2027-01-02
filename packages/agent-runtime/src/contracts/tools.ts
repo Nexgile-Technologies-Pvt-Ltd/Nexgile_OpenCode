@@ -811,6 +811,9 @@ export interface ToolConnector {
     look(call: ToolCall, asked: { ours(): Promise<readonly SentBefore[]> }, signal?: AbortSignal): Promise<ToolOutcome>
   }
 
+  /** Whether this write gives the signs of Markdown in its text their form when its input says `marked`. Without that, "**" arrives as two stars (docs/agents/as-it-arrives.md). */
+  marks?: { isFor(operation: JsonObject): boolean }
+
   /** For a write that answers a customer: an answer can wait a day for a yes, and meanwhile a colleague has written by hand. */
   answered?: {
     /** Whether this action answers somebody, and its system can say who else has. */

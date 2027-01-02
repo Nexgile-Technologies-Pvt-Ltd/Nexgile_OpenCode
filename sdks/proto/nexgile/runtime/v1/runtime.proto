@@ -1921,7 +1921,7 @@ message Approval {
     repeated string path = 1;
     // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters, promised,
     // for_colleagues, known, signed, human, not_attached, form_of_you, wrong_amount, granted, closed_link, other_day,
-    // other_number, other_clock.
+    // other_number, other_clock, marks, messages.
     string kind = 2;
     string written = 3;
     optional string read = 4;
@@ -1931,6 +1931,12 @@ message Approval {
     optional bool in_field = 8;
     // One of: without_tax, in_cents, other_currency.
     optional string amount_is = 9;
+    Messages messages = 10;
+
+    message Messages {
+      int64 are = 1;
+      int64 could = 2;
+    }
   }
 
   message Papers {

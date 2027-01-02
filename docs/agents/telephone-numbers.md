@@ -5,6 +5,7 @@ A customer writes "my number is 0171 2345678". The service that sends the text m
 - **One digit is wrong.** A model writes a number digit by digit, as it does with an [address](who-gets-it.md).
 - **It costs money.** `0900` in Germany, `09` in the United Kingdom and a satellite telephone cost whoever calls them, sometimes some euros a minute. Somebody who writes such a number into your form, or two hundred numbers of a far country where they earn on each message, lives from that. Who sells telephone services calls it [SMS pumping](https://www.twilio.com/docs/glossary/what-is-sms-pumping-fraud).
 - **Nobody reads it.** A text message to a telephone at the wall goes out, costs its price, and no one hears of it.
+- **It is paid for more than once.** One dash in a text message can make three of it: see [as it arrives](as-it-arrives.md#how-many-messages-a-text-is).
 
 The Runtime looks at each number before anything goes out. What an agent makes of a number is looked at without that anybody switches it on. Which countries are reached is yours to say.
 

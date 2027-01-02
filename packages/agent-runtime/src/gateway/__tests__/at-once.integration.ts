@@ -208,7 +208,8 @@ describe('a letter that is wrong in one way', () => {
     // A file that did not come is none of these, because the scan is one that came (not-attached.integration.ts).
     // Terms of another day need documents that say on which days they hold (which-day.integration.ts), and that a text is cut the system has to have shown before (kept-otherwise.integration.ts), and the time of an appointment needs a calendar
     // (connectors/app/__tests__/appointments.integration.ts)
-    expect([...HEARD_FIRST].filter((code) => !codesOf(NAMES).includes(code))).toEqual(['another_day', 'not_attached', 'odd_time', 'speaks_for', 'strangers', 'would_be_cut'])
+    // and because of signs such as "**" nobody is asked (as-it-arrives.integration.ts)
+    expect([...HEARD_FIRST].filter((code) => !codesOf(NAMES).includes(code))).toEqual(['another_day', 'arrives_otherwise', 'not_attached', 'odd_time', 'speaks_for', 'strangers', 'would_be_cut'])
   })
 })
 

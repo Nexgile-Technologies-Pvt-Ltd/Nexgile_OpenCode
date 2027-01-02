@@ -27,7 +27,7 @@ export { salutationBeginsAt } from './salutations.ts'
 export { signedBeginsAt } from './signed.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'granted', 'form_of_you', 'wrong_amount', 'closed_link', 'other_day', 'other_number', 'other_clock'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'granted', 'form_of_you', 'wrong_amount', 'closed_link', 'other_day', 'other_number', 'other_clock', 'marks', 'messages'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -261,9 +261,11 @@ export function otherwiseWaitsFrom(text: string, given: Pick<Given, 'texts' | 'o
 
 /** What is only guessed: right more often than not, so the writer hears it and no person is asked. With `read`, something says that it is wrong. */
 const GUESSED: ReadonlySet<UnfinishedKind> = new Set(['salutation', 'signed'])
+/** Nobody comes to harm by it, so only the writer hears it. */
+const HEARD_ALONE: ReadonlySet<UnfinishedKind> = new Set(['known', 'form_of_you', 'marks', 'messages'])
 /** Whether a person is asked because of it, when nobody asks for another reason. A question too many costs a day, and nobody's money. */
 export const asksPerson = ({ kind, read, is }: Pick<Unfinished, 'kind' | 'read' | 'is'>): boolean =>
-  kind === 'other_day' || kind === 'other_number' ? read !== undefined && is != null : kind !== 'known' && kind !== 'form_of_you' && (!GUESSED.has(kind) || read !== undefined)
+  kind === 'other_day' || kind === 'other_number' ? read !== undefined && is != null : !HEARD_ALONE.has(kind) && (!GUESSED.has(kind) || read !== undefined)
 
 /** Words in other letters than the rest of a letter, which its writer has read nowhere: "Please send us the 订单号" (docs/agents/their-language.md#a-word-in-other-letters). */
 export const strayIn = (texts: readonly WrittenText[], given: Pick<Given, 'texts'>): Unfinished[] =>

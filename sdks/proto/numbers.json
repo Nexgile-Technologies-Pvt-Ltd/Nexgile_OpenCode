@@ -1603,7 +1603,8 @@
       "language": [6,"string"],
       "theirs": [7,"list string"],
       "in_field": [8,"bool"],
-      "amount_is": [9,"string"]
+      "amount_is": [9,"string"],
+      "messages": [10,".Approval.Unfinished.Messages"]
     },
     "Approval.ReadsAlike": {
       "at": [1,"string"],
@@ -1999,6 +2000,10 @@
     "Approval.LetterWaits.Letter.Run": {
       "id": [1,"string"],
       "workflow_title": [2,"string"]
+    },
+    "Approval.Unfinished.Messages": {
+      "are": [1,"int64"],
+      "could": [2,"int64"]
     }
   },
   "calls": {

@@ -460,6 +460,13 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     return success && Object.hasOwn(apps, data.app) ? (actionIn(apps[data.app]!, data) ?? null) : null
   }
 
+  /** The newest one of this action has `marked`. In a package with an older one every sign stays, so there it matters most. */
+  function canMark(asked: JsonObject): boolean {
+    const { success, data } = WriteOperationSchema.safeParse(asked)
+    const actions = success && Object.hasOwn(apps, data.app) ? apps[data.app]!.actions : {}
+    return success && Object.hasOwn(actions, data.action) && Object.hasOwn(actions[data.action]!.input.properties, 'marked')
+  }
+
   /** What the description says about an action that sends something, when its system can say later that it did not arrive. */
   function actionOf(asked: JsonObject): ActionDescription | null {
     const { success, data } = WriteOperationSchema.safeParse(asked)
@@ -963,6 +970,8 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         })
       }, signal))
     },
+
+    marks: { isFor: canMark },
 
     appointment: {
       isFor: (asked) => writeOf(asked)?.appointment !== undefined,

@@ -255,6 +255,7 @@ export const REFUSALS = {
   asked_otherwise: 'Whoever it reaches has written that they want to be reached in another way',
   letter_waits: 'A letter of whoever it reaches still waits for its answer in other work',
   not_attached: 'The text of the action speaks of something as if it were here, and it did not come with the letter that says so',
+  arrives_otherwise: 'Its text has signs that nobody turns into anything there, or goes out as more text messages than it has to',
   would_be_cut: 'The business system keeps only the beginning of such a text, as the last times have shown',
   over_limit: 'The limit does not leave this amount',
   many_messages: 'Somebody who would get it has had enough messages from agents within 24 hours',

@@ -582,3 +582,13 @@ describe('a place that keeps files for a system', () => {
     }
   })
 })
+
+test('which actions give the signs of Markdown their form when they are told to', () => {
+  const { marks } = createAppConnector({ connectionOf: async () => null })
+  const is = (app: string, action: string, version = '2'): boolean => marks!.isFor({ app, action, version })
+  expect([is('google-workspace', 'send-mail'), is('freshdesk', 'answer-customer'), is('slack', 'send-message')]).toEqual([true, true, true])
+  // a package with the one of before, in which nobody can say it: there every sign stays
+  expect(is('google-workspace', 'send-mail', '1')).toBe(true)
+  // Zendesk reads Markdown in every text, and an event has no such text
+  expect([is('zendesk', 'answer-customer'), is('google-workspace', 'make-event'), is('nobody', 'send-mail'), is('google-workspace', 'no-such-action')]).toEqual([false, false, false, false])
+})

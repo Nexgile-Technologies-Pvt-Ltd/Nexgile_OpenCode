@@ -34033,13 +34033,17 @@ export interface ApiRoutes {
       } | null
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock"
+        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock" | "marks" | "messages"
         written: string
         read: string | null
         is: string | null
         language?: string
         theirs?: Array<string>
         inField?: boolean
+        messages?: {
+          are: number
+          could: number
+        }
         amountIs?: "without_tax" | "in_cents" | "other_currency"
       }>
       papers: {
@@ -35080,13 +35084,17 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock" | "marks" | "messages"
           written: string
           read: string | null
           is: string | null
           language?: string
           theirs?: Array<string>
           inField?: boolean
+          messages?: {
+            are: number
+            could: number
+          }
           amountIs?: "without_tax" | "in_cents" | "other_currency"
         }>
         papers: {
@@ -35992,13 +36000,17 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock" | "marks" | "messages"
           written: string
           read: string | null
           is: string | null
           language?: string
           theirs?: Array<string>
           inField?: boolean
+          messages?: {
+            are: number
+            could: number
+          }
           amountIs?: "without_tax" | "in_cents" | "other_currency"
         }>
         papers: {
@@ -36906,13 +36918,17 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock" | "marks" | "messages"
           written: string
           read: string | null
           is: string | null
           language?: string
           theirs?: Array<string>
           inField?: boolean
+          messages?: {
+            are: number
+            could: number
+          }
           amountIs?: "without_tax" | "in_cents" | "other_currency"
         }>
         papers: {
@@ -37818,13 +37834,17 @@ export interface ApiRoutes {
         } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you" | "wrong_amount" | "granted" | "closed_link" | "other_day" | "other_number" | "other_clock" | "marks" | "messages"
           written: string
           read: string | null
           is: string | null
           language?: string
           theirs?: Array<string>
           inField?: boolean
+          messages?: {
+            are: number
+            could: number
+          }
           amountIs?: "without_tax" | "in_cents" | "other_currency"
         }>
         papers: {

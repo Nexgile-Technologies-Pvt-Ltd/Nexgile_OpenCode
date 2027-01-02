@@ -162,9 +162,11 @@ export interface UnfinishedText {
    * "1.250 EUR" in English. `other_clock`: "14:00" out of "2027-01-08T14:00:00Z", and in Berlin it is 15:00, or a day that is another one there. A person is asked when something says that it is wrong.
    * `not_attached`: it speaks of a photo or a receipt as if it were here, and none came with their letter (docs/agents/not-attached.md).
    * `wrong_amount`: where the agent has read this amount, it is without the tax, in cents or in another currency, and nothing here says so (docs/agents/right-amounts.md).
+   * `marks`: signs of Markdown that nobody turns into anything there, such as "**Your lamp**". `messages`: it is more text messages than it has to be, or a whole letter.
+   * No person is asked because of these two (docs/agents/as-it-arrives.md).
    * `granted`: it gives somebody something at our cost, and nothing of ours allows it (docs/agents/what-an-agent-gives-away.md).
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached' | 'form_of_you' | 'wrong_amount' | 'granted' | 'closed_link' | 'other_day' | 'other_number' | 'other_clock'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached' | 'form_of_you' | 'wrong_amount' | 'granted' | 'closed_link' | 'other_day' | 'other_number' | 'other_clock' | 'marks' | 'messages'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
@@ -175,6 +177,8 @@ export interface UnfinishedText {
   is?: string | null
   /** Only for `wrong_amount`: what it is where it was read. `read` is the name of that field. Left out: whoever decides may not read that. */
   amountIs?: 'without_tax' | 'in_cents' | 'other_currency'
+  /** Only for `messages`: so many are paid for, and so many it would be without the signs in `written`. The same number twice: it is long, and `written` is how it begins. */
+  messages?: { are: number; could: number }
   /** For `language`, the one in which it is written, by its short name: `de`. For `letters`, one that is written with these letters: `zh`. */
   language?: string
   /** Only for `language`: those in which it could be, such as the one in which they wrote. */
