@@ -358,7 +358,7 @@ export const ENVIRONMENT_ROUTES = {
     id: 'environments.builds.log', method: 'GET', path: `${ONE}/builds/:number/log`, params: BuildParams, query: LogQuery, response: EnvironmentLogAnswer, scopes: WRITE, ...base,
   }),
   'environments.pin': defineRoute({ id: 'environments.pin', method: 'PUT', path: `${ONE}/pin`, params: EnvironmentParams, body: PinEnvironmentBody, response: EnvironmentAnswer, scopes: WRITE, ...base }),
-  'environments.unpin': defineRoute({ id: 'environments.unpin', method: 'DELETE', path: `${ONE}/pin`, params: EnvironmentParams, response: EnvironmentAnswer, scopes: WRITE, ...base }),
+  'environments.unpin': defineRoute({ id: 'environments.unpin', method: 'DELETE', path: `${ONE}/pin`, params: EnvironmentParams, response: EnvironmentAnswer, scopes: WRITE, ...base, idempotency: 'supported' }),
   'environments.compare': defineRoute({
     id: 'environments.compare', method: 'GET', path: `${ONE}/compare`, params: EnvironmentParams, query: CompareQuery, response: EnvironmentComparison, scopes: WRITE, ...base,
   }),

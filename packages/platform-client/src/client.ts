@@ -19,7 +19,8 @@
  * - With `samePress` (the web app) every request of a route that takes a key has one, and one that nobody answered keeps it:
  *   the same request again within three minutes is somebody who presses the button once more. It makes nothing twice, whatever
  *   became of the first, and a change that names the version it was made on is not refused as if somebody else had been
- *   faster. A 409 of a route that takes no key says `isMaybeOwn` then. A `DELETE` has no key: pressed once more, it is done when nothing is there any more. Any other change in between
+ *   faster. A 409 of a route that takes no key says `isMaybeOwn` then. A `DELETE` that answers nothing has no key: pressed once more, it is done when nothing is there any more.
+ *   Any other change in between
  *   ends that: a thing that was made, deleted and is made again is a new one.
  * - 401 calls `onUnauthorized` (the web app goes to sign-in) and throws `unauthenticated`.
  * - Responses are checked against the route's schema (`validateResponses`, on by default): a mismatch throws

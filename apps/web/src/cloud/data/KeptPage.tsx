@@ -22,6 +22,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { PAGE_TITLE } from '../../pages/page-headings'
 import { nameProps, shortName } from '../../shell/display'
+import { codeOf } from '../../shell/errors'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { wayFromHere } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
@@ -245,7 +246,16 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
       {dialog?.of === 'stop' && ofDialog && (
         <Ask
           name="data-schedule-delete" title={t('web.data.clock.delete.title')} about={t('web.data.clock.delete.about', { when: whenWords(ofDialog, t) })} button={t('web.data.clock.delete.button')} onClose={leave}
-          act={async () => { read.put((await client.call('data.deleteSchedule', { params: { orgId, pageId, scheduleId: ofDialog.id } })).page); close() }}
+          act={async () => {
+            try {
+              read.put((await client.call('data.deleteSchedule', { params: { orgId, pageId, scheduleId: ofDialog.id } })).page)
+            } catch (error) {
+              // gone already, by this person's own press whose answer got lost or in another window: that is what was asked for
+              if (codeOf(error) !== 'not_found') throw error
+              read.again()
+            }
+            close()
+          }}
         />
       )}
       {dialog?.of === 'number' && <UseNumberDialog place={place} page={page} onSaved={(saved) => { kept.isAnother(saved); close() }} onOld={read.again} onClose={leave} />}

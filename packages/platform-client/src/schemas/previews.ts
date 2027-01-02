@@ -275,6 +275,7 @@ export const PREVIEW_ROUTES = {
     auth: 'session_or_token',
     scope: 'org',
     scopes: ['workspaces:write'],
+    idempotency: 'supported',
   }),
   /** 404 for a name that never was, one that ended, and one of an organisation that the person is not in: the same answer. */
   'previews.open': defineRoute({

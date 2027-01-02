@@ -302,6 +302,7 @@ export const CHAT_MOVE_ROUTES = {
     params: MoveParams,
     response: ChatMoveAnswer,
     ...MAY,
+    idempotency: 'supported',
   }),
   'chatMoves.look': defineRoute({
     id: 'chatMoves.look',

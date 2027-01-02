@@ -433,8 +433,9 @@ export const SHARED_CHAT_ROUTES = {
   'sharedChats.answer': defineRoute({ id: 'sharedChats.answer', method: 'POST', path: `${one}/answer`, params: One, body: SharedChatAnswerRequest, response: SharedChatAnswerResult, maxBodyBytes: 256 * 1024, answerSeconds: 60, ...CHANGES, idempotency: 'supported' }),
   'sharedChats.take': defineRoute({
     id: 'sharedChats.take', method: 'DELETE', path: `${one}/people/:personId`, params: One.extend({ personId: Id }), response: z.object({ isOver: z.boolean() }), ...CHANGES,
+    idempotency: 'supported',
   }),
-  'sharedChats.end': defineRoute({ id: 'sharedChats.end', method: 'DELETE', path: one, params: One, response: z.object({ isOver: z.boolean() }), ...CHANGES }),
+  'sharedChats.end': defineRoute({ id: 'sharedChats.end', method: 'DELETE', path: one, params: One, response: z.object({ isOver: z.boolean() }), ...CHANGES, idempotency: 'supported' }),
   'sharedChats.rules': defineRoute({
     id: 'sharedChats.rules', method: 'GET', path: '/api/v1/orgs/:orgId/shared-chat-rules', params: z.strictObject({ orgId: Id }), response: SharedChatRules, auth: 'session', scope: 'org',
   }),
