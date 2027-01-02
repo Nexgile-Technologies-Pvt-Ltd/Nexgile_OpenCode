@@ -33,7 +33,7 @@ import { createClient, type PlatformClient, type Routes } from '@nexgile/platfor
 import { waitingClient } from './before-call'
 import { rememberRequestId } from './last-request-id'
 import { rememberingClient } from './catching-up'
-import { noteAnswer, noteDone, noteRefused } from './refused-request'
+import { noteAnswer, noteAsked, noteDone, noteRefused, underWay } from './refused-request'
 import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
@@ -173,13 +173,17 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     ...(options.isSamePerson && { isSamePerson: options.isSamePerson }),
     fetch: (async (url: string, init: RequestInit) => {
       // OPS-04: every call starts a trace that platform-api continues (traceparent.ts)
-      const res = await baseFetch(url, withTraceparent(init))
+      const asked = noteAsked(init.method)
+      const res = await baseFetch(url, withTraceparent(init)).catch((lost: unknown) => {
+        if (asked) underWay.delete(asked)
+        throw lost
+      })
       noteServerDate(res.headers.get('date'))
       // Before the page sees the error, so "Report a problem" already carries its id
       if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
       if (res.ok) noteDone(init.method, url)
       // What a form holds when it closes now was not sent (`closed-typing.ts`)
-      noteAnswer(init.method, res.status)
+      noteAnswer(init.method, res.status, asked)
       if (res.status === 401) {
         reauth = await reauthOf(res)
         // so that the notice after the sign-in goes away once the same request went well (`refused-request.ts`)
