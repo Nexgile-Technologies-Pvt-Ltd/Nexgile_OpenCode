@@ -30,6 +30,8 @@ export interface FollowerOptions {
   /** The receiver did not take something: at the first time, and then at each hour of it. */
   onAway(away: { receiver: ReceiverName; code: string; since: Date; areas: string[] }): void
   onBack(back: { receiver: ReceiverName; awayMs: number }): void
+  /** It took something: for the first time since the start of this program, or since it was away. */
+  onWorks?(receiver: ReceiverName): void
   /** They waited for too long. */
   onGivenUp(given: { receiver: ReceiverName; events: number }): void
   /** Something is wrong here and not at the receiver, such as a database that is away. */
@@ -51,12 +53,14 @@ const AT_ONCE = 200
 /** Remembers that a receiver is away, so that it is said at once and then once an hour, and once when it is back. */
 export class Away {
   private away: { since: Date; said: number; code: string } | null = null
+  private isWell = false
 
-  constructor(private readonly options: Pick<FollowerOptions, 'clock' | 'onAway' | 'onBack'>) {}
+  constructor(private readonly options: Pick<FollowerOptions, 'clock' | 'onAway' | 'onBack' | 'onWorks'>) {}
 
   /** True when it was said now. */
   isAway(receiver: ReceiverName, code: string, areas: string[]): boolean {
     const now = this.options.clock.now()
+    this.isWell = false
     this.away ??= { since: now, said: Number.NEGATIVE_INFINITY, code }
     if (now.getTime() - this.away.said < SAY_AGAIN_MS && this.away.code === code) return false
     Object.assign(this.away, { said: now.getTime(), code })
@@ -65,6 +69,8 @@ export class Away {
   }
 
   isBack(receiver: ReceiverName): void {
+    if (!this.isWell) this.options.onWorks?.(receiver)
+    this.isWell = true
     if (!this.away) return
     this.options.onBack({ receiver, awayMs: this.options.clock.now().getTime() - this.away.since.getTime() })
     this.away = null

@@ -30,6 +30,18 @@ export async function addStartRounds(tx: AreaTx, { runId, about, rounds, levels,
   await sqlOf(tx)`insert into start_rounds (area_id, run_id, about, rounds, levels, let_go, at) values (${tx.area}, ${runId}, ${about}, ${rounds}, ${levels}, ${letGo}, ${at})`
 }
 
+/** Who holds the next run of a row, until a person has looked at it (`triggers/starts.ts`). */
+export const KEEPS_ROUNDS = 'server:rounds'
+export const IN_CIRCLES = 'start.in_circles'
+
+/** The entries for the operators of the starts of which no run is held any more: a person has let it go on, or it is over. */
+export async function endCircles(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`
+    delete from troubles t where t.area_id = ${tx.area} and t.code = ${IN_CIRCLES} and not exists (
+      select 1 from stops s join starts b on b.area_id = s.area_id and b.run_id = s.target join runs r on r.area_id = s.area_id and r.id = s.target
+      where s.area_id = ${tx.area} and s.covers = 'run' and s.set_by = ${KEEPS_ROUNDS} and s.ended_at is null and r.ended_at is null and b.trigger_id = t.about ->> 'trigger')`
+}
+
 /** An action of the run has changed these things. An inner run, a repeat and a new try stand in the row of the run that they belong to. */
 export async function addDoneThings(tx: AreaTx, { runId, things, sentAt, doneAt }: { runId: string; things: ReadonlyArray<{ thing: string; isMade: boolean }>; sentAt: Date; doneAt: Date }): Promise<void> {
   await sqlOf(tx)`

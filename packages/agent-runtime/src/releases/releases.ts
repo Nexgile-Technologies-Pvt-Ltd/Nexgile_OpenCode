@@ -25,7 +25,7 @@ import { asIfActive, consequencesFor, needsOf, type OtherNeed, type ToChooseFrom
 import { EMBEDDING_ROLE, labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, basesOfGroup, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listMailDesigns, listOutsideDomains, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, deleteTrouble, endTroubles, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, basesOfGroup, getBase, getRelease, hasTrouble, isAway, lastTrustChange, listActiveReleases, listConnections, listIdentities, listMailDesigns, listOutsideDomains, listReleases,
   listPackageUses, listNewestReleases, listReleasesInUse, listReleasesToActivate, listReleasesToUse, lockReleases, type PackageUse, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, settleTroubles, sha256, signReleaseAgain, wasReleaseActive, whyRetired, writePackageUses,
 } from '../store/index.ts'
 import { type LevelsAnswer, type LevelsHere, type ModelHere, type ModelInTests, modelsInTests, type OtherModel, otherModels, readReport, type ReportPart, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
@@ -575,19 +575,26 @@ export class StoredReleases implements Releases {
     const { store, clock } = this.options
     const active = await store.inArea(areaId, async (tx) => Promise.all((await listActiveReleases(tx)).map(async ({ releaseId }) => (await getRelease(tx, releaseId))!)), 'releases.active')
     const told: Array<{ release: ReleaseRow; reasons: TestsReason[] }> = []
+    const aboutOf = (release: ReleaseRow, why: TestsReason['code']) => ({ release: release.id, package: release.package, version: release.version, why })
+    const still: Array<ReturnType<typeof aboutOf>> = []
+    const notRead: Array<{ release: string }> = []
     for (const release of active) {
       const found = release.state === 'installed' ? await this.tests(areaId, release.digest) : null
+      if (!found && release.state === 'installed') notRead.push({ release: release.id })
       if (!found || found.reasons.length === 0) continue
+      still.push(...found.reasons.map(({ code }) => aboutOf(release, code)))
       const reasons = await store.inArea(areaId, async (tx) => {
         const news: TestsReason[] = []
         for (const reason of found.reasons) {
-          const trouble = { code: 'release.tests', about: { release: release.id, package: release.package, version: release.version, why: reason.code }, message: `${release.package} ${release.version} is active and goes on. ${reason.message}`, at: clock.now() }
+          const trouble = { code: 'release.tests', about: aboutOf(release, reason.code), message: `${release.package} ${release.version} is active and goes on. ${reason.message}`, at: clock.now() }
           if (!(await hasTrouble(tx, trouble)) && (await addTrouble(tx, trouble)).times === 1) news.push(reason)
         }
         return news
       }, 'releases.tests')
       if (reasons.length > 0) told.push({ release, reasons })
     }
+    // the tests ran again, the settings name the tested model again, or another release is active
+    await store.inArea(areaId, (tx) => endTroubles(tx, 'release.tests', still, notRead), 'releases.tests_over')
     return told
   }
 
@@ -653,7 +660,10 @@ export class StoredReleases implements Releases {
     for (const { release, isTrusted, why } of different) {
       const openRuns = await countOpenRuns(tx, release.id)
       await addAreaEvent(tx, clock, { type: isTrusted ? 'release.trusted_again' : 'release.revoked', v: 1, actor: { kind: 'system' }, details: { releaseId: release.id, package: release.package, version: release.version, reason: why, openRuns } })
-      if (isTrusted) await letRunsGoOn(tx, clock, release.id, why)
+      if (isTrusted) {
+        await letRunsGoOn(tx, clock, release.id, why)
+        await deleteTrouble(tx, { code: 'release.revoked', about: { release: release.id, package: release.package, version: release.version } })
+      }
       else {
         if (openRuns > 0) await holdRuns(tx, clock, release, why)
         const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns === 1 ? '1 run of it is open and waits' : `${openRuns} runs of it are open and wait`} for an operator: take the stop away to let them go on, or end them.`

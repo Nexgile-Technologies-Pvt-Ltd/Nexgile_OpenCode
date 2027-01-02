@@ -32,7 +32,7 @@ import { readStoppedForNow } from '../stops/for-new.ts'
 import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -135,7 +135,6 @@ interface Standing extends Row {
   held: string | null
 }
 const KEEPER = { kind: 'server', name: 'rounds' } as const
-export const IN_CIRCLES = 'start.in_circles'
 
 export class Starts {
   /** How many callers wait for their answer now. */

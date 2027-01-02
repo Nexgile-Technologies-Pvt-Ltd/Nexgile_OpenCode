@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { clockOutside } from '@nexgile/agent-runtime/clock'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
-import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, type CostsBesideRuns, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
+import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, type CostsBesideRuns, createModelClient, localSecrets, type ModelClientParts, ModelTests, overForOperators, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import { connectionNotAllowed, type HeldRules, nameNotAllowed, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { createPictureModels, type PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -116,6 +116,7 @@ function ofEveryCall({ settings, areaSettings, secrets, network, azure, store, s
     classes,
     stops,
     tell: tellOperators({ store, clock }),
+    isOver: overForOperators({ store }),
     clock: clockOutside(machineClock),
     staysAtItsAddress: isOfArea(settings),
   } satisfies Partial<ModelClientParts>
@@ -151,7 +152,7 @@ export const asksOneModel = ({ settings, areaSettings, secrets, network, azure, 
   const ask = askOne({
     connectionsOf: (area) => (unsaved ? { [unsaved.name]: unsaved.connection } : areaSettings.of(area, 'modelConnections')), secrets: unsaved?.secrets ?? secrets, network: { ...network, fetch }, azure, stops, whyNot,
     // whoever tries what is not saved sees at once what is wrong with it
-    tell: unsaved ? () => Promise.resolve() : tellOperators({ store, clock }), clock: machineClock,
+    tell: unsaved ? () => Promise.resolve() : tellOperators({ store, clock }), ...(!unsaved && { isOver: overForOperators({ store }) }), clock: machineClock,
     hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings), ...(hears && { hears }),
   })
   return (areaId, ...which) => {

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { deleteOldTroubles, listTroubles, noteTrouble } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
-import { tellOperators } from '../operators.ts'
+import { overForOperators, tellOperators } from '../operators.ts'
 import { makeClient, MARKER, quickClock, request, settingsOf } from './setup.ts'
 
 let t: TestStore
@@ -46,7 +46,7 @@ test('a model that its vendor took away: one entry, which counts, and is new aga
   expect(await open()).toEqual([])
   await callIt()
   expect(await open()).toMatchObject([{ times: 3, notedBy: null }])
-  // Only what somebody took note of is ever deleted
+  // While it is so, only what somebody took note of is ever deleted
   const clean = () => t.store.inArea('finance', (tx) => deleteOldTroubles(tx, new Date('2030-01-01')))
   expect(await clean()).toBe(0)
   expect(await note(3)).toBe(true)
@@ -68,6 +68,26 @@ test('a model that is away: one entry, which says since when and counts each hou
     await clock.waitUntil(new Date(clock.now().getTime() + 3_600_000))
   }
   expect(await open('sales')).toMatchObject([{ code: 'model.away', about: { connection: 'anthropic', model: 'made-up-main' }, times: 2, message: expect.stringContaining('has not answered since 2027-01-31 09:30 UTC') }])
+})
+
+test('what is repaired stands in nobody\'s list: the model answers, and the entries about it are over', async () => {
+  const clock = quickClock()
+  const settings = settingsOf(vendors, { main: { connection: 'anthropic', model: 'made-up-main' } })
+  const { client } = makeClient(vendors, settings, { tell: tellOperators({ store: t.store, clock }), isOver: overForOperators({ store: t.store }), clock })
+  const codes = async () => (await open()).map(({ code }) => code)
+  const other = { areaId: 'finance', code: 'not_allowed' as const, about: { connection: 'openai', model: 'made-up-main' }, message: 'x' }
+  await tellOperators({ store: t.store, clock })(other)
+  for (let time = 0; time < 2; time++) {
+    vendors.plan({ kind: 'error', status: 401 })
+    await client.call(request())
+    // the second time is within the hour, and it is told again all the same
+    expect((await open()).filter(({ about }) => about.connection === 'anthropic')).toMatchObject([{ code: 'model.not_allowed', times: 1 }])
+    expect(await client.call(request())).toMatchObject({ kind: 'answer' })
+    expect((await open()).filter(({ about }) => about.connection === 'anthropic')).toEqual([])
+    await clock.waitUntil(new Date(clock.now().getTime() + 60_000))
+  }
+  // another model with the same name is another one, and a role without a model is none that answers
+  expect(await codes()).toContain('model.not_allowed')
 })
 
 test('the database is away: the call has its answer all the same', async () => {

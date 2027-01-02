@@ -676,6 +676,8 @@ describe('a worker that waits', () => {
         let asked = 0
         // the time is asked when it comes, and once more in the look
         w.clock.now = () => {
+          // all programs of this file have one clock, and the round of one of them asks it at any moment
+          if (/\bround\b/.test(new Error().stack ?? '')) return now()
           if (++asked === 2) (during ?? (() => x.leave()))()
           return now()
         }
@@ -1070,6 +1072,12 @@ describe('what people see', () => {
     expect(of('computeTax').message).toMatch(/^No worker takes the function "computeTax" in the version "1\.2" of the connection "prices"\. 2 runs wait for it since \S+Z\. The workers that are there offer it in the version "1\.1"\.$/)
     expect(of('book').message).toMatch(/^No worker takes the action "book" .* A run waits for it since \S+\. The workers that are there \("w-1"\) do not offer it\.$/)
     expect((await w.store.inArea('finance', (tx) => listWaitingFor(tx))).map(({ name, count }) => [name, count])).toEqual([['computeTax', 2], ['book', 1]])
+
+    // one of them is taken at last. Of the other, the operators still read it
+    for (const tax of [TAX, TAX]) { const given = await w.next(x, key, [tax]); await x.result(key, given!.ticket, output({ tax: '1.00' })) }
+    w.forward(11 * 60 * SECOND)
+    await x.round()
+    expect((await troubles()).map(({ about }) => about.function)).toEqual(['book'])
   })
 
   test('the operators read when the workers that are there take another input, or give something else', async () => {

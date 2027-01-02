@@ -1,6 +1,6 @@
 /** The operators hear that a server of the company does not answer as it should: until it does, nothing goes on, everything waits for a person, or everything goes on unchecked (SAF-7). */
 import type { Clock } from '../contracts/index.ts'
-import { addTrouble, type Store } from '../store/index.ts'
+import { addTrouble, deleteTrouble, type Store } from '../store/index.ts'
 import type { AwayRule } from './area-checks.ts'
 import { isCloudKind } from './clouds/servers.ts'
 import type { CheckServer, NoAnswer } from './servers.ts'
@@ -61,18 +61,39 @@ export interface TellParts {
   log: { warn(event: string, details: Record<string, string | number | null>): void }
 }
 
-export function tellsOfAway({ store, clock, log }: TellParts, awayOf: (areaId: string, id: string) => AwayRule): (areaId: string, server: CheckServer, why: NoAnswer) => void {
+export interface TellsOfAway {
+  onAway(areaId: string, server: CheckServer, why: NoAnswer): void
+  /** It has answered: what was said of it is over. */
+  onAnswer(areaId: string, server: Pick<CheckServer, 'id'>): void
+}
+
+export function tellsOfAway({ store, clock, log }: TellParts, awayOf: (areaId: string, id: string) => AwayRule): TellsOfAway {
   const told = new Map<string, number>()
-  return (areaId, { id, name, kind }, { code, problem }) => {
+  /** Servers of which this program knows that they answer. At the first answer after a start, the program before it may have said that one is away. */
+  const well = new Set<string>()
+  const onAway: TellsOfAway['onAway'] = (areaId, { id, name, kind }, { code, problem }) => {
     log.warn('company_check_away', { area: areaId, check: id, why: code, problem })
     const at = clock.now()
-    const key = `${areaId}/${id}`
+    // a text that it will never look at has an entry of its own: that it answers the next one is nothing against it
+    const about = { check: id, ...(NEVER_BETTER.has(code) && { why: code }) }
+    const key = [areaId, ...Object.values(about)].join('/')
+    if (!NEVER_BETTER.has(code)) well.delete(key)
     if (at.getTime() - (told.get(key) ?? -Infinity) < TELL_AGAIN_MS) return
     told.set(key, at.getTime())
     const message = `The check "${name}" cannot be asked. ${whyAway(kind, { code, problem })} ${(NEVER_BETTER.has(code) ? THEN_NOT_AT_ALL : THEN)[awayOf(areaId, id)]}`
-    void store.inArea(areaId, (tx) => addTrouble(tx, { code: AWAY_TROUBLE, about: { check: id }, message, at }), 'checks.away').catch((err: unknown) => {
+    void store.inArea(areaId, (tx) => addTrouble(tx, { code: AWAY_TROUBLE, about, message, at }), 'checks.away').catch((err: unknown) => {
       told.delete(key)
       log.warn('operators_not_told', { code: AWAY_TROUBLE, check: id, why: err instanceof Error ? err.name : 'unknown error' })
     })
+  }
+  return {
+    onAway,
+    onAnswer(areaId, { id }) {
+      const key = `${areaId}/${id}`
+      if (well.has(key)) return
+      well.add(key)
+      told.delete(key)
+      void store.inArea(areaId, (tx) => deleteTrouble(tx, { code: AWAY_TROUBLE, about: { check: id } }), 'checks.back').catch(() => well.delete(key))
+    },
   }
 }

@@ -6,7 +6,7 @@
  */
 import { pause } from '../../clock/index.ts'
 import { type Clock, type DurableEngine, type StopQuestion, workerSignal } from '../../contracts/index.ts'
-import { addTrouble, attemptGoesOn, type DueTalk, endTalkWait, giveUpTalk, lookAtTalkNow, type Store, takeDueTalks, takeTalkWaits, type Talk, talkBecame, talkIsTold, talkLooked, waitOf } from '../../store/index.ts'
+import { addTrouble, type AreaTx, attemptGoesOn, deleteTrouble, type DueTalk, endTalkWait, giveUpTalk, lookAtTalkNow, type Store, takeDueTalks, takeTalkWaits, type Talk, talkBecame, talkIsTold, talkLooked, waitOf } from '../../store/index.ts'
 import type { A2aConnector } from './connector.ts'
 import { isOver, isStillAtWork } from './protocol.ts'
 import { digestOfToken } from './work.ts'
@@ -26,6 +26,7 @@ export const FOLLOW_TIMES = {
 export type FollowTimes = typeof FOLLOW_TIMES
 const LIMIT = 50
 const AT_ONCE = 8
+const NOT_ASKED = { isSilent: false, isHeard: false }
 
 export interface FollowerDeps {
   store: Store
@@ -124,16 +125,25 @@ export class TaskFollower {
         return
       }
     }
-    if (talk.state === 'sending' || talk.taskId === null) return this.later(due, this.pauseFor(Number.MAX_SAFE_INTEGER), false)
+    if (talk.state === 'sending' || talk.taskId === null) return this.later(due, this.pauseFor(Number.MAX_SAFE_INTEGER), NOT_ASKED)
     // its question is in the hands of a person or of an agent of ours. When its run ends, that is seen at once
     if (talk.state === 'asks') return this.tell(areaId, talk, isWrite)
-    if (await this.deps.stopped({ areaId, connection: talk.connection, runId: talk.runId })) return this.later(due, this.times.heldMs, false)
+    if (await this.deps.stopped({ areaId, connection: talk.connection, runId: talk.runId })) return this.later(due, this.times.heldMs, NOT_ASKED)
     const seen = await agents.stateOf(areaId, talk, this.closing.signal)
     if (this.closing.signal.aborted) return
-    if (seen === null || (seen !== 'gone' && isStillAtWork(seen, talk))) return this.later(due, this.pauseFor(due.looks), seen === null)
+    if (seen === null || (seen !== 'gone' && isStillAtWork(seen, talk))) return this.later(due, this.pauseFor(due.looks), { isSilent: seen === null, isHeard: seen !== null })
     const state = seen === 'gone' || isOver(seen.state) ? 'over' : 'asks'
     const { taskId, contextId } = seen === 'gone' ? talk : { taskId: seen.id, contextId: seen.contextId }
-    if (await store.inArea(areaId, (tx) => talkBecame(tx, talk, { state, taskId, contextId }, clock.now()), 'other_agents.became')) await this.tell(areaId, { ...talk, state }, isWrite)
+    const isNews = await store.inArea(areaId, async (tx) => {
+      await this.answersAgain(tx, due)
+      return talkBecame(tx, talk, { state, taskId, contextId }, clock.now())
+    }, 'other_agents.became')
+    if (isNews) await this.tell(areaId, { ...talk, state }, isWrite)
+  }
+
+  /** What the operators were told when it was silent for long is over. */
+  private async answersAgain(tx: AreaTx, { talk, silences }: DueTalk): Promise<void> {
+    if (silences >= this.times.silences) await deleteTrouble(tx, { code: 'agent.silent', about: { connection: talk.connection, agent: talk.agent } })
   }
 
   private pauseFor(looks: number): number {
@@ -141,11 +151,14 @@ export class TaskFollower {
     return pausesMs[Math.min(looks, pausesMs.length - 1)]!
   }
 
-  private async later({ areaId, talk, silences }: DueTalk, ms: number, isSilent: boolean): Promise<void> {
+  /** `isHeard`: the other agent has answered now. */
+  private async later(due: DueTalk, ms: number, { isSilent, isHeard }: { isSilent: boolean; isHeard: boolean }): Promise<void> {
+    const { areaId, talk, silences } = due
     const { store, clock } = this.deps
     const now = clock.now()
     await store.inArea(areaId, async (tx) => {
       await talkLooked(tx, talk, { lookAt: new Date(Math.min(now.getTime() + ms, Math.max(talk.endsAt.getTime(), now.getTime() + 1_000))), isSilent })
+      if (isHeard) await this.answersAgain(tx, due)
       if (!isSilent || silences + 1 !== this.times.silences) return
       const { agent, connection } = talk
       await addTrouble(tx, { code: 'agent.silent', about: { connection, agent }, message: `"${agent}", an agent of another platform behind the connection "${connection}", has a task of ours and does not answer when we ask how it stands. The run waits until ${talk.endsAt.toISOString().slice(0, 10)}, and then it gives the task up.`, at: now })

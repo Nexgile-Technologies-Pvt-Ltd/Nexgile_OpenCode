@@ -751,6 +751,7 @@ describe('keys', () => {
     expect((await stops()).map(({ target }) => target)).toEqual([release.id])
     expect(await releasesWith([]).open(area, release.digest)).toMatchObject({ manifest: { version: '1.0.0' } })
     expect(await releases.followKeys(area)).toMatchObject({ takenBack: [], trustedAgain: expect.arrayContaining([expect.objectContaining({ id: release.id })]) })
+    expect((await inArea((tx) => listTroubles(tx))).filter(({ code, about }) => code === 'release.revoked' && about.release === release.id)).toEqual([])
     expect((await inArea((tx) => getRelease(tx, release.id)))!.state).toBe('installed')
     expect(await stops()).toEqual([])
   })

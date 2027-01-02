@@ -134,8 +134,9 @@ for (const protocol of BOTH) {
       // the next look keeps it, and the other owner decides alone
       expect((await nextHour()).changed).toBe(0)
       expect(await statesOf('refunds')).toEqual({ 'action/pay-invoice': 'approved' })
+      expect((await troubles()).map(({ code }) => code)).toEqual(['tools.changed'])
       expect(await confirm(digest, 'mia', { package: 'bonus', entry: 'action/pay-bonus' })).toBe('confirmed')
-      expect(await world.open()).toEqual([])
+      expect([await world.open(), await troubles()]).toEqual([[], []])
     })
 
     test('that changes again after a confirmation: the text that was confirmed stands beside the new one', async () => {
@@ -187,8 +188,25 @@ describe('a tool that nobody can confirm', () => {
       for (const digest of ['', await digestOf(PAY), await digestOf(PAY_NOW)]) expect(await confirm(digest)).toBe('changed_again')
       world.server.tools = [FIND, PAY]
       expect((await nextHour()).changed).toBe(0)
-      expect([await statesOf(), await world.open()]).toEqual([{ 'action/pay-invoice': 'approved' }, []])
+      expect([await statesOf(), await world.open(), await troubles()]).toEqual([{ 'action/pay-invoice': 'approved' }, [], []])
     }
+  })
+
+  test('and whose entry no version in use has any more waits for nobody; a later version with it begins anew', async () => {
+    await world.watch.round('finance', { isStart: true })
+    world.server.tools = [FIND]
+    await nextHour()
+    expect([await statesOf(), (await world.open()).length]).toEqual([{ 'action/pay-invoice': 'outdated' }, 1])
+    const before = world.packages
+    world.packages = [packageOf('refunds', { reads: { 'find-invoice': { tool: 'find', digest: await digestOf(FIND) } } })]
+    expect((await nextHour()).changed).toBe(0)
+    expect([await world.open(), await troubles()]).toEqual([[], []])
+    world.packages = before
+    expect((await nextHour()).changed).toBe(1)
+    expect([await statesOf(), (await world.open()).length]).toEqual([{ 'action/pay-invoice': 'outdated' }, 1])
+    world.server.tools = [FIND, PAY]
+    await nextHour()
+    expect([await statesOf(), await world.open(), await troubles()]).toEqual([{ 'action/pay-invoice': 'approved' }, [], []])
   })
 
   test('was never seen as it was approved: only the new text can be shown', async () => {
@@ -226,9 +244,17 @@ describe('the look itself', () => {
     // it answers again, and the count begins anew
     await world.server.setFault('none')
     expect(await nextHour()).toEqual({ looked: 1, changed: 0, failed: 0 })
+    // what is over stands in nobody's list, and the changed tool still waits
+    expect((await troubles()).map(({ code }) => code)).toEqual(['tools.changed'])
     await world.server.setFault('not_reachable')
     for (let time = 1; time <= 2; time++) await nextHour()
-    expect((await troubles()).find(({ code }) => code === 'tools.no_look')!.times).toBe(2)
+    expect((await troubles()).map(({ code }) => code)).toEqual(['tools.changed'])
+    await nextHour()
+    expect((await troubles()).find(({ code }) => code === 'tools.no_look')!.times).toBe(1)
+    // no package uses the server any more: nobody asks it, and nobody has to confirm its tools
+    world.packages = [packageOf('refunds', {})]
+    expect(await nextHour()).toEqual({ looked: 0, changed: 0, failed: 0 })
+    expect([await troubles(), await world.open()]).toEqual([[], []])
   }, 30_000)
 
   test('is done once an hour, whatever the number of programs', async () => {

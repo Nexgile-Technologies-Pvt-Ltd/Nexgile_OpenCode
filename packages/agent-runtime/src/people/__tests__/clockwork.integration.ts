@@ -423,6 +423,37 @@ describe('emails', () => {
     expect(JSON.stringify([await troubles(), w.warnings])).not.toMatch(/made-up|acme\.test/)
   }, 30_000)
 
+  test('and when they go out again, the operators have nothing more to read, unless one is given up that only the next start sends', async () => {
+    await w.sql`delete from troubles`
+    const people = { ...refundRequest(w, 'x').people, standInRole: null, end: new Date(w.clock.at + 400 * HOUR).toISOString() }
+    await asked({ people: { ...people, role: 'person:ada' } })
+    answers = [1, 2].map(() => new MailDelayed('451: later', '451'))
+    await newClockwork().round()
+    w.clock.forward(5 * MINUTE)
+    await newClockwork().round()
+    expect(await troubles()).toHaveLength(1)
+    // an email to somebody else says nothing about the ones that were refused: a server can have something against one address
+    await asked({ people: { ...people, role: 'person:cora' } })
+    await newClockwork().round()
+    expect([mails.map(({ to }) => to), (await troubles()).length]).toEqual([['cora@acme.test'], 1])
+    w.clock.forward(10 * MINUTE)
+    await newClockwork().round()
+    expect([mails.map(({ to }) => to), await troubles()]).toEqual([['cora@acme.test', 'ada@acme.test'], []])
+
+    await asked({ people: { ...people, role: 'person:ada' } })
+    answers = Array.from({ length: 8 }, () => new MailDelayed('451: later', '451'))
+    for (let minute = 0; minute < 11 * 60; minute += 5) { await newClockwork().round(); w.clock.forward(5 * MINUTE) }
+    await asked({ people: { ...people, role: 'person:cora' } })
+    answers = [new MailDelayed('451: later', '451')]
+    await newClockwork().round()
+    w.clock.forward(5 * MINUTE)
+    await newClockwork().round()
+    expect([mails.length, (await troubles()).length]).toEqual([3, 1])
+    await newClockwork().hurryMails()
+    await newClockwork().round()
+    expect([mails.at(-1)!.to, mails.length, await troubles()]).toEqual(['ada@acme.test', 4, []])
+  }, 30_000)
+
   test('the program starts with a mail server that takes emails: what was given up goes out, and what waits for its next try does not wait', async () => {
     const later = { end: new Date(w.clock.at + 400 * HOUR).toISOString(), standInRole: null }
     const old = await asked({ people: { ...refundRequest(w, 'x').people, ...later, role: 'person:ada' } })

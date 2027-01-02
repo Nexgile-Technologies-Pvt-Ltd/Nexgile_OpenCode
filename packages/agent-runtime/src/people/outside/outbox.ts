@@ -6,7 +6,7 @@
 import { isForTests } from '../../for-tests/index.ts'
 import type { DesignInUse } from '../../mail-designs/index.ts'
 import { openSecret } from '../../secrets/stored.ts'
-import { beginOutsideMail, delayOutsideMail, endOutsideMail, getArea, getOutside, listOutsideMails, takeOutsideMail, type AreaTx } from '../../store/index.ts'
+import { beginOutsideMail, delayOutsideMail, endOutsideMail, getArea, getOutside, listOutsideMails, noteMailGoes, takeOutsideMail, type AreaTx } from '../../store/index.ts'
 import { stopIn } from '../../stops/stored-stops.ts'
 import { type PeopleDeps, scopeOf } from '../deps.ts'
 import { MailRefused } from '../mail/mailer.ts'
@@ -116,6 +116,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
   await store.inArea(areaId, async (tx) => {
     // when the lease was over, somebody else has sent it too, with the same id
     await note(tx, (await hold(tx, mail.outsideId))!.row, 'sent', ready.written, used)
+    if (mail.tries > 1) await noteMailGoes(tx)
   }, 'outside.sent')
   return 'sent'
 }

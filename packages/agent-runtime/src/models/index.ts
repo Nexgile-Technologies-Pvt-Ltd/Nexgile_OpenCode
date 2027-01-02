@@ -3,7 +3,7 @@ export { createModelClient, type HeardAnswer, pricesFor, type LevelsQuestion, ty
 export { CostsBesideRuns, type CostsBesideRunsOptions } from './beside-runs.ts'
 export { callInItsTurn } from './in-line.ts'
 export { azureTokens, type AzureTokens, signedInAs } from './azure.ts'
-export { tellOperators } from './operators.ts'
+export { overForOperators, tellOperators } from './operators.ts'
 export { type ListedModel, listedModel, listedModels, type ModelOfList, PRICE_LIST } from './price-list.ts'
 export { END_OF_LIFE, type EndOfModel, endOfModel, MODEL_END_NOTICE_DAYS, profileOf, type StateOfEnd, stateOfEnd } from './end-of-life.ts'
 export { endingModels, type EndingModel, type ModelsInUse, tellModelEnds } from './ends-soon.ts'

@@ -46,6 +46,8 @@ test('the record goes out while runs work, waits while the receiver is away, and
   await t.start({ parts: undefined }).then(async (next) => {
     await until('the second run is there', () => numbersOf(second).length === 11)
     expect(numbersOf(second)).toEqual(upTo(11))
+    // another program had said that it is away, and this one finds it well
+    await until('the operators read no more of it', async () => !(await next.runtime.store.inArea('finance', (tx) => listTroubles(tx))).some(({ code }) => code === 'telemetry.away'))
     await next.stop()
   })
   expect(t.lines.some((line) => line.event === 'telemetry_failed')).toBe(false)

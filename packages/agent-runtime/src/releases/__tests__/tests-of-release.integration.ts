@@ -159,6 +159,9 @@ describe('what time does to the tests', () => {
     // another thing about the same release is said too
     expect(await releasesWith({ models: () => ({ main: 'made-up-next' }) }).lookAtTests(area)).toMatchObject([{ release: { id: active.id }, reasons: [{ code: 'another_model' }] }])
     expect((await troubles()).map(({ about }) => about.why)).toEqual(['another_model'])
+    // the settings name the tested model again: that is over, and what somebody has seen is not said anew
+    expect(await releases.lookAtTests(area)).toEqual([])
+    expect([await troubles(), (await inArea((tx) => listTroubles(tx, { withNoted: true }))).map(({ about }) => about.why)]).toEqual([[], ['too_old']])
   })
 })
 

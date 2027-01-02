@@ -248,6 +248,7 @@ test('a key that was taken back: it is said once and stands in every area, no nu
   expect(one.said.at(-1)).toEqual({ event: 'studio_connected', runtime: (await link())!.runtimeId })
   expect(await link()).toMatchObject({ refused: null, refusedAt: null })
   expect((await link())!.publicKey).not.toBe(before.publicKey)
+  for (const area of ['finance', 'sales']) expect(await troubles(area)).toEqual([])
   // the Studio of the new pairing has none of the numbers yet
   await pass(5 * MINUTE)
   expect(studio.days.size).toBe(2)
@@ -320,6 +321,7 @@ test('the clock of this server is 10 minutes wrong: it works all the same, and a
   await pass(MINUTE)
   expect(studio.asked.at(-1)!.clockBehindMs).toBe(0)
   expect((await link())!.clockBehindMs).toBe(0)
+  for (const area of ['finance', 'sales']) expect((await troubles(area)).map(({ code }) => code)).not.toContain('studio.clock')
   expect(one.said).toHaveLength(2)
 })
 
