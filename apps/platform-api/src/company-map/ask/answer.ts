@@ -54,7 +54,7 @@ import * as asked from './store.ts'
 import { addsUp, alsoWrong, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookOnce, markOfMap, type SaidBefore, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf, monthsIn } from '@nexgile/shared/databases/asked-in'
-import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWhichOnes, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForPartOf, asksForShare, asksHowMany, asksWhichIsMore, asksWhichOnes, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
 import { secondAsked } from '@nexgile/shared/databases/second-asked'
 
 /** Questions to the model, and how long it may look before it has to end. */
@@ -957,8 +957,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         const linesOfNumbers = numbers.flatMap((number) => lineOf(map!.text, number) ?? [])
         const said = isToldOfSaid ? null : notWritten(look.question, query, [...linesOfNumbers, ...stands.turned], dayIn(now(), q.timeZone), days)
-        // "three months ago" was said already of a number that has no time
-        if (said !== null && !(isToldOfAnother && (said.is === 'span' || said.is === 'month'))) {
+        // "three months ago" was said already of a number that has no time, and one that says how things are today is to lose its time, not to get another year
+        if (said !== null && !(isToldOfAnother && (said.is === 'span' || said.is === 'month')) && !(said.is === 'year' && numbers.some((number) => isOfToday(map!.text, number)))) {
           isToldOfSaid = true
           hints.push(`The question says "${said.said}", and query never uses it: it counts everything, also what is outside of "${said.said}". Write it into WHERE too${said.is === 'country' ? writtenAsCountry(said) : WRITTEN_AS[said.is]}. When query has it in other words, count again as it is.`)
         }
@@ -1238,7 +1238,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfSplit = true
           hints.push(`The question wants a number for each "${split}", and nothing in query is called so. Something near it is not the same. Look whether the map has it, or says that nobody has decided it. When it has none, end with cannot_answer. When query has it under another name, count again as it is.`)
         }
-        if (!isToldOfPercent && (card.unit === '%' || OUT_OF_A_HUNDRED.test(query)) && asksHowMany(question)) {
+        // "how much of the target did we reach?" is answered with a part of a hundred and with an amount
+        if (!isToldOfPercent && (card.unit === '%' || OUT_OF_A_HUNDRED.test(query)) && asksHowMany(question) && !asksForPartOf(question)) {
           isToldOfPercent = true
           hints.push('The question asks how many or how much, and query gives a part of a hundred. Count them themselves, with the same conditions in WHERE. By how many or how much something changed is a difference: turnover FILTER (WHERE during(\'2026\')) - turnover FILTER (WHERE during(\'2025\')). When a share is what was asked for, count again as it is.')
         }
@@ -1266,7 +1267,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfFirstOnes = true
           hints.push(`The question says "${each}", and LIMIT takes the first lines of all of them together: they can all be of one. The first three of each region are QUALIFY rank() OVER (PARTITION BY region ORDER BY turnover DESC) <= 3, behind GROUP BY region, product, and no LIMIT. When the first ones of everything are meant, count again as it is.`)
         }
-        if (!isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
+        if (!isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !DIVIDED.test(query)) {
           isToldOfShare = true
           hints.push("The question asks for a share or a change in percent, and query gives amounts or counts. Work it out in query: 100 * turnover FILTER (WHERE …) / turnover for the share of some rows, 100 * (now - before) / before for a change. What each line has of all of them is 100 * turnover / sum(turnover) OVER (), and what the ten largest have together is SELECT sum(share) FROM (SELECT name, 100 * turnover / sum(turnover) OVER () AS share FROM … GROUP BY name ORDER BY share DESC LIMIT 10). When an amount was asked for after all, count again as it is.")
         }
@@ -1337,6 +1338,8 @@ const WRITTEN_AS = {
 const WORKS_OUT = /[-/]|\bover\b/i
 /** So many months, or years, a question names. */
 const timesIn = (question: string): number => Math.max(new Set(monthsIn(question).map(({ month }) => month)).size, new Set(question.match(/(?<!\d)(?:19|20)\d\d(?!\d)/g)).size)
+/** A share written out is one number over another: "/ 100" makes an amount of a share again. */
+const DIVIDED = /\/(?!\s*100(?:\.0+)?(?![\d.]))/
 const OUT_OF_A_HUNDRED = /(?<![\d.])100(?:\.0+)?\s*\*[^,]*\//
 const writtenAsCountry = ({ said, code }: { said: string; code: string }): string =>
   `, such as country = '${code}' or as the source writes it, and count ${said} alone. The column stands in the table, or in one that it leads to. A region or an office that only lies near it is not the same. When the map has no country for it, end with cannot_answer, missing`

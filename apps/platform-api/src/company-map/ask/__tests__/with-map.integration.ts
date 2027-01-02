@@ -1114,6 +1114,19 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([share]))
     expect(Number((await ask('What share of them came in January?')).answer!.card!.value)).toBeCloseTo(100 / 12, 1)
     expect(model.asked).toHaveLength(1)
+    // "how many" stands in these too, and a part of a hundred is what they ask for
+    for (const question of ['How many of a hundred bills came in January?', 'Wie viele von hundert Rechnungen kamen im Januar?', '100件の請求書のうち、1月に届いたのは何件ですか？', 'How much of our business came in January?']) {
+      model.reset(first([share]))
+      expect(Number((await ask(question)).answer!.card!.value), question).toBeCloseTo(100 / 12, 1)
+      expect(model.asked, question).toHaveLength(1)
+    }
+    model.reset(first([withMap({ query: "SELECT count(*) AS n FROM invoice WHERE during('2026-01')", no_check: 'One way.' })], [share]))
+    expect(Number((await ask('How many of a hundred bills came in January 2026?')).answer!.card!.value)).toBeCloseTo(100 / 12, 1)
+    expect(told()).toContain('The question asks for a share or a change in percent')
+    // "/ 100" makes an amount of a share again
+    model.reset(first([withMap({ query: "SELECT 12 * count(*) FILTER (WHERE during('2026-01')) / 100 AS n FROM invoice", no_check: 'One way.' })], [share]))
+    await ask('How many of every hundred bills came in January 2026?')
+    expect(told()).toContain('The question asks for a share or a change in percent')
   })
   test('hears once that one of two numbers is no answer to which one is more', async () => {
     const both = withMap({ query: 'SELECT turnover, count(*) AS bills FROM invoice', value_column: 'turnover' })
