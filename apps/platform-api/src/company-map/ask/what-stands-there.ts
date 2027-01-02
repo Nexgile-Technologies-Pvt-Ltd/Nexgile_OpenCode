@@ -2,7 +2,7 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { type Askable, type AllOfTheirs, allOfTheirs, asItStandsIn, type CentsLimit, centsLimits, type CheckedQuestion, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, isOnlyOfToday, type KindColumn, lateForOpen, kindsBehind, kindsCounted, kindsElsewhere, kindsIn, linesOfWhom, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, type RoundAbout, roundAbout, speaksOfCents, type TwoDays, twoDaysIn, withoutOwnNames, valueSaid, type WordChosen, wordsApart, wordsChosen, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
+import { type Askable, type AllOfTheirs, allOfTheirs, asItStandsIn, type CentsLimit, centsLimits, type CheckedQuestion, checkQuestion, codesChosen, explainsCodes, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, isOnlyOfToday, type KindColumn, lateForOpen, kindsBehind, kindsCounted, kindsElsewhere, kindsIn, linesOfWhom, type LedElsewhere, ledElsewhere, nearerGroup, numberOfRows, type OtherDay, otherDayIn, type RoundAbout, roundAbout, speaksOfCents, surelyOut, type TwoDays, twoDaysIn, withoutOwnNames, valueSaid, type WordChosen, wordsApart, wordsChosen, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
 import { allOfTheirRows, closedInPlace, codeChosen, goesByDay, goesByTwoDays, ofItsKind, withoutValues, wordLeftOut } from '@nexgile/shared/databases/answer-notes'
 import { judgedIn, languageOf } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits } from '@nexgile/shared/databases/given-numbers'
@@ -194,7 +194,8 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     const isEnglish = languageOf(asking) === 'en'
     // who counts by hand may well leave something out, and only the card says what: pieces that were used, without the jobs that were cancelled (#2557)
     const isByHand = numbers.length === 0 || addsUp(query, numbers)
-    const chosen = wordsChosen(asking, query, checked.question, askable).filter(({ isOut }) => isOut || (isEnglish && !isByHand))
+    const found = wordsChosen(asking, query, checked.question, askable)
+    const chosen = isByHand ? surelyOut(found.filter(({ isOut }) => isOut), checked.question, askable) : found.filter(({ isOut }) => isOut || isEnglish)
     const meant = judges === null && yes.length === 0 && chosen.length === 0 ? [] : meantBy(asking, (await countingEntries(tx, { userId, standing, isPerson: false }, { now: env.now(), kinds: ['word'], ...(mapAt !== undefined && { at: mapAt }) })).entries)
     const flags = yes.filter(({ column, title }) => !meant.some((text) => hasWords(text, column.replaceAll('_', ' ')) || hasWords(text, title)))
     const words = chosen.flatMap((one) => { const values = one.values.filter((value) => !meant.some((text) => hasWords(text, value))); return values.length === 0 ? [] : [{ ...one, values }] })

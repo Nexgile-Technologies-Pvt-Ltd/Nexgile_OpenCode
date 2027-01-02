@@ -54,7 +54,7 @@ import { ofThemAll } from './only-some.ts'
 import * as asked from './store.ts'
 import { addsUp, alsoWrong, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookOnce, markOfMap, type SaidBefore, THE_MAP, toldOfMap } from './with-map.ts'
-import { withoutWeekends } from './working-days.ts'
+import { LASTS, withoutWeekends } from './working-days.ts'
 import { languageOf, monthsIn } from '@nexgile/shared/databases/asked-in'
 import { asksForOne, asksForShare, asksHowMany, asksMoreThanAt, asksWhichIsMore, asksWhichOnes, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
 import { secondAsked } from '@nexgile/shared/databases/second-asked'
@@ -1179,7 +1179,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfDay = true
           hints.push(stands.day)
         }
-        if (!isToldOfWorkingDays && stands.isOfEveryDay) {
+        if (!isToldOfWorkingDays && stands.isOfEveryDay && !LASTS.test(query)) {
           isToldOfWorkingDays = true
           hints.push(withoutWeekends(days, dayIn(now(), q.timeZone)))
         }

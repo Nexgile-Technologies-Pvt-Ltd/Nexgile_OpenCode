@@ -709,6 +709,9 @@ describe('a question over two systems', () => {
     model.reset(first([withMap({ query: "SELECT count(*) AS invoices FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no WHERE customer.region <> 'North'", no_check: 'One way.', unit: 'invoices' })]))
     const byHand = (await ask('How many invoices did we write?')).answer!.card!
     expect([model.asked.length, byHand.says]).toEqual([1, ['What has "North" as "region" of "Customer" does not count here.']])
+    // and nothing where some of the North do count
+    model.reset(first([withMap({ query: "SELECT count(*) AS invoices FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no WHERE (customer.region <> 'North' OR invoice.no < 100)", no_check: 'One way.', unit: 'invoices' })]))
+    expect((await ask('How many invoices did we send?')).answer!.card!.says ?? []).toEqual([])
     // in another language the question can have said so, and then only the model knows
     model.reset(first([some('<>')], [some('<>')]))
     expect((await ask('Wie hoch ist unser Umsatz ohne den Norden?')).answer!.card!.says ?? []).toEqual([])

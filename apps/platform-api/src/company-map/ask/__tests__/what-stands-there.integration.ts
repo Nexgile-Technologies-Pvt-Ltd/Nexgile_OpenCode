@@ -331,6 +331,9 @@ test('a question about working days: the model hears once that Saturdays and Sun
   expect([right.rounds, Number(right.card.value).toFixed(2), (right.card.says ?? []).includes(SAYS), (right.card.says ?? []).includes(ONLY)]).toEqual([2, Number(euros).toFixed(2), false, true])
   const stays = await ask('Turnover per business day in May 2026', each, each)
   expect([stays.rounds, (stays.card.says ?? []).includes(SAYS), (stays.card.says ?? []).includes(ONLY)]).toEqual([2, true, false])
+  // between two days nobody takes the weekends out: the model hears nothing that it cannot do, and the card says it
+  const lasts = await ask('How many working days lie between the invoice and today, on average?', "SELECT avg(days_between(sent_on, today())) AS days FROM invoice WHERE during(sent_on, '2026-05')")
+  expect([lasts.rounds, lasts.told.some((one) => one.includes('divide the number')), (lasts.card.says ?? []).includes(SAYS)]).toEqual([1, false, true])
   expect((await ask('What is our turnover per day in May 2026?', each, each)).card.says ?? []).not.toContain(SAYS)
 })
 

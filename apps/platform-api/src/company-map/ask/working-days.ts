@@ -36,6 +36,9 @@ export function workingDaysIn({ from, to }: Days, today: string): number {
   return found
 }
 
+/** "How many working days lie between order and delivery?" is no number to divide, and nothing in a query takes the weekends out of it: then only the card says that every day counts. */
+export const LASTS = /\b(?:days|weeks|hours|minutes)_between\s*\(|\bdatediff\s*\(/i
+
 /** For the model. `days`: the times of the answer as it says them. */
 export function withoutWeekends(days: string | undefined, today: string): string {
   const [time, other] = [...timesOf(days).values()]

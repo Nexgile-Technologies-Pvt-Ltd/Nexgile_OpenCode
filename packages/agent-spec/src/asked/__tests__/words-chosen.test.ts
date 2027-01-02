@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { link, object } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, wordsChosen } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, surelyOut, wordsChosen } from '../index.ts'
 
 type Field = Record<string, unknown>
 const text = (title: string, more: Field = {}): Field => ({ type: 'string', title, agents_may: ['show', 'group'], ...more })
@@ -30,6 +30,16 @@ test('a word by which a query chooses, or that it leaves out, and the question d
   for (const where of ["state <> 'revoked'", "state != 'revoked'", "state not in ('revoked')", "not (state = 'revoked')", "not (kind is null or state in ('revoked'))"]) expect([where, chosen(asking, contracts(where))]).toEqual([where, ['without Contract state of Contract: revoked']])
   for (const where of ["state = 'revoked'", "state in ('revoked')", "not (state <> 'revoked')", "kind is not null and (state = 'revoked')"]) expect([where, chosen(asking, contracts(where))]).toEqual([where, ['only Contract state of Contract: revoked']])
   expect(chosen(asking, contracts("state not in ('revoked', 'ended') and kind = 'it''s old'"))).toEqual(['without Contract state of Contract: revoked, ended', "only Kind of Contract: it's old"])
+})
+test('no row of it counts only when the condition holds for certain', () => {
+  const out = (query: string): string[] => {
+    const found = checkQuestion(query, world(), { today: '2026-12-31', limit: 100, overLines: 1, isCounted: true })
+    if (!found.ok) throw new Error(`${query}: ${found.problems.map(({ message }) => message).join(' ')}`)
+    return surelyOut(wordsChosen('How many contracts do we have?', query, found.question, world()).filter(({ isOut }) => isOut), found.question, world()).map(({ of, title, values }) => `${title} of ${of}: ${values.join(', ')}`)
+  }
+  for (const where of ["state <> 'revoked'", "kind is not null and state != 'revoked'", "not (state = 'revoked')", "not (kind is null or state in ('revoked'))", "not (state = 'revoked' or kind = 'gas') and id is not null"]) expect([where, out(contracts(where))[0]]).toEqual([where, 'Contract state of Contract: revoked'])
+  expect(out(contracts("state not in ('revoked', 'ended') and kind <> 'gas'"))).toEqual(['Contract state of Contract: revoked, ended', 'Kind of Contract: gas'])
+  for (const query of [contracts("state <> 'revoked' or kind = 'gas'"), contracts("not (state = 'revoked' and kind = 'gas')"), contracts("(state <> 'revoked' or kind is null) and id is not null"), "select case when state <> 'revoked' then 'other' else 'revoked' end as part, count(*) as n from contract group by 1"]) expect([query, out(query)]).toEqual([query, []])
 })
 test('and not in a number that stands beside others and has a name of its own', () => {
   expect(chosen('Contracts that run, and the other ones', "select count(*) filter (where state = 'sleeping') as asleep, count(*) filter (where not (state in ('sleeping'))) as others from contract")).toEqual([])
