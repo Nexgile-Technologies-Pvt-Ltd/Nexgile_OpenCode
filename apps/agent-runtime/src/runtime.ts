@@ -47,6 +47,7 @@ import type { ReadingTests } from '@nexgile/agent-runtime/recognition'
 import type { RingPages } from './page-reading/part.ts'
 import type { PageReaders } from './page-reading/readers.ts'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
+import type { Translator } from '@nexgile/agent-runtime/translations'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Done, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
@@ -342,6 +343,7 @@ export interface Runtime {
   readonly savedAlerts: SavedAlerts
   /** Questions about runs in plain language (OBS-6). */
   readonly runQuestions: RunQuestionDesk
+  readonly translator: Pick<Translator, 'translate'>
   /** The lists of runs that people save as files (SEE-2). */
   readonly runFiles: RunFileDesk
   /** The search by meaning in the documents that agents read. */

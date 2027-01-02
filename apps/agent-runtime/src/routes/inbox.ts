@@ -19,6 +19,7 @@ import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
 import { changePicture, ChangeView, changeView } from '../inbox/change-view.ts'
 import { Now, whatIsNow } from '../inbox/look-again.ts'
+import { InLanguage, inLanguage, languageOf, WHY_NOT_TRANSLATED } from '../inbox/translated.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
 import { EVENTS_PAGE, Told, toldOf } from '../runs/told.ts'
@@ -102,6 +103,17 @@ async function questionOf({ runtime, area, caller }: Context, id: string): Promi
   const view = await questionView(runtime, area, personOf(caller).id, id)
   if (!view) throw nothing()
   return view
+}
+
+const InWhich = z.object({ language: z.string().max(35).transform(languageOf).refine((code) => code !== null, 'is no language, such as de or pt-BR') })
+/** `reading` is null when there is no translation, and `reason` says why. */
+const Read = z.object({ reading: InLanguage.nullable(), reason: z.enum(WHY_NOT_TRANSLATED).nullable() })
+
+/** What waits for a person, in their own language. Only for whoever sees the values. */
+async function readIn({ runtime, area, caller, request }: Context & Pick<RouteContext, 'request'>, kind: 'approval' | 'question', id: string, language: string): Promise<z.input<typeof Read>> {
+  const found = await inLanguage(runtime, area, personOf(caller).id, { kind, id }, language, request.signal)
+  if (!found) throw new HttpError('forbidden', `You do not see the values of this ${kind}.`)
+  return 'reason' in found ? { reading: null, reason: found.reason } : { reading: found.reading, reason: null }
 }
 
 export const problemOf = ({ problem: { code, message, details } }: Refused): z.input<typeof Problem> => {
@@ -207,6 +219,21 @@ export const inboxRoutes = [
       const now = await whatIsNow(runtime, area, { id: params.approval, runId: run.id }, await personHere(ctx))
       if (now === null) throw nothing()
       return now
+    },
+  }),
+  route({
+    id: 'approvals.translate',
+    feature: 'translations',
+    method: 'POST',
+    path: `${AREA}/approvals/:approval/translate`,
+    who: PEOPLE,
+    summary: 'What an approval says, in the language of whoever reads it: each text that is in another one, paragraph by paragraph, by a model of the area. What is decided on stays the text itself. The record of the run keeps who has read what. For whoever sees the values of the approval.',
+    params: ApprovalPath,
+    body: InWhich,
+    answer: Read,
+    async handle(ctx) {
+      await approvalOf(ctx, ctx.params.approval)
+      return readIn(ctx, 'approval', ctx.params.approval, ctx.body.language!)
     },
   }),
   route({
@@ -369,6 +396,21 @@ export const inboxRoutes = [
     params: QuestionPath,
     answer: QuestionView,
     handle: (ctx) => questionOf(ctx, ctx.params.question),
+  }),
+  route({
+    id: 'questions.translate',
+    feature: 'translations',
+    method: 'POST',
+    path: `${AREA}/questions/:question/translate`,
+    who: PEOPLE,
+    summary: 'What a question says and what its form is called, in the language of whoever reads it, as in `approvals.translate`. The answer goes to the run as the person writes it.',
+    params: QuestionPath,
+    body: InWhich,
+    answer: Read,
+    async handle(ctx) {
+      await questionOf(ctx, ctx.params.question)
+      return readIn(ctx, 'question', ctx.params.question, ctx.body.language!)
+    },
   }),
   route({
     id: 'questions.answer',

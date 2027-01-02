@@ -1558,6 +1558,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // this one asks for a refund, so it has no lines of a repository: what they look like with some is in repairs.integration.ts
   'approvals.change': { who: 'any_role', keys: false, status: 404, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/change` }) },
   'approvals.change_picture': { who: 'any_role', keys: false, status: 404, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/change/picture?name=${'a'.repeat(40)}` }) },
+  'approvals.translate': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/translate`, body: { language: 'de' } }) },
   'approvals.now': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/now` }) },
   'approvals.decide': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/decide`, body: { answer: 'yes' } }) },
   'approvals.ask_back': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/ask-back`, body: { question: 'Was it paid before?' } }) },
@@ -1567,6 +1568,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'approvals.alike': { who: 'any_role', keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}/alike` }) },
   'approvals.decide_together': { who: 'any_role', keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/approvals/decide-together', body: { approvals: [await askApproval(program, { together: 'small ones' })], answer: 'yes' } }) },
   'questions.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}` }) },
+  'questions.translate': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/translate`, body: { language: 'de' } }) },
   'questions.answer': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/answer`, body: { answer: { address: 'new' } } }) },
   'questions.add_file': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/files?field=letter&name=letter.txt&type=text/plain`, body: new Blob(['Dear all'], { type: 'application/octet-stream' }) }) },
   'outside_page.look': { who: 'anyone', status: 200, request: async (program) => ofLink(program, 'look') },

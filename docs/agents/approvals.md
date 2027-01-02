@@ -244,6 +244,38 @@ An area can let its people answer approvals and questions in Microsoft Teams and
 - **Somebody with a card needs no email.** The notice ends as `in_chat` in the table [`notices`](database.md), once the chat program has the card. When it does not have it after two minutes, or the card goes while the person is still asked, the email goes out.
 - **Not in Telegram.** The bot there can say that something waits, with a link to the Console, and only when an administrator has switched that on. The answer is given in the Console. That message takes the place of the email, as a card does ([Telegram](telegram-channel.md#say-when-something-waits)).
 
+## In another language
+
+An agent answers a customer in Polish, and whoever has to say yes reads German. With the switch `translations`, the page of an approval and of a question has **Read it in**: the person chooses a language and presses **Translate**, and a model of the area puts each text into it that is in another one. The translation stands below the text, paragraph by paragraph.
+
+- **What is decided on is the text itself.** It stays where it is, and the page says that a model has written the other one. Nothing of a translation goes to the run, to a system or to a customer, and an answer goes to the run as the person writes it.
+- **What is translated:** what will happen and why, what the action is done with, what would come of it, what checks of the company say, what people asked and answered, and the data behind it. Of a question also the titles of its form and the words of its choices. Single words, codes, files, pictures and the emails about an approval are not.
+- **A program compares the two.** It looks for each number, amount, day, code, address and sign, and the page names in red what stands in one of them alone. `1.500,00` and `1,500.00` are the same to it, and so are `14 500` and `14,500`. A day in numbers whose parts have changed places, such as 03/04/2027 and 04/03/2027, is not. When whole sentences are missing it says that too. A word that is wrong, such as a "not" that got lost, it cannot find.
+- **A text that gives orders is only translated.** The model is told that somebody else has written it, and it has nothing but the one tool that gives the translation. Should a text talk it into something all the same, the amount and the account that it has left out are still named on the page.
+- **It is all of it or nothing.** When an answer of the model lacks a paragraph, the Runtime asks for it again, twice at the most. Then the page says that there is no translation, and why.
+- **All texts together** up to 20,000 characters. When there is more, the data behind an action is left out first, and the page says how many texts stand there only as they are. A single text that is longer is left out too, as a whole.
+
+**Who may:** whoever sees what stands there. Others get no translation either.
+
+**What goes to the model:** only what this person sees there, when they press the button, and by the same rules as the texts of an agent. What the [content rules](content-checks.md) hide from a model it does not get, and its sign stays where it stood. Whoever decides reads the true value in both. When the rules refuse the text, or the [class of the case](classes-of-information.md) keeps it from this model, there is no translation, and the page says so.
+
+**In the [record](record.md)** of the run, `text.translated` says who has read it in which language and when, which model wrote it, what it cost, and every word of it beside the text. So it can be seen later what somebody had before them when they said yes. It belongs to the personal data of the case and is deleted with it. When a second person wants the same language, they get these words again, without a model and without a cost.
+
+```yaml
+areas:
+  finance:
+    features: [translations, settings]   # "settings": administrators change the two values in the Console, under Models
+    translations:
+      model: main        # a role in the models of the area
+      money: "2.00"      # for all translations of a day together, in US dollars
+```
+
+Both values can be left out: then `main` translates for at most 2 US dollars a day. The most that a call can cost is set aside before it is made, so several programs together keep to the amount. By its length, a letter of one page costs one to two cents at 3 dollars for a million tokens in and 15 for a million out. The page Cost has all of them under [Beside the runs](usage.md#beside-the-runs).
+
+Programs ask `POST /api/v1/areas/<area>/approvals/<id>/translate` and `POST /api/v1/areas/<area>/questions/<id>/translate` with `{ "language": "de" }`, for a person who is signed in.
+
+**What is not there:** a translation in the cards of chat programs, in emails and on the page for [somebody outside](outside-answers.md), and an answer that a model puts into the language of the customer. It was tried with made-up models. How well a real one translates was not measured yet.
+
 ## Somebody outside the company
 
 A package can ask a customer or an auditor who has no account here, when the area allows their domain. They open one page with a code from an email and answer once. What cannot be taken back they never approve alone. [People outside who answer](outside-answers.md) says all of it.
