@@ -882,6 +882,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'specs.firstSteps.codeAskNobody': 'team',
   'specs.start.code.notHere': 'team',
   'specs.start.documents.askPlaces': 'team',
+  'specs.start.seenByMembers': 'team',
   // shown to who may not connect a Git account, and in a personal space everybody may
   'cloud.start.code.noneAsk': 'team',
   // asking to be let in is about a company's organisation: nobody can ask to join a personal space
