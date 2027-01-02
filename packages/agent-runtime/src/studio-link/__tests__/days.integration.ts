@@ -1,7 +1,7 @@
 /** The numbers of each day (STU-12): each event counts once, on the day of its area, whatever stops, starts again or is deleted meanwhile. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { StudioLinkAgents } from '@nexgile/agent-spec/studio-link'
-import type { Actor, Clock, Json, RunEvent, RunScope } from '../../contracts/index.ts'
+import { type Actor, type Clock, GOES_ON_AS_NEW, type Json, type RunEvent, type RunScope } from '../../contracts/index.ts'
 import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
 import { addSignCost, addStudioLink, addStudioScore, deleteOldAgentDays, deleteOldStudioDays, deleteStudioLink, holdDueSign, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, putReceivers, type StudioDay } from '../../store/index.ts'
 import { Follower } from '../../telemetry/index.ts'
@@ -85,6 +85,20 @@ test('a run for tests is not in them. A run that a run started is no other piece
   }
   await counter().sendAll()
   expect(await days()).toEqual(['2027-01-04 finance refunds: 1 started, 1 done, 0 failed, 0 canceled, 0 overdue, $2'])
+})
+
+test('work that goes on as another run began once and ends once; a run that somebody repeats is work of its own', async () => {
+  const [moved, next, failed, again] = [await w.newRun(), await w.newRun(), await w.newRun(), await w.newRun()]
+  const goesOn = { code: GOES_ON_AS_NEW, message: 'It goes on as a new run.' }
+  await w.sql`update runs set state = 'canceled', ended_at = now(), error = ${goesOn} where id = ${moved.runId}`
+  for (const [run, before] of [[next, moved], [again, failed]] as const) await w.sql`update runs set repeats_run_id = ${before.runId}, origin_run_id = ${before.runId}, origin_at = now() where id = ${run.runId}`
+  for (const [run, how] of [[moved, 'canceled'], [next, 'done'], [failed, 'failed'], [again, 'done']] as const) {
+    await then(run, began)
+    await then(run, model('1'))
+    await then(run, ended(how))
+  }
+  await counter().sendAll()
+  expect(await days()).toEqual(['2027-01-04 finance refunds: 3 started, 2 done, 1 failed, 0 canceled, 0 overdue, $4'])
 })
 
 test('a run whose output is too large for the database counts, and an event that the record cannot name any more holds nothing up', async () => {

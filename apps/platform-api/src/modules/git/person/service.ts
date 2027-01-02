@@ -541,9 +541,14 @@ export class PersonGit {
    * Deletes a person's rows and says what to give back at the servers once the transaction is through (`giveAllBack`). `userId` null:
    * everybody's in the organisation.
    */
-  async take(
+  async take(tx: OrgTx, userId: string | null, which: { rowId?: string; baseUrl?: string }, reason: GoneReason, actor: AuditActor, meta: Meta): Promise<Taken[]> {
+    return (await this.takeCounted(tx, userId, which, reason, actor, meta)).taken
+  }
+
+  /** The same with how many accounts that were: also those of which only the name was kept, so that there is nothing to give back. */
+  async takeCounted(
     tx: OrgTx, userId: string | null, which: { rowId?: string; baseUrl?: string }, reason: GoneReason, actor: AuditActor, meta: Meta,
-  ): Promise<Taken[]> {
+  ): Promise<{ taken: Taken[]; accounts: number }> {
     const rows = await tx.named('git.person.take')<{ id: string; userId: string; provider: PullRequestHost; baseUrl: string; sealed: Uint8Array | null }>`
       delete from person_git_accounts
       where org_id = ${tx.orgId} and (${userId}::uuid is null or user_id = ${userId}::uuid) and (${which.rowId ?? null}::uuid is null or id = ${which.rowId ?? null}::uuid)
@@ -551,11 +556,11 @@ export class PersonGit {
       returning id, user_id as "userId", provider, base_url as "baseUrl", tokens_encrypted as sealed`
     await tx.named('git.person.take_sign_ins')`
       delete from person_git_sign_ins where org_id = ${tx.orgId} and (${userId}::uuid is null or user_id = ${userId}::uuid) and (${which.baseUrl ?? null}::text is null or base_url = ${which.baseUrl ?? null}::text)`
-    for (const row of rows) await this.recordGone(this.deps.auditSink, tx, row.userId, row.provider, reason, actor, meta)
+    await this.deps.auditSink.recordAll(rows.map((row) => this.goneEntry(tx, row.userId, row.provider, reason, actor, meta)), tx)
     // also without a row: a GitHub account that is linked for what agents read counts for the rights of the person too
     if (which.rowId === undefined) await this.accountGone(tx, userId, which.baseUrl ?? null, 'not_linked')
     else for (const row of rows) await this.accountGone(tx, row.userId, row.baseUrl, 'not_linked')
-    return this.opened(tx, rows)
+    return { taken: await this.opened(tx, rows), accounts: rows.length }
   }
 
   /** The same without audit rows, for a hook that writes its own (`recordGone`) once the membership is gone. */
@@ -567,14 +572,17 @@ export class PersonGit {
     return out
   }
 
+  private goneEntry(tx: OrgTx, userId: string, provider: PullRequestHost, reason: GoneReason, actor: AuditActor, { requestId, ip, userAgent }: Meta) {
+    return { action: 'user.git_account_unlinked', orgId: tx.orgId, actor, target: { type: 'user', id: userId }, outcome: 'success', details: { provider, reason }, requestId, ip, userAgent } as const
+  }
+
   recordGone(audit: AuditSink, tx: OrgTx, userId: string, provider: PullRequestHost, reason: GoneReason, actor: AuditActor, meta: Meta): Promise<void> {
-    const { requestId, ip, userAgent } = meta
-    return audit.record({ action: 'user.git_account_unlinked', orgId: tx.orgId, actor, target: { type: 'user', id: userId }, outcome: 'success', details: { provider, reason }, requestId, ip, userAgent }, tx)
+    return audit.record(this.goneEntry(tx, userId, provider, reason, actor, meta), tx)
   }
 
   /** One application goes with every account that was linked through it. The caller writes the audit row. */
-  async takeApp(tx: OrgTx, app: Pick<AppRow, 'id' | 'baseUrl'>, actor: AuditActor, meta: Meta): Promise<Taken[]> {
-    const taken = await this.take(tx, null, { baseUrl: app.baseUrl }, 'sign_in', actor, meta)
+  async takeApp(tx: OrgTx, app: Pick<AppRow, 'id' | 'baseUrl'>, actor: AuditActor, meta: Meta): Promise<{ taken: Taken[]; accounts: number }> {
+    const taken = await this.takeCounted(tx, null, { baseUrl: app.baseUrl }, 'sign_in', actor, meta)
     await tx.named('git.person.app_remove')`delete from git_person_apps where org_id = ${tx.orgId} and id = ${app.id}`
     return taken
   }
@@ -591,9 +599,11 @@ export class PersonGit {
 
   private async opened(tx: OrgTx, rows: ReadonlyArray<{ id: string; baseUrl: string; sealed: Uint8Array | null }>): Promise<Taken[]> {
     const out: Taken[] = []
+    const hosts = new Map<string, PersonHost | null>()
     for (const row of rows) {
       if (!row.sealed) continue
-      const host = await this.hostOf(tx, row.baseUrl, { evenOff: true })
+      if (!hosts.has(row.baseUrl)) hosts.set(row.baseUrl, await this.hostOf(tx, row.baseUrl, { evenOff: true }))
+      const host = hosts.get(row.baseUrl)
       // one that cannot be read any more is deleted all the same
       const access = host && (await this.open(tx, row.id, row.sealed).catch(() => null))
       if (host && access) out.push({ host, access })

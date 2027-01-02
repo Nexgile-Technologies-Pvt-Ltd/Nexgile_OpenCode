@@ -3,7 +3,7 @@ import { unsourcedIn, withWords } from '@nexgile/agent-runtime/claims'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { HeldPart, MessageView } from '@nexgile/agent-runtime/conversations'
-import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, listWaitsFor, type RunState, type RunWaitsFor, type TaskOwner } from '@nexgile/agent-runtime/store'
+import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, listWaitsFor, runsWithSomethingLeft, type RunState, type RunWaitsFor, type TaskOwner } from '@nexgile/agent-runtime/store'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { type Caller, isProgramKey, type KeyCaller } from '../http/caller.ts'
 import { approvalView } from '../inbox/approval-view.ts'
@@ -38,9 +38,11 @@ export const RUNS_OF: Record<TaskState, readonly RunState[]> = {
 
 export const WAITS_FOR: Record<RunWaitsFor['about'], string> = {
   approval: 'for a person here who approves the next step', question: 'for the answer of a person here', event: 'for an event of another system', time: 'for a time', worker: 'for a program of the company',
-  agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read', stop: 'until the work here may go on again',
+  agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read', stop: 'until the work here may go on again', model: 'until a model has time for it',
 }
 const FAILED: Partial<Record<RunState, string>> = { failed: 'The work ended without a result. The people who look after it here can see why.', overdue: 'The work was not done in the time that it has here.' }
+/** Of a task that ended in the middle. What it was stands in no answer: these are the systems of the company. */
+const LEFT = 'Something that it had done by then in the systems here stays as it is. The people who look after it here can see it.'
 
 export interface SeenTask {
   row: AskedTaskRow
@@ -51,8 +53,8 @@ export interface SeenTask {
 }
 
 /** What waits in these runs and in those that their steps have started, the oldest first. */
-export async function waitsOf(runtime: Pick<Runtime, 'store'>, area: string, rows: ReadonlyArray<Pick<AskedTaskRow, 'runId' | 'state'>>): Promise<Map<string, RunWaitsFor[]>> {
-  const open = rows.filter(({ state }) => OVER[state] === undefined).map(({ runId }) => runId)
+export async function waitsOf(runtime: Pick<Runtime, 'store'>, area: string, rows: ReadonlyArray<Pick<AskedTaskRow, 'worksIn' | 'state'>>): Promise<Map<string, RunWaitsFor[]>> {
+  const open = rows.filter(({ state }) => OVER[state] === undefined).map(({ worksIn }) => worksIn)
   if (open.length === 0) return new Map()
   return await runtime.store.inArea(area, async (tx) => {
     const below = await listRunsOfTasks(tx, open, { isOpen: true })
@@ -72,7 +74,7 @@ async function openFor(runtime: Runtime, area: string, { key, person }: Asker, w
     } else if (about === 'approval' && !isProgramKey(key)) {
       const view = await approvalView(runtime, area, person.id, id)
       if (view?.you.may && view.state === 'open' && view.values === 'shown') {
-        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }) } }
+        return { kind: 'approval', id, runId, title: view.title, about: { action: view.action, effect: view.effect, amount: view.amount, input: view.input as JsonObject, ...(view.realSystem !== undefined && { realSystem: view.realSystem }), ...(view.mailSender !== null && { mailSender: view.mailSender }) } }
       }
     }
   }
@@ -84,16 +86,17 @@ const saidBy = (row: AskedTaskRow, id: string, parts: Part[]): TaskStatus['messa
 /** What another program shows to the person whose yes is needed: in words, and for the program. */
 export function approvalToAsk({ id, title, about }: Extract<Open, { kind: 'approval' }>): Part[] {
   const real = about.realSystem === undefined ? '' : `This comes from an area for tests, but nothing says that the system behind "${String(about.realSystem)}" is one for tests too. So it can happen for real. `
-  const how = `${real}This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
+  const sender = about.mailSender === undefined ? '' : about.mailSender === 'failed' ? 'The check of who sent the email behind this has failed: most often somebody else wrote this address into it. ' : 'Nothing proves that the email behind this comes from the address in it, so ask the person another way first. '
+  const how = `${real}${sender}This needs your yes. Answer with one part "data": {"approval": "${id}", "answer": "yes"}, or {"approval": "${id}", "answer": "no", "reason": "…"}.`
   return [{ text: `${title}\n\n${how}` }, { data: { approval: id, title, ...about }, mediaType: 'application/json' }]
 }
 
-function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open | null, why: string | null): TaskStatus {
+function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open | null, why: string | null, hasLeft: boolean): TaskStatus {
   const timestamp = row.changedAt.toISOString()
   const over = OVER[row.state]
   if (over) {
-    const words = why ?? FAILED[row.state]
-    return { state: over, timestamp, ...(words !== undefined && { message: saidBy(row, `${row.runId}.${row.state}`, [{ text: words }]) }) }
+    const words = [why ?? FAILED[row.state], hasLeft ? LEFT : undefined].filter((one) => one !== undefined).join(' ')
+    return { state: over, timestamp, ...(words !== '' && { message: saidBy(row, `${row.runId}.${row.state}`, [{ text: words }]) }) }
   }
   if (open?.kind === 'question') {
     const { id, title, text, form } = open
@@ -113,11 +116,13 @@ export async function seenTasks(runtime: Runtime, area: string, asker: Asker, ro
   const waits = await waitsOf(runtime, area, rows)
   // what the workflow says about its failure belongs to the state, so it is there each time
   const brought = await broughtBy(runtime, area, asker, rows.filter(({ state }) => (artifacts ? OVER[state] !== undefined : state === 'failed')))
+  // whoever breaks it off, or hears that it failed, would take it for not done at all
+  const left = await runtime.store.inArea(area, (tx) => runsWithSomethingLeft(tx, rows.filter(({ state }) => OVER[state] !== undefined && state !== 'done').map(({ runId }) => runId)), 'a2a.left')
   return await severalAtOnce(rows, async (row) => {
-    const its = waits.get(row.runId) ?? []
+    const its = waits.get(row.worksIn) ?? []
     const open = await openFor(runtime, area, asker, its)
     const { artifacts: made = [], why = null } = brought.get(row.runId) ?? {}
-    const status = statusOf(row, its, open, why)
+    const status = statusOf(row, its, open, why, left.has(row.runId))
     return { row, open, state: status.state, task: { id: row.runId, contextId: row.contextId, status, ...(artifacts && made.length > 0 && { artifacts: made }) } }
   })
 }
@@ -155,18 +160,18 @@ interface Brought {
 /** What the runs that are over have brought out: the result, and the files that an agent has written. Only what this caller may read. */
 async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: readonly AskedTaskRow[]): Promise<Map<string, Brought>> {
   if (rows.length === 0) return new Map()
-  const ids = rows.map(({ runId }) => runId)
+  const ids = rows.map(({ worksIn }) => worksIn)
   const ofOne = Math.min(LARGEST_RESULT, Math.floor(LARGEST_RESULTS / rows.length))
   const { ends, files } = await runtime.store.inArea(area, async (tx) => {
     // a step can have started another workflow, whose agent has written the file
     const rootOf = new Map((await listRunsOfTasks(tx, ids, { isOpen: false })).map(({ root, id }) => [id, root]))
     return { ends: await listEndsOfRuns(tx, ids), files: Map.groupBy(await listMadeFiles(tx, [...rootOf.keys()]), ({ runId }) => rootOf.get(runId!)!) }
   }, 'a2a.results')
-  return new Map(await severalAtOnce(rows, async ({ runId, state, address, conversationId, turnId }): Promise<[string, Brought]> => {
-    const end = ends.get(runId)
+  return new Map(await severalAtOnce(rows, async ({ runId, worksIn, state, address, conversationId, turnId }): Promise<[string, Brought]> => {
+    const end = ends.get(worksIn)
     const all: Artifact[] = []
     const made: Artifact[] = []
-    for (const { id, name, type, drawn } of files.get(runId) ?? []) {
+    for (const { id, name, type, drawn } of files.get(worksIn) ?? []) {
       const found = await givenFile(runtime, area, readerOf(asker), id)
       if (found === null || isShut(found)) continue
       made.push({ artifactId: `file-${id}`, name, ...(drawn && { description: 'A picture that a model has made. It is marked as such in its metadata too.' }), parts: [{ url: `${urlOf(runtime.settings, area, address)}/files/${id}`, filename: name, mediaType: type }] })
@@ -174,7 +179,7 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
     let why: string | null = null
     if (conversationId !== null) all.push(...(await answerOf(runtime, area, asker, conversationId, Number(turnId))))
     else if (end !== undefined) {
-      const { said, hasOutput, values, output } = await readEnd(runtime, { area, run: runId, end, reader: readerOf(asker), mostBytes: ofOne })
+      const { said, hasOutput, values, output } = await readEnd(runtime, { area, run: worksIn, end, reader: readerOf(asker), mostBytes: ofOne })
       if (state !== 'done') why = said?.message ?? null
       else {
         if (values === 'shown') {
@@ -193,7 +198,7 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
 }
 
 /** Behind a sentence of which nobody has found a source. Other programs read English. */
-const NO_SOURCE = '(no source says this)'
+const NO_SOURCE = { said: '(no source says this)', did: '(nothing shows that this was done)', will: '(nothing shows that this is going to happen)' }
 
 /**
  * What an agent has answered to a message of this person, and what the signs such as `[source 2]` in it stand for. Where the package wants a source for every
@@ -222,7 +227,7 @@ export function partsOf(said: AnswerView): { text: string; data: JsonObject | nu
   return { text, data: Object.keys(data).length === 0 ? null : (data as unknown as JsonObject) }
 }
 
-const heldOf = ({ claims, held, percent, least, became }: HeldPart): object => ({ claims, held, percent, least, became })
+const heldOf = ({ claims, held, percent, least, became, deeds }: HeldPart): object => ({ claims, held, percent, least, became, ...(deeds !== undefined && { deeds }) })
 
 /**
  * What the workflow gives as data, and as a text the sentence with which it ended: many callers read no data at all. Without a sentence it is the one

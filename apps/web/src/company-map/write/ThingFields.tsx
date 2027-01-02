@@ -2,7 +2,7 @@
  * The form of a thing that lies in several sources (CMP-4): in which objects people know it, which field holds its key there and how that becomes
  * the common one, which source says which ones there are, and which one counts when two of them differ.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { ABOUT_PART, withoutParts, withPart } from '@nexgile/agent-ontology/edit'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
@@ -70,6 +70,7 @@ export interface ThingFieldsProps {
 
 export function ThingFields({ content, disabled, calls, named, read, onPick, onChange }: ThingFieldsProps) {
   const t = useMapText()
+  const id = useId()
   const parts = Object.entries(fieldsOf(content.in)).map(([name, part]) => ({ name, part: fieldsOf(part) }))
   const setPart = (name: string, part: Fields) => onChange({ ...content, in: { ...fieldsOf(content.in), [name]: part } })
   const titleOf = ({ name, part }: (typeof parts)[number]): string => t('companyMap.write.thing.partIn', { name: named.titleOf({ kind: 'object', id: textOf(part.object) }), source: named.sourceOf(textOf(part.source) || name) })
@@ -95,24 +96,26 @@ export function ThingFields({ content, disabled, calls, named, read, onPick, onC
               const rule = Object.fromEntries(Object.entries(part).filter(([field]) => !(ABOUT_PART as readonly string[]).includes(field)))
               const about = Object.fromEntries(ABOUT_PART.flatMap((field) => (part[field] === undefined ? [] : [[field, part[field]]])))
               return (
-                <li key={name} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3" data-thing-part={name} data-field={`in.${name}`}>
-                  <div className="flex min-w-0 items-start justify-between gap-2">
-                    <p dir="auto" className="min-w-0 text-label font-medium wrap-anywhere">{titleOf(one)}</p>
-                    <button type="button" aria-label={t('companyMap.write.thing.removePart', { name: titleOf(one) })} disabled={disabled} onClick={() => onChange(withoutParts(content, [name]))} className="-m-1 grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-part-remove=""><X aria-hidden="true" className="size-4" /></button>
-                  </div>
-                  <KeyFields
-                    label={t('companyMap.write.thing.key')} object={object} value={KEY_NAMES(part.key)} disabled={disabled}
-                    onChange={(names) => setPart(name, withKey(part, names))}
-                  />
-                  {part.match === undefined ? <KeyRuleFields rule={rule} isJoined={KEY_NAMES(part.key).length > 1} disabled={disabled} onChange={(next) => setPart(name, { ...about, ...next })} /> : (
-                    <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm" data-part-match={textOf(part.match)}>
-                      <p className="min-w-0 wrap-anywhere">{t('studio.map.say.partMatch', { match: textOf(part.match) })}</p>
-                      <SecondaryButton type="button" disabled={disabled} onClick={() => setPart(name, withField(part, 'match', undefined))}>{t('companyMap.write.thing.useRule')}</SecondaryButton>
+                <li key={name} data-thing-part={name} data-field={`in.${name}`}>
+                  <div role="group" aria-labelledby={`${id}-${name}`} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3">
+                    <div className="flex min-w-0 items-start justify-between gap-2">
+                      <p id={`${id}-${name}`} dir="auto" className="min-w-0 text-label font-medium wrap-anywhere">{titleOf(one)}</p>
+                      <button type="button" aria-label={t('companyMap.write.thing.removePart', { name: titleOf(one) })} disabled={disabled} onClick={() => onChange(withoutParts(content, [name]))} className="-m-1 grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-part-remove=""><X aria-hidden="true" className="size-4" /></button>
                     </div>
-                  )}
-                  {part.match === undefined && <SeveralRows part={part} object={object} disabled={disabled} onChange={(next) => setPart(name, next)} />}
-                  {(parts.length > 1 || part.missing !== undefined) && <MissingFields value={part.missing} disabled={disabled} onChange={(next) => setPart(name, withField(part, 'missing', next))} />}
-                  <OtherNames part={part} object={object} known={[...new Set(parts.filter((other) => other !== one).flatMap((other) => Object.keys(fieldsIn(read, 'object', textOf(other.part.object))).flatMap((own) => nameInThing(fieldsOf(other.part.fields), own) ?? [])))]} disabled={disabled} onChange={(fields) => setPart(name, withField(part, 'fields', fields))} />
+                    <KeyFields
+                      label={t('companyMap.write.thing.key')} object={object} value={KEY_NAMES(part.key)} disabled={disabled}
+                      onChange={(names) => setPart(name, withKey(part, names))}
+                    />
+                    {part.match === undefined ? <KeyRuleFields rule={rule} isJoined={KEY_NAMES(part.key).length > 1} disabled={disabled} onChange={(next) => setPart(name, { ...about, ...next })} /> : (
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm" data-part-match={textOf(part.match)}>
+                        <p className="min-w-0 wrap-anywhere">{t('studio.map.say.partMatch', { match: textOf(part.match) })}</p>
+                        <SecondaryButton type="button" aria-describedby={`${id}-${name}`} disabled={disabled} onClick={() => setPart(name, withField(part, 'match', undefined))}>{t('companyMap.write.thing.useRule')}</SecondaryButton>
+                      </div>
+                    )}
+                    {part.match === undefined && <SeveralRows part={part} object={object} disabled={disabled} onChange={(next) => setPart(name, next)} />}
+                    {(parts.length > 1 || part.missing !== undefined) && <MissingFields value={part.missing} disabled={disabled} onChange={(next) => setPart(name, withField(part, 'missing', next))} />}
+                    <OtherNames part={part} object={object} known={[...new Set(parts.filter((other) => other !== one).flatMap((other) => Object.keys(fieldsIn(read, 'object', textOf(other.part.object))).flatMap((own) => nameInThing(fieldsOf(other.part.fields), own) ?? [])))]} disabled={disabled} onChange={(fields) => setPart(name, withField(part, 'fields', fields))} />
+                  </div>
                 </li>
               )
             })}

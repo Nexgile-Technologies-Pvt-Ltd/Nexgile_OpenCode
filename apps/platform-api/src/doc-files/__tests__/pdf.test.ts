@@ -552,7 +552,7 @@ describe('what is added to the file at its end', () => {
     const made = await pdf(Array.from({ length: 1500 }, (_, i) => `# Heading number ${i}`).join('\n\n'), { head: { appendices: [] } })
     expect(made.bookmarks).toHaveLength(1500)
     expect(made.stored).toContain('/DisplayDocTitle true')
-  })
+  }, 60_000)
 
   test('a file that is not as Typst writes it is refused, not broken', () => {
     const properties = { title: 'T', subject: 'S', language: 'en', custom: {} }

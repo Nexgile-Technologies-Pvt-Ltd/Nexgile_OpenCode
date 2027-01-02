@@ -37,7 +37,7 @@ export function ProgrammeSetting({ programme: p, orgSlug, busy, problem, onPubli
         </div>
         <DangerButton className="min-h-9" disabled={busy} onClick={onLeave} aria-label={t('specs.programmes.settings.leaveOf', { name: p.name })} data-programme-leave="">{t('specs.programmes.settings.leave')}</DangerButton>
       </div>
-      <div className="flex flex-col gap-1">
+      <div role="group" aria-label={p.name} className="flex flex-col gap-1">
         <label className="flex w-fit items-start gap-2 text-label-sm font-medium">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={p.publishes} aria-disabled={busy || undefined} aria-describedby={`${id}-hint`} onChange={event => onPublish(event.target.checked)} data-programme-publish={p.publishes} />
           {t('specs.programmes.settings.publish')}

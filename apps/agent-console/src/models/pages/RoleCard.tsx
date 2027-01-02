@@ -203,7 +203,7 @@ export function RoleCard({ area, me, role, connections, timeZone, listDay, hasMa
       </div>
     </section>
     {mayHaveLevels(role) && lines.length > 0 && (
-      <LevelsCard role={role} draft={draft} saved={setting?.value ?? asValue(role)} connections={connections} known={knownModels} models={models} canAdd={canAdd} isOpen={isOpen} change={change}>
+      <LevelsCard role={role} draft={draft} saved={setting?.value ?? asValue(role)} connections={connections} known={knownModels} models={models} canAdd={canAdd} isOpen={isOpen} timeZone={timeZone} change={change}>
         {isOfLevels && save}
       </LevelsCard>
     )}

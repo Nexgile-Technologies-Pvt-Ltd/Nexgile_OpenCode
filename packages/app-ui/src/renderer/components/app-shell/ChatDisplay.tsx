@@ -42,6 +42,7 @@ import {
   isSessionUiPreview,
 } from "@nexgile/ui"
 import type { HtmlPreviewFile } from "@nexgile/ui"
+import { keepReadUntilAnswered } from "@/lib/kept-read"
 import { preferencesObject } from "@/lib/preferences-form"
 import { useRoleAllows } from "@/host"
 import { DeliverablePreviewOverlay } from "@/components/deliverables/DeliverablePreviewOverlay"
@@ -804,16 +805,17 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
 
   // Load diff viewer settings from preferences on mount
   useEffect(() => {
-    window.electronAPI.readPreferences().then(({ content }) => {
-      try {
-        const prefs = JSON.parse(content)
-        if (prefs.diffViewer) {
-          setDiffViewerSettings(prefs.diffViewer)
-        }
-      } catch {
-        // Ignore parse errors, use defaults
-      }
+    const kept = keepReadUntilAnswered({
+      read: async (isCurrent) => {
+        const { content } = await window.electronAPI.readPreferences()
+        const { diffViewer } = preferencesObject(content)
+        if (isCurrent() && diffViewer) setDiffViewerSettings(diffViewer as Partial<DiffViewerSettings>)
+      },
+      onNothing: (error, willRetry) => { if (!willRetry) console.warn('[ChatDisplay] The diff layout was not read:', error) },
+      onReconnected: window.electronAPI.onReconnected?.bind(window.electronAPI),
     })
+    void kept.refresh()
+    return kept.stop
   }, [])
 
   // Persist diff viewer settings to preferences when changed

@@ -21,10 +21,11 @@ const ONLY_IN_BUN: Record<string, string> = {
 test('what the desktop app runs asks nothing of Bun', async () => {
   const found = new Set<string>()
   for (const folder of RUN_BY_THE_DESKTOP) {
-    for await (const file of new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: join(ROOT, folder) })) {
-      if (/(^|\/)(__tests__|__fixtures__|tests?|testing)\/|\.(test|isolated|integration)\.tsx?$|\.test-[\w-]+\.ts$|\.d\.ts$/.test(file)) continue
+    for await (const name of new Bun.Glob('**/*.{ts,tsx}').scan({ cwd: join(ROOT, folder) })) {
+      const file = name.replaceAll('\\', '/')
+      if (/(^|\/)(__tests__|__fixtures__|tests?|testing)\/|\.(test|isolated|integration)\.tsx?$|\.test-[\w-]+\.ts$|-testing\.ts$|\.d\.ts$/.test(file)) continue
       const code = readFileSync(join(ROOT, folder, file), 'utf8').split('\n').filter(line => !/^\s*(\*|\/\/|\/\*)/.test(line)).join('\n')
-      if (/(?<![\w.'"`$?])Bun\??\.[a-zA-Z$]+|from ['"]bun(:\w+)?['"]/.test(code)) found.add(`${folder}/${file}`.replaceAll('\\', '/'))
+      if (/(?<![\w.'"`$?])Bun\??\.[a-zA-Z$]+|from ['"]bun(:\w+)?['"]/.test(code)) found.add(`${folder}/${file}`)
     }
   }
   expect([...found].sort()).toEqual(Object.keys(ONLY_IN_BUN).sort())

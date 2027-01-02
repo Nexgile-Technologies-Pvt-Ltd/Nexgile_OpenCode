@@ -18,6 +18,9 @@ export interface Split extends FieldAt {
   ways: Map<string, readonly Step[]>
 }
 export const DAY_SPLITS = ['year', 'quarter', 'month', 'week', 'day'] as const
+/** What comes again: all Mondays together, or every January of several years. */
+export const DAY_CYCLES = ['quarter_of_year', 'month_of_year', 'weekday', 'day_of_month'] as const
+export const isCycle = (by: string): by is (typeof DAY_CYCLES)[number] => (DAY_CYCLES as readonly string[]).includes(by)
 
 export interface Splits {
   fields: Split[]

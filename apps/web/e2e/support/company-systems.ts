@@ -2,6 +2,7 @@
  * MCH-12 (#2337): the made-up company's network (`infra/dev/company-network.ts`) beside the browser, and the real relay in it, so that a test opens
  * its systems for workspaces and a workspace reaches them. The parts of the file that name the systems come from the network itself.
  */
+import type { ChildProcess } from 'node:child_process'
 import { resolve } from 'node:path'
 import { setFlag } from './admin.ts'
 import { expect } from './fixtures.ts'
@@ -29,6 +30,10 @@ export class CompanySystems extends Plant<Company, { do: 'asked' }> {
 
   constructor(options: { database?: boolean; mirror?: boolean; tools?: boolean } = {}) {
     super({ system: NETWORK, args: [...(options.database ? [] : ['--no-database']), ...(options.mirror ? ['--mirror'] : []), ...(options.tools ? ['--tools'] : [])], tokens: [], named: ({ at }) => ({ ...at.relay, hosts: [...at.relay.hosts, ...this.hosts], systems: [...at.relay.systems, ...this.more] }) })
+  }
+  /** Its database is a program of its own, which a killed network leaves running: so the network hears that the test is over, and ends both. */
+  protected override end(system: ChildProcess): void {
+    system.disconnect()
   }
   asked(): Promise<Asked> {
     return this.ask<Asked>({ do: 'asked' })

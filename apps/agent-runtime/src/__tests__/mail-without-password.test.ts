@@ -2,13 +2,16 @@
  * A mailbox of Microsoft 365, which takes no password: the program gets a token as an application of the company and comes in with that. The mail server and the
  * sign-in are made up, over TLS and HTTP, and answer as https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth says.
  */
-import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startMailServer, type TestMailServer } from '@nexgile/agent-runtime/people/testing'
 import { testCertificates } from '@nexgile/agent-runtime/telemetry/testing'
 import { MadeUpService } from '@nexgile/agent-runtime/testing'
+
+// each test waits for a program that it starts, which takes its time on a machine that does other work too
+setDefaultTimeout(30_000)
 
 const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-mail-'))
 const secret = join(folder, 'mail-secret')

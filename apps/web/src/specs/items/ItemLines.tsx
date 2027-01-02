@@ -178,7 +178,7 @@ function TestsOfLine({ id, line, found, state, tests, problem, onProblem, now, l
         <ul>
           {found.tests.map((test) => (
             <TestRow key={test.id} test={test} isHidden={!state.runs} {...{ now, locale, orgSlug, projectKey }}>
-              {mayLink && test.changed && <button type="button" className="item-link" disabled={busy !== null} onClick={() => void change(test.id, { add: [test.id] })} data-line-test-fits="">{t('specs.workItems.lines.stillFits')}</button>}
+              {mayLink && test.changed && <button type="button" className="item-link" disabled={busy !== null} aria-label={t('specs.workItems.lines.stillFitsLabel', { key: test.key })} onClick={() => void change(test.id, { add: [test.id] })} data-line-test-fits="">{t('specs.workItems.lines.stillFits')}</button>}
               {mayLink && <button type="button" className="item-link" disabled={busy !== null} aria-label={t('specs.workItems.lines.takeOffLabel', { key: test.key })} onClick={() => void change(test.id, { remove: [test.id] })} data-line-test-off="">{t('specs.workItems.lines.takeOff')}</button>}
             </TestRow>
           ))}

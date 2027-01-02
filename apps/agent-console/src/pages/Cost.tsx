@@ -2,6 +2,7 @@
  * `areas/<area>/cost`: what the calls of models cost, day by day and by agent, workflow and model. The days stand in the address (docs/agents/console.md).
  * In an area with limits, those that are nearest to their end stand beside it, and `areas/<area>/cost/budgets`, where they all stood before, leads to
  * the page Limits. In one with the reports of its use, the page shows those (`usage/pages/Use.tsx`), and the days when the address asks for them.
+ * `areas/<area>/cost/bill` is for whoever compares it with the bill of a maker (`usage/pages/Bill.tsx`).
  */
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { CHOICES, daysOf, MOST_DAYS, periodOf, type Cost as Sum, type Costs, type Period } from '../agents/cost.ts'
@@ -13,12 +14,15 @@ import { Beside } from '../budgets/pages/Beside.tsx'
 import { LimitsCard } from '../budgets/pages/LimitsCard.tsx'
 import { stoppedParts } from '../budgets/words.ts'
 import { Section } from '../inbox/pages/parts.tsx'
+import { withLateTexts } from '../i18n/index.ts'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { areaPath } from '../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { ANY_MODEL, type Filter } from '../runs/filter.ts'
 import { asksForDays } from '../usage/asked.ts'
 import { BesideRuns } from '../usage/pages/BesideRuns.tsx'
 import { RunsOf } from '../usage/pages/RunsOf.tsx'
+import { ToBill } from '../usage/pages/ToBill.tsx'
 import { Use } from '../usage/pages/Use.tsx'
 import { runsPath } from '../usage/runs.ts'
 import { Button } from '../ui/Button.tsx'
@@ -36,6 +40,8 @@ const EVERY_MS = 60_000
 /** Of agents, workflows or models, before somebody asks for the others. */
 const FIRST_ROWS = 20
 
+const BILL = { path: 'cost/bill', load: async () => (await withLateTexts(import('../usage/pages/Bill.tsx'), 'agents.cost', 'agents.stop', 'agents.stop.covers', 'content.kind', 'models.kind', 'usage')).BillPage }
+
 export function Cost(props: ConsolePageProps) {
   const { address } = useConsole()
   const { area, me, rest: [part] } = props
@@ -44,6 +50,7 @@ export function Cost(props: ConsolePageProps) {
     if (isMoved) address.go(areaPath(area.id, 'limits'), { replace: true, isByPerson: true })
   }, [isMoved])
   if (isMoved) return null
+  if (part === 'bill') return <OpenPage page={BILL} {...props} />
   if (!area.features?.includes('usage') || asksForDays(address.query())) return <DaysOfCost {...props} />
   return <Use area={area} me={me} around={(parts) => <AroundUse area={area} {...parts} />} />
 }
@@ -87,7 +94,7 @@ function DaysOfCost({ area, me }: ConsolePageProps) {
           {area.features?.includes('budgets') && <LinkButton to={areaPath(area.id, 'limits')}>{t('problems.to.cost')}</LinkButton>}
           {maySetStops(area.roles) && (
             <span data-tour-at="stop" className="inline-flex">
-              <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />
+              <StopButton area={area} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />
             </span>
           )}
         </div>
@@ -106,7 +113,8 @@ function DaysOfCost({ area, me }: ConsolePageProps) {
                     {t('usage.toMonths')}
                   </Link>
                 </>
-              )}
+              )}{' '}
+              <ToBill area={area.id} />
             </p>
           }
         >

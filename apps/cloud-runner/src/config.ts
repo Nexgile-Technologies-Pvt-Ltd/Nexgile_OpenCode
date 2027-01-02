@@ -70,8 +70,8 @@ export interface RunnerConfig {
   layersUrl?: string
   /** `NEXGILE_RUNNER_PHONES_ON_TRIAL` (MCH-8): phones where the machine has no virtualisation. Never where the runner is deployed. */
   phonesOnTrial?: PhoneTrial
-  /** `NEXGILE_RUNNERS_ON_ONE_HOST`: how many runners of this user id the machine has at once (`process-limits.ts`). Never where the runner is deployed. */
-  onOneHost?: number
+  /** `NEXGILE_RUNNER_SHARES_MACHINE`: other workspaces run beside this one, with the same user id on the same kernel (`process-limits.ts`). */
+  sharesMachine?: boolean
   /** SHW-6: another store for the extensions of the editor in the browser than Open VSX, in the same form. */
   extensionStoreUrl?: string
   configDir: string
@@ -384,10 +384,6 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   const phonesOnTrial = trialRaw === 'made-up' || trialRaw === 'without-kvm' ? trialRaw : undefined
   if (trialRaw && !phonesOnTrial) problems.push('NEXGILE_RUNNER_PHONES_ON_TRIAL must be made-up or without-kvm')
   if (trialRaw && deployed) problems.push(`NEXGILE_RUNNER_PHONES_ON_TRIAL is refused when NEXGILE_ENV is ${environment}`)
-  const onOneHostRaw = get('NEXGILE_RUNNERS_ON_ONE_HOST') ?? '1'
-  const onOneHost = /^[1-9]\d?$/.test(onOneHostRaw) ? Number(onOneHostRaw) : 1
-  if (String(onOneHost) !== onOneHostRaw) problems.push('NEXGILE_RUNNERS_ON_ONE_HOST must be a whole number from 1 to 99')
-  if (onOneHost > 1 && deployed) problems.push(`NEXGILE_RUNNERS_ON_ONE_HOST is refused when NEXGILE_ENV is ${environment}`)
   if (phonesOnTrial === 'made-up' && !layersUrl) problems.push('NEXGILE_RUNNER_PHONES_ON_TRIAL=made-up needs NEXGILE_RUNNER_LAYERS_URL')
   // RUN-09: the runner's own allow-list follows the gateway's rules (RUN-16's per-command proxy reads it);
   // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
@@ -475,7 +471,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     timeScale,
     ...(layersUrl ? { layersUrl } : {}),
     ...(phonesOnTrial ? { phonesOnTrial } : {}),
-    ...(onOneHost > 1 ? { onOneHost } : {}),
+    ...(get('NEXGILE_RUNNER_SHARES_MACHINE') === '1' ? { sharesMachine: true } : {}),
     ...(extensionStoreUrl ? { extensionStoreUrl } : {}),
     configDir: configDir!,
     homeDir: homeDir!,

@@ -69,8 +69,9 @@ export async function startOfAgentScript(ctx: SessionToolContext, { language, sc
     write(path);
     const real = inputs.map(input => realpathSync(input));
     const args = [path, ...real, ...(output ? [join(writable, relative(dataDir, output))] : [])];
-    // What lies in the data folder is there anyway, and a script could put a link in its place
-    const isolation = isolateAgentScript(program.command, args, { writable, readable: [path, ...real.filter(input => !isPathWithinDirectory(input, writable))], program: program.places });
+    // What lies in the data folder is there anyway, and a script could put a link in its place. The folder of the script and not the file alone: Bun lists the folder of what it
+    // starts, and on a Mac it found no script otherwise
+    const isolation = isolateAgentScript(program.command, args, { writable, readable: [own, ...real.filter(input => !isPathWithinDirectory(input, writable))], program: program.places });
     if (!isolation && !plainly) {
       release();
       return null;

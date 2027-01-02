@@ -18,7 +18,7 @@ import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { projectsAtom } from '@/atoms/projects'
-import { newProjectRequestAtom, projectDraftsAtom, readDraft } from '@/atoms/project-drafts'
+import { newProjectRequestAtom, projectDraftsAtom, readDraft, withDraft } from '@/atoms/project-drafts'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
@@ -95,11 +95,7 @@ export function ProjectsHome() {
   const draft = readDraft(drafts, activeWorkspaceId)
   const deleteDraft = () => {
     if (!activeWorkspaceId) return
-    setDrafts(prev => {
-      const copy = { ...prev }
-      delete copy[activeWorkspaceId]
-      return copy
-    })
+    setDrafts(prev => withDraft(prev, activeWorkspaceId, null))
   }
 
   const dateFormat = React.useMemo(

@@ -7,7 +7,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
-import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, orgHomePath, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_IN, signedInMessage, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
+import { owedSignOutIn } from '../owed-sign-out'
+import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, orgHomePath, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGN_OUT_RETRY_MS, SIGNED_IN, signedInMessage, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
 
 const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' }
 const ACME = { orgId: '00000000-0000-4000-8000-0000000000a1', slug: 'acme-dev', name: 'Acme Dev', role: 'owner' as const }
@@ -29,7 +30,7 @@ function unauthenticated() {
 }
 
 /** A client whose answers the test queues, a channel, a clock and recorded navigations. */
-function harness(pagePath?: () => string) {
+function harness(pagePath?: () => string, owed = { session: null as string | null }) {
   const calls: Array<{ id: string; input: unknown }> = []
   const answers: Array<() => Promise<unknown>> = []
   const csrf: Array<string | null> = []
@@ -38,6 +39,7 @@ function harness(pagePath?: () => string) {
   const saidSignedIn: unknown[] = []
   /** Whose unsent words were kept and given back, with the state of the tab at that moment. */
   const unsent: string[] = []
+  const keptFor: string[] = []
   const assigned: string[] = []
   const remembered: string[] = []
   const timers: Array<{ fn: () => void; ms: number }> = []
@@ -64,6 +66,7 @@ function harness(pagePath?: () => string) {
   }
   store = new SessionStore({
     ...(pagePath ? { pagePath } : {}),
+    owed: { read: () => owed.session, write: (session) => void (owed.session = session) },
     client: client as never,
     channel: { postMessage: m => void ((m as { type?: unknown }).type === SIGNED_IN ? saidSignedIn : posted).push(m), addEventListener: (_type, fn) => void (listener = fn) },
     now: () => clock,
@@ -76,6 +79,8 @@ function harness(pagePath?: () => string) {
     rememberReauth: page => void remembered.push(page),
     hidden: () => hidden,
     unsent: { keep: who => void unsent.push(`keep ${who} ${store.snapshot().state}`), giveBack: who => void unsent.push(`back ${who}`) },
+    keepOnlyFor: who => void keptFor.push(`${who} ${store.snapshot().state}`),
+    forgetChats: async who => void events.push(`chats of ${who} go`),
     clearBrowserData: (signsOut) => {
       clearings++
       signedOut.push(signsOut)
@@ -97,9 +102,21 @@ function harness(pagePath?: () => string) {
     posted,
     saidSignedIn,
     unsent,
+    keptFor,
     assigned,
     remembered,
     timers,
+    owed,
+    /** Runs what waits for a while, until `done`. */
+    async passes(done: Promise<unknown>) {
+      let isDone = false
+      void done.finally(() => { isDone = true })
+      for (let turn = 0; turn < 50 && !isDone; turn++) {
+        await new Promise((resolve) => setImmediate(resolve))
+        if (!isDone) timers.shift()?.fn()
+      }
+      await done
+    },
     answer(value: unknown) {
       answers.push(async () => value)
     },
@@ -247,6 +264,24 @@ describe('refreshing', () => {
     expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
     expect(h.store.orgBySlug('beta')).toEqual(BETA)
     expect(h.store.orgBySlug('nope')).toBeUndefined()
+  })
+
+  test('the service can only be read, or cannot write down where the person is: this tab goes to the organisation all the same', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    const failed = (status: number, over: { requestId?: string } = { requestId: 'req-1' }) =>
+      new PlatformApiError({ status, code: status === 0 ? 'network' : 'unavailable', message: 'me.currentOrg.set', routeId: 'me.currentOrg.set', ...over })
+    h.fail(failed(503))
+    await h.store.setCurrentOrg(BETA.orgId)
+    expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
+    expect(h.calls.map(c => c.id)).toEqual(['me.get', 'me.currentOrg.set'])
+    // nobody answered, something on the way did, or it is a no: the page says so
+    for (const error of [failed(0, {}), failed(502, {}), failed(404)]) {
+      h.fail(error)
+      await expect(h.store.setCurrentOrg(ACME.orgId)).rejects.toBe(error)
+      expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
+    }
   })
 
   test('another tab opened another organisation: this tab goes on with the one whose page it shows', async () => {
@@ -699,6 +734,30 @@ describe('signOut (step 11)', () => {
     expect(k.assigned).toEqual(['/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account'])
   })
 
+  test('whose browser it is now is settled before the pages have a session, and once (#2215)', async () => {
+    const h = harness()
+    h.answer(me())
+    h.answer(me())
+    await h.store.ensureLoaded()
+    await h.store.refresh()
+    expect(h.keptFor).toEqual([`${me().user.id} loading`])
+  })
+
+  test('the chats that are in this browser only stay, and go before the page does when the person says so (#2215)', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: null })
+    await h.store.signOut()
+    expect(h.events.filter(event => event.startsWith('chats'))).toEqual([])
+    const k = harness()
+    k.answer(me())
+    await k.store.ensureLoaded()
+    k.answer({ endSessionUrl: null })
+    await k.store.signOut({ forgetsChats: true })
+    expect(k.events.slice(-3)).toEqual(['clear done', `chats of ${me().user.id} go`, 'assign /sign-in'])
+  })
+
   test('pressed twice it happens once, and the tab goes to the provider: the second call would answer 401 and lead to /sign-in', async () => {
     const h = harness()
     h.answer(me())
@@ -711,12 +770,16 @@ describe('signOut (step 11)', () => {
     expect([h.assigned, h.posted]).toEqual([['https://accounts.example/logout'], [SIGNED_OUT_MESSAGE]])
   })
 
+  const noAnswer = () => new PlatformApiError({ status: 0, code: 'network', message: 'auth.signOut: failed', routeId: 'auth.signOut' })
+  const down = () => new PlatformApiError({ status: 503, code: 'unavailable', message: 'auth.signOut: only to be read', routeId: 'auth.signOut' })
+
   test('a failed call still clears the tab and goes to /sign-in; a javascript: address is never followed', async () => {
     const h = harness()
     h.answer(me())
     await h.store.ensureLoaded()
-    h.fail(new PlatformApiError({ status: 0, code: 'network', message: 'auth.signOut: failed', routeId: 'auth.signOut' }))
-    await h.store.signOut()
+    for (let tryNo = 0; tryNo <= SIGN_OUT_RETRY_MS.length; tryNo++) h.fail(noAnswer())
+    await h.passes(h.store.signOut())
+    expect(h.calls.filter((c) => c.id === 'auth.signOut')).toHaveLength(SIGN_OUT_RETRY_MS.length + 1)
     expect(h.store.snapshot().state).toBe('signed-out')
     expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
     expect(h.assigned).toEqual(['/sign-in'])
@@ -726,6 +789,67 @@ describe('signOut (step 11)', () => {
     k.answer({ endSessionUrl: 'javascript:alert(1)' })
     await k.store.signOut()
     expect(k.assigned).toEqual(['/sign-in'])
+  })
+
+  test('a platform that answers again after a moment: signed out as always, and nothing is owed', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.fail(down())
+    h.answer({ endSessionUrl: 'https://accounts.example/logout' })
+    const leaving = h.store.signOut()
+    expect(h.owed.session).toBe(me().session.id)
+    await h.passes(leaving)
+    expect([h.assigned, h.owed.session]).toEqual([['https://accounts.example/logout'], null])
+  })
+
+  test('one that the platform could not do is not forgotten: the next page shows nothing of the person, and ends the session as soon as it can', async () => {
+    const here = harness()
+    here.answer(me())
+    await here.store.ensureLoaded()
+    for (let tryNo = 0; tryNo <= SIGN_OUT_RETRY_MS.length; tryNo++) here.fail(down())
+    await here.passes(here.store.signOut())
+
+    const next = harness(undefined, here.owed)
+    const seen: string[] = []
+    next.store.subscribe(() => void seen.push(next.store.snapshot().state))
+    next.hide(true)
+    next.answer(me())
+    for (let tryNo = 0; tryNo <= SIGN_OUT_RETRY_MS.length; tryNo++) next.fail(down())
+    await next.passes(next.store.ensureLoaded())
+    expect(next.store.snapshot()).toMatchObject({ state: 'error', owesSignOut: true })
+    // nobody looks at the page, and it asks again all the same
+    next.answer(me())
+    next.answer({ endSessionUrl: 'https://accounts.example/logout' })
+    next.timers.shift()!.fn()
+    await next.passes(new Promise((resolve) => setImmediate(resolve)))
+    expect(next.store.snapshot()).toEqual({ state: 'signed-out', signedOutLate: true })
+    expect([next.assigned, next.owed.session]).toEqual([['https://accounts.example/logout'], null])
+    expect(seen).not.toContain('signed-in')
+    expect(next.saidSignedIn).toEqual([])
+  })
+
+  test('whoever has signed in anew stays signed in, and a session that is over already owes nothing', async () => {
+    const h = harness(undefined, { session: '00000000-0000-4000-8000-0000000000aa' })
+    h.answer(me())
+    await h.store.ensureLoaded()
+    expect([h.store.snapshot().state, h.owed.session, h.meCalls()]).toEqual(['signed-in', null, 1])
+    const k = harness(undefined, { session: me().session.id })
+    k.fail(unauthenticated(), () => k.store.unauthorized(null))
+    await k.store.ensureLoaded()
+    expect([k.store.snapshot().state, k.owed.session]).toEqual(['signed-out', null])
+  })
+
+  test('a browser that keeps nothing: no page fails for it', () => {
+    const refuses = owedSignOutIn(() => { throw new Error('refused') })
+    refuses.write('one')
+    expect(refuses.read()).toBeNull()
+    const kept = new Map<string, string>()
+    const keeps = owedSignOutIn(() => ({ getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => void kept.set(key, value), removeItem: (key) => void kept.delete(key) }))
+    keeps.write('one')
+    expect(keeps.read()).toBe('one')
+    keeps.write(null)
+    expect([keeps.read(), kept.size]).toEqual([null, 0])
   })
 })
 
@@ -766,8 +890,8 @@ describe('signOut clears the browser\'s workspace data (WEB-10 step 11)', () => 
     const failed = harness()
     failed.answer(me())
     await failed.store.ensureLoaded()
-    failed.fail(new PlatformApiError({ status: 0, code: 'network', message: 'auth.signOut: failed', routeId: 'auth.signOut' }))
-    await failed.store.signOut()
+    for (let tryNo = 0; tryNo <= SIGN_OUT_RETRY_MS.length; tryNo++) failed.fail(new PlatformApiError({ status: 0, code: 'network', message: 'auth.signOut: failed', routeId: 'auth.signOut' }))
+    await failed.passes(failed.store.signOut())
     expect(failed.events).toEqual(['clear started', 'clear done', 'assign /sign-in'])
 
     // The invitation's "Use another account" from a tab whose session had already ended

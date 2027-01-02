@@ -105,8 +105,8 @@ function Allowed({ app, draft, set, isNeeded }: { app: AppDescription; draft: Dr
       </div>
       {isAll && named.length > 0 && <p className="text-label break-words text-secondary">{t('connect.app.all.but', { actions: firstOf(named.map((one) => app.actions[one]!.title[language])), some: t('connect.app.some') })}</p>}
       {!isAll && isNeeded && <p className="text-label break-words text-secondary">{t('connect.app.needed')}</p>}
-      {!isAll && <TickList label={t('connect.app.actions')} all={actions!} chosen={rules.actions} needed={needed?.actions} set={(next) => allow({ actions: next })} />}
-      {!isAll && starts!.length > 0 && <TickList label={t('connect.app.starts')} all={starts!} chosen={rules.starts} needed={needed?.starts} set={(next) => allow({ starts: next })} />}
+      {!isAll && <TickList label={t('connect.actions')} all={actions!} chosen={rules.actions} needed={needed?.actions} set={(next) => allow({ actions: next })} />}
+      {!isAll && starts!.length > 0 && <TickList label={t('connect.starts')} all={starts!} chosen={rules.starts} needed={needed?.starts} set={(next) => allow({ starts: next })} />}
       {waiting.length > 0 && (
         <TickList
           label={t('connect.app.nobody')}

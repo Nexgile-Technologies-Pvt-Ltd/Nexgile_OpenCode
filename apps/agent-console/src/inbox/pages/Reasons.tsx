@@ -10,6 +10,7 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { byQuestion, type Before, type Seen as SeenData } from '../earlier.ts'
 import { askerOf } from '../asker.ts'
+import { Translated } from '../in-language.tsx'
 import { toolName } from '../tool-name.ts'
 import type { Approval, Now } from '../words.ts'
 import { NowOfOne } from './Now.tsx'
@@ -40,6 +41,7 @@ export function WhyAsked({ view }: { view: Approval }) {
           {t('inbox.why.when')} <code className="font-mono text-mono-ui">{visible(view.because)}</code>
         </p>
       )}
+      {view.because && <Translated text={view.because} />}
     </Section>
   )
 }
@@ -64,6 +66,7 @@ function CompanyCheck({ name: by, reason: said, isAway }: Omit<Approval['checks'
         <p className="break-words">
           <bdi>{visible(reason)}</bdi>
         </p>
+        <Translated text={reason} />
       </OutsideBox>
     </div>
   )

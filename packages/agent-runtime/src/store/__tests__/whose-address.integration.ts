@@ -82,12 +82,12 @@ test('a new colleague with the address of somebody who has left is not taken for
 test('the page "People" says since when somebody else has the address, and a change of it is a change of the area', async () => {
   await comes('first', '2026-03-02')
   await gets('first', 'finance-lead')
-  const [before, page] = [await inFinance(rolesMark), () => inFinance((tx) => listAreaPeople(tx))]
+  const [before, page] = [await inFinance((tx) => rolesMark(tx, day('2026-03-02'))), () => inFinance((tx) => listAreaPeople(tx))]
   expect(await page()).toMatchObject([{ id: 'first', email: LENA, addressTakenAt: null }])
   await comes('next', '2026-06-01')
   await comes('third', '2026-09-01')
   expect(await page()).toMatchObject([{ id: 'first', email: LENA, addressTakenAt: day('2026-06-01') }])
-  expect(await inFinance(rolesMark)).not.toBe(before)
+  expect(await inFinance((tx) => rolesMark(tx, day('2026-03-02')))).not.toBe(before)
   await gets('next', 'builder')
   expect(await inFinance((tx) => countKnownReaders(tx, 'emails', [LENA]))).toBe(0)
   await gets('third', 'builder')

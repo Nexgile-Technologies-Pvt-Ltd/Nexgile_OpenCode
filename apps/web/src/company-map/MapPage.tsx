@@ -16,8 +16,10 @@ import { useCurrentOrg } from '../shell/OrgRoute'
 import { addRouteParts, platform } from '../shell/platform'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
+import { useFillsFromAbove } from '../shell/use-fills-from-above'
 import type { ShellPageProps } from '../shell/routes'
 import { ShellLink } from '../shell/ShellLink'
+import { TitleOfView, titleOfView, useViewTitle } from '../studio/project/title'
 import { type MapFacts, MapFactsOf } from './facts'
 import { HeadPlace } from './in-head'
 import { EXAMPLE, mapPath } from './paths'
@@ -58,8 +60,13 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
   const [facts, setFacts] = useState<MapFacts | null>(null)
   const [head, setHead] = useState<HTMLElement | null>(null)
   const Page = tab.page
+  // the seven of them and every entry had one title, and neither the tabs of the browser nor its history could be told apart
+  const title = [titleOfView(t(tab.label), t('companyMap.title')), ...(name === undefined ? [] : [name])].join(' · ')
+  useViewTitle(title)
   const hasEntries = tabs.some(({ id }) => id === 'entries')
   const nav = useRef<HTMLElement>(null)
+  /** Each part of a tab has an answer of its own, and the page fills from the top down. */
+  const area = useFillsFromAbove()
   // on a phone not all of them fit, and the one that is open can be seen
   useLayoutEffect(() => {
     const open = nav.current?.querySelector('[aria-current]')?.getBoundingClientRect()
@@ -71,9 +78,10 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
     <div className="flex h-full min-h-0 min-w-0 flex-col font-sans text-foreground" data-company-map={tab.id}>
       <header className="shrink-0 bg-accent-tint px-4 pt-3 sm:px-6">
         <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('companyMap.title')}</h1>
+          {/* on a phone as high as the button that comes beside it, which a finger must hit */}
+          <h1 ref={heading} tabIndex={-1} className={`text-title font-semibold outline-none ${tab.saysFacts ? 'max-sm:flex max-sm:min-h-11 max-sm:items-center' : ''}`}>{t('companyMap.title')}</h1>
           {name !== undefined && <span className={PILL} data-map-of="">{name}</span>}
-          {(facts === null ? tab.saysFacts : facts.entries > 0 || facts.waiting) && (
+          {(tab.saysFacts || (facts !== null && (facts.entries > 0 || facts.waiting))) && (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:order-last max-sm:min-h-6 max-sm:basis-full" data-map-facts="">
               {facts !== null && facts.entries > 0 && <span className={PILL} data-map-entries={facts.entries}>{t('companyMap.facts.entries', { count: facts.entries })}</span>}
               {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
@@ -82,20 +90,20 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
             </div>
           )}
           {facts?.mayWrite && hasEntries && !tab.hasButton && (
-            <div className="ms-auto flex min-w-0 flex-wrap gap-2">
+            <div className="ms-auto flex min-w-0 flex-wrap gap-2" data-print-hide="">
               {mayAsk && tabs.some(({ id }) => id === 'drafts') && <ShellLink href={hrefOf('drafts/new')} className={`${SECONDARY_BUTTON_CLASS} ${BUTTON}`} data-map-draft=""><Bot aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.agent.start.do')}</span></ShellLink>}
               <ShellLink href={hrefOf('entries', 'page=new')} className={`${PRIMARY_BUTTON_CLASS} ${BUTTON}`} data-map-new=""><Plus aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.facts.new')}</span></ShellLink>
             </div>
           )}
-          <div ref={setHead} className="ms-auto flex min-w-0 flex-wrap gap-2 empty:hidden" data-map-head="" />
+          <div ref={setHead} className="ms-auto flex min-w-0 flex-wrap gap-2 empty:hidden" data-map-head="" data-print-hide="" />
         </div>
         {children}
         <nav ref={nav} aria-label={t('companyMap.tabs.label')} className="mt-2 flex max-w-full gap-0.5 overflow-x-auto">
           {tabs.filter(({ under }) => under === undefined).map(({ id, label }) => <ShellLink key={id} href={hrefOf(id)} aria-current={id === tab.id ? 'page' : id === tab.under ? true : undefined} className={TAB} data-map-tab={id}>{t(label)}</ShellLink>)}
         </nav>
       </header>
-      <div className="min-h-0 min-w-0 flex-1 overflow-auto [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:overflow-visible" data-keeps-place="map" data-tour-room="">
-        <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><HeadPlace.Provider value={head}><Page rest={rest} /></HeadPlace.Provider></MapFactsOf.Provider></Suspense>
+      <div ref={area} className="min-h-0 min-w-0 flex-1 overflow-auto [@media(max-height:32rem)]:flex-none [@media(max-height:32rem)]:overflow-visible" data-keeps-place="map" data-tour-room="">
+        <Suspense fallback={<div className="p-4 sm:p-6"><LoadingRows label={t('companyMap.loading')} /></div>}><MapFactsOf.Provider value={setFacts}><HeadPlace.Provider value={head}><TitleOfView value={title}><Page rest={rest} /></TitleOfView></HeadPlace.Provider></MapFactsOf.Provider></Suspense>
       </div>
     </div>
   )

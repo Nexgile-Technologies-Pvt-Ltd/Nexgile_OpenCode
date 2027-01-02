@@ -8,7 +8,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { SOUND } from './sound-settings.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
-import { bank, startTestRun, until } from './test-runs.ts'
+import { bank, didOutside, startTestRun, until } from './test-runs.ts'
 
 let t: TestInstallation
 let program: Program
@@ -57,8 +57,8 @@ describe('the routes', () => {
     expect(mine).toMatchObject({ status: 201, body: { stop: { covers: 'tool', id: 'book-refund', form: 'pause', allowsReserve: false, reason: 'Odd amounts.\nSee INV-4711.', by: otto.id, at: expect.stringMatching(/Z$/) } } })
     const theirs = await set({ covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'Slow.' }, key)
     expect(await list()).toEqual([
-      { ...mine.body.stop, byName: 'Otto', openRuns: null, waitingRuns: 0, actions: { running: 0, done: 0, failed: 0, unknown: 0 }, remindedAt: null },
-      { ...theirs.body.stop, by: `key:${key.id}`, byName: 'operator of finance', openRuns: null, waitingRuns: 0, actions: null, remindedAt: null },
+      { ...mine.body.stop, byName: 'Otto', release: null, openRuns: null, waitingRuns: 0, actions: { running: 0, done: 0, failed: 0, unknown: 0 }, remindedAt: null },
+      { ...theirs.body.stop, by: `key:${key.id}`, byName: 'operator of finance', release: null, openRuns: null, waitingRuns: 0, actions: null, remindedAt: null },
     ])
     expect(await list(otto, 'sales')).toEqual([])
     expect((await lift(mine.body.stop.stopId, {}, key)).status).toBe(400)
@@ -319,11 +319,15 @@ describe('the command on the server', () => {
   }, 30_000)
 
   test('works while no Runtime runs and nobody answers for the sign-in; the next start ends the runs', async () => {
-    const runId = await start()
+    const [runId, fresh] = [await start(), await start()]
+    await didOutside(t.owner, runId)
     await program.stop()
-    expect((await command('set', '--area', 'finance', '--form', 'end', '--reason', 'An attack.')).code).toBe(0)
+    const done = await command('set', '--area', 'finance', '--form', 'end', '--reason', 'An attack.')
+    expect([done.code, done.out[2]]).toEqual([0, '1 of 2 runs has done something in other systems already. That stays there, and the rest of its work is not done. In the Console, it stands under Runs with "Something left behind in other systems".'])
     expect((await command('list')).out).toHaveLength(1)
     program = await t.start({ fetch: () => Promise.reject(new Error('The sign-in service is down')) })
-    await canceled(runId)
+    await Promise.all([canceled(runId), canceled(fresh)])
+    const { out: [stop, ended] } = await command('list', '--area', 'finance')
+    expect(ended).toBe(`  It has ended 2 runs. 1 of them has left something in other systems: GET /runs with has=left and search=${stop!.split(' ')[0]} finds it.`)
   }, 60_000)
 })

@@ -32,7 +32,7 @@ describe('a pack of files', () => {
     expect(words).toEqual(['words:Grüße 👋\n'])
     expect(readFileSync(join(dir, 'out/empty'), 'utf-8')).toBe('')
     expect(readFileSync(join(dir, 'out/large')).equals(large)).toBe(true)
-    expect(statSync(join(dir, 'out/run')).mode & 0o777).toBe(0o755)
+    if (process.platform !== 'win32') expect(statSync(join(dir, 'out/run')).mode & 0o777).toBe(0o755)
     expect(existsSync(join(dir, 'out/words'))).toBe(false)
   })
 

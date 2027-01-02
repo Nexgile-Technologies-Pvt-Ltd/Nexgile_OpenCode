@@ -9,6 +9,7 @@ import { guestProjectRole } from '../../authz/guest.ts'
 import { ApiError } from '../../http/errors.ts'
 import { areaRoleOf, effectiveAccess, findLiveProject } from '../authz.ts'
 import { areasOf } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const NAMED = SPECS_AREA_LIMITS.namedPerKind
 
@@ -32,7 +33,7 @@ export async function personSees(tx: OrgTx, projectId: string, userId: string): 
       join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.deleted_at is null
       left join specs sp on sp.org_id = d.org_id and sp.id = d.spec_id
       where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.user_id = ${userId} and (d.spec_id is null or sp.deleted_at is null)
-      order by lower(d.title), d.id limit ${NAMED}`,
+      order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit ${NAMED}`,
   )
   const base = { userId, displayName: person.displayName, areas: [], features: NONE, specs: NONE, documents: shared.count, shared, workItems: 0, testCases: 0, knowledgeFiles: NONE }
 
@@ -43,14 +44,14 @@ export async function personSees(tx: OrgTx, projectId: string, userId: string): 
 
   const features = await tx.named('specs.areas.sees_features')<Row>`
     select d.id, d.title, count(*) over ()::int as total from area_documents_of(${userId}) a join spec_documents d on d.org_id = ${tx.orgId} and d.id = a.document_id and d.kind = 'feature'
-    where a.project_id = ${projectId} and a.spec_id is null order by lower(d.title), d.id limit ${NAMED}`
+    where a.project_id = ${projectId} and a.spec_id is null order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit ${NAMED}`
   const specs = await tx.named('specs.areas.sees_specs')<Row & { slug: string }>`
     select s.id, s.title, s.slug, count(*) over ()::int as total from area_specs_of(${userId}) a join specs s on s.org_id = ${tx.orgId} and s.id = a.spec_id
-    where a.project_id = ${projectId} order by lower(s.title), s.id limit ${NAMED}`
+    where a.project_id = ${projectId} order by ${nameOrder(tx, tx.fragment`s.title`)}, s.id limit ${NAMED}`
   const files = await tx.named('specs.areas.sees_files')<Row>`
     select f.id, f.name as title, count(*) over ()::int as total from area_files_of(${userId}) a
     join knowledge_files f on f.org_id = ${tx.orgId} and f.id = a.file_id and f.status <> 'deleted' and f.id <> all ((select hidden_knowledge_files_of(${userId}))::uuid[])
-    where a.project_id = ${projectId} order by lower(f.name), f.id limit ${NAMED}`
+    where a.project_id = ${projectId} order by ${nameOrder(tx, tx.fragment`f.name`)}, f.id limit ${NAMED}`
   const [counts] = await tx.named('specs.areas.sees_counts')<{ documents: number; workItems: number; testCases: number }>`
     select
       (select count(distinct x.id)::int from (
@@ -85,18 +86,18 @@ async function guestSees(tx: OrgTx, projectId: string, userId: string): Promise<
     select d.id as "documentId", d.title from guest_stay(${userId}) g
     join org_guest_grants gr on gr.org_id = g.org_id and gr.guest_id = g.guest_id and gr.with_area and gr.ended_at is null and gr.paused_at is null and gr.ends_at > now() and gr.project_id = ${projectId}
     join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id and d.deleted_at is null
-    order by lower(d.title), d.id limit ${SPECS_AREA_LIMITS.areasPerMember}`
+    order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit ${SPECS_AREA_LIMITS.areasPerMember}`
   const theirs = tx.fragment`guest_documents(${userId}) g join spec_documents d on d.org_id = ${tx.orgId} and d.id = g.document_id where g.project_id = ${projectId}`
   // a specification they see all of, as one; what else they see, as documents
   const whole = tx.fragment`(select d.spec_id from ${theirs} and d.spec_id is not null group by d.spec_id
     having count(*) = (select count(*) from spec_documents x where x.org_id = ${tx.orgId} and x.spec_id = d.spec_id and x.deleted_at is null))`
   const under = tx.fragment`(select r.document_id from area_readers_of(array(select x.id from spec_documents x where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.kind = 'feature' and x.deleted_at is null)) r where r.user_id = ${userId})`
   const features = await tx.named('specs.areas.sees_guest_features')<Row>`
-    select d.id, d.title, count(*) over ()::int as total from ${theirs} and d.id in ${under} order by lower(d.title), d.id limit ${NAMED}`
+    select d.id, d.title, count(*) over ()::int as total from ${theirs} and d.id in ${under} order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit ${NAMED}`
   const specs = await tx.named('specs.areas.sees_guest_specs')<Row & { slug: string }>`
-    select s.id, s.title, s.slug, count(*) over ()::int as total from specs s where s.org_id = ${tx.orgId} and s.id in ${whole} order by lower(s.title), s.id limit ${NAMED}`
+    select s.id, s.title, s.slug, count(*) over ()::int as total from specs s where s.org_id = ${tx.orgId} and s.id in ${whole} order by ${nameOrder(tx, tx.fragment`s.title`)}, s.id limit ${NAMED}`
   const shared = await tx.named('specs.areas.sees_guest_shared')<Row & { kind: SpecPersonSees['shared']['items'][number]['kind'] }>`
-    select d.id, d.title, d.kind, count(*) over ()::int as total from ${theirs} and (d.spec_id is null or d.spec_id not in ${whole}) and d.id not in ${under} order by lower(d.title), d.id limit ${NAMED}`
+    select d.id, d.title, d.kind, count(*) over ()::int as total from ${theirs} and (d.spec_id is null or d.spec_id not in ${whole}) and d.id not in ${under} order by ${nameOrder(tx, tx.fragment`d.title`)}, d.id limit ${NAMED}`
   const [counts] = await tx.named('specs.areas.sees_guest_counts')<{ documents: number }>`select count(*)::int as documents from ${theirs} and d.id not in ${under}`
   return {
     userId,

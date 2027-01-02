@@ -363,6 +363,8 @@ export const CreateSpecBody = z.strictObject({
 export const UpdateSpecBody = z.strictObject({
   /** Renaming the slug is not possible (it is the repository folder). */
   title: nameText(400).optional(),
+  /** What the person saw: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+  was: z.strictObject({ title: z.string().max(1000) }).optional(),
 })
 
 // ---- documents ----

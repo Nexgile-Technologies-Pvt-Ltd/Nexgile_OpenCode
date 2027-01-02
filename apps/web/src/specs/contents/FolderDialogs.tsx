@@ -12,7 +12,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FoundSaid } from '../components/FoundSaid'
 import { ListSearch, SEARCH_IN_WINDOW } from '../components/ListSearch'
 import { SpecsProblemNotice } from '../components/parts'
-import { BothChanged } from '../components/SavedMeanwhile'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { SPECS_AREA, SPECS_FIELD, SPECS_LABEL } from '../components/specs-styles'
 import { checkedMove, contentsKey, folderChoices, pathNames } from './model'
 import type { ContentsActions } from './useContents'
@@ -56,10 +56,14 @@ export function FolderDialog({ folders, actions, folder, parentId = null, entrie
     void run(async () => {
       if (folder) {
         const body = { ...(trimmed !== opened.name ? { name: trimmed } : {}), ...(text !== (opened.description ?? '') ? { description: text || null } : {}) }
-        if (Object.keys(body).length > 0) await actions.changeFolder(folder.id, { ...body, was: opened }).catch((error: unknown) => {
-          heard(error)
-          throw error
-        })
+        if (Object.keys(body).length > 0) {
+          try {
+            await actions.changeFolder(folder.id, { ...body, was: opened })
+          } catch (error) {
+            if (heard(error)) return CHANGED_MEANWHILE
+            throw error
+          }
+        }
       } else made = await actions.addFolder({ name: trimmed, ...(text ? { description: text } : {}), parentId, ...(entries.length > 0 ? { entries: [...entries] } : {}) })
     }, () => onDone(made))
   }

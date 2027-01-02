@@ -16,6 +16,7 @@ import { asProblems, problemsIn, type Look } from '../studio/ontology/problems.t
 import { changesJson, closedDocuments, earliestToday, neededFor, pointsJson, sourceJson, sourcesIn, withoutQuotes } from '../studio/ontology/view.ts'
 import { matchProblems } from './matches/problems.ts'
 import { isOpen, isOpenName, mayApprove, mayWrite, seesDrafts, type OpenSources, type Viewer } from './access.ts'
+import { endsIn } from './ends.ts'
 import { asNodes, columnsIn, isGroup, nameOf, namesIn, ownNeeds } from './needs.ts'
 import { isHidden, withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
@@ -24,6 +25,7 @@ import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong
 import { newWordsOf } from './new-words.ts'
 import { PLACES } from './versions/places.ts'
 import type { VersionAt } from './versions/store.ts'
+import { looksPastOf } from './looks-past.ts'
 import { unsaidClockOf } from './unsaid-clocks.ts'
 import { warningsOf } from './warnings.ts'
 
@@ -141,13 +143,14 @@ export const closedFor = async (tx: OrgTx, { userId }: Viewer, row: Pick<MapRow,
 
 const withoutSourceOf = ({ source: _source, ...content }: EntryContent): Record<string, unknown> => content
 
-/** Those of some texts for an entry that this person may see, each by what it rests on itself. */
+/** Those of some texts for an entry that this person may see, each by what it rests on itself. One that has a part which is not for them is left out whole: nobody takes over what they do not see. */
 export async function openOnes<T extends { content: EntryContent }>(tx: OrgTx, open: OpenSources, kind: CompanyMapKind, texts: readonly T[]): Promise<T[]> {
   if (open.all || texts.length === 0) return [...texts]
   const names = new Map(texts.map((one) => [one, namesIn(kind, one.content)]))
   const there = await readEntries(tx, [...names.values()].flat())
   const closed = new Set(there.filter(({ needs }) => !isOpen(open, needs)).map(({ entry }) => nameOf({ kind: entry.kind, id: entry.content.id })))
-  return texts.filter((one) => isOpen(open, ownNeeds(kind, one.content)) && !names.get(one)!.some((key) => closed.has(nameOf(key))))
+  const cut = await withoutClosedParts(tx, open, 'entries', texts.map(({ content }) => ({ kind, content })))
+  return texts.filter((one, index) => !cut[index]!.more && isOpen(open, ownNeeds(kind, one.content)) && !names.get(one)!.some((key) => closed.has(nameOf(key))))
 }
 
 /** From which projects of Studio these were given, each with its name for whoever may open it. That it was one is said to everybody who sees the draft. */
@@ -169,37 +172,35 @@ async function writtenJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, row:
   const closed = await closedFor(tx, viewer, row, [entry.content, ...(entry.inUse ? [entry.inUse.content] : []), ...(entry.proposals ?? []).map(({ content }) => content)])
   const shown = (content: EntryContent) => withoutQuotes(withoutPapers(content, open.closed), closed)
   const inForce = entry.state === 'approved' || entry.state === 'outdated' ? (entry.approved ? { content: entry.content, approved: entry.approved } : undefined) : entry.inUse
-  const [{ content, more }, before] = await withoutClosedParts(tx, open, 'entries', [{ kind: key.kind, content: entry.content }, ...(inForce ? [{ kind: key.kind, content: inForce.content }] : [])]) as [{ content: EntryContent; more: boolean }, { content: EntryContent; more: boolean } | undefined]
-  // what was approved can have a part that the draft does not have any more
-  const isCut = more || before?.more === true
+  const [{ content, more }, before] = await withoutClosedParts(tx, open, 'entries', [entry, ...(inForce ? [{ kind: key.kind, content: inForce.content }] : [])]) as [{ content: EntryContent; more: boolean }, { content: EntryContent; more: boolean } | undefined]
   const ownerPerson = await ownerPersonOf(tx, entry.content)
-  // what is wrong with a part that somebody may not see is not for them, and they do not decide about it
+  // what is wrong with a part that somebody may not see is not for them, and they do not decide about it. What was approved can have a part that the draft does not have any more
   const problems = more ? [] : await problemsOf(tx, open, entry)
   const given = entry.state !== 'approved' && !row.removed ? await approvalsOf(tx, key, row.digest, row.countsFrom) : []
   const proposals = await openOnes(tx, open, key.kind, entry.proposals ?? [])
   const fromProject = await projectsOf(tx, viewer, [row.from, ...proposals.map(({ digest }) => row.given?.[digest])])
-  const { decisions: history, more: olderHistory } = await historyOf(tx, open, key, isCut)
+  const { decisions: history, more: olderHistory } = await historyOf(tx, open, key, more)
   const nameFor = await namesOfPeople(tx, [...(row.approvers ?? []), row.leaving?.by ?? null])
   const { rows, known } = await readNamed(tx, key.kind, content, open)
   const there = new Map(rows.map((other) => [nameOf({ kind: other.entry.kind, id: other.entry.content.id }), other]))
   const names = namesIn(key.kind, content, known)
   // of an entry that was taken out nobody has to hear that another one has its name
   const warnings = more || row.removed ? [] : await warningsOf(tx, open, entry, rows.flatMap(({ removed, entry: other }) => (removed ? [] : [other])))
-  // it keeps nobody from approving, also not with fifty others: one answer at the source settles it for all of its tables
-  const atSource = more || row.removed ? [] : [...(await unsaidClockOf(tx, entry)), ...(await newWordsOf(tx, entry))]
+  // it keeps nobody from approving, also not with fifty others: one answer at the source settles it for all of its tables, and what an explanation makes wrong was mostly approved before
+  const beside = more || row.removed ? [] : [...(await unsaidClockOf(tx, entry)), ...(await newWordsOf(tx, entry)), ...(await looksPastOf(tx, open, row, rows))]
   const keeps = (): CompanyMapEntry['keeps'] => (entry.state === 'approved' || row.removed ? null : isYours(row.writers, viewer, looking.people) ? 'yours' : more ? 'more' : keepsAlone(asEntry(entry)) ?? (warnings.length > 0 ? 'against' : null))
   return {
-    ...key, title: titleOf(entry.content), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: keeps(), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
+    ...key, title: titleOf(entry.content), ...endsIn(key.kind, content, new Map([...there].map(([name, other]) => [name, titleOf(other.entry.content)]))), state: stateOf(row), risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: keeps(), owner: ownerIn(entry.content), ownerPerson, sources: row.sources.filter((name) => isOpenName(open, name)), area: row.area, counts: countsNow(row),
     revision: row.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : row.digest, updatedAt: row.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, row, closed), more: more || proposals.length < (entry.proposals ?? []).length,
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.entry.content) : null, state: other ? stateOf(other) : null, counts: other !== undefined && countsNow(other) } }),
-    open: more ? [] : pointsJson([...(entry.open ?? []), ...warnings, ...atSource]), problems,
+    open: more ? [] : pointsJson([...(entry.open ?? []), ...warnings, ...beside]), problems,
     checks: !more && entry.checks && entry.checks.digest === row.digest ? { at: entry.checks.at, results: entry.checks.results.map(({ name, outcome, note }) => ({ name, outcome, note: note ?? null })) } : null,
-    outdated: entry.outdated ? { at: entry.outdated.at, reason: isCut ? '' : entry.outdated.reason } : null, leaving: row.leaving !== undefined, proposed: stateOf(row) === 'approved' && proposals.length > 0, inCode: row.inCode && 'content' in row.inCode ? row.inCode.at : null,
-    leave: row.leaving ? { by: nameFor(row.leaving.by), byCode: row.leaving.by === null, at: row.leaving.at, note: isCut ? '' : row.leaving.note } : null,
+    outdated: entry.outdated ? { at: entry.outdated.at, reason: more ? '' : entry.outdated.reason } : null, leaving: row.leaving !== undefined, proposed: stateOf(row) === 'approved' && proposals.length > 0, inCode: row.inCode && 'content' in row.inCode ? row.inCode.at : null,
+    leave: row.leaving ? { by: nameFor(row.leaving.by), byCode: row.leaving.by === null, at: row.leaving.at, note: more ? '' : row.leaving.note } : null,
     approved: inForce
       ? {
-          by: nameFor(approverOf(inForce.approved)), others: (row.approvers ?? []).filter((id) => id !== approverOf(inForce.approved)).map(nameFor), at: inForce.approved.at, tested: inForce.approved.tested, note: isCut ? null : inForce.approved.note ?? null,
+          by: nameFor(approverOf(inForce.approved)), others: (row.approvers ?? []).filter((id) => id !== approverOf(inForce.approved)).map(nameFor), at: inForce.approved.at, tested: inForce.approved.tested, note: more ? null : inForce.approved.note ?? null,
           changes: changesJson(diffContents(shown(before!.content), shown(content))),
         }
       : null,
@@ -225,7 +226,7 @@ async function textJson(tx: OrgTx, looking: Looking, key: CompanyMapKey, text: T
   const there = new Map((await readTexts(tx, open, { keys: namesIn(key.kind, content), ...(before && { version: before.version }) })).map((other) => [nameOf({ kind: other.kind, id: other.content.id }), other]))
   const names = namesIn(key.kind, content, asNodes([...there.values()]))
   return {
-    ...key, title: titleOf(text.content), state: text.state, risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: null, owner: ownerIn(text.content), ownerPerson: await ownerPersonOf(tx, text.content), sources: text.sources.filter((name) => isOpenName(open, name)),
+    ...key, title: titleOf(text.content), ...endsIn(key.kind, content, new Map([...there].map(([name, other]) => [name, titleOf(other.content)]))), state: text.state, risk: riskOf(asEntry(entry)), alone: aloneBecause(asEntry(entry)), keeps: null, owner: ownerIn(text.content), ownerPerson: await ownerPersonOf(tx, text.content), sources: text.sources.filter((name) => isOpenName(open, name)),
     area: text.area, counts: text.state === 'approved', revision: text.revision, digest: more ? (await digestOf(asEntry({ ...entry, content })))! : text.digest, updatedAt: text.updatedAt.toISOString(),
     content: withoutSourceOf(content), origins: await originsJson(tx, open, content, text, closed), more: isWriter || (seesDrafts(viewer) && more),
     names: names.map((name) => { const other = there.get(nameOf(name)); return { ...name, title: other ? titleOf(other.content) : null, state: other ? other.state as CompanyMapState : null, counts: other?.state === 'approved' } }),

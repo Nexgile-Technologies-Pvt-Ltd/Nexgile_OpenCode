@@ -5,7 +5,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues, type RunPerson } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { KINDS_FOR_WORK, type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, type AnsweredBack, type ApprovedVersion, type AskReason, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, type Heard, isBusy, type Json, type JsonObject, type LeavesRecord, type MetFile, NotNow, type PersonalFields, type PlacedFile, placeOfFile, type ReadUse, type RowsInto, type RunEvent, type RunScope, type SentFile, type ShownBefore, type ToolCall, type TakeFile, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { whoseTexts, withTextsOf } from '../classes/index.ts'
 import { LABELS, signsIn } from '../content-checks/signs.ts'
 import { asWritten, eachText } from '../content-checks/stands-in.ts'
@@ -23,7 +23,7 @@ import { isKeyAway } from '../keys/not-here.ts'
 import { isAway, madeSaveable, StoreError } from '../store/index.ts'
 import { cleanedValue } from '../secrets/without.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
-import { BY_SYSTEM } from './events.ts'
+import { BY_SYSTEM, changesOf } from './events.ts'
 import { OwnTime } from './own-time.ts'
 import type { Accounts, GatewayParts, LinksToFiles } from './parts.ts'
 import { BEGIN_WITHIN_MS } from '../workers/index.ts'
@@ -49,7 +49,7 @@ export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE
 const GRACE_MS = 5_000
 
 /** `shown` is what an agent, the record and an observation get: with signs in place of hidden values. Null: a check refuses to show anything. */
-export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse; leaves?: LeavesRecord } | NotDone
+export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; version: string | null; notes: string[]; at: string; documents: FoundDocument[]; used?: ReadUse; leaves?: LeavesRecord; met?: readonly MetFile[] } | NotDone
 /** `said`: the system has said it, and no rule of ours: `message` begins with these words, which can hold anything. */
 type NotDone = Exclude<ToolOutcome, { kind: 'done' }> & { said?: string; /** Of several sources: the connection whose one gave no rows. */ source?: string }
 /** `isOurs`: a rule here said no before anything left, and the system was not asked. */
@@ -69,6 +69,8 @@ export interface Asking {
   onlyForTests: boolean
   /** A person tries this action by itself and looks at what comes back: what its system says is enough (`tries/draft.ts`). */
   isAlone?: boolean
+  /** `ToolCall.isNeeded`: whether something has happened that has left already. */
+  isNeeded?: true
   /** `RunFacts.passOn` */
   passOn?: ToolCall['passOn'] | null
   /** For the checks of what the system gives back. */
@@ -85,6 +87,8 @@ export interface Asking {
   sends(connection: string, attemptId: string | null, files: ReadonlyArray<SentFile & { until?: Date }>): Promise<void>
   /** Writes down where a file of the case is now over there, or that one is gone there, with what the area hides hidden. */
   tellsPlace(attemptId: string | null, event: Extract<RunEvent, { type: 'file.placed' | 'file.taken_away' }>): Promise<void>
+  /** Of an action: notes which files over there it has put there. `connection`: of the area. */
+  meets?(connection: string, files: readonly MetFile[]): Promise<void>
   /** Only of the call itself, and of no check beside it. */
   back?: Back
   /** The same: the run can wait for days until the system is done. */
@@ -127,7 +131,7 @@ export interface AcrossWork {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed' | 'aiWords' | 'lastMet'>
 /** `ToolConnector.shows` */
 interface ShownNow {
   kind: 'done'
@@ -233,9 +237,9 @@ export class Systems {
       return other
     }
     this.noteAnswer(asking, tool, { kind: 'done', output: fits.value })
-    const { version, at, notes, more, used, leaves, personal } = outcome
+    const { version, at, notes, more, used, leaves, personal, met } = outcome
     const [shown, documents] = [await this.shown(asking, fits.value, personal), await this.documents(asking, outcome.documents ?? [])]
-    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }), ...(leaves && { leaves }) }
+    return { kind: 'done', output: fits.value, shown: documents && shown, version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes), documents: documents ?? [], ...(used && { used }), ...(leaves && { leaves }), ...(met && { met }) }
   }
 
   /** What stands in a try in place of the answer of a system: nothing is called. It comes from outside like every answer, so it is looked at like one. */
@@ -288,7 +292,7 @@ export class Systems {
     if (!('isOurs' in outcome && outcome.isOurs)) this.noteAnswer(asking, tool, outcome)
     // nobody hears this question again when it gets lost here
     const said = { code: outcome.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => (await this.wordsOf(unhurried(asking), outcome)).message) }
-    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said, ...(outcome.clearInMs !== undefined && { clearInMs: outcome.clearInMs }) } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
+    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said, ...(outcome.clearInMs !== undefined && { clearInMs: outcome.clearInMs }) } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: outcome.restsOn ? { ...BY_SYSTEM, changes: changesOf(outcome.restsOn) } : BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
   }
 
   /**
@@ -320,6 +324,7 @@ export class Systems {
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
     const kept = found.kind === 'answered' && found.files ? await this.withFiles(asking, tool, found, way.call) : found
     if (found.kind === 'found') await this.tellPlace(asking, tool, way.call, found)
+    if (found.kind === 'found') await this.tellMet(asking, way.call, found.met)
     const seen = { output: await this.answerOf(asking, tool, { output: kept.output ?? null }), notes: wordsFrom(kept.notes) }
     return found.kind === 'found' ? { saw: 'happened', times: found.times, ...seen, ...(found.things && { things: found.things }) } : { saw: 'said_done', ...seen }
   }
@@ -458,6 +463,7 @@ export class Systems {
     const { asked } = outcome
     if (asked) await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => asking.asked?.(asked))
     if (outcome.kind === 'done') await this.tellPlace(asking, tool, to.call, outcome)
+    if (outcome.kind === 'done' && way === 'write') await this.tellMet(asking, to.call, outcome.met)
     if (outcome.kind !== 'done' || !outcome.files) return outcome
     const kept = await this.withFiles(asking, tool, outcome, to.call)
     // a change has happened, with the file or without it
@@ -487,6 +493,11 @@ export class Systems {
     } catch (err) {
       this.parts.log.warn('place_of_file_not_written', { tool: id, problem: errorName(err) })
     }
+  }
+
+  /** Without it, the run would take its own file for one that somebody else has changed. So it waits while the database is away. */
+  private async tellMet({ meets, signal }: Asking, { connection }: ToolCall, met: readonly MetFile[] | undefined): Promise<void> {
+    if (meets && met && met.length > 0) await untilItAnswers({ clock: this.parts.clock, signal }, () => meets(connection, met))
   }
 
   /** What came back stands on the page of the schedule. As every text from outside, a rule of the area can hide a part of it or all. */
@@ -673,7 +684,7 @@ export class Systems {
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
   private async wayTo(asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs' | 'onlyPages' | 'rowsInto'>, hasInput = true): Promise<{ connector: ToolConnector; call: ToolCall; /** The files whose bytes it gets. */ leaves: SentFile[] } | NotSent> {
-    const { scope, requestKey, agentId, passOn, back, mayWait, retries } = asking
+    const { scope, requestKey, agentId, passOn, back, mayWait, retries, isAlone, isNeeded } = asking
     const { name, kind } = tool.connection
     // the last moment before the call
     const found = await this.connectorFor(asking, tool)
@@ -699,7 +710,7 @@ export class Systems {
     const { cameAlong, aroundCalls } = this.parts
     // what stands around the calls keeps the answers, and those are whole
     const take: TakeFile | undefined = aroundCalls || !cameAlong?.take ? undefined : own.taking((...file) => cameAlong.take!(scope.areaId, name, ...file))
-    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), ...(cameAlong?.mostIn && { mostOfAFile: cameAlong.mostIn(scope.areaId) }), ...((files || take) && { heldMs: own.heldMs }), outputSchema: tool.output as JsonObject | null, input, ...(person && { person }) } }
+    return { connector, leaves: files === null ? [] : opened.map((id) => files.get(id)!), call: { ...given, ...((isNeeded || isAlone) && { isNeeded: true as const }), areaId: scope.areaId, connection: account, operation: tool.operation, from: { runId: scope.runId, release: scope.releaseDigest, requestKey, ...(agentId && { agentId }), ...(retries && { retries }) }, ...(kind === 'sql' && { wakeMs: WAKE_WITHIN_MS }), ...(mayWait && kind === 'a2a' && { mayWait }), ...(passOn && kind === 'mcp' && { passOn }), ...(back && back.answers.length > 0 && { answers: back.answers, ...(back.isAskedAnew && { isAskedAnew: true as const }) }), ...(files && { files }), ...(take && { takeFile: take }), ...(cameAlong?.mostIn && { mostOfAFile: cameAlong.mostIn(scope.areaId) }), ...((files || take) && { heldMs: own.heldMs }), outputSchema: tool.output as JsonObject | null, input, ...(person && { person }) } }
   }
 
   /** An address for each file that the system fetches by itself, made right before the call. Null: this area gives none. */

@@ -167,9 +167,9 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_EXTENSION_STORE_URL')
   })
 
-  test('NEXGILE_RUNNERS_ON_ONE_HOST only when more than one share the machine', () => {
-    expect(runnerEnv(loadConfig({ ...BASE, RUNNERS_ON_ONE_HOST: '12' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNERS_ON_ONE_HOST).toBe('12')
-    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNERS_ON_ONE_HOST')
+  test('NEXGILE_RUNNER_SHARES_MACHINE where workspaces stand beside each other on one machine: those of customers, and a developer\'s', () => {
+    expect(runnerEnv(loadConfig(BASE), Object.assign(new FakeRunnerProvider(), { sharesMachine: true }), ctx()).NEXGILE_RUNNER_SHARES_MACHINE).toBe('1')
+    expect(runnerEnv(loadConfig(BASE), new FakeRunnerProvider(), ctx())).not.toHaveProperty('NEXGILE_RUNNER_SHARES_MACHINE')
   })
 
   test('NEXGILE_RUNNER_PHONES_ON_TRIAL only when RUNNER_PHONES_ON_TRIAL is set', () => {

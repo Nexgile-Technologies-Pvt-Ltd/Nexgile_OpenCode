@@ -343,7 +343,9 @@ if (file) await sql`insert into files (area_id, id, run_id, case_id, state, name
     talk: ({ workflow }) => workflow === 'chat:clerk', person: (run) => personOf(run) !== null, score: ({ scores }) => scores.length > 0, wait: ({ personMs }) => (personMs ?? 0) > 0, tool: ({ toolCalls }) => (toolCalls ?? 0) > 0, cache: ({ savedUsd }) => savedUsd !== null && savedUsd !== 0,
     file: ({ file }) => file === 'ready',
     // no run of these asks several sources: the test further down has those that do
-    sources: () => false, sources_refused: () => false, sources_unmatched: () => false,
+    sources: () => false, sources_refused: () => false, sources_unmatched: () => false, answers_unsourced: () => false, answers_untrue: () => false,
+    // and none has done anything outside: that is in `run-left.integration.ts`
+    left: () => false, half_done: () => false,
   }
   /** Whether one thing that is asked holds, without its `not`. */
   function holds(ask: store.RunAsk, run: Known): boolean {
@@ -550,6 +552,29 @@ asks: [{ ...ASKS[kinds[turn % kinds.length]!](), ...(Math.floor(turn++ / kinds.l
     expect(await found('sources', true)).toEqual(['across-none'])
     expect(await found('sources_refused')).toEqual(['across-again', 'across-refused'])
     expect(await found('sources_unmatched')).toEqual(['across-beside', 'across-many'])
+  })
+
+  test('answers that went on although no source says a sentence, or although nothing shows what they say was done', async () => {
+    const at = '2026-12-21T12:00:00Z'
+    type Checked = Extract<RunEvent, { type: 'sentences.checked'; v: 2 }>
+    const told = (became: Checked['became'], held: number, deeds?: Checked['deeds']): RunEvent => {
+      const event: Checked = { type: 'sentences.checked', v: 2, step: 'reply', answer: 1, claims: 3, held, percent: 50, least: '0.8', below: 'person', became, person: null, without: null, output: { texts: [], sentences: [], passages: [], sources: [] }, ...(deeds !== undefined && { deeds }) } as Checked
+      return deeds === undefined ? ({ ...event, v: 1 } as RunEvent) : event
+    }
+    const RUNS: Record<string, RunEvent[]> = {
+      'said-nothing-looked-at': [asked('ask', 'get-invoice')], 'said-all-good': [told('enough', 3, { said: 1, held: 1 })], 'said-older': [told('said', 2)], 'said-one-unsourced': [told('said', 2, { said: 0, held: 0 })],
+      'said-untrue': [told('said', 2, { said: 1, held: 0 })], 'said-let-go': [told('asks', 1, { said: 2, held: 0 }), told('let_go', 1, { said: 2, held: 0 })], 'said-repaired': [told('again', 1, { said: 2, held: 0 }), told('enough', 3, { said: 1, held: 1 })],
+      'said-taken-out': [told('asks', 2, { said: 1, held: 0 }), told('taken_out', 3, { said: 0, held: 0 })], 'said-stopped': [told('asks', 2, { said: 1, held: 0 }), told('stopped', 2, { said: 1, held: 0 })],
+      // nobody could look: nobody knows that it is wrong either
+      'said-nobody-knows': [told('said', 0, null)],
+    }
+    for (const [id, events] of Object.entries(RUNS)) {
+      await addRun({ id, at })
+      await tell(id, events.map((event, i) => ({ key: `${id} ${i}`, at, event })))
+    }
+    const found = async (has: store.RunHas) => [...(await inFinance((tx) => store.findRuns(tx, { has, from: new Date('2026-12-21T00:00:00Z'), to: new Date('2026-12-22T00:00:00Z'), limit: 50 })))].sort()
+    expect(await found('answers_unsourced')).toEqual(['said-let-go', 'said-nobody-knows', 'said-older', 'said-one-unsourced', 'said-untrue'])
+    expect(await found('answers_untrue')).toEqual(['said-let-go', 'said-untrue'])
   })
 
   test('a time is given to a hundredth, and never as shorter than it was, so that no run of the half worked longer than this', () => {

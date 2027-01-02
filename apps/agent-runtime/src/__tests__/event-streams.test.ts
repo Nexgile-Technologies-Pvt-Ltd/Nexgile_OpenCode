@@ -186,11 +186,14 @@ describe('a program that follows', () => {
     const { server, streams } = setUp()
     const sockets: Socket[] = []
     // `fetch` opens 256 at most
-    const answers = await Promise.all(Array.from({ length: 501 }, () => new Promise<string>((done) => {
+    const call = () => new Promise<string>((done) => {
       const socket = connect(server.port!, '127.0.0.1', () => socket.write('GET /key HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'))
       sockets.push(socket)
       socket.once('data', (bytes) => done(String(bytes)))
-    })))
+    })
+    // Windows lets some 200 wait at the door, so they come one group after the other
+    const answers: string[] = []
+    while (answers.length < 501) answers.push(...(await Promise.all(Array.from({ length: Math.min(100, 501 - answers.length) }, call))))
     const refused = answers.filter((answer) => !answer.startsWith('HTTP/1.1 200'))
     expect([refused.length, refused[0]!.startsWith('HTTP/1.1 429'), refused[0]!.includes('Follow all its runs with one')]).toEqual([1, true, true])
     expect((await fetch(new URL('/mia', server.url))).status).toBe(200)

@@ -34,7 +34,8 @@ beforeEach(() => {
   put('site.key', site.key)
 })
 
-describe('prepare', () => {
+// It runs in the container of an installation: owners and rights of its files are those of Linux
+describe.skipIf(process.platform === 'win32')('prepare', () => {
   test('makes everything that is missing once, and nothing a second time', () => {
     const first = run()
     expect(first.problems).toEqual([])

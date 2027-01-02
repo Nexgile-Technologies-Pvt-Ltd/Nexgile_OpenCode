@@ -12,6 +12,7 @@ const shared = (a: ReadonlyArray<{ name: string }>, b: ReadonlyArray<{ name: str
 /** Starts about things that no action of the system names, so no work of a run can begin them in a way that is seen. */
 const WITHOUT: Readonly<Record<string, string>> = {
   'hubspot/form-sent-in': 'only people send in a form',
+  ...Object.fromEntries(['dynamics', 'hubspot', 'salesforce'].map((app) => [`${app}/records-merged`, 'only people make one record out of two'])),
   'sap-s4hana/purchase-order-changed': 'no action changes a purchase order',
 }
 

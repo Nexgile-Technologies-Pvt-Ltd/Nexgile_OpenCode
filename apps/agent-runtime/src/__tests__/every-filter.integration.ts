@@ -17,6 +17,7 @@ const ELSEWHERE: Readonly<Record<string, string>> = {
   'knowledge_records.names': 'needs a source with records: `knowledge-records.integration.ts`',
   'knowledge_facts.whole_things': 'a place in the picture: `knowledge-facts.integration.ts`',
   'conversations.events': 'a stream or a list of the same',
+  'stops.cases': 'one of two lists, or ticked ones of it: `stop-for-days.integration.ts`',
   'events.follow': 'a stream: `follow.integration.ts`',
   'visitors.messages': 'the site on which the window stands',
   'visitors.follow': 'the same',

@@ -31,7 +31,7 @@ describe('what the check of packages finds', () => {
 
   test('what waits for the yes of its owner in the next company is no mistake here', async () => {
     // the owner of an action has not approved it yet
-    const files = [...new Bun.Glob('**/*').scanSync(REFUND)].map((path): [string, string] => [path, readFileSync(join(REFUND, path), 'utf8').replace(/^state: approved$/m, 'state: draft')])
+    const files = [...new Bun.Glob('**/*').scanSync(REFUND)].map((path): [string, string] => [path.replaceAll('\\', '/'), readFileSync(join(REFUND, path), 'utf8').replace(/^state: approved$/m, 'state: draft')])
     expect([...codesOf(files)].filter((code) => /_NOT_APPROVED$/.test(code)).length, 'the project has a read or a write that nobody has approved').toBeGreaterThan(0)
     const looked = look(files)
     // the example has too few tests for others: what is said about it is nothing else

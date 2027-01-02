@@ -9,14 +9,18 @@ import { apart } from '../shell/display'
 /** One for all: `localeCompare` with options makes a new one for each pair, 70 ms instead of 5 for a list of 2,000. */
 export const NAMES = collator(undefined, { numeric: true, sensitivity: 'base' })
 
-/** `entries` by name, "Step 2" before "Step 10"; what has no name comes last. What has the same name keeps its order. */
-export function byName<T>(entries: readonly T[], nameOf: (entry: T) => string | null | undefined): T[] {
-  return [...entries].sort((a, b) => {
-    const [one, other] = [nameOf(a)?.trim(), nameOf(b)?.trim()]
-    if (!one || !other) return Number(!one) - Number(!other)
-    return NAMES.compare(one, other)
-  })
+/**
+ * Two names as a person looks for them: "Step 2" before "Step 10", capitals and accents beside each other; what has no name comes last.
+ * The service puts its lists in the same order (`text-search/name-order.ts` of platform-api), so that no list turns around in the page.
+ */
+export function compareNames(a: string | null | undefined, b: string | null | undefined): number {
+  const [one, other] = [a?.trim(), b?.trim()]
+  if (!one || !other) return Number(!one) - Number(!other)
+  return NAMES.compare(one, other)
 }
+
+/** `entries` by name (`compareNames`). What has the same name keeps its order. */
+export const byName = <T,>(entries: readonly T[], nameOf: (entry: T) => string | null | undefined): T[] => [...entries].sort((a, b) => compareNames(nameOf(a), nameOf(b)))
 
 export const byTitle = <T extends { title: string }>(entries: readonly T[]): T[] => byName(entries, (entry) => entry.title)
 

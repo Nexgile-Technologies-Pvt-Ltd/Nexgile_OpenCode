@@ -15,6 +15,7 @@ import type { ComparedContract } from '../contracts/compare.ts'
 import { isAddress } from './question.ts'
 import { callsOf, coveredDays, outsideCallers, type KnownCallers, type OwnersOf, type ReadCall } from './read.ts'
 import type { PlanRow } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const L = API_CALLER_LIMITS
 
@@ -85,7 +86,7 @@ export function touchedBy(found: NonNullable<ComparedContract['found']>, known: 
         hidden: eachPlace([...names.keys()].flatMap((key) => hidden.get(key) ?? []), placeOf).length,
         outside: callers.size,
         calls: touched.slice(0, L.perChange).map(({ call, is }) => ({ route: names.get(call.key)!, repository: call.repository, file: call.file, line: call.line, url: call.url, routine: call.routine, isSure: call.isSure, owners: call.owners, isTouched: is })),
-        callers: [...callers.values()].sort((a, b) => (b.calls ?? -1) - (a.calls ?? -1) || (a.name < b.name ? -1 : 1)).slice(0, L.perChange),
+        callers: [...callers.values()].sort((a, b) => (b.calls ?? -1) - (a.calls ?? -1) || compareNames(a.name, b.name)).slice(0, L.perChange),
       },
     }
   })

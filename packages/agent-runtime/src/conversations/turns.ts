@@ -196,11 +196,14 @@ export class StoredChatTurns implements ChatTurns {
       }
       const text = heard.files === undefined ? heard.text : [heard.text, `[With this came: ${heard.files.map((name) => `"${name}"`).join(', ')}.]`].filter((part) => part !== '').join('\n\n')
       if (end === 'answered' && answer!.held) shown.push(answer!.held)
-      near.push([{ by: 'person', text, sentAt, ...from }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) }])
+      near.push([{ by: 'person', text, sentAt, ...from, ...(came.length > 0 && { came: { files: came.map(({ id }) => id), words: heard.text } }) }, { by: 'agent', text: end === 'answered' ? withSigns(answer!, sources) : await this.unfinished(areaId, conversation, key, row, end!, sources) }])
     }
     if (now === null) return null
     const rooms = roomFor(near.map(([one, other]) => [one.text, other.text]))
-    history.push(...near.flatMap((both, index) => both.map((one, which) => ({ ...one, text: inShort(one.text, rooms[index]![which]!) }))))
+    history.push(...near.flatMap(([person, agent], index): Said[] => {
+      const [ofPerson, ofAgent] = rooms[index]!
+      return [{ ...person, text: inShort(person.text, ofPerson), ...(person.came && { came: { ...person.came, words: inShort(person.came.words, ofPerson) } }) }, { ...agent, text: inShort(agent.text, ofAgent) }]
+    }))
     if (isCut && history[0]) history[0] = { ...history[0], text: `[Earlier messages of this conversation are left out here, because there is no room for them. When you need them, say so.]\n\n${history[0].text}` }
     if (older) {
       now.older = {

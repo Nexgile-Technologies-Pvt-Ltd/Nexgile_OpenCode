@@ -49,6 +49,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.repeated', v: 1, run: 'run-1', as: 'run-2', from: ['check-order'], person: 'person-4', reason: 'Ada Example sent another letter.', changed: ['customer'], input: { customer: 'Ada Example' } },
   { type: 'answers.pinned', v: 1, steps: ['pay>check/2'], reads: ['list-orders'] },
   { type: 'run.tried_again', v: 1, run: 'run-1', as: 'run-2', from: [], number: 2 },
+  { type: 'run.settled', v: 1, person: 'person-4', reason: 'Ada Example got the letter on paper.' },
   { type: 'steps.taken', v: 1, run: 'run-1', steps: [{ step: 'list-orders', kind: 'read', result: 'done', observationIds: ['observation-1'] }, { step: 'ask-again', kind: 'ask', result: 'skipped', observationIds: [] }] },
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   {
@@ -85,6 +86,18 @@ export const EXAMPLES: readonly RunEvent[] = [
         { kind: 'read', title: 'Refund rules', tool: 'read:search-rules', receipt: 'observation-3', document: { page: 'library/1', version: '3.0', address: 'https://acme.test/rules' } },
         { kind: 'input', title: 'What the step was given', tool: null, receipt: null },
       ],
+    },
+  },
+  {
+    type: 'sentences.checked', v: 2, step: 'answer', answer: 1, claims: 2, held: 1, percent: 50, least: '1', below: 'person', became: 'asks', person: null, without: null, deeds: { said: 2, held: 1 },
+    output: {
+      texts: [{ field: '', text: 'I have cancelled the order of Ada Example. A colleague will call Ada Example tomorrow.' }],
+      sentences: [
+        { field: '', start: 0, end: 42, is: 'held', missing: [], by: [0], deed: 'did' },
+        { field: '', start: 43, end: 86, is: 'none', missing: [], by: [], says: 'nobody was asked to call Ada Example', deed: 'will' },
+      ],
+      passages: [{ source: 0, place: '', quote: 'order: 4711; customer: Ada Example', mark: '2k8d1' }],
+      sources: [{ kind: 'action', title: 'Cancel an order', tool: 'action:cancel-order', receipt: 'attempt-3', state: 'done' }],
     },
   },
   { type: 'code.asked', v: 1, step: 'add-up', requestKey: 'add-up', language: 'python', writtenBy: 'agent', program: "print('Ada Example')", files: [{ name: 'Ada Example.csv', bytes: 11, digest: 'c'.repeat(64) }], sites: ['prices.acme.test'] },
@@ -329,6 +342,10 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'case.classed', v: 1, class: 'protected', before: 'official', because: 'file', source: 'file-1' },
   { type: 'case.class_asked', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', person: 'person-1', reason: 'Ada Example sent the wrong paper, and it is deleted.' },
   { type: 'case.class_decided', v: 1, change: 'change-1', file: null, before: 'protected', class: 'official', decision: 'approved', askedBy: 'person-1', person: 'person-4', note: 'Ada Example has said so too.' },
+  {
+    type: 'text.translated', v: 1, approvalId: 'approval-1', questionId: null, person: 'person-4', language: 'en', model: 'house/large', costUsd: '0.0021', leftOut: 0,
+    texts: [{ text: 'Ada Example bekommt 300 EUR zurück.', from: 'de', pieces: [{ text: 'Ada Example bekommt 300 EUR zurück.', said: 'Ada Example gets 300 EUR back.' }], differs: { missing: [], added: [], isShort: false } }],
+  },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-4', reason: 'Ada Example called: the prices are wrong today.' },
   { type: 'run.stopped', v: 2, stopId: 'stop-2', form: 'pause', person: 'person-4', reason: 'Ada Example installs the new version of Ledgerly.', until: '2026-12-04T22:00:00.000Z', planned: true },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-4', reason: 'Ada Example has the right price now.' },

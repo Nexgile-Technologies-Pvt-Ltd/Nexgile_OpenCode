@@ -128,7 +128,7 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
           <ImageOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           {t(broken ? 'specs.knowledge.pictures.broken' : 'specs.knowledge.pictures.notShown')}
           {broken && (
-            <button type="button" onClick={() => setBroken(false)} className="underline underline-offset-2">{t('specs.knowledge.pictures.again')}</button>
+            <button type="button" onClick={() => setBroken(false)} aria-describedby={`${id}-title`} className="underline underline-offset-2">{t('specs.knowledge.pictures.again')}</button>
           )}
         </p>
       )}
@@ -140,7 +140,7 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
       )}
       {editing && (
         // no form of its own: the dialog around it is one
-        <div className="flex flex-col gap-2">
+        <div role="group" aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
           <label htmlFor={`${id}-text`} className="text-label-sm font-medium">{t(proposed ? 'specs.knowledge.pictures.proposal' : 'specs.knowledge.pictures.words')}</label>
           <textarea
             id={`${id}-text`}

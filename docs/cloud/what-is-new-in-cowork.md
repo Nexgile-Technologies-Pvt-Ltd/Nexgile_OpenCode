@@ -80,7 +80,7 @@ More: [Show others what was made](show-others.md).
 - **Put the app on your phone**, and get a message when an agent needs you, also while the app is closed. Some questions can be answered in the message itself.
 - **Talk** with the agent: ask what waits for you, answer, and start a thread. What cannot be undone needs a tap.
 - **Say it instead of typing it**, in your own language, in every long field.
-- **The app speaks your language**: Account, **Profile**, **Language of the app**.
+- **The app speaks your language**: Account, **Profile and sessions**, **Language of the app**.
 - **Move a chat** between your computer and the cloud, with its folder and its changes. A chat in the cloud can also work with a folder of your own computer, for as long as you allow it.
 
 More: [On a phone, by voice and in other languages](phone-voice-languages.md).

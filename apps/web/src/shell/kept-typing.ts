@@ -96,6 +96,12 @@ export const heldBefore = (field: Field): string => before.get(field) ?? ''
 const queries = new WeakMap<Field, string>()
 export const queryOf = (field: Field): string => queries.get(field) ?? ''
 export const wasTyped = (field: Field): boolean => typed.has(field)
+/** What stands in it is the person's own from before: they typed it, and the form had it for them when it opened again. */
+export function isOwnFromBefore(field: Field): void {
+  typed.add(field)
+  before.set(field, '')
+  queries.set(field, window.location.search)
+}
 /** The fields that somebody typed in and that are on the page, in its order. What an area holds that is covered now is not on the page. */
 export const typedFields = (): Field[] => [...typed].filter((field) => field.isConnected && !field.closest('[data-app-covered]')).sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
 

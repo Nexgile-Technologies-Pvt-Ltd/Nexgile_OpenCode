@@ -62,6 +62,12 @@ export function howManyIn({ system }: SourceOfNumbers['counts'], table: readonly
   return `select count(distinct ${quoted(column)}) as ${quoted('n')} from ${table.map(quoted).join('.')}`
 }
 
+/** The different values of a column, as `v`, and no more than `most` of them. */
+export function valuesIn({ system }: SourceOfNumbers['counts'], table: readonly string[], column: string, most: number): string {
+  const { quoted } = WRITING[system]
+  return `select distinct ${system === 'sqlserver' ? `top (${most}) ` : ''}${quoted(column)} as ${quoted('v')} from ${table.map(quoted).join('.')}${system === 'sqlserver' ? '' : ` limit ${most}`}`
+}
+
 function overView({ system }: SourceOfNumbers['counts'], numbers: readonly PlaceNumber[]): string {
   const { quoted } = WRITING[system]
   const [first] = numbers

@@ -24,6 +24,8 @@ function minified(calls: number): string {
   return `/*! chart 6.7.0 */\nclass v{constructor(t){this.updater=t;this.state0=0}${methods}}export{v as Chart};\n`
 }
 
+/** A name that a pattern would read as one. Windows has none with a star in it. */
+const ODD = process.platform === 'win32' ? 'public/assets/libs/[odd] name.js' : 'public/assets/libs/[odd] name*.js'
 const FILES: Record<string, string> = {
   'src/tax.ts': 'export function taxRate(country: string): number {\n  return country === "NL" ? 21 : 19\n}\n',
   'src/invoice.ts': 'import { taxRate } from "./tax"\n\nexport function invoiceTotal(net: number, country: string): number {\n  return net + (net * taxRate(country)) / 100\n}\n',
@@ -32,7 +34,7 @@ const FILES: Record<string, string> = {
   'public/assets/libs/diagram.esm.min/chunk-AB12CD34.mjs': 'export const a=1;\n',
   // no name says it: only its line does
   'public/assets/libs/query.4.5.1.js': minified(1500),
-  'public/assets/libs/[odd] name*.js': minified(1500),
+  [ODD]: minified(1500),
   'src/long-comment.ts': `// ${'a reason of a person '.repeat(400)}\nexport const kept = 1\n`,
   'docs/data.json': `{"rows":[${'1,'.repeat(20000)}1]}\n`,
 }
@@ -58,7 +60,7 @@ describe('files that a tool wrote for the browser', () => {
   it('are found by a name that says minified, of the file or of its folder, and by a line that no person wrote', () => {
     expect(FILES['public/assets/libs/query.4.5.1.js']!.length).toBeGreaterThan(LONGEST_LINE)
     expect(writtenByTools(root)).toEqual([
-      'public/assets/libs/[odd] name*.js',
+      ODD,
       'public/assets/libs/chart.v6.min.js',
       'public/assets/libs/diagram.esm.min/chunk-AB12CD34.mjs',
       'public/assets/libs/query.4.5.1.js',

@@ -1,6 +1,6 @@
 /**
- * What is kept of the looks at the sources (CMP-8; the migrations 0800_company_map_watch.sql and 0817_company_map_key_counts.sql say what the columns mean): names of tables and columns with their
- * types, what changed about them, and how many keys find a partner. Never a row or a key of a source.
+ * What is kept of the looks at the sources (CMP-8; the migrations 0800_company_map_watch.sql, 0817_company_map_key_counts.sql and 0860_company_map_words.sql say what the columns mean): names of tables and columns with their
+ * types, what changed about them, how many keys find a partner, and how many rows have a word of the map. Never a row or a key of a source.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { Fit, Renamed, SourceChange, SourceTable } from '@nexgile/agent-ontology/evidence'
@@ -11,6 +11,7 @@ import { textArray } from '../../modules/directory/store.ts'
 import { textList } from '../../studio/lists.ts'
 import { nameOf } from '../needs.ts'
 import type { PairCount, Shares } from './partners.ts'
+import type { ObjectWords } from './words.ts'
 
 /** A table that was there at the last look, with the moment of the look that saw it first. 0: at the first look of all. */
 export type KnownTable = readonly [schema: string, name: string, since: number]
@@ -164,8 +165,10 @@ export interface KeyCount {
   key: CompanyMapKey
   /** Of the text that it is about. */
   digest: string
-  /** Null: nobody has counted yet. */
+  /** Null: nobody has counted yet, or it is an object. */
   pairs: PairCount[] | null
+  /** Of an object: how many rows have the words by which numbers choose them (words.ts). */
+  words: ObjectWords | null
   countedAt: Date | null
   why: WhyNotCounted | null
   /** So often in a row there was no number. */
@@ -178,7 +181,7 @@ const inKeys = (keys: readonly CompanyMapKey[]) => JSON.stringify(keys.map(({ ki
 export async function countsOf(tx: OrgTx, keys: readonly CompanyMapKey[]): Promise<Map<string, KeyCount>> {
   if (keys.length === 0) return new Map()
   const rows = await tx.named('company_map.key_counts')<Omit<KeyCount, 'key'> & { kind: CompanyMapKey['kind']; id: string }>`
-    select c.kind, c.entry_id as id, c.digest, c.pairs, c.counted_at as "countedAt", c.why, c.tries, c.next_at as "nextAt" from company_map_key_counts c
+    select c.kind, c.entry_id as id, c.digest, c.pairs, c.words, c.counted_at as "countedAt", c.why, c.tries, c.next_at as "nextAt" from company_map_key_counts c
       join jsonb_to_recordset(${inKeys(keys)}::text::jsonb) as r(kind text, entry_id text) on c.kind = r.kind and c.entry_id = r.entry_id
     where c.org_id = ${tx.orgId}`
   return new Map(rows.map(({ kind, id, ...row }) => [nameOf({ kind, id }), { key: { kind, id }, ...row }]))
@@ -187,19 +190,24 @@ export async function countsOf(tx: OrgTx, keys: readonly CompanyMapKey[]): Promi
  * Has these counted, each of them once. One that says something else since it was counted is counted anew, and what was counted before is about another text. The numbers about the fields of a thing
  * say themselves what they are about (../leads/count.ts), so they stay until somebody has looked.
  */
-export async function wantCounts(tx: OrgTx, texts: ReadonlyArray<{ key: CompanyMapKey; digest: string }>, at: Date): Promise<void> {
+export async function wantCounts(tx: OrgTx, texts: ReadonlyArray<{ key: CompanyMapKey; digest: string; /** Of an object. */ words?: ObjectWords }>, at: Date): Promise<void> {
   if (texts.length === 0) return
-  const values = texts.map(({ key: { kind, id }, digest }) => ({ kind, entry_id: id, digest }))
+  const values = texts.map(({ key: { kind, id }, digest, words }) => ({ kind, entry_id: id, digest, words: words ?? null }))
   await tx.named('company_map.want_counts')`
-    insert into company_map_key_counts (org_id, kind, entry_id, digest, next_at, fields_next_at)
-    select ${tx.orgId}, r.kind, r.entry_id, r.digest, ${at}::timestamptz, case when r.kind = 'thing' then ${at}::timestamptz end from jsonb_to_recordset(${JSON.stringify(values)}::text::jsonb) as r(kind text, entry_id text, digest text)
-    on conflict (org_id, kind, entry_id) do update set digest = excluded.digest, pairs = null, counted_at = null, why = null, tries = 0, next_at = excluded.next_at,
+    insert into company_map_key_counts (org_id, kind, entry_id, digest, words, next_at, fields_next_at)
+    select ${tx.orgId}, r.kind, r.entry_id, r.digest, nullif(r.words::text, 'null')::json, ${at}::timestamptz, case when r.kind = 'thing' then ${at}::timestamptz end
+      from jsonb_to_recordset(${JSON.stringify(values)}::text::jsonb) as r(kind text, entry_id text, digest text, words jsonb)
+    on conflict (org_id, kind, entry_id) do update set digest = excluded.digest, words = excluded.words, pairs = null, counted_at = null, why = null, tries = 0, next_at = excluded.next_at,
       fields_next_at = excluded.fields_next_at where company_map_key_counts.digest <> excluded.digest`
 }
 /** Somebody waits for the numbers of this source: its entries are counted before their night. */
 export const wantCountsOf = (tx: OrgTx, sources: readonly string[], at: Date) => tx.named('company_map.want_counts_of')`
   update company_map_key_counts c set next_at = ${at} where c.org_id = ${tx.orgId} and c.next_at > ${at}
-    and exists (select 1 from company_map_watched w where w.org_id = c.org_id and w.kind = c.kind and w.entry_id = c.entry_id and w.source = any(${textList(tx, sources)}) and w.partners is not null)`
+    and exists (select 1 from company_map_watched w where w.org_id = c.org_id and w.kind = c.kind and w.entry_id = c.entry_id and w.source = any(${textList(tx, sources)}) and (w.partners is not null or c.kind = 'object'))`
+/** Objects of which no number looks for a word any more. */
+export async function dropWords(tx: OrgTx, objects: readonly string[]): Promise<void> {
+  if (objects.length > 0) await tx.named('company_map.drop_words')`delete from company_map_key_counts where org_id = ${tx.orgId} and kind = 'object' and entry_id = any(${textList(tx, objects)})`
+}
 /** One program at a time has the order to count an entry. It is due again after `until`, should that program be stopped. */
 export async function takeCount(tx: OrgTx, { kind, id }: CompanyMapKey, at: Date, until: Date): Promise<boolean> {
   const [row] = await tx.named('company_map.take_count')`
@@ -207,9 +215,9 @@ export async function takeCount(tx: OrgTx, { kind, id }: CompanyMapKey, at: Date
   return row !== undefined
 }
 /** What came out, or why nothing did: then the numbers of before stay. Only for the text that was counted. Somebody who wanted it counted in the meantime (`next_at` is no time to come) still waits. */
-export async function keepCount(tx: OrgTx, { key: { kind, id }, digest, pairs, countedAt, why, tries, nextAt }: KeyCount, at: Date): Promise<void> {
+export async function keepCount(tx: OrgTx, { key: { kind, id }, digest, pairs, words, countedAt, why, tries, nextAt }: KeyCount, at: Date): Promise<void> {
   await tx.named('company_map.keep_count')`
-    update company_map_key_counts set pairs = ${pairs === null ? null : JSON.stringify(pairs)}::text::json, counted_at = ${countedAt}, why = ${why}, tries = ${tries}, next_at = case when next_at <= ${at} then next_at else ${nextAt} end
+    update company_map_key_counts set pairs = ${pairs === null ? null : JSON.stringify(pairs)}::text::json, words = ${words === null ? null : JSON.stringify(words)}::text::json, counted_at = ${countedAt}, why = ${why}, tries = ${tries}, next_at = case when next_at <= ${at} then next_at else ${nextAt} end
     where org_id = ${tx.orgId} and kind = ${kind} and entry_id = ${id} and digest = ${digest}`
 }
 export const dropCount = (tx: OrgTx, { kind, id }: CompanyMapKey) => tx.named('company_map.drop_count')`delete from company_map_key_counts where org_id = ${tx.orgId} and kind = ${kind} and entry_id = ${id}`
@@ -241,12 +249,15 @@ export async function sourceOfConnection(tx: OrgTx, connectionId: string): Promi
 }
 
 /** Sources of all organisations that somebody has to look at: one that was read since the last look, one whose entries changed, and one that waits for a second look. */
-export async function sourcesDue(tx: Tx, orgIds: readonly string[], { at, mapSince, most }: { at: Date; /** After a change of the map alone it is looked again only when the last look is older than this. */ mapSince: Date; most: number }): Promise<Array<{ orgId: string; sourceId: string }>> {
+export async function sourcesDue(tx: Tx, orgIds: readonly string[], { at, mapSince, most }: { at: Date; /** After a change of the map alone it is looked again only when the last look is older than this, or when somebody has written an entry anew about which a question is open: they want to see that it is over. */ mapSince: Date; most: number }): Promise<Array<{ orgId: string; sourceId: string }>> {
   const rows = await tx.named('company_map.watch_due')<{ orgId: string; sourceId: string }>`
     select s.org_id as "orgId", s.id as "sourceId" from company_sources s join company_maps m on m.org_id = s.org_id left join company_map_looks l on l.org_id = s.org_id and l.source_id = s.id
     ${newest(tx)}
     where s.into_id is null and m.version > 0 and newest.at is not null and s.org_id = any(${textArray(orgIds)}::uuid[])
-      and (l.source_id is null or newest.at > l.newest_at or l.next_at <= ${at} or (m.changes > l.changes and l.looked_at <= ${mapSince}))
+      and (l.source_id is null or newest.at > l.newest_at or l.next_at <= ${at} or (m.changes > l.changes and (l.looked_at <= ${mapSince} or exists (
+        select 1 from company_sources f join company_source_keys k on k.org_id = f.org_id and k.source_id = f.id join company_map_watched w on w.org_id = k.org_id and w.source = k.key
+          join company_map_entries e on e.org_id = w.org_id and e.kind = w.kind and e.entry_id = w.entry_id
+        where f.org_id = s.org_id and f.root_id = s.id and w.state = 'asked' and e.state = 'approved' and e.digest <> w.digest))))
     order by l.looked_at nulls first limit ${most}`
   return rows.map((row) => ({ ...row }))
 }

@@ -500,8 +500,9 @@ what each document points at:
 
 Links inside code blocks, front matter and images are not read. A document's first 1,000 distinct links are kept.
 Outside links to a work item, knowledge file, feedback item or theme of the same project are also mentions ([editing.md](editing.md#mentions)), listed under **Mentioned in** on the item.
-When a document is made, moved to another path, or deleted, the links that point at its file change with it: they
-become document links, or code links again.
+When a document of any kind is made (by a person, an agent or an import), gets another name, is moved to another path, is deleted or brought
+back, the links that point at its file change with it: they become document links, or code links again. So a page can link to a file
+that comes later. A link to a name that a document had before stays with that document while it is there, also when another document is called so by now.
 
 **Backlinks.** A document's backlinks are the documents of the project whose links point at it, by its id or by its
 file's path, with each link as written.

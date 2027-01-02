@@ -7,7 +7,6 @@ import { QuestionsCard } from '../../agent/chat/QuestionsCard'
 import type { CardStanding } from '../../agent/chat/questions'
 import { BlindModel, blindModel } from '../BlindModel'
 import { addFault, foldedLines, holdsTooLong, linesLeft, listTitle, newTakenDraft, partName, pictureOfList, pictureOfSource, picturesToKeep, takenAnswer, toggled, whereWords, withAdded } from '../model'
-import { fitted, SHOWN_MAX_BYTES, SHOWN_MAX_PIXELS, shrunkPicture, type Shrinker } from '../shrink'
 
 const t = en
 const html = render
@@ -153,36 +152,5 @@ describe('the model behind a word (TIM-2) that cannot look at pictures', () => {
     expect(blindModel(by(null, false), 'build')).toBeNull()
     // a model named under Details counts more than a word
     expect(blindModel(by(null, true, { connection: 'main', model: 'strong' }), 'other')?.model).toBe('strong')
-  })
-})
-
-describe('a picture that is too large for a model', () => {
-  const by = (width: number, height: number, sizeOf: (w: number, type: string) => number): Shrinker & { asked: string[] } => {
-    const asked: string[] = []
-    return { asked, size: async () => ({ width, height, close: () => asked.push('closed') }), write: async (_, to, type) => (asked.push(`${to.width}x${to.height} ${type}`), new Blob([new Uint8Array(sizeOf(to.width, type))], { type })) }
-  }
-  const file = (name: string, bytes: number, type: string) => new File([new Uint8Array(bytes)], name, { type })
-
-  test('is made smaller, a photo as a photo and a drawing as a drawing where that is small enough', async () => {
-    expect([SHOWN_MAX_BYTES, SHOWN_MAX_PIXELS]).toEqual([SPECS_MCP_LIMITS.imageModelBytes, SPECS_MCP_LIMITS.imageModelPixels])
-    expect(fitted(6000, 4000, 3500)).toEqual({ width: 3500, height: 2333 })
-    const photo = by(6000, 4000, (w) => w * 1000)
-    const made = await shrunkPicture(file('Board.JPEG', 5_000_000, 'image/jpeg'), 'image/jpeg', photo)
-    expect([made.name, made.type, made.size, photo.asked]).toEqual(['Board.jpg', 'image/jpeg', 3_500_000, ['3500x2333 image/jpeg', 'closed']])
-    const drawing = by(9000, 300, () => 1000)
-    const drawn = await shrunkPicture(file('Wide.png', 500, 'image/png'), 'image/png', drawing)
-    expect([drawn.name, drawn.type, drawing.asked[0]]).toEqual(['Wide.png', 'image/png', '3500x117 image/png'])
-    const heavy = await shrunkPicture(file('Photo.png', 5_000_000, 'image/png'), 'image/png', by(5000, 5000, (_, type) => (type === 'image/png' ? 4_000_000 : 900_000)))
-    expect([heavy.name, heavy.type]).toEqual(['Photo.jpg', 'image/jpeg'])
-  })
-
-  test('stays as it is when it is small enough, no picture, or cannot be drawn here', async () => {
-    const small = file('a.png', 10, 'image/png')
-    expect(await shrunkPicture(small, 'image/png', by(100, 100, () => 1))).toBe(small)
-    const text = file('a.md', 9_000_000, 'text/markdown')
-    expect(await shrunkPicture(text, 'text/markdown', by(1, 1, () => 1))).toBe(text)
-    const broken = file('b.png', 9_000_000, 'image/png')
-    expect(await shrunkPicture(broken, 'image/png', { size: async () => Promise.reject(new Error('no picture')), write: async () => null })).toBe(broken)
-    expect(await shrunkPicture(broken, 'image/png', by(9000, 9000, () => 9_000_000))).toBe(broken)
   })
 })

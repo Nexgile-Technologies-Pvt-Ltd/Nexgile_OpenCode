@@ -90,7 +90,7 @@ describe('a paused run', () => {
     expect(await w.states(runId)).toEqual({ first: 'done' })
     expect(sent).toEqual(['book first'])
     // Nobody tells it that the stop is over, because it is not
-    expect(await w.keeper.round()).toEqual({ ended: 0, told: 0, reminded: 0, begun: 0, over: 0 })
+    expect(await w.keeper.round()).toEqual({ ended: 0, told: 0, moved: 0, reminded: 0, begun: 0, over: 0 })
     await goOn(stop)
     expect(await over(runId)).toMatchObject({ result: 'done' })
     expect(sent).toEqual(['book first', 'book second', 'read third'])
@@ -267,7 +267,7 @@ describe('a stop that ends', () => {
     const [runId, other] = [await w.start(flow(`- ${ask('why')}\n- ${book('pay')}`)), await w.start(flow(`- ${ask('why')}`))]
     const [question] = [await w.question(runId), await w.question(other)]
     const stop = await set({ covers: 'run', id: runId, form: 'end', reason: 'Wrong customer.' })
-    expect(await w.keeper.round()).toEqual({ ended: 1, told: 0, reminded: 0, begun: 0, over: 0 })
+    expect(await w.keeper.round()).toEqual({ ended: 1, told: 0, moved: 0, reminded: 0, begun: 0, over: 0 })
     expect(await over(runId)).toEqual({ result: 'canceled', output: null, problem: { code: 'canceled', message: 'A person stopped it: Wrong customer.' } })
     expect((await w.questions.get('finance', question!.questionId))!.state).toBe('withdrawn')
     expect((await w.events(runId)).slice(-4).map(({ type }) => type)).toEqual(['run.stopped', 'question.answered', 'step.finished', 'run.finished'])

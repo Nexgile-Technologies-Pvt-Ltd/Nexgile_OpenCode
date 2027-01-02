@@ -14,10 +14,17 @@ export interface Marked {
   order: number[]
 }
 
-/** Before the first word of a line can stand the sign of a list, of a heading, of a quote or of a table. Behind it, it would be none any more. */
-const HEAD = /^(?:\s|#{1,6}[ \t]|>|[-*+•][ \t]|\d{1,9}[.)][ \t]|\|)*/u
-/** The last bar of a table, and what stands around it. */
-const TAIL = /[\s|]*$/u
+/** Before the first word of a line can stand the sign of a list, of a box, of a heading, of a quote, of a table, of a footnote, or a tag of HTML. Behind it, it would be none any more. */
+const HEAD = /^(?:\s|#{1,6}[ \t]|#{2,6}(?=\S)|>|[-*+•▪‣◦∙⁃●·–—][ \t]|\d{1,9}[.)][ \t]|\|(?:[-:| \t]+\n)?|\[[ xX]\][ \t]|\[![A-Za-z]{1,20}\]|\[\^[^\]\s]{1,60}\]:|<[a-zA-Z][^<>\n]{0,300}>)*/u
+/** The last bar of a table with what stands around it, and the end of a part in HTML. */
+const TAIL = /(?:(?<![\s|])[\s|]+|<\/[a-zA-Z][a-zA-Z0-9]{0,9}>)$/u
+function tailOf(words: string): number {
+  let end = words.length
+  for (let tail = TAIL.exec(words); tail; tail = TAIL.exec(words.slice(0, end))) end = tail.index
+  return words.length - end
+}
+/** Where a link leads that stands somewhere else: nobody reads this line. */
+const ADDRESS = /^\s*\[[^\]\n]{1,60}\]:\s+<?(?:https?:|mailto:)/i
 const [FIRST, LAST] = [0xe000, 0xf8ff]
 
 /** `from`: where the text begins in the one that the places belong to. A sentence that is not whole in it has no signs. Null: no sentence is in it. */
@@ -27,8 +34,8 @@ export function markSentences(text: string, sentences: readonly Stretch[], from 
       const [first, last] = [start - from, end - from]
       if (first < 0 || last > text.length || first >= last) return null
       const words = text.slice(first, last)
-      const [head, tail] = [HEAD.exec(words)![0].length, TAIL.exec(words)![0].length]
-      return head + tail >= words.length ? null : { at, start: first + head, end: last - tail }
+      const [head, tail] = [HEAD.exec(words)![0].length, tailOf(words)]
+      return head + tail >= words.length || ADDRESS.test(words) ? null : { at, start: first + head, end: last - tail }
     })
     .filter((one) => one !== null)
     .sort((a, b) => a.start - b.start)
@@ -49,8 +56,10 @@ export function markSentences(text: string, sentences: readonly Stretch[], from 
   return { text: marked + text.slice(at), begin, end, order }
 }
 
-/** The text with `words` behind each of these sentences, for whoever takes it along: there, no colour can say it. */
-export function withWords(text: string, sentences: readonly Stretch[], words: string): string {
+/** The text with words behind each of these sentences, for whoever takes it along: there, no colour can say it. */
+export function withWords<T extends Stretch>(text: string, sentences: readonly T[], wordsOf: (sentence: T) => string): string {
   const marked = markSentences(text, sentences)
-  return marked === null ? text : marked.text.replaceAll(marked.begin, '').replaceAll(marked.end, ` ${words}`)
+  if (marked === null) return text
+  let nth = 0
+  return marked.text.replaceAll(marked.begin, '').replaceAll(marked.end, () => ` ${wordsOf(sentences[marked.order[nth++]!]!)}`)
 }

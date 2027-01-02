@@ -121,7 +121,7 @@ export function setupConfigWatcher(this: SessionManager, workspaceRootPath: stri
       if (result.changed) {
         sessionLog.info(`mcp.json sources synced in ${workspaceId}: +${result.created.length} ~${result.updated.length} -${result.removed.length}`)
         this.broadcastSourcesChanged(workspaceId, loadWorkspaceSources(workspaceRootPath))
-        void this.reloadSourcesForWorkspace(workspaceRootPath)
+        void this.reloadSourcesForWorkspace(workspaceRootPath).catch(() => {})  // it has said which chat
       }
     } catch (error) {
       sessionLog.error(`mcp.json sync failed in ${workspaceId}:`, error)
@@ -325,18 +325,24 @@ export function notifyConfigFileChange(this: SessionManager, workspaceRootPath: 
 }
 
 /**
- * Reload sources for all sessions in a workspace, skipping those currently processing.
+ * Reload sources for all sessions in a workspace, skipping those currently processing. Each by itself: one that fails keeps none of the others
+ * from hearing that a source is off. The first failure is the caller's at the end.
  */
 export async function reloadSourcesForWorkspace(this: SessionManager, workspaceRootPath: string): Promise<void> {
+  const failed: unknown[] = []
   for (const [_, managed] of this.sessions) {
     if (managed.workspace.rootPath === workspaceRootPath) {
       if (managed.isProcessing) {
         sessionLog.info(`Skipping source reload for session ${managed.id} (processing)`)
         continue
       }
-      await this.reloadSessionSources(managed)
+      await this.reloadSessionSources(managed).catch((error: unknown) => {
+        sessionLog.warn(`Session ${managed.id}: its sources were not reloaded: ${error instanceof Error ? error.message : error}`)
+        failed.push(error)
+      })
     }
   }
+  if (failed.length > 0) throw failed[0]
 }
 
 export function broadcastSourcesChanged(this: SessionManager, workspaceId: string, sources: LoadedSource[]): void {
@@ -430,26 +436,29 @@ export function broadcastDefaultPermissionsChanged(this: SessionManager): void {
  * Reload sources for a session with an active agent.
  * Called by ConfigWatcher when source files change on disk.
  * If agent is null (session hasn't sent any messages), skip - fresh build happens on next message.
+ * The same when it ends while its servers are built: an idle one gives its memory back (`idle-agents.ts`).
  */
 export async function reloadSessionSources(this: SessionManager, managed: ManagedSession): Promise<void> {
-  if (!managed.agent) return  // No agent = nothing to update (fresh build on next message)
+  const { agent } = managed
+  if (!agent) return  // No agent = nothing to update (fresh build on next message)
 
   const workspaceRootPath = managed.workspace.rootPath
   sessionLog.info(`Reloading sources for session ${managed.id}`)
 
   // Reload all sources from disk
   const allSources = sourcesOnForSession(managed, loadAllSources(workspaceRootPath))
-  managed.agent.setAllSources(allSources)
+  agent.setAllSources(allSources)
 
   // Rebuild MCP and API servers for session's enabled sources
   const enabledSlugs = managed.enabledSourceSlugs || []
   const enabledSources = sourcesForSession(managed, allSources.filter(s => enabledSlugs.includes(s.config.slug))).filter(isSourceUsable)
   // Pass session path so large API responses can be saved to session folder
   const sessionPath = getSessionStoragePath(workspaceRootPath, managed.id)
-  const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, managed.agent?.getSummarizeCallback(), sourceTurnOf.call(this, managed))
+  const { mcpServers, apiServers } = await buildServersFromSources(enabledSources, sessionPath, managed.tokenRefreshManager, agent.getSummarizeCallback(), sourceTurnOf.call(this, managed))
   const intendedSlugs = enabledSources.map(s => s.config.slug)
 
-  await managed.agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
+  if (managed.agent !== agent) return
+  await agent.setSourceServers(mcpServers, apiServers, intendedSlugs)
 
   sessionLog.info(`Sources reloaded for session ${managed.id}: ${Object.keys(mcpServers).length} MCP, ${Object.keys(apiServers).length} API`)
 }

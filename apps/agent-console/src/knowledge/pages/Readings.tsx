@@ -155,7 +155,7 @@ function Amount({ id, label, value, isWrong, onWrite }: { id: string; label: str
       </label>
       {isWrong && (
         <p id={`${id}-usd`} role="alert" className="mt-1 text-label font-medium text-destructive">
-          {t(isUnclear(value.trim()) ? 'inbox.field.unclear' : 'bases.facts.reading.wrongUsd')}
+          {t(isUnclear(value.trim()) ? 'unsure.number' : 'bases.facts.reading.wrongUsd')}
         </p>
       )}
     </div>

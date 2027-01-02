@@ -114,6 +114,15 @@ class Stage {
   }
 }
 
+/**
+ * Where two records can be made one and the old number still works, the system is asked before a change whether this record is still the one. That is no
+ * part of what an action does, so no example has it (made-up/merged.test.ts). Here, it always is.
+ */
+const STILL_THE_ONE: Readonly<Record<string, { ask: readonly [name: string, value: string]; says(path: string): Json }>> = {
+  dynamics: { ask: ['$select', '_masterid_value'], says: () => ({ _masterid_value: null }) },
+  hubspot: { ask: ['properties', 'hs_object_id'], says: (path) => ({ id: path.slice(path.lastIndexOf('/') + 1) }) },
+}
+
 /** What a system says beside the way to the next page: whether there is one. */
 function goingOn(body: Json, next: AppAnswer['next'], isMore: boolean): Json {
   const { while: more, until: end } = next && ('cursor' in next || 'link' in next) ? next : {}
@@ -165,6 +174,8 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
   const { consent, certificate } = app.sign_in
   const way: 'none' | 'key' | { [kind: string]: { client_id: string; acts_for?: string[]; user?: string } } = app.sign_in.none ? 'none' : app.sign_in.key ? 'key' : app.sign_in.program && !isSomebodyElse ? { program: client } : !consent && certificate ? { certificate: { ...client, ...(certificate.account && { user: certificate.account.example }) } } : { person: { ...client, ...(mailboxes.length > 0 && { acts_for: mailboxes }) } }
   const certified = typeof way === 'object' && 'certificate' in way ? { ...way.certificate, ...selfSignedClient() } : null
+  /** After a no to a number, a system with a bin is asked whether its record was made one with another one. That changes nothing, and has its own tests (made-up/merged.test.ts). */
+  const isMergeAsk = ({ method, path, query }: Seen): boolean => app.merged !== undefined && method === 'GET' && path.endsWith('/queryAll') && query.some(([, value]) => value.startsWith('SELECT Id, IsDeleted, MasterRecordId FROM '))
   const isTokenAsk = ({ path, body }: Seen): boolean => path.endsWith('/made-up-token') || (typeof way === 'object' && !('person' in way) && /(?:^|&)grant_type=/.test(body ?? ''))
   const forPerson = typeof way === 'object' && 'person' in way ? 'person-1' : null
   /** `/bot<key>` for a system that finds the key in the address. */
@@ -186,8 +197,11 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     return !guard || (said === TOKEN && headers.cookie === COOKIES.map((one) => one.split(';')[0]).join('; ')) ? null : { status: 403, headers: { [guard.header]: guard.again }, body: { message: 'The token is missing.' } }
   }
 
+  const still = STILL_THE_ONE[app.id]
+  const isStillTheOne = ({ method, path, query }: Seen): Reply | null => (still && method === 'GET' && JSON.stringify(query) === JSON.stringify([still.ask]) ? { body: still.says(path) } : null)
+
   function connected(play: Play, given: Record<string, string> = fields, sign_in: Json = way, hasEvents = true): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
-    const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), guarded)
+    const { url, seen } = stage.scene((one, count) => (isTokenAsk(one) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)), (one) => guarded(one) ?? isStillTheOne(one))
     const settings: JsonObject = { app: app.id, sign_in, per_second: UNHURRIED, ...(Object.keys(given).length > 0 && { fields: given }), only: onlyOf(app, examples), ...(Object.values(app.actions).some((one) => one.when_named) && { actions: Object.keys(app.actions), starts: Object.keys(app.starts ?? {}) }), made_up: url }
     return { connector: createAppConnector({ apps: { [app.id]: app }, ...code, paces: NO_PAUSES, pause: shortly, now: () => NOW, eventsOf: async () => (hasEvents ? EVENTS : null), connectionOf: async () => ({ settings, secret: way === 'none' ? null : certified ? `${certified.key}\n${certified.certificate}` : signed.length > 0 ? JSON.stringify({ key: SECRET, signing_key: SIGNS }) : SECRET, scope: null, ...(app.own_tokens && { tokenFor: async () => SECRET }) }) }), seen, url, settings }
   }
@@ -309,7 +323,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
     const isChange = (one: ExchangeExample): boolean => action.changes && !isQuestion(one) && one.prepares !== true && (one.status ?? 200) < 400
     /** What is known when nobody answers the first request, or answers something else. */
     const unclear = !action.changes || isChange(example) ? 'not_known' : 'not_sent'
-    const requests = (seen: Seen[]) => seen.filter((one) => !isTokenAsk(one) && !early(example, one, itsOwn(example)))
+    const requests = (seen: Seen[]) => seen.filter((one) => !isTokenAsk(one) && !isMergeAsk(one) && !early(example, one, itsOwn(example)))
 
     test.concurrent('a good answer gives what the examples say, for exactly their requests', async () => {
       for (const raw of examples.actions[id]!) {
@@ -321,7 +335,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
         expect(outputOf(outcome)).toEqual({ output: one.output as Json, kept: one.kept ?? {} })
         const its = [...(one.before ?? []), ...exchangesOf(one)]
         const asksWho = (sent: Seen) => account.some((each) => isAsked(sent, each))
-        const others = seen.filter((sent) => !isTokenAsk(sent) && !asksWho(sent))
+        const others = seen.filter((sent) => !isTokenAsk(sent) && !isMergeAsk(sent) && !asksWho(sent))
         expect([others.length, seen.filter(isTokenAsk).length <= 1, seen.filter(asksWho).length <= 1]).toEqual([its.length, true, true])
         expect(itsCall.written.at(-1)).toEqual(one.written as JsonObject | undefined)
         // what is written down is for the next try, so an example has to show that one too
@@ -423,7 +437,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           expect(outcome.kind).toBe(action.changes ? unclear : 'not_known')
           continue
         }
-        expect(outcome).toMatchObject({ kind: 'refused', code })
+        expect(outcome).toMatchObject({ kind: 'refused', code: code === 'not_possible' ? 'server_refused' : code })
         // it is asked again after a pause, which has a test of its own
         if (code === 'too_many_calls') continue
         if (status === '403') {

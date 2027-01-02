@@ -219,7 +219,7 @@ export const Decisions = forwardRef<DecisionsHandle, DecisionsProps>(function De
     return <div ref={bar}><SecondaryButton onClick={() => onDecide({ decision: 'bring_back', revision })} disabled={busy} data-decide="bring_back">{t('studio.map.decide.bringBack')}</SecondaryButton></div>
   }
   const buttons = (
-    <div className="flex min-w-0 flex-wrap items-center gap-2 [&>button]:min-h-9 [&>button]:pointer-coarse:min-h-11 [&>button]:max-w-full [&>button]:max-sm:grow">
+    <div className="flex min-w-0 flex-wrap items-center gap-2 [&>button]:min-h-9 [&>button]:pointer-coarse:min-h-11 [&>button]:max-w-full [&>button]:max-sm:grow" data-print-hide="">
       {mayNote && !hasApprove && <PrimaryButton onClick={approve} disabled={busy} data-decide="approve">{approveWords(t, entry)}</PrimaryButton>}
       {(small ? small.change !== undefined : mayWrite) && <SecondaryButton onClick={() => (small?.change ? small.change.open() : show('change'))} disabled={busy} data-open="change">{small?.change?.says ?? t('studio.map.decide.change')}</SecondaryButton>}
       {mayReject && <SecondaryButton className="text-destructive" onClick={() => show('reject')} disabled={busy} data-open="reject">{t(rejectMeans === 'back' ? 'studio.map.decide.rejectChange' : waits(entry) ? 'studio.map.decide.reject' : 'studio.map.decide.takeOut')}</SecondaryButton>}

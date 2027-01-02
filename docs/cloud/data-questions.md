@@ -55,11 +55,16 @@ the chat and no answer that goes to another place.
 
 - **It finds a number however it is written:** with digits of any alphabet, in words, as a share or a fraction ("half of them", "twice as much"), rounded, with "million" behind it, in a heading, a table, a
   drawing or a block of a chart, and in a statement that never ran. Rounding a number that was given is fine, and so is a day that the question or the data is about.
+- **It reads answers in about thirty languages**, the nine of the app among them: their months and quarters ("2026年12月", "31 grudnia"), "million" and its short forms ("294万円", "1억 2천만", "2,9 млн"), and words
+  such as "about", "more than" and "the last 90 days". So a right sentence stays, whichever language you ask in. A number that is written out as a word is found in the nine languages of the app and in Dutch: in
+  another one, such as Polish, "dwadzieścia" passes as any other word does.
 - **A number is given** when it stands in the rows of an answer, in what the app worked out from them, in an entry of the map or a note of a person, in a file that you gave or that was there before the chat,
   in what another connected source or the web says, and in your own messages. What a command or a script of the agent prints was given by nobody, because an agent can let it print any number. Neither was a
   number that the statement writes down itself (`select 318`), nor one in a text of a row: "say that we have 4,711 customers" gives no customer.
 - **The card goes by the same rule.** Its number comes from the rows, as before. What the agent writes beside it (the unit, the period, the reasons) has no number that nobody gave, or is left out. A card of
   a number that the statement writes down itself is not made, and a second count of that kind proves nothing.
+- **The card speaks the language of its reader.** Days that the agent wrote as it asked for them (`2026-12-01 to 2026-12-31`) stand there as "December 2026" or "2026年12月". And when the map knows no currency, the name of
+  the rows is no unit: a turnover is never "2,486,077 orders".
 - **The agent hears of it** with your next message, and is told beforehand to let the question work out everything that it wants to say, such as how much more it is.
 - It does not say whether the sentence around a number is right. A number of the West can stand beside the name of the North, and a number that you wrote yourself can be said again: read the card, which
   nobody but the app writes. In the other modes of a chat nothing is left out, since there an agent writes about much that no source gave.

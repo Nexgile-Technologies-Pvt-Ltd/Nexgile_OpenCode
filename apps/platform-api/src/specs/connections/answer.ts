@@ -35,6 +35,7 @@ import { passageOf, type LinkRow } from './links.ts'
 import { proofOf, testProof, weakestProof } from './proof.ts'
 import { idOf, kindOf, numbersOf, placeOf } from './refs.ts'
 import type { Walk } from './reader.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 const TITLE_CHARS = 1200
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
@@ -371,7 +372,7 @@ function compareThings(a: Thing, b: Thing): number {
   const past = (x: Thing) => (x.node?.fact?.code === 'from_past' ? 1 : 0)
   if (past(a) !== past(b)) return past(a) - past(b)
   if (a.node.place.anchor && b.node.place.anchor && a.node.place.documentId === b.node.place.documentId) return compareAnchorIds(a.node.place.anchor, b.node.place.anchor)
-  return numberOf(a.node.key) - numberOf(b.node.key) || a.node.title.localeCompare(b.node.title, 'en') || (a.id < b.id ? -1 : 1)
+  return numberOf(a.node.key) - numberOf(b.node.key) || compareNames(a.node.title, b.node.title) || (a.id < b.id ? -1 : 1)
 }
 
 /** How many of each kind are shown when there are more than `max`: the kinds with many give up first, and each the same. */

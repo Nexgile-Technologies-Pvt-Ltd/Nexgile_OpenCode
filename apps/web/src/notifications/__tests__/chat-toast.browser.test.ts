@@ -38,4 +38,13 @@ describe.skipIf(fixture.isMissing)('the notices in the chat of a workspace', () 
       }, message.y, { timeout: 3_000 })
     }), 60_000)
   }
+
+  test('each button of a notice says which notice it belongs to', () => fixture.open(async (page) => {
+    for (let n = 0; n < 2; n++) await press(page, 'Notice')
+    await page.locator('[data-sonner-toast] button[aria-describedby]').nth(3).waitFor()
+    const said = await page.locator('[data-sonner-toast] button').evaluateAll((all) => all.map((one) => `${one.getAttribute('aria-label') ?? one.textContent}: ${document.getElementById(one.getAttribute('aria-describedby')!)!.innerText.replace(/\s+/g, ' ')}`))
+    const words = (count: number) => `The coordinator posted in the chat hello-world ${count}`
+    expect(said.map((one) => one.replace(/^[^:]+/, '')).toSorted()).toEqual([1, 1, 2, 2].map((count) => `: ${words(count)}`))
+    expect(said.filter((one) => one.startsWith('View: ')).toSorted()).toEqual([`View: ${words(1)}`, `View: ${words(2)}`])
+  }), 60_000)
 })

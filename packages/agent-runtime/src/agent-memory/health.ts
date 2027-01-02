@@ -24,7 +24,7 @@ import {
   putMemoryPairs, putMemorySingles, readEntriesToCompare, restMemoryLook, settleLookMoney, type SingleFinding, takeMemoryLook,
 } from '../store/index.ts'
 import { nextTime } from '../triggers/schedule.ts'
-import { whereWaits } from '../waiting/index.ts'
+import { HeldIn, whereWaits } from '../waiting/index.ts'
 import { PAIR_INSTRUCTIONS, pairsAmong, pairsText, readPairs } from './alike.ts'
 import { mayHave } from './kinds.ts'
 import type { AgentMemoryOptions } from './memory.ts'
@@ -88,6 +88,8 @@ export type LookEnd = 'done' | 'rests' | 'stopped' | null
 
 export class MemoryHealth {
   private readonly holder = newHolder()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private readonly heldMs: number
   private readonly sealer: Sealer
   private readonly rounds = new AreaRounds()
@@ -108,7 +110,7 @@ export class MemoryHealth {
     await this.rounds.run({ clock, everyMs: Math.min(LOOK_EVERY_MS, this.heldMs), areas, where: whereWaits(this.parts, 'memory.look_where', ['memoryLooks']) }, (areaId) => (this.parts.openOnly ?? ALL_IS_OPEN)([areaId], () => this.look(areaId, signal)).then(() => {}, (err: unknown) => {
       if (!signal.aborted) log.warn('memory_look_failed', { area: areaId, problem: err instanceof Error ? err.name : 'unknown', code: String((err as { code?: unknown } | null)?.code ?? '') })
     }), signal)
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoMemoryLook(tx, this.holder), 'memory.look_let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoMemoryLook(tx, this.holder), 'memory.look_let_go'))
   }
 
   /** Does the look of this area when its time has come, or goes on with one that somebody has left behind. */
@@ -118,10 +120,10 @@ export class MemoryHealth {
     if (health === null || (await isStopped(areaId))) return null
     const next = nextLook(health, timeZoneOf(areaId), clock.now())
     const until = () => new Date(clock.now().getTime() + this.heldMs)
-    const look = await store.inArea(areaId, async (tx) => {
+    const look = await this.had.take(areaId, store.inArea(areaId, async (tx) => {
       await planMemoryLook(tx, next)
       return takeMemoryLook(tx, this.holder, { now: clock.now(), until: until(), nextAt: next.nextAt })
-    }, 'memory.look_take')
+    }, 'memory.look_take'))
     if (!look) return null
     const begun = performance.now()
     let end: LookEnd = null

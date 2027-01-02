@@ -15,7 +15,7 @@ const USER = '01a2273d-97a2-7000-9e62-918f72541c7c'
 
 function capture() {
   const rows: Array<{ row: WriterInput; tx?: Tx }> = []
-  const writer: AuditWriter = { record: async (row, tx) => (rows.push({ row, tx }), 'id') }
+  const writer: AuditWriter = { record: async (row, tx) => (rows.push({ row, tx }), 'id'), recordAll: async (all, tx) => all.map((row) => (rows.push({ row, tx }), 'id')) }
   return { rows, writer }
 }
 
@@ -186,8 +186,30 @@ describe('AuditSink.record', () => {
     expect(auditMetricsFor(registry)).toBe(auditMetricsFor(registry))
   })
 
+  test('many at once write what each of them would by itself, with its activity and its count; one that is wrong and none is written', async () => {
+    const wrong = { ...base, details: { from: 'nobody', to: 'editor' } as never }
+    const events = [base, { ...base, outcome: 'denied' as const, details: { from: 'vi\0ewer', to: 'editor' } as never }, { ...base, outcome: 'failure' as const }, { ...base, target: { type: 'user', id: 'b\ud800' } }]
+    const done = async (env: 'test' | 'production', work: (sink: ReturnType<typeof createAuditSink>, tx: Tx) => Promise<unknown>) => {
+      const { rows, writer } = capture()
+      const registry = new MetricsRegistry()
+      const activities: ActivityInput[] = []
+      const tx = { sql: (() => {}) as never, named: (() => {}) as never, fragment: (() => {}) as never } as Tx
+      const error = await work(createAuditSink({ db: txDb(), env, writer, registry, activity: async (at, input) => (expect(at).toBe(tx), void activities.push(input)) }), tx).then(() => null, (e: unknown) => String(e))
+      const { written, detailsInvalid } = auditMetricsFor(registry)
+      return { rows: rows.map((r) => (expect(r.tx).toBe(tx), r.row)), activities, error, counts: [...(['success', 'denied', 'failure'] as const).map((outcome) => written.get({ outcome })), detailsInvalid.get({ action: base.action })] }
+    }
+    for (const env of ['test', 'production'] as const) {
+      const all = env === 'test' ? [events[0]!, events[2]!, events[3]!] : [...events, wrong]
+      const many = await done(env, (sink, tx) => sink.recordAll(all, tx))
+      expect(many).toEqual(await done(env, async (sink, tx) => { for (const one of all) await sink.record(one, tx) }))
+      expect([many.rows.length, many.error]).toEqual([all.length, null])
+    }
+    expect(await done('test', (sink, tx) => sink.recordAll([base, wrong], tx))).toMatchObject({ rows: [], activities: [], error: expect.stringContaining('details do not match') })
+  })
+
   test('a writer error reaches the caller (so the change rolls back)', async () => {
-    const writer: AuditWriter = { record: async () => Promise.reject(new Error('insert failed')) }
+    const fails = async () => Promise.reject(new Error('insert failed'))
+    const writer: AuditWriter = { record: fails, recordAll: fails }
     await expect(createAuditSink({ db: txDb(), activity: async () => {}, env: 'production', writer }).record(base)).rejects.toThrow('insert failed')
   })
 })

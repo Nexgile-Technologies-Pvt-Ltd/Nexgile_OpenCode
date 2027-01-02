@@ -1,4 +1,5 @@
 /** What agents cost, for whom and for which cost centre, by the month and kept for years (OBS-3, #2049). */
+export { BILL_COLUMNS, billCsv } from './bill-csv.ts'
 export { CSV_LANGUAGES, CSV_SEPARATORS, type CsvLanguage, csvRow, type CsvSeparator, separatorFor, usageColumns, usageCsv, type UsageTitles } from './csv.ts'
 export { forgetRunsOfLeavers, UsageDesk, type UsageDeskOptions, type UsageRound } from './desk.ts'
 export { daysInWords, nameOfReport } from './letter.ts'

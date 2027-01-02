@@ -3,7 +3,9 @@
  * need it wait and go on by themselves. The operators have it on their list once, and not once for each run, for as long as it is so.
  */
 import type { Clock } from '../../contracts/index.ts'
-import { type AreaTx, deleteTrouble, settleTroubles, type Store } from '../../store/index.ts'
+import { dayAfter, dayOf } from '../../ledger/index.ts'
+import { type AreaTx, deleteOldConnectionDays, deleteTrouble, settleTroubles, type Store } from '../../store/index.ts'
+import { NEARLY_TROUBLE, SHARE_TROUBLE } from './day-calls.ts'
 
 /** The code of the entry for operators, one for each connection. */
 export const DAY_TROUBLE = 'connection.day_used_up'
@@ -11,6 +13,8 @@ export const DAY_TROUBLE = 'connection.day_used_up'
 const LOOK_EVERY_MS = 15 * 60_000
 /** When nothing calls the system any more, nobody sees that it works again. After a day it does. */
 const OVER_AFTER_MS = 26 * 60 * 60_000
+/** The page of a connection shows two weeks of its calls. */
+const KEEP_DAYS = 35
 
 export class DayLimits {
   private readonly worked = new Map<string, number>()
@@ -37,4 +41,7 @@ export class DayLimits {
 }
 
 /** What is older than a day is over. When it is not, the next call writes it again. */
-export const forgetOldDays = (tx: AreaTx, now: Date): Promise<void> => deleteTrouble(tx, { code: DAY_TROUBLE, before: new Date(now.getTime() - OVER_AFTER_MS) })
+export async function forgetOldDays(tx: AreaTx, now: Date): Promise<void> {
+  for (const code of [DAY_TROUBLE, NEARLY_TROUBLE, SHARE_TROUBLE]) await deleteTrouble(tx, { code, before: new Date(now.getTime() - OVER_AFTER_MS) })
+  await deleteOldConnectionDays(tx, dayAfter(dayOf(now, 'UTC'), -KEEP_DAYS))
+}

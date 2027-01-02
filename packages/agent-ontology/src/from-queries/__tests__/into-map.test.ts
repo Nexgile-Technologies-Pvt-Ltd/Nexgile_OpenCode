@@ -37,6 +37,9 @@ test('over one table it is a number of its object, with the names that the field
   expect(found.ok && found.objects.map(({ id, fields }) => [id, fields.ordered_on!.agents_may])).toEqual([['order-record', ['show', 'group']]])
   expect(told('select avg(shipped_on - ordered_on) x from orders')).toMatchObject({ said: { formula: 'average(days_between(ordered_on, shipped_on))', unit: 'days' } })
   expect(told('select sum(amount) x from orders')).toMatchObject({ said: { object: 'order-record', formula: 'sum(net)' }, objects: [{ id: 'order-record', fields: { net: { agents_may: ['show', 'add_up'] } } }] })
+  // whoever takes the average of a price adds no prices up, so nobody else may either
+  const price = told('select avg(cost) x from products')
+  expect([price.ok && price.said.formula, price.ok && price.objects.map(({ id }) => id)]).toEqual(['average(cost)', []])
 })
 
 test('with a table of rates it is a number of the thing, and the objects say what is changed and how', () => {
@@ -49,6 +52,14 @@ test('with a table of rates it is a number of the thing, and the objects say wha
   // what the map says already stays
   const known = { ...map, objects: { ...map.objects, rate: ObjectSchema.parse({ ...map.objects.rate, rates: { currency: 'currency', since: 'month', rate: 'rate', into: 'CHF' } }) } }
   expect(told(IN_EUROS, { at: known })).toMatchObject({ ok: true, said: { unit: 'CHF' } })
+})
+
+test('a sum over kilograms and pieces is none, and with one unit it is', () => {
+  // (the shop has no column with units, so the channel of an order plays one)
+  const order = { ...map.objects['order-record']!, fields: { ...map.objects['order-record']!.fields, net: { ...amount, column: 'amount', title: 'Ordered', unit_field: 'channel' } } }
+  const at = { ...map, objects: { ...map.objects, 'order-record': ObjectSchema.parse(order) } }
+  expect(told('select sum(amount) x from orders', { at })).toEqual({ ok: false, why: { code: 'does_not_fit', name: expect.stringContaining('"Ordered" is counted in the unit that "channel" names in each row') } })
+  expect(told("select sum(amount) x from orders where channel = 'kg'", { at })).toMatchObject({ ok: true, said: { object: 'order-record', formula: 'sum(net)', where: 'channel == "kg"' } })
 })
 
 test('over several tables it is a number of the thing to which they belong', () => {

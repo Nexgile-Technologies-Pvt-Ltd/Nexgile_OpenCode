@@ -1222,12 +1222,14 @@ export function TaskEditor({
                 autoComplete="off"
                 value={maxRepairs}
                 aria-invalid={repairsProblem !== null || undefined}
+                aria-describedby={repairsProblem === null ? undefined : 'task-repairs-problem'}
                 onChange={(e) => setMaxRepairs(e.target.value)}
                 placeholder={String(DEFAULT_REPAIR_ATTEMPTS)}
                 title={t('tasks.maxRepairsHint')}
                 className="w-[88px] text-right tabular-nums"
               />
             </FieldRow>
+            {repairsProblem && <p id="task-repairs-problem" className="text-right text-label-sm text-destructive">{repairsProblem}</p>}
           </div>
         </>}
         subtasks={

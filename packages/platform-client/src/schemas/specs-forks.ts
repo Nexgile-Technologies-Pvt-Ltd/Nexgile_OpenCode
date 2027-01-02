@@ -240,7 +240,12 @@ export type ForkCellDetail = z.infer<typeof ForkCellDetail>
 
 /** Without a base there are no forks: nothing is compared any more, and what was found is gone. */
 export const SetForksBody = z
-  .strictObject({ baseId: Id.nullable(), forks: z.array(z.strictObject({ repositoryId: Id, name: ForkName })).max(L.forks) })
+  .strictObject({
+    baseId: Id.nullable(),
+    forks: z.array(z.strictObject({ repositoryId: Id, name: ForkName })).max(L.forks),
+    /** What the person saw: 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`, when somebody else changed the base or a fork since. */
+    was: z.strictObject({ baseId: Id.nullable(), forks: z.array(z.strictObject({ repositoryId: Id, name: z.string().max(1000) })).max(L.forks) }).optional(),
+  })
   .refine((b) => b.baseId !== null || b.forks.length === 0, { path: ['baseId'], message: 'names the repository that the forks came from' })
 export type SetForksBody = z.infer<typeof SetForksBody>
 

@@ -280,6 +280,16 @@ describe('the lines', () => {
     expect(html).toContain('title="Eddie Editor"')
   })
 
+  test('one document that waits for two things: each button and link also says which, with the kind and why it waits', () => {
+    const html = rows([{ ...WAITS.approval, title: 'Gift cards' }, { ...WAITS.comment, title: 'Gift cards' }])
+    const words = new Map([...html.matchAll(/<span id="([^"]+)"[^>]*>(.*?)<\/span>(?=<div|<\/div>|<a )/g)].map(([, id, inside]) => [id!, textOf(inside!)]))
+    const told = [...html.matchAll(/<(?:a|button) [^>]*data-wait-(?:title|put|go)[^>]*>/g)].map(([one]) => /aria-describedby="([^"]+)"/.exec(one)![1]!.split(' ').map((id) => words.get(id)).join(' '))
+    expect(told).toHaveLength(6)
+    expect(told[0]).toContain(en(CHIP_KEYS.approval))
+    expect(told[3]).toContain(en(CHIP_KEYS.comment))
+    expect([new Set(told.slice(0, 3)).size, new Set(told.slice(3)).size, new Set(told).size]).toEqual([1, 1, 2])
+  })
+
   test('two or more findings of one page: the first of them leads to all of them, one question at a time (RVW-5)', () => {
     const on = (n: number, page: number, finding: 'missing' | 'unclear' | null = 'missing') => ({ ...WAITS.comment, ...every('comment', n), kind: 'comment' as const, threadId: ID(n), finding, document: { ...WAITS.comment.document, documentId: ID(page) } })
     // a comment that is no finding, a page with one finding, a page with three

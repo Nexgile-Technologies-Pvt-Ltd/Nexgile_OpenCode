@@ -6,8 +6,10 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
+import { type Absence, cardsAnew, isGivenOn, putAbsence, type SaidAway, takeAbsences, todayIn } from './away.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
+import { arrayOf, isApprovalFor, isQuestionFor } from './inbox-for.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { AreaEventRow, EventPlace, NewAreaEvent, ReceiverName } from './events.ts'
 import type { ProofPlace } from './connection-proofs.ts'
@@ -224,11 +226,61 @@ export async function keepTour(tx: AdminTx, { personId, tour, step, address, qui
     on conflict (person_id, tour) do update set step = excluded.step, address = excluded.address, quiet = person_tours.quiet or excluded.quiet, changed_at = excluded.changed_at`
 }
 
-/** What a person may do in every area: one of the five roles, or one that packages name. */
-export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array<{ area: string; areaName: string; role: string }>> {
+/** What a person may do in every area at this moment: one of the five roles, or one that packages name. One whose last day is over counts no more, also before it is taken. */
+export async function rolesInAreas(tx: AdminTx, personId: string, now: Date): Promise<Array<{ area: string; areaName: string; role: string }>> {
   return all(await sqlOf(tx)<{ area: string; areaName: string; role: string }>`
     select distinct r.area_id as area, a.name as "areaName", r.role from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
-    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null order by 1, 3`)
+    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null and ${isGivenOn(tx, now)} order by 1, 3`)
+}
+
+/**
+ * How much waits for a person in each of their areas, at most `most` of each: approvals and questions that are theirs to answer, and for an operator what nobody knows
+ * the result of. Areas where nothing waits are left out. `names`: under which they can be asked themselves, in every area. `without`: areas that are not for people.
+ */
+export async function waitingByArea(tx: AdminTx, { personId, names, without = [], now, most = 100 }: { personId: string; names: readonly string[]; without?: readonly string[]; now: Date; most?: number }): Promise<Array<{ area: string; waiting: number }>> {
+  const part = partOf(tx)
+  const who = part`mine.who`
+  return all(await sqlOf(tx)<{ area: string; waiting: number }>`
+    select mine.area, least(x.asked + y.unknown, ${most})::int as waiting from (
+      select r.area_id as area, array_agg(distinct r.role) || ${arrayOf(part, names)} as who, bool_or(r.role = 'operator') as operates
+      from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
+      where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null and ${isGivenOn(tx, now)} and r.area_id <> all(${arrayOf(part, without)}) group by r.area_id) as mine
+    cross join lateral (select count(*) as asked from (
+      (select 1 from approvals a where a.area_id = mine.area and a.state = 'open' and a.goes_at is null and ${isApprovalFor(part, { personId, who, forThem: true })} limit ${most})
+      union all
+      (select 1 from questions q where q.area_id = mine.area and q.state = 'open' and ${isQuestionFor(part, { personId, who })} limit ${most})) as found) as x
+    cross join lateral (select count(*) as unknown from (
+      (select 1 from action_attempts t where mine.operates and t.area_id = mine.area and t.state = 'unknown' limit ${most})
+      union all
+      (select 1 from action_attempts t where mine.operates and t.area_id = mine.area and t.contradiction is not null and t.noted_by is null and t.state <> 'unknown' limit ${most})) as found) as y
+    where x.asked + y.unknown > 0 order by 1`)
+}
+
+/** Where this person is away or will be, by area. */
+export async function absencesOf(tx: AdminTx, personId: string, now: Date): Promise<Map<string, Absence>> {
+  const rows = await sqlOf(tx)<Absence & { area: string }>`
+    select x.area_id as area, x.first_day::text as "firstDay", x.last_day::text as "lastDay", x.said_by as "saidBy", x.first_day <= ${todayIn(tx, now)} as "isNow" from absences x join areas a on a.id = x.area_id
+    where x.person_id = ${personId} and x.last_day >= ${todayIn(tx, now)}`
+  return new Map(rows.map(({ area, ...absence }) => [area, absence]))
+}
+
+/** The person says it themselves, for every area in which they have a role, in place of what was said before. The areas: in one where that day is over already, nothing is said. */
+export async function sayAwayEverywhere(tx: AdminTx, said: SaidAway): Promise<string[]> {
+  await sqlOf(tx)`delete from absences where person_id = ${said.personId}`
+  const areas = await putAbsence(tx, said)
+  await cardsAnew(tx, [said.personId], said.at)
+  return areas
+}
+
+/** And they are back. */
+export async function endAbsenceEverywhere(tx: AdminTx, personId: string, now: Date): Promise<string[]> {
+  return takeAbsences(tx, personId, now)
+}
+
+/** Where a role is still there whose last day is over. */
+export async function areasWithRolesOver(tx: AdminTx, now: Date): Promise<string[]> {
+  return (await sqlOf(tx)<{ area: string }>`
+    select distinct r.area_id as area from area_roles r join areas a on a.id = r.area_id where r.until_day is not null and r.until_day < ${todayIn(tx, now)} order by 1`).map(({ area }) => area)
 }
 
 /** A role that the settings give: through a group of the sign-in service (`group:<group>`), or an address (`email`). */
@@ -513,16 +565,23 @@ export async function remindRuntimeStop(tx: AdminTx, stopId: string, at: Date): 
 
 /**
  * The areas in which a stop has something to do now, so that the program looks only at those: runs to end, runs that have to hear that a stop
- * is over, a stop whose runs are over, a stop that nobody was reminded of since `remindBefore`, and any stop while a workbench has a box.
+ * is over, a stop whose runs are over, a stop that nobody was reminded of since `remindBefore`, a case that goes on in another way, and any stop while a workbench has a box.
  */
-export async function areasWithStops(tx: AdminTx, remindBefore: Date): Promise<string[]> {
+export async function areasWithStops(tx: AdminTx, remindBefore: Date, now: Date): Promise<string[]> {
   return all(await sqlOf(tx)<{ id: string }>`
     select a.id from areas a
     where exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null and (s.form = 'end' or s.covers in ('run', 'release') or (s.reminded_at is null and s.until is null and s.set_at <= ${remindBefore})))
       or exists (select 1 from stopped_runs w join stops s on s.id = w.stop_id where w.area_id = a.id and w.told_at is null and s.ended_at is not null)
+      or exists (select 1 from stops s where s.area_id = a.id and s.old_releases is not null)
+      or exists (select 1 from held_runs h where h.area_id = a.id and h.next_at <= ${now})
       or (exists (select 1 from workbenches b where b.area_id = a.id and b.ended_at is null and b.box is not null)
         and exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null))
     order by a.id`).map((row) => row.id)
+}
+
+/** The areas in which a run waits at a stop now. */
+export async function areasWithStoppedRuns(tx: AdminTx): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`select distinct area_id as id from stopped_runs where told_at is null order by area_id`).map((row) => row.id)
 }
 
 /**
@@ -946,6 +1005,19 @@ export async function deleteOldWorkerRows(tx: AdminTx, before: { calls: Date; wo
   await sql`
     delete from worker_offers o where (o.area_id, o.access_key) in (select x.area, x.key from jsonb_to_recordset(${keys}::text::jsonb) as x (area text, key text))
       and not exists (select 1 from workers w where w.area_id = o.area_id and w.access_key = o.access_key and w.offer = o.offer)`
+}
+
+/** The entries for the operators of functions for which no run waits any more, because a worker has taken them or nobody asks. */
+export async function endWorkerTroubles(tx: AdminTx): Promise<void> {
+  await sqlOf(tx)`
+    delete from troubles t where t.code = 'worker.missing' and not exists (
+      select 1 from worker_calls c where c.area_id = t.area_id and c.ended_at is null and c.trouble_at is not null and c.state in ('waiting', 'wanted')
+        and c.connection = t.about ->> 'connection' and c.function = t.about ->> 'function' and c.version = t.about ->> 'version')`
+}
+
+/** What was said to the operators of every area at once, and is over. */
+export async function endTroubleEverywhere(tx: AdminTx, { code, about }: { code: string; about: { [name: string]: string } }): Promise<void> {
+  await sqlOf(tx)`delete from troubles where code = ${code} and about = ${JSON.stringify(about)}::text::jsonb`
 }
 
 /** Which life of the installation this database holds (SHP-2). Every few seconds it counts a beat up, and leaves it in the object store. */

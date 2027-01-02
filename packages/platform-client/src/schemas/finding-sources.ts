@@ -18,7 +18,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { CODE_FINDING_LIMITS, CODE_FINDING_SEVERITIES, CODE_FINDING_SOURCE_KINDS, FindingArea } from './code-findings.ts'
-import { Id, Timestamp } from './common.ts'
+import { Id, NAME_CURSOR_CHARS, Timestamp } from './common.ts'
 
 /** `pipeline`: files in the SARIF format among the results of a pipeline at GitHub or GitLab. */
 export const FINDING_SOURCE_KINDS = ['github', 'gitlab', 'sonarqube', 'snyk', 'pipeline'] as const
@@ -137,9 +137,9 @@ export const FindingSourceProjectsQuery = z.strictObject({
   query: z.string().trim().min(1).max(200).optional(),
   only: z.enum(['unplaced', 'troubled']).optional(),
   limit: z.coerce.number().int().min(1).max(L.projectsPerPage).default(50),
-  cursor: z.string().min(1).max(1_024).optional(),
+  cursor: z.string().min(1).max(NAME_CURSOR_CHARS).optional(),
 })
-export const FindingSourceProjects = z.strictObject({ items: z.array(FindingSourceProject).max(L.projectsPerPage), nextCursor: z.string().max(1_024).nullable(), total: Count })
+export const FindingSourceProjects = z.strictObject({ items: z.array(FindingSourceProject).max(L.projectsPerPage), nextCursor: z.string().max(NAME_CURSOR_CHARS).nullable(), total: Count })
 /** `repositoryId` null: none of the repositories here. */
 export const SetFindingSourceProjectBody = z.strictObject({ isOn: z.boolean(), repositoryId: Id.nullable().optional() })
 

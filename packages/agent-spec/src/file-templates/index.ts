@@ -1,4 +1,5 @@
 /** Files that a program writes from data: templates of Word, Excel, PowerPoint, HTML and XML, documents and pages from Markdown, and JSON. docs/agents/written-files.md */
+import { markOffice } from '../ai-mark/index.ts'
 import type { ExprType } from '../expr/index.ts'
 import type { Json } from '../schema/values.ts'
 import type { TakenOut } from '../html/index.ts'
@@ -114,6 +115,7 @@ function readOffice(kind: OfficeKind, bytes: Uint8Array): Template {
         if (error instanceof NotWritten) return { ok: false, message: error.message }
         throw error
       }
+      markOffice(copy, writing.mark)
       return { ok: true, bytes: copy.bytes() }
     },
   }
@@ -156,7 +158,7 @@ export interface TextHow {
 export function writeText(as: 'docx' | 'pptx' | 'md' | 'txt' | 'html', markdown: string, writing: Writing, { look, name = '', isOurs = false }: TextHow = {}): Written {
   if (as === 'html') return writeHtmlText(markdown, name, writing, isOurs)
   if (as === 'docx') return writeWordText(readTemplate, markdown, writing, look)
-  if (as === 'pptx') return writeSlides(markdown, look)
+  if (as === 'pptx') return writeSlides(markdown, writing, look)
   return as === 'md' ? { ok: true, bytes: new TextEncoder().encode(markdown.endsWith('\n') ? markdown : `${markdown}\n`) } : writePlain(markdown)
 }
 export const writeRows = (as: 'xlsx' | 'csv' | 'html', rows: RowsToWrite, writing: Writing): Written =>

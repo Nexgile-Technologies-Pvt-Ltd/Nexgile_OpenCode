@@ -76,7 +76,7 @@ export const pullOf = async (shop: Scene, cue: string) => (await shop.github.pul
 const text = (shop: Scene, path: string, ref: string) => shop.github.readFile(shop.repository.fullName, path, ref)
 
 /** A person reads the pull request on its page, and merges it there. */
-async function mergeByHand({ page, slug, repository }: Scene, number: number, walk?: Walk): Promise<void> {
+export async function mergeByHand({ page, slug, repository }: Pick<Scene, 'page' | 'slug' | 'repository'>, number: number, walk?: Walk): Promise<void> {
   await expect(async () => {
     await page.goto(`/o/${slug}/agents/pull-requests/${repository.id}/${number}`)
     await expect(page.locator(`[data-one-pull-request="${number}"][data-ready]`)).toBeVisible({ timeout: 10_000 })
@@ -96,7 +96,7 @@ async function mergeByHand({ page, slug, repository }: Scene, number: number, wa
 }
 
 /** What may happen before a step of the story: something dies there. */
-export const STOPS = ['the machine is there', 'the pull request', 'the review', 'the preview', 'the repairs', 'the merge'] as const
+export const STOPS = ['the machine is there', 'the pull request', 'the review', 'the preview', 'the comment is there', 'the repairs', 'the merge'] as const
 type Before = (step: (typeof STOPS)[number], cue: string) => Promise<void>
 
 /** One whole story through `door`. `name`: what is different in this round. */
@@ -150,8 +150,13 @@ export async function story(walk: Walk, shop: Scene, door: Door, { name, before 
     const card = await commentAt(colleague, pay, `Say ${ORDER} ${cue} here, please`)
     await walk.picture('A colleague writes what they see', colleague)
     await card.getByRole('button', { name: 'Send to the thread' }).click()
-    // Whoever leaves before it is sent takes the words along: the platform can die in the next moment
-    await expect(card.locator('form.sent')).toBeVisible({ timeout: 200_000 })
+    await before('the comment is there', cue)
+    // Whoever leaves before it is sent takes the words along: the platform can die in the next moment. When it did, the card says so, and has a button for the same words
+    const [sent, again] = [card.locator('form.sent'), card.getByRole('button', { name: en('web.preview.comment.again') })]
+    await expect(async () => {
+      if (await again.isVisible()) await again.click({ timeout: 5_000 })
+      await expect(sent).toBeVisible({ timeout: 10_000 })
+    }).toPass({ timeout: 200_000 })
     await colleague.goto('about:blank')
   })
 
@@ -199,7 +204,7 @@ export async function endsRight(shop: Scene, cue: string): Promise<void> {
 }
 
 /** What is still open of everything that was asked. */
-export async function left(shop: Scene): Promise<Left> {
+export async function left(shop: Pick<Scene, 'threads' | 'github' | 'repository' | 'refused'>): Promise<Left> {
   return {
     'threads at work': (await shop.threads()).filter(({ state }) => !['finished', 'stopped', 'failed'].includes(state)).map(({ title, state }) => `${title} ${state}`),
     'open pull requests': (await shop.github.pullRequests(shop.repository.fullName)).filter(({ state }) => state === 'open').map(({ title }) => title),

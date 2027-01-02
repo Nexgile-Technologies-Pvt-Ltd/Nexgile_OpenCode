@@ -105,6 +105,12 @@ describe('a secret that is no row of the area', () => {
     env.FINANCE_LEDGER = 'variable-value-2\n'
     expect(await read('environment', 'FINANCE_LEDGER')).toBe('variable-value-2')
     expect((await troubles()).map(({ code, about }) => ({ code, about }))).toEqual([{ code: 'secret.line_break', about: { secret: 'events.shop.secret' } }])
+    // somebody takes it out, and the operators have nothing more to read. When it comes again, they read it again
+    for (const [value, count] of [['variable-value-3', 0], ['variable-value-4\n', 1]] as const) {
+      env.FINANCE_LEDGER = value
+      await read('environment', 'FINANCE_LEDGER')
+      expect(await troubles()).toHaveLength(count)
+    }
   })
 
   test('that cannot be read is told to the operators, with what does not work without it', async () => {
@@ -228,6 +234,7 @@ describe('a key service', () => {
     expect(await troubles()).toMatchObject([{ code: 'secret.unreadable', about: { secret: 'ledger' }, times: 1, message: 'The secret "ledger" cannot be read, so calls that need it do not leave. Vault has a problem (HTTP 503).' }])
     vault.service.fault = 'none'
     expect(await secrets.read('finance', 'ledger')).toBe('vault-value-1')
+    expect(await troubles()).toEqual([])
   })
 
   test('that is away when the program starts: the call does not leave', async () => {

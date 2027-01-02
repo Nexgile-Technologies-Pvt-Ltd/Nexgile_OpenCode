@@ -6,11 +6,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import type { BusinessObject } from '@nexgile/agent-spec/schema'
-import { askThree, inOneDatabase, namingMap, NUMBERS_TODAY, NumbersByChance, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves } from '@nexgile/data-across/bench'
-import { putTogether } from '@nexgile/data-across/join'
+import { answersOfOne, askThree, namingMap, NUMBERS_TODAY, NumbersByChance, type OddKind, oddQuestion, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
 import { isAcross } from '@nexgile/data-across/numbers'
 import type { JsonObject, ToolConnector, ToolOutcome } from '../../../contracts/index.ts'
-import { columnIn, type FigureRow, tableStatements } from '../../../testing/figures.ts'
+import { columnIn, type FigureRow, endlessStatements, tableStatements } from '../../../testing/figures.ts'
 import { type Answered, askAcross, askNumbers, planOf, type Sources } from '../../across/index.ts'
 import { type AskedShop, openPostgresAsked } from './asked-read-tests.ts'
 import { callOf } from './world.ts'
@@ -40,10 +39,12 @@ export const inShop = (shop: AskedShop): ChanceSource => ({
   ignoresCase: ['mysql', 'mariadb', 'sqlserver'].includes(shop.system),
   // for Oracle an empty text is none
   ...(shop.system === 'oracle' && { held: (value) => (value === '' ? null : value) }),
+  // a `timestamp` of these two knows only the seconds from 1970 on that fit into four bytes
+  ...((shop.system === 'mysql' || shop.system === 'mariadb') && { held: (value, field) => ((field as { format?: string }).format === 'date-time' && value !== null && (value < '1970-01-01 00:00:01' || value > '2038-01-19 03:14:07') ? null : value) }),
   async make(id, fields, rows) {
     const table = `shop.chance_${id}`
     const named = Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, { ...field, column: columnIn(shop.system, name) }])) as Fields
-    for (const statement of tableStatements(shop.system, named, rows, shop.t(table), shop.q)) await shop.run(statement)
+    for (const statement of [...tableStatements(shop.system, named, rows, shop.t(table), shop.q), ...(shop.system === 'postgresql' ? endlessStatements(named, shop.t(table), shop.q) : [])]) await shop.run(statement)
     await shop.grant(table)
     return { table, fields: named }
   },
@@ -116,13 +117,13 @@ async function forEach<T>(all: readonly T[], work: (one: T, at: number) => Promi
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let at = next++; at < all.length; at = next++) await work(all[at]!, at) }))
 }
 
-/** `open`: the sources of the CRM, the ERP and the support. So many questions are asked for each of two people. */
-export function acrossByChance(title: string, open: Open, { kind = 'plain', isSmall = false }: { kind?: ChanceKind; isSmall?: boolean } = {}, questions = QUESTIONS): void {
+/** `open`: the sources of the CRM, the ERP and the support. `odd`: with values on which programs stumble. So many questions are asked for each of two people. */
+export function acrossByChance(title: string, open: Open, { kind = 'plain', isSmall = false, odd = null }: { kind?: ChanceKind; isSmall?: boolean; odd?: OddKind | null } = {}, questions = QUESTIONS): void {
   describe(`questions by chance of an agent over ${title}`, () => {
     const map: MapEntries = structuredClone(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
     let company: Company
     beforeAll(async () => {
-      const plain = threeSources(SEED + 4, isSmall ? 6 : 80)
+      const plain = odd ? withOddValues(threeSources(SEED + 4, isSmall ? 6 : 80), SEED, { kind: odd }) : threeSources(SEED + 4, isSmall ? 6 : 80)
       const given = kind === 'plain' ? plain : withMoves(plain, SEED)
       company = await Company.open(open, map, { ...given, person: given.contact! })
     }, 300_000)
@@ -135,17 +136,19 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
         const askable = company.askable(role)
         const found: Array<{ text: string; question: CheckedQuestion }> = []
         for (let at = (SEED * 2 + (role === 'boss' ? 0 : 1)) * 5_000_000; found.length < questions; at++) {
-          const text = isAny ? askThree(at).replaceAll("'kern'", "'Kernig'") : askThree(at)
+          const asked = odd ? oddQuestion(askThree(at), odd) : askThree(at)
+          const text = isAny ? asked.replaceAll("'kern'", "'Kernig'") : asked
           const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: LIMIT })
           if (checked.ok) found.push({ text, question: checked.question })
         }
-        const right = await putTogether(inOneDatabase(found.map(({ question }) => question), askable.tables, rows, role, anyCapitals))
-        if (!right.ok) throw new Error(right.message)
+        const right = await answersOfOne(found.map(({ question }) => question), askable.tables, rows, role, anyCapitals)
         const wrong: unknown[] = []
         const refused = new Map<string, number>()
-        let several = 0
+        let [several, unkept] = [0, 0]
         await forEach(found, async ({ text, question }, at) => {
-          const answered = await company.ask(question, askable, role)
+          const [answered, one] = [await company.ask(question, askable, role), right[at]]
+          // with more digits than can be kept exactly in the one database. A source that keeps more of them may have an answer
+          if (!one) { unkept++; if ('refused' in answered || (answered.outcome.kind !== 'done' && !/more digits than/.test(answered.outcome.message))) wrong.push({ text, why: answered }); return }
           if ('refused' in answered) { refused.set(answered.refused, (refused.get(answered.refused) ?? 0) + 1); return }
           const { outcome, told } = answered
           if (outcome.kind !== 'done') { wrong.push({ text, why: `${outcome.code}: ${outcome.message}` }); return }
@@ -154,13 +157,13 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
           // where capitals and accents stand in the order of a text, says the database, when one of them has all that the question needs (docs/agents/questions.md)
           const inOrder = question.order.length > 0 && !isOne
           const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
-          const [got, wanted] = [sorted(linesOf(outcome)), sorted(right.answers[at]!.rows)]
+          const [got, wanted] = [sorted(linesOf(outcome)), sorted(one.rows)]
           // of a list without an order that is longer than what may come back, each choice of lines is right
-          const isOpen = right.answers[at]!.more && !inOrder
+          const isOpen = one.more && !inOrder
           const first = got.findIndex((line, place) => line !== wanted[place])
           if (got.length !== wanted.length || (!isOpen && first >= 0)) wrong.push({ text, at: first, got: got.slice(Math.max(first, 0), first + 4), wanted: wanted.slice(Math.max(first, 0), first + 4), lines: [got.length, wanted.length] })
         })
-        console.log(`[chance] ${title} (${role}): ${found.length} questions, ${several} of several sources, ${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 5)))
+        console.log(`[chance] ${title} (${role}): ${found.length} questions, ${several} of several sources, ${unkept > 0 ? `${unkept} with too many digits, ` : ''}${wrong.length} wrong`, JSON.stringify([...refused].sort((one, two) => two[1] - one[1]).slice(0, 5)))
         expect(wrong.slice(0, 6)).toEqual([])
         expect(several).toBeGreaterThan(questions / 2)
         expect([...refused.values()].reduce((sum, one) => sum + one, 0)).toBeLessThan(questions / 10)

@@ -333,6 +333,27 @@
               },
               "description": "Words that people use for one or several of its values."
             },
+            "unit": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "description": "In what this number is counted, when it is the same in every row: \"kg\", \"piece\". Numbers in different units are then never added up or compared."
+            },
+            "unit_field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+              "maxLength": 129,
+              "description": "The field that names the unit of each row, when they have several: one beside this one, or one of another table with its name in front, such as material.unit for a stock. A sum then takes one unit, or has one line for each."
+            },
+            "tax": {
+              "type": "string",
+              "enum": [
+                "included",
+                "excluded",
+                "alone"
+              ],
+              "description": "Whether the tax is in this amount: \"included\" for what somebody pays, \"excluded\" for the price without it, \"alone\" for the tax itself. Amounts with the tax and without it are then never added up or compared as if they were the same."
+            },
             "written": {
               "type": "string",
               "enum": [
@@ -482,6 +503,18 @@
                 "additionalProperties": false
               },
               "description": "Words that people use for one or several of its values."
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "description": "In what this number is counted, when it is the same in every row: \"kg\", \"piece\". Numbers in different units are then never added up or compared."
+            },
+            "unit_field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)?$",
+              "maxLength": 129,
+              "description": "The field that names the unit of each row, when they have several: one beside this one, or one of another table with its name in front, such as material.unit for a stock. A sum then takes one unit, or has one line for each."
             }
           },
           "required": [

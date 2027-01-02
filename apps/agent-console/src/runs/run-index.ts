@@ -283,7 +283,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
       if (event.type === 'newer') return null
       const about = 'outsideId' in event ? outside.get(event.outsideId) : undefined
       if (about) return stepOfOutside(about)
-      const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event ? questions.get(event.questionId)?.step : 'requestKey' in event && event.requestKey !== null ? (actions.get(event.requestKey)?.step ?? pressOf(event.requestKey)?.step) : undefined
+      const key = 'step' in event && event.step !== null ? event.step : 'questionId' in event && event.questionId !== null ? questions.get(event.questionId)?.step : 'requestKey' in event && event.requestKey !== null ? (actions.get(event.requestKey)?.step ?? pressOf(event.requestKey)?.step) : undefined
       return key === undefined ? null : stepOfKey(key)
     },
   }

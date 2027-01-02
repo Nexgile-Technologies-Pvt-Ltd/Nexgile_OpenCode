@@ -26,14 +26,15 @@ const everyFor = (last: { plans: readonly PlannedPause[] } | undefined): number 
 export interface PauseCardProps {
   area: { id: string; name: string; roles: readonly string[] }
   me: { id: string }
-  /** What is planned here: one connection, or everything in the area. */
-  target: StopTarget
+  /** What is planned here: one connection, by its name, or everything in the area. */
+  target: StopTarget | { connection: string }
   /** It shows what is planned for other things of the area too. */
   isForAll?: boolean
 }
 
-export function PauseCard({ area, me, target, isForAll = false }: PauseCardProps) {
+export function PauseCard({ area, me, target: given, isForAll = false }: PauseCardProps) {
   const { t } = useTexts()
+  const target: StopTarget = 'connection' in given ? { covers: 'connection', id: given.connection, name: t('agents.stop.covers.connection', { name: visible(given.connection) }), openRuns: null } : given
   const id = useId()
   const stops = useStops(area.id)
   const known = useAnswer('planned_pauses.list', { params: { area: area.id } }, { every: everyFor })
@@ -55,7 +56,7 @@ export function PauseCard({ area, me, target, isForAll = false }: PauseCardProps
         {may && (
           <div className="flex flex-wrap gap-2">
             {known.data && <PlanDialog area={area.id} me={me} target={target} known={known} />}
-            {target.covers !== 'area' && <StopButton area={area.id} me={me} targets={[target]} stops={stops} onStopped={refresh} />}
+            {target.covers !== 'area' && <StopButton area={area} me={me} targets={[target]} stops={stops} onStopped={refresh} />}
           </div>
         )}
       </div>

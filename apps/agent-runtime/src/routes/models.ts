@@ -44,6 +44,14 @@ const Test = z.object({
   lines: z.array(ModelLine),
 })
 
+const Amounts = z.object({
+  input: z.string(),
+  output: z.string(),
+  /** For a thousand searches: of a model that sorts, and is paid for each. */
+  searches: z.string().optional(),
+  /** For a million letters: of a model for the search by meaning whose vendor counts these in place of tokens. */
+  letters: z.string().optional(),
+})
 const Source = z.object({ day: z.string(), page: z.string() }).nullable()
 
 /**
@@ -61,13 +69,13 @@ const RoleModel = z.object({
   /** Null: the first one, which does the work. */
   when: z.array(z.enum(STEP_IN_REASONS)).nullable(),
   /** In US dollars for one million tokens. `list`: a start price that comes with the program. Null: nobody has said one. */
-  price: z.object({
-    input: z.string(), output: z.string(), from: z.enum(['settings', 'list']),
+  price: Amounts.extend({
+    from: z.enum(['settings', 'list']),
     /** Since when a price that somebody saved on a page counts. Null: it stands in the settings file, or it is that of the list. */
     changed: z.object({ at: Time, by: ChangedBy }).nullable(),
   }).nullable(),
   /** What the list that comes with the program says, also where the settings have another price. */
-  listed: z.object({ input: z.string(), output: z.string() }).nullable(),
+  listed: Amounts.nullable(),
   /** The most tokens that it reads and writes at once. Null: neither the settings nor the list say it. `listed`: what the list that comes with the program says. */
   limits: z.object({ reads: z.number().nullable(), writes: z.number().nullable(), listed: z.object({ reads: z.number().nullable(), writes: z.number().nullable() }).nullable() }),
   /** Who says what the list has, and when somebody read it. Null: the list that comes with the program, or it does not have the model. */
@@ -78,6 +86,13 @@ const RoleModel = z.object({
   sees: z.object({ pictures: z.boolean(), from: z.enum(['settings', 'list']) }).nullable(),
   /** The values that this model does not take: the call goes on without them. */
   doesNotTake: z.array(LeftOutValue),
+  /**
+   * Which model answers behind this name, as its maker calls it. `since` null: it was the first one that this area has heard of. `others`: they answer in turns with it, while the maker changes.
+   * `before`: the one before it, and its last answer to the hour. Null: the maker says only the name itself, or nothing has asked this model yet.
+   */
+  version: z.object({ name: z.string(), since: Time.nullable(), others: z.array(z.string()), before: z.object({ name: z.string(), until: Time }).nullable() }).nullable(),
+  /** Another model can come behind this name without a change here. `deployment`: that is a setting at its cloud. `stays`: the name that always means the model that answers now. Null: it cannot, or nobody knows it. */
+  moves: z.object({ by: z.enum(['name', 'deployment']), stays: z.string().nullable() }).nullable(),
   /** Null: it has not been tested with these values yet. */
   test: Test.nullable(),
   isTesting: z.boolean(),
@@ -106,7 +121,7 @@ const Numbers = z.object({
   ms: z.number().nullable(),
 })
 const Steps = z.object({ easy: z.number(), normal: z.number(), hard: z.number() })
-const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, listed: true, source: true, onlyTries: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
+const LevelModel = RoleModel.pick({ connection: true, model: true, knownAs: true, price: true, listed: true, source: true, onlyTries: true, version: true, moves: true, test: true, isTesting: true, stopped: true, notFor: true, moreNotFor: true }).extend({
   /** Why no request goes to it. Then all of them stay with the model of the role. */
   staysOut: z.enum(['no_price', 'not_allowed']).nullable(),
 })
@@ -183,6 +198,8 @@ const LastTests = z.object({
   older: z.boolean().nullable(),
   /** They ran with the model and the values that this role has now. */
   asNow: z.boolean().nullable(),
+  /** The name of the model was the same, and another one answered behind it than the one that answers here now: what its maker calls that one. Null: no other one, or nobody knows it. */
+  ranAs: z.string().nullable(),
   tests: z.number().nullable(),
   right: z.number().nullable(),
   why: z.string().nullable(),
@@ -201,8 +218,8 @@ const UsedBy = z.object({
     .object({
       /** When the tests of its report ran. Null: it has none that can be read. */
       at: Time.nullable(),
-      /** Why they have to run again. Null: they say what they said. `was`: the model with which they ran. */
-      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'levels', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
+      /** Why they have to run again. Null: they say what they said. `was`: the model with which they ran. `other_version`: another one answers behind the same name now, and `was` is what its maker calls the one of the tests. */
+      again: z.object({ why: z.enum(['no_report', 'other_model', 'other_values', 'other_version', 'levels', 'other']), was: z.string().nullable(), message: z.string().nullable() }).nullable(),
       /** The last ones that somebody started from here. */
       last: LastTests.nullable(),
     })

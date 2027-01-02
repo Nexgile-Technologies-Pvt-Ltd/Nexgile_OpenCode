@@ -48,6 +48,8 @@ export const QuestionView = z.object({
   /** Those who were asked and whom no email about it reaches, while it is open. */
   notReached: z.array(NotReached),
   standInAskedAt: Time.nullable(),
+  /** The stand-in was asked before the deadline, because too few of those who are asked first were here. */
+  passedOn: z.boolean(),
   /** The persons who are asked in place of a role. */
   to: z.array(z.string()),
   /** People outside the company who were asked too. The first answer that fits counts, whoever gives it, unless `outsideRule` wants several of them. Empty while the values are not `shown`. */
@@ -121,7 +123,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     id, state: row.state, values, title: shows || values === 'other_person' ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
     answer, answeredBy, answeredIn: row.answeredIn,
     files: shows ? found.files.filter((file) => (isOpen ? file.personId === personId : given.has(file.id))).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
-    role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
+    role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
     outside, outsideRule,
     notReached: isOpen ? found.notReached : [],
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },

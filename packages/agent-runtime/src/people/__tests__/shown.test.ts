@@ -18,6 +18,21 @@ const request: ApprovalRequest = {
   people: { role: 'finance-lead', standInRole: null, deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-06T09:00:00.000Z' },
 }
 
+test('whoever decided read that it is far above the ones before, so the record has it too', () => {
+  const since = '2026-10-04T10:00:00Z'
+  const text = shownText(request, [], [], [], [
+    { what: 'amount', before: 212, highest: '90.00', half: '48.00', since }, { what: 'currency', before: 212, highest: 'CHF, USD', half: null, since }, { what: 'people', before: 20, highest: '12', half: '3', since }, { what: 'records', before: 20, highest: '2', half: '1', since },
+  ])
+  expect(text.split('\n').slice(1, 7)).toEqual([
+    'Amount: 800.00 EUR',
+    `The amount is far above the 212 before it that got a yes since ${since}: the highest was 90.00, and half were not above 48.00`,
+    `Another currency than the 212 before it that got a yes since ${since}: CHF, USD`,
+    `Goes to far more people than the 20 before it that got a yes since ${since}: the highest was 12, and half were not above 3`,
+    `Changes far more records than the 20 before it that got a yes since ${since}: the highest was 2, and half were not above 1`,
+    'Cannot be undone.',
+  ])
+})
+
 test('the text that is kept with a decision', () => {
   expect(shownText(request)).toBe(
     [
@@ -130,6 +145,23 @@ test('it was done before, and somebody took it back', () => {
     'Case: case-1',
   ])
   expect(shownText({ ...request, takenBack: { ...takenBack, person: null } })).toContain('\nDone before, and taken back at 2027-01-04T09:00:00.000Z.')
+})
+
+test('a day or a number that can be read in two ways stands there with both, and with what speaks for the other one', () => {
+  const twoWays = [
+    { path: '/day', kind: 'day' as const, written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' as const },
+    { path: '/parts/1/on', kind: 'day' as const, written: '03/04/2027', took: '2027-03-04', other: '2027-04-03', tells: 'text' as const, by: 'Saturday\n03/04/2027' },
+    { path: '/weight', kind: 'number' as const, written: '1.234', took: '1234', other: '1.234', tells: 'area' as const },
+    { path: '/until', kind: 'day' as const, written: '05/06/2027', took: '2027-05-06', other: '2027-06-05', tells: 'language' as const, by: 'fr' },
+  ]
+  expect(shownText({ ...request, askedBy: 'reading-check', twoWays }).split('\n').slice(3, 9)).toEqual([
+    'Asked for by: reading-check',
+    'Read in two ways: day. “03/04/2027” in a text can be 2027-04-03 or 2027-03-04, and this has 2027-04-03. Nothing says which one is meant.',
+    'Read in two ways: parts/1/on. “03/04/2027” in a text can be 2027-03-04 or 2027-04-03, and this has 2027-03-04. “Saturday\\n03/04/2027” in the same text speaks for the other one.',
+    'Read in two ways: weight. “1.234” in a text can be 1234 or 1.234, and this has 1234. By the settings of the area it is the other one.',
+    'Read in two ways: until. “05/06/2027” in a text can be 2027-05-06 or 2027-06-05, and this has 2027-05-06. The text is written in the language fr, where the day comes first.',
+    'Case: case-1',
+  ])
 })
 
 test('the files with which the run began, so that it can be shown later which ones the person had', () => {

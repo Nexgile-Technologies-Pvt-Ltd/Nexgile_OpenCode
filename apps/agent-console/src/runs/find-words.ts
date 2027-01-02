@@ -5,6 +5,7 @@ import { linesFor } from '../agents/cost.ts'
 import { channelName } from '../channels/kinds.ts'
 import { choiceKey } from '../choices/chosen.ts'
 import { nameOfRule, ruleOfKey } from '../rules/names.ts'
+import { languageName } from '../ui/language-name.ts'
 import { visible } from '../ui/outside.ts'
 import { clearly, dayIn } from '../ui/time.ts'
 import { ANY_MODEL, type Field, FIELDS, type Filter, isNot, isSame, NO_CENTRE, NONE, valuesOf } from './filter.ts'
@@ -141,15 +142,6 @@ export const choiceWords = ({ t }: Pick<Texts, 't'>, { name, nameTitle, key, tit
 function partsOfChoice(value: string): { name: string; key: string } {
   const [name = '', key = ''] = value.slice(value.indexOf('/') + 1).split(':')
   return { name, key }
-}
-
-/** `German` */
-export function languageName(language: Texts['language'], tag: string): string {
-  try {
-    return new Intl.DisplayNames([tagOf(language)], { type: 'language' }).of(tag) ?? tag
-  } catch {
-    return visible(tag)
-  }
 }
 
 /** Of a long id its beginning, by which people tell two apart. */

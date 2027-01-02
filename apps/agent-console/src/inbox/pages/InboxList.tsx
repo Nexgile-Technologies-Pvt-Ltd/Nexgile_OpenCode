@@ -6,7 +6,9 @@ import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
-import { beginsAtWork } from '../../pages/index.ts'
+import { MyAbsence } from '../../people/pages/MyAbsence.tsx'
+import { InOtherAreas } from '../../shell/OtherAreas.tsx'
+import { beginsAtWork, maySee } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { nameOfEntry } from '../own-title.ts'
@@ -73,6 +75,8 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
             }))}
           />
         )}
+        <InOtherAreas area={place.area.id} />
+        <MyAbsence area={place.area.id} />
         <ListForm
           key={String(filter.isLater)}
           values={{ search: filter.search, who: filter.who, kind: filter.kind, within: filter.within }}
@@ -118,6 +122,11 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
         </ListForm>
         {counted && !filter.isLater && <p className="mb-2 text-label text-secondary">{counted.waiting >= 1000 ? t('inbox.list.many', { number: 1000 }) : t('inbox.list.waiting', { count: counted.waiting })}</p>}
         <Entries key={`list${key}`} place={place} known={known} nothing={nothing} filter={filter} after={after} go={go} />
+        {!isAtWork && maySee({ needs: 'approvals.asked_often' }, place.area.roles) && (
+          <p className="mt-6 text-label">
+            <Link to={areaPath(place.area.id, 'inbox', 'asked-often')} className="underline underline-offset-2">{t('inbox.list.often')}</Link>
+          </p>
+        )}
       </div>
     </Page>
   )
@@ -175,9 +184,11 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
   const texts = useTexts()
   const { t } = texts
   const id = useId()
-  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, isTest } = entry
+  const { kind, effect, role, standInAsked, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, isTest } = entry
   const marks = [
     isGone && t('inbox.list.gone'),
+    mailSender !== null && t(`inbox.list.mail.${mailSender}`),
+    isFarAbove && t('inbox.list.far'),
     isOwn && !goesAt && t('inbox.list.own'),
     hasSaidYes && t(goesAt ? 'inbox.list.yoursLater' : 'inbox.list.saidYes'),
     standInAsked && !goesAt && t('inbox.list.standIn'),

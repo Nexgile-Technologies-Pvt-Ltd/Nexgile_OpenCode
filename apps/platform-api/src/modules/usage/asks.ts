@@ -292,6 +292,7 @@ const answers = (me: Answerer, r: Pick<Row, 'ownerId'>): boolean => me.manages |
 async function toAnswer(tx: OrgTx, rows: readonly Row[], me: Answerer, now: Date): Promise<BudgetAskToAnswer[]> {
   if (rows.length === 0) return []
   const held = await heldNow(tx, now)
+  await held.rules.readPlaces(rows.flatMap((r) => (r.untilAt > now ? [r.userId] : [])))
   const budgets = await Promise.all(rows.map(async (r) => (r.untilAt > now ? ((await budgetsOf(held, r.userId)).find((b) => isAbout(b, r)) ?? null) : null)))
   const asked = rows.flatMap((r, i) => (budgets[i] ? [{ budget: budgets[i], userId: r.userId, id: r.id }] : []))
   const used = new Map((await usedOf(tx, held, asked)).map((n, i) => [asked[i]!.id, n]))

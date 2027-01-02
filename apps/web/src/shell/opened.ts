@@ -15,21 +15,32 @@ export interface Opened<Fields extends object> {
   heard(error: unknown): boolean
   /** The page shows something else now, and the form with it. */
   saw(fields: Partial<Fields>): void
+  /** Sends what the person saw along, and hears what the answer says. */
+  send<Answer>(call: (was: Fields) => Promise<Answer>): Promise<Answer>
 }
 
 export function useOpened<Fields extends object>(first: Fields | (() => Fields)): Opened<Fields> {
   const [{ opened, theirs }, set] = useState(() => ({ opened: typeof first === 'function' ? (first as () => Fields)() : first, theirs: null as Partial<Fields> | null }))
+  const heard = (error: unknown) => {
+    const now = writtenMeanwhile(error) as Partial<Fields> | null
+    if (now === null) return false
+    // the second half of a double click is no answer to what the form says now
+    if (typeof window !== 'undefined') dropSecondClick(window)
+    set((before) => ({ opened: { ...before.opened, ...now }, theirs: now }))
+    return true
+  }
   return {
     opened,
     theirs,
-    heard(error) {
-      const now = writtenMeanwhile(error) as Partial<Fields> | null
-      if (now === null) return false
-      // the second half of a double click is no answer to what the form says now
-      if (typeof window !== 'undefined') dropSecondClick(window)
-      set((before) => ({ opened: { ...before.opened, ...now }, theirs: now }))
-      return true
-    },
+    heard,
     saw: (fields) => set((before) => ({ opened: { ...before.opened, ...fields }, theirs: null })),
+    async send(call) {
+      try {
+        return await call(opened)
+      } catch (error) {
+        heard(error)
+        throw error
+      }
+    },
   }
 }

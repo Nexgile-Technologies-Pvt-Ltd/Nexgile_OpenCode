@@ -11,6 +11,7 @@ import { holdsWords } from '../../../shell/find-words'
 import { treeItems } from '../../contents/spec-tree'
 import { featurePath, isDocumentKind, specPath, suggestionHref, threadHref, workItemPath, workItemsPath } from '../../paths'
 import type { Span } from '../text-blocks'
+import { compareNames } from '../../by-name'
 
 /** The kill switch: without it nothing on the page speaks of what a meeting decided. */
 export const MEETING_POINTS_FLAG = 'specs.meeting_points'
@@ -258,11 +259,11 @@ export function pagesOf(tree: Pick<SpecTree, 'specs' | 'documents' | 'features' 
   })
   const pages = [...specs, ...tree.features.map((f): PageChoice => ({ documentId: f.id, title: f.title, folder: [] }))]
   const key = (p: PageChoice) => [...p.folder, p.title].join(' / ')
-  return pages.sort((a, b) => key(a).localeCompare(key(b)))
+  return pages.sort((a, b) => compareNames(key(a), key(b)))
 }
 
 export const foldersOf = (tree: Pick<SpecTree, 'tree'>): string[][] =>
-  tree.tree.folders.map((f) => folderPath(tree.tree.folders, f.id).map((one) => one.name)).sort((a, b) => a.join(' / ').localeCompare(b.join(' / ')))
+  tree.tree.folders.map((f) => folderPath(tree.tree.folders, f.id).map((one) => one.name)).sort((a, b) => compareNames(a.join(' / '), b.join(' / ')))
 
 /** The pages with every word of the search in their name or their folders. */
 export function matchingPages(pages: readonly PageChoice[], query: string): PageChoice[] {

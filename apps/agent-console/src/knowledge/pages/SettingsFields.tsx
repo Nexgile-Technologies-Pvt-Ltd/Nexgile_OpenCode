@@ -251,7 +251,7 @@ export function RuleFields({ written: { forTests, keepDays }, wrong, onChange }:
     <>
       <OnOff isOn={forTests} name={t('bases.form.forTests')} more={t('bases.form.forTests.more')} onTurn={(isOn) => onChange({ forTests: isOn })} />
       <Field field="keepDays" label={t('bases.form.keepDays')} hint={t('bases.form.keepDays.more')} error={wrongText(t, wrong.keepDays)}>
-        {({ className, ...shared }) => <input {...shared} inputMode="numeric" value={keepDays} maxLength={4} onChange={(event) => onChange({ keepDays: event.target.value })} className={`${className} max-w-28`} />}
+        {({ className, ...shared }) => <input {...shared} inputMode="numeric" value={keepDays} maxLength={5} onChange={(event) => onChange({ keepDays: event.target.value })} className={`${className} max-w-28`} />}
       </Field>
     </>
   )

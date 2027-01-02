@@ -69,7 +69,7 @@ describe('the table', () => {
     project('Alpha 2', { cost: none('cost_unknown') }),
     project('Bee', { cost: counted(2), merged: none('few') }),
   ]
-  const order = (by: 'name' | ResultNumberName, isDown: boolean) => sortProjects(list, { by, isDown }, 'en').map((p) => p.name)
+  const order = (by: 'name' | ResultNumberName, isDown: boolean) => sortProjects(list, { by, isDown }).map((p) => p.name)
 
   test('by name, as people count', () => {
     expect(order('name', false)).toEqual(['Alpha 2', 'alpha 10', 'Bee', 'Zoo'])
@@ -85,7 +85,7 @@ describe('the table', () => {
 
   test('two of one name have their key beside it', () => {
     const twins = [{ ...project('Shop', {}), id: 'a', key: 'SHOP' }, { ...project('shop', {}), id: 'b', key: 'SHOPB' }, { ...project('Bee', {}), id: 'c' }]
-    expect(sortProjects(twins, { by: 'name', isDown: false }, 'en').map((p) => p.name)).toEqual(['Bee', 'Shop (SHOP)', 'shop (SHOPB)'])
+    expect(sortProjects(twins, { by: 'name', isDown: false }).map((p) => p.name)).toEqual(['Bee', 'Shop (SHOP)', 'shop (SHOPB)'])
   })
 
   test('the first press shows the largest numbers, the next one turns it round', () => {

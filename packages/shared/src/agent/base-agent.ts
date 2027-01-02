@@ -73,6 +73,7 @@ import { PathProcessor } from './core/path-processor.ts';
 import { ConfigWatcherManager, type ConfigWatcherManagerCallbacks } from './core/config-watcher-manager.ts';
 import { UsageTracker, type UsageUpdate } from './core/usage-tracker.ts';
 import { PrerequisiteManager, getBashReadPaths } from './core/prerequisite-manager.ts';
+import { SeenSettings } from './core/seen-settings.ts';
 
 // Automation system for agent events
 import type { AutomationSystem } from '../automations/automation-system.ts';
@@ -522,6 +523,7 @@ export abstract class BaseAgent implements AgentBackend {
     this.prerequisiteManager = new PrerequisiteManager({
       workspaceRootPath: config.workspace.rootPath,
       browserGuideInInstructions: () => this._modeSlug === TRY_OUT_MODE_SLUG,
+      settings: new SeenSettings(config.workspace.rootPath),
       onDebug: (msg) => this.debug(msg),
     });
 

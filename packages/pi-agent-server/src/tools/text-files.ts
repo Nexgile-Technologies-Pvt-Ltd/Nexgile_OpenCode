@@ -9,6 +9,8 @@
  * - `write` over such a file keeps the set too. Over any file it keeps the byte order mark and the Windows line endings,
  *   as Pi's `edit` does: without them every line of a file from an older .NET project would show as changed.
  *
+ * - `write` does not take away what somebody else saved there since the model last saw the file (`seen-files.ts`).
+ *
  * In a cloud workspace they, and `ls`, go by the file that they have open (#2305, shared `agent/core/project-files.ts`): the path was asked about a moment
  * before, and a command may have put a link to somebody else's file there since.
  */
@@ -25,6 +27,8 @@ import {
 import { isFileClosedToTools, isFolderClosedToTools, makeProjectFolder, readProjectFile, readProjectFolder, readProjectPieces, withProjectFile, writeProjectFile } from '../../../shared/src/agent/core/project-files.ts';
 import { isSandboxForced } from '../../../shared/src/sandbox/settings.ts';
 import { isWrittenByEditor } from '../through-editor.ts';
+import type { SeenFiles } from './seen-files.ts';
+import { expandPath } from '../../../shared/src/utils/paths.ts';
 import { formLabel, missingCharacters, readTextBytes, writeTextBytes, type TextFileRead } from '../../../shared/src/utils/text-file.ts';
 
 /** `read` looks into files up to this size for their character set; larger ones are read as Pi reads them. */
@@ -55,15 +59,23 @@ function kept(content: string, before: TextFileRead): { content: string; kept: s
 }
 
 /** Writes the text over what is there, and gives what it kept of that. */
-async function writeKeepingForm(path: string, text: string): Promise<string[]> {
-  const before = await readFile(path).then(readTextBytes, () => null);
+async function writeKeepingForm(path: string, text: string, seen: SeenFiles | undefined, isWholeFile: boolean): Promise<string[]> {
+  const bytes = await readFile(path).catch(() => null);
+  const write = async (content: string | Uint8Array) => {
+    const next = Buffer.from(content as string);
+    if (isWholeFile && bytes && !bytes.equals(next)) seen?.mayBeReplaced(path, bytes);
+    if (typeof content !== 'string' || !bytes || !await isWrittenByEditor(path, content)) await writeFile(path, content);
+    if (isWholeFile) seen?.knows(path, next);
+    else seen?.edited(path, bytes, next);
+  };
+  const before = bytes && readTextBytes(bytes);
   if (!before) {
-    await writeFile(path, text);
+    await write(text);
     return [];
   }
   const next = kept(text, before);
   if (isPlainUtf8(before)) {
-    if (!await isWrittenByEditor(path, next.content)) await writeFile(path, next.content);
+    await write(next.content);
     return next.kept;
   }
   const missing = missingCharacters(next.content, before.form);
@@ -73,11 +85,11 @@ async function writeKeepingForm(path: string, text: string): Promise<string[]> {
       + 'Write these characters another way (an escape of the language, or plain letters). Change the character set of the file only when the person wants that.',
     );
   }
-  await writeFile(path, writeTextBytes(next.content, before.form));
+  await write(writeTextBytes(next.content, before.form));
   return next.kept;
 }
 
-export function createTextEditTool(cwd: string): ToolDefinition<any, any> {
+export function createTextEditTool(cwd: string, seen?: SeenFiles): ToolDefinition<any, any> {
   return createEditToolDefinition(cwd, {
     operations: {
       access: path => access(path, constants.R_OK | constants.W_OK),
@@ -88,12 +100,35 @@ export function createTextEditTool(cwd: string): ToolDefinition<any, any> {
         if (!read.exact) throw new Error(`Could not edit file: ${path}. It holds bytes that are not valid ${formLabel(read.form) ?? 'UTF-8'}, and an edit would change them. Use a command that works on bytes, such as sed with LC_ALL=C.`);
         return isPlainUtf8(read) ? bytes : Buffer.from(read.text, 'utf-8');
       },
-      writeFile: async (path, content) => void (await writeKeepingForm(path, content)),
+      writeFile: async (path, content) => void (await writeKeepingForm(path, content, seen, false)),
     },
   });
 }
 
-export function createTextWriteTool(cwd: string): ToolDefinition<any, any> {
+/** The same question as `write` asks at the end, for a call that somebody may have to allow first: they would be shown a change that is then refused. */
+export async function mayReplace(cwd: string, input: Record<string, unknown>, seen: SeenFiles): Promise<void> {
+  const named = input.path ?? input.file_path;
+  if (typeof named !== 'string' || typeof input.content !== 'string') return;
+  const path = expandPath(named, cwd);
+  const bytes = await readFile(path).catch(() => null);
+  if (bytes && !bytes.equals(Buffer.from(input.content))) seen.mayBeReplaced(path, bytes);
+}
+
+/** The files that a command puts whole texts into (`written-texts.ts`): `mayReplaceByCommand` before it runs, `isWrittenByCommand` after it. */
+export async function mayReplaceByCommand(paths: readonly string[], seen: SeenFiles): Promise<void> {
+  for (const path of paths) {
+    const bytes = await readFile(path).catch(() => null);
+    if (bytes) seen.mayBeReplaced(path, bytes, 'command');
+  }
+}
+export async function isWrittenByCommand(paths: readonly string[], seen: SeenFiles): Promise<void> {
+  for (const path of paths) {
+    const bytes = await readFile(path).catch(() => null);
+    if (bytes) seen.knows(path, bytes);
+  }
+}
+
+export function createTextWriteTool(cwd: string, seen?: SeenFiles): ToolDefinition<any, any> {
   const pi = createWriteToolDefinition(cwd) as ToolDefinition<any, any>;
   return {
     ...pi,
@@ -101,7 +136,7 @@ export function createTextWriteTool(cwd: string): ToolDefinition<any, any> {
       let same: string[] = [];
       const own = createWriteToolDefinition(cwd, {
         operations: {
-          writeFile: async (path, content) => { same = await writeKeepingForm(path, content); },
+          writeFile: async (path, content) => { same = await writeKeepingForm(path, content, seen, true); },
           mkdir: async folder => makeProjectFolder(folder, isFileClosedToTools),
         },
       }) as ToolDefinition<any, any>;
@@ -112,45 +147,58 @@ export function createTextWriteTool(cwd: string): ToolDefinition<any, any> {
   } as ToolDefinition<any, any>;
 }
 
-export function createTextReadTool(cwd: string): ToolDefinition<any, any> {
+export function createTextReadTool(cwd: string, seen?: SeenFiles): ToolDefinition<any, any> {
   const pi = createReadToolDefinition(cwd, isSandboxForced() ? { operations: {
     access: path => access(path, constants.R_OK),
     readFile,
     createReadStream: path => readProjectPieces(path, isFileClosedToTools),
     detectImageMimeType: path => withProjectFile(path, detectSupportedImageMimeTypeFromFile, isFileClosedToTools),
   } } : undefined) as ToolDefinition<any, any>;
-  const otherCharset = async (path: string): Promise<TextFileRead | null> => {
+  const bytesOf = async (path: string): Promise<Buffer | null> => {
     const info = await stat(path);
-    if (!info.isFile() || info.size > LOOK_INTO_BYTES) return null;
-    const read = readTextBytes(await readFile(path));
-    return read && !isPlainUtf8(read) ? read : null;
+    return info.isFile() && info.size <= LOOK_INTO_BYTES ? readFile(path) : null;
   };
   return {
     ...pi,
     async execute(id: string, input: any, signal: any, onUpdate: any, ctx: any) {
       let found: TextFileRead | null = null;
+      let looked: { path: string; bytes: Buffer | null } | null = null;
+      const isSeen = (result: any) => {
+        if (looked?.bytes) seen?.knows(looked.path, looked.bytes, isAllOf(looked.bytes, input, result));
+        else if (looked) seen?.forgets(looked.path);
+        return result;
+      };
       const own = createReadToolDefinition(cwd, {
         operations: {
           access: path => access(path, constants.R_OK),
           readFile: async (path) => {
-            found = await otherCharset(path);
+            const bytes = await bytesOf(path);
+            looked = { path, bytes };
+            const read = bytes && readTextBytes(bytes);
             // Pi reads everything else itself: pictures, and large files as a stream
-            if (!found) throw new NotOurs();
-            return Buffer.from(found.text, 'utf-8');
+            if (!read || isPlainUtf8(read)) throw new NotOurs();
+            found = read;
+            return Buffer.from(read.text, 'utf-8');
           },
         },
       }) as ToolDefinition<any, any>;
       let result;
       try {
-        result = await own.execute(id, input, signal, onUpdate, ctx);
+        result = isSeen(await own.execute(id, input, signal, onUpdate, ctx));
       } catch (error) {
         if (found) throw error;
-        return pi.execute(id, input, signal, onUpdate, ctx);
+        return isSeen(await pi.execute(id, input, signal, onUpdate, ctx));
       }
       const note = `\n\n[The file is in ${formLabel(found!.form)}, not in UTF-8. The edit tool keeps that; a script has to name it.]`;
       return { ...result, content: [...result.content, { type: 'text', text: note }] };
     },
   } as ToolDefinition<any, any>;
+}
+
+/** Whether the model got the whole of it, and not some lines or only the beginning. */
+function isAllOf(bytes: Buffer, input: any, result: any): boolean {
+  if (result.details?.truncation?.truncated || (input.offset ?? 1) > 1) return false;
+  return input.limit === undefined || input.limit >= bytes.toString('latin1').split('\n').length;
 }
 
 export function createFolderTool(cwd: string): ToolDefinition<any, any> {

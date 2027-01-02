@@ -8,8 +8,8 @@
  * thing as it is now, so that the page shows what holds.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
-import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, ownNamesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
+import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, pageOf, SENDER_DOUBTS, waitingByArea, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
@@ -19,11 +19,12 @@ import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
 import { changePicture, ChangeView, changeView } from '../inbox/change-view.ts'
 import { Now, whatIsNow } from '../inbox/look-again.ts'
+import { InLanguage, inLanguage, languageOf, WHY_NOT_TRANSLATED } from '../inbox/translated.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
 import { EVENTS_PAGE, Told, toldOf } from '../runs/told.ts'
 import { wordsAbout } from '../runs/words-about.ts'
-import { personOf } from './people.ts'
+import { assertPerson, personOf } from './people.ts'
 
 const PEOPLE = { kind: 'any_role', people: true } as const
 const OPERATORS = { kind: 'roles', roles: ['operator'], people: true } as const
@@ -68,6 +69,10 @@ const Entry = z.object({
   hasSaidYes: z.boolean(),
   /** Of what goes out later: when, and the list is in the order of this time. */
   goesAt: Time.nullable(),
+  /** Something of it is far above the ones before. What, the approval itself says. */
+  isFarAbove: z.boolean(),
+  /** An email stands behind it, and nothing proves that it comes from the address in it. `failed`: the check has shown that it does not. */
+  mailSender: z.enum(SENDER_DOUBTS).nullable(),
   run: Id,
   ...RunNames,
   isTest: z.boolean(),
@@ -98,6 +103,17 @@ async function questionOf({ runtime, area, caller }: Context, id: string): Promi
   const view = await questionView(runtime, area, personOf(caller).id, id)
   if (!view) throw nothing()
   return view
+}
+
+const InWhich = z.object({ language: z.string().max(35).transform(languageOf).refine((code) => code !== null, 'is no language, such as de or pt-BR') })
+/** `reading` is null when there is no translation, and `reason` says why. */
+const Read = z.object({ reading: InLanguage.nullable(), reason: z.enum(WHY_NOT_TRANSLATED).nullable() })
+
+/** What waits for a person, in their own language. Only for whoever sees the values. */
+async function readIn({ runtime, area, caller, request }: Context & Pick<RouteContext, 'request'>, kind: 'approval' | 'question', id: string, language: string): Promise<z.input<typeof Read>> {
+  const found = await inLanguage(runtime, area, personOf(caller).id, { kind, id }, language, request.signal)
+  if (!found) throw new HttpError('forbidden', `You do not see the values of this ${kind}.`)
+  return 'reason' in found ? { reading: null, reason: found.reason } : { reading: found.reading, reason: null }
 }
 
 export const problemOf = ({ problem: { code, message, details } }: Refused): z.input<typeof Problem> => {
@@ -177,6 +193,22 @@ export const inboxRoutes = [
   }),
 
   route({
+    id: 'me.waiting',
+    method: 'GET',
+    path: '/api/v1/me/waiting',
+    who: { kind: 'signed_in', people: true },
+    summary: 'In which of your areas something waits for you, and how much (100 at most of each): approvals and questions that are yours to answer, and for an operator the results that nobody knows. An area where nothing waits is not named.',
+    answer: z.object({ areas: z.array(z.object({ id: Id, waiting: z.int() })) }),
+    async handle({ runtime, caller }) {
+      assertPerson(caller)
+      // what the installation asks itself is for nobody
+      const without = runtime.whole?.places.without ?? []
+      const found = await runtime.store.asAdministrator((tx) => waitingByArea(tx, { personId: caller.id, names: ownNamesOf(caller), without, now: runtime.clock.now() }), 'me.waiting')
+      return { areas: found.map(({ area, waiting }) => ({ id: area, waiting })) }
+    },
+  }),
+
+  route({
     id: 'approvals.get',
     method: 'GET',
     path: `${AREA}/approvals/:approval`,
@@ -203,6 +235,21 @@ export const inboxRoutes = [
       const now = await whatIsNow(runtime, area, { id: params.approval, runId: run.id }, await personHere(ctx))
       if (now === null) throw nothing()
       return now
+    },
+  }),
+  route({
+    id: 'approvals.translate',
+    feature: 'translations',
+    method: 'POST',
+    path: `${AREA}/approvals/:approval/translate`,
+    who: PEOPLE,
+    summary: 'What an approval says, in the language of whoever reads it: each text that is in another one, paragraph by paragraph, by a model of the area. What is decided on stays the text itself. The record of the run keeps who has read what. For whoever sees the values of the approval.',
+    params: ApprovalPath,
+    body: InWhich,
+    answer: Read,
+    async handle(ctx) {
+      await approvalOf(ctx, ctx.params.approval)
+      return readIn(ctx, 'approval', ctx.params.approval, ctx.body.language!)
     },
   }),
   route({
@@ -237,7 +284,7 @@ export const inboxRoutes = [
       if (view.values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
       const picture = await changePicture(runtime, area, view, query.name, request.signal)
       if (picture === null) throw nothing()
-      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'cache-control': 'private, max-age=86400, immutable', 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
+      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
     },
   }),
   route({
@@ -367,6 +414,21 @@ export const inboxRoutes = [
     handle: (ctx) => questionOf(ctx, ctx.params.question),
   }),
   route({
+    id: 'questions.translate',
+    feature: 'translations',
+    method: 'POST',
+    path: `${AREA}/questions/:question/translate`,
+    who: PEOPLE,
+    summary: 'What a question says and what its form is called, in the language of whoever reads it, as in `approvals.translate`. The answer goes to the run as the person writes it.',
+    params: QuestionPath,
+    body: InWhich,
+    answer: Read,
+    async handle(ctx) {
+      await questionOf(ctx, ctx.params.question)
+      return readIn(ctx, 'question', ctx.params.question, ctx.body.language!)
+    },
+  }),
+  route({
     id: 'questions.answer',
     method: 'POST',
     path: `${AREA}/questions/:question/answer`,
@@ -467,6 +529,6 @@ async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
   return view
 }
 
-const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, runId }: InboxEntry) => ({
-  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, run: runId,
+const entryView = ({ kind, id, title, effect, amount, currency, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, runId }: InboxEntry) => ({
+  kind, id, title, effect, amount: amount === null ? null : { value: amount, currency: currency ?? '' }, role, standInAsked, askedAt, until, isOwn, hasSaidYes, goesAt, isFarAbove, mailSender, run: runId,
 })

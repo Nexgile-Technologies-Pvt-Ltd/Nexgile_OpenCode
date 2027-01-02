@@ -8,6 +8,7 @@
 import { exactOf, isAsWritten, times } from '@nexgile/agent-ontology/questions'
 import type { DataAnswerCard, MapAnswer, MapKnownAnswer } from '@nexgile/platform-client'
 import { isBesideNote } from '@nexgile/shared/databases/answer-notes'
+import { namesOfLine } from '@nexgile/shared/databases/answer-words'
 import { BESIDE } from '../ask/with-map.ts'
 
 /**
@@ -41,10 +42,11 @@ export function isNumber(value: string | null, unit: string | null, known: strin
 export const plain = (label: string | null): string => (label ?? '').normalize('NFKC').replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim().toLowerCase().replace(/^(?:null|unknown|none|n\/a|—|–|)$/, '-')
 
 /** Each name with its numbers, one for each column. */
-function rowsOf({ points, value, unit }: DataAnswerCard): Array<{ label: string; values: Array<string | null> }> {
-  if (!points) return value === null ? [] : [{ label: plain(unit), values: [value] }]
+/** `also`: the names of a day of the week or a month, which the source counts and people do not. */
+function rowsOf({ points, value, unit }: DataAnswerCard): Array<{ label: string; also: string[]; values: Array<string | null> }> {
+  if (!points) return value === null ? [] : [{ label: plain(unit), also: [], values: [value] }]
   // a line without a name that has no number in it says nothing, such as the claims of nobody over the orders of nobody
-  return points.labels.map((label, at) => ({ label: plain(label), values: points.series.map(({ values }) => values[at] ?? null) })).filter(({ label, values }) => label !== '-' || values.some((value) => value !== null))
+  return points.labels.map((label, at) => ({ label: plain(label), also: points.of ? namesOfLine(label, points.of).map(plain) : [], values: points.series.map(({ values }) => values[at] ?? null) })).filter(({ label, values }) => label !== '-' || values.some((value) => value !== null))
 }
 
 function isSame(card: DataAnswerCard, known: Exclude<MapKnownAnswer, { kind: 'none' }>): boolean {
@@ -53,7 +55,7 @@ function isSame(card: DataAnswerCard, known: Exclude<MapKnownAnswer, { kind: 'no
   if (card.points?.isCut) return false
   const rows = rowsOf(card)
   if (rows.length !== known.rows.length) return false
-  const fits = (row: (typeof rows)[number] | undefined, { label, is }: { label: string; is: string }): boolean => row !== undefined && (row.label === plain(label) || row.label.startsWith(`${plain(label)}${BESIDE}`)) && row.values.some((value) => isNumber(value, card.unit, is))
+  const fits = (row: (typeof rows)[number] | undefined, { label, is }: { label: string; is: string }): boolean => row !== undefined && (row.label === plain(label) || row.also.includes(plain(label)) || row.label.startsWith(`${plain(label)}${BESIDE}`)) && row.values.some((value) => isNumber(value, card.unit, is))
   if (known.ranked) return known.rows.every((one, at) => fits(rows[at], one))
   const left = [...rows]
   return known.rows.every((one) => {

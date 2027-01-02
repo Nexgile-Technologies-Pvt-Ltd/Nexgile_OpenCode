@@ -22,6 +22,8 @@ export interface AskingOptions {
 /** Another try gives the same answer until somebody changes the account. */
 const NOT_LET_IN = new Set(['no_login', 'too_many_rights'])
 
+const AGAIN_MS = 500
+
 /** Each question has a connection of its own from its begin to its end. It throws what a reader of the catalogue throws: `SqlFailed` and `ConnectionLost`. */
 export function askOver(pool: Pick<SessionPool, 'use'>, { connections, timeoutMs, waitMs, signal: outer, title, secrets = [] }: AskingOptions): SqlConnection {
   const over = async <T>(work: (session: Session, signal: AbortSignal) => Promise<T>): Promise<T> => {
@@ -32,6 +34,11 @@ export function askOver(pool: Pick<SessionPool, 'use'>, { connections, timeoutMs
         return await pool.use(signal, (session) => work(session, signal))
       } catch (error) {
         if (error instanceof GoneBefore && left > 0) continue
+        // something else needed what it read: a copy of a database ends a question that is in the way of a change, and one to a large catalogue takes a while
+        if (error instanceof SqlFailure && error.code === 'conflict' && left > 0) {
+          await Bun.sleep(AGAIN_MS)
+          continue
+        }
         if (error instanceof SqlFailed || error instanceof ConnectionLost) throw error
         // nothing was asked yet: it says why nobody could sign in, and no value
         if (error instanceof SqlFailure) {

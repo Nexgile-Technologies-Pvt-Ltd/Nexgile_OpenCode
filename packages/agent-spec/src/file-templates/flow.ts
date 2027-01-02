@@ -14,7 +14,7 @@
  */
 import { marksIn, sayMark, type Mark } from './marks.ts'
 import { type PartPiece, type Piece, pairsOf, type Problems, shortly } from './pieces.ts'
-import { above, childNamed, elementsNamed, type MappedElement, mapXml, readText } from './xml-map.ts'
+import { above, attributeIn, childNamed, elementsNamed, type MappedElement, mapXml, readText } from './xml-map.ts'
 
 /** What Word or PowerPoint calls its things. */
 export interface Dialect {
@@ -46,6 +46,10 @@ export interface InRun {
   runHead: string
   /** Of the paragraph. Only a free place needs it, whose paragraph is made anew. */
   paragraphHead: string
+  /** The paragraph stands on the page itself, and not in a table, in a box or at the edge of the page. */
+  isOnPage?: true
+  /** The room for its words where it stands in a cell of a table or in a box, in twentieths of a point. */
+  width?: number
 }
 
 interface Leaf {
@@ -216,6 +220,26 @@ function rangeOf(first: MappedElement, last: MappedElement, dialect: Dialect): [
   return 'and its end stand in two different places of the page. Write both into the same text box, the same cell or the same row.'
 }
 
+/** Only for Word, where a table can stand in the place of a paragraph. */
+function roomAround(xml: string, paragraph: MappedElement): Pick<InRun, 'isOnPage' | 'width'> {
+  if (paragraph.parent?.name === 'w:body') return { isOnPage: true }
+  for (let around = paragraph.parent; around; around = around.parent) {
+    if (around.name === 'w:tc') {
+      const [properties] = around.children.filter(({ name }) => name === 'w:tcPr')
+      const size = properties?.children.find(({ name }) => name === 'w:tcW')
+      const width = size && ['dxa', null].includes(attributeIn(xml, size, 'w:type')) ? Number(attributeIn(xml, size, 'w:w')) : 0
+      // what Word leaves free on both sides of the words of a cell
+      return width > 0 ? { width: Math.max(600, width - 216) } : {}
+    }
+    if (around.name === 'wp:inline' || around.name === 'wp:anchor') {
+      const size = around.children.find(({ name }) => name === 'wp:extent')
+      const width = size ? Math.round(Number(attributeIn(xml, size, 'cx')) / 635) : 0
+      return width > 0 ? { width: Math.max(600, width - 288) } : {}
+    }
+  }
+  return {}
+}
+
 /** The marks of one paragraph, each with what stands in its place. */
 function changesIn(xml: string, paragraph: Paragraph, dialect: Dialect, problems: Problems): Change[] {
   const changes: Change[] = []
@@ -224,7 +248,7 @@ function changesIn(xml: string, paragraph: Paragraph, dialect: Dialect, problems
   for (const mark of paragraph.marks) {
     const where = shortly(paragraph.text, mark.from)
     const { leaf } = spotOf(paragraph, mark)
-    const at: InRun = { runHead: headOf(xml, leaf.run, dialect.runHead), paragraphHead: head }
+    const at: InRun = { runHead: headOf(xml, leaf.run, dialect.runHead), paragraphHead: head, ...roomAround(xml, paragraph.element) }
     if (mark.kind === 'free') {
       if (besideParts(paragraph).trim() !== sayFree(paragraph.text, mark)) {
         problems.add(where, `${sayMark(mark)} has to stand alone in its line: what somebody writes freely can have several paragraphs.`)

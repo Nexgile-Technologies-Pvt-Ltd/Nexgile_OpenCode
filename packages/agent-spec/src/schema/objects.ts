@@ -6,20 +6,26 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { columnMeaning, INTEGER_MEANING, QuestionsSchema, TEXT_MEANING } from './questions.ts'
 import { FieldNameSchema, FieldOfNumberSchema, text } from './text.ts'
 import { didYouMean } from './unknown-field.ts'
-import { CurrencySchema, ExpressionSchema } from './values.ts'
+import { CurrencySchema, ExpressionSchema, TaxSchema } from './values.ts'
 
 /** How a source writes a day that it does not keep as one. Each puts an earlier day before a later one, so that the source finds the days by its index. */
 export const WRITTEN_DAYS = ['yyyymmdd', 'yyyy-mm-dd'] as const
 export type WrittenDay = (typeof WRITTEN_DAYS)[number]
 
+/** In what a number is counted. Two of them are never added up as if they were the same, and nothing is converted. */
+const UNIT = {
+  unit: text({ max: PACKAGE_LIMITS.unit, lines: 'one' }).describe('In what this number is counted, when it is the same in every row: "kg", "piece". Numbers in different units are then never added up or compared.').optional(),
+  unit_field: FieldOfNumberSchema.describe('The field that names the unit of each row, when they have several: one beside this one, or one of another table with its name in front, such as material.unit for a stock. A sum then takes one unit, or has one line for each.').optional(),
+}
 export const ObjectFieldSchema = dataSchemaWith({
   column: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of this field in its source, such as "KUNNR".').optional(),
   personal: z.boolean().describe('It says something about a person, such as a name or an address.').optional(),
   ignore_changes: z.boolean().describe('It changes all the time and decides nothing, such as the time of the last look.').optional(),
   ...columnMeaning,
-}, { string: { ...TEXT_MEANING, currency_field: FieldOfNumberSchema.describe('The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order.').optional(),
+}, { string: { ...TEXT_MEANING, ...UNIT, currency_field: FieldOfNumberSchema.describe('The field that names the currency of each row: one beside this one, or one of another table with its name in front, such as order.currency for the lines of an order.').optional(),
+  tax: TaxSchema.describe('Whether the tax is in this amount: "included" for what somebody pays, "excluded" for the price without it, "alone" for the tax itself. Amounts with the tax and without it are then never added up or compared as if they were the same.').optional(),
   written: z.enum(WRITTEN_DAYS).describe('How the source writes this day, when it does not keep it as a day: "yyyymmdd" for 20261104, as a text or as a whole number, "yyyy-mm-dd" for a text such as 2026-11-04. What is no day there, such as 0 or 00000000, is an empty field. Only with "format: date".').optional(),
-}, integer: INTEGER_MEANING }).meta({ id: 'ObjectField' })
+}, integer: { ...INTEGER_MEANING, ...UNIT } }).meta({ id: 'ObjectField' })
 export type ObjectField = z.infer<typeof ObjectFieldSchema>
 
 /** One currency is worth so much of another one, from a day on. */
@@ -83,6 +89,13 @@ function meaningProblems(name: string, field: ObjectField, ctx: Report): void {
   }
   if (field.type !== 'string' && field.type !== 'integer') return
   if (field.type === 'string' && field.written !== undefined && field.format !== 'date') say(`Only a day is written so. Say "format: date" for "${name}", or take "written" out.`, 'written')
+  if (field.type === 'string' && field.tax !== undefined && field.format !== 'decimal') say(`Only an amount has tax in it. Say "format: decimal" for "${name}", or take "tax" out.`, 'tax')
+  for (const part of ['unit', 'unit_field'] as const) {
+    if (field[part] === undefined) continue
+    if (field.type === 'string' && field.format !== 'decimal') say(`Only a number is counted in something. Say "format: decimal" for "${name}", or take "${part}" out.`, part)
+    else if (field.type === 'string' && (field.currency !== undefined || field.currency_field !== undefined)) say(`"${name}" is an amount of money, and it is counted in its currency. Take "${part}" out.`, part)
+  }
+  if (field.unit !== undefined && field.unit_field !== undefined) say('Say either the unit of all rows or the field that holds the one of each row, not both.', 'unit_field')
   for (const part of ['examples', 'value_words'] as const) {
     if (field[part] === undefined) continue
     if (field.personal === true) say(`"${name}" says something about a person, and its values would stand here for everybody who reads the package. Take "${part}" out.`, part)

@@ -160,7 +160,7 @@ export function createPublicAgents(needs: PublicAgentsNeeds, given: Partial<Publ
           log.warn('visitors_not_deleted', errorWords(err))
           return []
         })
-        for (const { id: area } of areas) await clean(area).catch((err: unknown) => log.warn('visitors_not_deleted', { area, ...errorWords(err) }))
+        for (const { id: area } of areas) if (!stopped.signal.aborted) await clean(area).catch((err: unknown) => log.warn('visitors_not_deleted', { area, ...errorWords(err) }))
       }
       await pause(clock, times.lookEveryMs, stopped.signal).catch(() => {})
     }

@@ -410,8 +410,8 @@ export function OnePullRequest({ client, repositoryId, number, onOff }: OnePullR
                   return (
                     <section key={one.id} aria-label={says} className="flex min-w-0 flex-col gap-2" data-group={one.id}>
                       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-1 pt-1">
-                        <p dir="auto" className="min-w-0 text-label-sm wrap-anywhere text-secondary"><strong className="text-label font-semibold text-foreground">{says}</strong>{one.why && <> · {written(one.why)}</>}</p>
-                        {one.files.length > 1 && <button type="button" className={`${LINK} min-h-6 max-sm:min-h-11`} onClick={() => markAll(one.files, !isRead)} data-mark-group="">{t(isRead ? 'web.pullRequests.file.groupUnread' : 'web.pullRequests.file.groupRead')}</button>}
+                        <p dir="auto" className="min-w-0 text-label-sm wrap-anywhere text-secondary"><strong id={`group-${one.id}`} className="text-label font-semibold text-foreground">{says}</strong>{one.why && <> · {written(one.why)}</>}</p>
+                        {one.files.length > 1 && <button type="button" className={`${LINK} min-h-6 max-sm:min-h-11`} aria-describedby={`group-${one.id}`} onClick={() => markAll(one.files, !isRead)} data-mark-group="">{t(isRead ? 'web.pullRequests.file.groupUnread' : 'web.pullRequests.file.groupRead')}</button>}
                       </div>
                       {one.files.map((index) => {
                         const file = shown.files[index]!

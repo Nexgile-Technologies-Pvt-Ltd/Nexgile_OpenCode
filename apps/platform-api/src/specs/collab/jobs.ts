@@ -6,10 +6,12 @@
  * - `specs.collab.copies` (WLK-4), every minute, writes the Markdown copy of the documents whose room ended before it
  *   did: the server was killed in the 2 to 10 seconds between the two. A room that opens such a document writes the copy
  *   (SOU-3); without this job, export, search, the checks and the agents would read the old words until somebody opens it.
+ *   It passes over what is deleted, and looks at each change once. So what is brought back has a job of its own (`startRestoredCopies`).
  */
-import type { Db } from '@nexgile/db'
+import type { Db, OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { activeCollabService, type CollabService } from './service.ts'
 
 export const TICKETS_CLEANUP_JOB = 'specs.collab.tickets_cleanup'
@@ -97,6 +99,36 @@ export class LateCopies {
     this.again.delete(documentId)
     if (result === 'written') out.written++
   }
+}
+
+export const RESTORED_COPIES_SUBSCRIBER = 'collab.restored'
+const RESTORED_VERBS = ['specs.project.restored', 'specs.spec.restored', 'specs.project_document.restored', 'specs.design_document.restored', 'specs.contract.restored'] as const
+
+/** The documents that this activity brought back and that have stored changes which their Markdown copy does not have. */
+async function restoredWithoutCopy(tx: OrgTx, entry: SpecsActivityEntry): Promise<string[]> {
+  const isIt = entry.verb === 'specs.project.restored' ? tx.fragment`d.project_id = ${entry.projectId}` : entry.verb === 'specs.spec.restored' ? tx.fragment`d.spec_id = ${entry.objectId}` : tx.fragment`d.id = ${entry.objectId}`
+  const rows = await tx.named('specs.collab.copies.restored')<{ id: string }>`
+    select d.id from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where d.org_id = ${tx.orgId} and ${isIt} and d.deleted_at is null and s.deleted_at is null
+      and exists (select 1 from spec_document_updates u where u.org_id = d.org_id and u.document_id = d.id and u.created_at > coalesce(d.text_changed_at, d.created_at))
+    order by d.id`
+  return rows.map((row) => row.id)
+}
+
+/**
+ * What somebody typed in the last seconds before a document was deleted is stored, but its room ended before it wrote the Markdown copy:
+ * there was no document any more. When the document, its spec or its project is brought back, the copy is written, so that export, search,
+ * the checks and the agents read those words too. Returns a function that removes the subscriber (tests).
+ */
+export function startRestoredCopies(db: Db): () => void {
+  return onSpecsActivity(RESTORED_COPIES_SUBSCRIBER, RESTORED_VERBS, async (entry) => {
+    const service = activeCollabService(db)
+    if (!service) return
+    const ids = await db.withOrg(entry.orgId, (tx) => restoredWithoutCopy(tx, entry), { name: 'specs.collab.copies.restored' })
+    let failed = 0
+    for (const id of ids) if ((await service.writeCopy(entry.orgId, id)) === 'failed') failed++
+    if (failed > 0) throw new Error(`The Markdown copies of ${failed} of ${ids.length} documents that were brought back could not be written`)
+  })
 }
 
 export function registerCollabJobs(registry: JobRegistry): void {

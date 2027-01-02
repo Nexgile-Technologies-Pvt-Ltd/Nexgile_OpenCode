@@ -1,8 +1,18 @@
-/** The tree as Markdown. Whoever reads it again with `treeOf` gets the same tree: what somebody typed never becomes a sign of Markdown. */
-import { isAddress, treeOf } from './read-markdown.ts'
-import { type Block, type Inline, inlineOf, type ListItem, PART, partText, plainOf, SEPARATOR } from './tree.ts'
+/** The tree as Markdown. Whoever reads it again with `treeOf` or `meantTree` gets the same tree: what somebody typed never becomes a sign of Markdown. */
+import { TOO_DEEP } from '../file-templates/as-meant.ts'
+import { isAddress, type Meant, meantTree, treeOf } from './read-markdown.ts'
+import { type Block, type Has, type Inline, inlineOf, type ListItem, PART, partText, plainOf, SEPARATOR } from './tree.ts'
 
 export const markdownOf = (blocks: readonly Block[]): string => blocksText(blocks)
+
+/**
+ * For a system that reads Markdown itself, by the rules. A text that means the same by them stays letter for letter as it is, and another one is written anew.
+ * `isNew`: always, for a program that does not know all of the rules.
+ */
+export function meantMarkdown(markdown: string, has: Has = {}, { isNew = false, ...how }: Meant & { isNew?: boolean } = {}): string {
+  const meant = meantTree(markdown, has, how)
+  return !isNew && !TOO_DEEP.test(markdown) && JSON.stringify(meant) === JSON.stringify(treeOf(markdown, has)) ? markdown : markdownOf(meant).replaceAll(SEPARATOR, '')
+}
 
 function blocksText(blocks: readonly Block[], isItem = false): string {
   let text = ''
@@ -58,6 +68,8 @@ function itemText({ blocks, done }: ListItem, sign: string): string {
   const box = done === null || blocks[0]?.kind !== 'paragraph' ? '' : done ? '[x] ' : '[ ] '
   const [first = '', ...others] = blocksText(blocks, true).split('\n')
   const room = ' '.repeat(sign.length + 1)
+  // "- - -" alone in a line is a line from one side to the other
+  if (/^[-*](?: [-*])*$/.test(first)) return [sign, ...[first, ...others].map((line) => (line === '' ? '' : `${room}${line}`))].join('\n')
   return [`${sign} ${box}${first}`.trimEnd(), ...others.map((line) => (line === '' ? '' : `${room}${line}`))].join('\n')
 }
 
@@ -72,10 +84,20 @@ function tableText({ sides, head, rows }: Extract<Block, { kind: 'table' }>): st
 const lettersOf = (inside: readonly Inline[]): string => plainOf(inside).replace(/\s+/g, '')
 /** Bold in struck in italic letters, with other signs beside them, is more than every reader can follow. Then the words count, and not how they look. */
 function lineText(inside: readonly Inline[], newLine: '\n' | ' ' | '<br>'): string {
-  const text = new Line(newLine).write(inside)
-  const isClear = inside.filter((piece) => piece.kind === 'text' && (piece.strong || piece.em || piece.struck)).length < 2 || lettersOf(inlineOf(treeOf(newLine === '<br>' ? `|x|\n|-|\n|${text}|` : text))) === `${newLine === '<br>' ? 'x' : ''}${lettersOf(inside)}`
-  return isClear ? text : new Line(newLine).write(inside.map((piece) => (piece.kind === 'text' ? { ...piece, strong: undefined, em: undefined, struck: undefined } : piece)))
+  const inCell = newLine === '<br>'
+  const placed = (text: string) => (inCell ? `|x|\n|-|\n|${text}|` : text)
+  const written = (pieces: readonly Inline[]) => {
+    const text = new Line(newLine, false).write(pieces)
+    // most texts have no such sign, or one that means nothing where it stands
+    return FREE_SIGNS.test(text) && !isSameLine(treeOf(placed(text)), meantTree(placed(text))) ? new Line(newLine, true).write(pieces) : text
+  }
+  const text = written(inside)
+  const isClear = inside.filter((piece) => piece.kind === 'text' && (piece.strong || piece.em || piece.struck)).length < 2 || lettersOf(inlineOf(treeOf(placed(text)))) === `${inCell ? 'x' : ''}${lettersOf(inside)}`
+  return isClear ? text : written(inside.map((piece) => (piece.kind === 'text' ? { ...piece, strong: undefined, em: undefined, struck: undefined } : piece)))
 }
+/** What only `meantTree` takes for a sign: a formula, a little number, a product, and what stands at the beginning of a line. */
+const FREE_SIGNS = /[$^]|\\[[(]|[\w)]\*[^\s*]|^[ \t]*(?:[•▪‣◦∙⁃●·–—|]|: |#{2,6}\S)/m
+const isSameLine = (a: readonly Block[], b: readonly Block[]): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 type Text = Extract<Inline, { kind: 'text' }>
 /** What stands around some letters. A link goes on the outside when it is as long as the others. */
@@ -86,24 +108,30 @@ const TAG: Partial<Record<Around, string>> = { underlined: 'u', sub: 'sub', sup:
 
 const isRoom = (sign: string): boolean => sign === '' || /\s/u.test(sign)
 const isSign = (sign: string): boolean => /[\p{P}\p{S}]/u.test(sign)
-/** Beside "*", "~" is none for marked, and a picture such as 🙂 is one only on some sides. */
-const isSurelySign = (sign: string): boolean => sign !== '~' && sign.length === 1 && isSign(sign)
+/** Beside "*", "~" is none for marked, "_" is none behind a letter, and a picture such as 🙂 is one only on some sides. */
+const isSurelySign = (sign: string): boolean => !'~_'.includes(sign) && sign.length === 1 && isSign(sign)
 
+const MOST_AT_HAND = 1_000
 /** One paragraph, or one cell of a table. */
 class Line {
+  /** What is written and never looked at again. To read the last letter of a text that has just become longer, the program puts all of it together once more. */
+  private done = ''
   private text = ''
   /** A sign such as "**" stands at the end and has closed something. `inside`: the letter before it. */
   private closed: { inside: string } | null = null
   private readonly newLine: '\n' | ' ' | '<br>'
   private readonly inTable: boolean
-  constructor(newLine: '\n' | ' ' | '<br>') {
+  /** The signs that only `meantTree` knows get a stroke before them too. */
+  private readonly isCareful: boolean
+  constructor(newLine: '\n' | ' ' | '<br>', isCareful: boolean) {
     this.newLine = newLine
     this.inTable = newLine === '<br>'
+    this.isCareful = isCareful
   }
 
   write(inside: readonly Inline[]): string {
     this.pieces(inside, new Set())
-    return this.text.trim()
+    return `${this.done}${this.text}`.trim()
   }
 
   private get last(): string {
@@ -118,6 +146,10 @@ class Line {
     if (closed && ((isSign(closed.inside) && !isRoom(next) && !isSurelySign(next)) || (opens && next === this.last))) this.text += SEPARATOR
     this.closed = null
     this.text += text
+    if (this.text.length > MOST_AT_HAND && !isRoom(this.last)) {
+      this.done += this.text.slice(0, -4)
+      this.text = this.text.slice(-4)
+    }
   }
 
   private pieces(all: readonly Inline[], done: ReadonlySet<Around>): void {
@@ -166,7 +198,7 @@ class Line {
       this.put(before)
       const [next] = [...some[0]!.text]
       const opensWithSign = isSign(next!) || some[0]!.code || AROUND.some((one) => !within.has(one) && some[0]![one] !== undefined)
-      if (opensWithSign && !isRoom(this.last) && !isSurelySign(this.last)) this.text += SEPARATOR
+      if ((opensWithSign && !isRoom(this.last) && !isSurelySign(this.last)) || (this.isCareful && /[\w)]/.test(this.last))) this.text += SEPARATOR
       this.put(sign, true)
       this.pieces(some, within)
       const inside = this.closed?.inside ?? this.last
@@ -184,7 +216,7 @@ class Line {
       return
     }
     if (name === 'picture') {
-      for (const { picture = '', text } of pieces) this.put(`![${new Line(this.newLine).write([{ kind: 'text', text: text.replace(/\s+/g, ' ') }]).replaceAll('[', '&#91;').replaceAll(']', '&#93;')}](${addressText(isAddress(picture) ? picture : picture.replaceAll('%', '%25'), this.inTable)})`)
+      for (const { picture = '', text } of pieces) this.put(`![${new Line(this.newLine, this.isCareful).write([{ kind: 'text', text: text.replace(/\s+/g, ' ') }]).replaceAll('[', '&#91;').replaceAll(']', '&#93;')}](${addressText(isAddress(picture) ? picture : picture.replaceAll('%', '%25'), this.inTable)})`)
       return
     }
     const { link = '' } = pieces[0]!
@@ -229,7 +261,7 @@ class Line {
     const isStart = !isInside && (this.text === '' || this.text.endsWith('\n'))
     const [before, after] = [this.last, next?.kind === 'text' ? next.text.slice(0, 1) : '']
     const line = isStart ? text.replace(/^[ \t]+/, '') : text
-    let written = line.replace(/[\\`*_~<&\]!|[]/g, (sign, at: number) => {
+    let written = line.replace(/[\\`*_~<&\]!|[$^]/g, (sign, at: number) => {
       const [left, right] = [line[at - 1] ?? before, line[at + 1] ?? after]
       const rest = line.slice(at)
       const isAlone = isRoom(left) && isRoom(right) && !(right === '' && (next !== undefined || within.size > 0))
@@ -242,10 +274,12 @@ class Line {
         case '<': return right === '' || !isRoom(right) ? '\\<' : sign
         case '&': return /^&(?:\w+|#\w+);/.test(rest) || (at === line.length - 1 && next !== undefined) ? '&amp;' : sign
         // marked takes "\\[" back in the words of a link, and then finds another link in them
-        case '[': return inLink ? '&#91;' : (rest.startsWith('[[') && new RegExp(`^${PART.source}`).test(rest)) || (at === 0 && /^\[(?:[ x]\](?:\s|$)|![a-z]+\])/i.test(rest)) ? '\\[' : sign
-        case ']': return inLink ? '&#93;' : right === '(' || at === line.length - 1 ? '\\]' : sign
+        case '[': return inLink ? '&#91;' : (rest.startsWith('[[') && new RegExp(`^${PART.source}`).test(rest)) || (at === 0 && /^\[(?:[ x]\](?:\s|$)|![a-z]+\])/i.test(rest)) ? (this.isCareful ? '&#91;' : '\\[') : sign
+        case ']': return inLink ? '&#93;' : right === '(' ? '\\]' : sign
         case '!': return at === line.length - 1 && next !== undefined ? '\\!' : sign
         case '|': return this.inTable ? '\\|' : sign
+        case '$':
+        case '^': return this.isCareful ? `\\${sign}` : sign
         default: return sign
       }
     })
@@ -254,16 +288,20 @@ class Line {
         .replace(/^(#{1,6})(?=\s|$)/, '\\$1')
         .replace(/^([-+])(?=\s|$)/, '\\$1')
         .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2')
-        .replace(/^(?=>|\[[^\]]*\]:)/, '\\')
+        .replace(/^(?=>)/, '\\')
+        .replace(next === undefined ? /^\[(?=[^\]]*\]:)/ : /^\[(?=[^\]]*(?:\]:|$))/, this.isCareful ? '&#91;' : '\\[')
         .replace(/^(?==+\s*$)/, '\\')
         .replace(/^(?=[-:|][\s|:-]*$)/, '\\')
+      if (this.isCareful) written = written.replace(/^(?=: |\||#{2,6}\S)/, '\\').replace(/^[•▪‣◦∙⁃●·–—]/, (point) => `&#${point.charCodeAt(0)};`)
     }
     return written
   }
 
   private other(piece: Exclude<Inline, Text>, next: Inline | undefined): void {
     if (piece.kind === 'break') {
-      this.text = this.text.replace(/(?<![ \t])[ \t]+$/, '')
+      let end = this.text.length
+      while (/[ \t]/.test(this.text[end - 1] ?? '')) end--
+      this.text = this.text.slice(0, end)
       // an empty line would end the paragraph
       this.put(this.newLine === '\n' && next?.kind === 'break' ? '<br>' : this.newLine)
     } else if (piece.kind === 'part') this.put(`${partText(piece)}${next?.kind === 'text' && next.text.startsWith('(') ? SEPARATOR : ''}`)

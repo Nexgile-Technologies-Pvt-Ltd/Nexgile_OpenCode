@@ -22,7 +22,7 @@ const WORDS: ReadonlyArray<[Word | 'unreached', RegExp]> = [
   ['not_done', /^What you approved was not done\. Its page says why\.$/],
   ['stand_in', /^An? \w+ waits for you as a stand-in\.$/],
   ['remind', /^An? \w+ still waits for you\./],
-  ['nobody', /^An? \w+ waits, and too few people can answer it\./],
+  ['nobody', /^An? \w+ waits, and too few people who can answer it are here\./],
   ['unreached', /^An? \w+ waits, and no email reaches enough of the people who can answer it\./],
   ['nobody_else', /^An? \w+ was not answered in time, and no other person stands in\./],
   ['asked', /^An? \w+ waits for you\.$/],

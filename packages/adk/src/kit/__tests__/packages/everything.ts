@@ -30,7 +30,13 @@ export const order = object('order', {
     orderId: uri({ title: 'Number', description: 'The number.', nullable: false, oneOf: ['a', 'b'], minLength: 1, maxLength: 20 }),
     price: decimal({ minimum: '0.00', maximum: '9.99', currency: 'EUR', sentAs: 'number' }),
     other: decimal({ currencyField: 'currency' }),
+    vat: decimal({ currency: 'EUR' }),
     currency: 'text',
+    weight: decimal(),
+    quantity: integer(),
+    loaded: decimal(),
+    pallets: integer(),
+    uom: text({ title: 'Unit' }),
     line: integer({ title: 'Line', description: 'Its place.', nullable: false, oneOf: [1, 2], minimum: 1, maximum: 2 }),
     open: boolean({ title: 'Open', description: 'Still open.', nullable: false }),
     asked: sql({ database: 'postgres', maxLength: 4_000 }),
@@ -45,6 +51,9 @@ export const order = object('order', {
   personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
   ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
   written: { placed: 'yyyymmdd', promised: 'yyyy-mm-dd' },
+  tax: { price: 'included', other: 'excluded', vat: 'alone' },
+  unit: { weight: 'kg', pallets: 'pallets' },
+  unitField: { quantity: 'uom', loaded: 'uom' },
   questions: { connection: 'warehouse', columns: {}, rows: [{ who: LEAD, all: true }] },
   ...OF_2028,
   source: [
@@ -304,7 +313,7 @@ export const helper = agent('helper', {
   knows: [order, mayClose],
   skills: [tidyDesk],
   alwaysRead: [howWeWrite, ourProducts],
-  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, least: '0.85', below: 'try_again', model: 'small' },
+  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d', propose: { kinds: ['How the order is packed', 'Who takes it at the door'], ask: false, model: 'small' } }, calculate: { seconds: 60, memoryMb: 512 }, sources: { everySentence: true, whatWasDone: true, least: '0.85', below: 'try_again', model: 'small' },
   workbench: BENCH,
   writeFiles: { kinds: ['docx', 'csv', 'picture'], templates: ({ input, run }) => [{ template: letter, name: `Order ${input.orderId} in ${run.caseId}`, with: { orderId: input.orderId, lines: ['a', 'b'] }, as: 'pdf' }, { template: page, name: `Page ${input.orderId}`, with: { orderId: input.orderId, photo: input.photo }, html: { scripts: true, picturesFrom: ['pictures.example.test'] } }],
     data: ({ input }) => [
@@ -380,7 +389,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     safeAgain: 'from_failed_step',
   },
   (w) => {
-    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
+    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', sources: { everySentence: true, whatWasDone: true, least: '1', below: 'say_so', model: 'small' }, retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
     const look = w.read('look', oneOrder, { orderId: 'a' }, { ...THEN, after: [think], retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'continue' })
     const judge = w.rule('judge', mayClose, { country: 'DE' }, { ...THEN, after: [look], onFailure: 'continue' })
     const close = w.action('close', closeOrder, { orderId: 'a' }, { ...THEN, after: [judge], retry: { attempts: 2, wait: '1s', errors: 'before_effect' }, timeout: '1m', onFailure: { steps: (f) => f.end('sorry'), then: 'continue' } })

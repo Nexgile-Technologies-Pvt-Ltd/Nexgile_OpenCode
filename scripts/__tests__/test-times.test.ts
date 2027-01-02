@@ -29,6 +29,9 @@ describe('a time', () => {
     expect(timeAsElsewhere('30 avr. 2027 à 02:00', medium('fr').resolvedOptions())).toBe('30 avr. 2027 à 02:00')
     expect(timeAsElsewhere('02:00 at night', medium('en').resolvedOptions())).toBe('02:00 at night')
   })
+  test('from one to another has both', () => {
+    expect(timeAsElsewhere('30 Apr 2027 at 02:00 – 1 May 2027 at 00:10', medium('en-GB').resolvedOptions())).toBe('30 Apr 2027, 02:00 – 1 May 2027, 00:10')
+  })
 })
 
 test('a German list of two things that needs no joining word has a comma; every other list stays', () => {
@@ -38,6 +41,9 @@ test('a German list of two things that needs no joining word has a comma; every 
   expect(listAsElsewhere('a, b und c', ['a', 'b', 'c'], german.resolvedOptions())).toBe('a, b und c')
   expect(listAsElsewhere('a und b', ['a', 'b'], new Intl.ListFormat('de').resolvedOptions())).toBe('a und b')
   expect(listAsElsewhere('', [], german.resolvedOptions())).toBe('')
+  // run 53222606763: one name from right to left, which the page holds together itself
+  expect(listAsElsewhere('\u2068\u2068متجر\u2069\u2069', ['\u2068متجر\u2069'], german.resolvedOptions())).toBe('\u2068متجر\u2069')
+  expect(listAsElsewhere('\u2068متجر\u2069, ERP', ['متجر', 'ERP'], german.resolvedOptions())).toBe('متجر, ERP')
 })
 
 test('British minutes in short have their s, but for one', () => {

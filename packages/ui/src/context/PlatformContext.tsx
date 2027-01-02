@@ -29,6 +29,9 @@ export interface PlatformActions {
   /** The key that sends a message, from the person's settings; Enter where the host has none. */
   sendMessageKey?: SendMessageKey
 
+  /** The name under which the browser keeps something of this chat or file; absent: the name itself. In the cloud the workspace comes before it. */
+  placed?: (name: string) => string
+
   /**
    * Open a file (Electron: in-app preview, or the default app for types it can't preview).
    * A click on a file link also passes the click, so the host can offer choices next to the link.

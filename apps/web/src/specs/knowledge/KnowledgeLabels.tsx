@@ -19,8 +19,9 @@ import { SettingsLoading } from '../../settings/components/SettingsLoading'
 import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useOpened } from '../../shell/opened'
 import type { SpecsProblem } from '../specs-errors'
-import { DEFAULTS, inOrder, isWhole, KNOWLEDGE_LABELS_FLAG, LABEL_SEARCH_FROM, labelName, labelProblem, LABELS_ANCHOR, ORIGINS, placeAfterMove, ruleBody, RULES, takesContents, undecidedOf, type LabelDraft } from './label-model'
+import { DEFAULTS, inOrder, isSameRule, isWhole, KNOWLEDGE_LABELS_FLAG, LABEL_SEARCH_FROM, labelName, labelProblem, LABELS_ANCHOR, ORIGINS, placeAfterMove, ruleBody, RULES, takesContents, undecidedOf, type LabelDraft } from './label-model'
 import { useFocusWhenFree } from './useRowForm'
 import './knowledge-labels.css'
 import { holdsWords } from '../../shell/find-words'
@@ -32,6 +33,9 @@ type Connections = KnowledgeLabelList['connections']
 
 /** What a save came to: done, or why not, or of how many files it takes the contents. */
 type Saved = { done: string } | { problem: SpecsProblem } | { takes: number }
+type LabelSeen = Required<NonNullable<KnowledgeLabelUpdateBody['was']>>
+type SendLabel = ReturnType<typeof useOpened<LabelSeen>>['send']
+const seenOf = (label: KnowledgeLabel): LabelSeen => ({ name: label.name, rule: label.rule, connections: label.connections })
 
 export interface KnowledgeLabelsProps {
   orgId: string
@@ -105,7 +109,7 @@ export function KnowledgeLabels({ orgId, client, onChanged, onUndecided }: Knowl
         list={list}
         canAdd={isOn}
         onAdd={(body) => change(() => client.call('specs.knowledgeLabels.create', { params: { orgId }, body }), t('specs.knowledge.labels.done.added', { name: body.name }))}
-        onChange={(label, body) => change(() => client.call('specs.knowledgeLabels.update', { params: { orgId, labelId: label.id }, body }), t('specs.knowledge.labels.done.changed', { name: labelName(body.name ?? label.name, t) }), label)}
+        onChange={(label, body, send) => change(() => send((was) => client.call('specs.knowledgeLabels.update', { params: { orgId, labelId: label.id }, body: { ...body, was } })), t('specs.knowledge.labels.done.changed', { name: labelName(body.name ?? label.name, t) }), label)}
         onMove={(label, position) => change(() => client.call('specs.knowledgeLabels.update', { params: { orgId, labelId: label.id }, body: { position } }), t('specs.knowledge.labels.done.moved', { name: labelName(label.name, t) }), label)}
         onDelete={(label) => change(() => unlessGone(client.call('specs.knowledgeLabels.delete', { params: { orgId, labelId: label.id } })), t('specs.knowledge.labels.done.deleted', { name: label.name }), label)}
         onSettings={(body) => change(() => client.call('specs.knowledgeLabels.settings', { params: { orgId }, body }), t('specs.knowledge.labels.done.settings'))}
@@ -150,7 +154,8 @@ export interface LabelListProps {
   /** While the switch is off, no label is added. */
   canAdd: boolean
   onAdd(body: KnowledgeLabelCreateBody): Promise<Saved>
-  onChange(label: KnowledgeLabel, body: KnowledgeLabelUpdateBody): Promise<Saved>
+  /** `send` says with it what the person saw of the label. */
+  onChange(label: KnowledgeLabel, body: KnowledgeLabelUpdateBody, send: SendLabel): Promise<Saved>
   onMove(label: KnowledgeLabel, position: number): Promise<Saved>
   onDelete(label: KnowledgeLabel): Promise<Saved>
   onSettings(body: KnowledgeLabelSettingsBody): Promise<Saved>
@@ -246,6 +251,7 @@ interface LabelRowProps extends Pick<LabelListProps, 'list' | 'onChange' | 'onMo
 function LabelRow({ label, list, canMove, locale, busy, run, onForm, onChange, onMove, onDelete }: LabelRowProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState<'form' | 'delete' | null>(null)
+  const { opened: was, saw, send } = useOpened(() => seenOf(label))
   const isForm = open === 'form'
   useEffect(() => onForm(label.id, isForm), [onForm, label.id, isForm])
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -304,7 +310,7 @@ function LabelRow({ label, list, canMove, locale, busy, run, onForm, onChange, o
                 </button>
               </span>
             )}
-            <button ref={change} type="button" className={LINK} disabled={busy} aria-label={t(label.rule === null ? 'specs.knowledge.labels.decideOf' : 'specs.knowledge.labels.changeOf', { name })} onClick={() => { setProblem(null); setOpen('form') }} data-knowledge-label-change="">
+            <button ref={change} type="button" className={LINK} disabled={busy} aria-label={t(label.rule === null ? 'specs.knowledge.labels.decideOf' : 'specs.knowledge.labels.changeOf', { name })} onClick={() => { setProblem(null); saw(seenOf(label)); setOpen('form') }} data-knowledge-label-change="">
               {t(label.rule === null ? 'specs.knowledge.labels.decide' : 'specs.knowledge.labels.change')}
             </button>
             {label.added && label.files === 0 && (
@@ -315,7 +321,7 @@ function LabelRow({ label, list, canMove, locale, busy, run, onForm, onChange, o
           </div>
         )}
       </div>
-      {problem && <p role="alert" className="text-destructive" data-knowledge-label-problem="">{t(problem.key, problem.values)}</p>}
+      {problem && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-label-problem="">{t(problem.key, problem.values)}</p>}
       {open === 'delete' && (
         <div className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label={t('specs.knowledge.labels.deleteAsk', { name })}>
           <span className="min-w-0 wrap-anywhere">{t('specs.knowledge.labels.deleteAsk', { name })}</span>
@@ -344,8 +350,11 @@ function LabelRow({ label, list, canMove, locale, busy, run, onForm, onChange, o
           busy={busy}
           onCancel={close}
           onSave={async ({ name: next, draft, asks, takesContentsOf }) => {
-            const body: KnowledgeLabelUpdateBody = { ...ruleBody(draft.rule, draft.connections), ...(asks !== label.asks ? { asks } : {}), ...(label.origin === 'own' && next !== label.name ? { name: next } : {}), ...(takesContentsOf !== undefined ? { takesContentsOf } : {}) }
-            const saved = await run(() => onChange(label, body))
+            // what somebody else has decided meanwhile stays where this person decided nothing
+            const body: KnowledgeLabelUpdateBody = { ...(isSameRule(draft, was) ? {} : ruleBody(draft.rule, draft.connections)), ...(asks !== label.asks ? { asks } : {}), ...(label.origin === 'own' && next !== was.name ? { name: next } : {}) }
+            // nothing was changed: asked all the same, somebody may have deleted it meanwhile
+            if (Object.keys(body).length === 0) body.asks = asks
+            const saved = await run(() => onChange(label, { ...body, ...(takesContentsOf !== undefined ? { takesContentsOf } : {}) }, send))
             if (saved && 'done' in saved) close()
             return saved
           }}
@@ -479,7 +488,7 @@ function LabelForm({ title, name: named, withOrigin = false, defaultRule, first,
         <input type="checkbox" className="mt-0.5 shrink-0" checked={asks} disabled={busy} onChange={(event) => { setAsks(event.target.checked); setProblem(null) }} data-knowledge-label-asks="" />
         <span className="min-w-0 break-words">{t('specs.knowledge.labels.asks')}</span>
       </label>
-      {problem && <p role="alert" className="text-destructive" data-knowledge-label-error="">{problem}</p>}
+      {problem && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-label-error="">{problem}</p>}
       {takes !== null && <TakesContents files={takes} />}
       <div className="flex flex-wrap justify-end gap-2">
         <SecondaryButton ref={cancel} onClick={onCancel} disabled={busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
@@ -565,7 +574,7 @@ function LabelDefaults({ list, busy, onSave }: { list: KnowledgeLabelList; busy:
         </label>
         <p id={`${id}-every-hint`} className="ms-5 text-foreground/70">{t('specs.knowledge.labels.everyHint')}</p>
       </div>
-      {problem && <p role="alert" className="text-destructive" data-knowledge-label-error="">{problem}</p>}
+      {problem && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-label-error="">{problem}</p>}
       {takes !== null && <TakesContents files={takes} />}
       {saved && !isChanged && <p ref={said} role="status" data-press-result="" tabIndex={-1} className="text-foreground/70 focus-visible:outline-none" data-knowledge-label-saved="">{t('specs.knowledge.labels.done.settings')}</p>}
       <div className="flex flex-wrap gap-2">

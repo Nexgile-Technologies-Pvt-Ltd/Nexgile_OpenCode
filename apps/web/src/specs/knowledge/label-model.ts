@@ -66,6 +66,10 @@ export interface LabelDraft {
 
 export const isWhole = ({ rule, connections }: LabelDraft): boolean => rule !== 'connections' || connections.length > 0
 
+/** Whether the form says of the files what the label says already. */
+export const isSameRule = (draft: LabelDraft, was: LabelDraft): boolean =>
+  draft.rule === was.rule && (draft.rule !== 'connections' || (draft.connections.length === was.connections.length && draft.connections.every((id) => was.connections.includes(id))))
+
 export const ruleBody = <R extends KnowledgeLabelRule | null>(rule: R, connections: string[]): { rule: R; connections?: string[] } => ({ rule, ...(rule === 'connections' ? { connections } : {}) })
 
 export const DEFAULTS: readonly KnowledgeLabelDefaultRule[] = KNOWLEDGE_LABEL_RULES.filter((rule): rule is KnowledgeLabelDefaultRule => rule !== 'connections')

@@ -22,7 +22,7 @@ let people: People & { ines: TestCaller; otto: TestCaller }
 
 beforeEach(async () => {
   clock = new MovedClock(Date.parse('2027-02-01T09:00:00Z') - Date.now())
-  t = await createInstallation(world.settings(null, ['runs', 'flows', 'settings']))
+  t = await createInstallation(world.settings(null, ['runs', 'flows', 'settings', 'usage']))
   program = await t.start({ clock })
   const endsAt = new Date(clock.now().getTime() + 400 * 86_400_000)
   people = { ...(await peopleOf(program)), ines: await addPerson(program, 'Ines', { finance: ['approver'] }, { endsAt }), otto: await addPerson(program, 'Otto', { finance: ['operator'] }, { endsAt }) }
@@ -100,6 +100,10 @@ describe('the cases of a week in which an agent was wrong', () => {
     const page = await get(people.audra, `/rechecks/${begun.id}`)
     expect(page.recheck).toMatchObject({ counts: { open: 2, working: 0, fine: 2, repaired: 2, stays: 0 }, may: [] })
     expect(page.people.map(({ person, decided }: any) => [person.name, decided])).toEqual([['Olga', 3], ['Ines', 1]])
+    // in an area that does not say what one person does, nobody is counted for the others, and nobody stands first for it
+    await send(people.ada, 'PUT', '/settings/usage', { value: { byPerson: false }, replaces: null, reason: 'The works council wants it' })
+    const counts = async (caller: TestCaller) => (await get(caller, `/rechecks/${begun.id}`)).people.map(({ person, decided }: any) => [person.name, decided])
+    expect([await counts(people.audra), await counts(people.olga)]).toEqual([[['Ines', null], ['Olga', null]], [['Ines', null], ['Olga', 3]]])
     const shown = (await get(people.olga, `/rechecks/${begun.id}/runs?state=repaired`)).runs
     expect(shown).toMatchObject([
       { run: order[0], state: 'repaired', note: 'Answered once more, and called Ms. Sommer.', words: 'shown', decided: { by: { name: 'Olga' } }, repeat: { run: again.runId, state: 'done' }, version: expect.any(String), workflowTitle: 'Answer a letter' },

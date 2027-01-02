@@ -2,7 +2,8 @@
  * How the numbers of an answer to a question about data are written (WIS-5), in the card, in a message and in an email. `changeOf` gives a key of `en.json` with its
  * values. Browser-safe: no Node imports.
  */
-import { ANSWER_LIMITS, type AnswerCard, type AnswerPoints } from './answer.ts';
+import { APP_LANGUAGES } from '../i18n/app-languages.ts';
+import { ANSWER_LIMITS, type AnswerCard, type AnswerPoints, type LineCycle } from './answer.ts';
 
 /** A program keeps this many digits of a number. One with more is written from its text. */
 const SAFE_DIGITS = 15
@@ -19,6 +20,29 @@ export function lengthInWords(length: string, language: string): string {
 /** What stands at a line whose value is empty in the source, such as the region of a customer whom the other source does not know. Without a word nobody knows what its number is of. */
 export const EMPTY_LINE = '(empty)';
 export const lineName = (label: string, t: (key: string) => string): string => (label.trim() === '' ? t('dataAnswer.emptyLine') : label);
+
+/** `Monday` for the 1 of a weekday, `January` for that of a month. What is no such number stays as it is. */
+export function cycleName(cell: string, of: LineCycle, language: string, width: 'long' | 'short' = 'long'): string {
+  const number = /^\d{1,2}$/.test(cell.trim()) ? Number(cell) : 0;
+  if (number < 1 || number > { weekday: 7, month_of_year: 12, quarter_of_year: 4 }[of]) return cell;
+  if (of === 'quarter_of_year') return `Q${number}`;
+  // the first of January 2001 was a Monday
+  return new Intl.DateTimeFormat(language, { ...(of === 'weekday' ? { weekday: width } : { month: width }), timeZone: 'UTC' }).format(Date.UTC(2001, of === 'weekday' ? 0 : number - 1, of === 'weekday' ? number : 1));
+}
+/** The card as somebody reads it: its rows have the names of the days and months. Whatever shows, writes or sends a card takes it through this. The number stays in what is kept. */
+export function withNames<T extends Partial<Pick<AnswerCard, 'points' | 'change' | 'period'>>>(card: T, language: string): T {
+  const { points, change, period } = card;
+  if (!points || (!points.of && !points.seriesOf)) return card;
+  const { of, seriesOf, ...rest } = points;
+  const name = (label: string): string => (of ? cycleName(label, of, language) : label);
+  return {
+    ...card, points: { ...rest, labels: points.labels.map(name), series: points.series.map((one) => (seriesOf ? { ...one, name: cycleName(one.name, seriesOf, language) } : one)) },
+    ...(change && { change: { ...change, label: name(change.label) } }), ...(period != null && points.labels.includes(period) && { period: name(period) }),
+  };
+}
+/** A label in every way in which somebody can have written it down: the number, or the name in a language of the app. */
+export const namesOfLine = (label: string, of: LineCycle | undefined): string[] =>
+  (of ? [...new Set([label, ...['en', ...Object.keys(APP_LANGUAGES)].flatMap((language) => [cycleName(label, of, language), cycleName(label, of, language, 'short')])])] : [label]);
 
 /** What counted, for whoever reads the card: a word that is called like the number or the thing that it stands for is not named a second time. One that is new since the page was kept is. */
 export const countedOnce = <T extends { kind: string; title: string; isNew?: true }>(counted: readonly T[]): T[] => {
@@ -59,12 +83,43 @@ export function heldInWords(value: string, against: string, unit: string | null,
 }
 /** The programs that draft a number write these in English, because the formula says them (`days_between`). People read them as their language writes them after a number. */
 const OF_TIME = new Map([['days', 'day'], ['hours', 'hour'], ['minutes', 'minute']])
+/** And this one a question does, over amounts that a source keeps in cents. `Intl` has no word for it. */
+const CENTS: Readonly<Record<string, string>> = { de: 'Cent', fr: 'centimes', es: 'céntimos', it: 'centesimi', pt: 'centavos', ja: 'セント', ko: '센트', zh: '分' }
 export function unitInWords(unit: string, language: string): string {
   const one = OF_TIME.get(unit)
+  if (unit === 'cents') return CENTS[language.split('-')[0]!] ?? unit
   return one === undefined ? unit : new Intl.NumberFormat(language, { style: 'unit', unit: one, unitDisplay: 'long' }).formatToParts(7).flatMap(({ type, value }) => (type === 'unit' ? [value] : [])).join(' ').trim()
 }
 export const unitBeside = (unit: string | null, language: string): string | null => (unit === null || isCurrency(unit) || PERCENT.test(unit) ? null : unitInWords(unit, language))
 export const isPercent = (unit: string | null): boolean => unit !== null && PERCENT.test(unit)
+
+const DAY = String.raw`(?<![\d-])(\d{4}-\d\d-\d\d)(?![\d-]|[ T]\d\d?:\d\d)`
+const IN_DAYS = new RegExp(String.raw`${DAY}(?:\s*(?:-|–|—|~|〜|～|至|から|to|until|till|through|bis)\s*${DAY})?`, 'giu')
+const IN_MONTH = /^\d{4}-(?:0[1-9]|1[0-2])$/
+/** "up to 2026-12-26", "the newest order in the data is 2026-12-26": what stands before the day says no more than the card itself. */
+const UP_TO = /^(?:(?:up to|until|till|to|as of)\s+|(?:the\s+)?(?:newest|latest|last|most recent)\b[^\d,;:()]*?\b(?:is|was|of|from|on)\s+)(?=\d{4}-\d\d-\d\d$)/i
+/** The day as a time. NaN: there is none such. */
+const startOfDay = (day: string): number => { const at = Date.parse(`${day}T00:00:00Z`); return Number.isNaN(at) || new Date(at).toISOString().slice(0, 10) !== day ? Number.NaN : at }
+const DAY_LONG = 24 * 3600_000
+/**
+ * "2026-12-01 to 2026-12-31": an agent writes the days as it asked for them. Whoever reads the card gets them as their language writes them, and every other word stays. What is kept or sent to a
+ * program has the days as they are.
+ */
+export function periodInWords(period: string, language: string): string {
+  const say = (parts: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => new Intl.DateTimeFormat(language, { ...parts, timeZone: 'UTC' })
+  if (IN_MONTH.test(period.trim())) return say({ year: 'numeric', month: 'long' }).format(startOfDay(`${period.trim()}-01`))
+  return period.replace(IN_DAYS, (said: string, first: string, last: string = first) => {
+    const [from, to] = [startOfDay(first), startOfDay(last)]
+    if (!(from <= to)) return said
+    if (from === to) return say({ dateStyle: 'medium' }).format(from)
+    const [year, month] = [Number(first.slice(0, 4)), Number(first.slice(5, 7))]
+    if (from === Date.UTC(year, 0) && to + DAY_LONG === Date.UTC(year + 1, 0)) return say({ year: 'numeric' }).format(from)
+    if (from === Date.UTC(year, month - 1) && to + DAY_LONG === Date.UTC(year, month)) return say({ year: 'numeric', month: 'long' }).format(from)
+    return say({ dateStyle: 'medium' }).formatRange(from, to)
+  })
+}
+/** Up to when the data goes, in the same way. */
+export const untilInWords = (until: string, language: string): string => periodInWords(until.trim().replace(UP_TO, ''), language)
 
 const SIZES = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte', 'petabyte'] as const
 /** As a warehouse counts and asks its price: a gigabyte has a thousand megabytes. */
@@ -82,6 +137,11 @@ export function otherOf({ check: { state, value, sources = [] }, unit }: Pick<An
   if (state !== 'differs' || value === null) return null
   const values = { value: numberInWords(value, unit, language) }
   return sources.length === 0 ? { key: 'dataAnswer.other', values } : { key: 'dataAnswer.otherIn', values: { ...values, sources: listed(sources, language) } }
+}
+/** The company has approved numbers for this question, and the agent took none of them. */
+export function notTakenInWords({ numbers, why }: NonNullable<AnswerCard['notTaken']>, language: string, t: (key: string, values: Record<string, unknown>) => string): string {
+  const said = t('dataAnswer.notTaken', { count: numbers.length, titles: listed(numbers.map(({ title }) => title), language) })
+  return why === null ? said : `${said} ${t('dataAnswer.notTakenWhy', { why })}`
 }
 /** `W 52` and what stands behind it, or how many points between two percentages. */
 export function changeOf({ change, unit, value }: Pick<AnswerCard, 'change' | 'unit' | 'value'>, language: string): { key: string; values: Record<string, string> } | null {

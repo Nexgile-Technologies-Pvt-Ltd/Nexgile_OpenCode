@@ -8,6 +8,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { VIEW_LIMITS, type UpdateWorkItemPhaseBody, type WorkItemPhase } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { formatDate } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -199,7 +200,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
           }),
         ).then((ok) => ok && setDraft({ name: '', startDate: '', targetDate: '' }))
       }}
-      actions={<SecondaryButton onClick={leave} aria-disabled={isLeaving || undefined} data-phases-done="">{isLeaving ? t('common.saving') : t('specs.views.phases.done')}</SecondaryButton>}
+      actions={<SecondaryButton onClick={({ currentTarget }) => saysHalfDate(currentTarget.closest('dialog')) || leave()} aria-disabled={isLeaving || undefined} data-phases-done="">{isLeaving ? t('common.saving') : t('specs.views.phases.done')}</SecondaryButton>}
     >
       <div className="flex flex-col gap-4">
         {help.card}
@@ -216,52 +217,54 @@ export function PhasesDialog(props: PhasesDialogProps) {
         <ol className="flex flex-col gap-3">
           {phases.map((p, i) => (
             <li key={p.id} className="flex flex-col gap-2 rounded-md border border-border p-2" data-phase-row={p.id}>
-              <div className="flex flex-wrap items-center gap-2">
-                <label className="sr-only" htmlFor={`${id}-${p.id}-name`}>{t('specs.views.phases.name')}</label>
-                <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} required onSave={(name, _version, from) => save(p.id, 'name', name, from)} data-phase-name={p.id} />
-                {p.fromPast && <FromPastMark />}
-                <span className="text-caption text-foreground/70" data-phase-counts={p.id}>{t('specs.views.phases.items', { count: p.itemCount })}{p.doneCount + p.openCount > 0 && `, ${t('specs.views.phases.doneOf', { done: p.doneCount, count: p.doneCount + p.openCount })}`}</span>
-              </div>
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="flex flex-col gap-1 text-caption">
-                  <label htmlFor={`${id}-${p.id}-start`}>{t('specs.views.phases.start')}</label>
-                  <TextSave id={`${id}-${p.id}-start`} type="date" className={field} value={p.startDate ?? ''} onSave={(day, _version, from) => saveDay(p, 'startDate', day, from)} data-phase-start={p.id} />
+              <div role="group" aria-label={p.name} className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="sr-only" htmlFor={`${id}-${p.id}-name`}>{t('specs.views.phases.name')}</label>
+                  <TextSave id={`${id}-${p.id}-name`} className={`${field} min-w-0 flex-1`} value={p.name} required onSave={(name, _version, from) => save(p.id, 'name', name, from)} data-phase-name={p.id} />
+                  {p.fromPast && <FromPastMark />}
+                  <span className="text-caption text-foreground/70" data-phase-counts={p.id}>{t('specs.views.phases.items', { count: p.itemCount })}{p.doneCount + p.openCount > 0 && `, ${t('specs.views.phases.doneOf', { done: p.doneCount, count: p.doneCount + p.openCount })}`}</span>
                 </div>
-                <div className="flex flex-col gap-1 text-caption">
-                  <label htmlFor={`${id}-${p.id}-target`}>{t('specs.views.phases.target')}</label>
-                  <TextSave id={`${id}-${p.id}-target`} type="date" className={field} value={p.targetDate ?? ''} onSave={(day, _version, from) => saveDay(p, 'targetDate', day, from)} data-phase-target={p.id} />
-                </div>
-                <div className="ml-auto flex items-center gap-1">
-                  <SecondaryButton onClick={() => move(p.id, i - 1)} disabled={busy || i === 0} aria-label={t('specs.views.phases.upLabel', { name: p.name })} data-phase-up={p.id}>
-                    {t('specs.views.phases.up')}
-                  </SecondaryButton>
-                  <SecondaryButton onClick={() => move(p.id, i + 1)} disabled={busy || i === phases.length - 1} aria-label={t('specs.views.phases.downLabel', { name: p.name })} data-phase-down={p.id}>
-                    {t('specs.views.phases.down')}
-                  </SecondaryButton>
-                  {deleting === p.id ? (
-                    <DangerButton
-                      onClick={() => {
-                        setDeleting(null)
-                        void run(() => unlessGone(client.call('specs.phases.delete', { params: { orgId, phaseId: p.id } })))
-                      }}
-                      disabled={busy}
-                      data-phase-delete-confirm={p.id}
-                    >
-                      {t('specs.views.phases.deleteConfirm', { count: p.itemCount })}
-                    </DangerButton>
-                  ) : (
-                    <SecondaryButton onClick={() => setDeleting(p.id)} disabled={busy} aria-label={t('specs.views.phases.deleteLabel', { name: p.name })} data-phase-delete={p.id}>
-                      {t('specs.views.phases.delete')}
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex flex-col gap-1 text-caption">
+                    <label htmlFor={`${id}-${p.id}-start`}>{t('specs.views.phases.start')}</label>
+                    <TextSave id={`${id}-${p.id}-start`} type="date" className={field} value={p.startDate ?? ''} onSave={(day, _version, from) => saveDay(p, 'startDate', day, from)} data-phase-start={p.id} />
+                  </div>
+                  <div className="flex flex-col gap-1 text-caption">
+                    <label htmlFor={`${id}-${p.id}-target`}>{t('specs.views.phases.target')}</label>
+                    <TextSave id={`${id}-${p.id}-target`} type="date" className={field} value={p.targetDate ?? ''} onSave={(day, _version, from) => saveDay(p, 'targetDate', day, from)} data-phase-target={p.id} />
+                  </div>
+                  <div className="ml-auto flex items-center gap-1">
+                    <SecondaryButton onClick={() => move(p.id, i - 1)} disabled={busy || i === 0} aria-label={t('specs.views.phases.upLabel', { name: p.name })} data-phase-up={p.id}>
+                      {t('specs.views.phases.up')}
                     </SecondaryButton>
-                  )}
+                    <SecondaryButton onClick={() => move(p.id, i + 1)} disabled={busy || i === phases.length - 1} aria-label={t('specs.views.phases.downLabel', { name: p.name })} data-phase-down={p.id}>
+                      {t('specs.views.phases.down')}
+                    </SecondaryButton>
+                    {deleting === p.id ? (
+                      <DangerButton
+                        onClick={() => {
+                          setDeleting(null)
+                          void run(() => unlessGone(client.call('specs.phases.delete', { params: { orgId, phaseId: p.id } })))
+                        }}
+                        disabled={busy}
+                        data-phase-delete-confirm={p.id}
+                      >
+                        {t('specs.views.phases.deleteConfirm', { count: p.itemCount })}
+                      </DangerButton>
+                    ) : (
+                      <SecondaryButton onClick={() => setDeleting(p.id)} disabled={busy} aria-label={t('specs.views.phases.deleteLabel', { name: p.name })} data-phase-delete={p.id}>
+                        {t('specs.views.phases.delete')}
+                      </SecondaryButton>
+                    )}
+                  </div>
                 </div>
+                <PhaseNote
+                  id={`${id}-${p.id}-note`}
+                  phase={p}
+                  onType={(words) => void (words === null ? typed.current.delete(p.id) : typed.current.set(p.id, { name: p.name, words }))}
+                  onSave={(note, from) => save(p.id, 'note', note, from)}
+                />
               </div>
-              <PhaseNote
-                id={`${id}-${p.id}-note`}
-                phase={p}
-                onType={(words) => void (words === null ? typed.current.delete(p.id) : typed.current.set(p.id, { name: p.name, words }))}
-                onSave={(note, from) => save(p.id, 'note', note, from)}
-              />
               {faster?.phaseId === p.id && <BothChanged fields={[[t(TEXT_KEYS[faster.field]), wordsOf(faster)]]} how={t('specs.views.phases.replace')} />}
             </li>
           ))}

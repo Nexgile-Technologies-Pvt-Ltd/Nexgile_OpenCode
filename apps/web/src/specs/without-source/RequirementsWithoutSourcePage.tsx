@@ -76,7 +76,7 @@ export function WithoutList({ list, orgSlug, projectKey, mayManage, onMore, onRe
   return (
     <>
       <div className="flex min-w-0 flex-col gap-1 text-label-sm">
-        <p className="font-medium" data-without-counts={`${counts.withSource}/${counts.requirements}`}>{t('specs.sources.without.counts', { count: counts.requirements, withSource: counts.withSource })}</p>
+        <p className="font-medium" data-without-counts={`${counts.withSource}/${counts.requirements}`}>{t('specs.project.sources.counts', { count: counts.requirements, withSource: counts.withSource })}</p>
         {!required && (
           <p className="max-w-3xl text-foreground/70" data-without-optional="">
             {t('specs.sources.without.optional')}{' '}

@@ -5,10 +5,12 @@ import { Dot } from '../../runs/pages/StateMark.tsx'
 import { Icon } from '../../ui/Icon.tsx'
 import { visible } from '../../ui/outside.ts'
 import { agoIn, clockIn, dayOf, momentIn } from '../../ui/time.ts'
-import { type Connection, type Draft, keyOf, moved } from '../draft.ts'
+import { type Connection, type Draft, keyOf, moved, underName, withModel } from '../draft.ts'
 import { type Line, toneOf } from '../standing.ts'
 import { notAllowedText } from '../not-allowed.ts'
-import { namesIn, numberIn, priceText, problemText, secondsIn, whenText, whereOf } from '../words.ts'
+import { whereOf } from '../where.ts'
+import { namesIn, numberIn, priceText, problemText, secondsIn, whenText } from '../words.ts'
+import { AnswersAs } from './AnswersAs.tsx'
 import { EditModel } from './ModelDialog.tsx'
 import { TestLines } from './TestLines.tsx'
 
@@ -60,6 +62,15 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
     change(moved(draft, from, to))
     voice.say(t('models.moved', { model: visible(draft.models[from]!.model), place: to + 1, count }), { from: list })
   }
+
+  /** The button goes away with the name that was there, so the focus goes to the handle of the row. */
+  const takeName = (index: number, name: string): void => {
+    const one = draft.models[index]!
+    focusOn.current = index
+    change(withModel(draft, index, underName(one, name)))
+    voice.say(t('models.moves.taken', { model: visible(one.model), stays: visible(name) }), { from: list })
+  }
+  const isFree = ({ one: { connection }, known }: Line): boolean => typeof known?.moves?.stays === 'string' && !draft.models.some((other) => keyOf(other) === keyOf({ connection, model: known.moves!.stays! }))
 
   const onKeyDown = (event: KeyboardEvent, index: number): void => {
     const to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : null
@@ -154,6 +165,11 @@ export function ModelRows({ lines, draft, connections, timeZone, listDay, isOpen
                     />
                   )}
                 </span>
+              )}
+              {line.known && (line.known.version || line.known.moves) && (
+                <div className="mt-1 min-w-0 ps-6 sm:col-span-3 sm:col-start-2 sm:p-0">
+                  <AnswersAs known={line.known} timeZone={timeZone} take={isOpen && isFree(line) ? (name) => takeName(index, name) : undefined} />
+                </div>
               )}
             </li>
           )

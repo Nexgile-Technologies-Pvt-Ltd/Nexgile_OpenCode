@@ -1,5 +1,5 @@
 /** Ends runs from outside: a person cancels one, or a program ended without telling how. */
-import type { DurableEngine, RunState } from '../contracts/index.ts'
+import { type DurableEngine, GOES_ON_AS_NEW, type RunState } from '../contracts/index.ts'
 import type { InterpreterServices } from './services.ts'
 import { tellParent } from './workflow-run.ts'
 
@@ -17,6 +17,8 @@ export interface CancelRequest {
   parentRunId: string | null
   /** For the people who read the run. */
   reason: string
+  /** A new run goes on with its work, so nobody who waits for the work hears that it was canceled. */
+  goesOn?: true
 }
 
 /**
@@ -27,7 +29,7 @@ export interface CancelRequest {
  * It can be called again at any time, also after a stop in the middle: each part looks whether it was done. A run that had ended stays as it
  * is. True: the run is canceled now, and it was open before.
  */
-export async function cancelRun(services: CancelServices, { areaId, runId, parentRunId, reason }: CancelRequest): Promise<boolean> {
+export async function cancelRun(services: CancelServices, { areaId, runId, parentRunId, reason, goesOn }: CancelRequest): Promise<boolean> {
   const { engine, journal, approvals, runs, computers, workbenches } = services
   await engine.cancel(runId, reason)
   const state: RunState | null = await engine.status(runId)
@@ -37,7 +39,7 @@ export async function cancelRun(services: CancelServices, { areaId, runId, paren
   await runs.cancelAll(areaId, runId, reason)
   await computers?.endAll(areaId, runId)
   await workbenches?.endAll(areaId, runId)
-  const isNew = await journal.runIsCanceled(areaId, runId, reason, engine.programAt && (() => engine.programAt!(runId)))
+  const isNew = await journal.runIsCanceled(areaId, runId, { code: goesOn ? GOES_ON_AS_NEW : 'canceled', message: reason }, engine.programAt && (() => engine.programAt!(runId)))
   // One that was being started a moment ago. From here on, the row of this run lets none begin
   await runs.cancelAll(areaId, runId, reason)
   if (parentRunId !== null) await tellParent(services, parentRunId, runId, 0)

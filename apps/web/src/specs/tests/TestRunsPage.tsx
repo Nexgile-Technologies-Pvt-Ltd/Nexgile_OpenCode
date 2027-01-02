@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { TEST_RUN_STATUSES, TEST_SYSTEMS, type SkippedTestCase, type SpecProjectDetail, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction, type TestSystem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -198,7 +199,7 @@ export function TestRunsView(props: TestRunsViewProps) {
                     <td data-field={t('specs.tests.field.status')} className="py-2 pr-3"><RunStatusBadge status={run.status} /></td>
                     <td data-field={t('specs.tests.run.owner')} className="py-2 pr-3">{run.owner ? <span className="break-words" {...nameProps(run.owner.name ?? t('specs.tests.assignee.former'), 120)} /> : <span className="text-foreground/65">{t('specs.tests.run.noOwner')}</span>}</td>
                     <td data-field={t('specs.tests.run.progress')} className="md:min-w-44 py-2 pr-3"><RunCounts counts={run.counts} compact /></td>
-                    <td data-field={t('specs.tests.runs.created')} className="whitespace-nowrap py-2" title={run.createdAt}>{relativeTime(run.createdAt, props.now, i18n.language) ?? ''}</td>
+                    <td data-field={t('specs.tests.runs.created')} className="whitespace-nowrap py-2" title={formatDateTime(run.createdAt)}>{relativeTime(run.createdAt, props.now, i18n.language) ?? ''}</td>
                   </tr>
                 ))}
               </tbody>

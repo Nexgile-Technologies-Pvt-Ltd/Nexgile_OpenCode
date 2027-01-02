@@ -12,9 +12,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { FEEDBACK_ATTACHMENT_LIMITS, FeedbackAnswer, FeedbackMailAddressResult, KNOWLEDGE_MAIL_LIMITS, type FeedbackItem } from '@nexgile/platform-client'
 import { emlFile, type MadeMessage } from '@nexgile/file-readers/testing/message-file'
 import { signedPackage, winmailFile } from '@nexgile/file-readers/testing/packed-email'
+import { madeUpPhoto, seenOf, SECRET as PHOTO_SECRET } from '@nexgile/shared/utils/photo-testing'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
+import { ExtractUnavailable } from '../../../knowledge/extractor.ts'
 import { goodResults, mailFile, resultsField } from '../../../knowledge/mail/__tests__/mail-file.ts'
 import { ObjectStoreUnavailableError } from '../../../modules/storage/object-store.ts'
 import { jpeg, png } from '../../../specs/__tests__/attachment-fixtures.ts'
@@ -190,6 +193,47 @@ describe('a forwarded email', () => {
     const item = await read((await list())[0]!.id)
     expect(item.attachments.map((a) => a.name)).toEqual(['shot-1.png', 'shot-2.png', 'shot-3.png', 'shot-4.png', 'shot-5.png'])
     expect(item.metadata).toEqual({ filesLeftOut: 4 })
+  })
+
+  test('the photos of a telephone: HEIC and what is too large as it came become JPEG files, all stand upright, and nobody reads where they were taken', async () => {
+    const heic = await madeUpPicture('photo.heic').bytes()
+    const taken = await madeUpPhoto({ width: 300, height: 400, turn: 6, tells: true })
+    const large = await madeUpPhoto({ width: 1500, height: 2000, turn: 6, tells: true, bytes: FEEDBACK_ATTACHMENT_LIMITS.maxBytes + 1 })
+    expect(Buffer.from(taken).toString('latin1')).toContain(PHOTO_SECRET)
+    const attachments = [
+      { name: 'IMG_0001.HEIC', type: 'image/heic', bytes: heic },
+      // a mail program on a telephone puts it into the text
+      { name: 'IMG_0002.heic', type: 'application/octet-stream', bytes: heic, inline: 'photo@body' },
+      { name: 'IMG_0003.jpg', type: 'image/jpeg', bytes: taken },
+      { name: 'IMG_0004.jpg', type: 'image/jpeg', bytes: large },
+      { name: 'broken.HEIC', type: 'image/heic', bytes: heic.subarray(0, 900) },
+    ]
+    const on = await appWith(true, { deps: { objects: w.deps.objects } })
+    expect(await hand(P.editor.email, { attachments }, { on })).toEqual(TAKEN)
+    const item = await read((await list())[0]!.id)
+    expect(item.metadata).toEqual({ filesLeftOut: 1 })
+    expect(item.attachments.map((a) => [a.name, a.contentType, a.status, a.width, a.height])).toEqual([
+      ['IMG_0001.jpg', 'image/jpeg', 'ready', 1654, 2339],
+      ['IMG_0002.jpg', 'image/jpeg', 'ready', 1654, 2339],
+      // it still says by itself by how much to turn it, as the sensor saw it
+      ['IMG_0003.jpg', 'image/jpeg', 'ready', 400, 300],
+      ['IMG_0004.jpg', 'image/jpeg', 'ready', 1500, 2000],
+    ])
+    const stored = (await w.t.admin`select a.name, a.object_id as "objectId" from feedback_attachments a where a.item_id = ${item.id} order by a.name`) as Array<{ name: string; objectId: string }>
+    for (const { name, objectId } of stored.slice(2)) {
+      const bytes = new Uint8Array(await new Response(await w.deps.objects.read(A, objectId)).arrayBuffer())
+      expect([name, Buffer.from(bytes).toString('latin1').includes(PHOTO_SECRET)]).toEqual([name, false])
+      expect([name, (await seenOf(bytes)).red]).toEqual([name, 'above left'])
+    }
+  })
+
+  test('while nobody can open a HEIC photo, the words and the other files are kept, and it is counted as left out', async () => {
+    const away = { picture: () => Promise.reject(new ExtractUnavailable('the extract service did not answer')) } as unknown as typeof w.deps.knowledgeExtractor
+    const on = await appWith(true, { deps: { knowledgeExtractor: away } })
+    const attachments = [{ name: 'IMG_0001.HEIC', type: 'image/heic', bytes: await madeUpPicture('photo.heic').bytes() }, { name: 'a.png', type: 'image/png', bytes: png(400, 300) }]
+    expect(await hand(P.editor.email, { attachments }, { on })).toEqual(TAKEN)
+    const item = await read((await list())[0]!.id)
+    expect([item.metadata, item.attachments.map((a) => a.name)]).toEqual([{ filesLeftOut: 1 }, ['a.png']])
   })
 
   test('a file that says only that it is one is known by its ending, and nobody\'s address stands in a name', async () => {

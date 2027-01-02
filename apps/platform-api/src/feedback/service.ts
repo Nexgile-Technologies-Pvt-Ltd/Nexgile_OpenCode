@@ -355,6 +355,7 @@ export async function updateTheme(tx: OrgTx, env: FeedbackEnv, actor: FeedbackAc
   const assigneeId = input.assigneeId === undefined ? row.assigneeId : input.assigneeId
   // a brief keeps its own line breaks; spaces around it and a blank brief go
   const brief = input.brief === undefined ? row.brief : input.brief?.trim() ? input.brief.trim() : null
+  refuseOverwriting({ title: row.title, description: row.description }, { title, description }, input.was)
   const fields: ThemeField[] = []
   if (title !== row.title) fields.push('title')
   if (description !== row.description) fields.push('description')

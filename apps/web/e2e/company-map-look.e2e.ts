@@ -168,12 +168,15 @@ test('with the keyboard alone: 60 pairs, each one there at the press, and the pr
   expect(marks.length).toBeGreaterThanOrEqual(59)
   expect(p95).toBeLessThan(150)
   expect(hasLearned).toBeGreaterThan(0)
-  const { answers } = await matchOf(page, org)
+  const { answers, borders } = await matchOf(page, org)
   expect(answers!.taughtAt).not.toBeNull()
   await expect(page.locator('[data-match-about]')).toContainText(`${said} pairs that people looked at`)
   // Escape ends it, and the focus goes to the button that opened it
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-match-look-at]')).toBeFocused()
+  // beside the pairs stands from where on two are the same now, and not before the program had learned
+  await expect(page.locator('[data-match-learned-at]')).toBeVisible()
+  await expect(page.getByText(`${borders!.sure.toLocaleString('en', { maximumFractionDigits: 3 })} and more: the same`)).toBeVisible()
   await page.keyboard.press('y')
   expect((await matchOf(page, org)).answers!.said).toBe(said)
 })

@@ -151,7 +151,7 @@ function MapChanged({ place: { client, orgId }, page, card, put }: { place: Kept
     <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 rounded-md bg-info-tint px-3 py-2 text-label" data-map-changed={isNew.length}>
       <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-info" />
       <p dir="auto" className="min-w-0 flex-1 basis-56 text-info wrap-anywhere">{mapChangesInWords({ changes: plainOf(isNew), moreChanges: page.moreChanges, after }, (key, values) => String(t(key, values)), activeLanguage()).join(' ')}</p>
-      <button type="button" className={ANSWER_BUTTON} disabled={busy} onClick={() => run(async () => { put((await client.call('data.readChanges', { params: { orgId, pageId: page.id }, body: { upTo: last } })).page) })} data-changes-read="">{t('web.data.mapChange.read')}</button>
+      <button type="button" className={ANSWER_BUTTON} disabled={busy} data-print-hide="" onClick={() => run(async () => { put((await client.call('data.readChanges', { params: { orgId, pageId: page.id }, body: { upTo: last } })).page) })} data-changes-read="">{t('web.data.mapChange.read')}</button>
       <Refusal error={error} />
     </div>
   )
@@ -210,7 +210,7 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
   const ofDialog = dialog && 'schedule' in dialog ? (mySchedules.find(({ id }) => id === dialog.schedule?.id) ?? dialog.schedule) : null
   return (
     <>
-      {back}
+      <div className="contents" data-print-hide="">{back}</div>
       <header className="flex min-w-0 flex-wrap items-start justify-between gap-x-8 gap-y-3">
         <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
           <h1 ref={heading} tabIndex={-1} className={`${PAGE_TITLE} wrap-anywhere`} {...nameProps(title, 120)} />
@@ -218,10 +218,10 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
             {t(createdBy.name === null ? 'web.data.page.aboutNobody' : 'web.data.page.about', { database: databasesOf(page), name: createdBy.name ?? '', time: formatDateTime(createdAt), ...words })} {t(`web.data.page.opens.${opensWith}`, words)}
           </p>
           <WorkedOutWith slug={slug} version={page.mapVersion} asksTheMap={page.connection === null} />
-          {workspaceId !== null && sessionId !== null && <ShellLink href={chatPath(slug, { workspaceId, runnerProjectId: null, sessionId })} className={`${LINK} self-start`} data-to-chat="">{t('web.data.page.chat')}</ShellLink>}
+          {workspaceId !== null && sessionId !== null && <ShellLink href={chatPath(slug, { workspaceId, runnerProjectId: null, sessionId })} className={`${LINK} self-start`} data-to-chat="" data-print-hide="">{t('web.data.page.chat')}</ShellLink>}
         </div>
         {may.change && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" data-print-hide="">
             <SecondaryButton aria-haspopup="dialog" onClick={() => setDialog({ of: 'change' })} data-change-page="">{t('web.data.change')}</SecondaryButton>
             <DangerButton aria-haspopup="dialog" onClick={() => setDialog({ of: 'delete' })} data-delete-page="">{t('web.data.page.delete')}</DangerButton>
           </div>
@@ -231,8 +231,9 @@ export function OneKeptPage({ place, pageId, back, onOff }: { place: KeptPlace; 
         {mySchedules.length === 0 && <button type="button" className={ANSWER_BUTTON} aria-haspopup="dialog" onClick={() => setDialog({ of: 'clock', schedule: null })} data-each-monday=""><CalendarClock aria-hidden="true" />{t('web.data.answer.eachMonday')}</button>}
         {may.change && opensWith === 'kept' && <button type="button" className={ANSWER_BUTTON} disabled={kept.asking.busy} onClick={() => kept.ask(true)} data-keep-numbers="">{t('web.data.page.keepNow')}</button>}
       </Answer>
+      {/* not for paper: when and where somebody gets the page is theirs alone */}
       {mySchedules.length > 0 && (
-        <section aria-labelledby="data-clock" className={`${CARD} flex flex-col gap-3 p-4`} data-schedules="">
+        <section aria-labelledby="data-clock" className={`${CARD} flex flex-col gap-3 p-4`} data-schedules="" data-print-hide="">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="data-clock" className="text-label-lg font-semibold">{t('web.data.clock.mine')}</h2>
             <SecondaryButton aria-haspopup="dialog" onClick={() => setDialog({ of: 'clock', schedule: null })} data-add-schedule="">{t('web.data.clock.add')}</SecondaryButton>
@@ -282,7 +283,7 @@ function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, 
     <li className="flex min-w-0 flex-col gap-2 py-3 first:pt-0 last:pb-0" data-schedule={schedule.id}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1.5">
         <div className="flex min-w-0 flex-1 basis-56 flex-col gap-0.5">
-          <h3 className="text-label font-medium wrap-anywhere">{whenWords(schedule, t)}{zone !== null && <span className="font-normal text-secondary"> ({zone})</span>}</h3>
+          <h3 id={`schedule-${schedule.id}`} className="text-label font-medium wrap-anywhere">{whenWords(schedule, t)}{zone !== null && <span className="font-normal text-secondary"> ({zone})</span>}</h3>
           <p className="text-label-sm text-secondary wrap-anywhere">{placeWords(schedule, t)}. {t(`web.data.clock.away.${whenAway}Short`, words)}</p>
           {nextAt !== null && <p className="text-label-sm text-secondary">{t('web.data.clock.next', { time: formatDateTime(nextAt) })}</p>}
           {paused !== null && paused !== 'person' && <p className="text-label-sm wrap-anywhere" data-stopped={paused}>{t(`web.data.clock.stopped.${paused}`, words)}</p>}
@@ -290,7 +291,7 @@ function Schedule({ place: { client, orgId, slug }, page, schedule, put, onOld, 
         </div>
         <Pill said={scheduleState(schedule)} name="schedule" />
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div role="group" aria-labelledby={`schedule-${schedule.id}`} className="flex flex-wrap gap-2">
         {paused === null && <SecondaryButton disabled={busy || isAsking} onClick={() => run(async () => { put((await client.call('data.sendNow', { params })).page) })} data-send-now="">{t('web.data.clock.now')}</SecondaryButton>}
         {paused === 'no_place' ? null : <SecondaryButton disabled={busy} onClick={() => change(paused === null)} data-pause-schedule={String(paused === null)}>{t(paused === null ? 'web.data.one.pause' : 'web.data.one.goOn')}</SecondaryButton>}
         <SecondaryButton disabled={busy} aria-haspopup="dialog" onClick={onChange} data-change-schedule="">{t('web.data.change')}</SecondaryButton>

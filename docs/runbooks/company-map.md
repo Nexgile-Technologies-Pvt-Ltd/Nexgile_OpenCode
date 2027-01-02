@@ -129,7 +129,7 @@ Each of these was made to happen under load, alone and two at a time ([M1](../..
 | The runner of a chat is gone | nothing: nobody is there | the question ends, in the source too | nothing |
 | The clock of one machine is three minutes wrong | nothing. Is it the one that does the jobs, kept answers come three minutes early or late | each time is said once all the same, and nobody loses a question | set the clock |
 | An update while people ask, with two versions beside each other | the answer: a program that is told to end takes no new question and ends those that it has | nothing has to be done | nothing |
-| The platform is made anew out of its backup | the map, kept answers, drafts and the record as they were at that moment | answers by the clock go on from there | [restore-database.md](restore-database.md) |
+| The platform is made anew out of its backup | the map, kept answers, drafts and the record as they were at that moment. Open pages show it within seconds, and what somebody typed there can still be saved | answers by the clock go on from there, so what was told since the backup may be told once more. What was approved since and stands in the repository that is [the home of the map](../cloud/company-map-as-code.md#a-repository-as-the-home-of-the-map) comes back as a proposal, also out of a pull request that is merged later | [restore-database.md](restore-database.md). Tell the people who look after the map: what they approved since is missing where the map has no home, and a version number may stand for another state than in a message or a file from before |
 
 ## When to escalate
 

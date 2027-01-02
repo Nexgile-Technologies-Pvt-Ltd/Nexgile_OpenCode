@@ -38,6 +38,7 @@ import { ApiError } from '../http/errors.ts'
 import { testsActionsOn } from '../testing/authz.ts'
 import { walkConnections } from './connections/reader.ts'
 import { idOf, kindOf } from './connections/refs.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 type Connected = FeatureConnected
 
@@ -93,7 +94,7 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
       const state = specFinished(s.workflow, s.statuses.map((status) => ({ status }))) ? ('finished' as const) : ('open' as const)
       return [{ id, slug: s.slug, title: s.title, type: s.type as Connected['specs'][number]['type'], state, finishedAt: s.finishedAt ? new Date(s.finishedAt).toISOString() : null, workItems: { total: s.total, done: s.done, canceled: s.canceled } }]
     })
-    .sort((a, b) => (a.state === b.state ? a.title.localeCompare(b.title, 'en') || a.id.localeCompare(b.id) : a.state === 'open' ? -1 : 1))
+    .sort((a, b) => (a.state === b.state ? compareNames(a.title, b.title) || a.id.localeCompare(b.id) : a.state === 'open' ? -1 : 1))
   const specOrder = new Map(specs.map((s, i) => [s.id, i]))
   const bySpec = (a: { specId: string }, b: { specId: string }) => (specOrder.get(a.specId) ?? 0) - (specOrder.get(b.specId) ?? 0)
   const documents = [...details.documents].map(([id, d]) => ({ id, ...d }))
@@ -101,7 +102,7 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
   const designs = documents
     .filter((d) => d.kind === 'design' && d.specId !== null && specOrder.has(d.specId))
     .map((d) => ({ documentId: d.id, specId: d.specId!, specSlug: d.spec!, specTitle: d.specTitle!, title: d.title }))
-    .sort((a, b) => bySpec(a, b) || a.title.localeCompare(b.title, 'en') || a.documentId.localeCompare(b.documentId))
+    .sort((a, b) => bySpec(a, b) || compareNames(a.title, b.title) || a.documentId.localeCompare(b.documentId))
 
   // the system design documents it links to, or that link to it: by the address of its page, or by its file's path
   const systemDesigns = documents
@@ -110,7 +111,7 @@ export async function featureConnected(tx: OrgTx, documentId: string, reader: Co
       const [to, from] = [links.some((r) => r.x?.from !== true), links.some((r) => r.x?.from === true)]
       return to || from ? [{ documentId: d.id, name: d.name ?? '', title: d.title, direction: to && from ? ('both' as const) : to ? ('to' as const) : ('from' as const) }] : []
     })
-    .sort((a, b) => a.title.localeCompare(b.title, 'en') || a.documentId.localeCompare(b.documentId))
+    .sort((a, b) => compareNames(a.title, b.title) || a.documentId.localeCompare(b.documentId))
 
   // DPH-7: made from the page, which stands in the context of the item; what was finished before the project was planned here is under "How it came to be" (PAS-3)
   const isOfPage = (id: string, { specId, fromPast }: { specId: string | null; fromPast: boolean }) => reader.onePage === true && specId === null && !fromPast && own.some((r) => r.t === `work_item:${id}`)

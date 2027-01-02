@@ -170,7 +170,7 @@ export function StatusRows({
             {statusItems(s).map((item, i) => (
               <Item key={i} item={item} onImport={importable ? (importId) => onImport(s.repositoryId, importId) : null} />
             ))}
-            <span className="flex gap-1">
+            <span role="group" aria-label={s.repository} className="flex gap-1">
               {mayExport && usable && !s.archived && (
                 <SecondaryButton className="h-7 px-2" onClick={() => onExport(s.repositoryId)} data-repo-export={s.repository}>
                   {t('specs.repo.export.button')}

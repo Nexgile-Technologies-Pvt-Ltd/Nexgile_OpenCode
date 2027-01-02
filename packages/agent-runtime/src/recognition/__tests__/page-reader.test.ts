@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
+import { given } from '../../own-process/__tests__/of-windows.ts'
 import { pdfFile } from '../../testing/made-up-documents.ts'
 import { createPageReader, linesOf, type PageAnswer, type PageForm } from '../index.ts'
 
@@ -26,7 +27,7 @@ describe('the process', () => {
     delete process.env.MADE_UP_SECRET
     const { names, ...rest } = (answer as { read: unknown }).read as { names: string[] }
     expect(rest).toEqual({ order: order('pdf', 7), text: 'a picture' } as never)
-    expect(names.filter((name) => !/^(BUN_RUNTIME_TRANSPILER_CACHE_PATH|SystemRoot)$/.test(name))).toEqual([])
+    expect(given(names).filter((name) => name !== 'BUN_RUNTIME_TRANSPILER_CACHE_PATH')).toEqual([])
   })
 
   test('is ended when it takes too long, and by whoever ends the step', async () => {
@@ -55,6 +56,11 @@ describe('the real one', () => {
     const scan = await new Bun.Image(await madeUpPicture('table.webp').bytes()).jpeg({ quality: 80 }).bytes()
     const pdf = pdfFile([{ lines: ['A letter'] }, { photo: { jpeg: scan, ...(await new Bun.Image(scan).metadata()) } }])
     expect(linesIn(await reader.read(pdf, order('pdf', 2)))).toEqual(expect.arrayContaining(['Position | Article | Ordered | Delivered', '3 | Pump P-20 | 4 | 3']))
+  }, 60_000)
+
+  test('reads a photo of 48 million dots, as newer phones take them, in the memory that the process has', async () => {
+    const answer = await reader.read(await madeUpPicture('photo-48.heic').bytes(), order())
+    expect(linesIn(answer).join('\n')).toMatch(/KESTREL BAKERY[^]*Receipt 20931[^]*12\.40[^]*TOTAL EUR \|? ?34\.00/)
   }, 60_000)
 
   test('reads the same photo in an archive (FIL-3)', async () => {

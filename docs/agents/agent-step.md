@@ -69,6 +69,7 @@ The words of a failure are for whoever looks after the connection ("put the cert
 | The system looked, and does not have it | `not_found`, `gone` | Look whether it is written right. If it is, the agent may say that it was not found |
 | Something that can be over in a moment | `server_error`, `busy`, `conflict` | It may call it once more |
 | The system takes no calls, or is not done | `day_used_up`, `too_many_calls` | Go on without it. The Runtime has [waited for it](gateway.md#when-a-system-takes-no-more-calls), where that can help |
+| Somebody has it open there | `in_use` | Say it, with the name when the system gives one, and change it in no other way. The Runtime has [waited for them](gateway.md#when-somebody-has-it-open) |
 | Nobody answers there | `system_away`, `not_reachable` | The same, **without the words** |
 | This tool cannot do it here | `read_only`, `no_access` | No other input helps. Go on without it |
 | The connection does not work | `bad_secret`, `not_trusted`, `no_login` | Only a person can repair it. The same, **without the words** |
@@ -139,7 +140,7 @@ With `sources`, each sentence of the answer is then [held against what the agent
 
 ## A model that is away
 
-A vendor can be away for hours: no connection, 429, or errors of the server. Where the role has [a list of models](models.md#models-in-their-order), the next one answers at once, and all of this holds only when none of them can. A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
+A vendor can be away for hours: no connection, errors of the server, or 429 for every question. A vendor that refuses only what is too much for this minute is not away: the step [waits for its turn](models.md#so-many-questions-in-a-minute), tries as often as it has to, and nothing of this section begins. Where the role has [a list of models](models.md#models-in-their-order), the next one answers at once, and all of this holds only when none of them can. A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
 
 | Step | What it does |
 | --- | --- |

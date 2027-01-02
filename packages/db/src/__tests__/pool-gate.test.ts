@@ -249,7 +249,8 @@ describe('PoolGate', () => {
       await crowd(gate, 30)
       const { served, sentAway, lostTurns } = await crowd(gate, 400)
       // without it all 400 wait, get their first answers, and hardly anyone gets the last one
-      expect(served.length).toBeGreaterThan(10)
+      // a sleep of 5 ms lasts up to 16 on Windows, so the line moves slower there
+      expect(served.length).toBeGreaterThan(process.platform === 'win32' ? 5 : 10)
       expect(lostTurns).toBeLessThan(served.length / 2)
       const atOnce = sentAway.filter(({ message }) => /^No database connection will be free in time: \d+ wait already$/.test(message))
       expect(atOnce.length).toBeGreaterThan(300)

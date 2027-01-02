@@ -6,7 +6,7 @@
  *   question somebody else may know, a sentence without a place, answers that no agent could read.
  * - The interview can be stopped at any time and goes on where it was.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ExpertInterview, ExpertStatement, PlaceExpertStatementBody, RuleCheckAreas, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate, formatNumber } from '../../format'
@@ -72,6 +72,7 @@ const WHAT: Readonly<Record<ExpertStatement['what'], string>> = {
 
 function StatementRow({ statement, place, actions }: { statement: ExpertStatement; place: Place; actions: InterviewActions }) {
   const { t } = useTranslation()
+  const id = useId()
   const [feature, setFeature] = useState('')
   const { outcome, state, what } = statement
   const { busy, areas } = actions
@@ -91,16 +92,16 @@ function StatementRow({ statement, place, actions }: { statement: ExpertStatemen
                 : null
   return (
     <li className="flex min-w-0 flex-col gap-1.5 border-s-2 border-border ps-3" data-statement={statement.id} data-statement-state={state} data-statement-outcome={outcome?.kind === 'suggestion' ? outcome.status : outcome?.kind === 'waiting' ? outcome.problem : (outcome?.kind ?? '')}>
-      <p className="min-w-0 wrap-anywhere"><span className="text-foreground/70">{t(WHAT[what])}</span> <span className="font-medium" dir="auto">{statement.text}</span></p>
+      <p className="min-w-0 wrap-anywhere"><span className="text-foreground/70">{t(WHAT[what])}</span> <span id={`${id}-said`} className="font-medium" dir="auto">{statement.text}</span></p>
       {statement.rule && (what === 'change' || what === 'reason') && <p className="min-w-0 text-foreground/70 wrap-anywhere">{t(what === 'change' ? 'specs.expertInterviews.statement.instead' : 'specs.expertInterviews.statement.of')} <span dir="auto">{statement.rule.text}</span></p>}
       <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
         {words && <span className="min-w-0 wrap-anywhere">{words}</span>}
         {outcome?.kind === 'counted' && <ShellLink href={ruleCheckProgressPath(place.orgSlug, place.projectKey)} className="underline underline-offset-2" data-statement-progress="">{t('specs.ruleChecks.overview.title')}</ShellLink>}
-        {outcome?.kind === 'point' && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, outcome.number)} className="underline underline-offset-2" data-statement-point={outcome.number}>{t('specs.expertInterviews.outcome.point')}</ShellLink>}
+        {outcome?.kind === 'point' && <ShellLink href={openPointPath(place.orgSlug, place.projectKey, outcome.number)} className="underline underline-offset-2" aria-describedby={`${id}-said`} data-statement-point={outcome.number}>{t('specs.expertInterviews.outcome.point')}</ShellLink>}
         {statement.feature && <ShellLink href={featurePath(place.orgSlug, place.projectKey, statement.feature.name)} className="min-w-0 underline underline-offset-2 wrap-anywhere"><span dir="auto">{statement.feature.title}</span></ShellLink>}
       </p>
       {needsPlace(statement) && (
-        <div className="flex min-w-0 flex-wrap items-end gap-2">
+        <div role="group" aria-labelledby={`${id}-said`} className="flex min-w-0 flex-wrap items-end gap-2">
           {what === 'new' && (
             <label className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
               <span className="font-medium">{t('specs.expertInterviews.place.feature')}</span>

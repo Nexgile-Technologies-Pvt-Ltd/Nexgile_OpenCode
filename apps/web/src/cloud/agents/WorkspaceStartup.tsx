@@ -190,11 +190,12 @@ function TrustDetails({ summary }: { summary: TrustSummary }) {
 
 export function TrustCard({ repo, view, isOwner, mayTrust = isOwner, onTrust, onRetry }: { repo: CloudRepositoryStatus; view: TrustView | undefined; isOwner: boolean; /** The owner whose roles let them (CTL-3). */ mayTrust?: boolean; onTrust(): void; onRetry(): void }) {
   const { t, i18n } = useTranslation()
+  const id = useId()
   const summary = view?.summary ?? null
   const blocked = summary !== null && summary.outsideLinks.length > 0
   return (
     <li className="flex flex-col gap-3 rounded-xl border border-border bg-background p-4" data-trust={repo.path}>
-      <h3 className="text-label font-semibold">
+      <h3 id={id} className="text-label font-semibold">
         {t('cloud.trust.title')} <span className="break-all font-mono" {...nameProps(repo.nameWithOwner)} />
       </h3>
       {view?.changed && <Notice tone="info">{t('cloud.trust.changed')}</Notice>}
@@ -202,7 +203,7 @@ export function TrustCard({ repo, view, isOwner, mayTrust = isOwner, onTrust, on
       {view?.problem && (
         <div className="flex flex-col items-start gap-2">
           <Notice>{t(view.problem.key)}</Notice>
-          {!summary && <SecondaryButton onClick={onRetry}>{t('cloud.common.retry')}</SecondaryButton>}
+          {!summary && <SecondaryButton aria-describedby={id} onClick={onRetry}>{t('cloud.common.retry')}</SecondaryButton>}
         </div>
       )}
       {summary && (
@@ -216,19 +217,19 @@ export function TrustCard({ repo, view, isOwner, mayTrust = isOwner, onTrust, on
             </Notice>
           )}
           {mayTrust && !blocked && (
-            <PrimaryButton className="min-h-11 self-start rounded-lg" disabled={view?.trusting || view?.loading} onClick={onTrust}>
+            <PrimaryButton aria-describedby={id} className="min-h-11 self-start rounded-lg" disabled={view?.trusting || view?.loading} onClick={onTrust}>
               {view?.trusting ? t('cloud.trust.trusting') : t('cloud.trust.trust')}
             </PrimaryButton>
           )}
           {mayTrust && !blocked && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-trust-ask="">
+            <div role="group" aria-labelledby={id} className="flex flex-wrap items-center gap-x-3 gap-y-2" data-trust-ask="">
               <p className="text-label-sm text-foreground/70">{t('cloud.trust.unsure')}</p>
               <CopyLinkButton url={() => trustQuestion(repo.nameWithOwner, summary, t, i18n.language || 'en')} label={t('cloud.trust.copyQuestion')} failedKey="cloud.trust.copyFailed" />
             </div>
           )}
           {isOwner && !mayTrust && <p className="text-label-sm" data-trust-right-missing="">{t('cloud.trust.rightMissing')}</p>}
           {!isOwner && (
-            <div className="flex flex-col items-start gap-2">
+            <div role="group" aria-labelledby={id} className="flex flex-col items-start gap-2">
               <p className="text-label-sm" data-waiting-owner>
                 {t('cloud.trust.waiting')} <span className="break-all font-mono" {...nameProps(repo.nameWithOwner)} />
               </p>

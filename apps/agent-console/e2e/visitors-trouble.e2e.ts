@@ -203,3 +203,14 @@ test('one visitor at the limit of the day, and many who write too fast from one 
   await expect(answer(page2)).toHaveText('You said: hello')
   await other.close()
 })
+
+test('the page stands there without the part that draws an answer: then each word is there as it was written', async ({ page, bench, quiet }) => {
+  // the browser says for itself that it did not get it
+  quiet.allows = /Failed to load resource/
+  await page.route(/\/assets\/answer-[^/]*\.js$/, (route) => route.abort())
+  await page.goto(`${bench.address}/talk/finance/help`)
+  await write(page, 'something dangerous')
+  await expect(answer(page)).toContainText('**bold**')
+  await expect(answer(page)).toContainText('| Reading lamp | 39.90 |')
+  await expect(answer(page).locator('img, script, a')).toHaveCount(0)
+})

@@ -12,6 +12,7 @@ import { formatNumber, typedNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { TABLE_FILE_KEYS } from '../table-file'
+import { compareNames } from '../by-name'
 
 export type MeasurementsProblem = SpecsProblem & { /** What the page shows is no longer what is there: it reads again. */ stale?: boolean }
 export interface Words {
@@ -168,7 +169,7 @@ export const specsWithRequirements = (specs: readonly Spec[]): Array<{ id: strin
       const document = s.documents.find((d) => d.kind === 'requirements')
       return document ? [{ id: s.id, title: s.title, slug: s.slug, documentId: document.id }] : []
     })
-    .sort((a, b) => a.title.localeCompare(b.title))
+    .sort((a, b) => compareNames(a.title, b.title))
 
 /** The requirements of a measurement that wait for a look, or do not hold any more. */
 export const openPlaces = (m: Pick<Measurement, 'places'>): number => m.places.filter((p) => p.changed || p.beyond).length

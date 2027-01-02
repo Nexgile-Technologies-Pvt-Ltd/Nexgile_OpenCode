@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getAccessKey, getRelease, getStop, holdRun, listAreas, listOpenStops, lockStops, namesOfIds, putStopUntil, type RunState, type Store,
+  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endCircles, endRuntimeStop, endStop, FINAL_RUN_STATES, keepForOldReleases, letTalksMoveOn, getAccessKey, getRelease, getStop, holdRun, KEEPS_ROUNDS, listAreas, listOpenStops, lockStops, namesOfIds, putStopUntil, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -83,8 +83,14 @@ export async function setStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, { covers,
   return { kind: 'set', stop, isNew: true }
 }
 
+/**
+ * How the cases go on that began before a stop was taken away: with the release that each began with, or with the one that new runs take today. A run keeps its release, so
+ * after the repair of an agent only `today` keeps the old one from going on.
+ */
+export type WaitingGoOn = 'same' | 'today'
+
 /** `StopSwitches.lift` for whoever has more to write in the same transaction. */
-export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: string, reason: string, who: StoppedBy): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
+export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: string, reason: string, who: StoppedBy, waiting: WaitingGoOn = 'same'): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
   const row = await getStop(tx, stopId)
   if (!row) return 'not_found'
   if (row.covers === 'runtime') return row.endedAt === null ? 'of_the_runtime' : 'over'
@@ -95,7 +101,10 @@ export async function liftStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, stopId: 
     const now = await getStop(tx, stopId)
     return now?.endedBy === nameOf(who) && now.endReason === reason ? 'lifted' : 'over'
   }
-  await writeStopEvent(tx, clock, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason })
+  if (row.setBy === KEEPS_ROUNDS) await endCircles(tx)
+  const old = waiting === 'today' ? await keepForOldReleases(tx, stopId) : []
+  const talks = waiting === 'today' ? await letTalksMoveOn(tx, row) : 0
+  await writeStopEvent(tx, clock, 'stop.lifted', who, { ...detailsOf(toStop(row)), why: reason, ...((old.length > 0 || talks > 0) && { waiting }), ...(talks > 0 && { talks }) })
   return 'lifted'
 }
 
@@ -132,8 +141,8 @@ export class StopSwitches {
   }
 
   /** Takes a stop of the area away: what waited goes on, after every check was made again. A stop that covers the same stays. */
-  async lift(areaId: string, stopId: string, reason: string, who: StoppedBy): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
-    const result = await this.options.store.inArea(areaId, (tx) => liftStopIn(tx, this.options.clock, stopId, reason, who), 'stops.lift')
+  async lift(areaId: string, stopId: string, reason: string, who: StoppedBy, waiting?: WaitingGoOn): Promise<'lifted' | 'over' | 'not_found' | 'of_the_runtime'> {
+    const result = await this.options.store.inArea(areaId, (tx) => liftStopIn(tx, this.options.clock, stopId, reason, who, waiting), 'stops.lift')
     if (result === 'lifted') this.options.onChange?.()
     return result
   }

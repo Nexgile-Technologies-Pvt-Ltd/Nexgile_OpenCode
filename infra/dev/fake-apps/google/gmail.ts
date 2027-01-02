@@ -89,6 +89,16 @@ function unbase64(value: unknown): Buffer | null {
 }
 const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 const plain = (html: string) => html.replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim()
+/** Whether the sender of a mail can be proven. `bad`: somebody else has written the address, and the domain wants that refused. */
+type Proof = 'good' | 'none' | 'bad'
+/** What Google writes about it above everything that came with the mail (https://support.google.com/a/answer/13198639). */
+function checked(from: string, proof: Proof): Header {
+  const domain = (from.split('@')[1] ?? '').toLowerCase()
+  const said = proof === 'good' ? `dkim=pass header.i=@${domain} header.s=s1 header.b=Zm9v; spf=pass (google.com: domain of ${from} designates 192.0.2.10 as permitted sender) smtp.mailfrom=${from}; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=${domain}`
+    : proof === 'none' ? `spf=none (google.com: ${from} does not designate permitted sender hosts) smtp.mailfrom=${from}`
+    : `spf=fail (google.com: domain of ${from} does not designate 203.0.113.9 as permitted sender) smtp.mailfrom=${from}; dmarc=fail (p=REJECT sp=REJECT dis=NONE) header.from=${domain}`
+  return { name: 'Authentication-Results', value: `mx.google.com; ${said}` }
+}
 /** Without `Re:` and `Fwd:`: "The Subject headers must match." */
 const subjectOf = (mail: Part) => (headerOf(mail, 'Subject') ?? '').replace(/^\s*((re|aw|fwd?|wg)\s*:\s*)+/i, '').trim().toLowerCase()
 const idsIn = (text: string | undefined): string[] => text?.match(/<[^<>\s]+>/g) ?? []
@@ -328,7 +338,8 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     // Nobody sees who else got a hidden copy
     const text = raw.toString('latin1')
     const cut = text.search(/\r?\n\r?\n/)
-    const open = Buffer.from(text.slice(0, cut).replace(/(^|\r\n)bcc:.*(\r\n[ \t].*)*/gi, '') + text.slice(cut), 'latin1')
+    const by = checked(from.mail, 'good')
+    const open = Buffer.from(`${by.name}: ${by.value}\r\n` + text.slice(0, cut).replace(/(^|\r\n)bcc:.*(\r\n[ \t].*)*/gi, '') + text.slice(cut), 'latin1')
     const about = { at: around.now().toISOString(), from: from.mail, subject: headerOf(read, 'Subject') ?? '', text: bodyText(read), message_id: headerOf(read, 'Message-ID') ?? '', files: everyPart(read).filter(isFile).map(p => p.filename) }
     const mails = [...new Set(to.flatMap(t => {
       const account = accountOf(t.mail)
@@ -676,9 +687,10 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
     },
     commands: {
       mail: {
-        takes: '{ "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" | "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "sealed"?: "signed" | "encrypted" }: a mail arrives',
+        takes: '{ "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" | "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "proof"?: "good" | "none" | "bad", "sealed"?: "signed" | "encrypted" }: a mail arrives',
         run(input) {
-          onlyFields(input, 'to', 'from', 'subject', 'text', 'html', 'cc', 'files', 'answers', 'spam', 'headers', 'sealed')
+          onlyFields(input, 'to', 'from', 'subject', 'text', 'html', 'cc', 'files', 'answers', 'spam', 'headers', 'proof', 'sealed')
+          if (input.proof !== undefined && !['good', 'none', 'bad'].includes(String(input.proof))) throw new BadCommand('proof is good, none or bad')
           const target = accountIn(input.to)
           const sender = typeof input.from === 'string' && input.from.includes('@') && !accountOf(input.from) ? { name: '', mail: input.from } : accountIn(input.from ?? 'otto')
           const boxes = target.kind === 'group' ? target.members.map(m => boxOf(accountOf(m)!)) : [boxFor(input, 'to')]
@@ -688,6 +700,7 @@ export function createGmail(base: Base, pubsub: PubSub): Gmail {
           const text = input.html === undefined ? textIn(input, 'text', 'Hello') : input.text === undefined ? undefined : textIn(input, 'text')
           const id = before ? (headerOf(before.read, 'Message-ID') ?? '') : ''
           const headers: Header[] = [
+            checked(sender.mail, (input.proof ?? 'good') as Proof),
             { name: 'From', value: sender.name ? `"${sender.name}" <${sender.mail}>` : sender.mail }, { name: 'To', value: target.name ? `"${target.name}" <${target.mail}>` : target.mail }, ...(input.cc === undefined ? [] : [{ name: 'Cc', value: textIn(input, 'cc') }]),
             { name: 'Subject', value: textIn(input, 'subject', before ? `Re: ${(headerOf(before.read, 'Subject') ?? '').replace(/^re:\s*/i, '')}` : 'Invoice 4711') }, { name: 'Date', value: around.now().toUTCString().replace('GMT', '+0000') }, { name: 'Message-ID', value: `<${randomBytes(12).toString('hex')}@${sender.mail.split('@')[1]}>` },
             ...(before ? [{ name: 'In-Reply-To', value: id }, { name: 'References', value: [headerOf(before.read, 'References'), id].filter(Boolean).join(' ') }] : []),

@@ -18,6 +18,7 @@ import { endUse, reportUse } from '../../company-map/versions/uses.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { agreedTerms, asTerm, type TermsEnv } from '../terms.ts'
 import { type CountingWord, countingWords, PROGRAM } from './words.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** Goes up when the program finds other places than before, so that every document is read once more. */
 const READER = 2
@@ -143,7 +144,7 @@ export async function targetsFor(tx: OrgTx, viewer: Viewer, projectId: string, n
   const rows = await tx.named('spec_map_reads.targets')<TargetRow>`
     select d.id, d.kind, d.title, s.title as "specTitle", s.slug as "specSlug", d.name, r.targets from spec_map_reads r join spec_documents d on d.org_id = r.org_id and d.id = r.document_id and d.deleted_at is null
       left join specs s on s.org_id = d.org_id and s.id = d.spec_id
-    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and s.deleted_at is null and r.targets <> '[]'::jsonb order by coalesce(s.title, d.title), d.id`
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and s.deleted_at is null and r.targets <> '[]'::jsonb order by ${nameOrder(tx, tx.fragment`coalesce(s.title, d.title)`)}, d.id`
   const numbers = [...new Set(rows.flatMap(({ targets }) => targets.map(({ number }) => number)))]
   if (numbers.length === 0) return { items: [], omitted: 0 }
   const titles = new Map((await countingWords(tx, viewer, now, numbers.map((id) => ({ kind: 'number' as const, id })))).map(({ key, title }) => [key.id, title]))

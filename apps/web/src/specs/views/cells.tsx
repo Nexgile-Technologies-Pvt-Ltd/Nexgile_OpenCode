@@ -10,6 +10,7 @@ import { createContext, useContext, useRef, type AnchorHTMLAttributes, type Keyb
 import { useTranslation } from 'react-i18next'
 import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatusList, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
+import { dropHalfDate, saysHalfDate } from '@nexgile/ui/half-dates'
 import { nameProps, shortName } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { SheetLink } from '../components/SideSheet'
@@ -79,12 +80,14 @@ export function labelsShown(names: readonly string[], had: readonly WorkItemLabe
 function CommitInput({ value, version, label, type, onCommit, busy, ...data }: { value: string; version: number; label: string; type: 'text' | 'date'; onCommit(next: string, seen: number): void; busy: boolean } & Record<`data-${string}`, string>) {
   const field = useFieldDraft(value, version)
   const dropped = useRef(false)
-  const commit = () => {
+  const commit = ({ currentTarget }: { currentTarget: HTMLInputElement }) => {
     if (busy) return
     if (dropped.current) {
       dropped.current = false
       return
     }
+    // half a day is not "no date"
+    if (saysHalfDate(currentTarget)) return
     if (field.draft === value || field.isAsBefore()) return field.back()
     if (field.isSent(field.draft)) return
     field.send(field.draft)
@@ -104,9 +107,10 @@ function CommitInput({ value, version, label, type, onCommit, busy, ...data }: {
       onBlur={commit}
       enterKeyHint="done"
       onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-        if (event.key === 'Enter') commit()
+        if (event.key === 'Enter') commit(event)
         if (event.key === 'Escape') {
           dropped.current = true
+          dropHalfDate(event.currentTarget)
           field.back()
         }
       }}

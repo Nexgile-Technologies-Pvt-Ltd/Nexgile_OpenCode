@@ -973,27 +973,20 @@ function AppShellContent({
 
   // Load workspace settings (localMcpEnabled, cyclablePermissionModes, chatStarters, the folder) on workspace
   // change, and again when a settings page reports a change to the active workspace
-  const loadWorkspaceSettings = React.useCallback(() => {
-    if (!activeWorkspaceId) return
-    window.electronAPI.getWorkspaceSettings(activeWorkspaceId).then((settings) => {
-      if (settings) {
-        setLocalMcpEnabled(settings.localMcpEnabled ?? true)
-        setStartFolder(settings.workingDirectory)
-        setWorkflowsEnabled(settings.workflowsEnabled ?? true)
-        // Load cyclablePermissionModes from workspace settings
-        if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
-          setEnabledModes(settings.cyclablePermissionModes)
-        }
-        setChatStarters(settings.chatStarters && settings.chatStarters.length > 0 ? settings.chatStarters : undefined)
-      }
-    }).catch((err) => {
-      console.error('[Chat] Failed to load workspace settings:', err)
-    })
-  }, [activeWorkspaceId, setWorkflowsEnabled])
-
-  React.useEffect(() => {
-    loadWorkspaceSettings()
-  }, [loadWorkspaceSettings])
+  const readWorkspaceSettings = React.useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
+    const settings = await window.electronAPI.getWorkspaceSettings(workspaceId)
+    if (!settings || !isCurrent()) return
+    setLocalMcpEnabled(settings.localMcpEnabled ?? true)
+    setStartFolder(settings.workingDirectory)
+    setWorkflowsEnabled(settings.workflowsEnabled ?? true)
+    // Load cyclablePermissionModes from workspace settings
+    if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
+      setEnabledModes(settings.cyclablePermissionModes)
+    }
+    setChatStarters(settings.chatStarters && settings.chatStarters.length > 0 ? settings.chatStarters : undefined)
+  }, [setWorkflowsEnabled])
+  const workspaceSettingsFailed = React.useCallback((err: unknown) => { console.error('[Chat] Failed to load workspace settings:', err) }, [])
+  const loadWorkspaceSettings = useKeptRead(activeWorkspaceId, readWorkspaceSettings, workspaceSettingsFailed)
 
   React.useEffect(() => {
     const handleChanged = (event: Event) => {
@@ -1928,7 +1921,8 @@ function AppShellContent({
   // Ensure session messages are loaded when selected
   React.useEffect(() => {
     if (session.selected) {
-      ensureMessagesLoaded(session.selected)
+      // What went wrong is told on the page of the chat, which asks for the same
+      ensureMessagesLoaded(session.selected).catch(() => {})
     }
   }, [session.selected, ensureMessagesLoaded])
 

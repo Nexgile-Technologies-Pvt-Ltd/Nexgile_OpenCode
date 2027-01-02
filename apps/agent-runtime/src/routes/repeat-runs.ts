@@ -10,6 +10,7 @@ import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
 import { BudgetStop, Id, reason, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { packageOf } from '../runs/packages.ts'
+import { Settled, settledOf } from '../runs/settled.ts'
 import { wordsAbout } from '../runs/words-about.ts'
 import { personOf } from './people.ts'
 import { RunPath } from './runs.ts'
@@ -78,6 +79,8 @@ const Repeat = z.object({
    * the run works in the name of a person, or the step takes no values.
    */
   values: z.object({ form: z.record(z.string(), z.unknown()).nullable(), input: z.record(z.string(), z.unknown()).nullable(), whyNot: z.enum(['in_their_name', 'no_values']).nullable() }),
+  /** A person has said that nothing is left to do in the run before, such as because somebody has done the rest by hand. Whoever repeats it has it done a second time. */
+  settled: Settled.nullable(),
 })
 
 export const repeatRunRoutes = [
@@ -98,7 +101,7 @@ export const repeatRunRoutes = [
       const { kind: _, run, values, whyNot, ...rest } = look
       return {
         ...rest, run: { id: run.id, ...runNames(run), package: run.package, workflow: run.workflow }, whyNot: whyNot && { reason: whyNot.reason, message: whyNot.message, ...(whyNot.runId !== undefined && { runId: whyNot.runId }) },
-        values: { ...values, form: values.form && { ...values.form } },
+        values: { ...values, form: values.form && { ...values.form } }, settled: await settledOf(runtime, area, run.id),
       }
     },
   }),

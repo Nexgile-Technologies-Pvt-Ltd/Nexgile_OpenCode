@@ -1,4 +1,5 @@
 import type { AttachmentSizeInput } from '@nexgile/shared/protocol'
+import { typeOfPicked } from '@nexgile/ui/smaller-photo'
 import type { FileAttachment } from '../../../../shared/types'
 
 /**
@@ -13,7 +14,7 @@ export async function takeFile(file: File, name: string, to: {
   add: (attachment: FileAttachment) => void
   unreadable: (name: string) => void
 }): Promise<void> {
-  if (to.refuse({ name, size: file.size, type: file.type.startsWith('image/') ? 'image' : undefined })) return
+  if (to.refuse({ name, size: file.size, type: typeOfPicked(file).startsWith('image/') ? 'image' : undefined })) return
   const attachment = await to.read(file, name).catch(() => null)
   if (attachment) to.add(attachment)
   else to.unreadable(name)

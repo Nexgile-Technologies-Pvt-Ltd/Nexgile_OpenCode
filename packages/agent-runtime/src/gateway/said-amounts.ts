@@ -65,28 +65,42 @@ export interface SaidAmountsParts {
 }
 
 export class SaidAmounts {
-  private readonly texts: TalkTexts
+  private readonly talk: TalkTexts
 
   constructor(private readonly parts: SaidAmountsParts) {
-    this.texts = new TalkTexts(parts.store.objects)
+    this.talk = new TalkTexts(parts.store.objects)
   }
 
   /** Those of `amounts` that nobody has said but a program of an agent. `observationIds`: on what the action rests. */
   async unsaid(scope: RunScope, observationIds: readonly string[], amounts: readonly string[]): Promise<string[]> {
     let left = [...new Set(amounts)]
-    for await (const text of this.said(scope, observationIds)) {
+    for await (const { by, texts } of this.said(scope, observationIds)) {
       if (left.length === 0) break
-      const said = numbersIn(text)
-      left = left.filter((amount) => !said.has(amount))
+      if (by === 'agent') continue
+      for (const text of texts) {
+        const said = numbersIn(text)
+        left = left.filter((amount) => !said.has(amount))
+      }
     }
     return left
   }
 
+  /**
+   * All that was said in the case, each text by itself, since each has a writer of its own. What one person wrote in a conversation is one text, and what
+   * the agent answered there is another one: the person has read it before they wrote again. What a rule has worked out is no text of anybody.
+   */
+  async texts(scope: RunScope, observationIds: readonly string[]): Promise<string[]> {
+    const all: string[] = []
+    const ofPerson: string[] = []
+    for await (const { by, texts } of this.said(scope, observationIds)) if (by !== 'rule') (by === 'person' ? ofPerson : all).push(...texts.filter((text) => text !== ''))
+    return ofPerson.length === 0 ? all : [...all, ofPerson.join('\n\n')]
+  }
+
   /** What is quickly read comes first. */
-  private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<string> {
+  private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<{ by: 'system' | 'rule' | 'person' | 'agent' | 'others'; texts: string[] }> {
     const { store, keys, observations, files } = this.parts
     const { areaId, runId, caseId } = scope
-    for (const answer of await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield wordsOf(answer.output)
+    for (const answer of await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output) }
 
     const { key, events, first, turns, given } = await store.inArea(areaId, async (tx) => {
       const { events, firstRunIds } = await listEventsOfFamily(tx, runId, ['rule.decided', 'question.answered'])
@@ -95,24 +109,34 @@ export class SaidAmounts {
       for (const id of firstRunIds) {
         const [run, turn] = [await getRun(tx, id), await getTurnOfRun(tx, id)]
         if (run) first.push(run.input)
-        if (turn) turns.push({ runId: id, said: turn.said })
+        if (turn) turns.push({ runId: id, said: turn.said, answered: turn.answered })
       }
       return { key: await readCaseKey(keys, tx, scope), events, first, turns, given: (await listFilesBehind(tx, runId)).filter(({ step }) => step === null) }
     }, 'gateway.said')
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      if (event.type === 'rule.decided') yield wordsOf(event.output)
-      if (event.type === 'question.answered') yield wordsOf(event.answer)
+      if (event.type === 'rule.decided') yield { by: 'rule', texts: textsOf(event.output) }
+      if (event.type === 'question.answered') yield { by: 'others', texts: textsOf(event.answer) }
     }
-    for (const input of first) yield wordsOf(await store.load(areaId, input))
-    for (const { runId: of, said } of turns) yield (await this.texts.openSaid({ areaId, runId: of }, key, said))?.text ?? ''
+    for (const input of first) yield { by: 'others', texts: textsOf(await store.load(areaId, input)) }
+    for (const { runId: of, said, answered } of turns) {
+      yield { by: 'person', texts: [(await this.talk.openSaid({ areaId, runId: of }, key, said))?.text ?? ''] }
+      if (answered) yield { by: 'agent', texts: [(await this.talk.openAnswer({ areaId, runId: of }, key, answered))?.text ?? ''] }
+    }
     for (const { id } of given) {
       const file = await files.read({ areaId, caseId }, id)
-      if (file?.kind === 'text') yield file.parts.map(({ text }) => text).join('\n')
+      if (file?.kind === 'text') yield { by: 'others', texts: [file.parts.map(({ text }) => text).join('\n')] }
     }
   }
 }
 
-/** The texts of a value. An amount is a text in a package, so a number that stands there as a number counts something else. */
-const wordsOf = (value: Json | undefined): string =>
-  typeof value === 'string' ? value : typeof value !== 'object' || value === null ? '' : Object.values(value).map(wordsOf).filter((words) => words !== '').join('\n')
+/**
+ * The texts of a value. An amount is a text in a package, so a number that stands there as a number counts something else. What somebody has written in
+ * sentences is a text of its own: the system that gives "12.50" beside it writes its numbers in its own way, and the letter in its field in another one.
+ */
+export function textsOf(value: Json | undefined): string[] {
+  const all = leavesOf(value)
+  const values = all.filter((text) => !/\s/u.test(text))
+  return [...all.filter((text) => /\s/u.test(text)), ...(values.length === 0 ? [] : [values.join('\n')])]
+}
+const leavesOf = (value: Json | undefined): string[] => (typeof value === 'string' ? (value.trim() === '' ? [] : [value.trim()]) : typeof value !== 'object' || value === null ? [] : Object.values(value).flatMap(leavesOf))

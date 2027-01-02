@@ -22,6 +22,7 @@ import type { WriteRights } from '../teams/rights.ts'
 import type { PlanTalk } from '../plans/talk.ts'
 import type { ComputersOfRun } from './computers.ts'
 import type { WorkbenchesOfRun } from './workbenches.ts'
+import type { DeedsDone } from '../deeds/index.ts'
 import type { ChatTurns } from './chat-turn.ts'
 
 export type StartedBy = Extract<RunEvent, { type: 'run.started' }>['startedBy']
@@ -230,6 +231,8 @@ export interface RestsAbove {
   because: string[]
   /** Who has seen which of them, as in `ActionRequest`. */
   seenBy?: SeenBy
+  /** The fields of its input in which a model has written more than a line. Left out: none. */
+  words?: string[]
 }
 
 /** How a run ended, for the run that started it. */
@@ -340,10 +343,10 @@ export interface Journal {
    * Ends an open run that was canceled, with every step of it that is open, and with the calls of models that were broken off. It waits a moment for
    * the program at `atWork` to say what such a call has used. False: the run had ended before.
    */
-  runIsCanceled(areaId: string, runId: string, reason: string, atWork?: () => Promise<string | null>): Promise<boolean>
+  runIsCanceled(areaId: string, runId: string, problem: Problem, atWork?: () => Promise<string | null>): Promise<boolean>
   stepBegins(scope: RunScope, step: StepName & { input: Json }): Promise<void>
-  /** The step waits for a person, an event, a time or another run. `until`: that time, for a page. */
-  stepWaits(scope: RunScope, step: StepName, until?: Date): Promise<void>
+  /** The step waits for a person, an event, a time or another run. `until`: that time, for a page. `because`: the code of the outcome after which the call is made again then. */
+  stepWaits(scope: RunScope, step: StepName, until?: Date, because?: string): Promise<void>
   /** The step works again after it has waited for a person in its middle. */
   stepWorks(scope: RunScope, step: StepName): Promise<void>
   /** Gives what is kept: when the step was done before a stop and once more after it, the first end counts. */
@@ -425,6 +428,8 @@ export interface InterpreterServices {
   plans?: PlanTalk
   /** Left out: nobody can talk with an agent here. */
   chats?: ChatTurns
+  /** What was done in a case or a conversation, for an answer that says so. Left out: only what the step itself and the workflow around it have done is known. */
+  deeds?: DeedsDone
   /** Who the person is for whom a run works, now. Left out: nobody is known here. */
   people?: { of(start: Pick<RunStart, 'scope' | 'forPerson'>): Promise<RunPerson | null> }
   engine: Pick<DurableEngine, 'signal'>

@@ -102,6 +102,11 @@ describe('what goes to the model', () => {
     expect(lists).toMatchObject([{ place: 'knowledge', source: 'rule who-decides', rows: 15, form: 'table' }])
     expect(request.instructions).toStartWith(`${own}\n\n# Business rules that hold\n\n## Who decides (who-decides)\n\nrows[15]{id,status}:\n  2026-4401,paid\n`)
     expect(request.instructions).toEndWith(`\n  2026-4415,open\n\n## Other (other)\n\n${json({ a: 1 })}\n\n# How you work\n\n- Well.`)
+    // what is the same for every question ends at the same words, also when a list in it has become shorter
+    const shared = instructions.indexOf('\n\n# How you work')
+    const partly = new ShortLists({ knowledge: 'itself' }, knowledge).sent({ ...asked([], instructions), shared }).request
+    expect(partly.instructions).toBe(request.instructions)
+    expect(partly.instructions.slice(partly.shared)).toBe('\n\n# How you work\n\n- Well.')
   })
 
   test('a mark has its name from the text in it, and the same request always gives the same text', () => {

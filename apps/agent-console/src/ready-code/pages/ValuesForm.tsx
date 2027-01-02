@@ -18,7 +18,7 @@ export function ValuesForm({ own: { typed, change, unclear }, facts, choices, wa
   const fields = (schema: ObjectData, name: 'input' | 'answer') => (
     <InputFields
       schema={schema} draft={typed[name] ?? sampleOf(schema)} desk={null} isOff={false} forget={() => {}} place={name === 'answer' ? 'answer' : ''}
-      problems={new Map(unclear[name].map((place) => [name === 'answer' ? `answer.${place}` : place, t('inbox.field.unclear')]))} onWrite={(draft) => change({ [name]: draft })}
+      problems={new Map(unclear[name].map((place) => [name === 'answer' ? `answer.${place}` : place, t('unsure.number')]))} onWrite={(draft) => change({ [name]: draft })}
     />
   )
   return (

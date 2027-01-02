@@ -117,7 +117,7 @@ function GrantRow({ grant, name, busy, fixed, onRole, onEndsOn, onEnd, onConfirm
       {fixed ? (
         <span className="text-foreground/70">{t(grant.questions ? 'specs.guests.grant.answers' : GUEST_ROLE_KEYS[grant.role])} · {grant.over ? t('specs.guests.grant.over', { date }) : t('specs.guests.grant.until', { date })}</span>
       ) : (
-        <span className="flex flex-wrap items-center gap-2">
+        <span role="group" aria-label={title} className="flex flex-wrap items-center gap-2">
           <select value={grant.role} disabled={busy || grant.over} aria-label={t('specs.guests.grant.roleOf', { name, title })} onChange={event => onRole(event.target.value as GuestGrantRole)} className={CONTROL} data-guest-grant-role={grant.role}>
             {rolesOf(grant).map(role => <option key={role} value={role}>{t(GUEST_ROLE_KEYS[role])}</option>)}
           </select>

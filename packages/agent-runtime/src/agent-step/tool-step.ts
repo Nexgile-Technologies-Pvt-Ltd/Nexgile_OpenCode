@@ -10,7 +10,7 @@
  */
 
 import type { Lists } from '@nexgile/agent-spec/schema'
-import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal } from '../contracts/index.ts'
+import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, busyPauseMs, callersOf, DAY_USED_UP, IN_USE, isBusy, isWaitedFor, longestBusyMs, type DurableContext, type Json, type JsonObject, NOBODY_ANSWERED, NotNow, notNowPauseMs, questionSignal, type SourceDocument, type Stop, type StopQuestion, type Stops, workerSignal } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { AnswerFile } from './calculate-step.ts'
 import { markAsData, MAX_TOOL_TEXT, shorten } from './data-text.ts'
@@ -35,6 +35,8 @@ function longestWaitMs(result: ActionResult): number {
 }
 /** The same for a read of a conversation. Of a day whose calls are used up they hear at once: it is not over in a minute. */
 const longestInTalkMs = (result: ActionResult): number => (result.kind === 'failed' && result.code === DAY_USED_UP ? 0 : Math.min(longestWaitMs(result), LONGEST_IN_A_TALK_MS))
+/** And for what somebody has open over there, also a change: the person in the conversation can have it open themselves, or can ask who has. */
+const isHeardInTalk = (result: ActionResult, kind: ActionRequest['tool']['kind']): boolean => kind === 'read' || (result.kind === 'failed' && result.code === IN_USE)
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
@@ -182,7 +184,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
-      if (waitedMs < (enough && request.tool.kind === 'read' ? longestInTalkMs(result) : longestWaitMs(result))) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
+      if (waitedMs < (enough && isHeardInTalk(result, request.tool.kind) ? longestInTalkMs(result) : longestWaitMs(result))) return { kind: 'later', ms, ...(result.kind === 'failed' && isBusy(result.code) && { code: result.code }) }
       if (result.kind === 'refused' && result.code === 'stopped') {
         const at = result.pause ? pausedAt(result.pause) : null
         const stop = await holding(at ?? {})

@@ -141,7 +141,11 @@ async function startsByVoice(app: Page, org: TestOrg, hand: Hand): Promise<void>
   await looksRight(app, '14-talk-done')
 }
 
-test.use({ orgOwner: freshOwner('everyday'), channel: WHOLE_CHROMIUM })
+test.use({
+  orgOwner: freshOwner('everyday'),
+  // the other engines have no such thing, and the pages of the settings are looked at in them too
+  channel: async ({ browserName }, use) => use(browserName === 'chromium' ? WHOLE_CHROMIUM : undefined),
+})
 
 test.describe('everyday, as one way (#2304)', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)

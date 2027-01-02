@@ -18,3 +18,6 @@ export const systemClock: Clock = {
   now: () => new Date(),
   waitUntil: (time, signal) => waitBy(() => Date.now(), time, signal),
 }
+
+/** For pauses between two questions to another system: where somebody can set `clock` forward, as in the test of a package, the minute of that system does not go by sooner. */
+export const clockOutside = (clock: Clock): Clock => (clock.machineNow ? { now: () => clock.machineNow!(), waitUntil: systemClock.waitUntil } : clock)

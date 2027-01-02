@@ -64,6 +64,12 @@ describe('another id', () => {
     expect(holder(after(say('invoice'), rename('objects', 'invoice', 'bill-of-erp')))).toBe('bill_of_erp.state')
     expect(holder(after(say('invoice'), rename('objects', 'parcel', 'sent-parcel')))).toBe('invoice.state')
   })
+  test('and so does a quantity whose unit stands there', () => {
+    const LINE = 'ontology/objects/order-line.yaml'
+    const files = after(good('one-customer'), { do: 'setField', file: LINE, path: ['fields', 'pieces'], value: { type: 'integer', unit_field: 'invoice.state', agents_may: ['show', 'add_up'] } })
+    expect(usesOfThing(files, 'objects', 'invoice').some(({ file, path }) => file === LINE && path.join('.') === 'fields.pieces.unit_field')).toBe(true)
+    expect((valueIn(after(files, rename('objects', 'invoice', 'bill-of-erp')), LINE).fields as Record<string, unknown>).pieces).toEqual({ type: 'integer', unit_field: 'bill_of_erp.state', agents_may: ['show', 'add_up'] })
+  })
   const NAMES: [PartName, string][] = [
     ['agents', 'letter-reader'], ['actions', 'book-refund'], ['reads', 'get-invoice'], ['reads', 'get-refund'], ['rules', 'refund-allowed'], ['objects', 'invoice'],
     ['skills', 'refund-letters'], ['workflows', 'refund'], ['connections', 'ledgerly'], ['models', 'main'], ['models', 'reserve'], ['tests', 'small-refund'], ['policies', 'refund'],

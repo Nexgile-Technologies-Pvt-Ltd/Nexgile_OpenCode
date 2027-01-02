@@ -132,6 +132,8 @@ export interface SandboxPlanInput {
   services?: { folder: string; database: string };
   /** MCH-5: the workspace's own system folders in place of the image's (`system-tree.ts`). */
   system?: SystemTree;
+  /** Runs in the sandbox in front of everything else there: a limit that counts this sandbox alone (`SANDBOX_OWN_NPROC_ENV`). */
+  limit?: readonly string[];
   /** Devices of the machine, as they are: the workspace's graphics card (MCH-10, `graphics.ts`), or the processor's virtualisation for a phone (MCH-8). */
   devices?: readonly string[];
 }
@@ -313,7 +315,7 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
   } else {
     args.push('--unsetenv', SANDBOX_INBOUND_ENV);
   }
-  args.push('--chdir', mapPath(input.cwd), '--', ...inner);
+  args.push('--chdir', mapPath(input.cwd), '--', ...(input.limit ?? []), ...inner);
   return { args, env };
 }
 
@@ -413,7 +415,11 @@ export function buildSandboxPlan(input: SandboxPlanInput, resolvePath?: (path: s
   if (input.backend === 'sandbox-exec') {
     // Apple's compilers keep what they made of the system's headers in a folder of the user that TMPDIR does not move (/var/folders/…/C). It is closed here, and without it nothing in Swift builds
     const env: Record<string, string> = {
-      TMPDIR: input.tmpDir, CLANG_MODULE_CACHE_PATH: posix.join(input.tmpDir, 'clang-modules'), NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network,
+      TMPDIR: input.tmpDir, CLANG_MODULE_CACHE_PATH: posix.join(input.tmpDir, 'clang-modules'),
+      // `git`, `make` and `python3` of macOS look up where Xcode has the real one, and say an error each time that they cannot keep the answer in the same place. That stays
+      // closed: whoever writes there decides what these names start for everybody of the account
+      xcrun_nocache: '1',
+      NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network,
     };
     if (input.network === 'limited' && input.egress?.kind === 'tcp') Object.assign(env, proxyEnv(`http://127.0.0.1:${input.egress.port}`));
     return { file: 'sandbox-exec', args: ['-p', buildSeatbeltProfile(input, resolvePath), input.file, ...input.args], env };

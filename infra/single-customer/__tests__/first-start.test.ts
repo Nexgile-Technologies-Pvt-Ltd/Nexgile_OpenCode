@@ -150,7 +150,8 @@ function nothingTold({ store, said, lines, files }: ReturnType<typeof madeUp>) {
   const told = [...said.map((command) => command.join(' ')), ...lines].join('\n')
   for (const value of [...store.values(), ADMIN_PASSWORD]) expect(told).not.toContain(value)
   for (const { mode, path } of files) {
-    expect(mode).toBe(0o600)
+    // Windows keeps no such rights
+    if (process.platform !== 'win32') expect(mode).toBe(0o600)
     expect(existsSync(path)).toBe(false)
   }
 }

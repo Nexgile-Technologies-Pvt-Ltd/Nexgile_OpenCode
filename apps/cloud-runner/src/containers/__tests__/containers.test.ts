@@ -74,6 +74,9 @@ const until = async (done: () => boolean) => {
   expect(done()).toBe(true)
 }
 
+/** A computer with Windows has no Docker of a workspace (docs/cloud/own-machines-windows-macos.md), and these tests use programs, links and file rights of Linux. What the others try is right there, too. */
+const notOnWindows = it.skipIf(process.platform === 'win32')
+
 describe('whether there is Docker', () => {
   it('has nothing until the platform offers it: no program, no socket', () => {
     const containers = make()
@@ -82,7 +85,7 @@ describe('whether there is Docker', () => {
     expect(existsSync(files().socket)).toBe(false)
   })
 
-  it('offers the program and the socket, and starts nothing by itself', async () => {
+  notOnWindows('offers the program and the socket, and starts nothing by itself', async () => {
     const containers = make()
     containers.setOffer(OFFER)
     await until(() => existsSync(files().socket))
@@ -92,7 +95,7 @@ describe('whether there is Docker', () => {
     expect(asked).toEqual([])
   })
 
-  it.each([
+  notOnWindows.each([
     ['not allowed', { isOn: false }, {}, 'not-allowed', CONTAINERS_MESSAGES.notAllowed],
     ['the wrong processor', {}, { unsupported: CONTAINERS_MESSAGES.processor }, 'unsupported', CONTAINERS_MESSAGES.processor],
     ['too little memory', {}, { memoryMb: 700 }, 'too-small', CONTAINERS_MESSAGES.tooSmall(512)],
@@ -118,7 +121,7 @@ describe('whether there is Docker', () => {
     await until(() => existsSync(disk('stopped')))
   })
 
-  it('is turned off and on in the workspace, and stays so over a restart of the runner', async () => {
+  notOnWindows('is turned off and on in the workspace, and stays so over a restart of the runner', async () => {
     const containers = make()
     containers.setOffer(OFFER)
     containers.setTurnedOn(false)
@@ -140,7 +143,8 @@ describe('whether there is Docker', () => {
   })
 })
 
-describe('the engine', () => {
+/** Docker in a workspace needs Linux (docs/cloud/own-machines-windows-macos.md). */
+describe.skipIf(process.platform !== 'linux')('the engine', () => {
   it('starts with the first command, once for all that come at the same time, in a sandbox of its own', async () => {
     writeFileSync(join(root, 'disk-made'), '')
     mkdirSync(disk(), { recursive: true })

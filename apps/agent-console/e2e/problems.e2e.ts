@@ -1,5 +1,5 @@
 /** Everything that somebody has to look at, in one place: in the Console with the real Runtime (CNS-4). */
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
@@ -45,23 +45,24 @@ test('a run that hangs, a connection that fails and an agent without a person: e
   const noticed = region(page, 'What the Runtime has noticed')
   await expect(noticed.getByRole('heading', { name: 'The key of a model connection is refused' })).toBeVisible({ timeout: 20_000 })
   await expect(noticed.locator('p[lang=en]').first()).toContainText('own')
+  // the workflow and the agent have the same account, which is one more
+  const entryOf = (title: string): Locator => noticed.getByRole('listitem').filter({ hasText: title })
+  for (const title of ['The key of a model connection is refused', 'Several agents use one account']) {
+    // both say "I have seen it": whoever hears the page also hears of what
+    await expect(entryOf(title).getByRole('button', { name: 'I have seen it' })).toHaveAccessibleDescription(new RegExp(`^${title}`))
+  }
   // its agent waits for a key that is taken, and goes on with it
   await bench.tell('refuses', { invoiceId: 'INV-key' })
   await bench.tell('ends', { area: 'quarry', runId: waiting })
+  // and nobody has to press anything: the key is taken again (docs/agents/problems.md)
+  await expect(entryOf('The key of a model connection is refused')).toHaveCount(0, { timeout: 15_000 })
   await bench.tell('refuses', { invoiceId: 'INV-gone', status: 404 })
   await bench.tell('book', { area: 'quarry', workflow: 'look', invoiceId: 'INV-gone' })
   await page.reload()
   await expect(region(page, 'Runs that failed in the last 24 hours').getByRole('listitem')).toHaveText([/INV-gone.*Look at an invoice · bookings.*Failed/s])
   await expectAccessible(page)
-  // the workflow and the agent have the same account, which is one more
-  for (const title of ['The key of a model connection is refused', 'Several agents use one account']) {
-    const entry = noticed.getByRole('listitem').filter({ hasText: title })
-    // both say "I have seen it": whoever hears the page also hears of what
-    await expect(entry.getByRole('button', { name: 'I have seen it' })).toHaveAccessibleDescription(new RegExp(`^${title}`))
-    await entry.getByRole('button', { name: 'I have seen it' }).click()
-    await expect(h1(page)).toBeFocused()
-    await expect(entry).toHaveCount(0)
-  }
+  await entryOf('Several agents use one account').getByRole('button', { name: 'I have seen it' }).click()
+  await expect(h1(page)).toBeFocused()
   await expect(noticed).toHaveCount(0)
   await main(page).getByRole('link', { name: 'Show also what somebody has seen already' }).click()
   await expect(noticed).toContainText('Somebody has seen it on')

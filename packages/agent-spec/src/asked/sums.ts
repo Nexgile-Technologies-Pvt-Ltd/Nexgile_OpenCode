@@ -3,11 +3,14 @@
  * approved, it needs no second way of counting, and nobody has to ask once more.
  */
 import type { Askable, AskableAcross, AskableNumber, AskableTable } from './askable.ts'
+import { FUNCTIONS, MEASURES } from './functions.ts'
+import { calledIn, insideAll } from './numbers.ts'
 import type { AskedExpr, AskedQuery } from './parse.ts'
 import { numbersOfRows } from './rows.ts'
 import { wordOf } from './scope.ts'
 
 type Call = Extract<AskedExpr, { kind: 'call' }>
+type Name = Extract<AskedExpr, { kind: 'name' }>
 /** One sum, or a count of rows, and nothing worked out of it. */
 const ADDS_UP = /^(?:sum\([^()]*\)|count\(\))$/
 
@@ -16,10 +19,11 @@ const tablesOf = ({ from, joins }: AskedQuery, { tables }: Askable): Array<{ cal
 /** A column that is called like the number is the column. */
 const isColumnOf = (tables: ReadonlyArray<{ table: AskableTable }>, name: string): boolean => tables.some(({ table: { fields } }) => Object.keys(fields).some((one) => wordOf(one) === wordOf(name)))
 
-/** The query with another thing in the place of some of its functions over rows. `change` says null for one that stays. */
-function changed(query: AskedQuery, change: (call: Call) => AskedExpr | null): AskedQuery {
+/** The query with another thing in the place of some of its functions over rows, or of names outside of them. `change` and `named` say null for one that stays. */
+function changed(query: AskedQuery, change: (call: Call) => AskedExpr | null, named: (name: Name) => AskedExpr | null = () => null): AskedQuery {
   const made = (expr: AskedExpr): AskedExpr => {
     switch (expr.kind) {
+      case 'name': return named(expr) ?? expr
       case 'call': return change(expr) ?? { ...expr, args: expr.args.map(made) }
       case 'math': case 'compare': case 'logic': return { ...expr, left: made(expr.left), right: made(expr.right) }
       case 'minus': case 'not': return { ...expr, of: made(expr.of) }
@@ -44,6 +48,53 @@ export function withoutDoubleSums(query: AskedQuery, askable: Askable): AskedQue
     const [of, ...more] = call.args
     return call.name === 'sum' && !call.isDistinct && more.length === 0 && of?.kind === 'name' && of.table === null && names.has(wordOf(of.name)) && !isColumnOf(tables, of.name) ? inPlaceOf(call, of.name) : null
   })
+}
+
+/**
+ * `SELECT region, turnover FILTER (WHERE during('2026-12')) AS turnover … HAVING turnover > 1000000`: what stands behind AS is meant, as in ORDER BY, and not the number of the company that has the same
+ * name. That one is of all days: the regions of all years stood there, each with a turnover of December that is far below (#2478).
+ */
+export function withNamesInHaving(query: AskedQuery): AskedQuery {
+  const made = (expr: AskedExpr): AskedExpr => {
+    switch (expr.kind) {
+      case 'name': {
+        const item = expr.table === null ? query.items.find(({ as }) => as !== null && wordOf(as) === wordOf(expr.name)) : undefined
+        return item === undefined ? expr : { ...item.expr, from: expr.from, to: expr.to }
+      }
+      case 'math': case 'compare': case 'logic': return { ...expr, left: made(expr.left), right: made(expr.right) }
+      case 'minus': case 'not': return { ...expr, of: made(expr.of) }
+      case 'between': return { ...expr, of: made(expr.of), low: made(expr.low), high: made(expr.high) }
+      // inside of max(amount) stands a column of the rows, and not what came out of them
+      case 'call': return calledIn(expr) !== null || MEASURES.has(expr.name) || Object.hasOwn(FUNCTIONS, expr.name) ? expr : { ...expr, args: expr.args.map(made) }
+      default: return expr
+    }
+  }
+  return query.having === null ? query : { ...query, having: made(query.having) }
+}
+
+/**
+ * "stars" is a column of the claims, and a number of the company too. The place says which one is meant: inside of `avg(stars)` the column, and beside GROUP BY the number, because a column that stands in
+ * no group has another value in each row of it. Only in a query without groups it can be both, and then it stays a question back (`numberOf` in check.ts).
+ */
+export function withOneMeaning(query: AskedQuery, askable: Askable): AskedQuery {
+  const tables = tablesOf(query, askable)
+  const numbers = [...askable.numbers, ...(askable.overThings?.numbers ?? [])]
+  const both = (expr: AskedExpr): expr is Name => expr.kind === 'name' && expr.table === null && numbers.some(({ name }) => wordOf(name) === wordOf(expr.name)) && isColumnOf(tables, expr.name)
+  const column = (expr: Name): AskedExpr => {
+    const [of, ...more] = tables.filter((one) => isColumnOf([one], expr.name))
+    return of === undefined || more.length > 0 ? expr : { ...expr, table: of.called }
+  }
+  const { items, groupBy } = query
+  const itemAs = (expr: AskedExpr): AskedExpr | undefined => (expr.kind === 'number' ? items[Number(expr.value) - 1] : expr.kind === 'name' && expr.table === null ? items.find(({ as }) => as !== null && wordOf(as) === wordOf(expr.name)) : undefined)?.expr
+  const inGroups = new Set(groupBy.flatMap((one) => insideAll(itemAs(one) ?? one)).flatMap((one) => (one.kind === 'name' ? [wordOf(one.name)] : [])))
+  const made = changed(
+    query,
+    (call) => (Object.hasOwn(FUNCTIONS, call.name) ? { ...call, args: call.args.map((one) => (both(one) ? column(one) : one)) } : MEASURES.has(call.name) ? call : null),
+    (name) => (!both(name) || groupBy.length === 0 ? null : inGroups.has(wordOf(name.name)) ? column(name) : { kind: 'call', name: name.name, args: [], isDistinct: false, only: null, from: name.from, to: name.to }),
+  )
+  // behind ORDER BY a name is first of all what stands behind AS
+  const isOfItem = (expr: AskedExpr): boolean => { const of = expr.kind === 'name' ? itemAs(expr) : undefined; return of !== undefined && !(of.kind === 'name' && expr.kind === 'name' && wordOf(of.name) === wordOf(expr.name)) }
+  return { ...made, groupBy: groupBy.map((one) => (both(one) ? column(one) : one)), orderBy: made.orderBy.map((one, at) => (isOfItem(query.orderBy[at]!.expr) ? query.orderBy[at]! : one)) }
 }
 
 /** "claims" is the plural of "claim", and "new customers" is none of "customer". */

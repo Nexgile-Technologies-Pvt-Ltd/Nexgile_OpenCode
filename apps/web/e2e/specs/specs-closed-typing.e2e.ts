@@ -64,6 +64,21 @@ test('the reason for an answer that somebody else gave first stands there to cop
   await card.locator('[data-kept-close]').click()
   await page.unroute(/\/differences\/1\/decide$/)
 
+  // a moment too late, and the page hears what the colleague did before it hears the refusal (#2540)
+  await reopenDifference(shop)
+  await expect(page.locator('[data-difference-way="not"]')).toBeVisible({ timeout: 30_000 })
+  await write()
+  await page.route(/\/differences\/1\/decide$/, async (route) => {
+    await decideDifference(shop, { answer: 'code_wrong' })
+    await expect(field).toHaveCount(0, { timeout: 30_000 })
+    await expect(card).toHaveCount(0)
+    await route.continue()
+  })
+  await page.locator('[data-difference-not-send]').click()
+  await expect(card).toContainText(WHY, { timeout: 45_000 })
+  await card.locator('[data-kept-close]').click()
+  await page.unroute(/\/differences\/1\/decide$/)
+
   // sent in time: no card
   await reopenDifference(shop)
   await expect(page.locator('[data-difference-way="not"]')).toBeVisible({ timeout: 30_000 })

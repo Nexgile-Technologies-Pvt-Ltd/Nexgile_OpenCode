@@ -227,7 +227,7 @@ describe('the record', () => {
     await x.f.w.t.admin`update public_code_checks set hits = jsonb_set(jsonb_set(hits, '{0,project,name}', '"=HYPERLINK(1)"'), '{0,isAllowed}', 'true') where branch = 'feature/pairs'`
     const file = await x.ask(P().viewer, 'GET', '/checks/file')
     expect([file.status, file.headers.get('content-type'), file.headers.get('cache-control')]).toEqual([200, 'text/csv; charset=utf-8', 'private, no-store'])
-    expect(file.headers.get('content-disposition')).toMatch(/^attachment; .*public-code-checks-\d{4}-\d\d-\d\d\.csv/)
+    expect(file.headers.get('content-disposition')).toMatch(/^attachment; .*''[a-z0-9-]+-public-code-checks-\d{4}-\d\d-\d\d\.csv/)
     const lines = file.text.replace(/^\ufeff/, '').trimEnd().split('\r\n')
     expect(lines).toHaveLength(4)
     expect(lines[0]).toBe('Checked at,Repository,Branch,Pull request,Commit,What came of it,Compared,Compared with,New lines,File,Lines,Alike,Open source project,Licence,File there,Also in,Your rule,Address of the project')

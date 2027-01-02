@@ -5,6 +5,7 @@ import type { Chosen, FormChoices } from '../choices/chosen.ts'
 import { fieldOfChoice, problemsOfChosen } from '../choices/later.ts'
 import type { TextKey } from '../i18n/index.ts'
 import { type Draft, inputOf, missingIn, needs, takesFiles } from '../starts/input.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { type AroundCall, type CallDraft, callDraftOf, type CallValue, callValueOf, emptyCall, placeOfCall, readCall, wholeCall } from './call.ts'
 import { readTries, type SafeAgain, type TriesDraft, triesDraft, type TryAgain, wholeTries } from './tries.ts'
 import { linesOf, USUAL_WHEN, type When, whenOf, type WhenProblem } from './when.ts'
@@ -132,8 +133,8 @@ export function read(draft: ScheduleDraft, input: ObjectData, ofPackage: OneSche
   const lines = 'lines' in when ? when.lines : []
   if (draft.isHolidays && draft.place === '') problems.set('leaveOut', 'schedules.form.place.missing')
   if (draft.isDays && draft.days.length === 0) problems.set('days', 'schedules.form.ownDays.missing')
-  const most = Number(draft.most.trim() || NaN)
-  const isMost = Number.isInteger(most) && most >= 1 && most <= MOST_CAUGHT_UP
+  const most = wholeNumberOf(draft.most) ?? 0
+  const isMost = most >= 1 && most <= MOST_CAUGHT_UP
   if (draft.catchUp === 'all' && !isMost) problems.set('catchUp', 'schedules.form.most.wrong')
   if (draft.catchUp === 'all' && draft.whileRunning === 'leave_out') problems.set('whileRunning', 'schedules.form.all.leavesOut')
   const { value: tryAgain, problems: ofTries } = readTries(draft.tries, safe, ofPackage?.tryAgain ?? null)
@@ -179,7 +180,7 @@ function fieldsOf({ fields }: ScheduleDraft, input: ObjectData, ofPackage: OneSc
       continue
     }
     const written = inputOf({ ...input, properties: { [name]: schema }, required: [name] }, { [name]: draft })
-    for (const place of written.unclear) problems.set(place, 'inbox.field.unclear')
+    for (const place of written.unclear) problems.set(place, 'unsure.number')
     if (written.unclear.length > 0) continue
     const value = written.input[name]
     for (const place of missingIn(schema, value, name)) problems.set(place, 'starts.field.missing')

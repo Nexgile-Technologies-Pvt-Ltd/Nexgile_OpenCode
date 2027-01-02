@@ -5,7 +5,8 @@
 import type { TFunction } from 'i18next'
 import type { MapAnswer, MapAskExample, MapAskReason, OwnMapStep } from '@nexgile/shared/cloud/company-map'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
-import { numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { notTakenInWords, numberInWords, otherOf, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { restsInWords } from '@nexgile/shared/databases/missing'
 
 /** What is asked when somebody presses an example. A page that somebody kept is called as its question. */
 export const exampleQuestion = ({ kind, text }: MapAskExample, t: TFunction): string => (kind === 'page' ? text : t(`companyMap.ask.example.${kind}`, { what: text }))
@@ -29,6 +30,30 @@ export function numberWords({ kind, value, unit }: Pick<AnswerCard, 'kind' | 'va
   if (kind !== 'number' || value === null) return null
   const beside = unitBeside(unit, language)
   return `${numberInWords(value, unit, language)}${beside === null ? '' : ` ${beside}`}`
+}
+
+/**
+ * What has to be known together with the number: whoever takes the number without it may take a wrong one. On the card it stands where the number is read; `saidOf` says it to
+ * somebody who does not see the card, and a chat that goes on from the answer begins with it.
+ */
+export function warningsOf(card: AnswerCard, t: TFunction, language: string): string[] {
+  const other = otherOf(card, language)
+  const { beside } = restsInWords(card, language, (key, values) => t(key, values))
+  return [
+    ...(card.notOurs ? [t('dataAnswer.notOurs')] : []), ...beside, ...(card.notTaken ? [notTakenInWords(card.notTaken, language, t)] : []),
+    ...(card.check.state !== 'differs' ? [] : other ? [t(other.key, other.values)] : [card.check.because ?? t('dataAnswer.check.differs')]),
+  ]
+}
+
+/** An answer as somebody hears it who does not see it come. The refusal of a source (`no`) is an alert, which is heard by itself. */
+export function saidOf({ card, no, reasons, which }: Pick<MapAnswer, 'card' | 'no' | 'reasons' | 'which'>, t: TFunction, language: string): string {
+  if (card) {
+    const number = numberWords(card, language)
+    const first = number !== null ? t('companyMap.ask.said.number', { number }) : card.kind === 'nothing' ? [t('dataAnswer.doesNotSay'), card.why].filter(Boolean).join(': ') : t('companyMap.ask.said.rows')
+    return [first, ...warningsOf(card, t, language)].join(' ')
+  }
+  if (which) return t('companyMap.ask.said.which', { question: which.question ?? t('companyMap.ask.which'), options: new Intl.ListFormat(language, { type: 'disjunction' }).format(which.options) })
+  return no ? '' : cannotWords(reasons, t)
 }
 
 const PROBLEMS: Readonly<Record<string, string>> = {

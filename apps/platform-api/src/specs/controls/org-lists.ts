@@ -19,6 +19,7 @@ import { limitReached, touchProject, type SpecsChangeActor, type SpecsContext } 
 import { loadControls } from './chain.ts'
 import { asksFor, countStates, foundControls, organisationsReasons, pageOf } from './page.ts'
 import { weakest } from './state.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 interface UsingProject {
   listId: string
@@ -34,7 +35,7 @@ async function usingProjects(tx: OrgTx, userId: string, who: Who, listId?: strin
     select u.list_id as "listId", p.id, p.key, left(p.name, 200) as name, coalesce(${viewableProjectCondition(tx, who)}, false) as visible
     from demand_list_projects u join spec_projects p on p.org_id = u.org_id and p.id = u.project_id and p.archived_at is null
     left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
-    where u.org_id = ${tx.orgId} ${listId === undefined ? tx.fragment`` : tx.fragment`and u.list_id = ${listId}`} order by lower(p.name), p.id`
+    where u.org_id = ${tx.orgId} ${listId === undefined ? tx.fragment`` : tx.fragment`and u.list_id = ${listId}`} order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`
 }
 
 const projectJson = ({ id, key, name }: UsingProject) => ({ id, key, name })

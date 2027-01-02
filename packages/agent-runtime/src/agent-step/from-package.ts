@@ -34,8 +34,9 @@ import {
   toolOf,
   useOf,
   whyNotInUse,
+  holdsAnswer,
 } from '@nexgile/agent-spec/schema'
-import { sourcesRuleOf, underSourcesRule } from '@nexgile/agent-spec/content-rules'
+import { rulesOfAnswer, underSourcesRule } from '@nexgile/agent-spec/content-rules'
 import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, type ExprType, type ExprValues, fillFromInput, type RunPerson } from '@nexgile/agent-spec/expr'
 import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, htmlRules, type HtmlRules, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
@@ -209,9 +210,10 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   }
 }
 
-/** What the package says, and never less than the rules of the area do. `every_sentence: false` in a step switches off what the agent says, and no rule. */
+/** What the package says, and never less than the rules of the area do. `every_sentence: false` alone in a step switches off what the agent says, and no rule. */
 function sourcesOf({ model, sources: ofAgent }: Agent, { sources: said = ofAgent, sourcesRule: rule = null, model: tried }: Pick<AgentRequestInput, 'sources' | 'sourcesRule' | 'model'>): Pick<AgentStepRequest['agent'], 'sources'> {
-  const holds = said?.every_sentence ? underSourcesRule(sourcesRuleOf(said), rule) : rule
+  const own = said ? rulesOfAnswer(said) : null
+  const holds = own ? underSourcesRule(own, rule) : rule
   return holds ? { sources: { ...holds, model: said?.model ?? tried ?? model } } : {}
 }
 
@@ -327,7 +329,7 @@ function helperOf(pkg: AgentPackage, agent: Agent, name: string, handsOver: read
   const writes = canChange(pkg, agent.id)
   return {
     agentId: agent.id, name, title: agent.title, writes, handsOver,
-    ...(agent.sources?.every_sentence && { needsSources: true as const }),
+    ...(holdsAnswer(agent.sources) && { needsSources: true as const }), ...(agent.sources?.what_was_done && { needsDeeds: true as const }),
     description: sentences(agent.title, agent.description, 'This is a helper: another agent, which knows only what you give it.', does(writes)),
     input: jsonSchemaOf(agent.input!), takes: agent.input!,
     requestFor,
@@ -516,7 +518,7 @@ export function knowledgeOfAgents(pkg: AgentPackage, agents: readonly string[]):
 /** What an object is. Where it lies in its source and who answers for it does not help a model. */
 function tellObject({ description, key, fields }: BusinessObject): Json {
   const shape = (field: ObjectField) => {
-    const { column: _, personal: __, ignore_changes: ___, written: ____, ...rest } = field
+    const { column: _, personal: __, ignore_changes: ___, written: ____, tax: _____, unit: ______, unit_field: _______, ...rest } = field as typeof field & { unit?: string; unit_field?: string }
     return jsonSchemaOf(rest)
   }
   return withoutGaps({ description, key, fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, shape(field)])) })

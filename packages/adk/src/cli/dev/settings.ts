@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Document, type Node } from 'yaml'
+import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Document, type Node, visit } from 'yaml'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { rolesAtWork } from '@nexgile/agent-spec/test-report'
 import type { Call, Option, Surroundings } from '../command.ts'
@@ -92,6 +92,11 @@ export interface DevFile {
   findingFor(field: string, message: string): Finding | null
 }
 
+const WINDOWS_PATH = 'Between double quotes, "\\" begins a sign that is written out, such as "\\n" for a new line. Write a path of Windows between single quotes, or with "/": \'C:\\tools\\server.exe\', "C:/tools/server.exe".'
+const SAID: Partial<Record<string, string>> = { DUPLICATE_KEY: 'The same setting is there twice.', BAD_DQ_ESCAPE: WINDOWS_PATH }
+/** What `"C:\new"` is for YAML: a drive, and then a sign that stands in no path. So is `"C:\Program Files"`, where `\P` is a sign between two paragraphs. */
+const SLIPPED = /^[a-z]:[\p{Cc}\p{Zl}\p{Zp}\u00a0]/iu
+
 export function readDevFile(folder: string, given: string | undefined, { cwd }: Surroundings): DevFile {
   const path = given === undefined ? resolve(folder, DEV_FILE) : resolve(cwd, given)
   const name = shown(path, cwd)
@@ -112,7 +117,9 @@ export function readDevFile(folder: string, given: string | undefined, { cwd }: 
     return { file: name, line, column: col, code, severity: 'error', place, message }
   }
   // the words of the library can repeat a part of the text, and that may be a key in the wrong place
-  const findings = document.errors.slice(0, 5).map(({ pos: [offset], code }) => at(offset, '', code === 'DUPLICATE_KEY' ? 'The same setting is there twice.' : `This is no YAML (${code.toLowerCase().replaceAll('_', ' ')}).`))
+  const errors = document.errors.filter(({ code, pos: [offset] }, n, all) => code !== 'BAD_DQ_ESCAPE' || all.findIndex((one) => one.code === code && lines.linePos(one.pos[0]).line === lines.linePos(offset).line) === n)
+  const findings = errors.slice(0, 5).map(({ pos: [offset], code }) => at(offset, '', SAID[code] ?? `This is no YAML (${code.toLowerCase().replaceAll('_', ' ')}).`))
+  visit(document, { Scalar: (_, { type, value, range }) => void (type === 'QUOTE_DOUBLE' && SLIPPED.test(String(value)) && findings.push(at(range![0], '', WINDOWS_PATH))) })
   const read: unknown = findings.length > 0 ? null : document.toJS({ maxAliasCount: 100 })
   const value = isGroup(read) ? read : {}
   const say = (place: string, message: string) => findings.push(at(offsetOf(document, place), place, message))

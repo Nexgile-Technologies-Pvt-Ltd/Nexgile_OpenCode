@@ -19,10 +19,12 @@ import {
 import { figurePercents, GRADES_BETWEEN } from '@nexgile/spec-model/rule-samples'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { formatNumber, formatPercent } from '../../format'
+import { RULE_GRADE_PREFIX } from '../../security/clear-browser-data'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { safeStorage } from '../agent/chat/drawer-state'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { compareNames } from '../by-name'
 
 const L = RULE_SAMPLE_LIMITS
 
@@ -169,7 +171,7 @@ export function peopleToOffer(areas: RuleCheckAreas): OfferedPerson[] {
     const rules = Object.values(a.counts).reduce((n, r) => n + r, 0)
     for (const id of a.proposed) knows.set(id, (knows.get(id) ?? 0) + rules)
   }
-  return areas.people.map((p) => ({ id: p.id, name: p.name, knows: knows.get(p.id) ?? 0 })).toSorted((a, b) => b.knows - a.knows || (a.name ?? '').localeCompare(b.name ?? '') || (a.id < b.id ? -1 : 1))
+  return areas.people.map((p) => ({ id: p.id, name: p.name, knows: knows.get(p.id) ?? 0 })).toSorted((a, b) => b.knows - a.knows || compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1))
 }
 
 // ---- an answer ----
@@ -199,9 +201,10 @@ export interface KeptAnswer {
   /** The rule's words, to name it by. */
   text: string
   body: GradeRuleBody
+  /** With it the answer goes when the person leaves the organisation (`security/left-organisation.ts`). */
+  orgId?: string
 }
-const STORE = 'nexgile.specs.ruleGrade.'
-const keyOf = (userId: string, sampleId: string) => `${STORE}${userId}.${sampleId}`
+const keyOf = (userId: string, sampleId: string) => `${RULE_GRADE_PREFIX}${userId}.${sampleId}`
 
 /** One for each person and sample: the next rule comes with the answer to this one. */
 export function readKept(userId: string, sampleId: string, storage: Pick<Storage, 'getItem'> | null = safeStorage()): KeptAnswer | null {

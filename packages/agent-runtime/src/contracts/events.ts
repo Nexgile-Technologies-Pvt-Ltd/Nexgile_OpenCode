@@ -10,7 +10,7 @@ import type { ComputerReason } from './computers.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelMeasured, ModelName, ModelUsage, RequestLevel } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
-import type { BelowLeast, CheckedSentences, SentenceShare } from './sentences.ts'
+import type { BelowLeast, CheckedSentences, DeedShare, SentenceShare } from './sentences.ts'
 import type { ExchangeMark, LeavesRecord, ReadUse } from './tools.ts'
 
 /**
@@ -50,6 +50,7 @@ export type RunEvent =
   | StepRetried
   | RunRepeated
   | RunTriedAgain
+  | RunSettled
   | StepsTaken
   | AnswersPinned
   | HelperAsked
@@ -68,7 +69,8 @@ export type RunEvent =
   | KeptFound
   | KnowledgeKept
   | SourcesCompared
-  | SentencesChecked
+  | SentencesCheckedAlone
+  | SentencesCheckedWithDeeds
   | FitChecked
   | CodeAsked
   | CodeEnded
@@ -122,6 +124,7 @@ export type RunEvent =
   | CaseClassed
   | CaseClassAsked
   | CaseClassDecided
+  | TextTranslated
   | RunStopped
   | RunPausedUntil
   | RunContinued
@@ -621,6 +624,17 @@ interface RunRepeated {
 }
 
 /**
+ * A person has looked at a run that ended in the middle, and nothing is left to do there: what it has done in other systems may stay or was taken back, and somebody has done the
+ * rest by hand or nobody needs it. It comes after the end, once in a run. From then on no step of the run is tried again.
+ */
+interface RunSettled {
+  type: 'run.settled'
+  v: 1
+  person: string
+  reason: string
+}
+
+/**
  * A run that failed is tried again as a whole, because its start says so (STP-5): by itself, or because a person did not want to wait (the actor). It
  * stands in the record of both, as `run.repeated`.
  */
@@ -879,7 +893,7 @@ interface MemoryProposed {
  * The sentences of an answer were held against what its agent has read (SAF-5). It is written for each answer that was looked at, and once more when
  * a person has decided: the last one of a step says what holds.
  */
-interface SentencesChecked extends SentenceShare {
+interface SentencesCheckedAlone extends Omit<SentenceShare, 'deeds'> {
   type: 'sentences.checked'
   v: 1
   step: string
@@ -896,6 +910,12 @@ interface SentencesChecked extends SentenceShare {
   /** Why no model has said what the sentences mean, such as `unavailable`. Null: one has, or a program was enough. */
   without: string | null
   output: CheckedSentences
+}
+
+/** The sentences about what was done or will be done were held against that. In `sentences`, those have a `deed`. */
+interface SentencesCheckedWithDeeds extends Omit<SentencesCheckedAlone, 'v'> {
+  v: 2
+  deeds: DeedShare
 }
 
 /**
@@ -1974,6 +1994,40 @@ interface CaseClassDecided {
   note: string | null
 }
 
+/** A text that a model has put into another language, paragraph by paragraph (`../translations`). */
+export interface TranslatedWords {
+  text: string
+  /** The language in which it is written, as the model says: `pl`. */
+  from: string
+  /** `said` is null where nothing had to be translated. */
+  pieces: Array<{ text: string; said: string | null }>
+  /** Numbers, amounts, days, codes and addresses that stand in one of the two alone. `isShort`: whole sentences are missing. */
+  differs: { missing: string[]; added: string[]; isShort: boolean }
+}
+
+/**
+ * Somebody has read what an approval or a question says in their own language (#2215). What they decide on is the text itself, and its translation stands here word
+ * for word: so it can be seen later what they had before them.
+ */
+interface TextTranslated {
+  type: 'text.translated'
+  v: 1
+  /** One of the two. */
+  approvalId: string | null
+  questionId: string | null
+  person: string
+  /** Into which one: `de`. */
+  language: string
+  /** `house/large`. Null: there was no text in it. */
+  model: string | null
+  /** What it cost for this person. Zero when somebody else had read the same in this language before. */
+  costUsd: Decimal
+  /** Those that were in another language. */
+  texts: TranslatedWords[]
+  /** So many more texts were not translated, because all of them together are longer than a person reads. */
+  leftOut: number
+}
+
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
 interface RunStopped {
   type: 'run.stopped'
@@ -2052,6 +2106,7 @@ export const RUN_EVENTS = {
   'step.retried': [1],
   'run.repeated': [1],
   'run.tried_again': [1],
+  'run.settled': [1],
   'steps.taken': [1],
   'answers.pinned': [1],
   'helper.asked': [1],
@@ -2067,7 +2122,7 @@ export const RUN_EVENTS = {
   'kept.found': [1],
   'knowledge.kept': [1],
   'sources.compared': [1],
-  'sentences.checked': [1],
+  'sentences.checked': [1, 2],
   'fit.checked': [1],
   'code.asked': [1],
   'code.ended': [1, 2],
@@ -2115,6 +2170,7 @@ export const RUN_EVENTS = {
   'case.classed': [1],
   'case.class_asked': [1],
   'case.class_decided': [1],
+  'text.translated': [1],
   'run.stopped': [1, 2],
   'run.continued': [1],
   'run.finished': [1, 2],

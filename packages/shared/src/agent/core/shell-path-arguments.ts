@@ -16,7 +16,7 @@ import { findGitRepositoryRoot } from '../../prompts/developer-context.ts';
 import { isDirectory } from '../../utils/paths.ts';
 import { parseBash } from '../bash-parse.ts';
 import { changedDirectory } from './folder-scope.ts';
-import { collectShellCommands, commandBaseName, nestedScript, normalizeAmpersandRedirects, separateHeredocs, shellPathToNative, unquote, unwrapCommand } from './shell-commands.ts';
+import { collectShellCommands, commandBaseName, nestedScript, normalizeAmpersandRedirects, separateHeredocs, shellPathFrom, shellPathToNative, unquote, unwrapCommand } from './shell-commands.ts';
 
 export interface ShellPathArgument {
   path: string;
@@ -123,7 +123,7 @@ class ShellLine {
       let rest = argv.slice(1);
       for (; rest[0] === '-C' && rest[1]; rest = rest.slice(2)) {
         this.name(rest[1]);
-        this.folders = this.folders.map((folder) => resolve(folder, rest[1]!));
+        this.folders = this.folders.map((folder) => shellPathFrom(folder, rest[1]!, this.platform));
       }
       words = [...words, ...rest];
       for (const word of rest) this.revision(word);
@@ -162,6 +162,11 @@ class ShellLine {
     const looksLikePath = !/\s/.test(word) && (/[/.*?[]/.test(word) || word.startsWith('~'));
     for (const cwd of this.folders) {
       if (looksLikePath || existsSync(resolve(cwd, word))) this.keep(word, cwd);
+      // Through a link and up again, a program opens another file than the word says
+      if (word.includes('..')) {
+        const opened = shellPathFrom(cwd, word.replace(/^~(?=\/|$)/, homedir()), this.platform);
+        if (opened !== resolve(cwd, word)) this.keep(opened, cwd);
+      }
     }
   }
 

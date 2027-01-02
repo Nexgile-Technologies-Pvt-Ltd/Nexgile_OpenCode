@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DOCUMENT_VERSION_KINDS, SPEC_ACTIVITY_AREAS, SPEC_ACTIVITY_PROGRAMS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
+import { DayFilter } from '@nexgile/ui/day-filter'
 import { ArrowRight, CalendarDays, FileSpreadsheet, History } from 'lucide-react'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -18,7 +19,7 @@ import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { peopleOf } from '../areas/model'
 import { projectAllows } from '../permissions'
-import { byTitle } from '../by-name'
+import { byTitle, compareNames } from '../by-name'
 import type { ActivityLookup } from '../components/ActivityList'
 import { linkedSettings } from '../components/activity-place'
 import { NotRead, useChoices } from '../components/choices'
@@ -166,7 +167,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     setNamesRound((n) => n + 1)
     if (specs.error !== null) void specsStore.refresh()
   }
-  const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
+  const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => compareNames(a.label, b.label))
   const skillChoices = documentChoices.filter((d) => d.skill)
   const groups = shows === 'versions' && page.status === 'ready' ? historyGroups(page.items) : []
   const set = (change: Partial<TimelineFilters>) => navigateShell(`${currentPath()}${searchOfVersions({ ...filters, ...change })}`, { replace: true })
@@ -188,11 +189,11 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     <>
       <label className="flex flex-col gap-1 text-label-sm">
         {t('specs.versions.timeline.since')}
-        <input type="date" className={dateField} value={from.since} onChange={(e) => change({ since: e.target.value })} data-history-filter="since" />
+        <DayFilter className={dateField} value={from.since} onDay={(since) => change({ since })} data-history-filter="since" />
       </label>
       <label className="flex flex-col gap-1 text-label-sm">
         {t('specs.versions.timeline.until')}
-        <input type="date" className={dateField} value={from.until} onChange={(e) => change({ until: e.target.value })} data-history-filter="until" />
+        <DayFilter className={dateField} value={from.until} onDay={(until) => change({ until })} data-history-filter="until" />
       </label>
     </>
   )

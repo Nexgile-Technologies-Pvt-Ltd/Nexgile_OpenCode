@@ -28,7 +28,9 @@ test('the tables of the map are written in one file, and read by few', () => {
   // whoever deletes, exports or removes what an organisation has names them too, the job of the matches asks whether one still counts, a run of the drafting agent shows how the entries stand that it
   // wrote, and the home in a repository asks which entries say something else than their file (USE-9): both for themselves, and only somebody who may ask every source gets their answer. A number that
   // is watched keeps a digest of what it means, and nothing of the texts themselves (USE-6). A program that takes its own drafts back asks which of them somebody decided on, and leaves those (drafts.ts)
-  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/drafts.ts', 'company-map/files/home/store.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/papers/changes/look.ts', 'company-map/papers/forget.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts', 'company-map/watched-numbers/store.ts'])
+  expect(having(/`company_map_(?:entries|texts)`|\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/, /^company-map\//)).toEqual(['company-map/access.ts', 'company-map/counting.ts', 'company-map/drafting/view.ts', 'company-map/drafts.ts', 'company-map/files/home/store.ts', 'company-map/matches/store.ts', 'company-map/notes/store.ts', 'company-map/papers/changes/look.ts', 'company-map/papers/forget.ts', 'company-map/privacy.ts', 'company-map/store.ts', 'company-map/versions/store.ts', 'company-map/watch/store.ts', 'company-map/watched-numbers/store.ts'])
+  // the clock asks for the sources with a question about an entry that was written anew since, and gets their numbers alone (CMP-8)
+  expect(bodyOf('company-map/watch/store.ts', 'sourcesDue')).toMatch(/Promise<Array<\{ orgId: string; sourceId: string \}>>[\s\S]*company_map_entries/)
   expect(bodyOf('company-map/watched-numbers/store.ts', 'meaningOf')).toMatch(/Promise<string \| null>[\s\S]*company_map_texts[\s\S]*return createHash\(/)
   expect(having(/\b(?:from|join)\s+company_map_(?:entries|texts|versions|decisions)\b/i, /^(?!company-map\/)/)).toEqual(['knowledge/removal/places.ts'])
 })
@@ -109,8 +111,9 @@ test('PRV-2: an answer comes out of what counts, and a measurement of a new vers
   const answer = code.get('company-map/ask/answer.ts')!
   for (const [called, ...passes] of answer.matchAll(/\b(?:sourcesFor|mapFor|countingEntries)\((?:[^()]|\([^()]*\))*\)/g)) expect([called, called.includes('q.mapAt'), passes]).toEqual([called, true, []])
   expect([...answer.matchAll(/\bsourcesFor\(/g)].length).toBeGreaterThan(0)
-  expect(having(/\b(?:mapFor|countingEntries)\(/, /^company-map\/ask\//)).toEqual(['company-map/ask/sources.ts'])
+  expect(having(/\b(?:mapFor|countingEntries)\(/, /^company-map\/ask\//)).toEqual(['company-map/ask/sources.ts', 'company-map/ask/what-stands-there.ts'])
   expect(code.get('company-map/ask/sources.ts')!).toContain('mapFor(tx, true, asker.userId, at, asker.readers, mapAt)')
+  expect(code.get('company-map/ask/what-stands-there.ts')!).toContain('...(mapAt !== undefined && { at: mapAt })')
 })
 
 test('the versions: nobody goes back without the right to approve and a session, and going back takes the way of every decision', () => {
@@ -165,6 +168,7 @@ test('the home in a repository: a person chooses it who may approve and may ask 
 const READERS: Record<string, string> = {
   'company-map/across/map.ts': 'no place: a question of a chat, and the entries of its answer stand in its own record',
   'company-map/ask/sources.ts': 'no place: the first examples of the page Ask, looked up each time that somebody opens it',
+  'company-map/ask/what-stands-there.ts': 'no place: whether a word of the question is explained in the map, looked up for one answer',
   'company-map/drafting/numbers/map.ts': 'no place: the numbers of a draft are tried in a copy of the map, and nothing of it is kept',
   'company-map/kept/number.ts': 'no place: a page is offered a number, and when somebody takes it the page says so (company-map/kept/ask.ts)',
   'company-map/leads/thing.ts': 'no place: the page of a thing shows which system leads today',

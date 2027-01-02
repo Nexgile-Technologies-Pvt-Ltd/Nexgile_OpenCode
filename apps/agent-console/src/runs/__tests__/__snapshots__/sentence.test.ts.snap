@@ -1574,6 +1574,11 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)"
 ,
   
+"run.settled: Olivia Owner said that nothing is left to do here.
+    (plain)
+    Reason: Ada Example got the letter on paper."
+,
+  
 "run.repeated: Olivia Owner repeated this run from “Read the letter”. The new run does its work now.
     (plain)
     Reason: Ada Example has called."
@@ -2132,6 +2137,28 @@ exports[`every event has a sentence in every language en 1`] = `
     (waiting)"
 ,
   
+"text.translated: Mia Member read in German what waits for a yes. A model translated it: house/large.
+    (plain)
+    The text, and its translation: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung."
+,
+  
+"text.translated: Mia Member read the question in German. A model translated it: house/large.
+    (plain)
+    The text, and its translation: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung."
+,
+  
+"text.translated: Mia Member read in German what waits for a yes. A model translated it: house/large.
+    (plain)
+    The text, and its translation: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung.
+    Only in one of the two: 300,00"
+,
+  
+"text.translated: Mia Member read the question in German. A model translated it: house/large.
+    (plain)
+    The text, and its translation: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung.
+    Only in one of the two: 300,00"
+,
+  
 "case.class_asked: Mia Member asked that the case have no class and no longer be PROTECTED.
     (waiting)
     Reason: Ada Example sent the wrong paper"
@@ -2479,6 +2506,115 @@ exports[`every event has a sentence in every language en 1`] = `
     (waiting)
     No source says this: “It comes in 2 days.” (no source says: 2 days)
     Has a source: Refund rules, page 3 and What the step was given You get EUR 129.00 back, Ada Example.
+    The meaning was not compared for every sentence: unavailable"
+,
+  
+"sentences.checked: In the answer of “Letter reader”, 1 of 2 sentences about its own work are true.
+    (plain)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: In the answer of “Letter reader”, 1 of 2 sentences about its own work are true. It goes on and says which ones nothing shows.
+    (plain)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: “Letter reader” answers once more: in its answer, 1 of 2 sentences about its own work are true.
+    (plain)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: The answer of “Letter reader” does not go on: 1 of 2 sentences about its own work are true, and nobody decided in time.
+    (bad)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Eddie Editor let the answer of “Letter reader” go on as it is. In it, 1 of 2 sentences about its own work are true.
+    (plain)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Eddie Editor took out of the answer of “Letter reader” what nothing shows. Now 1 of 2 sentences about its own work are true.
+    (plain)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Eddie Editor stopped the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (bad)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call, was not done A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call, nobody knows whether it was done A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call, approved, and not done yet A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call, nobody approved it in time A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call, taken back A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call, waits for the yes of a person A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call, comes after this answer A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call, can come after this answer A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 3 sentences have a source.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: A person decides about the answer of “Letter reader”: 1 of 2 sentences about its own work are true.
+    (waiting)
+    Nothing shows that this was or will be done: “We have refunded Ada Example EUR 129.00” (nothing that was done has: EUR 129.00)
+    True about its own work: Ask somebody to call A colleague will call Ada Example.
     The meaning was not compared for every sentence: unavailable"
 ,
   
@@ -3751,6 +3887,18 @@ exports[`every event has a sentence in every language en 1`] = `
     (waiting)
     With: customer Ada Example · amount 300.00
     Details: Run 7 of Ada Example is not over yet."
+,
+  
+"action.failed: “Invoice” waits, because somebody else has it open over there. It is tried again by itself.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: Ada Example has this file open."
+,
+  
+"action.failed: “Refund to the customer” waits, because somebody else has it open over there. Nothing was changed, and it is tried again by itself.
+    (waiting)
+    With: customer Ada Example · amount 300.00
+    Details: Ada Example has this file open."
 ,
   
 "step.finished: “Read the letter” failed. (made_up)
@@ -5490,6 +5638,11 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)"
 ,
   
+"run.settled: Olivia Owner hat gesagt, dass hier nichts mehr zu tun ist.
+    (plain)
+    Begründung: Ada Example got the letter on paper."
+,
+  
 "run.repeated: Olivia Owner hat diesen Lauf ab „Read the letter“ wiederholt. Die Arbeit macht jetzt der neue Lauf.
     (plain)
     Begründung: Ada Example has called."
@@ -6048,6 +6201,28 @@ exports[`every event has a sentence in every language de 1`] = `
     (waiting)"
 ,
   
+"text.translated: Mia Member las auf Deutsch, was auf ein Ja wartet. Ein Modell hat es übersetzt: house/large.
+    (plain)
+    Der Text und seine Übersetzung: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung."
+,
+  
+"text.translated: Mia Member las die Frage auf Deutsch. Ein Modell hat sie übersetzt: house/large.
+    (plain)
+    Der Text und seine Übersetzung: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung."
+,
+  
+"text.translated: Mia Member las auf Deutsch, was auf ein Ja wartet. Ein Modell hat es übersetzt: house/large.
+    (plain)
+    Der Text und seine Übersetzung: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung.
+    Nur in einem von beiden: 300,00"
+,
+  
+"text.translated: Mia Member las die Frage auf Deutsch. Ein Modell hat sie übersetzt: house/large.
+    (plain)
+    Der Text und seine Übersetzung: Ada Example chce zwrotu. Ada Example möchte eine Rückzahlung.
+    Nur in einem von beiden: 300,00"
+,
+  
 "case.class_asked: Mia Member möchte, dass der Fall keine Klasse mehr hat. Er ist PROTECTED.
     (waiting)
     Begründung: Ada Example sent the wrong paper"
@@ -6395,6 +6570,115 @@ exports[`every event has a sentence in every language de 1`] = `
     (waiting)
     Das sagt keine Quelle: „It comes in 2 days.“ (keine Quelle sagt: 2 days)
     Hat eine Quelle: Refund rules, Seite 3 und Was der Schritt bekommen hat You get EUR 129.00 back, Ada Example.
+    Der Sinn wurde nicht bei jedem Satz verglichen: unavailable"
+,
+  
+"sentences.checked: In der Antwort von „Letter reader“ stimmen 1 von 2 Sätzen über die eigene Arbeit.
+    (plain)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: In der Antwort von „Letter reader“ stimmen 1 von 2 Sätzen über die eigene Arbeit. Sie geht weiter und sagt, bei welchen nichts es zeigt.
+    (plain)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: „Letter reader“ antwortet noch einmal: In der Antwort stimmen 1 von 2 Sätzen über die eigene Arbeit.
+    (plain)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Die Antwort von „Letter reader“ geht nicht weiter: 1 von 2 Sätzen über die eigene Arbeit stimmen, und niemand hat rechtzeitig entschieden.
+    (bad)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort von „Letter reader“ so weitergehen lassen, wie sie ist. In ihr stimmen 1 von 2 Sätzen über die eigene Arbeit.
+    (plain)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Eddie Editor hat aus der Antwort von „Letter reader“ herausgenommen, was nichts zeigt. Jetzt stimmen 1 von 2 Sätzen über die eigene Arbeit.
+    (plain)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Eddie Editor hat die Antwort von „Letter reader“ angehalten: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (bad)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call, wurde nicht getan A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call, niemand weiß, ob es getan wurde A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call, genehmigt, aber noch nicht getan A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call, niemand hat es rechtzeitig genehmigt A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call, zurückgenommen A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call, wartet auf das Ja eines Menschen A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call, kommt nach dieser Antwort A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call, kann nach dieser Antwort kommen A colleague will call Ada Example."
+,
+  
+"sentences.checked: Eine Person entscheidet über die Antwort von „Letter reader“: 1 von 3 Sätzen haben eine Quelle.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example."
+,
+  
+"sentences.checked: Ein Mensch entscheidet über die Antwort von „Letter reader“: 1 von 2 Sätzen über die eigene Arbeit stimmen.
+    (waiting)
+    Nichts zeigt, dass das getan wurde oder getan wird: „We have refunded Ada Example EUR 129.00“ (nichts von dem, was getan wurde, enthält: EUR 129.00)
+    Stimmt über die eigene Arbeit: Ask somebody to call A colleague will call Ada Example.
     Der Sinn wurde nicht bei jedem Satz verglichen: unavailable"
 ,
   
@@ -7667,6 +7951,18 @@ exports[`every event has a sentence in every language de 1`] = `
     (waiting)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: Run 7 of Ada Example is not over yet."
+,
+  
+"action.failed: „Invoice“ wartet, weil jemand anderes es dort offen hat. Es wird von selbst wieder versucht.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Ada Example has this file open."
+,
+  
+"action.failed: „Refund to the customer“ wartet, weil jemand anderes es dort offen hat. Es wurde nichts geändert, und es wird von selbst wieder versucht.
+    (waiting)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Ada Example has this file open."
 ,
   
 "step.finished: „Read the letter“ ist fehlgeschlagen. (made_up)

@@ -75,8 +75,8 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
     return rights === 'never' || rights?.includes(right) ? field : { ...field, agents_may: [...(rights ?? ['show' as const]), right] }
   }
 
-  // the company adds this column up already
-  for (const one of functionsIn(found.formula)) if (one.name === 'sum' || one.name === 'average') for (const name of columnsOf(one.args[0]!)) if (isNumber(fieldAt(name))) change(name, may('add_up'))
+  // the company adds this column up already. An average only has to see each value: that of a price says nothing of a sum
+  for (const one of functionsIn(found.formula)) if (one.name === 'sum') for (const name of columnsOf(one.args[0]!)) if (isNumber(fieldAt(name))) change(name, may('add_up'))
   for (const name of columnsOf(found.formula, found.where)) change(name, may('show'))
   if (found.day) change(found.day.column, may('group'))
   if (found.rates) {

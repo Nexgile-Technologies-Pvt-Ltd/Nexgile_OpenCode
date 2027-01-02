@@ -78,10 +78,10 @@ function OnTheirWay({ chat: { waiting, wakers, isAwake }, outgoing, onAgain, onT
         if (one.state !== 'failed') return <Line key={one.id} text={one.text} state={one.state}>{one.state === 'sending' ? t('cloud.sharedChat.reader.sending') : waits}</Line>
         const problem = sharedProblem(one.error)
         return (
-          <Line key={one.id} text={one.text} state="failed">
+          <Line key={one.id} id={`unsent-${one.id}`} text={one.text} state="failed">
             <span role="alert" className="text-destructive">{t('cloud.sharedChat.reader.notSent')}{' '}{!problem.silent && t(problem.key, problem.values)}</span>
-            <button type="button" className={LINK} onClick={() => onAgain(one)}>{t('cloud.sharedChat.reader.again')}</button>
-            <button type="button" className={LINK} onClick={() => onTakeBack(one)}>{t('cloud.sharedChat.reader.takeBack')}</button>
+            <button type="button" aria-describedby={`unsent-${one.id}`} className={LINK} onClick={() => onAgain(one)}>{t('cloud.sharedChat.reader.again')}</button>
+            <button type="button" aria-describedby={`unsent-${one.id}`} className={LINK} onClick={() => onTakeBack(one)}>{t('cloud.sharedChat.reader.takeBack')}</button>
           </Line>
         )
       })}
@@ -89,10 +89,10 @@ function OnTheirWay({ chat: { waiting, wakers, isAwake }, outgoing, onAgain, onT
   )
 }
 
-function Line({ text, state, children }: { text: string; state: 'waits' | Outgoing['state']; children: React.ReactNode }) {
+function Line({ id, text, state, children }: { id?: string; text: string; state: 'waits' | Outgoing['state']; children: React.ReactNode }) {
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-raised px-3 py-2" data-shared-sent={state}>
-      <span dir="auto" className="line-clamp-4 text-label whitespace-pre-wrap wrap-anywhere">{text}</span>
+      <span id={id} dir="auto" className="line-clamp-4 text-label whitespace-pre-wrap wrap-anywhere">{text}</span>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label-sm text-tertiary">{children}</span>
     </li>
   )

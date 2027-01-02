@@ -11,7 +11,7 @@ import { installedRelease } from './installed-release.ts'
 export const TALK_AREAS = ['talk-one', 'talk-two', 'talk-three', 'talk-four', 'talk-five', 'talk-six', 'talk-seven']
 
 /** Those of the pages for employees (#1986): with files, with thumbs, and with a page that says how they look. */
-export const WORK_AREAS = ['desk-one', 'desk-two', 'desk-three', 'desk-four', 'desk-five', 'desk-six']
+export const WORK_AREAS = ['desk-one', 'desk-two', 'desk-three', 'desk-four', 'desk-five', 'desk-six', 'desk-adze']
 
 /** A second agent, for whoever may choose. */
 const LETTERS = `id: letters
@@ -156,8 +156,8 @@ export function deskSays({ asked, answers, isSummary }: Heard): Says {
     return answers.length === 0 ? { tool: 'find-rules', input: { question: said } } : `**Within 30 days.** ${sign ?? ''}\n\n- A lamp comes back.\n- Money goes back.`
   }
   // what a model could be made to say
-  const wild = /Say exactly: (.+)/s.exec(said)?.[1]
-  if (wild !== undefined) return wild
+  const wild = /Say exactly(, slowly)?: (.+)/s.exec(said)
+  if (wild) return wild[1] === undefined ? wild[2]! : { pieces: wild[2]!.match(/.{1,4}/gs)!, everyMs: 25 }
   if (/slowly/.test(said)) return { pieces: SLOW.split(/(?<= )/), everyMs: 120 }
   return 'We are open until six.'
 }
@@ -200,5 +200,10 @@ export class TalkDesk {
     const releaseId = await installedRelease(program, { files: new Map(Object.entries(TIME_OFF).map(([path, text]) => [path, new TextEncoder().encode(text)])) }, area)
     const result = await releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
     if (result.kind === 'refused') throw new Error(result.message)
+  }
+
+  /** Somebody has repaired it: its next version is there, and new conversations take it. */
+  async repairIn(program: Program, area: string): Promise<void> {
+    await helpdeskIn(program, withDamage(), area)
   }
 }

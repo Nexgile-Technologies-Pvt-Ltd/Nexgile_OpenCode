@@ -93,6 +93,7 @@ import { useWorkList } from './use-work-list'
 import { WorkBar } from './WorkBar'
 import { pickerKinds } from '../items/context-model'
 import { isStatusId, statusChange, statusChoices } from '../items/statuses'
+import { compareNames } from '../by-name'
 
 /** How often "My work" reads its rows again (and on focus). */
 export const MY_WORK_REFRESH_MS = 60_000
@@ -253,7 +254,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   // SAG-08: Check against code, under the heading of a project's list
   const [askedCheck, setAskedCheck] = useState(() => (myWork ? null : checkOf(props.search ?? currentSearch())))
   const [checking, setChecking] = useState(askedCheck !== null)
-  const checkSpecs = useMemo(() => [...allNames.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => a.name.localeCompare(b.name)), [allNames.specs])
+  const checkSpecs = useMemo(() => [...allNames.specs].map(([specId, s]) => ({ id: specId, name: s.name })).sort((a, b) => compareNames(a.name, b.name)), [allNames.specs])
   const closeCheck = () => {
     setChecking(false)
     setAskedCheck(null)

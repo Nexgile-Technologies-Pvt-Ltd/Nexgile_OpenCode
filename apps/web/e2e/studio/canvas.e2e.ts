@@ -19,6 +19,7 @@ import { signedInRequestContext, STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { holds } from '../support/waits.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
 import { ALL_ON, closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
 
@@ -35,6 +36,10 @@ const details = (page: Page, id: string) => page.locator(`[data-step-details="${
 const steps = (page: Page) => page.locator('[data-step]').evaluateAll(cards => cards.map(card => card.getAttribute('data-step')!))
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('data-step') ?? document.activeElement?.tagName)
 const inView = (locator: Locator) => expect(locator).toBeInViewport({ ratio: 0.9 })
+const isSeen = (locator: Locator) => locator.evaluate((one) => {
+  const { left, top, height } = one.getBoundingClientRect()
+  return one.contains(document.elementFromPoint(left + 20, top + height / 2))
+})
 
 /** Where each card stands in the picture, whatever the window and the size. */
 const places = (page: Page) => page.locator('[data-canvas-picture] [data-step]').evaluateAll(cards => cards.map((card) => {
@@ -255,6 +260,10 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   await expect(page.locator('[data-step-details]')).toHaveCount(0)
   await search.fill('Failed')
   await inView(step(page, 'failed'))
+  // Whoever goes on with the keyboard right after the last letter keeps sight of the step that they are on
+  await search.fill('Fail')
+  await step(page, order[0]!).focus()
+  await holds(() => isSeen(step(page, order[0]!)), true, 600, 'whether the step with the focus can be seen')
   // The choice is kept in this browser
   await page.reload()
   await expect(canvas(page, 'list')).toBeVisible()

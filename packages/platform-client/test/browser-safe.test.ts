@@ -1246,6 +1246,7 @@
  * Another sign-in service for a Runtime that Nexgile hosts (END-5: whether its people are the same, until when they are found, and whose addresses count) makes it 2,360 KB and 581 KB.
  * The name of whoever is responsible in the filter of the company map (PRV-6), and what somebody hears before a machine is emptied (MCH-11), 1 KB together, make it 2,361 KB and 581 KB.
  * What a colleague changed meanwhile in the same words of Specs (#2523), and an email that never arrives (END-5: who hears of it, and the right address), 3 KB together, make it 2,364 KB and 582 KB.
+ * The same for 20 more routes of Specs (what the person saw of the words they change, #2523, 2 KB) makes it 2,366 KB and 582 KB.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1261,7 +1262,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 2365 * 1024, gzipBytes: 582 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 2367 * 1024, gzipBytes: 583 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

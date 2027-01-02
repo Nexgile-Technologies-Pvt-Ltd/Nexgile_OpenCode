@@ -2,7 +2,7 @@
  * Blocks as Markdown again. A text that a model wrote goes between words that somebody else wrote only in this form: a fence without an end or the
  * address of a picture would otherwise change what stands behind it, or let a program that shows the file ask an outside server.
  */
-import { asPlainMarkdown, type Block, blocksOf, plainWords, type Words } from './markdown.ts'
+import { asPlainMarkdown, type Block, blocksOf, type Letters, plainWords, trimmed, type Words } from './markdown.ts'
 
 /** Where the words stand. In a cell and in a heading there is only one line. */
 type Room = 'lines' | 'line' | 'cell'
@@ -41,16 +41,17 @@ export function markdownOf(blocks: readonly Block[]): string {
       written.push('', under(open.at(-1)?.indent ?? 0, inMarkdown(block.words, 'lines').split('\n').map((line) => `${quote}${line}`).join('\n')))
       continue
     }
-    open = []
+    open = open.slice(0, 'depth' in block ? block.depth : 0)
+    const inside = (text: string) => under(open.at(-1)?.indent ?? 0, text)
     if (block.kind === 'heading') written.push('', `${'#'.repeat(block.level)} ${inMarkdown(block.words, 'line')}`)
     else if (block.kind === 'line') written.push('', '---')
     else if (block.kind === 'code') {
       const fence = '`'.repeat(Math.max(3, longest(block.text) + 1))
-      written.push('', `${fence}\n${block.text}\n${fence}`)
+      written.push('', inside(`${fence}\n${block.text}\n${fence}`))
     } else {
       const row = (cells: readonly string[]) => `| ${cells.join(' | ')} |`
       const words = (cells: ReadonlyArray<readonly Words[]>) => row(block.sides.map((_, index) => inMarkdown(cells[index] ?? [], 'cell')))
-      written.push('', [words(block.head), row(block.sides.map((side) => ({ left: '---', center: ':-:', right: '--:' })[side])), ...block.rows.map(words)].join('\n'))
+      written.push('', inside([words(block.head), row(block.sides.map((side) => ({ left: '---', center: ':-:', right: '--:' })[side])), ...block.rows.map(words)].join('\n')))
     }
   }
   return written.join('\n').replace(/^\n+/, '')
@@ -58,33 +59,63 @@ export function markdownOf(blocks: readonly Block[]): string {
 
 const longest = (text: string): number => Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length))
 
+const BREAK_IN_CELL = '<br>'
+
 /** Words that are read again as the same words. Where the letters cannot be written so that they are, the words stand there without them. */
 export function inMarkdown(words: readonly Words[], room: Room): string {
-  const ofRoom = words.map((one) => ({ ...one, text: room === 'lines' ? one.text : one.text.replace(/\s*\n\s*/g, ' ') }))
-  const plain = lineByLine(plainWords(ofRoom))
-  if (!ofRoom.some(({ bold, italic, struck, code }) => bold || italic || struck || code)) return plain
-  const lettered = joined(ofRoom).map(withLetters).join('').trim()
+  const ofRoom = words.map((one) => ({ ...one, text: room === 'line' ? one.text.replace(/\s*\n\s*/g, ' ') : one.text }))
+  // a cell has only one line in Markdown
+  const newLine = room === 'cell' ? BREAK_IN_CELL : '\\\n'
+  const plain = lineByLine(plainWords(ofRoom), newLine)
+  if (!ofRoom.some((one) => lettersOf(one) !== '')) return plain
+  const lettered = withLetters(joined(ofRoom), newLine).trim()
   const [read] = blocksOf(room === 'cell' ? `| ${lettered} |\n| --- |` : lettered)
   const again = read?.kind === 'paragraph' ? read.words : read?.kind === 'table' && read.head.length === 1 ? read.head[0]! : null
   return again !== null && signs(again) === signs(ofRoom) ? lettered : plain
 }
 
-const lineByLine = (text: string): string => text.trim().split(/(?<![^\S\n])[^\S\n]*\n\s*/).map((line) => asPlainMarkdown(line)).join('\\\n')
+const lineByLine = (text: string, newLine: string): string => text.trim().split(/(?<![^\S\n])[^\S\n]*\n\s*/).map((line) => asPlainMarkdown(line)).join(newLine)
 
-function withLetters({ text, bold, italic, struck, code }: Words): string {
-  // letters that begin or end with a space are none
+/** Markdown has no signs for the last ones, and all its programs know the tags. What is inside of another one comes later. */
+const SIGNS: ReadonlyArray<readonly [is: 'bold' | 'italic' | 'struck' | 'underlined' | 'up' | 'down', begin: string, end: string]> = [
+  ['bold', '**', '**'], ['italic', '*', '*'], ['struck', '~~', '~~'], ['underlined', '<u>', '</u>'], ['up', '<sup>', '</sup>'], ['down', '<sub>', '</sub>'],
+]
+
+/** What goes on for the longest stands outside: `**CO<sub>2</sub> of a year**`. */
+function withLetters(words: readonly Words[], newLine: string): string {
+  let written = ''
+  for (let from = 0; from < words.length;) {
+    const all = SIGNS.filter(([is]) => words[from]![is]).map((sign) => {
+      let to = from + 1
+      while (words[to]?.[sign[0]]) to++
+      return { sign, to }
+    })
+    if (all.length === 0) {
+      const { text, code } = words[from++]!
+      written += code ? inCode(text, newLine) : spaced(text, newLine, (inside) => inside.split('\n').map((line) => asPlainMarkdown(line)).join(newLine))
+      continue
+    }
+    const { sign: [is, begin, end], to } = all.reduce((longest, one) => (one.to > longest.to ? one : longest))
+    const group = words.slice(from, to).map((one) => ({ ...one, [is]: undefined }))
+    written += spaced(group.map(({ text }) => text).join(''), newLine, () => `${begin}${withLetters(trimmed(group), newLine)}${end}`)
+    from = to
+  }
+  return written
+}
+/** Letters that begin or end with a space are none, so the space stands outside of their signs. */
+function spaced(text: string, newLine: string, write: (inside: string) => string): string {
   const [, before, inside, behind] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!
-  const around = (some: string) => some.replaceAll('\n', '\\\n')
-  if (inside === '') return around(text)
-  const fence = '`'.repeat(longest(inside!) + 1)
-  let written = code ? `${fence}${/^`|`$/.test(inside!) ? ` ${inside} ` : inside}${fence}` : inside!.split('\n').map((line) => asPlainMarkdown(line)).join('\\\n')
-  if (struck) written = `~~${written}~~`
-  if (italic) written = `*${written}*`
-  if (bold) written = `**${written}**`
-  return `${around(before!)}${written}${around(behind!)}`
+  return `${before!.replaceAll('\n', newLine)}${inside === '' ? '' : write(inside!)}${behind!.replaceAll('\n', newLine)}`
+}
+function inCode(text: string, newLine: string): string {
+  return spaced(text, newLine, (inside) => {
+    const fence = '`'.repeat(longest(inside) + 1)
+    const written = `${fence}${/^`|`$/.test(inside) ? ` ${inside} ` : inside}${fence}`
+    return newLine === BREAK_IN_CELL ? written.replaceAll('|', '\\|') : written
+  })
 }
 
-const lettersOf = ({ bold, italic, struck, code }: Words): string => `${bold ? 'b' : ''}${italic ? 'i' : ''}${struck ? 's' : ''}${code ? 'c' : ''}`
+const lettersOf = ({ bold, italic, struck, underlined, code, up, down }: Letters): string => `${bold ? 'b' : ''}${italic ? 'i' : ''}${struck ? 's' : ''}${underlined ? 'u' : ''}${code ? 'c' : ''}${up ? '^' : ''}${down ? '_' : ''}`
 
 function joined(words: readonly Words[]): Words[] {
   const all: Words[] = []

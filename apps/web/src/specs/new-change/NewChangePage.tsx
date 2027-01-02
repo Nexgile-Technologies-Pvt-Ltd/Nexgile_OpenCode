@@ -180,8 +180,8 @@ function NewChange({ org, project, client }: OfProject) {
   const fileIds = files.files.map((file) => file.id).join()
   const isMade = useRef(false)
   useEffect(() => {
-    if (!isMade.current && userId) keepWords(userId, project.id, kept.current)
-  }, [userId, project.id, words, fileIds, state.chatId, isDone])
+    if (!isMade.current && userId) keepWords(userId, project.id, { ...kept.current, orgId: org.orgId })
+  }, [userId, org.orgId, project.id, words, fileIds, state.chatId, isDone])
 
   // the chat of the last visit was deleted meanwhile, or cannot be read: the words are still here
   const isBackGone = back !== null && state.chatId === back && !state.opening && state.messages.length === 0 && state.problem !== null

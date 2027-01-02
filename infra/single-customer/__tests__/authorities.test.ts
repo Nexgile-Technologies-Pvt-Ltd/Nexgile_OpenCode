@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { X509Certificate } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, posix, resolve } from 'node:path'
 
 const ROOT = resolve(import.meta.dir, '..', '..', '..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
@@ -17,8 +17,8 @@ describe('the authorities of the databases at AWS', () => {
     const placed: string[] = []
     for (const line of read('infra/Dockerfile.api').split('\n')) {
       const [word, ...rest] = line.split(/\s+/)
-      if (word === 'WORKDIR') here = resolve(here, rest[0]!)
-      if (word === 'COPY' && rest.slice(0, -1).includes(FILE)) placed.push(resolve(here, rest.at(-1)!))
+      if (word === 'WORKDIR') here = posix.resolve(here, rest[0]!)
+      if (word === 'COPY' && rest.slice(0, -1).includes(FILE)) placed.push(posix.resolve(here, rest.at(-1)!))
     }
     expect(placed).toEqual(['/app/infra/db'])
     for (const file of ['infra/tofu/single-customer/main.tf', 'infra/tofu/envs/staging/main.tf', 'infra/tofu/envs/production/main.tf']) {

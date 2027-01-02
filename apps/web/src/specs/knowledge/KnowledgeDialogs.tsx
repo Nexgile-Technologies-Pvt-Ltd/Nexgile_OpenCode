@@ -86,8 +86,9 @@ function whereWords(t: (key: string, values?: Record<string, unknown>) => string
 }
 
 /** The names of a folder: without `folder` it is a new one in `parentId`. */
-export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = false, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; isPrivate?: boolean; /** `into`: the name of the folder that it goes in. */ save(name: string, into: string | undefined): Promise<SpecsProblem | void>; onClose(): void }) {
+export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = false, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; isPrivate?: boolean; /** `into`: the name of the folder that it goes in. `was`: the name that the person saw, for another one. */ save(name: string, into: string | undefined, was: { name: string }): Promise<SpecsProblem | void>; onClose(): void }) {
   const { t } = useTranslation()
+  const opened = useOpened({ name: folder?.name ?? '' })
   // that folder may be deleted while the name is typed
   const [path] = useState(() => folderPath(folders, parentId))
   return (
@@ -100,7 +101,7 @@ export function KnowledgeFolderDialog({ folders, folder, parentId, isPrivate = f
       saveLabel={t(folder ? 'specs.knowledge.folders.save' : 'specs.knowledge.folders.create')}
       check={(typed) => (folderNameKey(typed.trim()) === null ? typed.trim() : null)}
       invalid={(typed) => t(folderNameKey(typed.trim()) ?? '', { max: KNOWLEDGE_FOLDER_NAME_MAX_CHARS })}
-      save={(name) => save(name, path.at(-1))}
+      save={(name) => opened.send((was) => save(name, path.at(-1), was))}
       onClose={onClose}
     />
   )

@@ -28,13 +28,15 @@ export function namedInNumber(content: Omit<EntryContent, 'id'>): NamedInNumber 
   }
 }
 
-/** The amounts of an object whose currency stands in another table, such as `order.currency` for the lines of an order. `id`: the thing with this name, or the object when no thing has it. */
-export function currenciesElsewhere(content: Omit<EntryContent, 'id'>): Array<{ amount: string; id: string; field: string }> {
+/** The amounts of an object whose currency stands in another table, such as `order.currency` for the lines of an order, and the quantities whose unit stands there. `by`: which of the two. `id`: the thing with this name, or the object when no thing has it. */
+export function currenciesElsewhere(content: Omit<EntryContent, 'id'>): Array<{ amount: string; by: 'currency_field' | 'unit_field'; id: string; field: string }> {
   const fields = fieldOf(content as EntryContent, 'fields')
   if (typeof fields !== 'object' || fields === null) return []
   return Object.entries(fields).flatMap(([amount, schema]) => {
-    const holder: unknown = typeof schema === 'object' && schema !== null ? schema.currency_field : undefined
-    const [table, field] = typeof holder === 'string' ? holder.split('.') : []
-    return field === undefined ? [] : [{ amount, id: idOfName(table!), field }]
+    return (['currency_field', 'unit_field'] as const).flatMap((by) => {
+      const holder: unknown = typeof schema === 'object' && schema !== null ? schema[by] : undefined
+      const [table, field] = typeof holder === 'string' ? holder.split('.') : []
+      return field === undefined ? [] : [{ amount, by, id: idOfName(table!), field }]
+    })
   })
 }

@@ -312,11 +312,18 @@ main > * {
 }
 
 .answer p,
-.answer blockquote,
+.answer td,
+.answer th,
 .said,
 .data,
 .notice p {
   white-space: pre-line;
+}
+
+sup,
+sub {
+  font-size: 0.75em;
+  line-height: 0;
 }
 
 .answer .heading {
@@ -326,6 +333,31 @@ main > * {
 .answer ul,
 .answer ol {
   padding-inline-start: 1.4em;
+}
+
+.answer .box {
+  list-style: none;
+  margin-inline-start: -1.4em;
+}
+
+/* What stands below the words of the box stands below the words, and not below the box */
+.answer .box > * + * {
+  margin-inline-start: 1.4em;
+}
+
+.answer hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* They stand in the list of what was said, which would make each of them one within another */
+.answer ul {
+  list-style-type: disc;
+}
+
+.answer ul ul {
+  list-style-type: circle;
 }
 
 .answer li + li {
@@ -353,6 +385,7 @@ code {
 }
 
 .table {
+  width: fit-content;
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -374,6 +407,11 @@ td {
 
 th {
   font-weight: 600;
+}
+
+.end {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 
 tr + tr td,

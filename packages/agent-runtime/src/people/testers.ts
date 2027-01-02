@@ -41,8 +41,8 @@ export const roleOfPlayed = (personId: string): string | null => (personId.start
 export const VISITORS_ROLE = 'visitor'
 
 /** `getPersonInArea`, also for the made-up people of a try and for the visitors of an open agent. */
-export async function personIn(tx: AreaTx, personId: string): Promise<PersonInArea | null> {
-  const person = await getPersonInArea(tx, personId)
+export async function personIn(tx: AreaTx, personId: string, now: Date | null = null): Promise<PersonInArea | null> {
+  const person = await getPersonInArea(tx, personId, now)
   const publicId = publicIdOf(personId)
   if (publicId !== null) return person && { ...person, roles: (await isPublicOpen(tx, publicId)) ? [VISITORS_ROLE] : [] }
   const roles = person && rolesOf(personId)

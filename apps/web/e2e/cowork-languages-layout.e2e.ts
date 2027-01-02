@@ -1,6 +1,7 @@
 /**
  * EVR-5 (#2399): the pages of Cowork, the account and the settings with longer texts (docs/translations.md, "Texts that get longer"). Every text of the app is 40 % longer
  * than in English, in the place of the German one, at three widths. No page scrolls sideways, no text is cut or broken in the middle of a word, no button lies on another.
+ * The same pages once more in Korean: a browser ends its lines in the middle of a word unless it is told not to (packages/ui/src/styles/languages.css).
  *
  * All switches that bring a page are on, so that a new page of theirs is held to it too: add its address below.
  */
@@ -50,3 +51,22 @@ for (const width of [1440, 1280, 390]) {
     expect(found).toEqual({})
   })
 }
+
+test('in Korean every page holds, and no line ends in the middle of a word', async ({ page, org }) => {
+  test.setTimeout(480_000)
+  await inLongerTexts(page, org)
+  await platformClient(page.request).call('me.update', { body: { language: 'ko' } })
+  const found: Record<string, LayoutProblem[]> = {}
+  for (const path of pagesOf(org.slug)) {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(path)
+    await hasLoaded(page)
+    await expect(page.locator('html'), path).toHaveAttribute('lang', 'ko')
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      const problems = (await layoutProblems(page)).filter(({ kind }) => kind !== 'cut hint' || width > 390)
+      if (problems.length > 0) found[`${path.replace(org.slug, '…')} at ${width}`] = problems
+    }
+  }
+  expect(found).toEqual({})
+})

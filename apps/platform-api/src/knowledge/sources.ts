@@ -86,6 +86,7 @@ import { ruleOf } from './readers/store.ts'
 import { neverCopied } from './removal/never-copied.ts'
 import { API_SOURCE } from './source-kind.ts'
 import { trustOn } from './trust/switch.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 export { API_SOURCE }
 /** Step 9: files a source is given an upload address for, an hour. */
@@ -278,7 +279,7 @@ async function readSources(tx: OrgTx, where: { projectId: string | null } | { id
       ) last on true
     where s.org_id = ${tx.orgId}
       and case when ${id}::uuid is null then s.project_id is not distinct from ${projectId}::uuid else s.id = ${id}::uuid end
-    order by lower(s.name), s.id`
+    order by ${nameOrder(tx, tx.fragment`s.name`)}, s.id`
 }
 
 const NO_FILES: SourceTotals = { files: 0, withdrawn: 0, asked: 0, closed: 0, size: null }

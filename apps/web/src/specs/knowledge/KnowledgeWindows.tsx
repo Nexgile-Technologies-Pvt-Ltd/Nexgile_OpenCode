@@ -117,9 +117,9 @@ export function KnowledgeWindows({ window: open, where, folders: shared, ownFold
           folder={open.folder}
           parentId={null}
           onClose={onClose}
-          save={async (name) => {
-            if (name === open.folder.name) return
-            const { folder } = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: open.folder.id }, body: { name } })
+          save={async (name, _in, was) => {
+            if (name === was.name) return
+            const { folder } = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: open.folder.id }, body: { name, was } })
             onSay(t('specs.knowledge.folders.announce.renamed', { name: folder.name }))
             onChanged()
           }}

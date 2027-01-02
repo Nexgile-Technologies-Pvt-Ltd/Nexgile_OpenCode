@@ -84,14 +84,14 @@ The same `messageId` is the same request: whoever gets no answer sends the messa
 | --- | --- |
 | `SUBMITTED` | It has not begun: it waits in the line of a [limit](starts.md#limits-and-the-line), or until a stop of the area is over |
 | `WORKING` | It works, or waits for somebody here. The message says for what: "It waits for a person here who approves the next step." |
-| `INPUT_REQUIRED` | It waits for the person in whose name it was asked. The message holds the question with its fields, or the approval with what it is about |
+| `INPUT_REQUIRED` | It waits for the person in whose name it was asked. The message holds the question with its fields, or the approval with what it is about. When an email stands behind the approval and [nothing proves who sent it](who-sent-it.md), it says so |
 | `COMPLETED` | The result is there |
 | `FAILED` | It ended without one. The message is the sentence of the workflow for this end, if it has one |
 | `CANCELED` | It was ended: by `CancelTask`, or by somebody here |
 
 - **An answer** to a question is a message with the `taskId` and the fields. **A yes** needs its own form, so that no "yes, but" in a text approves anything: `{ "approval": "<its number>", "answer": "yes" }`, or `"no"` with a `reason`.
 - **The result** has a text and the data of the workflow's `output`. The text is the sentence of the step that ended it, or the only text that came out. `metadata.result` is the word for the end, such as `refused`: a refusal is a result, and not a failure. Files that the run wrote come as addresses, which want the same sign-in. When the caller may not read the values of this case, the task says that in place of the result.
-- **`CancelTask`** ends the run between two of its steps. What was sent to a system is not called back.
+- **`CancelTask`** ends the run between two of its steps. What was sent to a system is not called back. When the task has done something in the systems here, its message says that this stays as it is, and that the people who look after it can see it. The same stands in a task that failed or ran out of time.
 - **`ListTasks`** has the tasks of this caller at this address, 100 on a page at most. What is too large for a list says so, and comes with `GetTask`.
 
 A message of a conversation is a task too. What has the same `contextId` is one conversation, and the agent knows what was said in it.
@@ -103,6 +103,8 @@ A message of a conversation is a task too. What has the same `contextId` is one 
 1. **Ask again**, with `GetTask`.
 2. **An open line**, with `SendStreamingMessage` or `SubscribeToTask`: first the task, then each change, and at the end the result. A line ends after an hour, or with the token that opened it, and whoever still wants to hear opens another one. The answer of an agent with which people talk comes in pieces while it is written, where the area has the part `programs`: updates of the artifact `answer`, of which those with `append` go on with the text before them, and one without it is the whole text until then. The last one has `lastChunk` and the answer as it counts.
 3. **A call back** to an address of theirs, https only, on each change. An administrator first allows its host under **For programs**, and gives the other side the secret of this host. Then a call can be checked: it is signed as every other call of the Runtime ([programs.md](programs.md)), beside the `token` or the `authentication` that the caller gave. A call comes again when nobody took it, with the same `webhook-id`. A task whose result has more than 1 MB is called back without it. A caller that was taken off the list, or whose key has ended, hears nothing more.
+
+When your agent is stopped and repaired while a task waits, its work goes on as a new run, and the task [keeps its number](stops.md#a-task-of-another-platform).
 
 ## What an administrator sees
 

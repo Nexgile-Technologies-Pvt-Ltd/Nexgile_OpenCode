@@ -39,7 +39,7 @@ import { orgTurns } from '../../handoff/turns.ts'
 import { budgetBounds, roomFreed, runBudget, sourceSlugs } from '../../handoff/service.ts'
 import { ApiError } from '../../http/errors.ts'
 import { utcDay } from '../../specs/agent-jobs/limits.ts'
-import { mayNotThere, placeFor } from '../../modules/runners/access.ts'
+import { type InWorkspace, mayNotThere, placeFor, thoseWithout } from '../../modules/runners/access.ts'
 import type { RepositoryRights } from '../../modules/repository-rights/service.ts'
 import type { RunnerCallDeps } from '../../modules/runners/call-runner.ts'
 import type { NewWorkspace, WorkspaceAsker } from '../../modules/runners/create.ts'
@@ -52,7 +52,7 @@ import type { Counter, Histogram } from '../../observability/metrics.ts'
 import { chooseWorkspace, type Chosen } from './choose.ts'
 import { requireOpenDoor } from './closed-doors.ts'
 import { recordRefused, type RefusedAtDoor, whatIsMissing, whyRefused } from './refused.ts'
-import { type AlarmRules, type SentChanges, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
+import { type AlarmRules, type SentChanges, followedAt, followedOf, forgetTask, hasEnded, insertFiles, insertMessage, insertThread, leaveEnded, listThreadRows, lockKey, messageOfKey, type MessageRow, openThreadsIn, openThreadsOf, readThreadRow, ROOM_JOB, saveThread, settleMessage, startsOfToken, statesOf, type ThreadFile, type ThreadFilter, threadJson, threadOfKey, type ThreadPatch, type ThreadRow, type ThreadStateChange, waitingMessages } from './store.ts'
 
 /** The switch of all doors. */
 export const START_OUTSIDE_FLAG = 'cloud.start_outside' as const
@@ -859,10 +859,14 @@ export async function workspaceDeleted(tx: OrgTx, workspaceId: string): Promise<
   }
 }
 
-/** Somebody lost a workspace, or may only read in it now: in the transaction that took it from them. */
-export async function accessEnded(tx: OrgTx, userId: string, workspaceId: string): Promise<void> {
+/** These lost a workspace, or may only read in it now: in the transaction that took it from them. */
+export async function accessEnded(tx: OrgTx, those: readonly InWorkspace[]): Promise<void> {
   const env = configuredThreadsEnv()
   if (!env) return
+  for (const one of await followedAt(tx, those)) await endedFor(env, tx, one)
+}
+
+async function endedFor(env: CoworkThreadsEnv, tx: OrgTx, { userId, workspaceId }: InWorkspace): Promise<void> {
   for (const id of await openThreadsOf(tx, userId, workspaceId)) {
     const row = await readThreadRow(tx, id, { lock: true })
     if (row && !hasEnded(row)) await loseAccess(env, tx, row)
@@ -872,6 +876,7 @@ export async function accessEnded(tx: OrgTx, userId: string, workspaceId: string
 
 /** These people have fewer rights in the organisation than before: their threads end where they may not work any more. */
 export async function rightsEnded(tx: OrgTx, userIds: readonly string[]): Promise<void> {
-  if (!configuredThreadsEnv()) return
-  for (const { userId, workspaceId } of await followedOf(tx, userIds)) if (!(await mayWork(tx, workspaceId, userId))) await accessEnded(tx, userId, workspaceId)
+  const env = configuredThreadsEnv()
+  if (!env) return
+  for (const one of await thoseWithout(tx, await followedOf(tx, userIds), 'cowork.threads.start')) await endedFor(env, tx, one)
 }

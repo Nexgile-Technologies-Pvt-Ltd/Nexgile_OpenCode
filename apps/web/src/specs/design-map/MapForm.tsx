@@ -15,6 +15,7 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { ownNameOf } from './map-twins'
 import { KIND_KEYS } from './map-words'
+import { compareNames } from '../by-name'
 
 /** What the form is for, with what the person came from. */
 export type MapFormOf = { what: 'part' } | { what: 'piece'; partOf: string | null } | { what: 'words'; box: DesignMapBox } | { what: 'arrow'; from: string | null }
@@ -157,7 +158,7 @@ export function MapForm({ of, orgId, projectId, client, system, onClose, onDone 
   /** Every box with the part it is in, since two parts can have pieces with the same name. */
   const ends = useMemo(() => [
     { value: '', words: t('specs.designMap.form.choose') },
-    ...system.boxes.map((box) => ({ value: box.id, words: box.parent === null ? box.name : t('specs.designMap.form.inPart', { name: box.name, part: partName(box) ?? '' }) })).sort((a, b) => a.words.localeCompare(b.words)),
+    ...system.boxes.map((box) => ({ value: box.id, words: box.parent === null ? box.name : t('specs.designMap.form.inPart', { name: box.name, part: partName(box) ?? '' }) })).sort((a, b) => compareNames(a.words, b.words)),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `partName` reads the system only
   ], [system, t])
 

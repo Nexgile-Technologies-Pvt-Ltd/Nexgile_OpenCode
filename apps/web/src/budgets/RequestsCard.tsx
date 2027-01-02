@@ -162,7 +162,7 @@ function Waiting({ orgId, request: r, timeZone, onAnswered }: { orgId: string; r
         </div>
       )}
       {other !== null && (
-        <form className="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); giveOther() }}>
+        <form aria-labelledby={`${id}-who`} className="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); giveOther() }}>
           <TextField id={`${id}-other`} label={t('web.budgets.form.amount')} value={other} autoFocus disabled={busy} inputMode="decimal" autoComplete="off" error={isWrong && typed ? t(typed.key, typed.values) : undefined} onChange={event => { setOther(event.target.value); setWrong(false) }} data-ask-other-amount="" />
           <SecondaryButton type="submit" disabled={busy} data-ask-other-give="">{t('web.budgets.asks.give')}</SecondaryButton>
         </form>

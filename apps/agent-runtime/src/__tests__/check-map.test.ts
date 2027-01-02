@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness, type World } from '../../../../infra/dev/fake-business.ts'
 import { main } from '../main.ts'
 
@@ -33,7 +33,9 @@ const stateOf = (path: string) => /^state: (\w+)$/m.exec(read(`refund/ontology/$
 async function check(...args: string[]) {
   const [out, err]: [string[], string[]] = [[], []]
   const code = await main(['check-map', folder, ...args], { out: (text) => out.push(text), err: (text) => err.push(text) }, { KEY })
-  const result = { code, out: out.join('\n').replaceAll(`${root}/`, ''), err: err.join('\n').replaceAll(`${root}/`, '') }
+  // on Windows a file is named with "/" in some places and with "\" in others
+  const short = (lines: string[]) => lines.join('\n').replaceAll(`${root}${sep}`, '').replaceAll(`${root.replaceAll(sep, '/')}/`, '')
+  const result = { code, out: short(out), err: short(err) }
   expect(JSON.stringify(result)).not.toContain(KEY)
   return result
 }

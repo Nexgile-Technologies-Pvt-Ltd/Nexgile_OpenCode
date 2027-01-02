@@ -124,6 +124,7 @@ describe('the kinds', () => {
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
     qualityRounds: [{}, { money: '0.50' }],
     runQuestions: [{}, { model: 'fast', money: '0.50' }],
+    translations: [{}, { model: 'fast', money: '0.50' }],
     schedules: [
       { title: 'Letters to customers', at: ['0 7 * * 1-5', '30 12 L * *'], timeZone: 'Europe/Berlin', leaveOut: { holidays: 'de-be', days: ['2027-05-07'] }, catchUp: { all: 5 }, whileRunning: 'wait', input: { order: { time: 'day_before' }, pieces: { value: 3 } }, case: 'each_time' },
       { title: 'Each hour', at: ['0 * * * *'], timeZone: 'UTC', catchUp: 'none', whileRunning: 'leave_out', input: {} },
@@ -135,6 +136,7 @@ describe('the kinds', () => {
     usage: [{}, { months: 1, byPerson: false }, { costCentres: [{ id: '4711', title: 'Service', groups: ['service-team'] }, { id: 'K 9' }], costCentre: '4711', costCentreFrom: 'order.cost_centre' }, { saves: [{ package: 'help-desk', workflow: 'refund', minutes: 12 }, { package: 'help-desk', agent: 'clerk', minutes: 0.5 }] }],
     work: [{}, { name: 'Acme agents', colour: '#123abc', sign: 'AG', about: { en: 'The IT team runs this.', any: 'Das macht die IT.' }, contact: 'it-help@acme.test' }, { sign: PNG }],
     workingTime: [{}, { week: { mon: '08:00-16:30', fri: '08:00-14:00', sun: '22:00-06:00' }, holidays: 'de-be', closed: ['2027-12-24', '2027-12-31'] }, { closed: [] }],
+    writing: [{}, { days: 'day_first' }, { days: 'ask', numbers: 'comma' }, { numbers: 'point' }],
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()

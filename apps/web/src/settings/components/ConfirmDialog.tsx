@@ -13,6 +13,9 @@ import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { ProblemNotice } from './ProblemNotice'
 import { SettingsDialog, type SettingsDialogProps } from './SettingsDialog'
 
+/** Where the dialog says why it was not done: for the `aria-describedby` of a field in it that is wrong. */
+export const CONFIRM_PROBLEM = 'confirm-problem'
+
 export interface ConfirmDialogProps {
   title: ReactNode
   description: ReactNode
@@ -80,7 +83,7 @@ export function ConfirmDialog({ title, description, confirmLabel, busyLabel, dan
       }
     >
       {children}
-      <ProblemNotice problem={problem} />
+      <div id={CONFIRM_PROBLEM} className="empty:hidden"><ProblemNotice problem={problem} /></div>
     </SettingsDialog>
   )
 }

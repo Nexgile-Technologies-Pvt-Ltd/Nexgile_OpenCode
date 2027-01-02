@@ -2,13 +2,13 @@
  * A theme that is live, and one that came back (FDB-3), with the real English strings: since when, the message with the button that
  * sends it, who was told and what became of the emails, what a Viewer sees, both versions side by side, and the line in Connected.
  */
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import type { Theme, ThemeDetail, ThemeLiveState, ThemeTell, ThemeTellPerson, ThemeTold } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../../__tests__/fixtures'
 import { isForgettable } from '../../ForgetSender'
 import { item, NOT_LIVE, theme, uuid } from '../../__tests__/fixtures'
 import { WhenLive } from '../Connected'
-import { deliveryWords, isUnderWay, liveProblem, messageProblems, toldWords, waysWords } from '../live-model'
+import { deliveryWords, isUnderWay, liveProblem, markDays, messageProblems, toldWords, waysWords } from '../live-model'
 import { CameBackBox, LiveBox, type LiveBoxProps } from '../LiveBox'
 import { growingThemes, returnedKey, themeChip } from '../model'
 import { detail } from './fixtures'
@@ -253,5 +253,21 @@ describe('the other places that say it', () => {
   test('Delete name and address: only for somebody outside of whom we know something', () => {
     const from = (submitter: unknown) => isForgettable(item(1, { submitter } as never))
     expect([from({ kind: 'external', name: 'Ada', email: null }), from({ kind: 'external', email: 'ada@shop.test' }), from({ kind: 'external', personId: 'customer-1' }), from({ kind: 'external', name: null, email: null }), from({ kind: 'member', userId: null, displayName: 'Mia', deleted: false })]).toEqual([true, true, false, false, false])
+  })
+})
+
+describe('the days of Mark as live (#2536)', () => {
+  const zone = process.env.TZ
+  // "undefined" would be no zone, and the next file that changes it could not go back
+  afterAll(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone })
+  const daysIn = (timeZone: string, at: string) => {
+    process.env.TZ = timeZone
+    return markDays(Date.parse(at))
+  }
+
+  test('they are the person’s own: in the evening in America it is not tomorrow yet, and in the morning in Australia it is not yesterday', () => {
+    expect(daysIn('America/Los_Angeles', '2027-01-16T01:30:00Z')).toEqual({ first: '2026-01-15', today: '2027-01-15' })
+    expect(daysIn('Australia/Sydney', '2027-01-15T21:30:00Z')).toEqual({ first: '2026-01-16', today: '2027-01-16' })
+    expect(daysIn('America/Los_Angeles', '2027-01-01T03:00:00Z').today).toBe('2026-12-31')
   })
 })

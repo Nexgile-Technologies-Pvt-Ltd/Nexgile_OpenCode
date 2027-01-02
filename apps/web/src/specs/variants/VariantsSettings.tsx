@@ -65,6 +65,8 @@ export function VariantsForm({ form, faults, disabled, onChange, onFocus }: Vari
   const { t } = useTranslation()
   const id = useId()
   const isFull = rowsIn(form) >= SPEC_VARIANT_LIMITS.variants
+  // "New list" alone says which one it is only while there is one
+  const nameless = form.filter((d) => d.name.trim() === '').length
   const put = (key: number, patch: Partial<DimensionForm>) => onChange(form.map((d) => (d.key === key ? { ...d, ...patch } : d)))
   const putRow = (d: DimensionForm, key: number, patch: Partial<VariantRow>) => put(d.key, { variants: d.variants.map((row) => (row.key === key ? { ...row, ...patch } : row)) })
   const said = (field: string) => {
@@ -93,9 +95,9 @@ export function VariantsForm({ form, faults, disabled, onChange, onFocus }: Vari
   }
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {form.map((d) => (
+      {form.map((d, at) => (
         <fieldset key={d.key} disabled={disabled} className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-4`} data-variants-dimension={d.name}>
-          <legend className="sr-only">{d.name.trim() === '' ? t('specs.variants.list.newDimension') : d.name}</legend>
+          <legend className="sr-only">{d.name.trim() === '' ? `${t('specs.variants.list.newDimension')}${nameless > 1 ? ` ${at + 1}` : ''}` : d.name}</legend>
           <div className="flex min-w-0 flex-wrap items-end gap-3">
             <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
               <label htmlFor={`${id}-name-${d.key}`} className="text-label-sm font-medium">{t('specs.variants.list.dimension')}</label>
@@ -107,7 +109,7 @@ export function VariantsForm({ form, faults, disabled, onChange, onFocus }: Vari
           <ul className="flex min-w-0 flex-col gap-3" aria-label={t('specs.variants.list.variants')}>
             {d.variants.map((row, i) => (
               <li key={row.key} className="flex min-w-0 flex-col gap-1" data-variants-row={row.code}>
-                <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <div role="group" aria-label={row.name.trim() || row.code.trim() || t('specs.variants.list.row', { number: i + 1 })} className="flex min-w-0 flex-wrap items-end gap-2">
                   <div className="flex w-28 min-w-0 flex-col gap-1">
                     <label htmlFor={`${id}-code-${row.key}`} className="text-label-sm">{t('specs.variants.list.code')}</label>
                     <input id={`${id}-code-${row.key}`} value={row.code} autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(event) => putRow(d, row.key, { code: event.target.value })} className={`${SPECS_FIELD} font-mono`} data-variants-focus={`c${row.key}`} data-variants-code="" {...aria(`c${row.key}`)} />

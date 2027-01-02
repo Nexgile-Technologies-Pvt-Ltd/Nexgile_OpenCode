@@ -1326,3 +1326,33 @@ describe('an organisation that uses no AI (docs/cloud/organisation-ai.md)', () =
     expect(digest.subject).not.toContain('Stored')
   })
 })
+
+describe('whoever works for several organisations', () => {
+  const several = (o: Partial<RenderContext> = {}) => ctxRecording({ hasSeveralPlaces: true, product: 'Nexgile', ...o }).ctx
+
+  test('reads in the name of the sender which one writes, of every kind and of a digest, and at the top of the email', () => {
+    const written = renderEveryBranch(several())
+    expect(written.length).toBeGreaterThan(200)
+    for (const { type, email } of written) expect([type, email.from]).toEqual([type, `${SAMPLE_ORG.name} via Nexgile`])
+    expect(written[0]!.email.html).toContain(`${SAMPLE_ORG.name} via Nexgile</p>`)
+  })
+
+  test('nothing else of the email changes, and nobody else gets another sender', () => {
+    // one sample has another number each time
+    const same = (text: string) => text.replace(/sync=[\w-]+/g, 'sync=')
+    const top = (html: string, name: string) => same(html).replace(`>${name}</p>`, '></p>')
+    const [theirs, others] = [renderEveryBranch(several()), renderEveryBranch(ctxRecording({ product: 'Nexgile' }).ctx)]
+    for (const [i, { type, email }] of others.entries()) {
+      if (type === 'feedback.live') continue
+      expect([type, email.from]).toEqual([type, undefined])
+      expect([type, theirs[i]!.email.subject, same(theirs[i]!.email.text)]).toEqual([type, email.subject, same(email.text)])
+      expect(top(theirs[i]!.email.html, `${SAMPLE_ORG.name} via Nexgile`)).toBe(top(email.html, 'Nexgile'))
+    }
+  })
+
+  test('their personal space has no such name, nor has an organisation whose name could be taken for an address', () => {
+    const sent = (o: Partial<RenderContext>) => renderEmail('thread.needs_you', SAMPLE_PAYLOADS['thread.needs_you'], several(o)).from
+    expect(sent({ orgName: 'Müller & Söhne' })).toBe('Müller & Söhne via Nexgile')
+    for (const o of [{ personal: true }, { orgName: 'pay-now.example' }, { orgName: 'Call +49 30 1234567' }]) expect(sent(o)).toBeUndefined()
+  })
+})

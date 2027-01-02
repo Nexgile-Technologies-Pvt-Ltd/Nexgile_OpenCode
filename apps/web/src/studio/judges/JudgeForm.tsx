@@ -13,7 +13,7 @@ import { SecondaryButton, TextField } from '../../pages/page-parts'
 import { NumberField, NumberInput } from '../../shell/NumberInput'
 import { FOCUS } from '../changes/parts'
 import { FieldForm } from '../form/FieldForm'
-import { ableWork, badScaleOf, problemsOf, realWorkOf, withLines, withRealWork, withScale, withSeverity, type Draft, type Example } from './fields'
+import { ableWork, badScaleOf, problemsOf, problemWords, realWorkOf, withLines, withRealWork, withScale, withSeverity, type Draft, type Example } from './fields'
 import { Lines } from './Lines'
 import { FIELD, LABEL, Labelled, saidOf } from './parts'
 import { severityProblem } from './severity-fields'
@@ -43,7 +43,7 @@ export function JudgeForm({ draft, onChange, isSent, refused, disabled, roles }:
   const found = useMemo(() => problemsOf(draft), [draft])
   const problemAt = (path: string): string | undefined => {
     const own = isSent ? found.get(path) : undefined
-    return own ? ('key' in own ? t(own.key) : own.text) : refused.get(path)
+    return own ? problemWords(t, own) : refused.get(path)
   }
   // The first field that is wrong gets the focus, also after a refusal of the service
   useEffect(() => {
@@ -105,10 +105,10 @@ export function ScaleFields({ id, draft, disabled, problemAt, onChange }: PartPr
             <option value="percent">{t('studio.judges.form.scales.percent')}</option>
           </select>
         </Labelled>
-        <Labelled id={`${id}-good`} label={t('studio.judges.form.goodFrom')} problem={wrongFrom}>
+        <Labelled id={`${id}-good`} label={t('studio.judges.form.goodFrom')} problem={kind === 'percent' ? undefined : wrongFrom}>
           {kind === 'percent' ? (
             <NumberInput
-              {...saidOf(`${id}-good`, false, wrongFrom)} isWhole least={1} most={100} value={draft.good_from} disabled={disabled} className={`${FIELD} h-9 w-full`} data-judge-good-from=""
+              id={`${id}-good`} error={wrongFrom} isWhole least={1} most={100} value={draft.good_from} disabled={disabled} className={`${FIELD} h-9 w-full`} data-judge-good-from=""
               onChange={(from) => { const { good_from: _, ...rest } = draft; onChange(from === undefined ? rest : { ...rest, good_from: from }) }}
             />
           ) : (
@@ -250,14 +250,16 @@ export function Check({ label, isOn, onChange, name, isWrong = false }: { label:
 }
 
 /** A result on the scale: a choice, or a number for percent. */
-export function ResultInput({ scale, value, onChange, ...props }: { scale: JudgeScale; value: number; onChange(result: number): void; id: string; disabled: boolean }) {
+function ResultInput({ id, label, scale, value, problem, disabled, onChange }: { id: string; label: string; scale: JudgeScale; value: number; problem: string | undefined; disabled: boolean; onChange(result: number): void }) {
   const { t } = useTranslation()
   const { least, most } = rangeOfScale(scale)
-  if (scale === 'percent') return <NumberInput {...props} isWhole least={least} most={most} value={value} onChange={(result) => onChange(result ?? UNREADABLE)} className={`${FIELD} h-9 w-full`} />
+  if (scale === 'percent') return <Labelled id={id} label={label}><NumberInput id={id} disabled={disabled} error={problem} isWhole least={least} most={most} value={value} onChange={(result) => onChange(result ?? UNREADABLE)} className={`${FIELD} h-9 w-full`} /></Labelled>
   return (
-    <select {...props} value={value} onChange={(event) => onChange(Number(event.target.value))} className={`${FIELD} select-long-label h-9 w-full truncate`}>
-      {range(least, most).map((one) => <option key={one} value={one}>{resultWords(t, { kind: kindOfScale(scale) }, one)}</option>)}
-    </select>
+    <Labelled id={id} label={label} problem={problem}>
+      <select {...saidOf(id, false, problem)} disabled={disabled} value={value} onChange={(event) => onChange(Number(event.target.value))} className={`${FIELD} select-long-label h-9 w-full truncate`}>
+        {range(least, most).map((one) => <option key={one} value={one}>{resultWords(t, { kind: kindOfScale(scale) }, one)}</option>)}
+      </select>
+    </Labelled>
   )
 }
 
@@ -287,7 +289,7 @@ function Examples({ examples, scale, disabled, problemAt, onChange }: { examples
               ><X aria-hidden="true" className="size-4" /></button>
             </div>
             <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-              <Labelled id={`${id}-${index}-result`} label={t('studio.judges.form.exampleResult')} problem={wrongResult}><ResultInput id={`${id}-${index}-result`} scale={scale} value={result} disabled={disabled} onChange={(next) => put(index, { result: next })} /></Labelled>
+              <ResultInput id={`${id}-${index}-result`} label={t('studio.judges.form.exampleResult')} problem={wrongResult} scale={scale} value={result} disabled={disabled} onChange={(next) => put(index, { result: next })} />
               <Labelled id={`${id}-${index}-because`} label={t('studio.judges.form.exampleBecause')}><input id={`${id}-${index}-because`} dir="auto" value={because} maxLength={P.judgeLine} onChange={(event) => put(index, { because: event.target.value })} className={`${FIELD} h-9 w-full`} /></Labelled>
             </div>
           </div>

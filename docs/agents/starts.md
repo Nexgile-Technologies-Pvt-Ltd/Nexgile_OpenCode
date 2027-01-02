@@ -41,7 +41,7 @@ input:
   required: [order]
 ```
 
-`GET /api/v1/areas/<area>/starts/<package>.<workflow>.<start>/form` gives what the form is made of: the titles, the description and the `input` as the active release has it, and in `needsPerson` why the run has to be in the name of a person (null: it need not). It also answers for a start of another kind, so a program can read what a start by an access key wants to know.
+`GET /api/v1/areas/<area>/starts/<package>.<workflow>.<start>/form` gives what the form is made of: the titles, the description and the `input` as the active release has it, and in `needsPerson` why the run has to be in the name of a person (null: it need not), and in `stopped` whether [its work waits at a stop](stops.md#who-hears-of-it-before). It also answers for a start of another kind, so a program can read what a start by an access key wants to know.
 
 ### For people who are no operators
 
@@ -231,6 +231,8 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **An entry that cannot start a run**, because it does not fit the workflow, is told once (`start.refused`), and the others go on.
 - **Some systems do not say when something came**, such as a row of a workbook in [Excel](excel.md#what-starts-a-workflow). Then each look keeps what it has seen, and the next one tells what was not there. The first look, right after the activation, only sees what is there. What a look has seen counts only when everything that it told has its run. What comes and goes again between two looks is told by nobody.
 - **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
+
+- **Whether an email comes from the address in it** says `sender` of a mail, and `onlyProven` leaves all others out. See [An email says that it comes from Anna. Does it?](who-sent-it.md)
 
 `case.key`, `limit` and the [content checks](content-checks.md) work as at every start.
 

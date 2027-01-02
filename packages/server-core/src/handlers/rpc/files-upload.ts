@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import { sanitizeAssetFilename, WORKSPACE_UPLOADS_DIR } from '@nexgile/shared/projects'
 import { CodedError } from '@nexgile/shared/protocol'
+import { NEW_FILE } from '@nexgile/shared/utils/open-place'
 import { holdFolder } from '../allowed-files'
 import { folderFileName, openFolder, placeNew } from './files-place'
 
@@ -53,7 +54,7 @@ export class WorkspaceUploadError extends Error {
 /** The file operations an upload uses (a test passes a write that fails). */
 export interface UploadFileSystem {
   mkdir(path: string, options: { recursive: true }): Promise<unknown>
-  writeFile(path: string, data: Uint8Array, options: { flag: 'wx' }): Promise<void>
+  writeFile(path: string, data: Uint8Array, options: { flag: string }): Promise<void>
   rm(path: string, options: { recursive?: boolean; force: true }): Promise<void>
   realpath(path: string): Promise<string>
 }
@@ -129,7 +130,7 @@ export async function writeWorkspaceUpload(root: string, input: unknown, options
       if (!isInside(place, realRoot)) throw new WorkspaceUploadError('outside_workspace', 'The uploads folder leads outside the workspace')
     })
     try {
-      await fs.writeFile(join(held.at, basename(path)), bytes, { flag: 'wx' })
+      await fs.writeFile(join(held.at, basename(path)), bytes, { flag: NEW_FILE })
     } finally {
       await held.close()
     }
@@ -156,7 +157,7 @@ export async function addFileToFolder(input: unknown, options: { maxBytes: numbe
   const folder = await openFolder((input as { folder?: unknown }).folder, options.allowedDirs)
   const path = await placeNew(folder, folderFileName(name), async target => {
     try {
-      await fsWriteFile(target, bytes, { flag: 'wx' })
+      await fsWriteFile(target, bytes, { flag: NEW_FILE })
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code
       if (code === 'EEXIST') throw error

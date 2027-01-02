@@ -73,6 +73,11 @@ describe('the chart', () => {
 
 describe('the card', () => {
   const html = (card: AnswerCard, more: object = {}) => renderToStaticMarkup(<DataAnswerCard card={card} {...more} />)
+  it('calls a day of the week by its name', () => {
+    // the chart is drawn only where it has a width; the time of the card stands there at once
+    const card: AnswerCard = { ...made(), period: '1', points: points(['1', '7'], ['3180', '12']) }
+    expect([card, { ...card, points: { ...card.points!, of: 'weekday' as const } }].map((one) => /data-answer-time="">(\w+)/.exec(html(one))![1])).toEqual(['1', 'Monday'])
+  })
   it('marks the day on which a number began to mean something else, in each kind of chart, with the sentence below it and at its number', () => {
     // without a browser nothing is as wide as a chart: the sentence stands there all the same
     const text = 'The number changed on 1 January'
@@ -226,6 +231,12 @@ describe('where an answer comes from (ACR-6)', () => {
     const worked = { show: () => undefined, isShown: () => true }
     expect([html(card({})).includes('data-worked-out-of'), html(card({}), worked).includes('aria-expanded="true"'), html(card({ from: undefined }), worked).includes('data-worked-out-of="q-1"'), html(made(), worked).includes('data-worked-out-of')]).toEqual([false, true, true, false])
   })
+  it('has the days that an agent wrote as the reader writes them, and the words beside them', () => {
+    const text = renderToStaticMarkup(<DataAnswerCard card={{ ...made(), period: '2026-12-01 to 2026-12-31 (last month)', dataUntil: 'the newest order in the data is 2026-12-26' }} />)
+    expect(text).toContain('December 2026 (last month), ')
+    expect(text).not.toMatch(/2026-12-(?:01|26|31)|newest order/)
+  })
+
   it('says what else the program says beside the rows, in the language of the app and below the sources', () => {
     const text = html(card({ says: ['Amounts in USD were changed into EUR with the rates of "Rates".', 'Something new, <b>as it is</b>.'] }))
     expect([text.match(/data-answer-says=/g)?.length, text.includes('dataAnswer.says.changed'), text.includes('Something new, &lt;b&gt;as it is&lt;/b&gt;.')]).toEqual([2, true, true])

@@ -17,6 +17,7 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { Choices } from '../../ui/PageField.tsx'
 import { Pill } from '../../ui/Pill.tsx'
+import { useOpensLater } from '../../ui/opens-later.ts'
 import { Asking, type Failure, type ReasonDialogProps } from '../../ui/ReasonDialog.tsx'
 import { Switch } from '../../ui/Switch.tsx'
 import { momentIn } from '../../ui/time.ts'
@@ -34,6 +35,9 @@ export function TheyAsk({ area }: { area: AreaOfMe }) {
   const { data: asked } = known
   const shared = useShared(known)
   const [turns, setTurns] = useState<{ on: boolean; seen: number } | null>(null)
+  const opens = useOpensLater<boolean>((on) => {
+    if (asked && asked.on !== on) setTurns({ on, seen: asked.version })
+  })
   const name = t('a2a.they')
   return (
     <section aria-labelledby="they" className="min-w-0 space-y-4 rounded-lg border bg-paper p-4">
@@ -42,7 +46,7 @@ export function TheyAsk({ area }: { area: AreaOfMe }) {
           {name}
         </h2>
         {asked && !mayChange && <Pill tone={asked.on ? 'good' : 'none'}>{t(asked.on ? 'a2a.they.isOn' : 'a2a.they.isOff')}</Pill>}
-        {asked && mayChange && <Switch isOn={asked.on} aria-label={name} aria-haspopup="dialog" onTurn={(on) => setTurns({ on, seen: asked.version })} />}
+        {asked && mayChange && <Switch isOn={asked.on} aria-label={name} aria-haspopup="dialog" onTurn={opens.press} />}
       </div>
       <KnownPart known={known} isSecond>
         {asked && <Offers area={area} asked={asked} known={known} mayChange={mayChange} />}
@@ -101,6 +105,10 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
   /** What an administrator is changing now: who may ask, or also whether anybody may. */
   const [changing, setChanging] = useState<{ offer: Offer; on: boolean } | null>(null)
   const now = changing && offers.find((one) => keyOf(one) === keyOf(changing.offer))
+  const opens = useOpensLater<{ of: Offer; on: boolean | null }>(({ of, on }) => {
+    const offer = offers.find((one) => keyOf(one) === keyOf(of))
+    if (offer && offer.on !== on) setChanging({ offer, on: on ?? offer.on })
+  })
   const columns = COLUMNS[mayChange ? 'yes' : 'no']
   const shared = useShared(known)
   if (offers.length === 0) return <Notice>{t('a2a.they.none')}</Notice>
@@ -124,7 +132,7 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
         ) : (
           <ul className={`divide-y divide-subtle ${isLong ? 'max-h-[26rem] overflow-y-auto overscroll-contain' : ''}`}>
             {shown.map((offer) => (
-              <OfferRow key={keyOf(offer)} offer={offer} to={offerPath(area.id, offer, query.get('search') ?? '')} isChosen={chosen === offer} columns={columns} timeZone={asked.timeZone} change={mayChange ? (on) => setChanging({ offer, on }) : null} />
+              <OfferRow key={keyOf(offer)} offer={offer} to={offerPath(area.id, offer, query.get('search') ?? '')} isChosen={chosen === offer} columns={columns} timeZone={asked.timeZone} change={mayChange ? (on) => opens.press({ of: offer, on }) : null} />
             ))}
           </ul>
         )}
@@ -135,8 +143,8 @@ function Offers({ area, asked, known, mayChange }: { area: AreaOfMe; asked: Aske
   )
 }
 
-/** `change` null: this person only reads. */
-function OfferRow({ offer, to, isChosen, columns, timeZone, change }: { offer: Offer; to: string; isChosen: boolean; columns: string; /** Of the area. */ timeZone: string; change: ((on: boolean) => void) | null }) {
+/** `change` null: this person only reads. Its `on` null: who may ask changes, and whether anybody may stays as it is. */
+function OfferRow({ offer, to, isChosen, columns, timeZone, change }: { offer: Offer; to: string; isChosen: boolean; columns: string; /** Of the area. */ timeZone: string; change: ((on: boolean | null) => void) | null }) {
   const { t, language } = useTexts()
   const id = useId()
   const { title, packageTitle, name, release, on, needs, callers, asked, kind } = offer
@@ -174,7 +182,7 @@ function OfferRow({ offer, to, isChosen, columns, timeZone, change }: { offer: O
         </p>
         {asked.tasks > 0 && <p className="text-secondary">{t('a2a.they.asked', { count: asked.tasks, at: momentIn(language, Date.parse(asked.lastAt!), timeZone) })}</p>}
         {change && release !== null && callers.length > 0 && (
-          <Button className="mt-1" aria-label={t('a2a.they.choose.of', { title: label })} aria-haspopup="dialog" onClick={() => change(on)}>
+          <Button className="mt-1" aria-label={t('a2a.they.choose.of', { title: label })} aria-haspopup="dialog" onClick={() => change(null)}>
             {t('a2a.they.choose')}
           </Button>
         )}

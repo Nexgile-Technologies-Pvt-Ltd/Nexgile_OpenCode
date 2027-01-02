@@ -3,7 +3,7 @@ import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
-import { SendingNotice } from '../../inbox/pages/parts.tsx'
+import { SendingNotice } from '../../inbox/pages/SendingNotice.tsx'
 import { isBlocked, useSend } from '../../inbox/use-send.ts'
 import { namesOfRequests } from '../../api/names-of-requests.ts'
 import { areaPath } from '../../state/address.ts'
@@ -16,7 +16,7 @@ import { momentOfWall, wallOf } from '../../ui/time.ts'
 import { visible } from '../../ui/outside.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { amountProblem } from '../form.ts'
-import { amountIn, type Budget, isClosed, limitIn, nameOf, onlyNow, type Part, partsOf, readAmount, stoppedParts, stopSentences, subjectName, waitingIn } from '../words.ts'
+import { amountIn, type Budget, isClosed, limitIn, nameOf, onlyNow, type Part, partsOf, readAmount, stoppedParts, stopSentences, subjectName, usedByNobody, waitingIn } from '../words.ts'
 
 /** What was sent, to find it again when no answer came. */
 export interface Sent {
@@ -93,7 +93,7 @@ function titleOf(texts: ReturnType<typeof useTexts>, budget: Budget, parts: read
 /** `USD 20.00 of USD 20.00 a day are used.` */
 function UsedOf({ budget, part }: { budget: Budget; part: Part | null }) {
   const texts = useTexts()
-  if (part === null) return texts.t('budgets.nobody')
+  if (part === null) return usedByNobody(texts, budget)
   return texts.t('budgets.usedOf', { used: amountIn(texts, budget.what, part.used), limit: limitIn(texts, budget, part.limit) })
 }
 

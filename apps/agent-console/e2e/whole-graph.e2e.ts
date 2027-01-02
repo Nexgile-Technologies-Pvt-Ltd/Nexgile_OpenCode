@@ -220,6 +220,20 @@ test('the filters take away in the picture and in the table alike, the address c
   await page.keyboard.press('Escape')
   await menu(page, 'Time').click()
   await main(page).getByRole('radio', { name: 'Last 7 days' }).check()
+  // typed key by key, its years 2, 20 and 202 lie before the first day: they stay in the field, and the picture waits for the whole day
+  const [to, asked] = [main(page).getByLabel('To this day'), (name: string) => new URL(page.url()).searchParams.get(name)]
+  const [since, today] = [asked('since')!, (await to.getAttribute('max'))!]
+  const shown = new Set<string | null>()
+  page.on('framenavigated', () => shown.add(asked('until')))
+  await to.focus()
+  // the month comes first in the field of this browser
+  await page.keyboard.type(today.slice(5).replace('-', '') + today.slice(0, 4))
+  await expect(to).toHaveValue(today)
+  await expect.poll(() => asked('until')).toBe(today)
+  expect([...shown]).toEqual([today])
+  await main(page).getByRole('radio', { name: 'Last 7 days' }).check()
+  await expect(to).toHaveValue('')
+  await expect.poll(() => [asked('since'), asked('until')]).toEqual([since, null])
   await page.keyboard.press('Escape')
   await expect(picture(page)).toBeVisible()
 

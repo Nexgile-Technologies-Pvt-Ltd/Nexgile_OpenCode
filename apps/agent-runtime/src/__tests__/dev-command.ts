@@ -63,7 +63,10 @@ export async function devFolders(): Promise<DevFolders> {
     running.add(child)
     const texts = { all: '' }
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text: string) => (texts.all += text))
-    return { child, texts, ended: new Promise((done) => child.on('close', (exit) => (running.delete(child), done(exit)))) }
+    // Windows has no Ctrl+C that one program could send to another one: there the command is over in this moment, and what it has started ends because nobody
+    // holds its input any more
+    const exitOf = (exit: number | null): number | null => (process.platform === 'win32' && child.killed ? 0 : exit)
+    return { child, texts, ended: new Promise((done) => child.on('close', (exit) => (running.delete(child), done(exitOf(exit))))) }
   }
   /** `file` of each command that has a Runtime of its own. */
   const filesOf = (folder: string, file: string): string[] => ['dev', 'replay', 'test'].map((place) => join(folder, '.nexgile', place, file)).filter((path) => existsSync(path)).map((path) => readFileSync(path, 'utf8'))

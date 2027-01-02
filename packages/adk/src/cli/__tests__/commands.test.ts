@@ -433,7 +433,9 @@ test('the built file needs nothing beside it', () => {
   // 1.5 MB of it are the engine of Cedar, which reads the policies, 4.2 MB the packages from outside, and 2.7 MB are ours, 0.3 MB of them what `check` needs to
   // hold the questions of a map against it. Beside that
   // stand the descriptions of the ready connections, packed, with less than 0.02 MB for each on average, and there will be many more
-  expect(statSync(alone).size).toBeLessThan(9_200_000 + 20_000 * SUMMARIES.length)
+  const most = 9_200_000 + 20_000 * SUMMARIES.length
+  // Git on Windows writes one more sign at the end of each line of the texts in it
+  expect(statSync(alone).size).toBeLessThan(process.platform === 'win32' ? most * 1.02 : most)
 })
 
 test('no new package from outside is in the built file without a word', async () => {

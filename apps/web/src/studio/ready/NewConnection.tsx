@@ -64,13 +64,13 @@ export function NewConnection({ files, problem, kind, hasBases, onMake, onClose 
             {asksSystem && (
               <div className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor={`${id}-app`} className={LABEL}>{t('studio.ready.system')}</label>
-                <select id={`${id}-app`} value={app} onChange={({ target }) => setApp(target.value)} aria-describedby={`${id}-app-hint`} aria-invalid={(isAsked && lacksSystem) || undefined} className={`${CONTROL} h-9`} data-new-connection-app="">
+                <select id={`${id}-app`} value={app} onChange={({ target }) => setApp(target.value)} aria-describedby={isAsked && lacksSystem ? `${id}-app-hint ${id}-app-missing` : `${id}-app-hint`} aria-invalid={(isAsked && lacksSystem) || undefined} className={`${CONTROL} h-9`} data-new-connection-app="">
                   {kind === 'app' ? <option value="" disabled>{t('studio.form.choose')}</option> : <option value="">{t('studio.ready.system.own')}</option>}
                   {kind === undefined && hasBases && <option value={BASE}>{t('studio.store.connection.knowledge')}</option>}
                   {SYSTEMS.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
                 </select>
                 <p id={`${id}-app-hint`} className="text-label-sm text-secondary">{t('studio.ready.system.hint')}</p>
-                {lacksSystem && isAsked && <p role="alert" className="text-label-sm text-destructive">{t('studio.ready.system.missing')}</p>}
+                {lacksSystem && isAsked && <p id={`${id}-app-missing`} role="alert" className="text-label-sm text-destructive">{t('studio.ready.system.missing')}</p>}
               </div>
             )}
             {isBase && (

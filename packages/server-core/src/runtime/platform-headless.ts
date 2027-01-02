@@ -79,12 +79,15 @@ export function createHeadlessPlatform(options?: { appVersion?: string }): Platf
         const sharp = (await import('sharp')).default
         const decodable = await ensureDecodableImage(buffer)
         const m = await sharp(decodable).metadata().catch(() => null)
-        return (m?.width && m?.height) ? { width: m.width, height: m.height } : null
+        if (!m?.width || !m.height) return null
+        // A photo from a telephone notes by how much it has to be turned. What is made of it does not say so any more
+        const isTurned = (m.orientation ?? 1) > 1
+        return { ...(m.orientation && m.orientation > 4 ? { width: m.height, height: m.width } : { width: m.width, height: m.height }), ...(isTurned && { isTurned }) }
       },
       async process(input, opts = {}) {
         const sharp = (await import('sharp')).default
         const decodable = await ensureDecodableImage(input)
-        let pipeline = sharp(decodable)
+        let pipeline = sharp(decodable).autoOrient()
         if (opts.resize) {
           pipeline = pipeline.resize(opts.resize.width, opts.resize.height, {
             fit: opts.fit ?? 'inside',

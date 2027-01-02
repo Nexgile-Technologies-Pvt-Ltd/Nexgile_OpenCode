@@ -13,9 +13,9 @@ import { closeFolders, commitsToAskFor, FolderChangedError, lookAtFolder, openFo
 import { assertSafePath, choosePlace, isSafePath, makeFolder, removePlace, validBranch } from '../git-apply'
 import { isFolderAddress, withoutCredentials } from '../git-look'
 import { PackReader, PackWriter, TooLargeError } from '../pack-file'
-import { commit, env, files, git, gitFolderOf, move, put, says, setUp, tearDown, top, world, type World } from './move-lib'
+import { commit, env, files, git, gitFolderOf, move, patient, put, says, setUp, tearDown, top, world, type World } from './move-lib'
 
-setDefaultTimeout(60_000)
+setDefaultTimeout(patient(60_000))
 beforeAll(setUp)
 afterAll(tearDown)
 

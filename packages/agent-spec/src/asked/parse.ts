@@ -31,6 +31,8 @@ export type AskedExpr = Spot &
     | { kind: 'case'; cases: Array<{ when: AskedExpr; then: AskedExpr }>; otherwise: AskedExpr | null }
     /** `EXISTS (SELECT 1 FROM b WHERE …)`, and with `of` `a IN (SELECT b FROM c WHERE …)`. Only where `mayChoose` is given. */
     | { kind: 'rows'; of: Extract<AskedExpr, { kind: 'name' }> | null; query: AskedQuery }
+    /** `sum(turnover) OVER (PARTITION BY region ORDER BY month)`: out of several lines of the answer. `of`: null for `count(*)`. Only where `mayWorkOn` is given. */
+    | { kind: 'over'; name: string; of: AskedExpr | null; isDistinct: boolean; by: AskedExpr[]; upTo: { expr: AskedExpr; isDescending: boolean } | null }
   )
 
 export interface AskedItem extends Spot {
@@ -59,6 +61,8 @@ export interface AskedQuery {
   having: AskedExpr | null
   orderBy: Array<Spot & { expr: AskedExpr; isDescending: boolean }>
   limit: number | null
+  /** `SELECT avg(turnover) FROM (this query)`: what is made of its lines. Only where `mayWorkOn` is given. */
+  around?: AskedItem[]
 }
 
 /** So deep may one thing stand in another. */
@@ -79,6 +83,8 @@ export const unitOf = (word: string): string | null => (Object.hasOwn(UNITS, wor
 export interface ParseOptions {
   /** A condition may name rows of another table: `EXISTS (SELECT …)` and `IN (SELECT …)`. */
   mayChoose?: boolean
+  /** Something may be worked out of the lines of the answer: `OVER (…)`, and `SELECT avg(x) FROM (SELECT …)` (over-lines.ts). */
+  mayWorkOn?: boolean
 }
 
 class Reader {
@@ -88,10 +94,12 @@ class Reader {
 
   private readonly tokens: readonly Token[]
   private readonly mayChoose: boolean
+  private readonly mayWorkOn: boolean
 
-  constructor(tokens: readonly Token[], { mayChoose = false }: ParseOptions) {
+  constructor(tokens: readonly Token[], { mayChoose = false, mayWorkOn = false }: ParseOptions) {
     this.tokens = tokens
     this.mayChoose = mayChoose
+    this.mayWorkOn = mayWorkOn
   }
 
   private get next(): Token {
@@ -149,6 +157,16 @@ class Reader {
   query(): AskedQuery {
     const { next: first } = this
     if (first.kind === 'end') this.fail('empty', 'The query is empty.')
+    const query = this.mayWorkOn && this.isWord('with') ? this.named() : this.select()
+    while (this.isSign(';') && this.ahead(1).kind !== 'end') this.fail('more_than_one', 'One query at a time. Something stands behind the first one.', this.ahead(1))
+    this.sign(';')
+    this.end()
+    return query
+  }
+
+  /** `isInner`: it stands in the brackets of another one, which makes something of its lines. */
+  private select(isInner = false): AskedQuery {
+    const { next: first } = this
     if (this.isWord('with')) this.fail('more_than_one', 'A query is one SELECT, without WITH. Take the tables directly, and ask twice when you need two results.')
     if (this.isSign('(')) this.fail('unexpected', 'A query begins with SELECT, without a bracket in front.')
     if (!this.isWord('select')) {
@@ -170,6 +188,7 @@ class Reader {
     const joins: AskedJoin[] = []
     let from: AskedTableName | null = null
     if (this.word('from')) {
+      if (this.mayWorkOn && this.isSign('(') && this.isWord('select', this.ahead(1))) return this.around(items, { isDistinct, limit, isInner })
       from = this.table()
       while (this.isJoin()) joins.push(this.join())
       if (joins.length > MAX_JOINS) this.fail('too_large', `A query joins at most ${MAX_JOINS} tables to the first one.`, joins[MAX_JOINS])
@@ -190,10 +209,41 @@ class Reader {
       if (!this.word('rows')) this.need('word', 'row', 'Write LIMIT 10.')
       this.need('word', 'only', 'Write LIMIT 10.')
     }
-    while (this.isSign(';') && this.ahead(1).kind !== 'end') this.fail('more_than_one', 'One query at a time. Something stands behind the first one.', this.ahead(1))
-    this.sign(';')
-    this.end()
+    if (isInner && !this.isSign(')')) { this.end(); this.fail('unfinished', 'The SELECT inside of the query has no end.') }
     return { isDistinct, items, from, joins, where, groupBy, having, orderBy, limit }
+  }
+
+  /** `FROM (SELECT …)`: a program makes one line of its lines. */
+  private around(items: AskedItem[], { isDistinct, limit, isInner }: { isDistinct: boolean; limit: number | null; isInner: boolean }): AskedQuery {
+    if (isInner) this.fail('more_than_one', ONE_INSIDE)
+    this.take()
+    const inner = this.select(true)
+    this.take()
+    this.name(this.word('as'))
+    return this.aroundIt(inner, items, isDistinct || limit !== null)
+  }
+  /** `WITH months AS (SELECT …) SELECT avg(turnover) FROM months`, which says the same. */
+  private named(): AskedQuery {
+    this.take()
+    const name = this.name(true)
+    this.need('word', 'as', 'Write WITH months AS (SELECT …) SELECT avg(turnover) FROM months.')
+    this.need('sign', '(', 'Write WITH months AS (SELECT …) SELECT avg(turnover) FROM months.')
+    const inner = this.select(true)
+    this.take()
+    if (this.isSign(',')) this.fail('more_than_one', ONE_INSIDE)
+    this.need('word', 'select', 'Behind WITH and its brackets stands SELECT.')
+    const isDistinct = this.word('distinct')
+    const items = this.list(() => this.item(), MAX_ITEMS, 'columns')
+    this.need('word', 'from', `Behind SELECT stands FROM ${name}.`)
+    const { next: of } = this
+    if (this.table().name.toLowerCase() !== name!.toLowerCase()) this.fail('more_than_one', ONE_INSIDE, of)
+    return this.aroundIt(inner, items, isDistinct)
+  }
+  private aroundIt(inner: AskedQuery, items: AskedItem[], isMore: boolean): AskedQuery {
+    // one line comes out, so LIMIT 1 takes nothing away
+    if (this.isWord('limit') && this.ahead(1).kind === 'number') { this.take(); this.rows() }
+    if (isMore || this.isSign(',') || ['join', 'inner', 'left', 'where', 'group', 'having', 'order'].some((word) => this.isWord(word))) this.fail('not_allowed', ONE_LINE_OF_ALL)
+    return { ...inner, around: items }
   }
 
   /** What stands where the query should be over. */
@@ -513,24 +563,69 @@ class Reader {
     if (['current_date', 'current_timestamp', 'localtimestamp', 'sysdate', 'systimestamp'].includes(text)) return { kind: 'call', name: 'today', args: [], isDistinct: false, only: null, from, to }
     if (['current_user', 'session_user', 'user', 'system_user', 'current_role', 'current_schema', 'current_catalog'].includes(text) && !this.isSign('.')) return { kind: 'name', table: null, name: token.written, from, to }
     // a number of the company with rows of its own: turnover FILTER (WHERE …)
-    if (this.isWord('filter') && this.isSign('(', this.ahead(1)) && this.isWord('where', this.ahead(2))) { const only = this.filter(); return { kind: 'call', name: text, args: [], isDistinct: false, only, from, to: this.tokens[this.at - 1]!.to } }
+    if (!this.isInSum && this.isWord('filter') && this.isSign('(', this.ahead(1)) && this.isWord('where', this.ahead(2))) { const only = this.filter(); return { kind: 'call', name: text, args: [], isDistinct: false, only, from, to: this.tokens[this.at - 1]!.to } }
     return { kind: 'name', table: null, name: token.written, from, to }
   }
 
+  /** Inside of the brackets of `sum(…)`: a FILTER there is about the sum, and not about the name before it. */
+  private isInSum = false
   private call(token: Extract<Token, { kind: 'word' }>): AskedExpr {
     this.need('sign', '(', 'A bracket has to stand here.')
     if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice.')
     const isDistinct = this.word('distinct')
+    const isOverRows = Object.hasOwn(FUNCTIONS, token.text)
+    const isInside = this.isInSum
+    this.isInSum = isOverRows
     const args = this.isSign(')') ? [] : this.list(() => this.expr(), 20, 'values')
+    this.isInSum = isInside
+    // `sum(net FILTER (WHERE …))`: one bracket too early, and it can mean nothing else
+    const early = isOverRows && this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null
     if (this.isWord('order') || this.isWord('separator') || this.isWord('within')) this.fail('not_allowed', 'The values inside a function have no order.')
     this.need('sign', ')', `The brackets of "${token.written}" have no end.`)
-    const only = this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null
-    if (this.isWord('over') || this.isWord('within') || this.isWord('ignore') || this.isWord('respect')) this.fail('not_allowed', 'Window functions are not possible. The answer says the total and the shares by itself. For the first ones, sort with ORDER BY and take LIMIT.')
+    if (this.mayWorkOn && (token.text === 'percentile_cont' || token.text === 'percentile_disc') && this.word('within', 'group')) return this.middle(token, args)
+    const only = early ?? (this.isWord('filter') && this.isSign('(', this.ahead(1)) ? this.filter() : null)
+    if (this.mayWorkOn && this.isWord('over') && this.isSign('(', this.ahead(1))) return this.over(token, args, isDistinct, only)
+    if (this.isWord('over') || this.isWord('within') || this.isWord('ignore') || this.isWord('respect')) this.fail('not_allowed', 'Window functions are not possible. For the first ones, sort with ORDER BY and take LIMIT.')
     // what stands there and would be left out without a word makes another number than the one that was asked for
-    const isOverRows = Object.hasOwn(FUNCTIONS, token.text)
     if (isDistinct && !isOverRows) this.fail('not_allowed', `DISTINCT goes with count, and not with "${token.written}".`, token)
     if (only !== null && args.length > 0 && !isOverRows && !MEASURES.has(token.text)) this.fail('not_allowed', `FILTER stands behind a sum, a count or a number of the company, and not behind "${token.written}". A condition for all rows stands in WHERE.`, token)
     return { kind: 'call', name: token.text, args, isDistinct, only, from: token.from, to: this.tokens[this.at - 1]!.to }
+  }
+
+  /** `percentile_cont(0.5) WITHIN GROUP (ORDER BY turnover)` */
+  private middle(token: Extract<Token, { kind: 'word' }>, [part]: AskedExpr[]): AskedExpr {
+    this.need('sign', '(', 'Write median(turnover).')
+    if (!this.word('order', 'by')) this.fail('unexpected', 'Write median(turnover).')
+    const { expr } = this.order()
+    const end = this.next
+    this.need('sign', ')', 'The brackets behind WITHIN GROUP have no end.')
+    if (part?.kind !== 'number' || Number(part.value) !== 0.5) this.fail('not_allowed', 'Only the middle one can be asked for: median(turnover).', token)
+    return { kind: 'call', name: 'median', args: [expr], isDistinct: false, only: null, from: token.from, to: end.to }
+  }
+
+  /** What stands behind `sum(turnover)`. */
+  private over(token: Extract<Token, { kind: 'word' }>, args: AskedExpr[], isDistinct: boolean, only: AskedExpr | null): AskedExpr {
+    const [of] = args
+    const spot = { from: token.from, to: this.ahead(1).to }
+    if (!Object.hasOwn(FUNCTIONS, token.text) && token.text !== 'median') this.fail('not_allowed', `Only sum, avg, min, max, median and count stand in front of OVER, and not "${token.written}". For the first ones, or the place of one, sort with ORDER BY and take LIMIT. How one time differs from the one before it, the answer says by itself.`, spot)
+    if (only !== null) this.fail('not_allowed', 'OVER takes every line, so no FILTER stands in front of it. Put FILTER behind the number itself: sum(turnover FILTER (WHERE …)) OVER ().', spot)
+    if (args.length > 1 || of === undefined) this.fail('wrong_arguments', 'In front of OVER stands one number in brackets: sum(turnover) OVER ().', spot)
+    this.at += 2
+    const by = this.word('partition', 'by') ? this.list(() => this.expr(), MAX_ITEMS, 'columns') : []
+    const order = this.word('order', 'by') ? this.list(() => this.order(), MAX_ITEMS, 'columns') : []
+    if (order.length > 1) this.fail('not_allowed', 'Behind ORDER BY in OVER stands one column.', order[1])
+    if (this.isWord('rows') || this.isWord('range') || this.isWord('groups')) this.untilHere()
+    const end = this.next
+    this.need('sign', ')', 'The brackets behind OVER have no end.')
+    return { kind: 'over', name: token.text, of: of.kind === 'all' ? null : of, isDistinct, by, upTo: order[0] ? { expr: order[0].expr, isDescending: order[0].isDescending } : null, from: token.from, to: end.to }
+  }
+  /** `ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`, which is what ORDER BY means without it. */
+  private untilHere(): void {
+    const begin = this.next
+    this.take()
+    const isBetween = this.word('between')
+    const isSo = this.word('unbounded', 'preceding') && (!isBetween || (this.word('and', 'current', 'row') || this.word('and', 'current_row')))
+    if (!isSo) this.fail('not_allowed', 'OVER takes all lines, or with ORDER BY all up to this one. A part of them, such as the last three, is not possible.', begin)
   }
 
   private filter(): AskedExpr {
@@ -572,6 +667,8 @@ class Reader {
   }
 }
 
+const ONE_INSIDE = 'Only one SELECT stands inside of another one: SELECT avg(turnover) FROM (SELECT date_trunc(\'month\', order_day) AS month, turnover FROM order GROUP BY 1).'
+const ONE_LINE_OF_ALL = 'Around another SELECT stands only what is made of all its lines: SELECT avg(x) FROM (SELECT …), also with sum, min, max, median and count(*). Conditions, groups and the order stand inside.'
 /** A model takes signs and zeros off a number that people typed, so that it fits the one of another table. The link of the map does that. */
 export const AS_THEY_STAND = 'When they have to fit a column of another table, write the two as they stand, such as ticket.customer = customer.number: the link of the map says how the two are made alike, such as without zeros or signs in front.'
 const negatedIf = (isNot: boolean, of: AskedExpr): AskedExpr => (isNot ? { kind: 'not', of, from: of.from, to: of.to } : of)

@@ -66,6 +66,7 @@ import {
   type SortRow,
 } from './store.ts'
 import { queueWork } from './work.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 const L = CODE_SORT_LIMITS
 const refused = (reason: CodeSortRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
@@ -108,7 +109,7 @@ async function freeRepositories(tx: OrgTx, projectId: string): Promise<CodeSorts
   return tx.named('specs.code_sorts.free_repositories')<{ id: string; fullName: string }>`
     select c.id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null and not exists (select 1 from code_sort_repositories x where x.org_id = c.org_id and x.repository_id = c.id)
-    order by lower(r.full_name), c.id`
+    order by ${nameOrder(tx, tx.fragment`r.full_name`)}, c.id`
 }
 
 export async function sortOf(tx: OrgTx, projectId: string, id: string, opts: { lock?: boolean } = {}): Promise<SortRow> {

@@ -38,6 +38,7 @@ export function PaperChanges({ isShown, onChanged }: { isShown: boolean; onChang
   const { items, total } = read.value ?? { items: [], total: 0 }
   return (
     <div className="flex min-w-0 flex-col gap-4 empty:hidden" data-paper-changes={items.length}>
+      {!read.value && <div data-answer-waits="" />}
       <DoneNote done={done} />
       {items.map((one) => <PaperCard key={one.paper} changes={one} onOld={read.again} onDone={(words) => { done.say(words); read.again(); onChanged() }} />)}
       {total > items.length && <p className="text-label-sm text-secondary" data-more-papers={total - items.length}>{t('companyMap.paperChanges.more', { count: total - items.length, number: formatNumber(total - items.length) })}</p>}

@@ -181,7 +181,7 @@ const INVITED_KEYS: Readonly<Record<LinkKind, { opens: string; hint: string }>> 
 export default function SignInPage() {
   const { t, i18n } = useTranslation()
   const { state, session } = useSession()
-  const { ended } = useKnownSession()
+  const { ended, owesSignOut, signedOutLate } = useKnownSession()
   const params = new URLSearchParams(window.location.search)
   const returnTo = safeReturnTo(params.get('returnTo'))
   const methods = useSignInMethods()
@@ -226,6 +226,8 @@ export default function SignInPage() {
       {errorKey && !isLater && <Notice>{t(errorKey)}</Notice>}
       {notInBeta && !isLater && <WaitlistForm />}
       {again && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
+      {owesSignOut && !isLater && !errorKey && <Notice>{t('web.signIn.notSignedOut')}</Notice>}
+      {signedOutLate && !isLater && !errorKey && <Notice tone="info">{t('web.signIn.signedOutLate')}</Notice>}
       {ended && !again && !isLater && !errorKey && (
         <Notice tone="info">
           {t(hasKeptTyping() ? 'web.signIn.endedKept' : 'web.signIn.ended')}

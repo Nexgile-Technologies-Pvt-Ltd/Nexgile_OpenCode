@@ -44,6 +44,21 @@ const keyOf = ({ object, field, values }: Rows): string => `${object}.${field} $
  * `sentences`: everything that the papers say. Where one of them speaks of a mark and of these rows in one breath, as in "without the orders of our test accounts", nothing is open.
  */
 export function openRows(numbers: readonly ModelNumber[], others: readonly Omit<Counted, 'objects'>[], map: MapForNumbers, sentences: readonly string[] = []): OpenRows[] {
+  return rowsIn(numbers, others, new Set(numbers.filter(({ limit }) => limit === null).map(({ id }) => id)), map, sentences)
+}
+
+/**
+ * The view of the turnover counts the bills of the test customers, and the page "how we count" says that a test customer counts nowhere (#2481). The view is what the company counts today, so the number
+ * stays as it is there, and whoever approves it is told that the two say different things. Only about a mark that a paper names, also beside what it explains there ("A customer has a contract. A test account
+ * counts nowhere."), and that several other numbers leave out.
+ */
+export function againstPapers(numbers: readonly ModelNumber[], others: readonly Omit<Counted, 'objects'>[], map: MapForNumbers, sentences: readonly string[]): OpenRows[] {
+  return rowsIn(numbers, others, new Set(others.map(({ id }) => id)), map, sentences, true)
+}
+
+const isNamed = (rows: Rows, map: MapForNumbers, texts: readonly string[]): boolean => rows.values === null && texts.some((text) => marksIn(text, rows, map).length > 0)
+/** `own`: the numbers of which it may be open. `isOfViews`: what such a number leaves out is settled by its view. */
+function rowsIn(numbers: readonly ModelNumber[], others: readonly Omit<Counted, 'objects'>[], own: ReadonlySet<string>, map: MapForNumbers, sentences: readonly string[], isOfViews = false): OpenRows[] {
   const names = shownNames(map)
   const all = [...others.map((one): Counted => ({ ...one, objects: [] })), ...numbers].flatMap((one) => { const home = homeIn(one.said, map); return home ? [{ one, home, table: map.objects[one.tables?.[0] ?? ''] ?? home.object, leaves: leavesOut(one.said, home, map, names), used: columnsOf(one.said, home, map, names) }] : [] })
   const found = new Map<string, OpenRows & { times: number }>()
@@ -53,11 +68,10 @@ export function openRows(numbers: readonly ModelNumber[], others: readonly Omit<
     if (before) before.times++
     else found.set(key, { key, object, field, values, like: one.title, isBeside: false, numbers: [], times: 1 })
   }
-  const own = new Set(numbers.filter(({ limit }) => limit === null).map(({ id }) => id))
   // of one column the values that most of them leave out
   const columns = new Set<string>()
   const reach = new Reach(map)
-  return [...found.values()].filter(({ times, ...rows }) => times >= LEAVE_IT_OUT || (rows.values === null && sentences.some((text) => marksIn(wordOf(text), rows, map).length > 0))).toSorted((a, b) => b.times - a.times).flatMap(({ times, isBeside: _none, ...rows }): OpenRows[] => {
+  return [...found.values()].filter(({ times, ...rows }) => (isOfViews ? times >= LEAVE_IT_OUT && isNamed(rows, map, sentences) : times >= LEAVE_IT_OUT || isNamed(rows, map, sentences.map(wordOf)))).toSorted((a, b) => b.times - a.times).flatMap(({ times, isBeside: _none, ...rows }): OpenRows[] => {
     const column = `${rows.object}.${rows.field}`
     if (columns.has(column)) return []
     columns.add(column)
@@ -68,14 +82,16 @@ export function openRows(numbers: readonly ModelNumber[], others: readonly Omit<
       || (rows.values === null && isWay(reach.to(id, rows.object)))
     const isOfOther = (table: BusinessObject): boolean => rows.values === null && table.questions?.connection !== map.objects[rows.object]!.questions?.connection
     const open = all.filter(({ one, home, table, used, leaves }) => own.has(one.id) && isNear(home, table) && (leaves.some((each) => keyOf(each) === rows.key)
-      ? isOfOther(table) && !sentences.some((text) => speaksOf(text, rows, table, map))
+      ? !isOfViews && isOfOther(table) && !sentences.some((text) => speaksOf(text, rows, table, map))
       : !used.has(column) && !isSaid(leaves) && withoutRows(one, rows, map) !== null))
     // the open and the lost deals are each a number of their own, beside all of them: states that do not count are left out by most. One state alone, such as "cancelled", is asked about all the same
     if (rows.values !== null && rows.values.length > 1 && times <= open.length) return []
     // the lead of logistics answers for everything in the warehouse, and not for each table of it
     const placeOf = (table: BusinessObject): string => (rows.values === null ? table.questions?.connection ?? table.id : table.id)
     const left = new Set(all.filter(({ leaves }) => leaves.some((one) => keyOf(one) === rows.key)).map(({ table }) => placeOf(table)))
-    return [...Map.groupBy(open, ({ table }) => placeOf(table))].map(([over, those]): OpenRows => ({ ...rows, key: `${rows.key} over ${over}`, isBeside: left.has(over), numbers: those.map(({ one }) => one.id) }))
+    // "The turnover leaves them out. Do they count in the turnover?" asks nobody anything: another number that does stands at the beginning
+    const likeBeside = (those: typeof all): string => all.find(({ one, leaves }) => !those.some((other) => other.one.id === one.id) && leaves.some((each) => keyOf(each) === rows.key))?.one.title ?? rows.like
+    return [...Map.groupBy(open, ({ table }) => placeOf(table))].map(([over, those]): OpenRows => ({ ...rows, like: likeBeside(those), key: `${rows.key} over ${over}`, isBeside: left.has(over), numbers: those.map(({ one }) => one.id) }))
   }).toSorted((a, b) => Number(b.isBeside) - Number(a.isBeside) || b.numbers.length - a.numbers.length)
 }
 
@@ -147,11 +163,13 @@ function leavesOut({ where }: SaidNumber, home: Home, map: MapForNumbers, names:
       const own = at(columnIn(expr.of))
       if (own?.schema.type === 'boolean') marks.push({ object: own.object, field: own.field, values: null })
     }
-    if (expr.kind !== 'compare' || expr.op !== '!=' || expr.right.kind !== 'literal' || expr.right.type !== 'text' || expr.right.value.length > STATE) continue
-    const own = at(columnIn(expr.left))
+    // `not status == "x"` leaves out the same as `status != "x"`
+    const [told, no] = expr.kind === 'not' ? [expr.of, '=='] as const : [expr, '!='] as const
+    if (told.kind !== 'compare' || told.op !== no || told.right.kind !== 'literal' || told.right.type !== 'text' || told.right.value.length > STATE) continue
+    const own = at(columnIn(told.left))
     if (!own || isCurrency(own.field)) continue
     const key = `${own.object}.${own.field}`
-    const values = [...(states.get(key)?.values ?? []), expr.right.value].sort()
+    const values = [...(states.get(key)?.values ?? []), told.right.value].sort()
     states.set(key, { object: own.object, field: own.field, values })
   }
   return [...marks, ...states.values()]

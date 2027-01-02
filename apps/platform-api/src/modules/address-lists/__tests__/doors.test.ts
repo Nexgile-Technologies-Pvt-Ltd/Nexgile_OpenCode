@@ -2,15 +2,16 @@
 import { describe, expect, test } from 'bun:test'
 import { ROUTES } from '@nexgile/platform-client'
 import { Glob } from 'bun'
+import { join } from 'node:path'
 import { DECISIONS, MACHINES, OTHER_ROUTES, SOCKET_ROUTES, SOCKETS } from './doors.ts'
 
-const API = new URL('../../../../', import.meta.url).pathname
+const API = join(import.meta.dir, '../../../..')
 const all = Object.values(ROUTES) as Array<{ id: string; auth: string; scope: string }>
 const isMachine = (route: { id: string; auth: string }) => route.auth === MACHINES.auth || MACHINES.prefixes.some((prefix) => route.id.startsWith(prefix))
 const codeOf = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 const sources = async () => {
   const out: Array<[string, string]> = []
-  for await (const path of new Glob('src/**/*.ts').scan(API)) if (!/__tests__|\.test\.ts$/.test(path)) out.push([path, codeOf(await Bun.file(API + path).text())])
+  for await (const path of new Glob('src/**/*.ts').scan(API)) if (!/__tests__|\.test\.ts$/.test(path)) out.push([path.replaceAll('\\', '/'), codeOf(await Bun.file(join(API, path)).text())])
   return out
 }
 

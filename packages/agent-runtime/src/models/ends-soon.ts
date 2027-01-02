@@ -4,7 +4,7 @@
  */
 import type { Clock } from '../contracts/index.ts'
 import { dayOf, endOfDay } from '../ledger/index.ts'
-import { getArea, settleTroubles, type Store } from '../store/index.ts'
+import { endTroubles, getArea, settleTroubles, type Store } from '../store/index.ts'
 import { type EndOfModel, stateOfEnd } from './end-of-life.ts'
 import { endFor, type FactsOfArea } from './facts.ts'
 import type { ModelChoice, ModelSettings } from './settings.ts'
@@ -55,5 +55,7 @@ export async function tellModelEnds({ store, clock }: { store: Pick<Store, 'inAr
     // the last moment of the day, so that whoever reads it as a day reads the right one
     const until = (day: string): string => new Date(endOfDay(day, timeZone).getTime() - 1).toISOString()
     await settleTroubles(tx, 'model.ends_soon', ending.map((one) => ({ about: { connection: one.connection, model: one.model, until: until(one.day) }, message: messageOf(one) })), at)
+    // which model answers behind a name that no role has any more is nobody's question
+    await endTroubles(tx, 'model.other_version', Object.values(models.choices).flatMap(everyModel).map(({ connection, model }) => ({ connection, model })))
   }, 'models.ends')
 }

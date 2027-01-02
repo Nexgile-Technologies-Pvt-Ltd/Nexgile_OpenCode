@@ -17,7 +17,8 @@ const IN_THREADS = [
 
 test('only these files ask for a name in the threads that all calls share', () => {
   const found: string[] = []
-  for (const file of new Bun.Glob('**/*.ts').scanSync(SRC)) {
+  for (const path of new Bun.Glob('**/*.ts').scanSync(SRC)) {
+    const file = path.replaceAll('\\', '/')
     if (/__tests__|\.test\.ts$/.test(file)) continue
     const text = readFileSync(resolve(SRC, file), 'utf8')
     // `Resolver` and `resolve…` of the same module need no thread

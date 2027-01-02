@@ -7,7 +7,7 @@ import { Turns } from '../clock/index.ts'
 import type { AskedObservation, Clock, Comparison, Json, JsonObject, Observation, Observations, RunScope, SeenThrough } from '../contracts/index.ts'
 import { canonicalJson, inputDigest, largeDigest } from '../ledger/key.ts'
 import { decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys, unwrapCaseKey } from '../record/index.ts'
-import { addObservation, type AreaTx, forgetObservation, getArea, getObservations, listTalkers, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
+import { addFilesMet, addObservation, type AreaTx, forgetObservation, getArea, getFileMet, getObservations, listTalkers, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
 import { Eyes } from './later.ts'
 import { changesIn, questionOf, type Seen, versionFor, whatCounts } from './what-counts.ts'
 
@@ -30,6 +30,9 @@ export interface StoredObservationsOptions {
   daysOf?(areaId: string): number
 }
 
+/** A name over there can say something about a person. */
+const fileOf = (connection: string, called: string): string => sha256(canonicalJson([connection, called]))
+
 type Place = { areaId: string; runId: string; id: string }
 const folderOf = ({ areaId, runId, id }: Place): string => `${areaId}/runs/${runId}/observations/${id}/`
 /** Bytes that were copied to another observation do not open there. */
@@ -38,7 +41,7 @@ const sealOf = ({ areaId, runId, id }: Place): string => `observation ${canonica
 export class StoredObservations implements Observations {
   constructor(private readonly options: StoredObservationsOptions) {}
 
-  async keep({ output, observationId, ...seen }: Parameters<Observations['keep']>[0]): Promise<Observation> {
+  async keep({ output, observationId, mailSender, ...seen }: Parameters<Observations['keep']>[0]): Promise<Observation> {
     const { store, keys } = this.options
     const { scope: { areaId, runId }, at } = seen
     const place = { areaId, runId, id: observationId ?? `obs-${Bun.randomUUIDv7()}` }
@@ -52,8 +55,18 @@ export class StoredObservations implements Observations {
     const kept = { digest: sha256(bytes), size: bytes.length, keyId: null, until: new Date(Date.parse(at) + days * DAY_MS) }
     // the bytes come first: a row never names bytes that are not there
     await store.objects.put(`${folderOf(place)}${kept.digest}`, bytes)
-    await store.inArea(areaId, (tx) => addObservation(tx, { ...observation, id: place.id, runId, at: new Date(at), kept }), 'observations.keep')
+    await store.inArea(areaId, (tx) => addObservation(tx, { ...observation, id: place.id, runId, at: new Date(at), kept, mailSender }), 'observations.keep')
     return observation
+  }
+
+  async noteFiles({ scope: { areaId, runId }, connection, files, observationId, at }: Parameters<Observations['noteFiles']>[0]): Promise<void> {
+    // of two with one name in a list, the first one is the newest, and whoever asks for the name gets that one
+    const rows = new Map(files.flatMap(({ at: called, mark, size, digest }) => called.map((one) => [fileOf(connection, one), { mark, size, digest }] as const)).reverse())
+    await this.options.store.inArea(areaId, (tx) => addFilesMet(tx, runId, [...rows].map(([file, row]) => ({ file, ...row })), { observationId, at: new Date(at) }), 'observations.files')
+  }
+
+  lastFile({ areaId, runId }: RunScope, connection: string, called: string): ReturnType<Observations['lastFile']> {
+    return this.options.store.inArea(areaId, (tx) => getFileMet(tx, runId, fileOf(connection, called)), 'observations.file')
   }
 
   async compare({ scope, observationIds, seenBy, about, countsOf, namesPerson, readAgain }: Parameters<Observations['compare']>[0]): Promise<Comparison> {

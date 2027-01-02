@@ -468,7 +468,7 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 
 Many papers come as a picture: a scan of a contract, a fax, a photo of a delivery note. In an area that has this part on, a program on your own machine recognises the text in them when an agent needs it. Nothing is sent to anybody for that.
 
-- **What is read:** PNG, JPEG, WebP, GIF, BMP, TIFF with all its pages (as fax machines and archives write it), photos of phones (HEIC), and every page of a PDF that is a picture. In a PDF of both kinds, the written pages stay as they are, and the recognised ones stand between them in their order.
+- **What is read:** PNG, JPEG, WebP, GIF, BMP, TIFF with all its pages (as fax machines and archives write it), photos of phones (HEIC, also those with 48 million dots), and every page of a PDF that is a picture. In a PDF of both kinds, the written pages stay as they are, and the recognised ones stand between them in their order.
 - **How it is put right first:** a page that lies on its side or stands on its head, one that is a few degrees askew, a shadow, a dark photo. Columns are read one after the other, and a table keeps its rows, with ` | ` between two cells.
 - **What is not sure is told.** The program reads every page twice in different ways. A word on which both agree is sure. Then it looks for ink that is in no word, such as a digit that is alone in the column of a table, and reads these places by themselves. The number of an account (IBAN) proves itself: when all its words fit its two check digits, they are sure, and the letter O that stands there for a zero is written as one, also where one zero was read as both (`DE0O2`). When two places could have been read so, a person is asked, because the wrong one of them can hide a wrong digit. Every other one is named behind its line as `[not sure: 640.00]`, and the agent hears that it must not rely on it. Of 40 made-up scans and photos, 119 of 120 fields (number, date, sum) were right and sure, and no wrong one was called sure.
 - **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
@@ -523,7 +523,7 @@ A word that was not sure can be put right. From then on every agent of the case 
 | --- | --- |
 | `GET …/runs/{run}/files` | The files of the case of a run, those of an answer too. Whoever may read the values of a case gets them. Everybody else who may look at the run gets `hidden`, how many more there are, and the page says so. `recognised` says of each how many pictures were read, how many words, and how many of them are not sure |
 | `GET …/files/{file}/pages` and `…/pages/{page}` | The pages that were read, with `count`, how many the file has, and the words of one: text, place, `isSure`, and `corrected` with who, when and what the program had read |
-| `GET …/files/{file}/pages/{page}/picture?side=2000` | The page as a picture (WebP). It is drawn anew, so the place and the phone that a photo names inside do not go along |
+| `GET …/files/{file}/pages/{page}/picture?side=2000` | The page as a picture (WebP). It is drawn anew, so the place and the phone that a photo names inside do not go along. They stay in the file itself: whoever loads it, and a system to which an agent sends it on, gets it as it was handed in |
 | `POST …/files/{file}/pages/{page}/words/{word}` with `{"was": "l2", "since": null, "now": "12"}` | What stands there. `was` and `since` are the word and its `corrected.at` as the person has seen them. When somebody was faster, the answer is 409 `word_changed`, and nothing is changed |
 
 An operator may do that, and whoever is asked about the file in an approval or a question; an access key may not. The record of the run gets `file.corrected`: who, which word, what it was and what it is now. The words themselves go with the personal data of the case, and that somebody corrected one stays. What an agent has done before the correction does not change: start the step again if it has to.
@@ -743,6 +743,8 @@ An agent that [calculates with code](calculate.md#charts-and-tables) can draw a 
 
 A workflow [writes files from its data](written-files.md) with a step: a letter from a template of the package, a table, a note. The pages say "written by the workflow from the template".
 
+Where words of an agent stand in a file, [the file says so itself](written-by-ai.md), in its properties.
+
 ## Who can open a file
 
 - Until a run begins with it: who handed it in.
@@ -765,7 +767,7 @@ A file with which a run began stays as long as the record of the run, or for the
 
 | Column | What it says |
 | --- | --- |
-| Name | What it is called. Marks beside it: written by an agent, held for a legal case, personal data was found in it, the same file is in other cases too |
+| Name | What it is called. Marks beside it: written by an agent, or by a workflow with words of an agent, held for a legal case, personal data was found in it, the same file is in other cases too |
 | Case | The case that has it, with a link to its run |
 | Who | The person, the access key, the system, the agent or the workflow |
 | Size, Age | How large it is, and since when it is here |
@@ -773,6 +775,7 @@ A file with which a run began stays as long as the record of the run, or for the
 
 - **Look for** letters of a name, the beginning of the key of a case, or the name of a person. **Filter** by kind, by "came in" or "written", by age, and by what is held or has personal data.
 - **Personal data** is what the [content checks](content-checks.md) found when an agent read the file, by its kind and never the value. A file that no agent has read has no mark, and that does not mean that nothing is in it. Of the kinds, it knows those for which the rules of the area, the package or the organization look.
+- **"Did one of our agents write a file that you have?"** Choose the file, and the page says whether and where it was written. The file stays on your computer: [Did one of our agents write this?](written-by-ai.md#did-one-of-our-agents-write-this)
 - **As a list** (CSV) it holds every file that fits, not only the page, written as [your spreadsheet](console.md#a-file-in-your-spreadsheet) takes it. A name that begins with `=` starts no formula in a spreadsheet.
 - **Names and sizes, not more.** Whoever may not [open a file](#who-can-open-a-file), such as one that somebody sent to an agent in a conversation, sees that it is there and cannot open it.
 
@@ -812,7 +815,7 @@ The page says how many files there are and how large they are together. With `fi
 
 | Route | What it does | Who |
 | --- | --- | --- |
-| `GET /api/v1/areas/<area>/files` | The list: `search`, `kind`, `origin`, `olderThanDays`, `only`, or some files by their numbers with `ids`, page by page with `before`, or all as `format=csv` | Operator, auditor |
+| `GET /api/v1/areas/<area>/files` | The list: `search`, `kind`, `origin`, `olderThanDays`, `only`, a file that you have by its `sha256` or its [`mark`](written-by-ai.md), or some files by their numbers with `ids`, page by page with `before`, or all as `format=csv` | Operator, auditor |
 | `GET …/files-space` | How many there are, their size, the limit, and for how long they stay | Operator, auditor, administrator |
 | `POST …/files/deletions` | Deletes up to 200 of them: `{ files, reason }` | Operator, as a person |
 | `GET …/holds`, `POST …/holds`, `POST …/holds/<hold>/end` | The holds: what there is, put one on a case, end one | Operator, auditor to read |

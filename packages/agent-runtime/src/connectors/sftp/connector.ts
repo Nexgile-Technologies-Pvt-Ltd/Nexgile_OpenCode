@@ -13,6 +13,7 @@ import { type OnServer, RemoteFiles } from './files.ts'
 import { Session, signInOf } from './session.ts'
 import { type SftpSettings, SftpSettingsSchema } from './settings.ts'
 import { testSftp } from './test.ts'
+import { SECOND_LOOK_MS } from './whole.ts'
 
 export interface SftpConnection {
   settings: JsonObject
@@ -28,6 +29,8 @@ export interface SftpConnectorOptions {
   now?: () => Date
   /** `OpenNetwork.mayCall` of the program. Without it, every server is called. */
   mayCall?: MayCall
+  /** The time between two looks at a file that was changed a moment ago. */
+  secondLookMs?: number
 }
 
 const DEFAULT_AT_ONCE = 4
@@ -41,7 +44,7 @@ interface Open extends OnServer {
 }
 
 export function createSftpConnector(options: SftpConnectorOptions): ToolConnector & Required<Pick<ToolConnector, 'test'>> {
-  const { now = () => new Date() } = options
+  const { now = () => new Date(), secondLookMs = SECOND_LOOK_MS } = options
   const gates = new Map<string, Gate>()
   const first = new WhichFirst(now)
 
@@ -65,7 +68,7 @@ export function createSftpConnector(options: SftpConnectorOptions): ToolConnecto
         for (let attempt = 1; ; attempt++) {
           try {
             session = await openedWith(settings, secret, old ?? null, key, { system, signal })
-            return await work({ settings, system, signal, session, leaves: () => { hasLeft = way === 'write' } })
+            return await work({ settings, system, signal, session, now, betweenLooks: () => deadline.pause(Math.min(secondLookMs, call.timeoutMs / 4)), leaves: () => { hasLeft = way === 'write' } })
           } catch (error) {
             if (!(error instanceof CallFailure) || !error.mayPass || hasLeft || attempt === TRIES) throw error
             session?.destroy()

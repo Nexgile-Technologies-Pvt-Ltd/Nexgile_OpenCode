@@ -16,6 +16,8 @@ const quotedList = (text: string, language: string): string => new Intl.ListForm
 /** `"Left us on" or "Became part of"`, without the quotation marks. */
 const anyOf = (text: string, language: string): string => new Intl.ListFormat(language, { type: 'disjunction' }).format(text.slice(1, -1).split('" or "'));
 const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+/** `October`, as a program writes it. */
+const monthOf = (month: string, language: string): string => new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(new Date(`1 ${month} 2026 00:00 UTC`));
 /** `2026-12-31 06:40`, or only a day. It is the time of the company already. */
 const timeOf = (time: string, language: string): string => (time.length > 10 ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${time.slice(0, 10)}T${time.slice(11, 16)}:00Z`)) : dayOf(time, language));
 /** `"Turnover" 1200.5 EUR and "Orders" 3`, each number as the language writes it. */
@@ -23,6 +25,8 @@ const numbersIn = (text: string, language: string): string => {
   const all = text.split(/, (?=")| and (?=")/).map((one) => /^"(.+)" (-?\d+(?:\.\d+)?)(?: (.+))?$/.exec(one));
   return all.some((one) => one === null) ? text : new Intl.ListFormat(language).format(all.map((one) => `${one![1]} ${numberInWords(one![2]!, one![3] ?? null, language)}`));
 };
+/** `"done" 4866 and "void" 177`: how many rows have each value, as it stands there. */
+const countsIn = (text: string, language: string): string => new Intl.ListFormat(language).format([...text.matchAll(/"(.*?)" (\d+)(?=, "| and "|$)/g)].map(([, value, many]) => `${value} (${number(many!, language)})`));
 /** What one source says of itself begins with its name. */
 const whereOf = (source: string | undefined, table: string): string => (source === undefined ? table : `${source}, ${table}`);
 /** A condition with the titles of the map, when its names do not say it: `field_6` is "状態" (`inOwnWords` of `@nexgile/agent-spec/asked`). */
@@ -33,6 +37,7 @@ const ofSource = (source: string | undefined, tables: string): string => (source
 const WHY: Readonly<Record<string, { one: string; some: string }>> = {
   'nothing is there that counts': { one: 'dataAnswer.says.noNumber.nothing', some: 'dataAnswer.says.noNumberIn.nothing' },
   'it is divided by something that is 0 there': { one: 'dataAnswer.says.noNumber.divided', some: 'dataAnswer.says.noNumberIn.divided' },
+  'what it has changed from is 0 or less there, and from that nothing changes by a percentage': { one: 'dataAnswer.says.noNumber.fromNothing', some: 'dataAnswer.says.noNumberIn.fromNothing' },
   'one of its sources has nothing of that time yet, and that is not 0': { one: 'dataAnswer.says.noNumber.notBegun', some: 'dataAnswer.says.noNumberIn.notBegun' },
 };
 
@@ -59,7 +64,27 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^Counted over all days: the time in this query chooses only (the order of the lines|which lines there are|the order of the lines and which lines there are), and (".+") ha(?:s|ve) none here\.$/,
     read: ([, , numbers], language) => ({ numbers: quotedList(numbers!, language) }),
   },
+  {
+    key: ([, , what]) => (what === 'the order of the lines' ? 'dataAnswer.says.orderedByAllDays' : 'dataAnswer.says.linesByAllDays'), isBeside: true,
+    is: /^Counted over all days: (".+") decides? (the order of the lines|which lines there are|the order of the lines and which lines there are) by all days, and what is shown has a time\.$/,
+    read: ([, numbers], language) => ({ numbers: quotedList(numbers!, language) }),
+  },
   { key: 'dataAnswer.says.chosenBy', is: /^What is found here is decided by "(.+?)", which counts only the rows with /, read: ([, number]) => ({ number: number! }) },
+  // the year by which a company counts (`business-year.ts` of agent-spec and of Ask)
+  { key: 'dataAnswer.says.byCalendar', isBeside: true, is: /^The question speaks of a business year, and this is counted by the calendar: the company map does not say when the business year begins\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.notTheYear', isBeside: true, is: /^The question speaks of a business year, and these are not the days of one\.$/, read: () => ({}) },
+  {
+    key: 'dataAnswer.says.calendarQuarter', isBeside: true, is: /^"[^"]*" is counted by the calendar here\. The business year of the company begins in (\w+), and by that it would be (\S+) to (\S+)\.$/,
+    read: ([, month, from, to], language) => ({ month: monthOf(month!, language), from: dayOf(from!, language), to: dayOf(to!, language) }),
+  },
+  {
+    key: ([, what]) => (what === 'years' ? 'dataAnswer.says.splitByYears' : 'dataAnswer.says.splitByQuarters'), isBeside: true,
+    is: /^The lines are split by (years|quarters) of the calendar, and the business year of the company begins in (\w+), so these are not its \1\.$/, read: ([, , month], language) => ({ month: monthOf(month!, language) }),
+  },
+  {
+    key: 'dataAnswer.says.quartersOf', is: /^The business year (\S+) begins in \w+: (\S+) is its quarter 1, (\S+) is its quarter 2, (\S+) is its quarter 3, (\S+) is its quarter 4\.$/,
+    read: ([, year, first, second, third, fourth]) => ({ year: year!, first: first!, second: second!, third: third!, fourth: fourth! }),
+  },
   { key: 'dataAnswer.says.leftOutWith', is: /^Not counted here: rows of "(.+?)" that have (".+")\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
   { key: 'dataAnswer.says.leftOutYes', is: /^Not counted here: rows of "(.+?)" where (".+") is yes\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
   { key: 'dataAnswer.says.countedMore', is: /^Counted without a number of the company: most of them take only the rows of (.+?) with (.+), and this question says nothing about that\.(?: In the words of the company: (.+?) with (.+)\.)?$/, read: ownWords },
@@ -78,6 +103,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, of, ends], language) => ({ of: of!, ends: quotedList(ends!.replaceAll(' and no ', ' and '), language) }),
   },
   {
+    key: 'dataAnswer.says.everyTime', isBeside: true, is: /^Every row of "(.+?)" counts here, also of a time that is over: each of them says what held from "(.+?)" until "(.+?)"\. How it is today: .+$/,
+    read: ([, of, from, until]) => ({ of: of!, from: from!, until: until! }),
+  },
+  {
     key: 'dataAnswer.says.ownNames', isBeside: true, is: /^"(.+?)" comes from "(.+?)"\. "(.+?)" of "(.+?)" has names of its own for the same ones, such as (".+")\.$/,
     read: ([, field, of, other, where, names], language) => ({ field: field!, of: of!, other: other!, where: where!, names: quotedList(names!, language) }),
   },
@@ -85,12 +114,35 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.unexplained', isBeside: true, is: /^Nobody has explained (".+") of "(.+?)", and every row counts here, whatever stands there\.$/,
     read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
   },
+  {
+    key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.looksPast' : 'dataAnswer.says.looksPastSome'), isBeside: true,
+    is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Nothing here looks at that, and every row counts(?:: (".*" \d+))?\.$/,
+    read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
+  {
+    key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.forgotten' : 'dataAnswer.says.forgottenSome'), isBeside: true,
+    is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Such rows count here too(?:: (".*" \d+))?\.$/,
+    read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
+  {
+    key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.notTakenOff' : 'dataAnswer.says.notTakenOffSome'), isBeside: true,
+    is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Such rows are left out here, and nothing is taken off for them(?:: (".*" \d+))?\.$/,
+    read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
   { key: 'dataAnswer.says.overToo', isBeside: true, is: /^"(.+?)" of "(.+)" says which ones are gone or over, and they count here too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   {
     key: 'dataAnswer.says.asItStands', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever currency "(.+?)" of "(.+)" names\.$/,
     read: ([, amount, of, currency, where]) => ({ amount: amount!, of: of!, currency: currency!, where: where! }),
   },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
+  {
+    key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
+    read: ([, of, field, values], language) => ({ of: of!, field: field!, values: quotedList(values!, language) }),
+  },
+  {
+    key: 'dataAnswer.says.closedInPlace', isBeside: true, is: /^(".+") (?:is|are) closed for every question, and so the lines here are by "(.+)"\.$/,
+    read: ([, closed, by], language) => ({ closed: quotedList(closed!, language), by: by! }),
+  },
   { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
   {
     key: ([, , , seen]) => (seen === undefined ? 'dataAnswer.says.endsAt' : 'dataAnswer.says.endsAtSeen'), isBeside: true,
@@ -101,6 +153,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.noneInAYear' : 'dataAnswer.says.noneInAYearSeen'), isBeside: true, is: /^No row of "(.+?)"( that this person may see)? has a "(.+?)" in the last 12 months, so there is none of .*$/,
     read: ([, of, , field]) => ({ of: of!, field: field! }),
   },
+  { key: 'dataAnswer.says.leadsElsewhere', isBeside: true, is: /^"(.+?)" is taken from "(.+?)" here, and the company takes it from "(.+?)"\.$/, read: ([, field, of, from]) => ({ field: field!, of: of!, from: from! }) },
+  { key: 'dataAnswer.says.judged', isBeside: true, is: /^The question says "(.+)", and nothing that was counted says what it means\.$/, read: ([, said]) => ({ said: said! }) },
+  { key: 'dataAnswer.says.onlyYes', isBeside: true, is: /^Only rows with yes at "(.+?)" of "(.+?)" are counted, and the question does not name it\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
+  { key: 'dataAnswer.says.notNamed', isBeside: true, is: /^The question says "(.+)", and what was counted never names it\.$/, read: ([, said]) => ({ said: said! }) },
   { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.neverLeftOut', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", so leaving it out changes nothing\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
@@ -113,6 +169,30 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, source, fields, of], language) => ({ field: quotedList(fields!, language), of: whereOf(source, of!) }),
   },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
+  { key: 'dataAnswer.says.limitInCents', isBeside: true, is: /^"(.+)" is held against ([\d,.]+) cents here, and that is ([\d,.]+) in the currency itself\.$/, read: ([, of, cents, money], language) => ({ of: of!, cents: number(cents!, language), money: number(money!, language) }) },
+  { key: 'dataAnswer.says.inCents', isBeside: true, is: /^"(.+)" is an amount in cents\.$/, read: ([, of]) => ({ of: of! }) },
+  {
+    key: 'dataAnswer.says.asItStandsUnit', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever unit "(.+?)" of "(.+)" names\.$/,
+    read: ([, amount, of, unit, where]) => ({ amount: amount!, of: of!, unit: unit!, where: where! }),
+  },
+  {
+    key: 'dataAnswer.says.oneUnit', isBeside: true, is: /^Only what is counted in (.+) is in here, and what "(.+)" has in another unit is left out\.$/,
+    read: ([, units, of], language) => ({ units: new Intl.ListFormat(language, { type: 'disjunction' }).format(units!.split(/, | or /)), of: of! }),
+  },
+  { key: 'dataAnswer.says.unitHidden', isBeside: true, is: /^Each line of "(.+)" has a unit of its own, and this answer does not show it: it stands in (.+)\.$/, read: ([, number, column]) => ({ number: number!, column: column! }) },
+  { key: 'dataAnswer.says.unitOrder', isBeside: true, is: /^The lines are in the order of "(.+)", whatever unit each of them has\. So the first one need not be the most\.$/, read: ([, number]) => ({ number: number! }) },
+  { key: 'dataAnswer.says.currencyHidden', isBeside: true, is: /^Each line of "(.+)" has a currency of its own, and this answer does not show it: it stands in (.+)\.$/, read: ([, number, column]) => ({ number: number!, column: column! }) },
+  { key: 'dataAnswer.says.currencyOrder', isBeside: true, is: /^The lines are in the order of "(.+)", whatever currency each of them has\. So the first one need not be the most\.$/, read: ([, number]) => ({ number: number! }) },
+  {
+    key: ([, , unit]) => (unit === undefined ? 'dataAnswer.says.unitUnsaidEach' : 'dataAnswer.says.unitUnsaid'), isBeside: true,
+    is: /^"(.+)" is counted in (?:the unit that "(?:.+)" names in each row|(.+)), and nobody has said in what "(.+)" is counted\. So what is worked out of both can be wrong\.$/, read: ([all, known, unit, other]) => ({ known: known!, other: other!, ...(unit === undefined ? { column: /in the unit that "(.+?)" names in each row/.exec(all!)![1]! } : { unit }) }),
+  },
+  { key: 'dataAnswer.says.taxWithout', is: /^Without the tax: (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
+  { key: 'dataAnswer.says.taxWith', is: /^With the tax in it: (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
+  {
+    key: ([, , has]) => (has === 'has the tax in it' ? 'dataAnswer.says.taxUnsaidWith' : 'dataAnswer.says.taxUnsaidWithout'), isBeside: true,
+    is: /^"(.+)" (has the tax in it|is without the tax), and nobody has said whether the tax is in "(.+)"\. So what is worked out of both can be wrong by the tax\.$/, read: ([, known, , other]) => ({ known: known!, other: other! }),
+  },
   { key: 'dataAnswer.says.changed', is: /^Amounts in (.{1,200}) were changed into (\S{1,20}) with the rates of "(.+)"\.$/, read: ([, from, into, rates], language) => ({ from: listed(from!, language), into: into!, rates: rates! }) },
   { key: 'dataAnswer.says.begins', is: /^The first row of "(.+)" is of (\d{4}-\d\d-\d\d)\. Before that day nothing is known of it, so a part of the time that was asked about is missing in this number\.$/, read: ([, of, day], language) => ({ of: of!, day: dayOf(day!, language) }) },
   {
@@ -143,6 +223,12 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, source, columns], language) => ({ columns: ofSource(source, listed(columns!, language)) }),
   },
   { key: 'dataAnswer.says.matched', is: /^For ([\d,]+) records? without a number in common, or with a wrong one, the match "(.+)" says which one of the other source it is\.$/, read: ([, count, match], language) => ({ count: number(count!, language), match: match! }) },
+  {
+    key: ([, , keys]) => (keys === undefined ? 'dataAnswer.says.outOfLines' : 'dataAnswer.says.outOfLinesEach'), is: /^Worked out of (\d+) lines?(?:, one for each (".+"))?\.$/,
+    read: ([, count, keys], language) => ({ number: number(count!, language), ...(keys !== undefined && { keys: quotedList(keys, language) }) }),
+  },
+  { key: 'dataAnswer.says.sameWeight', is: /^Each line counts the same in this average, and each of them is a share or an average itself\. So the number of everything together can be another one\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.rowOfToday', is: /^"(.+)" has a row for each time in which something held, and of each one the row of today counts here\.$/, read: ([, of]) => ({ of: of! }) },
   { key: 'dataAnswer.says.twice', is: /^([\d,]+) rows? of "(.+)" ha(?:s|ve) a key that another row there has too, and only one row of each key counts here\.$/, read: ([, count, table], language) => ({ count: number(count!, language), table: table! }) },
   {
     key: ([, , , where]) => (where === undefined ? 'dataAnswer.says.hasNumber' : 'dataAnswer.says.hasNumberWhere'), is: /^The company has a number of its own for this: (\S{1,200}) \((.+?)\)\.(?: It counts only rows with (.+), and this query counts all\.(?: In the words of the company: (.+)\.)?)?$/,
@@ -152,6 +238,15 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.open', is: /^"(.+)" of (.+) stands in (".+"), and nobody has decided which of them counts\. This answer has the value of "(.+)"\.$/, read: ([, field, of, sources, taken], language) => ({ field: field!, of: of!, sources: quotedList(sources!, language), taken: taken! }) },
   { key: 'dataAnswer.says.elsewhere', is: /^"(.+)" of (.+) is the one of "(.+)" here\.$/, read: ([, field, of, source]) => ({ field: field!, of: of!, source: source! }) },
   { key: 'dataAnswer.says.rowsWith', is: /^The person who asks may see only some rows of "(.+)": those with (.+)\. This answer is about those rows alone\. Say so in a few words, so that nobody takes it for all of ".+"\.$/, read: ([, of, rule]) => ({ of: of!, rule: rule! }) },
+  // why a number has no months, as `agent-spec/src/meanings/across/{days,splits}.ts` and the page of a version say it: an agent writes files, and whoever reads a page has a form
+  { key: 'dataAnswer.says.noDays.nobody', is: /^Nobody has said on which day a row of "(.+)" counts, so there are no months of it\. Write "day" into its file\.$/, read: ([, title]) => ({ title: title! }) },
+  { key: 'dataAnswer.says.noDays.noClock', is: /^"(.+)" has times, and nobody has said by which clock a day begins there\. So its months are not the ones of the other sums in this number\. Write "time_zone" .+$/, read: ([, table]) => ({ table: table! }) },
+  {
+    key: 'dataAnswer.says.noDays.clocks', is: /^A day of "(.+)" begins by the clock of (\S+), and one of "(.+)" by the clock of (\S+)\. So their months are not the same time\. Write the same "time_zone" into both of their files\.$/,
+    read: ([, first, zone, second, other]) => ({ first: first!, zone: zone!, second: second!, other: other! }),
+  },
+  { key: 'dataAnswer.says.noDays.nothingAdded', is: /^Nothing is added up in this number\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.noDays.chooseDay', is: /^Name the field with the day, and there is a value for a month and for a year\.$/, read: () => ({}) },
   // a card says it once, for all of its sources (`ownRows` of `answer.ts`)
   { key: 'dataAnswer.ownRows', isBeside: true, is: /^(?:.{1,200}?: )?Only the rows that you may see: .+\. There can be others, and nothing here counts them\.$/, read: () => ({}) },
   {
@@ -166,18 +261,39 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: (found) => `dataAnswer.notCounted.${NOT_COUNTED.find(([is]) => is.test(found[2]!))![1]}`, is: /^Nobody counted (how many rows of .+), because (.+)\. They would not be in this answer, or stand in it without what comes from there\.$/,
     read: ([, pairs], language, t) => ({ pairs: new Intl.ListFormat(language).format([...pairs!.matchAll(PAIR)].map(([, of, where, partner, partnerIn]) => t('dataAnswer.notCounted.pair', { of: of!, in: where!, partner: partner!, partnerIn: partnerIn! }))) }),
   },
+  {
+    // in the place of a number, and never beside one
+    key: 'dataAnswer.says.notKnownBefore', is: /^The first row of what was counted is of (\d{4}-\d{2}-\d{2})\. Nothing is known here of the time before, so there is no number of it\. 0 would be a wrong one\.$/,
+    read: ([, day], language) => ({ day: dayOf(day!, language) }),
+  },
   { key: 'dataAnswer.says.noMatch', is: /^The match "(.+?)" finds records that have no number in common with the others, and it gives no pairs now\. .*So these records are not in this answer, or stand in it without a partner\.$/, read: ([, match]) => ({ match: match! }) },
 ];
 
 /** A card has one number for each row. Whoever asked for two of them has to read that the other one was counted too, and is not here. */
 export const onlyOne = (shown: string, others: readonly string[]): string => { const all = others.map((one) => `"${one}"`); return `Only "${shown}" stands here. Ask for this by itself: ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.`; };
 
+/** July 2025, where the first row of a table is of October 2026: this stands there in the place of a 0. */
+export const notKnownBefore = (first: string): string => `The first row of what was counted is of ${first}. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.`;
 /** A number of today below a question for 2025. */
 export const notOfTime = (years: string): string => `The question names ${years}, and nothing here is of that time: it counts what is there now.`;
 /** 0 for "L-20", where the source writes "Lamp L-20". */
 export const neverThere = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", and so this counts to 0.`;
+/** Claims by the country that Support has typed in, where the one of the ERP counts. */
+export const leadsElsewhere = (field: string, table: string, from: string): string => `"${field}" is taken from "${table}" here, and the company takes it from "${from}".`
+/** "Who are our best customers?", counted by turnover: a small model reads such a word in its own way. */
+export const judged = (said: string): string => `The question says "${said}", and nothing that was counted says what it means.`
+/** "How many large customers?", counted as those who are a key account: whether the two are the same, the reader knows. */
+export const onlyYes = (field: string, table: string): string => `Only rows with yes at "${field}" of "${table}" are counted, and the question does not name it.`
+/** "How many pieces of L-20?", and no condition names L-20: the number can be the one of all lamps. */
+/** "More than 10,000 euros", held against an amount that is kept in cents. */
+export const heldInCents = (title: string, cents: number): string => `"${title}" is held against ${cents.toLocaleString('en-US')} cents here, and that is ${(cents / 100).toLocaleString('en-US')} in the currency itself.`;
+export const notNamed = (said: string): string => `The question says "${said}", and what was counted never names it.`;
 /** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
+/** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
+export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** "In which city were the most jobs?", answered with the kinds of the customers, because nobody may see where they live. */
+export const closedInPlace = (closed: readonly string[], by: string): string => `${closed.slice(0, 5).map((one) => `"${one}"`).join(', ')} ${closed.length === 1 ? 'is' : 'are'} closed for every question, and so the lines here are by "${by}".`;
 /** "Without the cancelled ones", where the source writes another word for it. */
 export const neverLeftOut = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", so leaving it out changes nothing.`;
 /** Of five customers that were named, one has nothing, and so no line. */

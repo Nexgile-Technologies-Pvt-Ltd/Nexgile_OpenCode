@@ -48,6 +48,8 @@ account:
 refusals:
   code: [errors, 0, extensions, code]
   codes: { ACCESS_DENIED: not_allowed, THROTTLED: too_many_calls }
+  # the whole store is locked, such as after a suspected fraud, and nobody is at work on one thing in it: https://shopify.dev/docs/api/usage/response-codes
+  statuses: { "423": not_possible }
   says_no: { at: [errors, 0], code: [extensions, code], codes: { ACCESS_DENIED: not_allowed, THROTTLED: too_many_calls, SHOP_INACTIVE: not_possible, MAX_COST_EXCEEDED: not_possible, INTERNAL_SERVER_ERROR: still_running, TIMEOUT: still_running }, words: message }
   details: [{ at: [errors, "*"], says: "{message}" }, { at: errors }]
 

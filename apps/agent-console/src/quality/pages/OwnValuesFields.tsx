@@ -3,6 +3,7 @@ import { useId, useState } from 'react'
 import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { visible } from '../../ui/outside.ts'
+import { wholeNumberOf } from '../../ui/whole-number.ts'
 import { type OwnValues, valueProblem } from '../form.ts'
 import { sayValue } from '../words.ts'
 
@@ -55,7 +56,12 @@ export function OwnValuesFields({ title, file, value = {}, onChange }: OwnValues
               ) : Array.isArray(own) ? (
                 <textarea {...shared} rows={Math.min(8, Math.max(2, (Array.isArray(given) ? given : own).length))} value={Array.isArray(given) ? given.join('\n') : ''} onChange={(event) => change(name, event.target.value === '' ? null : event.target.value.split('\n'))} />
               ) : (
-                <input {...shared} inputMode={typeof own === 'number' ? 'numeric' : undefined} autoComplete="off" value={given === undefined ? '' : String(given)} onChange={(event) => change(name, event.target.value === '' ? null : typeof own === 'number' && /^-?\d{1,15}$/.test(event.target.value) ? Number(event.target.value) : event.target.value)} />
+                <input
+                  {...shared} inputMode={typeof own === 'number' ? 'numeric' : undefined} autoComplete="off" value={given === undefined ? '' : String(given)}
+                  onChange={(event) => change(name, event.target.value === '' ? null : typeof own === 'number' && /^-?\d{1,15}$/.test(event.target.value) ? Number(event.target.value) : event.target.value)}
+                  // not while it is typed: `1,234` is the begin of `1,234,567`
+                  onBlur={() => { const number = typeof own === 'number' && typeof given === 'string' ? wholeNumberOf(given) : null; if (number !== null) change(name, number) }}
+                />
               )}
               <span id={`${id}-${name}`} className="mt-1 block text-secondary wrap-anywhere">
                 {isWrong && <span className="block font-medium text-destructive">{t('quality.values.wrong')}</span>}

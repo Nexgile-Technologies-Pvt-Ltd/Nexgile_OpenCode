@@ -22,6 +22,7 @@ One word for one thing, on every page, in every answer and in every guide of the
 | link | relation, relationship, edge, association | Beziehung | Verknüpfung, Relation, Kante | How two things or objects belong together: an order is placed by a customer (`link`) |
 | number | metric, KPI, indicator | Zahl | Kennzahl, Metrik, KPI, Messgröße | A number that is counted in one way for everybody: turnover. Studio calls it "Number with one meaning" (`number`) |
 | word | glossary term, vocabulary, synonym | Wort | Glossarbegriff, Synonym, Fachbegriff | What people say, what it means, and which thing or number it stands for (`word`) |
+| business year | financial year, accounting year | Geschäftsjahr | Fiskaljahr, Wirtschaftsjahr | The twelve months by which a company counts, when they do not begin in January. One word of the map says in which month they begin |
 | other words | aliases, alias | andere Wörter | Alias | What people also say for the same entry. On a page: "People also say" |
 | rule | policy | Regel | Richtlinie | How something is decided (`rule`) |
 | lookup | read action | Abfrage | | What an agent may look up in a system. It changes nothing (`read`) |

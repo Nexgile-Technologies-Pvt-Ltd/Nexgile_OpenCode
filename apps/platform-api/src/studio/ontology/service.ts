@@ -33,6 +33,7 @@ import { readFiles, type ProjectRow } from '../projects/store.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { packageReading } from '../reading/index.ts'
 import { approvesIn, noProjectRight, releaseApprovalOf } from '../rights.ts'
+import { showsPeople } from '../builders/store.ts'
 import { currentMap, fileOf, holdMap, known, partOfKind, personOf, takeOver, writtenAs } from './catch-up.ts'
 import {
   approvalsOf, approvedBy, approvedSince, countEntries, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, readVariants, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
@@ -128,10 +129,13 @@ export async function mapHistory(tx: OrgTx, projectId: string, key: StudioMapKey
   return decisionsOf(tx, projectId, key, L.history, { before })
 }
 
-/** Who approved how many entries in which time, those who were very fast marked. */
-export async function mapReviewers(tx: OrgTx, projectId: string): Promise<StudioMapReviewers> {
+/** Who approved how many entries in which time, those who were very fast marked. An organisation that shows nobody what single people do shows the sum, and everybody themselves. */
+export async function mapReviewers(tx: OrgTx, projectId: string, userId: string | null): Promise<StudioMapReviewers> {
   await openProject(tx, projectId)
-  return { people: await reviewersOf(tx, projectId) }
+  const [people, shown] = [await reviewersOf(tx, projectId), await showsPeople(tx)]
+  const sum = (of: (one: (typeof people)[number]) => number): number => people.reduce((all, one) => all + of(one), 0)
+  const all = { people: people.length, approved: sum(({ approved }) => approved), rejected: sum(({ rejected }) => rejected), changed: sum(({ changed }) => changed), fast: sum(({ fast }) => fast.length) }
+  return { people: shown ? people : people.filter(({ person }) => person !== null && person.id === userId), shown, all }
 }
 
 export async function setMap(env: StudioEnv, tx: OrgTx, actor: MapActor, projectId: string, { was, ...to }: StudioMapSet): Promise<StudioMapSettings> {

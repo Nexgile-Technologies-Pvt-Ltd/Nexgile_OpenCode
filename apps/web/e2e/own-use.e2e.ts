@@ -20,6 +20,7 @@ import { budgetsOn, seedPeople, seedSpend, type MadeUpUse } from './support/budg
 import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { deletedForGood, madeUpWorkspaces } from './support/made-up-workspaces.ts'
 import { localStack } from './support/notifications.ts'
+import { leaveToTheTest } from './support/parts.ts'
 import { signedInRequestContext } from './support/people.ts'
 import { budgetCounts, percentile, pressToShown } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
@@ -560,7 +561,8 @@ test('the switch off: no page, no sign, no part of a chat, and nothing asks for 
   }
   // Account is of all spaces of a person: somebody who has one alone, without the switch
   await signInNew(page, `own-use-off-${Date.now().toString(36)}@example.test`)
-  await platformClient(page.request).call('me.personalSpace.create', {})
+  const { org: personal } = await platformClient(page.request).call('me.personalSpace.create', {})
+  const asBefore = await leaveToTheTest(page.request, personal, test.info().file)
   await page.goto('/account')
   await expect(page.getByRole('tab', { name: en('web.account.tabs.notifications') })).toBeVisible()
   await expect(page.getByRole('tab', { name: en('web.account.tabs.usage') })).toHaveCount(0)
@@ -568,4 +570,5 @@ test('the switch off: no page, no sign, no part of a chat, and nothing asks for 
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.locator('[data-account-usage]')).toHaveCount(0)
   expect(asked).toEqual([])
+  await asBefore()
 })

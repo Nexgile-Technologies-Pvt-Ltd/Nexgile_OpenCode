@@ -120,4 +120,13 @@ describe('what a word stands for now', () => {
     expect(a).toEqual(['x-large-3', 'x-large-2', 'x-medium-1', 'plain', 'x-small-1'])
     expect(fitting('strong', offer([...list].reverse()).models, null).map((m) => m.model)).toEqual(a)
   })
+
+  test('thousands of models on offer do not hold up everybody else: each name is read once', () => {
+    const makers = ['gpt-6', 'claude-opus-5', 'gemini-4-flash', 'llama-4-70b-instruct', 'qwen-3-8b', 'some-house-model', 'mistral-large']
+    const list = Array.from({ length: 5_000 }, (_, i) => `${makers[i % makers.length]}.${i}`)
+    const began = performance.now()
+    for (const kind of ['strong', 'middle', 'quick'] as const) expect(fitting(kind, offer(list).models, null)).toHaveLength(list.length)
+    // 0.1 seconds; it was 1.6, when each comparison looked for all the words in both names
+    expect(performance.now() - began).toBeLessThan(700)
+  })
 })

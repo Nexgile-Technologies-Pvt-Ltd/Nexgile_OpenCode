@@ -330,6 +330,37 @@ describe('where a new workspace runs', () => {
     })
     await leave(small, 'small')
   })
+
+  test('a disk with too little room is no machine that is full: a person reads which of the two it is, and a smaller size fits', async () => {
+    const { editor } = members()
+    let free = 14
+    const report = () => ({ load: { processors: 1, memory: 1, disk: 80, diskFreeGiB: free } })
+    const narrow = await m.program({ name: 'narrow', runners: new FakeRunnerProvider(), self: { facts: { ...SELF.facts, memoryMiB: 10_240 } }, report })
+    await nextHour()
+    await alone(async () => {
+      const why = async (resourceClass: string) => {
+        const { items } = (await call(editor, 'GET', `/api/v1/orgs/${A()}/workspace-places?size=${resourceClass}`)).body
+        return items.find((i: { kind: string }) => i.kind === 'own_machines').problem
+      }
+      expect([await why('small'), await why('medium')]).toEqual([null, 'disk'])
+      const refused = await create(editor, { resourceClass: 'medium' })
+      expect([refused.status, refused.body.error.details, refused.body.error.message]).toEqual([
+        409,
+        { reason: 'no_machine', problem: 'disk' },
+        "The organisation's machines have too little free disk for a workspace of this size. Choose a smaller size, or choose our cloud.",
+      ])
+      expect((await create(editor, { resourceClass: 'small' })).status).toBe(201)
+      free = 20
+      await until(async () => (await why('medium')) === null, 15_000, 'the room on the disk')
+      expect((await create(editor, { resourceClass: 'medium' })).status).toBe(201)
+      // its memory is given out now, which more room on the disk does not change: it is full
+      expect([await why('small'), await why('medium')]).toEqual([null, 'full'])
+      free = 3
+      await until(async () => (await why('small')) === 'disk', 15_000, 'the disk without room')
+      expect(await why('medium')).toBe('full')
+    })
+    await leave(narrow, 'narrow')
+  })
 })
 
 describe('the machine is away', () => {

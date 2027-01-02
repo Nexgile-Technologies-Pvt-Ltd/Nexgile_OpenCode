@@ -86,14 +86,14 @@ export const NAME_CURSOR_CHARS = 8_192
 /** `?limit=&cursor=` of every list route: 1 to 100 items (25 by default) and the `nextCursor` of the previous page. */
 export const PageQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(25),
-  cursor: z.string().min(1).max(512).optional(),
+  cursor: z.string().min(1).max(NAME_CURSOR_CHARS).optional(),
 })
 
 /** One page of a list: `nextCursor` is null on the last page. */
 export const Page = <T extends z.ZodType>(item: T) =>
   z.strictObject({
     items: z.array(item).max(100),
-    nextCursor: z.string().min(1).max(512).nullable(),
+    nextCursor: z.string().min(1).max(NAME_CURSOR_CHARS).nullable(),
   })
 
 export type Id = z.infer<typeof Id>

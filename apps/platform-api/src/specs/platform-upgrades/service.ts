@@ -283,12 +283,12 @@ async function objectsJson(tx: OrgTx, projectId: string, upgradeId: string | nul
   })
 }
 
-const cursorOf = (r: store.ObjectRow): string => Buffer.from(JSON.stringify([r.rank, r.name.toLowerCase().slice(0, 300), r.id]), 'utf8').toString('base64url')
+const cursorOf = (r: store.ObjectRow): string => Buffer.from(JSON.stringify([r.rank, r.name, r.id]), 'utf8').toString('base64url')
 function readCursor(cursor: string | undefined): store.ObjectCursor | null {
   if (cursor === undefined) return null
   try {
     const [rank, name, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown[]
-    if (typeof rank === 'number' && Number.isInteger(rank) && typeof name === 'string' && typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)) return { rank, name, id }
+    if (typeof rank === 'number' && Number.isInteger(rank) && Math.abs(rank) < 100 && typeof name === 'string' && !name.includes('\0') && typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return { rank, name, id }
   } catch {
     // said below
   }
@@ -343,13 +343,15 @@ export async function sayOf(
   const at = new Date(env.specs.now())
   const left: string[] = []
   const written: store.FindingRow[] = []
-  for (const { objectId, say, from } of says) {
+  for (const { objectId, say, was, from } of says) {
     const o = byId.get(objectId)!
     const f = o.finding ?? { repositoryId: o.repositoryId, key: o.key, verdict: null, found: null, names: [], said: null, reason: null, saidBy: null, agent: false, saidAt: null, saidAbout: null, saidFile: null, saidPassage: null, outdated: false, isThere: true }
     if (agent && f.said && !f.agent && !f.outdated) {
       left.push(objectId)
       continue
     }
+    // what the agent said gives way to a person, who need not have seen it
+    if (f.said && !f.agent) refuseOverwriting<{ say: { verdict: string; reason: string | null } | null }>({ say: { verdict: f.said, reason: f.reason } }, { say }, was === undefined ? undefined : { say: was })
     const said = say
       ? { said: say.verdict, reason: say.reason, saidBy: actor.userId, agent, saidAt: at, saidAbout: aboutOf(o.print, f.names), saidFile: from?.fileId ?? null, saidPassage: from?.passage ?? null }
       : { said: null, reason: null, saidBy: null, agent: false, saidAt: null, saidAbout: null, saidFile: null, saidPassage: null }

@@ -6,18 +6,20 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, withAtLeast, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, factsOf, isSameReserve, type ModelChoice, modelChoice, type ModelFacts, modelFacts, type ModelSettings, MOST_FACTS, partOfRole, SAME_RESERVE, withFacts } from '@nexgile/agent-runtime/models'
+import { NOT_SAID_HOW, type WrittenInArea } from '@nexgile/agent-runtime/gateway'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { TELLS_USE, type TellsUse } from '@nexgile/agent-spec/studio-link'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { lotsOf, type Quality, QUALITY_ID, type QualityRounds, qualitySchema, USUAL_QUALITY_ROUNDS } from '@nexgile/agent-runtime/quality'
 import { type PageReading, pageServiceKind, READS_HERE, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
+import { type TranslationsSetting, USUAL_TRANSLATIONS } from '@nexgile/agent-runtime/translations'
 import { type RunQuestionsSetting, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { NOTHING_SAID, type WorkingTime } from '@nexgile/agent-runtime/work-time'
 import { howToTurnOn } from '@nexgile/agent-spec/parts'
 import { tellProblems } from '../alert-problems.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
-import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, contentSchema, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, waitingRules, withoutPlaces } from '../settings.ts'
+import { AREA_VALUES, type AreaSettings, CALL_MAKERS, CONFIRM_WITHIN_DAYS, contentSchema, judgeMissing, NEEDS_A_JUDGE, NEEDS_ANSWER_SOURCES, WORK_NEEDS_ANSWER_SOURCES, NEEDS_TOPICS_SORTED, problemOfImproving, problemsOfChecks, readValue, type Settings, waitingRules, withoutPlaces } from '../settings.ts'
 import { type FileSizesInMb, largerSizes, lessOf, USUAL_SIZES_IN_MB } from '../files-settings.ts'
 import { alertsKind } from './alerts.ts'
 import { guardsKind } from './guards.ts'
@@ -45,9 +47,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'usage' | 'work' | 'workingTime'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'translations' | 'usage' | 'work' | 'workingTime' | 'writing'>
 const WITHOUT_AREA: OfArea = {
-  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID,
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, translations: USUAL_TRANSLATIONS, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID, writing: NOT_SAID_HOW,
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -154,6 +156,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       needs: (id, would, now) => [
         ...(would.topics.length > 0 && !(JUDGE in (now('models') as object)) ? [{ path: ['topics'], message: 'needs a model that says whether a text is about them: "models.judge"' }] : []),
         ...(would.sources && !byId.get(id)?.features.includes('answer_sources') ? [{ path: ['sources'], message: NEEDS_ANSWER_SOURCES }] : []),
+        ...(would.whatWasDone && !byId.get(id)?.features.includes('answer_sources') ? [{ path: ['whatWasDone'], message: WORK_NEEDS_ANSWER_SOURCES }] : []),
         ...(byId.get(id)?.features.includes('organization_rules') ? [] : waitingRules(would)),
         ...(judgeMissing(would, now('models') as object) === null ? [] : [{ path: ['judged'], message: `${NEEDS_A_JUDGE}: "models.${judgeMissing(would, now('models') as object)}"` }]),
         ...(would.onlyTopics.length > 0 && ![JUDGE, EMBEDDING_ROLE].some((role) => role in (now('models') as object)) ? [{ path: ['onlyTopics'], message: NEEDS_TOPICS_SORTED }] : []),
@@ -377,6 +380,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       read: (_id, value) => readValue(AREA_VALUES.testsFromCases, value),
       write: (value) => value,
     }),
+    // like `runQuestions`: the model is one that the area has, and gets no text that an agent would not get
+    translations: oneKind<TranslationsSetting>({
+      isThere: (id) => byId.get(id)?.features.includes('translations') ?? false,
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('translations'),
+      isInFile: isInFile('translations'),
+      read: (_id, value) => readValue(AREA_VALUES.translations, value),
+      write: (value) => ({ ...value }),
+      needs: (_id, { model }, now) => (model in (now('models') as object) ? [] : [{ path: ['model'], message: `needs a model with this role: "models.${model}"` }]),
+    }),
     // a file that says no is meant for good, for example because of the works council: no page names people then
     usage: oneKind<UsageRules>({
       isThere: (id) => byId.get(id)?.features.includes('usage') ?? false,
@@ -410,6 +425,16 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       ofFile: ofFile('workingTime'),
       isInFile: isInFile('workingTime'),
       read: (_id, value) => readValue(AREA_VALUES.workingTime, value),
+      write: (value) => ({ ...withoutMissing(value) }),
+    }),
+    // it gives no right either: it says when a person is asked once more than the package wants
+    writing: oneKind<WrittenInArea>({
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('writing'),
+      isInFile: isInFile('writing'),
+      read: (_id, value) => readValue(AREA_VALUES.writing, value),
       write: (value) => ({ ...withoutMissing(value) }),
     }),
   } satisfies Record<SettingOfPages, SettingKind>

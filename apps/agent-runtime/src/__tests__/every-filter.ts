@@ -192,6 +192,7 @@ export const ASKED: Record<string, AskedList> = {
       ids: { values: (rows) => [rows[0]!.id, `${rows.at(-1)!.id},${rows[1]!.id},nobody`], fits: ({ id }, ids) => ids.split(',').includes(id) },
       only: ({ kept, personal }, only) => (only === 'held' ? kept.why === 'hold' : only === 'personal' ? personal.length > 0 : personal.some((one: string) => ['iban', 'card'].includes(one))),
     },
+    not: { sha256: 'the content of a file, which no row has: `area-files.integration.ts`', mark: 'the number in its bytes: the same' },
     finds: {
       of: ({ name, case: of, who }) => [name, of?.key, who.kind === 'person' ? who.name : null],
       is: ({ name, case: of, who }, search) => [name, who.kind === 'person' ? who.name : null].some((one) => lookedFor(one ?? '').includes(lookedFor(search))) || (of?.key ?? '').toLowerCase().startsWith(search.toLowerCase()),

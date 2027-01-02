@@ -7,6 +7,8 @@ export type RunStateName = Page['state']
 
 /** From these a run does not go on by itself. A failed one can go on when a person lets its step try again. */
 export const OVER: ReadonlySet<RunStateName> = new Set(['done', 'failed', 'canceled', 'overdue'])
+/** It is over, and it did not come to its end. */
+export const endedInTheMiddle = ({ state }: { state: RunStateName }): boolean => state !== 'done' && OVER.has(state)
 
 export interface Followed {
   events: readonly RunEventView[]

@@ -161,9 +161,13 @@ function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, u
   if (value.type === 'string') {
     const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes', 'reading']), ...(value.format === 'sql' ? [] : ['database'])]
     if (value.format !== 'date') ofOthers.push('written')
-    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofOthers]
-    return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofOthers]
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', 'tax', 'unit', 'unit_field', ...ofOthers]
+    // an amount of money is counted in its currency, and everything else in its unit
+    const [one, other] = [['currency', 'currency_field'], ['unit', 'unit_field']].map((names) => names.filter((name) => has(value, name)))
+    if (one!.length > 0) return [...['currency', 'currency_field'].filter((name) => !one!.includes(name)), 'unit', 'unit_field', ...ofOthers]
+    return [...(other!.length > 0 ? ['currency', 'currency_field', ...['unit', 'unit_field'].filter((name) => !other!.includes(name))] : []), ...ofOthers]
   }
+  if (value.type === 'integer' && part === 'objects') return has(value, 'unit') ? ['unit_field'] : has(value, 'unit_field') ? ['unit'] : []
   if (value.kind === 'wait') {
     const ways = ['for', 'until', 'event']
     return [...(ways.some((name) => has(value, name)) ? ways : []), ...(has(value, 'event') ? [] : ['key', 'deadline', 'output'])]

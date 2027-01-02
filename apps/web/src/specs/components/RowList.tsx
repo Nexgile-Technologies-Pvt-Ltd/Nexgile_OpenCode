@@ -51,6 +51,10 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
   const list = useRef<HTMLUListElement>(null)
   const rows = useMemo(() => items.map(rowOf), [items, rowOf])
   const order = useMemo(() => rows.map((row) => row.id), [rows])
+  const twins = useMemo(() => {
+    const met = new Set<string>()
+    return new Set(rows.flatMap(({ name }) => (met.has(name) ? [name] : (met.add(name), []))))
+  }, [rows])
   const latest = useRef({ rows, order, chosen, onChosen, problemOf })
   latest.current = { rows, order, chosen, onChosen, problemOf }
 
@@ -217,6 +221,7 @@ export function RowList<T>({ items, rowOf, label, labelledBy, chosen, onChosen, 
         isBusy={busy.has(row.id)}
         problem={refused?.id === row.id ? refused.problem : null}
         stop={index === at ? stop : null}
+        isTwin={twins.has(row.name)}
         onChoose={choose}
         onRun={run}
       />

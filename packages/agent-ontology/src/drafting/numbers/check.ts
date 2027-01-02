@@ -5,6 +5,7 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { idOfName, nameOfId } from '@nexgile/agent-spec/meanings'
+import { plainForm } from '@nexgile/agent-spec/writing'
 import { listOf, type DraftModelRequest } from '../../from-sql/model.ts'
 import type { ModelNumber, NumberProblem } from './said.ts'
 
@@ -57,12 +58,13 @@ export function checkQuestion(numbers: readonly ModelNumber[], data: string): Dr
   return { instructions: CHECK, text: `${data}\n\nThe numbers to look at:\n${lines.join('\n')}`, answer: ANSWER, maxOutputTokens: 12_000 }
 }
 
-/** What the second look calls wrong, by the id of the number. A number that it does not name was not looked at, and stays. */
+/** What the second look calls wrong, by the id of the number. One in another language than English is called by its title now and then. A number that it does not name was not looked at, and stays. */
 export function readCheck(json: Record<string, unknown>, numbers: readonly ModelNumber[]): Map<string, NumberProblem> {
-  const ids = new Set(numbers.map(({ id }) => id))
+  // no two of them have the same title
+  const meant = (name: string): string | undefined => (numbers.find(({ id }) => id === idOfName(name.trim())) ?? numbers.find(({ title }) => plainForm(title).trim() === plainForm(name).trim()))?.id
   return new Map(listOf(json.numbers).flatMap((said) => {
-    const id = typeof said.name === 'string' ? idOfName(said.name.trim()) : ''
-    if (!ids.has(id) || said.is_right !== false) return []
+    const id = typeof said.name === 'string' ? meant(said.name) : undefined
+    if (id === undefined || said.is_right !== false) return []
     const mistake = typeof said.mistake === 'string' ? startOf(said.mistake.trim(), 300) : ''
     return [[id, { name: nameOfId(id), problem: mistake === '' ? 'It does not count what its title and its sentences say.' : `It does not count what its title and its sentences say. ${mistake}` }] as const]
   }))

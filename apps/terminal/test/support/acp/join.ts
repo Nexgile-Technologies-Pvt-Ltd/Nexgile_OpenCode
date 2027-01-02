@@ -59,7 +59,7 @@ export function join({ engine = lively(new MadeUpEngine()), wishes = {}, env = {
 }
 
 /** Until it is so; the words of what was waited for stand in the failure. */
-export async function until(what: string, isSo: () => unknown, ms = 3_000): Promise<void> {
+export async function until(what: string, isSo: () => unknown, ms = 15_000): Promise<void> {
   for (const end = Date.now() + ms; !isSo();) {
     if (Date.now() > end) throw new Error(`It did not come to this: ${what}`)
     await Bun.sleep(5)

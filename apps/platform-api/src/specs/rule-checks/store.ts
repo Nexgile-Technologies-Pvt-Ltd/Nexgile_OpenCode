@@ -12,6 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { RuleCheckCounts, RuleCheckState } from '@nexgile/platform-client'
+import { momentOf } from '../../http/moments.ts'
 import type { ProjectPerson } from '../authz.ts'
 import { checkableRules, HOLDS, wordingKey } from '../rule-certainty.ts'
 
@@ -151,9 +152,9 @@ export async function countAnswered(tx: OrgTx, projectId: string, userId: string
   return row?.n ?? 0
 }
 
-export async function answeredBy(tx: OrgTx, projectId: string, userId: string, after: { at: Date; id: string } | null, limit: number): Promise<Array<{ id: string; at: Date }>> {
-  return tx.named('specs.rule_checks.answered')<{ id: string; at: Date }>`
-    select c.id, c.answered_at as at from rule_checks c ${LIVE(tx)}
+export async function answeredBy(tx: OrgTx, projectId: string, userId: string, after: { at: string; id: string } | null, limit: number): Promise<Array<{ id: string; at: string }>> {
+  return tx.named('specs.rule_checks.answered')<{ id: string; at: string }>`
+    select c.id, ${momentOf(tx, tx.fragment`c.answered_at`)} as at from rule_checks c ${LIVE(tx)}
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.expert_user_id = ${userId} and ${ANSWERED(tx)}
       and (${after === null} or (c.answered_at, c.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by c.answered_at desc, c.id desc limit ${limit}`

@@ -314,6 +314,18 @@ test('while the old record is counted the page says so and gives no file; while 
   await page.reload()
   await expect(main(page).getByRole('link', { name: 'Save as CSV' })).toBeVisible()
 
+  // a moment after the area got its reports: nothing is wrong, and nobody has to press anything
+  let isBeginning = true
+  await page.route('**/usage/report?*by=workflow*', (route) => (isBeginning ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', reason: 'still_counting', message: 'The Runtime is only beginning to count.', requestId: 'made up' } }) }) : route.continue()))
+  await choose(page, 'by', 'Workflow')
+  await expect(main(page).getByText('The Runtime is only beginning to count')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'The Runtime is only beginning to count' })).toBeAttached()
+  await expect(main(page).getByText('This is not possible now.')).toHaveCount(0)
+  await expect(main(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
+  await expectAccessible(page)
+  isBeginning = false
+  await expect(table(page)).toHaveAccessibleName(/: Workflow$/)
+
   let isAway = true
   await page.route('**/usage/report?*by=model*', (route) => (isAway ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'Something went wrong here.', requestId: 'made up' } }) }) : route.continue()))
   await field(page, 'by').focus()

@@ -18,6 +18,7 @@ import { MOST_MEGABYTES, MOST_SECONDS, type SettingsOf } from '../settings.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { afterSending, beforeAsking, bytesOf, endLater, keptFor, labelText, looked, tooManyBytes, wokenUp } from './asked.ts'
+import { shapeOf, strangeAnswer, tooManyRows } from './shape.ts'
 import { Caller, LostAnswer, type Said } from './caller.ts'
 import { baseOf, byOAuth, trusting } from './service.ts'
 import { SaidNo, type Answer, type Sending, type TableAt, type Warehouse, WarehouseSession } from './session.ts'
@@ -331,18 +332,24 @@ export class Snowflake implements Warehouse {
         }, signal)
       }
       if (said.status !== 200) throw failureOf(said, this.settings)
-      const answer = said.body as Body
-      const { rowType, partitionInfo, numRows } = answer.resultSetMetaData!
-      const cells = rowType.map(({ type }) => snowflakeCell(type.toLowerCase()))
+      const answer = (said.body ?? {}) as Body
+      const { rowType, partitionInfo, numRows } = answer.resultSetMetaData ?? {}
+      if (!Array.isArray(rowType) || !Array.isArray(partitionInfo) || !Number.isSafeInteger(numRows)) throw strangeAnswer(TITLE)
+      const columns = rowType.map(columnOf)
+      const shaped = shapeOf(TITLE, columns, rowType.map(({ type }) => {
+        const made = snowflakeCell(type.toLowerCase())
+        return (cell: string | null) => (cell === null ? null : made(cell))
+      }))
       const rows = new Rows(limit, into)
       take: for (const [part, { rowCount }] of partitionInfo.entries()) {
         const { data } = part === 0 ? answer : await this.part(handle!, part, rowCount, signal)
         if (data?.length !== rowCount) throw lostPart()
-        for (const row of data) if (!rows.add(row.map((cell, at) => (cell === null ? null : cells[at]!(cell))))) break take
+        for (const row of data) if (!rows.add(shaped(row))) break take
         await rows.room
       }
-      if (rows.count < Math.min(numRows, limit + 1)) throw lostPart()
-      return { columns: rowType.map(columnOf), ...rows.answer, handle: handle! }
+      if (rows.count > numRows!) throw tooManyRows(TITLE, numRows!)
+      if (rows.count < Math.min(numRows!, limit + 1)) throw lostPart()
+      return { columns, ...rows.answer, handle: handle! }
     } catch (error) {
       // one that has ended takes this without a word
       if (!(error instanceof SaidNo)) endLater(async (late) => {

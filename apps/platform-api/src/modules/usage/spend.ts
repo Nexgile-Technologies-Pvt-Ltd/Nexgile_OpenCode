@@ -83,7 +83,7 @@ async function repositoriesOf(tx: OrgTx, workspaceId: string | null): Promise<st
   if (!workspaceId) return null
   const [row] = await tx.named('spend.repositories')<{ names: string | null }>`
     select string_agg(r.full_name, ', ' order by lower(r.full_name)) as names
-    from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = coalesce(w.thread_of, w.id) join repositories r on r.org_id = w.org_id and r.id = wr.repository_id
+    from workspaces w join workspace_repositories wr on wr.org_id = w.org_id and wr.workspace_id = case when w.thread_of is null then w.id else w.thread_of end join repositories r on r.org_id = w.org_id and r.id = wr.repository_id
     where w.org_id = ${tx.orgId} and w.id = ${workspaceId}`
   return row?.names?.slice(0, REPOSITORIES_MAX) ?? null
 }

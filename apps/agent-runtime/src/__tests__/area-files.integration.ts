@@ -1,6 +1,6 @@
 /** All files of an area (FIL-7), over the API of the running program: the list, what deletes files, how long they stay, and what a hold keeps from every deletion. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { FolderObjects } from '@nexgile/agent-runtime/store'
+import { FolderObjects, sha256 } from '@nexgile/agent-runtime/store'
 import { whileRestored } from '@nexgile/agent-runtime/store/testing'
 import { readRecordCommand, recordCommand } from '../record-command.ts'
 import { addPerson, call } from './callers.ts'
@@ -47,9 +47,9 @@ describe('the list', () => {
     const ofOne = { id: one.case, key: 'A-1', run: one.run, isTry: false }
     expect({ next, timeZone }).toEqual({ next: null, timeZone: 'Europe/Berlin' })
     expect(files).toEqual([
-      { id: two.file, name: '=1+1 letter.csv', type: 'text/csv', size: 23, addedAt: expect.any(String), who: { kind: 'person', name: 'Lea' }, isDrawn: false, staysIn: null, case: { id: two.case, key: 'A-2', run: two.run, isTry: false }, package: 'papers', workflow: { id: 'ask', title: 'Ask for a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
-      { id: expect.any(String), name: 'Letter for A-1.txt', type: 'text/plain', size: 17, addedAt: expect.any(String), who: { kind: 'workflow', name: 'Check a paper' }, isDrawn: false, staysIn: null, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
-      { id: one.file, name: 'Müller invoice.txt', type: 'text/plain', size: 50, addedAt: expect.any(String), who: { kind: 'key', name: 'The web shop' }, isDrawn: false, staysIn: null, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: ['iban'], sameElsewhere: 0, mayOpen: true },
+      { id: two.file, name: '=1+1 letter.csv', type: 'text/csv', size: 23, addedAt: expect.any(String), who: { kind: 'person', name: 'Lea' }, isDrawn: false, aiWords: null, staysIn: null, case: { id: two.case, key: 'A-2', run: two.run, isTry: false }, package: 'papers', workflow: { id: 'ask', title: 'Ask for a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
+      { id: expect.any(String), name: 'Letter for A-1.txt', type: 'text/plain', size: 17, addedAt: expect.any(String), who: { kind: 'workflow', name: 'Check a paper' }, isDrawn: false, aiWords: null, staysIn: null, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: [], sameElsewhere: 0, mayOpen: true },
+      { id: one.file, name: 'Müller invoice.txt', type: 'text/plain', size: 50, addedAt: expect.any(String), who: { kind: 'key', name: 'The web shop' }, isDrawn: false, aiWords: null, staysIn: null, case: ofOne, package: 'papers', workflow: { id: 'check', title: 'Check a paper' }, base: null, kept: { why: 'always', at: null }, personal: ['iban'], sameElsewhere: 0, mayOpen: true },
     ])
     expect(await listed({}, shop.anna)).toEqual({ files, next, timeZone })
     // a list that ends with its page says so, and does not lead to an empty one
@@ -64,6 +64,15 @@ describe('the list', () => {
       [{ only: 'bank' }, [invoice]], [{ only: 'personal' }, [invoice]], [{ only: 'held' }, []], [{ olderThanDays: 9 }, [letter, invoice]], [{ olderThanDays: 11 }, []],
       [{ only: 'bank', olderThanDays: 9, search: 'A-1', kind: 'text', origin: 'came' }, [invoice]],
     ] as Array<[Record<string, string | number>, string[]]>) expect([query, await names(query)]).toEqual([query, found])
+  })
+
+  test('is asked for a file that somebody has in their hand: by its bytes, also those that came, and by the number in one that was written here', async () => {
+    const invoice = sha256(new TextEncoder().encode('Pay within 14 days to DE89 3704 0044 0532 0130 00.'))
+    expect(await names({ sha256: invoice })).toEqual(['Müller invoice.txt'])
+    expect(await names({ sha256: invoice, origin: 'written' })).toEqual([])
+    expect(await names({ sha256: 'f'.repeat(64) })).toEqual([])
+    expect(await names({ mark: 'nexgile-file:nobody' })).toEqual([])
+    for (const query of [{ sha256: 'F'.repeat(64) }, { sha256: 'abc' }, { mark: '' }]) expect((await shop.ask('GET', `/files?${new URLSearchParams(query as never)}`)).status).toBe(400)
   })
 
   test('has none but those that somebody asks for by their numbers, and nothing for one that is not there or belongs to another area', async () => {

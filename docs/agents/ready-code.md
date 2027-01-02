@@ -117,7 +117,7 @@ curl -sS "$NEXGILE_RUNTIME/api/v1/areas/finance/workflows/refund/refund/mcp" \
 
 | Of | The tool | Takes | The second tool |
 | --- | --- | --- | --- |
-| a workflow | has the name of the workflow | the input of the workflow, with its own fields | `state_of_run`: how a run stands, by its number |
+| a workflow | has the name of the workflow | the input of the workflow, with its own fields | `state_of_run`: how a run stands, by its number. The number stays good when [its work goes on as a new run](programs.md#when-the-work-goes-on-as-a-new-run) |
 | an agent | has the name of the agent | `message`, and `conversation` to go on with what was said | `state_of_answer`: an answer that was not ready, by `conversation` and `turn` |
 
 Every answer has a `state`:

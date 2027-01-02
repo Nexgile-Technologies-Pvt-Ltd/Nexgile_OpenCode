@@ -14,7 +14,7 @@ import { macPhones } from '../ios/index.ts'
 import { crashOf, Iphone, KEYS } from '../ios/iphone.ts'
 import { screenOfParts } from '../ios/parts.ts'
 import type { SaidPart } from '../../screen/own/parts.ts'
-import { whyNot } from '../ios/simctl.ts'
+import { SimctlError, whyNot } from '../ios/simctl.ts'
 import type { WorkspacePhones } from '../phones.ts'
 import { PhoneTool } from '../tool.ts'
 import { person, until } from './support.ts'
@@ -292,6 +292,29 @@ test('a simulator that is too busy to say where its phone is, while an app start
   await expect(phone('phone-1').screen()).rejects.toThrow(/^The simulator does not (answer|say where the screen of this phone is)\.$/)
   expect(performance.now() - began).toBeGreaterThan(3_000)
   await hands!.then((one) => one.end())
+}, 15_000)
+
+test('a phone that has just started takes a text when its clipboard answers at last; one whose clipboard never does says so', async () => {
+  says()
+  const hands = startHands('macos', world, [process.execPath, join(import.meta.dir, '../../screen/__tests__/fixtures/own-screen.ts'), world])
+  const taken: string[] = []
+  const phone = (late: number, why = 'Operation timed out') => new Iphone({
+    udid: 'A', name: 'phone-1', simulator: () => 1, alone: (work) => work(), folder: world, shape: { width: 393, height: 852 }, json: () => Promise.resolve({}), scale: 0.01, hands: () => hands,
+    simctl: async (args, options) => {
+      if (args[0] !== 'pbcopy') return ''
+      if (late-- > 0) throw new SimctlError(why)
+      taken.push(String(options?.input))
+      return ''
+    },
+  })
+  rmSync(file('asked'), { force: true })
+  await phone(3).type('Grüße')
+  expect([taken, lines('asked')]).toEqual([['Grüße'], ['key 55 down', 'key 9 down', 'key 9 up', 'key 55 up']])
+  // nothing is pasted that somebody copied before
+  await expect(phone(Infinity).type('Grüße')).rejects.toThrow('The clipboard of the phone does not answer, so nothing was typed.')
+  await expect(phone(1, 'Invalid device: A').type('Grüße')).rejects.toThrow('Invalid device: A')
+  expect([taken.length, lines('asked').length]).toEqual([1, 4])
+  await hands.then((one) => one.end())
 }, 15_000)
 
 test('an app that was opened while the phone was asked which ones run is in front all the same, and one that ended is not', async () => {

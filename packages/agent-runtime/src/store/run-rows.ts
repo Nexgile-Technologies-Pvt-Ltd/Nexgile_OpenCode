@@ -128,6 +128,29 @@ export function rowsInOrder(tx: AreaTx, asked: Pick<RowsAsked, 'by' | 'sort' | '
   return part`select key, row_number() over (order by ${order}) as place from (${everyRow(tx, asked)}) o order by place limit ${most}`
 }
 
+/**
+ * All rows, each with `place`, in the order of their lots: of the SHA-256 of the word, a colon and the key of the row. Nobody can choose which rows come first
+ * without trying one word after the other, and whoever has the word and the keys works the same out again with any program (docs/agents/console.md#a-sample-by-lot).
+ */
+export function rowsByLot(tx: AreaTx, asked: Pick<RowsAsked, 'by' | 'finder' | 'until'>, word: string): SqlFragment {
+  return partOf(tx)`select key, row_number() over (order by sha256(convert_to(${word} || ':' || key, 'UTF8')), key collate "C") as place from (${everyRow(tx, { ...asked, sort: 'at' })}) o`
+}
+
+/** Of one row so many runs at most, the newest ones. */
+export const MOST_RUNS_OF_ROW = 200
+/** Which runs each of these rows is made of, the first one first. Of a row that does not fit any more there are none. */
+export async function runsOfRows(tx: AreaTx, { by, finder: asked, until }: Pick<RowsAsked, 'by' | 'finder' | 'until'>, keys: readonly string[]): Promise<Map<string, string[]>> {
+  const part = partOf(tx)
+  const finder = seenUntil(asked, until)
+  const key = by === 'run' ? part`f.run_id` : part`f.case_id`
+  const found = await sqlOf(tx)<{ key: string; runs: string }>`
+    select key, jsonb_agg(id order by place desc)::text as runs from (
+      select ${key} as key, f.run_id as id, row_number() over (partition by ${key} order by f.at desc, f.run_id desc) as place from run_facts f
+      where ${key} = any(array(select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb))) and ${mayBeSeen(tx, finder)} and ${thatFit(tx, finder)} ${by === 'conversation' ? part`and ${inTalk(tx)}` : part``}
+    ) o where place <= ${MOST_RUNS_OF_ROW} group by key`
+  return new Map(found.map((one) => [one.key, JSON.parse(one.runs) as string[]]))
+}
+
 /** So many runs are read for each row that is still missing. */
 const RUNS_FOR_A_ROW = 4
 

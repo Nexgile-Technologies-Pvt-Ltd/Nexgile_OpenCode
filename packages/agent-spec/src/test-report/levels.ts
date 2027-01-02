@@ -3,7 +3,7 @@
  * alone and with the levels, so what is different comes from them. Pure, so the Runtime, the page and Studio say the same.
  */
 import type { AgentPackage } from '../schema/index.ts'
-import { type ModelHere, nameOf, otherValues, valuesOf, withDecisions } from './check.ts'
+import { type ModelHere, nameOf, otherValues, ranWith, valuesOf, withDecisions } from './check.ts'
 import { type ReportNumbers, runNumbersOf } from './numbers.ts'
 import { type LevelsPart, mainPart, type TestReportFile } from './report.ts'
 
@@ -57,7 +57,7 @@ export function checkLevels(given: TestReportFile, role: string, here: LevelsHer
   for (const [level, title] of [['normal', 'the role'], ['easy', 'easy requests'], ['hard', 'hard requests'], ['decides', 'the question how hard a request is']] as const) {
     const [now, then] = [here[level], part.models[level]]
     const say = (name: string | undefined) => name ?? 'none of its own'
-    if (nameOf(now) !== then?.name) return no('other_model', `The model for ${title} is ${say(nameOf(now))} here, and the tests ran with ${say(then?.name)}. Run them again.`)
+    if (nameOf(now) !== then?.name && !ranWith(then, nameOf(now))) return no('other_model', `The model for ${title} is ${say(nameOf(now))} here, and the tests ran with ${say(then?.name)}. Run them again.`)
     const [other] = otherValues(pkg, role, valuesOf(now), then?.values)
     if (other) return no('other_model', `The model for ${title} has ${other}. Run the tests again.`)
   }

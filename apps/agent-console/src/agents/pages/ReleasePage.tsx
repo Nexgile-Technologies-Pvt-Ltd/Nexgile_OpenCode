@@ -63,13 +63,13 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
       title={release ? called : t('agents.release.one')}
       known={wasDeleted ? undefined : known}
       actions={
-        release && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'release', id, name: t('agents.stop.covers.release', { name: called }), openRuns: release.openRuns }]} stops={stops} onStopped={refresh} />
+        release && maySetStops(area.roles) && <StopButton area={area} me={me} targets={[{ covers: 'release', id, name: t('agents.stop.covers.release', { name: called }), openRuns: release.openRuns }]} stops={stops} onStopped={refresh} />
       }
     >
       {release && (
         <div className="max-w-3xl space-y-6">
           {holding.length > 0 && (
-            <Section title={t('agents.stops.ofAgent')}>
+            <Section title={t('agents.stop.ofAgent')}>
               <StopsThatHold area={area} stops={holding} names={new Map([[`release:${id}`, called]])} at={stops.at} refresh={refresh} />
             </Section>
           )}

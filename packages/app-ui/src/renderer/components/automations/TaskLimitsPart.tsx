@@ -19,6 +19,7 @@ import type { TaskLimitsState } from '@/hooks/useTaskLimits'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import { RaiseForToday } from './RaiseForToday'
+import { twoWaysWords } from '@/lib/typed-number-words'
 import { amountOf, changedMeanwhile, fieldText, fullChip, momentOf, MONEY, readDraft, type FieldProblem, type LimitNumber, type LimitsDraft } from './task-limit-fields'
 
 const errorCode = (error: unknown): string | undefined => (error as { code?: string } | null)?.code
@@ -290,7 +291,7 @@ const Fields = ({ children }: { children: ReactNode }) => <div className="grid m
 /** What is wrong with a field, in words. */
 export function useProblemText(): (problem: FieldProblem) => string {
   const { t, i18n } = useTranslation()
-  return problem => t(`automations.limits.problem.${problem.key}`, { max: problem.max === undefined ? '' : amountOf(problem.max, i18n.resolvedLanguage) })
+  return problem => (problem.typed !== undefined && twoWaysWords(t, problem.typed)) || t(`automations.limits.problem.${problem.key}`, { max: problem.max === undefined ? '' : amountOf(problem.max, i18n.resolvedLanguage) })
 }
 
 interface LimitFieldProps {

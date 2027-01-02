@@ -18,7 +18,7 @@ import { NOT_YET, useLastKnown } from '../../ui/use-last-known.ts'
 import { doorLine, listOf, personalFields } from '../one-agent.ts'
 import { dollarsIn, STATE_TONES, type AgentRow } from '../words.ts'
 import { StopButton } from './StopButton.tsx'
-import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
+import { maySetStops, StopsLeftOver, StopsThatHold, useStops } from './StopsThatHold.tsx'
 
 const EVERY_MS = 10_000
 const PAGE = 100
@@ -54,7 +54,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
   return (
     <Page
       title={t('agents.title')}
-      actions={maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: data?.openRuns ?? null }]} stops={stops} onStopped={refresh} />}
+      actions={maySetStops(area.roles) && <StopButton area={area} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: data?.openRuns ?? null }]} stops={stops} onStopped={refresh} />}
     >
       {holding.length > 0 && (
         <section aria-labelledby="stops" className="mb-6">
@@ -64,6 +64,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           <StopsThatHold area={area} stops={holding} names={new Map([['area:null', area.name]])} at={stops.at} refresh={refresh} />
         </section>
       )}
+      <StopsLeftOver area={area.id} over={stops.data?.over ?? []} names={new Map([['area:null', area.name]])} />
       <ListForm
         values={{ search, only }}
         from={from > 0 ? String(from) : ''}

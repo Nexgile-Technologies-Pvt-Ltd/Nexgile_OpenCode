@@ -4,8 +4,8 @@
  * hears more: whether it answers in a shape, reads a picture, and sends its words while it writes them (`questions.ts`).
  */
 import type { Clock, ModelAnswer, ModelFailure } from '../contracts/index.ts'
-import { claimModelTest, deleteOldLevels, deleteOldModelTests, leaveModelTest, listModelTests, modelFacts, type ModelTestRow, type ModelTestState, putModelTest, type Store } from '../store/index.ts'
-import { type ModelClientParts, createModelClient } from './client.ts'
+import { claimModelTest, deleteOldLevels, deleteOldModelTests, deleteOldModelVersions, leaveModelTest, listModelTests, modelFacts, type ModelTestRow, type ModelTestState, putModelTest, type Store } from '../store/index.ts'
+import { createModelClient, IN_LINE_OF_A_TEST_MS, type ModelClientParts } from './client.ts'
 import { listedModel } from './price-list.ts'
 import { type AskModel, callsTheTool, type ModelLines, type ModelTried, tryModel, whyNoTool } from './questions.ts'
 import { type ModelChoice, type ModelSettings, modelsOfLevels, type NextModel } from './settings.ts'
@@ -26,6 +26,8 @@ const LONGEST_MS = 10 * MINUTE
 const KEEP_MS = 90 * 24 * 60 * MINUTE
 /** What the levels of the models saved is kept for so long. */
 const KEEP_LEVELS_MS = 62 * 24 * 60 * MINUTE
+/** Longer than the page "Quality" looks back. */
+const KEEP_VERSIONS_MS = 400 * 24 * 60 * MINUTE
 /** At the same time, for one area. */
 const AT_ONCE = 3
 
@@ -67,6 +69,7 @@ export function askOne(parts: Omit<ModelClientParts, 'settings' | 'reserveTested
   const asked = new Map<string, ModelChoice>()
   const client = createModelClient({
     ...others,
+    inLineMs: IN_LINE_OF_A_TEST_MS,
     settings: ({ areaId }) => ({ exchangeRates: {}, connections: connectionsOf(areaId), areas: { [areaId]: Object.fromEntries(asked) } }),
     reserveTested: () => Promise.resolve(false),
     // the test finds out by itself whether the model takes pictures. No agent lost one
@@ -192,6 +195,7 @@ export class ModelTests {
     await store.inArea(areaId, async (tx) => {
       await deleteOldLevels(tx, before(KEEP_LEVELS_MS))
       await deleteOldModelTests(tx, before(KEEP_MS), used)
+      await deleteOldModelVersions(tx, before(KEEP_VERSIONS_MS), Object.values(roles).flatMap(everyModel))
     }, 'model_tests.old')
   }
 

@@ -1,5 +1,5 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
-import { findFirstSteps, getArea, getStudioLink, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
+import { absencesOf, findFirstSteps, getArea, getStudioLink, listRuns, listToldAlerts, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, type ContentPolicy, DEFAULT_HARM_POLICY, HARM_ANSWERS, KINDS_FOR_PEOPLE, limitsOf, tableOf, textsOf, TOPIC_RULES, withoutChosen } from '@nexgile/agent-runtime/content-checks'
 import { eachOf } from '@nexgile/agent-runtime/clock'
@@ -21,6 +21,7 @@ import { AREAS_AT_ONCE } from '../parts.ts'
 import type { Runtime } from '../runtime.ts'
 import { isSaidForTests } from '../said-for-tests.ts'
 import { isStudioOnPages } from '../studio-trust-part.ts'
+import { Absence, absenceOf } from './absence.ts'
 import { seesAllAlerts } from './alerts.ts'
 import { NamedClass, namedClass } from './classes.ts'
 
@@ -52,6 +53,8 @@ const Area = z.object({
   isCheck: z.literal(true).optional(),
   /** The settings say that it is there for tests, so nothing in it is real work. */
   isForTests: z.literal(true).optional(),
+  /** The person is away, or will be: what waits there goes to those who are here. */
+  absence: Absence.optional(),
 })
 type Area = z.output<typeof Area>
 
@@ -119,6 +122,8 @@ const Content = z.object({
   hiddenAs: HidesAs,
   /** Every sentence of an answer needs a source, whatever its agent says of itself: so many of them, and what follows under it. Null: each agent says it, or the area does not have the part `answer_sources`, and then nobody holds the rule. */
   sources: z.object({ least: z.string(), below: z.enum(BELOW) }).nullable(),
+  /** Each sentence that says that something was done, or that somebody will do it, has to be true. Null: no rule asks for that, and a package can. */
+  whatWasDone: z.object({ below: z.enum(BELOW) }).nullable(),
   /** The topics about which the agents of this area speak alone: a text has to fit each of these lists. Empty: about everything, or the area does not have the part `organization_rules`, and then nobody holds the rule. */
   onlyTopics: z.array(TopicList),
   /** What becomes of texts without sense. Null: nobody looks for them. */
@@ -313,7 +318,9 @@ export const meRoutes = [
       if (caller.kind !== 'person') throw new HttpError('not_signed_in', 'Sign in first.')
       const isCheck = (id: string): boolean => runtime.whole?.places.without.includes(id) ?? false
       const areas = new Map<string, { id: string; name: string; roles: string[] }>()
-      for (const { area, areaName, role } of await store.asAdministrator((tx) => rolesInAreas(tx, caller.id))) {
+      const now = runtime.clock.now()
+      const [given, absences] = await store.asAdministrator(async (tx) => [await rolesInAreas(tx, caller.id, now), await absencesOf(tx, caller.id, now)])
+      for (const { area, areaName, role } of given) {
         const entry = areas.get(area) ?? { id: area, name: areaName, roles: [] }
         entry.roles.push(role)
         areas.set(area, entry)
@@ -324,7 +331,7 @@ export const meRoutes = [
       await eachOf(its, AREAS_AT_ONCE, async ({ id, roles }) => void sees.set(id, await whatTheySee(runtime, id, roles, caller.id)))
       return {
         kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, version, development,
-        areas: its.map((one) => ({ ...one, ...(isCheck(one.id) && { isCheck: true as const }), ...testsOf(runtime, one.id), sees: sees.get(one.id)!, ...featuresOf(runtime, one.id), ...choicesOf(runtime, one.id) })),
+        areas: its.map((one) => ({ ...one, ...(absences.has(one.id) && { absence: absenceOf(caller.id, absences.get(one.id)!) }), ...(isCheck(one.id) && { isCheck: true as const }), ...testsOf(runtime, one.id), sees: sees.get(one.id)!, ...featuresOf(runtime, one.id), ...choicesOf(runtime, one.id) })),
       }
     },
   }),
@@ -343,9 +350,9 @@ export const meRoutes = [
       const holdsRules = hasFeature(runtime.settings, area, 'organization_rules')
       const ofArea = runtime.areaSettings.of(area, 'content')
       const content = holdsRules ? ofArea : withoutChosen(ofArea)
-      const { places, marks, own, topics, readable, shownToPeople, notKept, hiddenAs, harm, sources } = content
+      const { places, marks, own, topics, readable, shownToPeople, notKept, hiddenAs, harm, sources, whatWasDone } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, ...testsOf(runtime, area), content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: limitsOf(content) }, ...featuresOf(runtime, area), ...(await firstStepsOf(runtime, area, steps)) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, ...testsOf(runtime, area), content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], notKept: [...notKept], hiddenAs: { ...hiddenAs }, sources: sources && hasFeature(runtime.settings, area, 'answer_sources') ? { ...sources } : null, whatWasDone: hasFeature(runtime.settings, area, 'answer_sources') ? whatWasDone : null, ...fitOf(holdsRules ? content : { onlyTopics: [], sense: null }), severity: severityOf(content), judged: judgedHere(runtime, area, content), classes: classesOf(content), topicsBy: whoSortsTopics(runtime.areaSettings.of(area, 'models')), namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), packages: await packagesIn(runtime, area), limits: limitsOf(content) }, ...featuresOf(runtime, area), ...(await firstStepsOf(runtime, area, steps)) }
     },
   }),
 ]

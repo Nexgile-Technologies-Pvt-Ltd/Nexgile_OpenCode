@@ -69,11 +69,11 @@ function judge(toolName: string, input: Record<string, unknown>, mode: Permissio
   });
 }
 
-/** The ways to write the path of `file`, seen from the project. */
+/** The ways to write the path of `file`, seen from the project. `a://` is a folder "a:" everywhere but on Windows, where it is drive A. */
 function waysTo(file: string): string[] {
   const up = relative(project, file);
   return [
-    file, up, pathToFileURL(file).href, `  ${file}`, `\u00a0${up}`, `docs/../${up}`, `\`x\`/../${up}`, `$(x)/../${up}`, `-x/../${up}`, `a://../${up}`, `$HOME/../${up}`, `~x/../${up}`,
+    file, up, pathToFileURL(file).href, `  ${file}`, `\u00a0${up}`, `docs/../${up}`, `\`x\`/../${up}`, `$(x)/../${up}`, `-x/../${up}`, ...(isWindows ? [] : [`a://../${up}`]), `$HOME/../${up}`, `~x/../${up}`,
   ];
 }
 
@@ -100,6 +100,13 @@ describe('a file outside of the folder of the chat', () => {
       expect({ way, type: result.type }).toEqual({ way, type: 'prompt' });
       // Who says yes has seen the path that is opened
       expect([way, pathThatRuns(result, way)]).toEqual([way, secret('key.txt')]);
+    }
+  });
+
+  it.skipIf(!isWindows)('is a file of another drive when its path begins with the letter of one, whatever comes behind it', () => {
+    for (const way of ['a://../../own/a.txt', 'a:/own/a.txt', 'a:\\x\\..\\own\\a.txt', 'A:own\\a.txt']) {
+      const result = judge('Write', { file_path: way, content: 'x' });
+      expect([way, result.type, String(pathThatRuns(result, way)).toLowerCase().replaceAll('/', '\\')]).toEqual([way, 'prompt', 'a:\\own\\a.txt']);
     }
   });
 

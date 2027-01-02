@@ -15,7 +15,6 @@ import type { CurrentOrg } from '../shell/OrgRoute'
 import { navigateShell, useShellSearch, useWayFromHere } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
-import { useFillsFromAbove } from '../shell/use-fills-from-above'
 import { whenIdle } from '../shell/when-idle'
 import { EmptyState } from '../studio/EmptyState'
 import type { StudioClient } from '../studio/home-store'
@@ -170,8 +169,6 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   const used = useUses(versions ?? null, org.orgId, isThere ? [openText] : [])
   const usedAgain = useRef(used.again)
   usedAgain.current = used.again
-  /** Each part of an entry has an answer of its own, and it fills from the top down. */
-  const pane = useFillsFromAbove()
   const noted = useNotesOf(notes ?? null, org.orgId, asksAbout)
   const notesAgain = useRef(noted.again)
   notesAgain.current = noted.again
@@ -221,7 +218,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
           />
         </MapWords.Provider>
       </div>
-      <div ref={pane} className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
+      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
         <div role="status" data-press-result="" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
@@ -231,7 +228,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
             </p>
           )}
         </div>
-        {isBeside && <p className="px-4 pt-3 min-[50rem]:hidden">{back}</p>}
+        {isBeside && <p className="px-4 pt-3 min-[50rem]:hidden" data-print-hide="">{back}</p>}
         {openKey && !(isShown && code) && shown.error === null && <LoadingRows label={t('companyMap.loading')} className="p-4" />}
         {openKey && shown.error !== null && <div className="p-4" data-entry-problem="">{isLoadFailure(shown.error) ? <PartNotLoaded /> : <Problem error={shown.error} onRetry={() => void one.read()} reading={shown.reading} />}</div>}
         {openKey && isShown && code && (
@@ -246,7 +243,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
                 >{below}</code.EntryCard>
               )
               const { kind, id, revision, state, counts } = shown.entry!
-              if (kind === 'match' && matches && matchCode.now) return <matchCode.now.MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} card={card} />
+              if (kind === 'match' && matches && matchCode.now) return <matchCode.now.MatchOfEntry key={openText} entry={shown.entry!} client={matches} orgId={org.orgId} calls={calls} hrefOf={hrefOf} mayWrite={may.write} onChanged={() => { void one.read(); void list.read(list.getSnapshot().filters) }} card={card} />
               if (kind === 'thing' && leads && thingCode.now && state !== 'removed') {
                 return <>{card()}<thingCode.now.LeadingFields key={openText} entry={shown.entry!} client={leads} orgId={org.orgId} busy={shown.sending !== null} mayApprove={isAlone && may.approve} onDecide={(content, approve) => change(content, approve, true)} /></>
               }
@@ -306,6 +303,8 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
               onMade={(entry, approve) => {
                 setDone({ words: t('companyMap.write.saved', { name: entryName(entry) }), key: null })
                 void list.read(list.getSnapshot().filters)
+                // the form goes before the entry is read: without it the keyboard stays in the list, at "Show more"
+                move()
                 leadOn(hrefOf(entry), { replace: true })
                 if (approve && entry.blocks.length === 0) void decide(entry, { decision: 'approve', seen: entry.digest, revision: entry.revision })
               }}

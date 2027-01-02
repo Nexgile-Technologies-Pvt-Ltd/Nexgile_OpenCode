@@ -135,7 +135,7 @@ const number: Sentences = (about) => {
   const titles = titlesOfNumber(about, object, ofThing)
   const say = { ...speakerOf(t, 'action'), titles }
   const [day, back] = [textOf(content.day), textOf(content.looks_back)]
-  const rates = textOf(fieldsOf(content.rates).object)
+  const [rates, tax] = [textOf(fieldsOf(content.rates).object), textOf(content.tax)]
   const inIt = namedInNumber(content)
   const of = { name, value: v.formula(content.formula as Json, say), object: named.titleOf(ofThing === null ? { kind: 'object', id: object } : { kind: 'thing', id: ofThing }) }
   // made of other numbers alone, it goes over no rows of its own
@@ -147,6 +147,7 @@ const number: Sentences = (about) => {
     : t(ofThing === null ? 'companyMap.plain.number' : isOfNumbers ? 'companyMap.plain.numberOfNumbers' : ofTables ? 'companyMap.plain.numberOfTables' : 'companyMap.plain.numberOfThing', of),
     inIt !== null && inIt.numbers.length > 0 && t('companyMap.plain.numberByItself'),
     textOf(content.where) !== null && t(ofThing === null ? 'companyMap.plain.numberWhere' : 'companyMap.plain.numberOnly', { condition: v.rowsCondition(content.where as Json, say) }),
+    tax !== null && t(`companyMap.plain.numberTax.${tax}`),
     rates !== null && t(isShort ? 'companyMap.plain.numberRatesShort' : 'companyMap.plain.numberRates', { table: named.titleOf({ kind: 'object', id: rates }) }),
     day !== null && t(isShort ? 'companyMap.plain.numberDayShort' : 'companyMap.plain.numberDay', { day: titles.columns.get(day) ?? day }),
     back !== null && t(isShort ? 'companyMap.plain.numberLooksBackShort' : 'companyMap.plain.numberLooksBack', { time: lengthInWords(back, activeLanguage()) }),
@@ -242,8 +243,14 @@ const thing: Sentences = ({ t, content, named, name, isShort }) => {
   ]
 }
 
+/** Nobody can say what a word means better than its description, where it stands for nothing else. */
+export const isOnlyMeaning = (kind: string, content: Readonly<Record<string, unknown>>): boolean => kind === 'word' && content.stands_for === undefined && content.business_year === undefined
+
 const word: Sentences = ({ t, content, named, name, isShort }) => {
   const stands_for = fieldsOf(content.stands_for)
+  const { begins_in: month, called_after: after } = fieldsOf(content.business_year)
+  const begins = v.firstOfMonth(month)
+  if (begins !== null) return [t('companyMap.plain.wordYear', { name, day: begins }), month !== 1 && (after === 'start' || after === 'end') && t(after === 'start' ? 'companyMap.plain.wordYearStart' : 'companyMap.plain.wordYearEnd')]
   const [asThing, asNumber] = [textOf(stands_for.thing), textOf(stands_for.number)]
   // what a word means, a person has said in its description: there is no field that could say it better
   // a word and its number are often called the same, so the sentence says which of the two is meant

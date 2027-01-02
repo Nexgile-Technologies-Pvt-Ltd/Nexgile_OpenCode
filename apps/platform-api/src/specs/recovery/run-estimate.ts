@@ -292,7 +292,7 @@ interface BranchRow {
 export async function workOfBranches(tx: OrgTx, run: Pick<RunRow, 'id' | 'modelWord'>, at: Date): Promise<Array<Omit<BranchRow, 'features' | 'product' | 'word'> & { requirements: number; word: ModelWord }>> {
   const rows = await tx.named('specs.recovery.branch_costs')<BranchRow>`
     select a.state, a.cost_usd::float8 as usd, j.ms, j.word, (select count(*) from recovery_documents d join rule_verdicts v on v.org_id = d.org_id and v.recovery_document_id = d.id where d.org_id = a.org_id and d.area_id = a.id)::int as rules,
-      coalesce((select jsonb_agg(jsonb_build_object('requirements', f.requirements, 'files', f.files, 'later', f.later)) from jsonb_array_elements_text(a.branch -> 'features') b join recovery_features f on f.org_id = a.org_id and f.id = b::uuid), '[]') as features,
+      coalesce((select jsonb_agg(jsonb_build_object('requirements', f.requirements, 'files', f.files, 'later', f.later)) from unnest(array(select x::uuid from jsonb_array_elements_text(a.branch -> 'features') x)) b (id) join recovery_features f on f.org_id = a.org_id and f.id = b.id), '[]') as features,
       coalesce(jsonb_array_length(a.branch -> 'product'), 0) as product
     from recovery_areas a cross join lateral (
       select coalesce(sum(extract(epoch from coalesce(finished_at, ${at}) - started_at) * 1000), 0)::float8 as ms, (array_agg(model ->> 'word' order by started_at desc))[1] as word

@@ -86,7 +86,7 @@ describe('a document', () => {
   const html = (text: string): string => renderToStaticMarkup(<DocumentText text={text} words={words()} />)
   test('has headings under the name of the sheet, lists, tables with their numbers at the right, and code', () => {
     const drawn = html('# One\n\n#### Four\n\n3. third\n4. fourth\n\n| Month | Sold |\n| --- | ---: |\n| May | **5** |\n\n```\n<b>x</b>\n```\n\n> said\n\n---')
-    for (const part of ['<h3', '<h6', '<ol start="3"', '<th dir="auto" scope="col"', 'text-end tabular-nums"><strong>5</strong></td>', '&lt;b&gt;x&lt;/b&gt;', '<blockquote', '<hr']) expect(drawn).toContain(part)
+    for (const part of ['<h3', '<h6', '<ol start="3"', '<table', 'text-start"><bdi>Month</bdi></th>', 'text-end"><bdi>Sold</bdi></th>', 'text-end tabular-nums"><bdi><strong>5</strong></bdi></td>', '&lt;b&gt;x&lt;/b&gt;', '<blockquote', '<hr']) expect(drawn).toContain(part)
   })
   test('nothing in it is a link, a picture or a program', () => {
     expect(html('[Go](https://a.test) ![x](https://a.test/x.png) <img src=x onerror=alert(1)> <script>1</script> javascript:alert(1)')).not.toMatch(/<(a|img|script)\b/)

@@ -2,9 +2,9 @@
  * The lines of a query about numbers over several sources (#2462), from what was worked out for it: its formulas, its HAVING, its order and its first lines, all with exact fractions. They
  * look like those of every other question, so nobody who reads an answer has to know how this one was made.
  */
-import type { CheckedColumn, CheckedKey, CheckedQuestion } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type CheckedKey, type CheckedQuestion, FROM_NOTHING } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import type { AcrossNumber } from '@nexgile/agent-spec/meanings'
+import { type AcrossNumber, isCycle } from '@nexgile/agent-spec/meanings'
 import { exactOf, minus, type Exact } from '../questions/exact.ts'
 import { numberRead } from '../questions/read.ts'
 import { NoNumber } from './ask.ts'
@@ -54,7 +54,8 @@ export function answerOf(question: AcrossQuestion, worked: Worked, titles: Title
     if (left === null || right === null) return left === right ? 0 : null
     const key = keys[at] as CheckedKey
     const kind = columns.find(({ from }) => 'key' in from && from.key === at)?.kind
-    if (key.kind === 'field' && (kind === 'number' || kind === 'whole')) return Number(minus(exactOf(left)!, exactOf(right)!).over > 0n) - Number(minus(exactOf(left)!, exactOf(right)!).over < 0n)
+    // October stands behind September, and not behind January
+    if ((key.kind === 'field' && (kind === 'number' || kind === 'whole')) || (key.kind === 'part' && isCycle(key.part))) return Number(minus(exactOf(left)!, exactOf(right)!).over > 0n) - Number(minus(exactOf(left)!, exactOf(right)!).over < 0n)
     return (kind === 'text' && collator?.compare(left, right)) || isBelow(left, right)
   }
   const ofValues = (formula: Expr) => (a: WorkedLine, b: WorkedLine): number | null => {
@@ -92,7 +93,7 @@ function isDivided({ parts, values }: AcrossNumber): boolean {
 }
 
 const WHY: Readonly<Record<NoValue, string>> = {
-  nothing: 'nothing is there that counts', divided_by_zero: 'it is divided by something that is 0 there', not_begun: 'one of its sources has nothing of that time yet, and that is not 0',
+  nothing: 'nothing is there that counts', divided_by_zero: 'it is divided by something that is 0 there', from_nothing: FROM_NOTHING, not_begun: 'one of its sources has nothing of that time yet, and that is not 0',
 }
 /** An empty place without a word about it looks like a mistake, or like a 0. */
 function why({ columns }: CheckedQuestion, lines: readonly WorkedLine[], valueOf: (expr: Expr, line: WorkedLine) => WorkedValue): string[] {

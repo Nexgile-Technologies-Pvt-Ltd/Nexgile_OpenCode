@@ -173,7 +173,7 @@ function LookNow({ area, at, health, refresh }: { area: string; at: number | nul
         {t('memoryRepair.look.ask')}
       </Button>
       <div role="alert" className="basis-full empty:hidden">
-        {state.kind === 'unsure' && !isBegun && <NoAnswer text="documents.unsure" at={at} lost={{ since: state.since }} />}
+        {state.kind === 'unsure' && !isBegun && <NoAnswer text="unsure.done" at={at} lost={{ since: state.since }} />}
         {state.kind === 'error' && (isLookingAlready(state.error) ? <Notice>{t('memoryRepair.look.now')}</Notice> : <ErrorWords error={state.error} />)}
       </div>
     </>

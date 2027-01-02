@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { company, number } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
 import { type Askable, askableOf, checkQuestion, tellTables } from '../index.ts'
-import { whomItCounts } from '../whom.ts'
+import { sumWithoutToday, whomItCounts } from '../whom.ts'
 
 const over = (map: MapForNumbers, ids = Object.keys(map.objects), roles = ['sales']): Askable => askableOf({ ...map, examples: {} }, ids, () => true, roles, { things: Object.keys(map.things), connections: ['crm', 'erp', 'support', 'warehouse'] })
 /** With a number of whoever has ordered lately, or another one in its place. */
@@ -104,4 +104,29 @@ test('a model reads the condition of a number that looks back beside it, and of 
   const told = (askable: Askable) => tellTables(askable, ['How many active buyers are there?']).text
   expect(told(withBuyers())).toContain(`Whoever it counts, as a condition of a question: ${ACTIVE}.`)
   expect(told(withBuyers({ looks_back: undefined }))).not.toContain('Whoever it counts')
+})
+
+describe('the same sum without what a number says about today', () => {
+  const other = (more: Partial<Parameters<typeof number>[1]> = {}): string | null => {
+    const askable = withBuyers({ formula: 'sum(weight)', looks_back: undefined, day: undefined, ...more })
+    const number = [...askable.numbers, ...askable.overThings!.numbers].find(({ id }) => id === 'active-buyers')
+    if (!number) throw new Error(`Nobody can ask for ${JSON.stringify(more)}`)
+    const found = sumWithoutToday(askable, number, askable.tables.filter(({ name }) => name === 'customer'), 'max(customer.credit_limit)')
+    return found && `${found.without} | ${found.query}`
+  }
+  test('has the rows, the way to them and every other condition of the number', () => {
+    expect(other({ where: 'state != "cancelled" and ordered_on < today() and customer.region != "North"' })).toBe("counted.ordered_on < today() | SELECT customer.account_no FROM customer JOIN order counted ON counted.buyer_no = customer.account_no WHERE customer.region != 'North' AND counted.state != 'cancelled' GROUP BY customer.account_no HAVING sum(counted.weight) > max(customer.credit_limit)")
+    expect(other({ where: 'ordered_on < today()' })).toContain('ON counted.buyer_no = customer.account_no GROUP BY customer.account_no')
+  })
+  test('takes the amounts of one currency, where each row names its own', () => {
+    expect(other({ formula: 'sum(net_amount)', where: 'ordered_on < today()', unit: 'EUR', day: 'ordered_on', rates: { object: 'rate' } })).toEndWith(" WHERE counted.currency = 'EUR' GROUP BY customer.account_no HAVING sum(counted.net_amount) > max(customer.credit_limit)")
+  })
+  test('is a question that the program takes', () => {
+    const query = other({ where: 'state != "cancelled" and ordered_on < today()' })!.split(' | ')[1]!.replace('max(customer.credit_limit)', '5')
+    const found = check(query)
+    expect([query, found.ok || found.problems.map(({ message }) => message)]).toEqual([query, true])
+  })
+  test('is none when the number says nothing about today, or counts them itself', () => {
+    for (const more of [{ where: 'state != "cancelled"' }, { where: undefined }, { where: 'ordered_on < today() or channel == "web"' }, { formula: 'count_different(buyer_no)', where: 'ordered_on < today()' }]) expect([more, other(more)]).toEqual([more, null])
+  })
 })

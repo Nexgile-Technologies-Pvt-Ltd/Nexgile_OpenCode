@@ -111,7 +111,7 @@ export function CaseRow({ client, ctx, requirement, one, isCurrent, onCurrent, i
           {problem && <p role="alert" className="text-destructive" data-case-problem={problem}>{t(problem)}</p>}
           {isAsked && <p role="status" data-case-asked="">{t('specs.depth.agent.asked')}</p>}
           {form === null && (
-            <span className="flex flex-wrap gap-1.5" data-case-actions="">
+            <span role="group" aria-label={one.name} className="flex flex-wrap gap-1.5" data-case-actions="">
               {isOpen && onFill && (
                 <SecondaryButton
                   className={COMMENT_BUTTON}

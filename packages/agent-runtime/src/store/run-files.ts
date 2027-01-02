@@ -6,7 +6,7 @@ import type { Json } from '../contracts/index.ts'
 import type { Encrypted, TakeOptions } from './encrypted.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { withOwnPlan } from './run-facts.ts'
-import { type RowsAsked, rowsInOrder } from './run-rows.ts'
+import { type RowsAsked, rowsByLot, rowsInOrder } from './run-rows.ts'
 
 export const RUN_FILE_STATES = ['waiting', 'working', 'done', 'failed'] as const
 export type RunFileState = (typeof RUN_FILE_STATES)[number]
@@ -14,6 +14,17 @@ export type RunFileState = (typeof RUN_FILE_STATES)[number]
 export interface RunFileOwner {
   kind: 'person' | 'access_key'
   id: string
+}
+/** Only so many rows go into a file, drawn by lot with this word. Whoever has the word and all rows draws the same ones again. */
+export interface LotAsked {
+  count: number
+  word: string
+}
+export interface RunFileLot extends LotAsked {
+  /** Out of so many. Null: nobody has drawn yet. */
+  of: number | null
+  /** SHA-256 of the numbers of all of them, in order, each with the end of its line. */
+  digest: string | null
 }
 export interface RunFileRow {
   id: string
@@ -26,6 +37,8 @@ export interface RunFileRow {
   rows: number | null
   /** The filter finds more than a file can have. */
   isCut: boolean
+  /** Null: all rows go into it. */
+  lot: RunFileLot | null
   parts: number
   written: number
   bytes: number
@@ -38,15 +51,15 @@ export interface RunFileRow {
 }
 
 const columns = (tx: AreaTx) => partOf(tx)`
-  id, made_for_kind, made_for, asked_at as "askedAt", asked, state, rows, is_cut as "isCut", parts, written, bytes::float8 as bytes, ended_at as "endedAt", ends_at as "endsAt", takes, ciphertext, key_id`
-type Raw = Omit<RunFileRow, 'owner' | 'key'> & { made_for_kind: RunFileOwner['kind']; made_for: string; ciphertext: Uint8Array; key_id: string }
-const toRow = ({ made_for_kind: kind, made_for: id, ciphertext, key_id: keyId, ...row }: Raw): RunFileRow => ({ ...row, owner: { kind, id }, key: { ciphertext: new Uint8Array(ciphertext), keyId } })
+  id, made_for_kind, made_for, asked_at as "askedAt", asked, state, rows, is_cut as "isCut", lot::text as lot, parts, written, bytes::float8 as bytes, ended_at as "endedAt", ends_at as "endsAt", takes, ciphertext, key_id`
+type Raw = Omit<RunFileRow, 'owner' | 'key' | 'lot'> & { lot: string | null; made_for_kind: RunFileOwner['kind']; made_for: string; ciphertext: Uint8Array; key_id: string }
+const toRow = ({ made_for_kind: kind, made_for: id, ciphertext, key_id: keyId, lot, ...row }: Raw): RunFileRow => ({ ...row, lot: lot === null ? null : { of: null, digest: null, ...(JSON.parse(lot) as LotAsked) }, owner: { kind, id }, key: { ciphertext: new Uint8Array(ciphertext), keyId } })
 
-/** Each person or program can have so many on their way at once, and so many in all. */
+/** Each person or program can have so many on their way at once, and so many in all, of lists and of draws by lot. */
 export const MOST_RUN_FILES = { open: 3, kept: 20 } as const
 
 /** Asks for a file. `too_many`: so many of the same person or program are on their way already. The oldest ones go when there would be more than they can keep. */
-export async function addRunFile(tx: AreaTx, { id, owner, askedAt, asked, key }: Pick<RunFileRow, 'id' | 'owner' | 'askedAt' | 'asked' | 'key'>): Promise<'added' | 'too_many'> {
+export async function addRunFile(tx: AreaTx, { id, owner, askedAt, asked, key, lot }: Pick<RunFileRow, 'id' | 'owner' | 'askedAt' | 'asked' | 'key'> & { lot?: LotAsked | undefined }): Promise<'added' | 'too_many'> {
   const sql = sqlOf(tx)
   // two requests at once count one after the other
   await sql`select pg_advisory_xact_lock(hashtextextended(${`run_files ${tx.area} ${owner.kind} ${owner.id}`}, 0))`
@@ -54,10 +67,10 @@ export async function addRunFile(tx: AreaTx, { id, owner, askedAt, asked, key }:
   if (open >= MOST_RUN_FILES.open) return 'too_many'
   await sql`
     delete from run_files where area_id = ${tx.area} and id in (
-      select id from run_files where area_id = ${tx.area} and made_for_kind = ${owner.kind} and made_for = ${owner.id} and state in ('done', 'failed') order by asked_at desc, id desc offset ${MOST_RUN_FILES.kept - 1 - open})`
+      select id from run_files where area_id = ${tx.area} and made_for_kind = ${owner.kind} and made_for = ${owner.id} and state in ('done', 'failed') and (lot is null) = ${!lot} order by asked_at desc, id desc offset ${MOST_RUN_FILES.kept - 1 - open})`
   await sql`
-    insert into run_files (area_id, id, made_for_kind, made_for, asked_at, asked, ciphertext, key_id)
-    values (${tx.area}, ${id}, ${owner.kind}, ${owner.id}, ${askedAt}, ${JSON.stringify(asked)}::text::jsonb, ${key.ciphertext}, ${key.keyId})`
+    insert into run_files (area_id, id, made_for_kind, made_for, asked_at, asked, lot, ciphertext, key_id)
+    values (${tx.area}, ${id}, ${owner.kind}, ${owner.id}, ${askedAt}, ${JSON.stringify(asked)}::text::jsonb, ${lot ? JSON.stringify(lot) : null}::text::jsonb, ${key.ciphertext}, ${key.keyId})`
   return 'added'
 }
 
@@ -103,21 +116,30 @@ export async function takeRunFile(tx: AreaTx, { program, now, until }: { program
   return row && toRow(row)
 }
 
-/** Writes down which rows go into the file, as they are at this moment. Null: somebody else has the file, or it is gone. */
-export async function planRunFile(tx: AreaTx, { id, program, takes }: RunFileTake, asked: Pick<RowsAsked, 'by' | 'sort' | 'isRising' | 'finder' | 'until'>, { most, perPart }: { most: number; perPart: number }): Promise<{ rows: number; isCut: boolean } | null> {
-  const sql = sqlOf(tx)
-  if ((await sql`select 1 from run_files where area_id = ${tx.area} and id = ${id}::text::uuid and state = 'working' and program = ${program} and takes = ${takes} for no key update`).length === 0) return null
-  const [found] = await withOwnPlan(tx, asked.finder, () => sql<{ rows: number }>`
-    with found as materialized (${rowsInOrder(tx, asked, most + 1)}),
+/** Writes down which rows go into the file, as they are at this moment: the first ones in the order that is asked for, or those that the lot falls on. Null: somebody else has the file, or it is gone. */
+export async function planRunFile(tx: AreaTx, { id, program, takes }: RunFileTake, asked: Pick<RowsAsked, 'by' | 'sort' | 'isRising' | 'finder' | 'until'>, { most, perPart }: { most: number; perPart: number }): Promise<{ rows: number; isCut: boolean; lot: RunFileLot | null } | null> {
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const mine = one(await sql<{ lot: string | null }>`select lot::text as lot from run_files where area_id = ${tx.area} and id = ${id}::text::uuid and state = 'working' and program = ${program} and takes = ${takes} for no key update`)
+  if (!mine) return null
+  const lot = mine.lot === null ? null : (JSON.parse(mine.lot) as LotAsked)
+  const last = lot ? lot.count : most
+  const [found] = await withOwnPlan(tx, asked.finder, () => sql<{ rows: number; digest: string | null }>`
+    with every_row as materialized (${lot ? rowsByLot(tx, asked, lot.word) : rowsInOrder(tx, asked, most + 1)}),
     kept as (
       insert into run_file_parts (area_id, file_id, number, keys)
-      select ${tx.area}, ${id}::text::uuid, ((place - 1) / ${perPart})::int, jsonb_agg(key order by place) from found where place <= ${most} group by 3
-    ) select count(*)::int as rows from found`)
-  const [rows, isCut] = [Math.min(found!.rows, most), found!.rows > most]
+      select ${tx.area}, ${id}::text::uuid, ((place - 1) / ${perPart})::int, jsonb_agg(key order by place) from every_row where place <= ${last} group by 3
+    ) select count(*)::int as rows, ${lot ? part`encode(sha256(convert_to(coalesce(string_agg(key || E'\n', '' order by key collate "C"), ''), 'UTF8')), 'hex')` : part`null`} as digest from every_row`)
+  const [rows, isCut] = [Math.min(found!.rows, last), !lot && found!.rows > most]
+  const drawn = lot && { ...lot, of: found!.rows, digest: found!.digest }
   // a file without rows still has its headings
   if (rows === 0) await sql`insert into run_file_parts (area_id, file_id, number, keys) values (${tx.area}, ${id}::text::uuid, 0, '[]')`
-  await sql`update run_files set rows = ${rows}, is_cut = ${isCut} where area_id = ${tx.area} and id = ${id}::text::uuid`
-  return { rows, isCut }
+  await sql`update run_files set rows = ${rows}, is_cut = ${isCut}, lot = ${drawn ? JSON.stringify(drawn) : null}::text::jsonb where area_id = ${tx.area} and id = ${id}::text::uuid`
+  return { rows, isCut, lot: drawn }
+}
+
+/** What goes into the file, the first row first: the ids of runs, or those of cases. Empty: nobody has looked yet, or there is nothing. */
+export async function readRunFileKeys(tx: AreaTx, id: string): Promise<string[]> {
+  return (await sqlOf(tx)<{ keys: string }>`select keys::text as keys from run_file_parts where area_id = ${tx.area} and file_id = ${id}::text::uuid order by number`).flatMap(({ keys }) => JSON.parse(keys) as string[])
 }
 
 /** The first part that is not written. Null: there is none any more. */

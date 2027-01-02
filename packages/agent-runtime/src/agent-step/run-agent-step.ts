@@ -41,7 +41,7 @@ import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
 import { levelIn, type LevelNote, levelRequest, type MovedWhy, ruleFor } from './level.ts'
-import { MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, textOfFile } from './input-files.ts'
+import { type InputFile, MOST_FILES, MOST_OF_ALL_FILES, mostOf, onBench, placeOf, readEvent, textOfFile, textWithItsMessage, withItsMessage } from './input-files.ts'
 import { asMoney, emptyUse, moneyToBillionths, type LimitHit, limitForToolCalls, type StepUse } from './limits.ts'
 import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
@@ -67,12 +67,14 @@ import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import { dataFile, dataTool, filledFile, fillTool, ownFile, type StepTemplate, type StepWrites, type Wanted, withWritten, writeFile, writeTool, type WritingTools, type WroteFile } from './write-step.ts'
 import type { AsksForPictures, PictureModel } from '../pictures/index.ts'
-import type { AskModel } from '../claims/index.ts'
+import type { AskModel, Deed } from '../claims/index.ts'
+import { inputInShort } from './older-messages.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import { READ_SHEET, READ_TOOL, readSheet, SHOW_SHEET, showSheet, showTool } from './sheet-step.ts'
 import { onRepositories, WorkbenchGone, workbenchTools } from '../workbenches/tools.ts'
-import { benchRules, type GitOfBench } from '../workbenches/words.ts'
+import { benchRules, type GitOfBench, type GitTool, type WorkbenchTool } from '../workbenches/words.ts'
+import type { ComputerTool } from '../computers/words.ts'
 import { workOnBench } from '../workbenches/work.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, HeldInAnswer, OwnTool, StepEnds, StepTool } from './types.ts'
 
@@ -141,6 +143,8 @@ interface Offered {
   calculates?: true
   /** It gives the text of a file that another tool has brought. */
   opensFiles?: true
+  /** It only looks at its computer, and changes nothing there. */
+  looks?: true
   /** Its calls work in the folder of the programs, or write versions of a file, so they run one after the other. */
   inOrder?: true
   /** It says by itself what of its input does not fit, and people can look at what came. */
@@ -159,7 +163,20 @@ interface Offered {
 /** The files that the input names: their texts, and which of their pages a model may see. */
 interface ReadInput {
   texts: SourceText[]
-  pictures: ModelPicture[]
+  each: ReadFile[]
+}
+interface ReadFile {
+  /** Null: what is said about several of them, or about the tables in them. */
+  file: InputFile | null
+  text: SourceText
+  pictures: readonly ModelPicture[]
+}
+
+/** Which one of the files of its message it is. Undefined: it came with the newest one, or there is no conversation. */
+function numberIn(chat: AgentStepRequest['chat'], { field, id }: InputFile): number | undefined {
+  if (typeof field === 'string' || field.message === 'this') return undefined
+  const files = chat?.history.flatMap((one) => (one.by === 'person' && one.came?.files.includes(id) ? [one.came.files] : []))[0]
+  return files && files.indexOf(id) + 1
 }
 
 type Ending =
@@ -220,6 +237,8 @@ class AgentStep {
   /** What the instructions and the first message are made of, apart from what is read when the step begins. */
   private readonly parts: PromptParts
   private system = ''
+  /** So much of its beginning is the same for every question to this agent. */
+  private shared = 0
   private readonly answersIn: ListForm
   /** Null: all lists are JSON. */
   private readonly shortLists: ShortLists | null
@@ -235,6 +254,8 @@ class AgentStep {
   private read: readonly SourceText[] = []
   /** What a sentence of the answer can rest on (SAF-5). */
   private readonly things: ReadThing[] = []
+  /** What it has changed or tried to change, here or outside, in its order. */
+  private readonly deeds: Deed[] = []
   /** Its own answer needs sources, that of a helper does, or the agent that asks it needs to know. */
   private readonly collects: boolean
   /** It has a tool that answers questions out of tables, so its figures come from there. */
@@ -384,13 +405,25 @@ class AgentStep {
   }
 
   /** The first messages, with the text of the files that the input names. */
-  private first(parts: PromptParts, { texts: files, pictures }: ReadInput, older: string): ModelMessage[] {
+  private first(parts: PromptParts, { texts, each }: ReadInput, older: string): ModelMessage[] {
     const { chat, time: { timeZone } } = this.request
-    const seen = pictures.length > 0 && { pictures }
+    const seenOf = (some: readonly ReadFile[]) => { const pictures = some.flatMap((one) => one.pictures); return pictures.length > 0 && { pictures } }
     const { folder = null } = parts
-    if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] }), ...seen }]
-    const before = chat.history.map((one): ModelMessage => (one.by === 'person' ? { role: 'user', text: chatMessage(one.text, { sentAt: one.sentAt, timeZone, from: one.from }) } : { role: 'assistant', text: one.text, toolCalls: [], vendor: null }))
-    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, from: chat.from, files, folder, ...(parts.beside && { sheets: chat.sheets }) }), ...seen }]
+    if (!chat) return [{ role: 'user', text: buildFirstMessage({ ...parts, documents: [...parts.documents, ...texts] }), ...seenOf(each) }]
+    // a file stays below the message with which it came. Behind the newest one it would be new to the vendor each time, and cost the full price with every message
+    let left = each
+    const before = chat.history.map((one): ModelMessage => {
+      if (one.by === 'agent') return { role: 'assistant', text: one.text, toolCalls: [], vendor: null }
+      const { came } = one
+      const own = (came?.files ?? []).flatMap((id) => {
+        const read = left.find(({ file }) => file?.id === id && typeof file.field !== 'string' && file.field.message === 'earlier')
+        left = left.filter((other) => other !== read)
+        return read ?? []
+      })
+      const isWhole = came !== undefined && own.length === came.files.length
+      return { role: 'user', text: chatMessage(isWhole ? came.words : one.text, { sentAt: one.sentAt, timeZone, from: one.from, files: own.map(({ text }) => textWithItsMessage(text)) }), ...seenOf(own) }
+    })
+    const messages: ModelMessage[] = [...before, { role: 'user', text: chatMessage(chat.text, { sentAt: chat.sentAt, timeZone, from: chat.from, files: left.map(({ text }) => text), folder, ...(parts.beside && { sheets: chat.sheets }) }), ...seenOf(left) }]
     // the first message is always one of the person
     if (older !== '') messages[0] = { ...(messages[0] as Extract<ModelMessage, { role: 'user' }>), text: `${older}\n\n${messages[0]!.text}` }
     return messages
@@ -406,7 +439,9 @@ class AgentStep {
       const draws = await this.offerPictures()
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder(), ...(draws !== null && { writing: { ...(this.parts.writing ?? NOTHING_TO_WRITE), draws } }) }
       this.collect(serverPrompts, files.texts, older)
-      this.system = fits!.only ? `${buildInstructions(parts)}\n\n${onlyThisPart(fits!.only, this.request.chat !== undefined)}` : buildInstructions(parts)
+      const { text, shared } = buildInstructions(parts)
+      this.system = fits!.only ? `${text}\n\n${onlyThisPart(fits!.only, this.request.chat !== undefined)}` : text
+      this.shared = shared
       this.messages.push(...this.first(parts, files, older))
       if (this.hearsAll) this.toldFirst = [this.system, ...this.messages.map(({ text }) => text)]
       await this.findLevel()
@@ -440,6 +475,7 @@ class AgentStep {
       models: [...this.models],
       read: this.read,
       things: this.things,
+      deeds: this.deeds,
       helpersDid: this.helpersDid,
     }
   }
@@ -468,9 +504,16 @@ class AgentStep {
     const tool = this.tools.get(name)
     if (this.hearsAll) this.toldByTools.push(outcome.text)
     if (tool?.asks && !outcome.isError) this.hasAskedTables = true
-    if (!this.collects || !tool || tool.helper) return
+    if (!tool || tool.helper) return
     const given = (input ?? {}) as JsonObject
     const { text, documents, receipt } = outcome
+    if (this.isDeed(tool, outcome)) {
+      const { ref } = tool
+      const what = outcome.acts ?? given
+      const said = tool.beside || tool.remembers ? null : partsOf(text).map((one) => one.text).join(' ')
+      this.deeds.push({ title: `${tool.title ?? name}${outcome.title ? `: ${outcome.title}` : ''}`, tool: ref && `${ref.kind}:${ref.id}`, receipt, when: 'now', state: outcome.isError ? 'failed' : 'done', with: inputInShort(what), said })
+    }
+    if (!this.collects) return
     // its own words are no source. What a program has added up is, and what stands in a sheet that was there before
     if (tool.beside && (outcome.isError || (tool.beside === 'shows' ? !Array.isArray(given.data) : this.made.has(Number(given.sheet))))) return
     if (tool.remembers === 'remember') return void this.ownWords.add(String(given.text).trim())
@@ -482,6 +525,16 @@ class AgentStep {
     const from = { title: ref?.kind === 'read' ? titleOfRead(title, input) : title, tool: ref && `${ref.kind}:${ref.id}`, receipt }
     if (documents && !outcome.isError) return void this.things.push(...ofDocuments(text, documents, from))
     this.things.push({ kind: ref?.kind ?? tool.gives ?? 'action', ...from, isData: true, parts: partsOf(text) })
+  }
+
+  /** Whether it changes something, here or outside, so that the agent can say "I have done it". What only reads or works something out does not. */
+  private isDeed({ ref, gives, beside, remembers, calculates, opensFiles, asks, looks }: Offered, { acts, onlyPrints }: Extract<ToolOutcome, { kind: 'told' }>): boolean {
+    if (acts !== undefined || ref?.kind === 'action') return true
+    return !onlyPrints && !looks && ref === null && beside !== 'reads' && remembers !== 'recall' && !opensFiles && !asks && (beside === 'shows' || remembers === 'remember' || calculates === true || gives === undefined || gives === 'read')
+  }
+
+  private get doneBefore(): Deed[] {
+    return (this.request.done ?? []).filter(({ when }) => when !== 'after')
   }
 
   /** Asks a model once, with what the step has left of its limits. */
@@ -533,13 +586,13 @@ class AgentStep {
   /** The files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */
   private async readFiles(): Promise<ReadInput | null> {
     const { ctx, files, content, record, models, pictures } = this.services
-    const { key, scope, files: named } = this.request
-    const texts: SourceText[] = []
-    const shown: ModelPicture[] = []
+    const { key, scope, files: named, chat } = this.request
+    const each: ReadFile[] = []
+    let shown = 0
     let left = MOST_OF_ALL_FILES
     for (const [index, file] of named.entries()) {
       if (index === MOST_FILES || left <= 0) {
-        texts.push({ source: 'the other files', text: `[${named.length - index} more ${named.length - index === 1 ? 'file is' : 'files are'} not here, because there are too many or they are too long together. When you need them, say so.]`, unread: true })
+        each.push({ file: null, pictures: [], text: { source: 'the other files', text: `[${named.length - index} more ${named.length - index === 1 ? 'file is' : 'files are'} not here, because there are too many or they are too long together. When you need them, say so.]`, unread: true } })
         break
       }
       const free = left
@@ -551,7 +604,7 @@ class AgentStep {
           if (kept?.about) await record.append({ scope, eventKey: `file.read:${file.id}`, actor: { kind: 'system' }, event: readEvent(file.id, kept) })
           const found = textOfFile(file, kept, mostOf(kept, free))
           const mayBeSeen = kept?.pictures !== undefined && pictures !== undefined && (await models.takesPictures?.(this.whoAsks)) != null
-          const seen = mayBeSeen ? picturesOf(file, index + 1, kept.pictures!) : []
+          const seen = mayBeSeen ? picturesOf(withItsMessage(file), numberIn(chat, file) ?? index + 1, kept.pictures!) : []
           // a model that sees such a page can read an order in it that no program has read
           const marks = seen.length > 0 && kept!.pictures!.unread.length > 0 ? [{ kind: 'unseen_text' as const, by: PICTURES }] : undefined
           const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
@@ -571,12 +624,13 @@ class AgentStep {
       }
       const { pictures: seen = [], ...text } = read as unknown as SourceText & { pictures?: ModelPicture[] }
       left -= text.text.length
-      texts.push(text)
-      shown.push(...seen.slice(0, MOST_PICTURES - shown.length))
+      const some = seen.slice(0, MOST_PICTURES - shown)
+      shown += some.length
+      each.push({ file, text, pictures: some })
     }
     if (!(await this.findGiven())) return null
-    if (this.given) texts.push({ source: this.given.source, text: this.given.text })
-    return { texts, pictures: shown }
+    if (this.given) each.push({ file: null, text: { source: this.given.source, text: this.given.text }, pictures: [] })
+    return { texts: each.map(({ text }) => text), each }
   }
 
   /** The tables in the files that the person has added, for the tools that can ask them. False: a check does not let them in, and `ending` says so. */
@@ -735,7 +789,7 @@ class AgentStep {
     const key = `${this.request.key}/model-${++this.modelCalls}`
     await this.writeLevel(key)
     const { level } = this
-    const answered = await this.ask(key, this.modelRequest(), this.counted, mostCalls, true)
+    const answered = await this.ask(key, this.ownRequest(), this.counted, mostCalls, true)
     if (answered === null) return null
     const { ended, message, usage, normalUsd } = answered
     this.lastNormalUsd = normalUsd ?? null
@@ -885,7 +939,7 @@ class AgentStep {
       this.goUp('no_answer')
       await this.writeLevel(key)
       this.readingCalls += this.use.modelCalls - before
-      return this.ask(`${key}/up`, this.modelRequest(), counted, mostCalls + 1, isAnswer)
+      return this.ask(`${key}/up`, this.ownRequest(), counted, mostCalls + 1, isAnswer)
     }
     return result.kind === 'answered' ? result.answer : this.endWith(result)
   }
@@ -1003,6 +1057,11 @@ class AgentStep {
   private get whoAsks(): Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'> {
     const { agent, scope } = this.request
     return { areaId: scope.areaId, runId: scope.runId, role: agent.model, ...(agent.modelLabels !== undefined && { labels: agent.modelLabels }) }
+  }
+
+  /** The next question of its own work. What is asked beside that work has other instructions. */
+  private ownRequest(): ModelRequest {
+    return { ...this.modelRequest(), ...(this.shared < this.system.length && { shared: this.shared }) }
   }
 
   private modelRequest(): ModelRequest {
@@ -1199,7 +1258,7 @@ class AgentStep {
   /** What a page says is a source like what a system answers. */
   private ownTool({ name, title, description, input, gives = 'read', call }: OwnTool): Omit<Offered, 'check'> {
     return {
-      ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives, ...(gives === 'calculation' && { calculates: true as const }),
+      ref: null, name: this.freeName(name, '-on-computer'), title, description, input, inOrder: true, gives, ...(ONLY_LOOKS.has(name) && { looks: true as const }), ...(gives === 'calculation' && { calculates: true as const }),
       call: async (key, given, observationIds) => {
         let outcome = await call(key, given)
         if (outcome.kind === 'acts') {
@@ -1471,7 +1530,7 @@ class AgentStep {
     const leftMs = Math.max(0, this.request.agent.limits.activeMs - this.use.activeMs)
     const { atOnce } = this.request.agent.team!
     const places = this.places!
-    const asking = { request: this.request, services: this.services, budgets: this.budgets, sameQuestions: this.sameQuestions!, places, leftMs, things: [...this.things], collects: this.collects, run: runAgentStep }
+    const asking = { request: this.request, services: this.services, budgets: this.budgets, sameQuestions: this.sameQuestions!, places, leftMs, things: [...this.things], collects: this.collects, deeds: [...this.doneBefore, ...this.deeds], run: runAgentStep }
     const outcomes: ToolOutcome[] = []
     const answers: Array<HelperAnswer | undefined> = []
     const ask = async (index: number): Promise<HelperAnswer> => {
@@ -1523,6 +1582,7 @@ class AgentStep {
       for (const id of heard.observationIds) this.seen.add(id)
       this.receipts.push(...heard.receipts)
       this.helpersDid.push(...heard.did)
+      this.deeds.push(...heard.deeds)
       // those that it was given it knows already
       if (this.collects) this.things.push(...heard.things.filter((one) => !this.things.includes(one) && one.kind !== 'package'))
       for (const name of heard.models) this.models.add(name)
@@ -1762,8 +1822,9 @@ class AgentStep {
     }
     const answer = ++this.settled
     const looked = await lookAtSentences(this.services.ctx, {
-      output, schema: chat ? undefined : agent.output, things: this.things, least: sources.least, answer,
-      ask: (nth, question) => this.askJudge(`${step}/sentences-${answer}/model-${nth}`, sources.model, question),
+      output, schema: chat ? undefined : agent.output, things: this.things, sources, answer,
+      done: [...this.doneBefore, ...this.deeds, ...(this.request.done ?? []).filter(({ when }) => when === 'after')],
+      askFor: (which) => (nth, question) => this.askJudge(`${step}/sentences-${answer}/${which === 'sentences' ? 'model' : which}-${nth}`, sources.model, question),
     })
     if (this.isOver()) return
     const goesOn = async (became: 'enough' | 'said'): Promise<void> => {
@@ -1825,9 +1886,12 @@ class AgentStep {
       return this.goOn(checked.output, left.looked, 'taken_out', chat)
     }
     await recordSentences(of, looked, 'stopped', person)
-    const { share: { claims } } = looked
+    const { share: { claims, deeds } } = looked
     const without = withoutSource(looked).length
-    const what = `${without} of ${claims} ${claims === 1 ? 'sentence' : 'sentences'} of the answer ${without === 1 ? 'has' : 'have'} no source`
+    const untrue = deeds ? deeds.said - deeds.held : 0
+    const what = untrue > 0
+      ? `${untrue} of its sentences ${untrue === 1 ? 'says' : 'say'} that something was done or will be done, and nothing shows it`
+      : `${without} of ${claims} ${claims === 1 ? 'sentence' : 'sentences'} of the answer ${without === 1 ? 'has' : 'have'} no source`
     if (said === 'overdue') fails('overdue', `The time of the run was over before a person had decided: ${what}.`)
     else fails('not_sourced', said === 'stop' ? `A person has said that the answer does not go on: ${what}.` : `Nobody has let the answer go on in time: ${what}.`)
   }
@@ -1927,6 +1991,8 @@ function chatAnswer({ sources: written }: ChatAnswer, text: string, { output, sh
   return { text: signed.text, sources: signed.sources, held: { ...share, ...signed.held, became, without } }
 }
 
+/** The tools of a computer that change nothing there. */
+const ONLY_LOOKS = new Set<string>(['open-page', 'go-back', 'change-tab', 'look-again', 'read_file', 'find', 'list', 'look_at', 'read_checks'] satisfies Array<ComputerTool | WorkbenchTool | GitTool>)
 /** What a person reads while the agent writes a file in its own words. */
 const WRITES_FILE = 'Write a file'
 const MAKES_PICTURE = 'Have a picture made'

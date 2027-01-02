@@ -55,4 +55,28 @@ test('a stop, and a pause that ends by itself: with its name where a person know
   expect(say('de', ...stops)).toEqual(['Angehalten seit Monday, weil „ledger“ gestoppt ist', 'Angehalten bis Friday, weil „ledger“ pausiert ist', 'Angehalten seit Monday durch einen Stopp', 'Angehalten bis Friday durch eine Pause', 'Angehalten bis Friday durch eine Pause'])
 })
 
+test('a call that is made again says why: somebody has it open there, or the system takes no more calls', () => {
+  const again = ['in_use', 'too_many_calls', 'day_used_up', 'still_at_work', 'a_code_of_tomorrow'].map((key) => one('time', { id: key, key }))
+  expect(say('en', ...again)).toEqual([
+    'Waits since Monday, because somebody else has open what it wants to change. It is tried again on Friday',
+    'Waits since Monday, because the system takes no more calls for now. It is asked again on Friday',
+    'Waits since Monday, because the calls that the system takes in a day are used up. It is asked again on Friday',
+    'Waits since Monday, because the work over there is not over. It is asked again on Friday',
+    'Goes on by itself on Friday',
+  ])
+  expect(say('de', ...again)).toEqual([
+    'Wartet seit Monday, weil jemand anderes offen hat, was geändert werden soll. Nächster Versuch: Friday',
+    'Wartet seit Monday, weil das System gerade keine Aufrufe mehr annimmt. Nächster Versuch: Friday',
+    'Wartet seit Monday, weil aufgebraucht ist, was das System an einem Tag an Aufrufen annimmt. Nächster Versuch: Friday',
+    'Wartet seit Monday, weil die Arbeit dort noch nicht vorbei ist. Nächste Nachfrage: Friday',
+    'Geht am Friday von selbst weiter',
+  ])
+})
+
+test('its turn to ask a model, of which nobody has to do anything', () => {
+  const line = one('model', { id: 'draft/model-2', until: null })
+  expect(say('en', line)).toEqual(['Waits since Monday for its turn to ask a model: the account there takes only so many questions in a minute. It goes on by itself'])
+  expect(say('de', line)).toEqual(['Wartet seit Monday, bis es ein Modell fragen darf: Das Konto dort nimmt nur so viele Fragen in der Minute an. Es geht von selbst weiter'])
+})
+
 test('nothing is waited for', () => expect(say('en')).toEqual([]))

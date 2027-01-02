@@ -170,12 +170,15 @@ describe('list_spec_documents of a large project', () => {
     expect((await list({ query: 'SERVICE check' })).documents.map((d) => d.name)).toEqual(['checkout-service'])
     expect((await list({ query: 'part-12' })).documents.map((d) => d.name).sort()).toEqual(['part-12', ...Array.from({ length: 10 }, (_, i) => `part-12${i}`)].sort())
     expect((await list({ query: '100% straße' })).specs.map((s) => s.spec.slug)).toEqual(['made-7'])
-    for (const query of ['%', '_', "'", '"', '{a,b}', '\\', 'NULL', '100%"}']) {
+    for (const query of ['%', '_', '"', '{a,b}', '\\', 'NULL', '100%"}']) {
       const got = await list({ query, limit: 200 })
       const named = [...got.specs.map((s) => `${s.spec.title} ${s.spec.slug}`), ...got.documents.map((d) => `${d.title} ${d.name}`)]
       expect(named.filter((one) => !one.toLowerCase().includes(query.toLowerCase())), query).toEqual([])
       expect(named.length, query).toBe(got.total.specs + got.total.documents)
     }
+    // an apostrophe does not count (#2512): alone, nothing is typed yet
+    const [alone, every] = [await list({ query: "'" }), await list({})]
+    expect(alone.total).toEqual(every.total)
     const none = await list({ query: 'nobody wrote this' })
     expect(none).toMatchObject({ specs: [], documents: [], total: { specs: 0, documents: 0 }, nextCursor: null })
     expect(none.text).toBe(`The project ${f.project.key} has no such spec or document.`)

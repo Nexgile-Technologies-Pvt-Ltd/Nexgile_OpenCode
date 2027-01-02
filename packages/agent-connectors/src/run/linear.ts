@@ -16,6 +16,7 @@ import { filled, inAnswer, isText, textOrNull } from './common.ts'
 import { MOST_OF_A_FILE, sizeOf } from './files.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { decoded, outsideOfCode, withMentions } from './mentions.ts'
+import { LETTERS_ONLY, meantMarkdown } from './texts/there.ts'
 
 type Asks = Pick<FunctionParts, 'ask'>
 /** What a filter of Linear says, or a value of one of its fields. */
@@ -93,7 +94,8 @@ function peopleIn(text: string): string[] {
   withMentions(text, (id) => (all.add(id), ''))
   return [...all]
 }
-const forThere = (text: string, people: ReadonlyMap<string, Person>): string => withMentions(text, (id) => inAnswer(people.get(keyOf(id))!.url, 'the address of somebody who is named in the text'))
+/** Linear reads Markdown itself, but only by the rules. */
+const forThere = (text: string, people: ReadonlyMap<string, Person>): string => withMentions(meantMarkdown(text, LETTERS_ONLY), (id) => inAnswer(people.get(keyOf(id))!.url, 'the address of somebody who is named in the text'))
 /** The same text, whichever signs it was written with. Whoever is named stands in it with the name that they have over there. */
 const formOf = (text: string): string => markdownOf(treeOf(fromThere(text) ?? '')).trim()
 

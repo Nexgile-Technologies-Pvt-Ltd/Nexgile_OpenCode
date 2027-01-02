@@ -1,6 +1,7 @@
 /** USE-4 (#2468): what counts as a question about data in a chat program. What Home does with the same words is in apps/web/src/home/__tests__/words.test.ts. */
 import { describe, expect, test } from 'bun:test'
-import { askedInChat, isAboutNumbers, withoutTaskSign } from '../asks-numbers.ts'
+import { askedInChat, withoutTaskSign } from '../asked-in-chat.ts'
+import { isAboutNumbers } from '../asks-numbers.ts'
 
 describe('a message to the bot', () => {
   test.each([

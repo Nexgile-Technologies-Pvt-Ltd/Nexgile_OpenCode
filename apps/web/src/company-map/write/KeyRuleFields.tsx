@@ -8,7 +8,7 @@ import { keyMaker } from '@nexgile/agent-spec/key-rules'
 import { KEY_ONLY, type KeyRule } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import { UNREADABLE } from '@nexgile/ui/typed-number'
-import { useNumberWords } from '../../shell/NumberInput'
+import { useInSight, useNumberWords } from '../../shell/NumberInput'
 import { keyRule } from '../../studio/changes/values'
 import { speakerOf } from '../../studio/changes/phrase'
 import { useMapText } from '../../studio/ontology/map-text'
@@ -37,6 +37,7 @@ export function KeyRuleFields({ rule, isJoined, label, disabled, onChange }: Key
   const set = (name: string, value: unknown) => onChange(withField(rule, name, value))
   // whoever empties the field has still to say how long it is
   const length = useNumberWords({ value: typeof zeros === 'number' ? zeros : undefined, onChange: (to) => set('zeros', to === undefined || to === UNREADABLE ? '' : to), isWhole: true, least: 2, most: 64 })
+  useInSight(length.said, `${id}-length`)
   const isFilled = zeros !== undefined && zeros !== 'none'
   const made = sample.trim() === '' ? undefined : keyMaker(rule as KeyRule)(sample)
   return (

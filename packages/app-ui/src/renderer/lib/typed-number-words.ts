@@ -9,3 +9,6 @@ export function typedNumberWords(t: TFunction, typed: string, { isWhole = false,
   const { key, values } = numberProblemWords(problem, typed, { isWhole, least, most })
   return t(key, values)
 }
+
+/** Only for what can be read in two ways, such as `1.500`: the sentence that names both. Null: it is something else. */
+export const twoWaysWords = (t: TFunction, typed: string): string | null => (readTypedNumber(typed).is === 'two_ways' ? typedNumberWords(t, typed) : null)

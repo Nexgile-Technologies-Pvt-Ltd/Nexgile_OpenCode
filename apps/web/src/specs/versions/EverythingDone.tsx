@@ -135,12 +135,12 @@ export function EverythingDone({ client, orgId, projectId, filters, lookup, at, 
               return (
                 <li key={entry.id} className="flex min-w-0 items-baseline justify-between gap-4 px-4 py-2.5 text-label-sm sm:px-5" data-history-entry={entry.id} data-activity-verb={entry.verb}>
                   <div className="flex min-w-0 flex-col items-start gap-0.5">
-                    <span className="min-w-0 wrap-anywhere" title={wholeSentence === sentence ? undefined : wholeSentence}>
+                    <span id={`said-${entry.id}`} className="min-w-0 wrap-anywhere" title={wholeSentence === sentence ? undefined : wholeSentence}>
                       {sentence}
                       {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
                     </span>
                     {changes && <span className="min-w-0 text-muted-foreground wrap-anywhere" data-activity-changes="">{changes}</span>}
-                    <ActivityPlaceLine place={place} />
+                    <ActivityPlaceLine place={place} saidBy={`said-${entry.id}`} />
                   </div>
                   <span className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-3 gap-y-1">
                     {pieces.get(entry.id) === 'offered' && (

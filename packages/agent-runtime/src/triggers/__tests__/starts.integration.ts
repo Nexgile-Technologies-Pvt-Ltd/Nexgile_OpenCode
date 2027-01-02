@@ -102,7 +102,7 @@ describe('the form of a start', () => {
     await area.activate(workflow({ triggers: '- { id: by-hand, kind: manual, title: Taken back at the desk }\n  - { id: from-shop, kind: api }' }))
     const form = await area.program.starts.form(area.id, 'orders.returns.by-hand')
     expect(form).toEqual({
-      id: 'orders.returns.by-hand', kind: 'manual', title: 'Taken back at the desk', package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
+      id: 'orders.returns.by-hand', kind: 'manual', title: 'Taken back at the desk', package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null, stopped: null,
       input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
       needsPerson: null, connections: [], examples: [{ id: 'comes-back', title: 'An order comes back', input: { order: 'A-1' } }],
     })

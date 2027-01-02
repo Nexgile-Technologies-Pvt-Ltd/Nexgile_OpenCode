@@ -16,7 +16,7 @@ beforeAll(async () => {
 afterAll(async () => {
   closePackageReading()
   await t?.m.w.close()
-})
+}, 60_000)
 
 describe('two at the same moment', () => {
   test('both take: one saves, the other hears that there is a newer version, and a second press writes nothing', async () => {

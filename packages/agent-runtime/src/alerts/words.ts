@@ -97,6 +97,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
     case 'rule_found': return `${ruleIn(about, text('name'))} (${text('severity')}) found something ${inRunsAndTexts(number('runs'), number('notLetIn'), whose(about))}`
     case 'connection_away': return `The connection "${about.connection}" ${found.refused === true ? 'does not take our sign-in' : 'does not answer'}`
     case 'model_away': return `The model "${about.model}" of the connection "${about.connection}" ${MODEL_SAYS[text('reason')] ?? MODEL_SAYS.away}`
+    case 'model_changed': return `Another model answers behind the name "${about.model}" of the connection "${about.connection}": "${about.version}", and "${text('before')}" before`
     case 'approval_waits': return `${many(number('waiting'), 'approval')} for "${about.role}" ${number('waiting') === 1 ? 'waits' : 'wait'}, the first one for ${lasting(at.getTime() - Date.parse(text('oldest')))}`
     case 'schedule_late': return `The schedule "${found.title ?? about.schedule}" did not start its run`
     case 'queue_long': return `${many(number('runs'), 'run')} wait for their turn`

@@ -799,7 +799,7 @@ export function AutomationForm(p: AutomationFormProps) {
             <fieldset className="flex flex-col gap-2" aria-describedby={`${uid}-headers-hint${problem('headers') ? ` ${uid}-headers-error` : ''}`} data-automation-field="headers">
               <legend className="text-label-sm font-medium">{t('specs.automations.editor.headers')}</legend>
               {d.headers.map((h, i) => (
-                <div key={i} className="flex flex-wrap items-end gap-2" data-automation-header={i}>
+                <div key={i} role="group" aria-label={h.name.trim() || t('specs.automations.editor.headerRow', { number: formatNumber(i + 1) })} className="flex flex-wrap items-end gap-2" data-automation-header={i}>
                   <TextField id={`${uid}-h${i}-name`} label={t('specs.automations.editor.headerName')} value={h.name} disabled={off} onChange={(e) => setHeader(i, { name: e.target.value })} />
                   <TextField
                     id={`${uid}-h${i}-value`}

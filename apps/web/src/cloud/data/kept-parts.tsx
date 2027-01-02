@@ -4,6 +4,7 @@ import type { DataNoAnswer } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { DangerButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { usePointWords } from '../../studio/ontology/point-code'
 import { useStep } from '../use-step'
 import { keptProblem, noAnswerWords } from './kept'
 
@@ -12,9 +13,12 @@ export class NoNumber extends Error {
   constructor(readonly no: DataNoAnswer) { super(no.message) }
 }
 
+/** Here the program says more than the reason, in a sentence of its own. */
+const SAYS_MORE: ReadonlySet<DataNoAnswer['why']> = new Set(['limit', 'closed', 'changed', 'stopped', 'other'])
 export function WhyNot({ no }: { no: DataNoAnswer }) {
   const { t, i18n } = useTranslation()
-  const { said, more } = noAnswerWords(no, t, i18n.resolvedLanguage ?? i18n.language)
+  const inWords = usePointWords(SAYS_MORE.has(no.why))
+  const { said, more } = noAnswerWords(no, t, i18n.resolvedLanguage ?? i18n.language, inWords)
   return <div role="alert" className="text-label-sm wrap-anywhere" data-no-number={no.why}>{said}{more !== null && <span className="block text-secondary">{more}</span>}</div>
 }
 

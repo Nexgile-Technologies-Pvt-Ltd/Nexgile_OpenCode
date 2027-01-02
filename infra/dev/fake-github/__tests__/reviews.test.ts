@@ -69,6 +69,8 @@ describe('a branch that moves (#2296)', () => {
   const into = async (method: 'rest' | 'graphql') => {
     const branch = gh.state.pull(REPO, number)!.head
     const part = (await api('POST', 'pulls', { title: 'A repair', head: await branchWith(`repair-${method}-${n}`, branch), base: branch })).body
+    // that it was opened comes after the answer
+    expect(await toldOf(part.number, 1)).toEqual(['pull_request opened true'])
     received = []
     const was = headOf()
     if (method === 'rest') expect((await api('PUT', `pulls/${part.number}/merge`, { merge_method: 'squash' })).status).toBe(200)

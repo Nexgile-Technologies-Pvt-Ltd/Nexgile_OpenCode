@@ -61,6 +61,7 @@ import { permissionsConfigCache, type PermissionsContext } from '../permissions-
 import { commandShellOf } from '../command-shell.ts';
 import { asksNobody, readCommandsOf } from '../session-limits.ts';
 import type { PrerequisiteCheckResult } from './prerequisite-manager.ts';
+import type { SeenSettings } from './seen-settings.ts';
 import { getBashRememberKey, getFileWriteRememberKey, getNetworkCommandDomains, type PermissionRemember } from './permission-remember.ts';
 import { rewriteBashWithRtk } from './rtk-rewrite.ts';
 import { withHookEnv } from '../../hooks/env-file.ts';
@@ -793,7 +794,7 @@ export interface PreToolUseInput {
    * Pi applies them in its shell tool instead and leaves this unset.
    */
   hookEnvDir?: string;
-  /** CTL-6, Claude: secrets that a set of rules took away since its process started. Bash and Monitor commands begin without them; Pi leaves them out itself. */
+  /** Claude: secrets that a set of rules took away since its process started (CTL-6), and what the program sets for itself (MCH-11). Bash and Monitor commands begin without them; Pi leaves them out itself. */
   variablesTakenAway?: readonly string[];
   /** Claude: its file tools write every file as UTF-8, so they do not write one in another character set (charset-guard.ts) */
   fileToolsWriteUtf8?: boolean;
@@ -827,6 +828,8 @@ export interface PrerequisiteManagerLike {
   checkPrerequisites(toolName: string): PrerequisiteCheckResult;
   /** Bash's check: files the command prints (cat, head, sed -n …) count as read. */
   checkBashPrerequisites(command: string): PrerequisiteCheckResult;
+  /** Keeps a call from replacing a list of the app that somebody else changed since this session read it. */
+  settings?: Pick<SeenSettings, 'refusal'>;
 }
 
 /** Built-in MCP servers that are always available (not user sources) */
@@ -1508,7 +1511,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     const base = workingDirectory ?? workspaceRootPath;
     const absolute = (path: string, cwd = base) => resolve(cwd, expandPath(path, cwd));
     const named = typeof input.command === 'string' ? shellPathArguments(input.command, base).map(({ path, cwd, program }) => ({ path: absolute(path, cwd), program })) : [];
-    const folderRefusal = threadFolderRefusal(toolName, input, folderAccess, (path) => absolute(path), named);
+    const folderRefusal = threadFolderRefusal(toolName, expandToolPaths(toolName, input).input, folderAccess, (path) => absolute(path), named);
     if (folderRefusal) {
       onDebug?.(`Thread: blocking ${toolName} — ${folderRefusal}`);
       return { type: 'block', reason: folderRefusal };
@@ -1669,6 +1672,10 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     return { type: 'block', reason: configResult.error! };
   }
 
+  // 5c2. Not over what somebody else wrote there since this session read it
+  const takesAway = ctx.prerequisiteManager?.settings?.refusal(toolName, currentInput, workingDirectory);
+  if (takesAway) return { type: 'block', reason: takesAway };
+
   // 5d. Config file CLI redirect (labels + automations)
   if (FEATURE_FLAGS.craftAgentsCli) {
     const cliRedirect = getConfigCliRedirect(toolName, currentInput, workspaceRootPath, workingDirectory);
@@ -1764,7 +1771,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       wasModified = true;
     }
   }
-  // 5g5. The same for secrets that a set of rules took away (CTL-6)
+  // 5g5. The same for what a command must not inherit: secrets that a set of rules took away (CTL-6), and a variable of the program itself (MCH-11)
   if (ctx.variablesTakenAway?.length && (toolName === 'Bash' || toolName === 'Monitor') && typeof currentInput.command === 'string') {
     currentInput = { ...currentInput, command: withoutVariables(currentInput.command, ctx.variablesTakenAway) };
     wasModified = true;

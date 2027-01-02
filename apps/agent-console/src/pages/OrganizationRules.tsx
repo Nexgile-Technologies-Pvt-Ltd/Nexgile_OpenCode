@@ -2,7 +2,7 @@
  * The rules of the whole organisation in this Runtime (SAF-1, docs/agents/content-rules.md): which version holds in every area, what of it does not,
  * whether new ones come in from Studio, and a version from its signed file. Everybody with a role reads it. Whoever administers every area decides.
  */
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useId, useState } from 'react'
 import { type Answer, ApiError } from '../api/client.ts'
 import type { Texts } from '../i18n/index.ts'
 import { makersIn, placesIn } from '../models/goes-to.ts'
@@ -92,7 +92,7 @@ function NotHeld({ rules: { notHeld } }: { rules: Rules }) {
       <ul className="mt-1 list-disc space-y-1 ps-5">
         {notHeld.map(({ what, why }) => (
           <li key={what} className="wrap-anywhere">
-            <code>{visible(what)}</code>: {t(`rules.notHeld.${why}`, { part: what === 'content.sources' ? 'answer_sources' : 'organization_rules' })}
+            <code>{visible(what)}</code>: {t(`rules.notHeld.${why}`, { part: what === 'content.sources' || what === 'content.whatWasDone' ? 'answer_sources' : 'organization_rules' })}
           </li>
         ))}
       </ul>
@@ -170,6 +170,7 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
   const texts = useTexts()
   const { t } = texts
   const { client } = useConsole()
+  const id = useId()
   const [state, setState] = useState<Sent>('idle')
   const now = known.data?.version?.number ?? null
   const lost = typeof state === 'object' && 'lost' in state ? state : null
@@ -200,7 +201,7 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 text-label">
           <span className="mb-1 block text-secondary">{t('rules.file.choose')}</span>
-          <input name="file" type="file" accept=".json,application/json" aria-invalid={state === 'missing' || state === 'empty'} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1 pointer-coarse:min-h-11" />
+          <input name="file" type="file" accept=".json,application/json" aria-invalid={state === 'missing' || state === 'empty'} aria-describedby={`${id}-problem`} className="max-w-full text-label file:me-3 file:rounded-md file:border file:border-control file:bg-paper file:px-3 file:py-1 pointer-coarse:min-h-11" />
         </label>
         <Button type="submit" disabled={state === 'sends'}>
           {t('rules.file.take')}
@@ -210,7 +211,7 @@ function FromFile({ area, known, refresh }: { area: string; known: Shown<Rules>;
         {taken !== null && <Notice kind="good">{t('rules.file.taken', { number: taken })}</Notice>}
       </Said>
       <div role="alert" className="empty:hidden">
-        {(state === 'missing' || state === 'empty') && <p className="text-label font-medium text-destructive">{t(state === 'empty' ? 'rules.file.empty' : 'rules.file.missing')}</p>}
+        {(state === 'missing' || state === 'empty') && <p id={`${id}-problem`} className="text-label font-medium text-destructive">{t(state === 'empty' ? 'rules.file.empty' : 'rules.file.missing')}</p>}
         {state instanceof ApiError &&
           (state.reason !== null && isProblem(state.reason) ? (
             <Notice kind="bad" title={t('rules.file.refused')}>

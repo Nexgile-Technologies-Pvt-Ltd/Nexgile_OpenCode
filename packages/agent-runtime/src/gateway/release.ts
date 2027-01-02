@@ -23,7 +23,7 @@ import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/in
 import { CALL_PACKAGE } from '../schedules/call.ts'
 import { type AroundRecord, type RecordSource, sourceAt, sourcesOf } from '../document-records/index.ts'
 import { type Asks, asksOf } from './asked.ts'
-import { whyNotToday } from './later-days.ts'
+import { type Kind, whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
 import type { NamedEntry } from './parts.ts'
 
@@ -200,6 +200,16 @@ export class PreparedRelease {
     return Object.entries(this.pkg.actions).flatMap(([id, action]) => (action.connection === connection ? [id] : []))
   }
 
+  /** Whether an action takes files away over this connection, or puts others in their place. */
+  takesFilesOf(connection: string): boolean {
+    return Object.values(this.pkg.actions).some(({ connection: own, call }) => own === connection && ('remove_file' in call || ('put' in call && call.when_there === 'replace')))
+  }
+
+  /** The actions that name this one as what takes them back. */
+  takenBackWith(id: string): string[] {
+    return Object.entries(this.pkg.actions).flatMap(([other, { undo }]) => (undo === id ? [other] : []))
+  }
+
   /** Null: the package has no such tool. */
   tool(ref: ToolRef): PreparedTool | null {
     const name = nameOf(ref.kind, ref.id)
@@ -244,7 +254,7 @@ export class PreparedRelease {
     return [...new Set(ids)].map((id) => this.entry('rule', id, own(this.pkg.rules, id)))
   }
 
-  private entry(kind: 'object' | 'link' | 'number' | 'thing' | 'match' | 'read' | 'rule' | 'action', id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
+  private entry(kind: Kind, id: string, file: Pick<Action, 'state' | 'valid' | 'approved'> | null): Entry {
     if (!file) throw new BrokenPackage(`There is no ${kind} "${id}" in the package.`)
     return { entry: `${kind}/${id}`, digest: file.approved?.digest ?? null, isApproved: file.state === 'approved', valid: file.valid }
   }
@@ -304,7 +314,7 @@ export class PreparedRelease {
       connection,
       own: this.itself.get(connection.kind) ?? null,
       inTries: this.standIn(read.connection),
-      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers', thing: 'things', match: 'matches' } as const)[kind]][name] ?? null)),
+      asks: asksOf(read, this.pkg, (kind, name) => this.entry(kind, name, this.pkg[({ object: 'objects', link: 'links', number: 'numbers', thing: 'things', match: 'matches', word: 'words' } as const)[kind]][name] ?? null)),
       operation: operationFor(connection, read.call as Read['call'] & JsonObject),
       person: ofPersonIn(read),
       entries: [this.entry('read', id, read), ...(read.object === undefined ? [] : [this.entry('object', read.object, own(this.pkg.objects, read.object))])],

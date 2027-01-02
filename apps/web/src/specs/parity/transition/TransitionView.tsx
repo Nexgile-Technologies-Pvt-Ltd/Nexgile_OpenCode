@@ -86,7 +86,7 @@ function StepCard({ step, places, number, today, orgSlug, projectKey, mayEdit, m
     <li className={`${SPECS_PANEL} flex min-w-0 flex-col gap-2 p-4`} data-transition-step={step.id}>
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h4 className="text-label-sm font-semibold wrap-anywhere">{number}. <span {...nameProps(step.name, 200)} />{today && <span className="ml-2 rounded bg-accent-tint px-1.5 font-medium text-accent">{t('specs.transition.today')}</span>}</h4>
+          <h4 id={`transition-step-${step.id}`} className="text-label-sm font-semibold wrap-anywhere">{number}. <span {...nameProps(step.name, 200)} />{today && <span className="ml-2 rounded bg-accent-tint px-1.5 font-medium text-accent">{t('specs.transition.today')}</span>}</h4>
           <p className="text-label-sm text-foreground/80">
             <StepDay step={step} day={day} />
             {step.doneOn && step.plannedOn && step.plannedOn !== step.doneOn && <> · {t('specs.transition.step.planned', { day: day(step.plannedOn) })}</>}
@@ -103,7 +103,7 @@ function StepCard({ step, places, number, today, orgSlug, projectKey, mayEdit, m
       {forPlaces.length > 0 && (
         <p className="text-label-sm wrap-anywhere" data-transition-places={forPlaces.length}>
           {t('specs.places.step.for', { places: shortList(forPlaces, t) })}
-          {step.doneOn && !step.placesAnswer && places.enabled && <> · {t('specs.places.step.open')} <ShellLink href={placesPath(orgSlug, projectKey)} className="text-accent underline underline-offset-2" data-transition-to-places="">{t('specs.places.step.openLink')}</ShellLink></>}
+          {step.doneOn && !step.placesAnswer && places.enabled && <> · {t('specs.places.step.open')} <ShellLink href={placesPath(orgSlug, projectKey)} aria-describedby={`transition-step-${step.id}`} className="text-accent underline underline-offset-2" data-transition-to-places="">{t('specs.places.step.openLink')}</ShellLink></>}
         </p>
       )}
       <dl className="grid min-w-0 gap-2 text-label-sm sm:grid-cols-3">

@@ -20,6 +20,7 @@ import { ConnectionLost } from '@nexgile/agent-ontology/from-sql'
 import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { bytesInWords } from '@nexgile/shared/databases'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
+import { durationInWords } from '@nexgile/shared/databases/missing'
 import { type DataEstimate, type DataPrice, type DataProof, type DataReason, type DataRows, type DataSystem, isDataApp, ownAccountBy } from '@nexgile/platform-client'
 import { peopleWho, standingIn } from '../authz/own-roles.ts'
 import { memberAllows } from '../authz/policy.ts'
@@ -133,6 +134,7 @@ class NoAnswer extends Error {
 
 /** The numbers that the systems have for a division by zero. The library passes on no words of a server, and this one is worth some of ours. */
 const BY_ZERO = /\((?:code 22012|error (?:8134|1365|100051)|ORA-01476|DIVIDE_BY_ZERO)\)/
+const IN_THE_WAY = 'Something else needed the same table, so the database ended the question before it had an answer. Ask it again in a moment. A copy of a database does this while its main server changes the table. When it happens often, whoever looks after the copy lets questions finish first, in PostgreSQL with "max_standby_streaming_delay".'
 function failed(error: unknown, statedBytes: number | null, limit: number, isOwn = false): NoAnswer {
   if (error instanceof NoAnswer) return error
   if (error instanceof MayWrite && isOwn) return new NoAnswer('failed', 'rows_own_account', 'Your own account can change something in this database, so nobody asks with it. Enter one under Settings, Databases that can only read.', statedBytes)
@@ -144,6 +146,8 @@ function failed(error: unknown, statedBytes: number | null, limit: number, isOwn
     if (error.code === 'too_expensive') return new NoAnswer('over_limit', 'bytes', `This question would read more than ${bytesInWords(limit)}, which is the limit of the connection for one question. It was not asked.`, statedBytes)
     // counted before one of its records was read, or while the last of its calls were used up
     if (error.code === 'needs_calls') return new NoAnswer('over_limit', 'calls', error.message, statedBytes)
+    // it was asked again already (sessions.ts)
+    if (error.code === 'conflict') return new NoAnswer('failed', 'database', IN_THE_WAY, statedBytes)
     if ((error.code === 'no_table' || error.code === 'no_column') && isOwn) return new NoAnswer('failed', 'no_right', `${error.message} Perhaps your own account may not read it.`, statedBytes)
     return new NoAnswer('failed', REASONS[error.code] ?? 'database', BY_ZERO.test(error.message) ? 'Something in this question is divided by zero, so the database gave no answer. Leave those rows out, or divide by NULLIF(…, 0).' : error.message, statedBytes)
   }
@@ -835,6 +839,6 @@ async function insist<T>(work: () => Promise<T>, isOnce = false): Promise<T> {
 }
 
 function rowsIn({ columns, rows, more, notes = [], behindSeconds }: RawAnswer, before: readonly string[]): DataRows {
-  const behind = behindSeconds === null || behindSeconds === 0 ? [] : [behindSeconds === 'unknown' ? 'This database is a copy, which can be a little behind.' : `This database is a copy, which is ${behindSeconds} s behind.`]
+  const behind = behindSeconds === null || behindSeconds === 0 ? [] : [behindSeconds === 'unknown' ? 'This database is a copy, which can be a little behind.' : `This database is a copy, which is up to ${durationInWords(behindSeconds, 'en-US')} behind.`]
   return { columns: columns.map(({ name, kind }) => ({ name: name.slice(0, 1_000), kind: typeof kind === 'string' ? kind : `list of ${kind.list}` })), rows, isCut: more, notes: [...before, ...notes, ...behind].slice(0, 50).map((note) => note.slice(0, 1_000)) }
 }

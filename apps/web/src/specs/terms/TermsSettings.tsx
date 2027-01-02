@@ -19,7 +19,6 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BookA } from 'lucide-react'
 import { type CreateSpecTermBody, memberAllows, type MemberStanding, SPEC_TERM_LIMITS, type SpecProjectDetail, type SpecTerm, type SpecTermList, type SpecTermOnMapBody } from '@nexgile/platform-client'
-import { compareWords } from '@nexgile/spec-model/terms'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -29,6 +28,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { chatStoreFor } from '../agent/chat/store'
 import { openForQuestion } from '../agent/setup-wanted'
+import { compareNames } from '../by-name'
 import { loadStandard, standardOf } from '../checks/id-style'
 import { useChoices } from '../components/choices'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -54,7 +54,7 @@ const PEOPLE_PAGES_MAX = 10
 /** Whom a term can name: the project's members. */
 async function readPeople(client: SpecsClient, orgId: string, projectId: string, unnamed: string): Promise<TermPerson[]> {
   const members = await everyPage((cursor) => client.call('specs.members.list', { params: { orgId, projectId }, query: pageAt(cursor) }), PEOPLE_PAGES_MAX)
-  return toldApart(members.filter((member) => !member.accountDeleted)).map((member): TermPerson => ({ id: member.userId, name: member.displayName ?? unnamed })).sort((a, b) => compareWords(a.name, b.name))
+  return toldApart(members.filter((member) => !member.accountDeleted)).map((member): TermPerson => ({ id: member.userId, name: member.displayName ?? unnamed })).sort((a, b) => compareNames(a.name, b.name))
 }
 
 type Loaded = { status: 'loading' } | { status: 'ready'; list: SpecTermList } | { status: 'error'; error: unknown }

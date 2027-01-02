@@ -2,12 +2,13 @@
  * Somebody who uses the product for the first time and knows nothing of it but its guides (LST-6, #2406): a real model with a wish, the guides of `docs/cloud`, and the page as somebody hears it
  * who does not see it. It presses and writes by role and name, as the guides name things. It says where a guide and the page do not agree.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { REPO_ROOT } from './people.ts'
 
-const GUIDES = join(REPO_ROOT, 'docs', 'cloud')
+/** The guides of the cloud, and what they lead to in those of the desktop app. */
+const GUIDES = ['cloud', 'desktop'].map((folder) => join(REPO_ROOT, 'docs', folder))
 const PAGE_CHARS = 40_000
 const MOST_STEPS = 70
 
@@ -89,11 +90,8 @@ async function act(page: Page, name: string, said: Said): Promise<string> {
 
 function read(name: string): string {
   const file = name.split('/').at(-1)!.replace(/(\.md)?(#.*)?$/, '.md')
-  try {
-    return readFileSync(join(GUIDES, file), 'utf8')
-  } catch {
-    return `There is no guide ${file}.`
-  }
+  const folder = GUIDES.find((one) => existsSync(join(one, file)))
+  return folder ? readFileSync(join(folder, file), 'utf8') : `There is no guide ${file}.`
 }
 
 /** Lets the model at `model` go for `wish`, from where `page` stands. */

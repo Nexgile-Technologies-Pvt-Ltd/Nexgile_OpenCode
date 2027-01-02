@@ -9,7 +9,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
-import type { ShownPiece } from './words'
+import { lackingLine, type ShownPiece } from './words'
 
 const PILL = 'mx-0.5 inline-flex max-w-full min-h-6 items-center gap-1 rounded-xl px-2 align-baseline text-start text-label-sm leading-tight font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11'
 const PILLS = { held: 'bg-success-tint text-success', none: 'bg-info-tint text-info', unknown: 'bg-fill-selected text-secondary' } as const
@@ -41,7 +41,7 @@ export function Sentences({ label, pieces, isHere = false }: { label: string; pi
             <Fragment key={at}>
               <span className={`rounded-sm box-decoration-clone ${LOOK[is]}`}>{written(text)}</span>
               <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? `${id}-${at}` : undefined} onClick={() => setOpen(isOpen ? null : at)} className={`${PILL} ${PILLS[is]}`} data-sentence={is}>
-                <span className="min-w-0 wrap-anywhere">{is === 'held' ? [...new Set(by.map(({ name }) => written(name)))].join(' · ') : t(is === 'none' ? 'studio.sentences.none' : isHere ? 'studio.sentences.notHere' : 'studio.sentences.unknown')}</span>
+                <span className="min-w-0 wrap-anywhere">{is === 'held' ? [...new Set(by.map(({ name }) => written(name)))].join(' · ') : is === 'none' ? lackingLine(t, piece) : t(isHere ? 'studio.sentences.notHere' : 'studio.sentences.unknown')}</span>
                 <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${isOpen ? 'rotate-180' : ''}`} />
               </button>
               {isOpen && <Behind id={`${id}-${at}`} piece={piece} isHere={isHere} />}
@@ -55,15 +55,15 @@ export function Sentences({ label, pieces, isHere = false }: { label: string; pi
 }
 
 /** What stands in the sources of one sentence, and what they say instead when it has none. */
-function Behind({ id, piece: { is, missing, says, by }, isHere }: { id: string; piece: ShownPiece; isHere: boolean }) {
+function Behind({ id, piece: { is, missing, says, by, deed }, isHere }: { id: string; piece: ShownPiece; isHere: boolean }) {
   const { t } = useTranslation()
   const sources = [...Map.groupBy(by, ({ name }) => name)]
   const isEmpty = missing.length === 0 && says === '' && sources.length === 0
   return (
     <div id={id} role="group" aria-label={t(is === 'held' ? 'studio.sentences.passages' : 'studio.sentences.about')} className="my-2 flex min-w-0 flex-col gap-2 rounded-md bg-sunken px-3 py-2 text-label-sm leading-normal" data-sentence-sources={sources.length}>
-      {missing.length > 0 && <p className="wrap-anywhere">{t('studio.sentences.missing', { missing: written(formatList(missing)) })}</p>}
+      {missing.length > 0 && <p className="wrap-anywhere">{t(deed ? 'studio.sentences.work.missing' : 'studio.sentences.missing', { missing: written(formatList(missing)) })}</p>}
       {is !== 'held' && says !== '' && <p className="wrap-anywhere">{t('studio.sentences.says', { says: written(says) })}</p>}
-      {isEmpty && <p className="text-secondary">{t(is === 'unknown' ? (isHere ? 'studio.sentences.notHereAbout' : 'studio.sentences.unknownAbout') : 'studio.sentences.nothingAbout')}</p>}
+      {isEmpty && <p className="text-secondary">{t(is === 'unknown' ? (isHere ? 'studio.sentences.notHereAbout' : 'studio.sentences.unknownAbout') : deed ? 'studio.sentences.work.nothing' : 'studio.sentences.nothingAbout')}</p>}
       {sources.map(([name, passages]) => (
         <div key={name} className="min-w-0">
           <p dir="auto" className="font-medium wrap-anywhere">{written(name)}</p>

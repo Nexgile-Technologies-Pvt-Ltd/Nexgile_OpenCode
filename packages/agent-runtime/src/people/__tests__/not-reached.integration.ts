@@ -1,7 +1,7 @@
 /** An email that never arrives (#2215): the mail server does not know the address of somebody who has to answer, or there is none. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ApprovalRequest } from '../../contracts/index.ts'
-import { areasWhereWaits, listNotReached, listTurnApprovals } from '../../store/index.ts'
+import { areasWhereWaits, endAbsence, listNotReached, listTurnApprovals, sayAway } from '../../store/index.ts'
 import { InboxClockwork, MailDelayed, MailRefused, MOST_TRIES, type Mail, type Mailer } from '../index.ts'
 import { HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -64,6 +64,22 @@ describe('the mail server does not know the address of the only one who may answ
     expect(mails.map(({ to }) => to)).toEqual(['otto@acme.test'])
     expect(mails[0]!.text).toContain('An approval waits, and no email reaches enough of the people who can answer it. The page Problems says who they are.')
     expect(mails[0]!.text).toContain(`/inbox/${id}`)
+  })
+
+  test('whoever is away does not count among those who know of it', async () => {
+    says.set('ada@acme.test', UNKNOWN)
+    await w.deps.store.inArea('finance', (tx) => sayAway(tx, { personId: 'ben', firstDay: null, lastDay: new Date(w.clock.at + 30 * 24 * HOUR).toISOString().slice(0, 10), by: 'otto', at: w.clock.now() }), 'test')
+    try {
+      const id = await asked()
+      await round()
+      // Ada is here, so nobody was told that too few are. Her email does not arrive, and Ben reads his when he is back
+      expect(await w.notices(id)).toEqual(['asked ada', 'asked ben', 'nobody otto'])
+      await round()
+      expect(mails.map(({ to }) => to)).toEqual(['otto@acme.test'])
+      expect(mails[0]!.text).toContain('An approval waits, and no email reaches enough of the people who can answer it.')
+    } finally {
+      await w.deps.store.inArea('finance', (tx) => endAbsence(tx, 'ben', w.clock.now()), 'test')
+    }
   })
 
   test('the same for a question', async () => {

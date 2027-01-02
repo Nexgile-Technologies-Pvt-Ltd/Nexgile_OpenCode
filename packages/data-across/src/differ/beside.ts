@@ -7,11 +7,11 @@
 import { type AskablePart, type AskableTable, type CheckedQuestion, saysWhichRow } from '@nexgile/agent-spec/asked'
 import { parseExact, writeExact } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import { type Columns, rightsOf } from '@nexgile/agent-spec/meanings'
+import { type Columns, isSameUnit, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { Row } from '../join/index.ts'
 import type { PlanPart } from '../plan/types.ts'
 import type { AmongKeys } from '../run/index.ts'
-import { comparing, type Held, heldIn, type Said, valueIn } from './same.ts'
+import { comparing, type Held, heldIn, holderIn, type Said, valueIn } from './same.ts'
 import { isBetter } from './look.ts'
 import { RowsThatCount, type WhichRow } from './which.ts'
 import { askPart, choosing, columnFor, columnIn, isNumber, keyFor } from './whole.ts'
@@ -31,7 +31,7 @@ interface Shown {
   /** Its place among the columns of the answer. */
   column: number
   held: Held
-  /** The column with the currency of each line. */
+  /** The column with the currency or the unit of each line. */
   currency: number | null
   /** Whose value the answer has. */
   part: string
@@ -81,6 +81,10 @@ export function besideOf({ question, tables, isOpen }: ToBeside): { question: Ch
       const key = 'key' in column.from ? question.keys[column.from.key] : undefined
       const field = key && (key.kind === 'field' || (key.kind === 'part' && key.part === 'day')) && key.field.startsWith(`${as}.`) ? key.field.slice(as.length + 1) : null
       if (field === null || !Object.hasOwn(thing.shared, field)) return []
+      // what the answer shows of it can be its last four letters, and those say the same as nobody
+      const from = thing.from[field]!
+      const its = thing.parts.find(({ name }) => name === from.part)!.table
+      if (!isOpen(its.id, [columnIn(its.fields[from.field], from.field)])) return []
       const own = table.fields[field]!
       const held = heldIn(own, zoneOf(thing.parts, thing.from[field]!.part))
       // a time of which the answer has the day alone
@@ -112,7 +116,8 @@ export function besideOf({ question, tables, isOpen }: ToBeside): { question: Ch
     }
     for (const one of shown) {
       const field = table.fields[one.field]!
-      if (field.type === 'string' && field.currency_field !== undefined) one.currency = more(field.currency_field)
+      const holder = holderIn(field)
+      if (holder !== undefined) one.currency = more(holder)
     }
     const label = question.columns.findIndex(({ from, kind, isPersonal }) => { const key = 'key' in from ? question.keys[from.key] : undefined; return kind === 'text' && !isPersonal && key?.kind === 'field' && key.field.startsWith(`${as}.`) })
     of.push({
@@ -137,7 +142,7 @@ function otherPart(part: AskablePart, shown: readonly Shown[], thing: NonNullabl
     const own = field === undefined ? undefined : table.fields[field]
     const held = own && mayShow(own) ? heldIn(own, table.zone) : null
     if (!held || !isOpen(table.id, [columnIn(own, field!)])) return []
-    const currency = own!.type === 'string' ? own!.currency_field : undefined
+    const currency = holderIn(own)
     return [{ shown: one, field: field!, held, currency: currency !== undefined && isOpen(table.id, [columnIn(table.fields[currency], currency)]) ? currency : null }]
   })
   if (here.length === 0 || !isOpen(table.id, key.fields.map((one) => columnIn(table.fields[one], one)))) return null
@@ -172,7 +177,7 @@ export interface RecordDiffers {
   lines: number[]
   /** As the answer names it. Null: it has one line, or nothing by which somebody would know it. */
   label: string | null
-  shown: Pick<Shown, 'field' | 'title' | 'part' | 'state' | 'column'>
+  shown: Pick<Shown, 'field' | 'title' | 'part' | 'state' | 'column' | 'held'>
   /** The one that stands in the answer. Null: the system that counts has none, and the first of `others` has one. */
   value: string | null
   others: OtherValue[]
@@ -231,7 +236,8 @@ export async function lookBeside({ thing, keyAt, key, numbers, label, shown: all
 }
 /** Whether a value of the other system means the same in the column of this one. A line without a value has no currency that could be held against it, unless its own row says one. */
 const fits = (here: Held, currency: string | null, there: Held, beside: string | null): boolean =>
-  here.sort === there.sort && (here.sort !== 'number' || (currency ?? here.currency) === (beside ?? there.currency)) && (here.sort !== 'time' || here.zone === there.zone)
+  here.sort === there.sort && (here.sort !== 'number' || isOneOf(here, currency ?? here.currency, beside ?? there.currency)) && (here.sort !== 'time' || here.zone === there.zone)
+const isOneOf = ({ isInUnits }: Held, one: string | null, other: string | null): boolean => one === other || (isInUnits === true && one !== null && other !== null && isSameUnit(one, other))
 /** As a person reads it: a number without the zeros that only its type has, and an amount with its currency. */
 function said(value: string, { sort, currency }: Held, own: string | null): string {
   if (sort !== 'number') return value

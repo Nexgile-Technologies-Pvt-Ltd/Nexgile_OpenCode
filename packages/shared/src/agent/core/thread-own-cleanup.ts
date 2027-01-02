@@ -33,7 +33,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
 import { shellDeletionTargets, variableName } from './always-ask.ts';
-import { shellPathToNative } from './shell-commands.ts';
+import { shellPathFrom, shellPathToNative } from './shell-commands.ts';
 
 /** What a thread's own cleanup is judged against (from its Thread approvals grant). */
 export interface ThreadOwnCleanupGrant {
@@ -87,13 +87,13 @@ function expandHome(word: string): string {
   return word;
 }
 
-/** Nothing git tracks at or under `target` (inside `worktree`). False when git cannot say. */
+/** Nothing git tracks at or under `target` (inside `worktree`): git ends with 1 then. False when git cannot say. */
 function untracked(worktree: string, target: string): boolean {
   try {
-    const out = execFileSync(programOnPath('git'), ['-C', worktree, 'ls-files', '-z', '--', relative(worktree, target) || '.'], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
-    return out.length === 0;
-  } catch {
+    execFileSync(programOnPath('git'), ['-C', worktree, 'ls-files', '--error-unmatch', '--', relative(worktree, target) || '.'], { timeout: 5_000, stdio: 'ignore' });
     return false;
+  } catch (error) {
+    return (error as { status?: unknown }).status === 1;
   }
 }
 
@@ -104,8 +104,8 @@ function asCommitted(worktree: string, target: string): boolean {
     const path = relative(worktree, target);
     const git = (...args: string[]) => execFileSync(programOnPath('git'), ['--literal-pathspecs', '-C', worktree, ...args, '--', path], { encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] });
     // `assume-unchanged` and `skip-worktree` (a lower-case or `S` tag) hide a change from `git status`; a file that no
-    // commit has yet is in the status as added
-    return /^H /.test(git('ls-files', '-v')) && git('status', '--porcelain') === '';
+    // commit has yet is in the status as added. The line of the branch shows that git has answered
+    return /^H /.test(git('ls-files', '-v')) && /^## .*\n$/.test(git('status', '--porcelain', '--branch'));
   } catch {
     return false;
   }
@@ -235,8 +235,8 @@ export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant |
       bases.push(to);
     }
     const resolved = (word: string): string[] => {
-      const native = shellPathToNative(expandHome(word));
-      return isAbsolute(native) ? [resolve(native)] : bases.map(base => resolve(base, native));
+      const path = expandHome(word);
+      return (isAbsolute(shellPathToNative(path)) ? [bases[0]!] : bases).map(base => shellPathFrom(base, path));
     };
     // What the line first moves or links to a place that it then deletes was not there when this check looks
     const gone = [...found.words, ...found.globs.map(word => dirname(word))].flatMap(resolved);

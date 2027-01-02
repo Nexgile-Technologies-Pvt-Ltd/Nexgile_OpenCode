@@ -137,7 +137,7 @@ function lookInput(incident: IncidentDbRow, agent: AgentRow, alarms: readonly In
 /** The repositories of an agent that are there, the one first in which its thread works: where the map of the system says that the service lies, else the first that was named. */
 export async function codeOf(tx: OrgTx, agent: Pick<AgentRow, 'repositoryIds'>, about: Pick<IncidentDbRow, 'projectId' | 'service'>, merges: readonly AlarmMerge[]): Promise<Code[]> {
   const rows = await tx.named('incidents.code')<Code>`
-    select r.id, r.full_name as "fullName" from jsonb_array_elements_text(${JSON.stringify(agent.repositoryIds)}::text::jsonb) with ordinality as w(id, n) join repositories r on r.org_id = ${tx.orgId} and r.id = w.id::uuid and r.removed_at is null order by w.n`
+    select r.id, r.full_name as "fullName" from unnest(array(select x::uuid from jsonb_array_elements_text(${JSON.stringify(agent.repositoryIds)}::text::jsonb) x)) with ordinality as w(id, n) join repositories r on r.org_id = ${tx.orgId} and r.id = w.id and r.removed_at is null order by w.n`
   if (rows.length < 2) return [...rows]
   const key = about.service ? serviceKey(about.service) : null
   const places = key ? ((await codeOfServices(tx, about.projectId, new Set([key]))).get(key) ?? []) : []

@@ -62,7 +62,7 @@ test('invite a new person as editor: a copyable link; they accept in a second br
   const dialog = page.locator(`[data-invited="${email}"]`)
   await expect(page.locator('[data-invite-sent="1"]')).toBeVisible()
   await expect(dialog).toHaveAttribute('data-emailed', 'true')
-  const link = dialog.getByLabel(en('web.settings.invite.done.linkFor', { email }))
+  const link = dialog.getByRole('textbox', { name: en('web.settings.invite.done.linkFor', { email }) })
   const acceptUrl = await link.inputValue()
   expect(new URL(acceptUrl).pathname).toBe('/invite')
   expect(tokenOf(acceptUrl)).toHaveLength(43)

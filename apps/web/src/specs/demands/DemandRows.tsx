@@ -5,6 +5,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, type Demand, type DemandList, type DemandState } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ChosenBar, CLEAR_OF_FOOT, LetGoButton } from '../components/AtFoot'
 import { ShellLink } from '../components/parts'
@@ -141,7 +142,7 @@ export function BulkBar({ count, proposed, people, busy, isControls, mayEditList
       <Labelled id={`${id}-reason`} label={t('specs.demands.export.columns.reason')} hint={hint} className="basis-full">
         <input id={`${id}-reason`} dir="auto" autoComplete="off" maxLength={1_000} className={FIELD} value={reason} disabled={busy} aria-describedby={`${id}-reason-hint`} onChange={(event) => setReason(event.target.value)} data-bulk-field="reason" />
       </Labelled>
-      <PrimaryButton disabled={busy || Object.keys(change).length === 0} onClick={() => onChange(change)} data-bulk-apply="">{busy ? t('specs.demands.saving') : t('specs.demands.bulk.apply', { count })}</PrimaryButton>
+      <PrimaryButton disabled={busy || Object.keys(change).length === 0} onClick={() => saysHalfDate(document.getElementById(`${id}-due`)) || onChange(change)} data-bulk-apply="">{busy ? t('specs.demands.saving') : t('specs.demands.bulk.apply', { count })}</PrimaryButton>
       {proposed > 0 && (
         <>
           <SecondaryButton disabled={busy} onClick={() => onLinks('accept')} data-bulk-links="accept">{t('specs.demands.bulk.acceptLinks', { count: proposed })}</SecondaryButton>

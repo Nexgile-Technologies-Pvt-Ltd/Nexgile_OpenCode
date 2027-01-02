@@ -1,6 +1,6 @@
 /**
  * People who ask an administrator for something, above the members while there are any: each gets it or is declined, or
- * everybody who asks at once. `JoinRequests.tsx`: to be let in. `RoleRequests.tsx`: for the role Editor.
+ * everybody who asks at once. When they cannot be read, this says so: nobody would know that somebody waits. `JoinRequests.tsx`: to be let in. `RoleRequests.tsx`: for the role Editor.
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -10,6 +10,7 @@ import { formatRelative } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { focusPlace } from '../components/focus-place'
+import { LoadFailed } from '../components/LoadFailed'
 import type { PagedList, PagedListSnapshot } from '../components/paged-list'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsCard } from '../components/SettingsCard'
@@ -50,7 +51,14 @@ export function RequestsCard<R extends PersonRequest>({ id, icon, title, descrip
   const [problem, setProblem] = useState<MembersProblem | null>(null)
   const running = useRef(false)
   const items = requests.items
-  if (items.length === 0) return null
+  if (items.length === 0) {
+    if (requests.status !== 'error') return null
+    return (
+      <SettingsCard id={`settings-${id}`} icon={icon} title={title} subtitle={description}>
+        <LoadFailed error={requests.error} onRetry={() => void list.load()} name={id} />
+      </SettingsCard>
+    )
+  }
 
   /** One decision at a time; the row goes away with it, so the focus goes to the one that takes its place. */
   async function decide(what: string, act: () => Promise<void>) {

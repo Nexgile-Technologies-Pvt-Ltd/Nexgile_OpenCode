@@ -3,4 +3,15 @@
 # network needs NODE_USE_ENV_PROXY (proxyEnv in packages/shared/src/sandbox/backends.ts), and Node.js 22 then warned on
 # stderr at every start that this is experimental: noise for whoever reads the output, and a failure for a test that
 # expects a quiet program. 24 does not, and the option keeps it so. An option of this Node.js and not NODE_OPTIONS, which Node.js before 20.11 refuses with it.
-exec /opt/node/bin/node --disable-warning=UNDICI-EHPA "$@"
+node=/opt/node/bin/node
+if [ ! -x "$node" ]; then
+  # A runner that works from its source code, outside of the image: the Node.js of that computer
+  here="$(cd "$(dirname "$0")" && pwd)" node=''
+  IFS=:
+  for folder in $PATH; do
+    if [ "$(cd "${folder:-.}" 2> /dev/null && pwd)" != "$here" ] && [ -f "$folder/node" ] && [ -x "$folder/node" ]; then node="$folder/node"; break; fi
+  done
+  unset IFS
+  if [ -z "$node" ]; then echo 'node: there is no Node.js on this computer' >&2; exit 127; fi
+fi
+exec "$node" --disable-warning=UNDICI-EHPA "$@"

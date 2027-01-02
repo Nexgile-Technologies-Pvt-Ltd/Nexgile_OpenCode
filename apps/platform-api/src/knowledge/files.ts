@@ -70,6 +70,7 @@ import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '@nexgile/spec-model/text-language'
 import { forgetPassages, forgetTexts, replacedDue, sourcesDue } from './version-texts.ts'
 import { holdsWords } from '../text-search/looked-for.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 export interface KnowledgeActor {
   /** The person, or the one who owns or made the API token. */
@@ -615,7 +616,7 @@ function decodeCursor(cursor: string | undefined): { name: string; id: string } 
   try {
     if (!CURSOR.test(cursor)) throw new Error('shape')
     const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown
-    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'string' && /^[0-9a-f-]{36}$/.test(v[1])) return { name: v[0], id: v[1] }
+    if (Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v[1])) return { name: v[0], id: v[1] }
   } catch {
     // answered below
   }
@@ -648,9 +649,10 @@ function readFiles(tx: OrgTx, { where, order, limit }: { where: ReturnType<OrgTx
       left join knowledge_files m on m.id = f.attached_to and m.org_id = f.org_id and m.status <> 'deleted'
       left join knowledge_files w on ${replacesIt(tx)}
       left join knowledge_connections c on c.id = s.connection_id and c.org_id = f.org_id
-    where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${where}
-    order by ${order}
-    limit ${limit}`
+    where f.org_id = ${tx.orgId} and f.id = any(array(
+      select f.id from knowledge_files f join knowledge_versions v on v.file_id = f.id and v.org_id = f.org_id and v.version = f.current_version
+      where f.org_id = ${tx.orgId} and f.status <> 'deleted' and ${where} order by ${order} limit ${limit}))
+    order by ${order}`
 }
 
 /** EAS-4: the files of a place whose version of now this person added since then, by hand and not with an email, the newest first. */
@@ -682,10 +684,10 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`
   const needing = q.needs === undefined ? tx.fragment`` : tx.fragment`and ${NEEDS(tx)} = ${q.needs}`
   const ofKind = q.kind === undefined ? tx.fragment`` : tx.fragment`and f.kind = ${q.kind}`
-  const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
+  const further = after ? tx.fragment`and (${nameOrder(tx, tx.fragment`f.name`)}, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await readFiles(tx, {
     where: tx.fragment`${place} ${named} ${inFolder} ${undecided} ${unowned} ${needing} ${ofKind} ${ofSource} ${counted} ${further}`,
-    order: tx.fragment`f.name, f.id`,
+    order: tx.fragment`${nameOrder(tx, tx.fragment`f.name`)}, f.id`,
     limit: q.limit + 1,
   })
   const page = rows.slice(0, q.limit)
@@ -709,7 +711,7 @@ export async function fileDetail(tx: OrgTx, fileId: string, viewer: string | nul
     where v.file_id = ${fileId} and v.org_id = ${tx.orgId}
     order by v.version desc`
   const attachments = await tx.named('knowledge.files.attachments')<{ id: string; name: string }>`
-    select id, name from knowledge_files where attached_to = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' order by name, id limit ${ATTACHMENTS_SHOWN}`
+    select id, name from knowledge_files where attached_to = ${fileId} and org_id = ${tx.orgId} and status <> 'deleted' order by ${nameOrder(tx, tx.fragment`name`)}, id limit ${ATTACHMENTS_SHOWN}`
   return {
     file: fileJson(file),
     attachments,

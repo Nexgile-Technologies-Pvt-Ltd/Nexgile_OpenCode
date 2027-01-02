@@ -211,6 +211,19 @@ const MONTH: Record<AlertKind, Month> = {
     does: [['4 10:00', (at) => w.action('soon', at)], ['4 10:08', (at) => w.cleared('soon', at)], ['16 10:00', (at) => w.action('late', at)], ['16 18:00', (at) => w.cleared('late', at)]],
     told: [[{}, '16 10:10', '16 18:00']],
   },
+  model_changed: {
+    when: {},
+    does: [
+      // the first answer that this area has heard of is no change, and neither is the same one again
+      ['2 09:00', (at) => w.answeredAs('large-1', at)], ['3 09:00', (at) => w.answeredAs('large-1', at)], ['3 10:00', (at) => w.answeredAs('small-1', at, 'small')],
+      ['8 14:00', (at) => w.answeredAs('large-2', at)],
+      // while its maker changes, both answer in turns
+      ['8 15:00', (at) => w.answeredAs('large-1', at)], ['8 16:00', (at) => w.answeredAs('large-2', at)],
+      // two on one day are two
+      ['20 09:00', (at) => w.answeredAs('large-3', at)], ['20 11:00', (at) => w.answeredAs('large-4', at)],
+    ],
+    told: [[{ connection: 'main', model: 'large', version: 'large-2' }, '8 14:00', '9 14:00'], [{ connection: 'main', model: 'large', version: 'large-3' }, '20 09:00', '21 09:00'], [{ connection: 'main', model: 'large', version: 'large-4' }, '20 11:00', '21 11:00']],
+  },
   tries_over: {
     when: {},
     does: [
@@ -268,8 +281,8 @@ test('each kind comes when it should, and not when it should not', async () => {
   expect(found.length).toBe(told.length)
   // one message for its beginning and one for its end, and one between them on the 15th: the budget that was nearly used is used up
   expect(w.mails.filter(({ subject }) => subject.includes('is used up') && !subject.includes('Over:')).length).toBe(1)
-  // what was found on a day is told once, and nobody hears that the day is over. Of tries that are over, and of what a rule has found, there is no end
-  expect(w.mails.length).toBe(told.length + told.filter(({ alert, about, over }) => over !== null && about.day === undefined && !['tries-over', 'rule-found'].includes(alert)).length + 1)
+  // what was found on a day is told once, and nobody hears that the day is over. Of tries that are over, of what a rule has found, and of another model behind a name, there is no end
+  expect(w.mails.length).toBe(told.length + told.filter(({ alert, about, over }) => over !== null && about.day === undefined && !['tries-over', 'rule-found', 'model-changed'].includes(alert)).length + 1)
   expect(w.mails.map(({ subject }) => subject).filter((subject) => subject.includes('"refunds.refund" of '))).toEqual([
     '[Finance] "refunds.refund" of 2026-12-07 at 02:00 (Europe/Berlin) did not go well, 3 times', '[Finance] "refunds.refund" of 2026-12-21 at 03:00 (Europe/Berlin) failed, and somebody has to go on with it',
   ])

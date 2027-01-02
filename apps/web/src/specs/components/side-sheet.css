@@ -21,8 +21,9 @@
   padding-inline-end: var(--sheet-room);
 
   & > .side-sheet-host { margin-inline-end: calc(-1 * var(--sheet-room)); }
-  /* The page of a document fills its place by itself (project-frame.css) */
-  & .project-page-whole { inset-inline-end: var(--sheet-room); }
+  /* The pages of a project fill their place by themselves (project-frame.css) */
+  & .project-page-whole,
+  &[data-specs-page] > .project-page-list { inset-inline-end: var(--sheet-room); }
 
   /* A document has one column then: its outline and its tabs come back with the room. In a `DocumentFrame` they fold by themselves */
   & [data-spec-editor] { flex-direction: column; }

@@ -8,6 +8,7 @@ import { variantDocumentState } from '@nexgile/spec-model/variant-checks'
 import { holdsFor, VariantIndex, variantKey, type VariantMark } from '@nexgile/spec-model/variant-marks'
 import { variantUnits } from '@nexgile/spec-model/variant-view'
 import { projectVariants } from './store.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 /** One read goes through this much text: the documents that changed last come first. */
 const DOCUMENTS_MAX = 2_500
@@ -44,7 +45,7 @@ export async function variantsNotHere(tx: OrgTx, projectId: string, documentIds:
       }
     }
   }
-  return [...codes.values()].sort((a, b) => a.localeCompare(b, 'en'))
+  return [...codes.values()].sort(compareNames)
 }
 
 interface CaseRow {

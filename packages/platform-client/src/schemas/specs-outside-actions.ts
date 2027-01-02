@@ -277,7 +277,11 @@ export type OutsideLeaveOutBody = z.input<typeof OutsideLeaveOutBody>
 
 export const OutsideActionKinds = z.object({ kinds: z.array(z.object({ kind: z.enum(OUTSIDE_ACTION_KINDS), isAllowed: z.boolean(), allowedBy: Person, allowedAt: Timestamp.nullable() })), canChange: z.boolean() })
 export type OutsideActionKinds = z.output<typeof OutsideActionKinds>
-export const OutsideActionKindsBody = z.strictObject({ kinds: z.array(z.enum(OUTSIDE_ACTION_KINDS)).max(OUTSIDE_ACTION_KINDS.length) })
+/** `was`: the kinds that were allowed when the person looked. Only what they changed of them changes, so that two people who switch one each keep both. */
+export const OutsideActionKindsBody = z.strictObject({
+  kinds: z.array(z.enum(OUTSIDE_ACTION_KINDS)).max(OUTSIDE_ACTION_KINDS.length),
+  was: z.array(z.enum(OUTSIDE_ACTION_KINDS)).max(OUTSIDE_ACTION_KINDS.length).optional(),
+})
 export type OutsideActionKindsBody = z.input<typeof OutsideActionKindsBody>
 
 export const OutsideActionAccount = z.object({

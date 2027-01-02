@@ -72,7 +72,7 @@ describe('what the operators hear', () => {
     let isStoreAway = false
     const tx = {} as never
     const store = { inArea: async (area: string, _: (tx: never) => unknown) => { if (isStoreAway) throw new Error('away'); added.push(area); return tx } } as never
-    const tell = tellsOfAway({ store, clock: { now: () => new Date(now) }, log: { warn: (event, details) => void warned.push([event, details]) } }, () => 'stop')
+    const { onAway: tell } = tellsOfAway({ store, clock: { now: () => new Date(now) }, log: { warn: (event, details) => void warned.push([event, details]) } }, () => 'stop')
     tell('sales', server, new NoAnswer('timeout'))
     tell('sales', server, new NoAnswer('timeout'))
     tell('finance', server, new NoAnswer('timeout'))
@@ -93,6 +93,34 @@ describe('what the operators hear', () => {
     tell('sales', server, new NoAnswer('timeout'))
     await Bun.sleep(1)
     expect(added).toEqual(['sales', 'finance', 'sales', 'sales'])
+  })
+
+  test('its first answer takes back what was said, also by the program before this one, and then nobody asks the database again until it is away', async () => {
+    const done: string[] = []
+    let isStoreAway = true
+    const store = { inArea: async (area: string, _: unknown, name: string) => { if (isStoreAway) throw new Error('away'); done.push(`${area} ${name}`) } } as never
+    const { onAway, onAnswer } = tellsOfAway({ store, clock: { now: () => new Date('2027-01-04') }, log: { warn: () => {} } }, () => 'stop')
+    onAnswer('sales', server)
+    await Bun.sleep(1)
+    isStoreAway = false
+    // the database was away, so it is done at the next one
+    for (let i = 0; i < 3; i++) { onAnswer('sales', server); await Bun.sleep(1) }
+    expect(done).toEqual(['sales checks.back'])
+    // and when it is away again at once, the operators read it at once
+    onAway('sales', server, new NoAnswer('timeout'))
+    onAnswer('sales', server)
+    onAway('sales', server, new NoAnswer('timeout'))
+    await Bun.sleep(1)
+    expect(done).toEqual(['sales checks.back', 'sales checks.away', 'sales checks.back', 'sales checks.away'])
+    onAnswer('sales', server)
+    // that a text is too long for it is no matter of a moment: it has an entry of its own, which its next answer does not take away
+    done.length = 0
+    onAway('sales', server, new NoAnswer('too_large'))
+    onAnswer('sales', server)
+    onAway('sales', server, new NoAnswer('too_large'))
+    onAway('sales', server, new NoAnswer('timeout'))
+    await Bun.sleep(1)
+    expect(done).toEqual(['sales checks.away', 'sales checks.away'])
   })
 })
 

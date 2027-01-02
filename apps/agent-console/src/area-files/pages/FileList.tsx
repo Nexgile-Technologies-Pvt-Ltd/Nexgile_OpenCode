@@ -19,6 +19,7 @@ import { dateIn, momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { addressText, ageIn, isLooking, type ListedFile, type Looked, nameOfFile, placeText, type Space, whoText } from '../look.ts'
 import { ChosenFiles, type OnChosen } from './ChosenFiles.tsx'
+import { FileInHand } from './FileInHand.tsx'
 import { Look } from './Look.tsx'
 import { roomText } from './Room.tsx'
 
@@ -62,6 +63,7 @@ export function FileList({ area, looked, before, known, space, refresh, beside }
         {last.current && <p>{roomText(texts, last.current)}</p>}
         {found && <p>{found.files === 0 ? t('areaFiles.found.none') : t('areaFiles.found', { count: found.files, files: found.files.toLocaleString(language), size: sizeOf(language, found.bytes) })}</p>}
       </Look>
+      <FileInHand area={area} looked={looked} files={data?.files} go={(next) => go(next)} />
       <div className="flex flex-wrap items-stretch gap-4">
         <section aria-label={t('areaFiles.title')} className="min-w-0 basis-full" data-tour-at="files">
           <KnownPart known={known} isSecond>
@@ -175,7 +177,7 @@ function Files({ area, files, timeZone, chosen, onChosen }: FilesProps) {
 function NameOf({ area, file }: { area: string; file: ListedFile }) {
   const texts = useTexts()
   const { t } = texts
-  const { id, who, isDrawn, kept, personal, sameElsewhere, mayOpen, staysIn, case: ofCase } = file
+  const { id, who, isDrawn, aiWords, kept, personal, sameElsewhere, mayOpen, staysIn, case: ofCase } = file
   const name = <bdi className="font-semibold">{nameOfFile(texts, file)}</bdi>
   const kinds = kindsInWords(texts, personal as Kind[], true)
   return (
@@ -189,7 +191,7 @@ function NameOf({ area, file }: { area: string; file: ListedFile }) {
           <span className="min-w-0">{name}</span>
         )}
         {who.kind === 'agent' && <Pill tone="good">{t(isDrawn ? 'areaFiles.byModel' : 'areaFiles.byAgent')}</Pill>}
-        {who.kind === 'workflow' && <Pill tone="good">{t('areaFiles.byWorkflow')}</Pill>}
+        {who.kind === 'workflow' && <Pill tone="good">{t(aiWords === null ? 'areaFiles.byWorkflow' : 'areaFiles.byWorkflow.words')}</Pill>}
         {kept.why === 'hold' && <Pill tone="info">{t('areaFiles.held')}</Pill>}
         {personal.length > 0 && <Pill tone="bad">{t('areaFiles.personal')}</Pill>}
       </span>

@@ -11,8 +11,8 @@ import { PRODUCT } from './product.ts'
 import { agoIn, clockIn } from './time.ts'
 import { useHeldVoice } from './Voice.tsx'
 
-/** Whose pages stand below it, in the title of the window. */
-const Whose = createContext(PRODUCT)
+/** Whose pages stand below it, in the title of the window: what they belong to, and for somebody with several areas the one that is open. */
+const Whose = createContext<{ of: string; area?: string | undefined }>({ of: PRODUCT })
 export const WhosePages = Whose.Provider
 
 export interface PageProps {
@@ -33,15 +33,15 @@ export interface PageProps {
 }
 
 export function Page({ title, of: own, open = null, part, known, above, actions, children }: PageProps) {
-  const around = useContext(Whose)
-  const of = own ?? around
+  const { of, area } = useContext(Whose)
   const isForTests = useInTests()
   const { address } = useConsole()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     // first, so that a narrow tab, the history and the head of a printed page show it
-    document.title = `${isForTests ? 'Test: ' : ''}${open !== null ? `${open} · ${title}` : title === of ? title : `${title} · ${of}`}`
-  }, [title, of, open, isForTests])
+    const names = new Set((open === null ? [title, own, area, own === undefined ? of : null] : [open, title, area]).filter((name) => name !== null && name !== undefined))
+    document.title = `${isForTests ? 'Test: ' : ''}${[...names].join(' · ')}`
+  }, [title, own, of, area, open, isForTests])
   useEffect(() => {
     // Whoever goes through a list with the keyboard, such as that of the areas, stays in it
     if (!address.hasMoved || document.activeElement?.matches('select, input, textarea')) return

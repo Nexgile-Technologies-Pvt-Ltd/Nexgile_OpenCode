@@ -17,7 +17,7 @@ describe('the signs around the sentences', () => {
   })
 
   test('leave the format as it is', () => {
-    const plain = (blocks: readonly Block[]): unknown => blocks.map((one) => ('inside' in one ? [one.kind, inline(one.inside)] : one.kind === 'list' ? [one.kind, one.items.map((item) => plain(item.blocks))] : one.kind === 'table' ? [one.kind, one.head.map(inline), one.rows.map((row) => row.map(inline))] : one.kind === 'code' ? one.text.replace(/[\ue000-\uf8ff]/g, '') : one))
+    const plain = (blocks: readonly Block[]): unknown => blocks.map((one) => ('inside' in one ? [one.kind, inline(one.inside)] : one.kind === 'quote' ? [one.kind, plain(one.blocks)] : one.kind === 'list' ? [one.kind, one.items.map((item) => plain(item.blocks))] : one.kind === 'table' ? [one.kind, one.head.map(inline), one.rows.map((row) => row.map(inline))] : one.kind === 'code' ? one.text.replace(/[\ue000-\uf8ff]/g, '') : one))
     const inline = (parts: readonly Inline[]): unknown[] =>
       parts.map((part) => ('inside' in part ? { [part.kind]: inline(part.inside) } : part.kind === 'source' ? part.number : part.text.replace(/[\ue000-\uf8ff]/g, ''))).filter((part) => part !== '')
         .reduce<unknown[]>((all, part) => (typeof part === 'string' && typeof all.at(-1) === 'string' ? [...all.slice(0, -1), `${all.at(-1) as string}${part}`] : [...all, part]), [])
@@ -27,6 +27,9 @@ describe('the signs around the sentences', () => {
       '| Item | Price |\n| --- | --- |\n| Lamp | EUR 12.00 |\n| Chair \\| red | EUR 80.00 |\n\nThat is all.',
       '```\nlet a = 1. And b.\n```\nThe program is above.',
       '**One sentence. And a second one in bold.** __Under.__ [Our rules](https://acme.test/rules) say it.',
+      '- [x] The offer is sent. It was late.\n- [ ] The contract waits.\n\n> [!NOTE]\n> Mind this. And that.\n> - One in it.\n\n##Head without room\n▪ One point. Two.\n▪ Another one.',
+      'The sales rose by 12 %.[^1] The costs fell.\n\n$$\n\\sum_{i=1}^{n} x_i = 1.5\n$$\n\nIt is $\\frac{a}{b}$. And \\(x^2\\) is more.\n\n[^1]: Source: page 4. It is new.',
+      '<h2>A head.</h2>\n<p>It is <b>so.</b> And more.</p>\n<ul><li>One point.</li><li>Two points.</li></ul>\n\n| Item | Price |\n| Lamp is red. It glows. | EUR 12.00<br>each one. |\n\n[The rule][1] says it. That is all.\n\n[1]: https://acme.test/rules',
     ]) {
       const marked = markSentences(text, sentencesOf(text))!
       expect(plain(blocksOf(marked.text))).toEqual(plain(blocksOf(text)))
@@ -55,6 +58,9 @@ describe('the signs around the sentences', () => {
 
 test('for whoever takes the text along, words stand behind a sentence without a source', () => {
   const text = '- You get it back.\n- It comes soon.\n\n| Lamp | EUR 12.00 |'
-  expect(withWords(text, sentencesOf(text).slice(1), '(no source says this)')).toBe('- You get it back.\n- It comes soon. (no source says this)\n\n| Lamp | EUR 12.00 (no source says this) |')
-  expect(withWords(text, [], '(no source says this)')).toBe(text)
+  expect(withWords(text, sentencesOf(text).slice(1), () => '(no source says this)')).toBe('- You get it back.\n- It comes soon. (no source says this)\n\n| Lamp | EUR 12.00 (no source says this) |')
+  const [first, second] = sentencesOf(text)
+  // each sentence has its own words, also when they come in another order
+  expect(withWords(text, [{ ...second!, nth: 2 }, { ...first!, nth: 1 }], ({ nth }) => `(${nth})`)).toBe('- You get it back. (1)\n- It comes soon. (2)\n\n| Lamp | EUR 12.00 |')
+  expect(withWords(text, [], () => '(no source says this)')).toBe(text)
 })

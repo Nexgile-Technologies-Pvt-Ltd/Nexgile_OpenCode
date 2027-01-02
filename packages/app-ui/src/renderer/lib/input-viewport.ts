@@ -57,6 +57,18 @@ export function standsInScroller(bounds: HTMLElement): boolean {
   return false
 }
 
+/** What the message box measures its room against: the chat's panel, a bound that its host names, or the whole page */
+export function composerBounds(element: HTMLElement): HTMLElement | null {
+  return element.closest<HTMLElement>('[data-focus-zone="chat"], [data-composer-bounds], #root')
+}
+
+/** Whether the bounds themselves scroll, as the chat of the start page does in a low window. Nothing has to fit in there then: a box that is
+ * made lower than its rows cuts the words in it (a page at 400 %, where the hint and the buttons take two rows each). */
+export function boundsScroll(element: HTMLElement): boolean {
+  const bounds = composerBounds(element)
+  return bounds !== null && /auto|scroll/.test(window.getComputedStyle(bounds).overflowY)
+}
+
 /** What a message box is told at least where the chat around it scrolls: two thirds of it (getComposerMaxHeight) hold a line of text, a hint of
  * two lines and the row of buttons. */
 const LEAST_IN_A_SCROLLER = 255
@@ -65,7 +77,7 @@ const LEAST_IN_A_SCROLLER = 255
  * child chat panels are already inside those insets, so do not subtract twice. */
 export function measureInputAvailableHeight(element: HTMLElement): number {
   const viewport = getViewportRect()
-  const bounds = element.closest<HTMLElement>('[data-focus-zone="chat"], [data-composer-bounds], #root')
+  const bounds = composerBounds(element)
   const rect = bounds?.getBoundingClientRect()
   const style = bounds ? window.getComputedStyle(bounds) : undefined
   const pixels = (value: string | undefined) => Number.parseFloat(value ?? '') || 0
@@ -84,7 +96,7 @@ export function measureInputAvailableHeight(element: HTMLElement): number {
   const available = getInputAvailableHeight(viewport, parentBounds, outsideInput + 16)
   // A chat that scrolls as a whole in a low window shows its message box by scrolling: with the little room left beside its notices, the box
   // cut the words in it through the middle, and no scrolling brought them back
-  return style && /auto|scroll/.test(style.overflowY) ? Math.max(available, LEAST_IN_A_SCROLLER) : available
+  return boundsScroll(element) ? Math.max(available, LEAST_IN_A_SCROLLER) : available
 }
 
 type ViewportEventHost = Pick<Window, 'addEventListener' | 'removeEventListener'> & {

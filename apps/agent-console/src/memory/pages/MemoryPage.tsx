@@ -7,7 +7,7 @@ import type { Answer } from '../../api/client.ts'
 import { API_ROUTES } from '../../api/routes.ts'
 import { type AreaOfMe, isHere } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
-import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts, useWayOn } from '../../state/console.tsx'
 import { isGone } from '../../state/lost.ts'
 import { AreaClock } from '../../ui/AreaClock.tsx'
 import { Link } from '../../ui/Link.tsx'
@@ -18,6 +18,7 @@ import { type Failure, ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { aboutText, begunText, whoseText } from '../words.ts'
 import { EntryCard, NotDone } from './entry.tsx'
+import { type Move, MoveSubject } from './MoveSubject.tsx'
 
 type OneMemory = Answer<'memory.get'>
 
@@ -25,27 +26,37 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
   const texts = useTexts()
   const { t } = texts
   const { client, address } = useConsole()
+  const leadOn = useWayOn()
   const known = useAnswer('memory.get', { params: { area, memory: id } })
   const { data } = known
   const mayChange = (API_ROUTES['memory.correct'].roles as readonly string[]).some((role) => roles.includes(role))
   const hasMore = mayChange && isHere({ feature: 'memory' }, { features })
   const refresh = (): void => void known.refresh()
-  const toList = (): void => address.go(areaPath(area, 'memory'))
+  const toList = (): void => void leadOn(areaPath(area, 'memory'))
   const [isLeaving, setLeaving] = useState(false)
   // this person deletes it, and the news comes before the answer, or instead of it
   const wasDeleted = isLeaving && known.error?.code === 'not_found'
   useEffect(() => {
     if (wasDeleted) toList()
   }, [wasDeleted])
+  const [move, setMove] = useState<Move | null>(null)
+  const wasMoved = move !== null && known.error?.code === 'not_found'
+  useEffect(() => {
+    // nobody knows the place of it there, so the list looks for the number
+    if (wasMoved && move.isLost) address.go(`${areaPath(area, 'memory')}?${new URLSearchParams({ search: move.to })}`)
+  }, [wasMoved, move])
   const allHeld = data !== undefined && data.entries.every(({ isHeld }) => isHeld)
   return (
     <Page
       title={data ? aboutText(texts, data.about, data.agent === '') : t('memory.title')}
-      known={wasDeleted ? undefined : known}
+      known={wasDeleted || wasMoved ? undefined : known}
       actions={
         data && mayChange ? (
           <div className="flex flex-wrap gap-3">
             {hasMore && data.hold === null && <Hold area={area} id={id} at={known.at} refresh={refresh} />}
+            {hasMore && data.hold === null && mayMove(data) && (
+              <MoveSubject area={area} id={id} memory={data} at={known.at} refresh={refresh} onMove={setMove} onDone={(to) => void leadOn(areaPath(area, 'memory', to))} />
+            )}
             {hasMore && data.others.length > 0 && <DeleteSubject area={area} id={id} memory={data} at={known.at} refresh={refresh} onLeave={setLeaving} onDone={allHeld ? refresh : toList} />}
             {!allHeld && (
               <ReasonDialog
@@ -128,6 +139,9 @@ export function MemoryPage({ area: { id: area, roles, features }, id }: { area: 
     </Page>
   )
 }
+
+/** What is known about a case, or for all cases, belongs to no record of another system. */
+const mayMove = ({ about, agent }: OneMemory): boolean => about !== null && !(agent === '' && about.field === 'case')
 
 interface DeedProps {
   area: string

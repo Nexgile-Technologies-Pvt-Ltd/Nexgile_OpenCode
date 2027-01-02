@@ -4,7 +4,7 @@
  *   rewritten (where the co-editing rooms run). A failure is logged (`specs.search.index_failed`) and the verify job
  *   (`jobs.ts`, every 10 minutes) catches up, since each run reads the whole document;
  * - SPC-01's `onSpecsActivity('search.index', SEARCH_ACTIVITY_VERBS)`: a PLT-02 job `specs.activity.search.index`
- *   per comment or work item change (and a new document or spec, a restored spec, and the skills a new project starts
+ *   per comment or work item change (and a new document or spec, a restored one, and the skills a new project starts
  *   with), retried with backoff until `dead`.
  * Deletions do not wait for either: the deleting transaction removes the chunks (migration 0075's triggers).
  *
@@ -17,7 +17,7 @@ import type { Histogram } from '../../observability/metrics.ts'
 import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../collab/materialize.ts'
 import { casesOfImport } from '../../testing/imports/store.ts'
-import { addWrites, indexDocument, indexFeedback, indexing, indexOpenPoint, indexSpec, indexTestCase, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
+import { addWrites, indexDocument, indexFeedback, indexing, indexOpenPoint, indexRestoredDocument, indexSpec, indexTestCase, indexThread, indexWorkItem, NO_WRITE, wrote, type IndexWrite } from './indexer.ts'
 
 export const SEARCH_HANDLER = 'search.index'
 /** Imported test cases that one transaction indexes. */
@@ -29,6 +29,9 @@ const SKILL_BATCH = 20
 
 /** Activity about one document, whose object it is: a new one that no spec brings with it, and a contract with another name. */
 const DOCUMENT_VERBS = ['specs.project_document.created', 'specs.design_document.created', 'specs.contract.created', 'specs.contract.updated'] as const
+
+/** A document of the project or a contract that somebody brought back (a spec has a verb of its own): found again at once, not when it is changed next. */
+const RESTORED_DOCUMENT_VERBS = ['specs.project_document.restored', 'specs.design_document.restored', 'specs.contract.restored'] as const
 
 /** Activity that gives a project skills nobody made one by one (SSK-3.1): they have no activity of their own. */
 const PROJECT_SKILL_VERBS = ['specs.project.created', 'specs.project.copied', 'specs.project.writing_rules_added', 'specs.project.builtin_skills_updated'] as const
@@ -70,6 +73,7 @@ export const SEARCH_ACTIVITY_VERBS = [
   // a new document has its text from the start (a template's, a file's, the agent's): its first edit may never come
   'specs.spec.created',
   ...DOCUMENT_VERBS,
+  ...RESTORED_DOCUMENT_VERBS,
   ...PROJECT_SKILL_VERBS,
 ] as const
 
@@ -236,6 +240,10 @@ export async function indexForActivity(env: SearchIndexEnv, entry: SpecsActivity
         objectType = 'document'
         objectId = entry.objectId
         write = await indexDocument(tx, objectId, contracts)
+      } else if ((RESTORED_DOCUMENT_VERBS as readonly string[]).includes(entry.verb)) {
+        objectType = 'document'
+        objectId = entry.objectId
+        write = await indexRestoredDocument(tx, objectId, contracts)
       } else {
         objectType = 'spec'
         objectId = entry.verb === 'specs.feature.join_taken_back' ? String(data.spec_id) : entry.objectId

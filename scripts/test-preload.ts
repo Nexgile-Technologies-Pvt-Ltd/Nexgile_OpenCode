@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { keepBunChildPipes } from '../packages/browser-host/src/bun-child-pipes.ts'
 import { keepAppBuildWorkers } from '../packages/server-core/src/artifacts/app-build-keep.ts'
+import { tellEndsAfterStarts } from './test-children.ts'
 import { compareLengthsInToEqual, compareTimesInToMatchObject } from './test-matchers.ts'
 import { sayTimesAsElsewhere } from './test-times.ts'
 
@@ -38,8 +39,12 @@ compareLengthsInToEqual()
 // `playwright test` was red in a part of a run, and right alone
 delete process.env.JEST_WORKER_ID
 
-// Apple's words for a time differ from those of every other system, and of Chromium on a Mac
-if (process.platform === 'darwin') sayTimesAsElsewhere()
+if (process.platform === 'darwin') {
+  // Apple's words for a time differ from those of every other system, and of Chromium on a Mac
+  sayTimesAsElsewhere()
+  // Bun tells the end of a very short program there before anybody can listen: every fourth command of a test hung
+  tellEndsAfterStarts()
+}
 
 // GitHub's Windows names its temporary folder in the short form of DOS (C:\Users\RUNNER~1). Git and the system answer with the long one, and a
 // test that compares both is red there and on no other computer

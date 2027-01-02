@@ -24,6 +24,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { checkFeature, FEATURE_TITLE_MAX, featureFile, featureProblem, NEW_FEATURE_DEFAULTS, newFeatureBody, withTitle, type NewFeatureValues } from './model'
 import { holdsWords } from '../../shell/find-words'
+import { compareNames } from '../by-name'
 
 const FIELD = 'h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-70'
 
@@ -369,7 +370,7 @@ export function SpecFeaturesDialog({ orgId, projectId, specId, client, current, 
   const [round, setRound] = useState(0)
 
   const readFeatures = useCallback(
-    async () => [...(await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })).items].sort((a, b) => a.title.localeCompare(b.title)),
+    async () => [...(await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })).items].sort((a, b) => compareNames(a.title, b.title)),
     [client, orgId, projectId],
   )
 

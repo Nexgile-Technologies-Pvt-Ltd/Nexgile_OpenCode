@@ -79,16 +79,29 @@ An agent can keep something from one case for the next one, such as how a custom
 The red button **Stop** stands on every page about agents, releases, runs, cost and problems.
 
 1. Press it, and choose what: this run, the agent, one tool, one workflow, or the whole area.
-2. **Pause** lets everything wait where it is. **End the open runs** cannot be taken back.
+2. **Pause** lets everything wait where it is. **End the open runs** cannot be taken back: what a run has booked or sent until then stays there, and nobody does the rest. The window says how many runs that concerns.
 3. Write why, and press **Stop now**. It holds from this moment.
 
 An action that is at a business system at this moment comes to its end there, and the page says how it ended. **Let it go on** takes the stop away. Somebody else has set one too? Then both have to go.
+
+Does the stop hold for more than some hours? The time of the cases goes on while they wait. Press the number beside the stop: there you let some go first, give others their whole time again, or say that somebody has done one by hand. What to do on each day: [while the agent is stopped](when-an-agent-gets-worse.md#operator-while-the-agent-is-stopped).
 
 The Console does not answer? Whoever may use the server can stop everything with one command, also when the Runtime is down. Print it and put it where you find it at night: [Stop agents](../stops.md).
 
 ## Take an action back
 
 Open the run, and below the action press **Can this be taken back?** The page says what takes it back, with the values, or why it cannot be. It happens once. For some actions another person has to agree first.
+
+## A run ended in the middle
+
+It failed, or somebody ended it, and a part of its work stands in other systems: the invoice is booked, and the letter was never sent.
+
+1. Open **Problems**. Under **Half done in other systems** stands how many there are. Press **Look at what is left to do**. The way beside a stop, **Show these runs**, leads to those that this stop has ended.
+2. Open a run. **What stands in other systems** says what it did, the last one first, and what it did not do any more.
+3. Decide: let the failed step go again, take back what it did from the top, or do the rest by hand.
+4. Have you done the rest by hand, or does nobody need it? Press **Nothing is left to do here …** and write why. The run leaves the list, and no step of it is done a second time. For many at once, tick them in the list.
+
+When the list is empty, nothing is left half done. More: [a run that ends in the middle](../stops.md#a-run-that-ends-in-the-middle).
 
 ## Many cases went wrong in the same way
 

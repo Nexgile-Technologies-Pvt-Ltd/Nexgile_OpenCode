@@ -194,7 +194,7 @@ describe('the person\'s ~/.ssh/config', () => {
     const ask = (host: string) => spawnSync('ssh', ['-F', join(at.folder, 'test'), '-G', host], { encoding: 'utf8' }).stdout
     expect(ask('shop-demo.nexgile')).toContain(`proxycommand ${program.command} cloud ssh-line`)
     expect(ask('work')).toContain('hostname work.example.com')
-    expect(ask('work')).not.toContain('proxycommand')
+    expect(ask('work')).not.toMatch(/^proxycommand /m)
   })
 })
 

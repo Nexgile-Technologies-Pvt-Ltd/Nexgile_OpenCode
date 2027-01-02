@@ -12,7 +12,7 @@ import { z } from 'zod'
 import type { SentFile } from '../../contracts/index.ts'
 import type { ComingBytes } from '../coming-files.ts'
 import { CallFailure } from '../failure.ts'
-import { areBytesOf, isSameName, type Keeper, type NameRules, type Place as FilePlace, type There, wholeOf } from '../file-places/index.ts'
+import { areBytesOf, isSameName, type Keeper, type NameRules, type Place as FilePlace, placeOfName, type There, wholeOf } from '../file-places/index.ts'
 import { valueIn } from '../http/answer.ts'
 import { FileBody } from '../http/file-body.ts'
 import type { HttpRequest } from '../http/request.ts'
@@ -98,7 +98,7 @@ export class RecordFiles implements Keeper {
     return this.open_.ask(request, ({ body }) => take({ name: file.name, mediaType: file.mediaType, size: file.size, bytes: wholeOf(body, file, this.system) }), { isRead: true })
   }
 
-  async hasBytesOf(there: There, file: SentFile): Promise<boolean> {
+  async hasBytesOf(there: There, file: Pick<SentFile, 'size' | 'digest'>): Promise<boolean> {
     if (there.size !== null && there.size !== file.size) return false
     const digest = this.digests.get(there.id)
     return digest !== undefined ? digest === file.digest : this.open(there, ({ bytes }) => areBytesOf(file, bytes))
@@ -130,8 +130,9 @@ export class RecordFiles implements Keeper {
     return this.folder()
   }
 
-  async remove(file: There): Promise<void> {
+  async remove(file: There): Promise<string[]> {
     await this.open_.ask(this.request('DELETE', `/${file.id}`), async (response) => void (await response.body?.cancel()), { mayRepeat: true, takesStatus: [404] })
+    return []
   }
 
   async labelOf(place: FilePlace): Promise<string> {
@@ -156,6 +157,8 @@ export class RecordFiles implements Keeper {
     return {
       id: row.sys_id, name: row.file_name, mediaType: row.content_type || null, size: Number.isSafeInteger(size) ? size : null, folder: null,
       address: `${this.base}/${row.table_name}.do?sys_id=${row.table_sys_id}`, changedAt: timeOf(row.sys_updated_on) ?? timeOf(row.sys_created_on), version: null,
+      // nobody changes the bytes of a file there: another content is another file, and it can have the same name
+      mark: row.sys_id, place: placeOfName(row.table_name, row.table_sys_id, row.file_name),
     }
   }
 

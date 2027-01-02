@@ -10,7 +10,7 @@ import { ApiError } from '../../http/errors.ts'
 import { bodyBytesMoved } from '../../modules/storage/body-gc.ts'
 import { SHARED_CHAT_FILE_CLASS } from './object-class.ts'
 import { SHARED_CHATS_FLAG, type SharesDeps, SWEEP, wordsTaken, writesNow } from './service.ts'
-import { chatsOfWorkspace, copyForRunner, countFiles, deleteChat, dropFiles, findOne, insertFile, type SharedChatRow, takeCopy, tellReaders, waitingWords } from './store.ts'
+import { chatsOfWorkspace, copyForRunner, countFiles, deleteChats, dropFiles, findOne, insertFile, type SharedChatRow, takeCopy, tellReaders, waitingWords } from './store.ts'
 
 interface Teller { orgId: string; workspaceId: string }
 /** A file comes before the entry that shows it. */
@@ -107,7 +107,7 @@ export async function takeFile(deps: SharesDeps, runner: Teller, { sharedChatId,
 export async function chatGone(deps: SharesDeps, runner: Teller, id: string): Promise<{ isOver: boolean }> {
   return deps.db.withOrg(runner.orgId, async (tx) => {
     const chat = await findOne(tx, id, true)
-    if (!chat || chat.workspaceId !== runner.workspaceId || !(await deleteChat(tx, deps.objects, id))) return { isOver: false }
+    if (!chat || chat.workspaceId !== runner.workspaceId || (await deleteChats(tx, deps.objects, [id])).length === 0) return { isOver: false }
     await deps.auditSink.record({
       action: 'shared_chat.ended', orgId: runner.orgId, actor: SWEEP.actor, target: { type: 'shared_chat', id }, outcome: 'success',
       details: { workspace_id: chat.workspaceId, chat_id: chat.chatId, reason: 'chat_deleted' },

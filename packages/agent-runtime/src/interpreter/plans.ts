@@ -21,6 +21,7 @@ import { planForPerson, type PlanWords, READ_OF_WHOLE, toLook, toPlan, toWhole, 
 import { budgetOfWork, forWork, lastOf, limitsWithin, plannerOf, toolsFor, workerOf } from '../plans/requests.ts'
 import { Listener } from '../plans/talk.ts'
 import { isDown } from '../store/index.ts'
+import { withDeeds } from './deeds.ts'
 import { agentRequest, askedByRules, type AskedByRules, later, mustFit } from './attempts.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
@@ -378,7 +379,7 @@ class PlannedWork {
     const { run, work: { step } } = this
     const { start, scope, services: { agents, record } } = run
     const job = this.plan.jobs.find((one) => one.id === id)!
-    const request = this.request(key, [...new Set(rests)])
+    const request = await withDeeds(run, this.work, this.request(key, [...new Set(rests)]))
     const { model, max_model_calls, timeout, budget } = step.worker ?? {}
     const limits = this.limits(request, { budget: budget && agents.budgetOf(budget), modelCalls: max_model_calls, activeMs: timeout === undefined ? undefined : lengthOf(timeout) }, leftMs)
     const result = await runAgentStep(
@@ -429,7 +430,7 @@ class PlannedWork {
     const budgets = [this.own, ...this.ofCase]
     for (let size = 0; ; ) {
       const { part, missing } = toWhole(step.goal, this.plan, all, READ_OF_WHOLE[size]!)
-      const request = this.request(this.nth('together'), [...this.rests])
+      const request = await withDeeds(this.run, this.work, this.request(this.nth('together'), [...this.rests]))
       const leftMs = step.timeout === undefined ? Infinity : lengthOf(step.timeout) - this.usedMs
       const asked: AgentStepRequest = { ...lastOf(request, { part, things: this.things, limits: this.limits(request, {}, leftMs) }), budgets }
       const result = await runAgentStep(asked, this.services)

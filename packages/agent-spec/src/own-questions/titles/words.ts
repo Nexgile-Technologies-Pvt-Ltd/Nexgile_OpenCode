@@ -56,6 +56,12 @@ export const TITLES = {
     en: { title: 'May the answer of "{agent}" go on? {without} of its {claims} {sentences} {have} no source.', fields: { answer: { title: 'What becomes of the answer?', options: { go: 'It goes on as it is', without: 'It goes on without sentences that have no source', stop: 'It does not go on' } }, take_out: { title: 'Which of them are taken out? If you tick none, all of them' } } },
     de: { title: 'Darf die Antwort von „{agent}“ weitergehen? Sätze ohne Quelle: {without} von {claims}', fields: { answer: { title: 'Was wird aus der Antwort?', options: { go: 'Sie geht weiter, wie sie ist', without: 'Sie geht ohne Sätze weiter, die keine Quelle haben', stop: 'Sie geht nicht weiter' } }, take_out: { title: 'Welche davon werden herausgenommen? Wenn Sie keinen ankreuzen, alle' } } },
   },
+  /** The same for an answer that says that something was done, or that somebody will do it, and nothing shows it. */
+  deeds: {
+    shapes: { without: NUMBER },
+    en: { title: 'May the answer of "{agent}" go on? Sentences about work that nothing shows: {without}', fields: { answer: { title: 'What becomes of the answer?', options: { go: 'It goes on as it is', without: 'It goes on without these sentences', stop: 'It does not go on' } }, take_out: { title: 'Which of them are taken out? If you tick none, all of them' } } },
+    de: { title: 'Darf die Antwort von „{agent}“ weitergehen? Sätze über Arbeit, die nichts zeigt: {without}', fields: { answer: { title: 'Was wird aus der Antwort?', options: { go: 'Sie geht weiter, wie sie ist', without: 'Sie geht ohne diese Sätze weiter', stop: 'Sie geht nicht weiter' } }, take_out: { title: 'Welche davon werden herausgenommen? Wenn Sie keinen ankreuzen, alle' } } },
+  },
   /** Which of two approved sources is right (KNW-6). */
   sources: {
     en: { title: 'Which of two approved sources is right about {fields}?', fields: { right: { title: 'What holds', options: { none: 'None of the two' } }, note: { title: 'Why' } } },

@@ -74,7 +74,8 @@ describe('processEmbedder', () => {
   test('its environment holds nothing of platform-api', async () => {
     process.env.NEXGILE_TEST_SECRET_NAME = 'x'
     try {
-      expect(firsts(await pretend().embedder.embed('passage', ['environment']))).toEqual([0])
+      const [letters] = await pretend().embedder.embed('passage', ['environment'])
+      expect(String.fromCharCode(...letters!.filter((letter) => letter > 0))).toBe('')
     } finally {
       delete process.env.NEXGILE_TEST_SECRET_NAME
     }

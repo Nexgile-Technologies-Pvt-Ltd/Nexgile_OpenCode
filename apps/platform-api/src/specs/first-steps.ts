@@ -25,6 +25,7 @@ import { fullDepthOn } from './full-depth.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { pageSteps, type PageSteps } from './one-page/steps.ts'
 import { ofToday } from './past-work/today.ts'
+import { compareNames } from '../text-search/name-order.ts'
 
 type Next = ProjectFirstSteps['next']
 interface StepsRow {
@@ -128,7 +129,7 @@ const withPages = (specs: StepsRow, pages: PageSteps): StepsRow => ({
 async function connectorsOf(tx: OrgTx, project: SpecsProjectRef): Promise<string[]> {
   const people = [...(await projectPeople(tx, project)).values()].filter((p) => p.name && p.actions.has('repositories.manage'))
   return people
-    .sort((a, b) => Number(ownsProject(b.role)) - Number(ownsProject(a.role)) || a.name!.localeCompare(b.name!) || (a.id < b.id ? -1 : 1))
+    .sort((a, b) => Number(ownsProject(b.role)) - Number(ownsProject(a.role)) || compareNames(a.name, b.name) || (a.id < b.id ? -1 : 1))
     .slice(0, FIRST_STEPS_CONNECTORS)
     .map((p) => p.name!)
 }

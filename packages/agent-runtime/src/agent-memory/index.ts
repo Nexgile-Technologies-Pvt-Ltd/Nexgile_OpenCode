@@ -3,6 +3,7 @@ export { type EntryInCall, KEEP_CALLS_DAYS, type MemoryActivity, MemoryCalls, ty
 export { type BegunDeletion, deleteOnward } from './deletions.ts'
 export { type EntriesOfArea, type FoundInMemory, type KindCounts, MemoryDesk, type MemoryDeed, type MemoryGrowth, type MemoryQuestion, type MemorySubject, type SameSubject, type ShownEntry, type ShownListed, type ShownMemory } from './desk.ts'
 export { type AgentMemory, type AgentMemoryOptions, fillMemory, type HowFound, type MemoryEntry, type MemoryPlace, MOST_ENTRIES, MOST_RECALLED, MOST_TEXT, type Recalled, type Remember, type Remembered, StoredAgentMemory, type Tried, type TriedEntry } from './memory.ts'
+export type { Moved, NotMoved } from './moves.ts'
 export { type MemoryPeople, type OwnDeed, type OwnEntry, OwnMemory, type OwnPerson, type OwnValue, ownValues, type PersonLink } from './own.ts'
 export { type OwnFileEntry, ownAsMarkdown } from './own-file.ts'
 export { type ProposalAnswer, type ProposalDeed, ProposalDesk, type ShownProposal } from './proposal-desk.ts'

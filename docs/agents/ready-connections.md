@@ -9,7 +9,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 ## The systems
 
 <!-- systems: written by `bun run catalogue` in packages/agent-connectors -->
-43 systems with 1377 actions, of which 563 only read and 814 change something, and 120 starts.
+43 systems with 1377 actions, of which 563 only read and 814 change something, and 123 starts.
 
 | System | Actions that only read | Actions that change something | Starts | Tried with |
 | --- | --- | --- | --- | --- |
@@ -26,13 +26,13 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Discord](message-systems.md#discord) | 5 | 13 | 0 | A made-up service |
 | [Docusign](signature-systems.md) | 5 | 3 | 1 | A made-up service |
 | [Dropbox](file-systems.md) | 3 | 8 | 0 | A made-up service |
-| [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 8 | A made-up service |
+| [Dynamics 365](customer-systems.md#dynamics-365) | 17 | 22 | 9 | A made-up service |
 | [Freshdesk](customer-systems.md#freshdesk) | 14 | 13 | 2 | A made-up service |
 | [GitHub](work-systems.md#github) | 34 | 48 | 9 | A made-up service |
 | [Google Maps](visit-systems.md#google-maps) | 9 | 0 | 0 | A made-up service |
 | [Google Workspace](google-workspace.md) | 20 | 62 | 3 | A made-up service |
 | [Hacker News](content-systems.md#hacker-news) | 5 | 0 | 0 | The real system, 31 December 2026 |
-| [HubSpot](customer-systems.md#hubspot) | 44 | 62 | 9 | A made-up service |
+| [HubSpot](customer-systems.md#hubspot) | 44 | 62 | 10 | A made-up service |
 | [Instagram](social-systems.md#instagram) | 6 | 6 | 2 | A made-up service |
 | [Instantly](social-systems.md#instantly) | 9 | 12 | 1 | A made-up service |
 | [Intercom](customer-systems.md#intercom) | 16 | 21 | 4 | A made-up service |
@@ -43,7 +43,7 @@ It works in an area that has the [switch](new-parts.md) `connections`. In Studio
 | [Microsoft 365](microsoft-365.md) | 60 | 128 | 6 | A made-up service |
 | [n8n](content-systems.md#n8n) | 4 | 3 | 0 | A made-up service |
 | [Notion](work-systems.md#notion) | 11 | 26 | 3 | A made-up service |
-| [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 10 | A made-up service |
+| [Salesforce](customer-systems.md#salesforce) | 43 | 54 | 11 | A made-up service |
 | [SAP S/4HANA](finance-systems.md#sap-s4hana) | 13 | 11 | 2 | A made-up service |
 | [SAP SuccessFactors](people-systems.md#sap-successfactors) | 9 | 2 | 2 | A made-up service |
 | [Shopify](finance-systems.md#shopify) | 8 | 4 | 3 | A made-up service |
@@ -103,6 +103,7 @@ areas:
 | `fields` | What the system needs to know beside that, such as the name of the site or [the branches in which agents may write](work-systems.md#where-agents-may-write) |
 | `ca` | Only for a system on a server of the company, such as GitHub Enterprise Server or an own n8n: the certificate of the authority that signed the one of the server, as PEM. Then no other authority counts for the hosts that `fields` names. Without it, those that the [network of the Runtime](models.md#proxy-and-certificates) knows |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
+| `per_day`, `kept_for_others` | How many calls it gets [in a day](connections.md#the-calls-of-a-day), and how many of a hundred stay for the other programs of the company where the system says how many are used |
 | `number_header` | A header in which the system hears [our number of the call](http.md#our-number-in-their-log), such as `X-Correlation-ID`. Without it, nothing of it goes along |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
 
@@ -725,6 +726,23 @@ actions:
 
 It holds for the reads of a system: of a change the record has to prove what was done. The entry of a package has no word about it, and nobody can switch it off. Because it belongs to the terms and not to the form of an action, a change of it needs no new version, and holds for old packages too.
 
+### When two records are made one
+
+In some systems somebody merges two records, and one number is left. [What a run does then](customer-systems.md#two-records-that-became-one) is the same everywhere. The description says where this system has such numbers:
+
+```yaml
+merged:
+  docs: https://learn.microsoft.com/en-us/power-apps/developer/data-platform/webapi/merge-entity-using-web-api
+  code: merged-into                # the function in src/run/<app>.ts that says what became of a number
+  kinds: [incidents, contacts, accounts, leads]   # of which two can be made one. Without it the number itself says the kind
+  fields: { case: incidents, contact: contacts, record: "{object}" }  # of an input: the kind, or the field that has it
+  seen_at: [_masterid_value]       # where the answer to a read says it itself
+  stays: true                      # the system takes a change of the old number, so the Runtime looks before each one
+```
+
+- The function gets `kind` and `record` and gives `{ into }` with the number of the record that is left, or null. It only reads, and it is asked only after the system has refused a number, unless `stays` is true.
+- A start for two records that are made one tells the number that is gone and the one that is left. Only people do this, so it needs no `circle`.
+
 ### When a system refuses
 
 By itself, the status says what a refusal means. Some systems use one status for several things, such as 403 for a missing right and for a day whose calls are used up. `refusals` says which code means what:
@@ -746,7 +764,11 @@ A system that refuses with a line of plain text has no code, and `unless` with `
 
 `not_possible` means that no other right would help, such as when the store of the system is full; without it, a 403 tells people to ask for a right. `day_used_up` means that the system takes no more calls until its next day begins. The runs that need it wait and ask again about every ten minutes, for up to 26 hours. Then the step has failed, and the package says what comes next. The operators get one entry, `connection.day_used_up`, and not one for each run. It goes when a call works again.
 
+`in_use` means that somebody has the record or the file open over there at the moment, or that another program is at work on it, and that it can be changed when they are done. The runs [wait for that](gateway.md#when-somebody-has-it-open), for up to 24 hours. Write it only for what ends without us: what an approval or a rule for keeping locks is `not_possible`.
+
 Some systems count a part of their calls for itself, such as posts beside everything else. Give this part an address of its own in `addresses`, also when it is the same one, and name it: `pace: { own_day: [publish] }`. Then only these calls rest when their day is used up. `own_limit: [mails]` says the same for a shorter time: when the system asks for a pause with one of these calls, such as after 20 in a minute, the others go on.
+
+Some say with each answer how many calls of the day the whole company has used. `pace: { says_day: { header: sforce-limit-info, name: api-usage } }` reads `api-usage=10018/100000` in this header, and `says_day: { all: X-HubSpot-RateLimit-Daily, left: X-HubSpot-RateLimit-Daily-Remaining }` two headers with a number each. Then the Runtime [leaves a part to the other programs](connections.md#the-calls-of-a-day).
 
 #### One pace for the whole Runtime
 

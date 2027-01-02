@@ -192,6 +192,36 @@ describe('hidden columns', () => {
     expect((await a.sent(named.question.id)).filter(({ name }) => name === 'ERP')).toEqual([])
     await a.set(crm, { hidden: [] })
   }, 90_000)
+
+  test('of which a part is shown stand in a list as they are, and nothing is counted or brought together by them', async () => {
+    // two customers with the same four digits at the end
+    const other = debtorNo(1).replace(/^0/, '9')
+    await a.erpShop.admin.query(`insert into sales.debtors values ('${other}', 1000)`)
+    const TWICE = 'select sum(i.amount) as s from invoice i join debtor d on d.customer_no = i.customer_no'
+    const right = (await a.ask(TWICE)).answer!.rows
+    const erp = await a.set(a.erp, { hidden: [{ schema: null, table: null, column: 'customer_no', shown: 'last_four' }] })
+    const crm = await a.set(a.crm, { hidden: [{ schema: null, table: 'accounts', column: 'region', shown: 'whether' }, { schema: null, table: 'accounts', column: 'email', shown: 'behind_at' }] })
+    const REGION = '"region" of "Account" is shown in "CRM"'
+    const NUMBER = (of: string) => `"customer_no" of "${of}"`
+    for (const [question, ...said] of [
+      [TWICE, NUMBER('Invoice'), NUMBER('Debtor'), 'is shown in "ERP"'], [BY_REGION, NUMBER('Invoice'), 'in "ERP"'], ['select count(distinct customer_no) as n from invoice', NUMBER('Invoice')],
+      [`select amount from invoice where customer_no = '${debtorNo(1)}'`, NUMBER('Invoice')], ['select customer_no, count(*) as n from invoice group by customer_no', NUMBER('Invoice')],
+      ['select customer_no from invoice order by customer_no limit 3', NUMBER('Invoice')], ["select count(*) as n from account where region = 'North'", REGION], ['select count(region) as n from account', REGION], ['select distinct region from account', REGION],
+      ["select count(*) as n from complaint k join account c on c.account_no = k.account_no where c.email like '%acme.test%'", '"Address" of "Account"'],
+    ] as Array<[string, ...string[]]>) {
+      const { question: { state, reason, message, id }, answer } = await a.ask(question)
+      expect([question, state, reason, answer, (await a.sent(id)).length]).toEqual([question, 'refused', 'not_possible', null, 0])
+      expect(message).toStartWith('Only a part of ')
+      for (const part of said) expect(message).toContain(part)
+    }
+    const listed = async (question: string) => { const { answer } = await a.ask(question); return [answer?.rows[0], answer?.notes] }
+    expect(await listed('select no, customer_no from invoice order by no limit 2')).toEqual([['1', `...${debtorNo(INVOICES[0]!.customer).slice(-4)}`], ['ERP: Shown only in part in invoices: "customer_no".']])
+    expect(await listed('select account_no, email, region from account order by account_no limit 2')).toEqual([[accountNo(1), '...@acme.test', 'yes'], ['CRM: Shown only in part in accounts: "email", "region".']])
+    await a.set(erp, { hidden: [] })
+    await a.set(crm, { hidden: [] })
+    expect((await a.ask(TWICE)).answer!.rows).toEqual(right)
+    await a.erpShop.admin.query(`delete from sales.debtors where customer_no = '${other}'`)
+  }, 90_000)
 })
 
 describe('in the middle of a question', () => {

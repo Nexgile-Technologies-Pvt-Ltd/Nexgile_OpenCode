@@ -23,6 +23,7 @@ import { wordsOf } from './carry.ts'
 import type { ExpertInterviewsEnv } from './env.ts'
 import { interviewIdOf } from './questions-kind.ts'
 import { changeInterview, EXPERT_ANSWERS_KIND, insertQuestions, insertStatements, lockInterview, personNamed, questionsOf, readInterview, statementsOf, uuids, writeRead, type InterviewRow, type NewStatement, type StatementRow, type QuestionRow } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 /** Features a prompt names; the rules of the first ones, up to `EXPERT_INTERVIEW.rules`. */
 const FEATURES = MAX_FEATURES_PER_PROJECT
@@ -46,8 +47,8 @@ const mayAsk = (q: QuestionRow, all: readonly QuestionRow[]) => q.followsId === 
 async function featuresFor(tx: OrgTx, interview: InterviewRow, asked: readonly QuestionRow[]): Promise<{ features: ReadContext['features']; markdown: string }> {
   const about = [...new Set([...asked.flatMap((q) => q.documentId ?? []), ...interview.featureIds])]
   const rows = await tx.named('specs.expert_interviews.all_features')<{ id: string; title: string; markdown: string }>`
-    select id, title, case when row_number() over (order by id in ${uuids(tx, about)} desc, title, id) = 1 then markdown else '' end as markdown from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${interview.projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null order by id in ${uuids(tx, about)} desc, title, id limit ${FEATURES}`
+    select id, title, case when row_number() over (order by id = any(${uuids(tx, about)}) desc, ${nameOrder(tx, tx.fragment`title`)}, id) = 1 then markdown else '' end as markdown from spec_documents
+    where org_id = ${tx.orgId} and project_id = ${interview.projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null order by id = any(${uuids(tx, about)}) desc, ${nameOrder(tx, tx.fragment`title`)}, id limit ${FEATURES}`
   const place = new Map(about.map((id, i) => [id, i]))
   const ordered = [...rows].sort((a, b) => (place.get(a.id) ?? about.length) - (place.get(b.id) ?? about.length))
   const rulesOf = Map.groupBy(await checkableRules(tx, interview.projectId, ordered.map((f) => f.id)), (r) => r.documentId)

@@ -72,7 +72,7 @@ export type Negatable = (typeof NEGATABLE)[number]
  * them (SEE-2): with a comma between two, and with the end of a line in a tag, a model and a cost centre, whose names can hold a comma.
  */
 export const FINDER = {
-  /** The beginning of the key of a case, a whole number that another system shows, or the id of a run or an action. */
+  /** The beginning of the key of a case, a whole number that another system shows, or the id of a run, of an action or of a stop, for the runs that it has ended or held. */
   search: Search.optional(),
   /** Only those that ended within so many hours, a week at most, and whose record is still there. */
   endedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
@@ -115,8 +115,10 @@ export const FINDER = {
    * What one of the numbers above the runs is counted from: a time that is over, a first word, tokens, a cost, a conversation, a person who started it
    * or in whose name it works, the score of a judge, a wait for a person, a call of a tool, or something that a cache saved. Whoever has only a role
    * that a package names sees no scores, so none of their runs has one. `file`: one came in with it, or was written in it. `sources`: a question
-   * over several sources, `sources_refused`: one that got no answer, `sources_unmatched`: an answer in which too much found no partner. Of several, all have to
-   * hold, and `-` in front of one says that it has none: `file,-wait`.
+   * over several sources, `sources_refused`: one that got no answer, `sources_unmatched`: an answer in which too much found no partner. `left`: it ended in the middle, no other run goes on with it,
+   * and something that it has done in another system stands there (`runs.left`). `half_done`: it is open, and something that it has done there stands already. These two find the run that has started the
+   * others, and not each of them. `answers_unsourced`: an answer went on with sentences that no source says, `answers_untrue`: one that says that something was done or will be
+   * done, and nothing shows it. Of several, all have to hold, and `-` in front of one says that it has none: `file,-wait`.
    */
   has: several(Has).optional(),
   /** The ids of conversations: their answers, and the runs that these have started. */

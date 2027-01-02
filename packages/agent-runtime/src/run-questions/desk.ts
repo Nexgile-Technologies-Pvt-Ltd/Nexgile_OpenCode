@@ -388,7 +388,7 @@ export class RunQuestionDesk {
     }, 'run_questions.hold')
     const purse = new Purse({ models, atOnce: 1, hold: (usd) => store.inArea(areaId, (tx) => holdQuestionMoney(tx, day, usd, money), 'run_questions.hold_money') })
     try {
-      const said = await purse.call(request, AbortSignal.any([signal, AbortSignal.timeout(CALL_MS)]))
+      const said = await purse.call({ ...request, isWatched: true }, AbortSignal.any([signal, AbortSignal.timeout(CALL_MS)]))
       const { usage, costUsd } = said
       of.use = {
         calls: of.use.calls + 1, inputTokens: of.use.inputTokens + (usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0), outputTokens: of.use.outputTokens + (usage?.output ?? 0), costUsd: sum([of.use.costUsd, costUsd ?? '0']),

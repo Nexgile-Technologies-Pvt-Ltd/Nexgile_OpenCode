@@ -3,9 +3,10 @@
  * who may open each file by its access list (which Samba made, see lists.ts).
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, linkSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, chmodSync, linkSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, toNamespacedPath } from 'node:path'
 import { RELAY_LIMITS, RelayItem, RelayReaders } from '@nexgile/platform-client/schemas/relay'
 import type { SourceGroup, SourcePrincipal } from '@nexgile/document-systems/readers'
 import type { SourceOf } from '../src/config.ts'
@@ -42,10 +43,16 @@ function put(path: string, text = path, list = 'one group reads', at?: Date): vo
   mkdirSync(dirname(place), { recursive: true })
   writeFileSync(place, text)
   if (at) utimesSync(place, at, at)
-  listOf.set(place, listNamed(list))
+  // Windows is asked for a file under the name that may be longer than 260 characters
+  listOf.set(toNamespacedPath(place), listNamed(list))
 }
 const source = (over: Partial<SourceOf<'files'>> = {}, dir: MadeUpDirectory | null = directory): Source =>
-  filesSource({ kind: 'files', ref: 'share', name: 'Share', path: root, permissions: 'windows', shareReaders: 'everyone', directory: 'ad', leaveOut: [], ...over }, { index, directory: dir, lists: (path) => listOf.get(path) ?? null, now: () => clock })
+  filesSource({ kind: 'files', ref: 'share', name: 'Share', path: root, permissions: 'windows', shareReaders: 'everyone', directory: 'ad', leaveOut: [], ...over }, { index, directory: dir, lists: (path) => listOf.get(path) ?? null, now: () => clock, secondLookMs: 30 })
+/** Nobody may read the file any more, this account neither. Windows has no modes: there the right is denied in the list of the file. */
+function close(path: string): void {
+  if (process.platform === 'win32') execFileSync('icacls', [path, '/deny', '*S-1-1-0:(RD)'], { stdio: 'pipe' })
+  else chmodSync(path, 0)
+}
 /** Everybody of the company, as a group: its people are read from the directory. */
 const EVERYBODY = { kind: 'group' as const, externalId: 'company', name: null }
 const never = new AbortController().signal
@@ -187,6 +194,33 @@ describe('an original', () => {
     expect(await textOf(source(), id)).toEqual({ text: 'second text', version: `${at.getTime()}-11`, modifiedAt: at.toISOString() })
   })
 
+  test('that somebody still writes is no half document: it is left for the next run, before its bytes and in the middle of them', async () => {
+    const line = 'A line of the report.\n'
+    put('Report.txt', line.repeat(1_000))
+    const id = await idOf(source(), 'Report.txt')
+    const growing = setInterval(() => appendFileSync(join(root, 'Report.txt'), line), 3)
+    try {
+      await expect(textOf(source(), id)).rejects.toMatchObject({ code: 'being_edited' })
+    } finally {
+      clearInterval(growing)
+    }
+    const { body } = await source().read({ externalId: id, version: null }, never)
+    appendFileSync(join(root, 'Report.txt'), line)
+    await expect(new Response(body).text()).rejects.toMatchObject({ code: 'being_edited' })
+    // nobody writes any more
+    const { text, version } = await textOf(source(), id)
+    expect([text.length % line.length, version?.endsWith(`-${text.length}`)]).toEqual([0, true])
+  })
+
+  test('that was changed long ago is read at once, and a clock there that goes ahead holds nothing up for long', async () => {
+    put('Plan.txt', 'plan', 'one group reads', new Date(clock - 3_600_000))
+    put('Ahead.txt', 'ahead', 'one group reads', new Date(clock + 7_200_000))
+    const [plan, ahead] = [await idOf(source(), 'Plan.txt'), await idOf(source(), 'Ahead.txt')]
+    expect((await textOf(source(), ahead)).text).toBe('ahead')
+    const from = filesSource({ kind: 'files', ref: 'share', name: 'Share', path: root, permissions: 'none', leaveOut: [] } as never, { index, directory: null, lists: () => null, now: () => clock, secondLookMs: 60_000 })
+    expect((await textOf(from, plan)).text).toBe('plan')
+  })
+
   test('is not there for an id that no list named, or when it is gone', async () => {
     put('Plan.txt')
     const id = await idOf(source(), 'Plan.txt')
@@ -210,7 +244,7 @@ describe('an original', () => {
   test.skipIf(process.getuid?.() === 0)('that the account may not read is blocked, and the others go on', async () => {
     put('Plan.txt')
     const id = await idOf(source(), 'Plan.txt')
-    chmodSync(join(root, 'Plan.txt'), 0)
+    close(join(root, 'Plan.txt'))
     await expect(source().read({ externalId: id, version: null }, never)).rejects.toMatchObject({ code: 'blocked' })
   })
 })
@@ -240,7 +274,7 @@ describe('who may open a file', () => {
     put('a.txt', 'a', 'no list')
     put('b.txt', 'b', 'an entry of an object')
     put('c.txt')
-    listOf.delete(join(root, 'c.txt'))
+    listOf.delete(toNamespacedPath(join(root, 'c.txt')))
     const { byName, unknownKinds } = await readersOf(source())
     for (const file of Object.values(byName)) expect(file).toEqual({ externalId: expect.any(String), reason: 'unknown_kind' })
     expect(unknownKinds.toSorted()).toEqual(['access entry 5', 'no access list'])

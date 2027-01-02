@@ -44,6 +44,20 @@ export function isFormOf(a: string, b: string): boolean {
   return long.startsWith(short) || (short.length >= 5 && ((long.length === short.length && VOWEL_AT_END.test(a) && VOWEL_AT_END.test(b) && a.slice(0, -1) === b.slice(0, -1)) || (short.endsWith('ao') && /(?:oes|aes|aos)$/.test(long) && short.slice(0, -2) === long.slice(0, -3))))
 }
 const VOWEL_AT_END = /[aeio]$/
+const WAS_DONE = new Set('ed ing iert ierte ierten ieren ado ada ados adas ato ata aron arono aram'.split(' '))
+const NAME_OF_IT = new Set('t ts y ion ions ation ations al als ment ments ement ements ance ances ing ings ung ungen acion aciones azione azioni acao acoes o os'.split(' '))
+/** So many letters of both are the same, at least. Shorter ones begin many words that have nothing to do with each other. */
+const SAME_STEM = 5
+/**
+ * What somebody did, and the name of it: "complained" and "complaint", "inspected" and "inspection", "reklamiert" and "Reklamation". People ask with the one, and a source keeps the other. "Products"
+ * and "production" are two things, so only the forms that say that something was done count.
+ */
+export function wasDone(said: string, name: string): boolean {
+  let same = 0
+  while (same < said.length && said[same] === name[same]) same++
+  for (let stem = same; stem >= SAME_STEM; stem--) if (WAS_DONE.has(said.slice(stem)) && NAME_OF_IT.has(name.slice(stem))) return true
+  return false
+}
 const beginOf = (word: string): string => (isArabic(word) ? '' : word.slice(0, 3))
 
 export interface Term {

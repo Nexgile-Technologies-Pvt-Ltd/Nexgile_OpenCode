@@ -34,7 +34,7 @@ describe('an agent of another package', () => {
     expect(await world.over(run)).toMatchObject({ result: 'done', output: { got: { text: 'Fine.' } } })
     const inner = innerRunId(run, CALL)
     expect(await world.row(inner)).toMatchObject({ package: 'credit-check', releaseId: release, workflow: 'ask:expert', parentRunId: run, state: 'done' })
-    expect(await inArea((tx) => listRunsAround(tx, inner))).toEqual([{ runId: inner, workflow: 'ask:expert', releaseId: release, askedBy: ['lead'] }, { runId: run, workflow: 'flow', releaseId: expect.any(String) as never, askedBy: [] }])
+    expect(await inArea((tx) => listRunsAround(tx, inner))).toEqual([{ runId: inner, workflow: 'ask:expert', releaseId: release, askedBy: ['lead'], createdAt: expect.any(Date) as never }, { runId: run, workflow: 'flow', releaseId: expect.any(String) as never, askedBy: [], createdAt: expect.any(Date) as never }])
     expect(await inArea((tx) => listAskedRuns(tx, run, CALL))).toEqual([{ runId: inner, key: CALL }])
     expect((await world.events(inner, 'run.started'))[0]).toMatchObject({ startedBy: { kind: 'workflow', id: 'flow', package: 'refund', agent: 'lead' } })
     expect(notes).toEqual(['C-1'])

@@ -25,7 +25,7 @@ export interface Telling {
   deciderOf: (thing: string) => string
 }
 
-function sayRecord({ thing, label, shown: { title, part, state }, value, others }: RecordDiffers, telling: Telling): string {
+function sayRecord({ thing, label, shown: { title, part, state, held }, value, others }: RecordDiffers, telling: Telling): string {
   const nameOf = (one: string): string => telling.nameOf(one, thing)
   const of = `${title}${label === null ? '' : ` of ${quoted(label)}`}`
   const says = others.map((one) => `${nameOf(one.part)} says ${quoted(one.value)}`)
@@ -35,7 +35,7 @@ function sayRecord({ thing, label, shown: { title, part, state }, value, others 
     const more = others.length > 1 ? ` (${listed(says)})` : ''
     return `${of}: ${nameOf(part)}${state === 'decided' ? ', which counts,' : ''} has none, so this is the one of ${nameOf(first!.part)}${more}.`
   }
-  const apart = others.some(({ said }) => said === 'apart') ? ' They are in different currencies, so nobody has compared them.' : ''
+  const apart = others.some(({ said }) => said === 'apart') ? ` They are in different ${held.isInUnits ? 'units' : 'currencies'}, so nobody has compared them.` : ''
   const whose = state === 'decided' ? `${nameOf(part)} counts.` : `This answer has the one of ${nameOf(part)}.${state === 'open' ? ` ${can}` : ''}`
   return `${of}: ${nameOf(part)} says ${quoted(value)}, and ${listed(says)}. ${whose}${apart}`
 }

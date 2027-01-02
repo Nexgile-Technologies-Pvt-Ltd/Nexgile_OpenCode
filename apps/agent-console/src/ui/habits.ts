@@ -7,8 +7,10 @@ import { installAboveKeyboard } from '@nexgile/ui/above-keyboard'
 import { installAnswerInSight } from '@nexgile/ui/answer-in-sight'
 import { installAsTyped } from '@nexgile/ui/as-typed'
 import { installCutPasteNotice } from '@nexgile/ui/cut-paste'
+import { installFieldHistory } from '@nexgile/ui/field-history'
 import { installFocusWhileTyping } from '@nexgile/ui/focus-soon'
 import { installFrameFocus } from '@nexgile/ui/frame-focus'
+import { installHalfDates, type HalfDate } from '@nexgile/ui/half-dates'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { watchMovedUnder } from '@nexgile/ui/moved-under'
 import { installNumberWheel } from '@nexgile/ui/number-wheel'
@@ -26,8 +28,8 @@ import type { Address } from '../state/address.ts'
 import { watchComingBack } from './came-back.ts'
 import './habits.css'
 
-/** `leftOut`: what came along with a key that somebody pasted. Null: a blank. */
-export function lookAfterHabits(address: Address, cut: (characters: number, max: number) => string, leftOut: (left: Array<string | null>) => string): void {
+/** `leftOut`: what came along with a key that somebody pasted. Null: a blank. `half`: what a day or a time that is typed half needs. */
+export function lookAfterHabits(address: Address, cut: (characters: number, max: number) => string, leftOut: (left: Array<string | null>) => string, half: (what: HalfDate) => string): void {
   // Whoever opens something and goes back finds the page as they left it
   watchComingBack(address)
   // The browser translates the page for whoever reads neither English nor German
@@ -35,10 +37,14 @@ export function lookAfterHabits(address: Address, cut: (characters: number, max:
   installFrameFocus()
   // Somebody presses "Save" and types on in the next field: when the answer comes, the page does not take the keyboard to what came of it
   installFocusWhileTyping()
+  // The next person at this computer is not offered what this one looked for
+  installFieldHistory()
   // Why something was not done stands below its form, which can be below the window
   installAnswerInSight()
   // A name that is taken is marked at its field, a moment after the press: the keyboard goes there, and its words are read out
   installRefusedField()
+  // A 31 February, or a day without its year, is nothing for the browser, and a form would save "no end"
+  installHalfDates(half, { below: 'mt-1 max-w-72 text-label font-medium text-destructive', over: 'max-w-72 rounded-lg border border-control bg-paper px-3 py-2 text-label' })
   watchSecondClick()
   // A line that comes into a list by itself moves the next button under the hand
   watchMovedUnder()

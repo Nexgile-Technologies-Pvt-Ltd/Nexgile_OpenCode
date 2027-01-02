@@ -81,7 +81,7 @@ function Scanner({ client, orgId, source, repositories, mayManage, mayRead, isFi
           {toWrite > 0 && <p className="text-label-sm text-secondary" data-to-write={toWrite}>{counted('web.security.scanners.toWrite', toWrite)}</p>}
           {refused > 0 && <p className="text-label-sm text-secondary" data-refused-there={refused}>{counted('web.security.scanners.refusedThere', refused)}</p>}
         </div>
-        <div className="flex flex-wrap gap-2 empty:hidden">
+        <div role="group" aria-labelledby={`${id}-name`} className="flex flex-wrap gap-2 empty:hidden">
           {mayRead && !isPaused && <SecondaryButton onClick={() => run(() => client.call('security.sources.read', { params }), t('web.security.scanners.saidReads', { name }))} disabled={step.busy || isReading} className="min-h-9 gap-2" data-read-scanner=""><RefreshCw aria-hidden="true" className={`size-4 ${isReading ? 'motion-safe:animate-spin' : ''}`} />{t('web.security.scanners.readNow')}</SecondaryButton>}
           {mayManage && (
             <>
@@ -95,7 +95,7 @@ function Scanner({ client, orgId, source, repositories, mayManage, mayRead, isFi
         </div>
       </div>
       <Refused error={step.error} />
-      <button type="button" className={`${LINK} min-h-8 self-start`} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)} data-show-projects="">{t(isOpen ? 'web.security.scanners.hideProjects' : 'web.security.scanners.showProjects')}</button>
+      <button type="button" className={`${LINK} min-h-8 self-start`} aria-expanded={isOpen} aria-describedby={`${id}-name`} onClick={() => setOpen(!isOpen)} data-show-projects="">{t(isOpen ? 'web.security.scanners.hideProjects' : 'web.security.scanners.showProjects')}</button>
       {isOpen && <ScannerProjects client={client} orgId={orgId} source={source} repositories={repositories} mayManage={mayManage} onChanged={(words) => { onSaid(words); onAgain() }} />}
     </li>
   )

@@ -4,12 +4,23 @@ Nobody has to be there for an agent to begin. This page says what can start work
 
 | You want | Use | Where |
 | --- | --- | --- |
-| The same work again and again, or when something happens in your tools | A scheduled task | **Scheduled tasks** of a workstream |
+| The same work again and again, or when something happens in your tools | [A scheduled task](#make-a-scheduled-task) | **Scheduled tasks** of a workstream |
 | A tool of your own that starts work | The address of a task | **Make an address** on the page of the task |
 | Somebody who looks into an alarm, also at night | An agent for alarms | **Alerts and incidents** in the list of agents |
 | A number that gets better week after week | A goal | **Goal** in the header of a workstream |
 
 Nexgile turns these parts on for one organisation after the other. When you do not see a button that this page names, ask the person who looks after Nexgile for you.
+
+## Make a scheduled task
+
+1. Under **Cowork**, open the workspace, then **Workstreams**, then the workstream.
+2. In its header, press **More options** and then **Scheduled tasks**.
+3. Press **New scheduled task**. Say what it should do and give it a name.
+4. Under **Schedule**, choose its times, or **Only when something starts it** when it should wait for something to happen. Press **Create task**.
+
+`/schedule` in a chat of the workspace opens the same form for a task that belongs to no workstream.
+
+Each task has a page: **Toolkit**, then **Automations**, then **Scheduled**, then the task. There you choose what starts it, when a start is worth a run, and how much it may use. **Add Automation** on the same page is for something else: it asks an agent to write an automation for what happens in Nexgile itself, such as a chat that gets a label.
 
 ## What always holds
 
@@ -20,7 +31,7 @@ Nexgile turns these parts on for one organisation after the other. When you do n
 
 ## Start a task when something happens
 
-1. Open a scheduled task. Under **When …** stands everything that starts it.
+1. Open the page of a [scheduled task](#make-a-scheduled-task). Under **When …** stands everything that starts it.
 2. Press **Add another start** and type what you wait for: an alarm, a ticket, a pull request, a message in a channel, a release. The list shows first what is connected already. For the rest it says how to connect it, or whom to ask.
 3. Choose where it listens, and what has to fit, such as a label or a branch.
 4. Press **Try it**. It takes the last event of this kind, shows whether it would start the task and what the run would get, and starts nothing.
@@ -33,7 +44,7 @@ What changes in a pull request in the first minute or so belongs to its opening.
 
 ## Let a tool of your own start it
 
-**Make an address** gives the task a web address of its own. Whatever can send a message there, a build, a form, a monitor or a script, starts the task, and the run gets what the message said. The address is shown once. Whoever has it can start this task and nothing else, so keep it where your tool keeps its passwords. **Make a new address** ends the old one at once. Ask for a signature when your tool can send one.
+On the page of the task, **Make an address** gives the task a web address of its own. Whatever can send a message there, a build, a form, a monitor or a script, starts the task, and the run gets what the message said. The address is shown once. Whoever has it can start this task and nothing else, so keep it where your tool keeps its passwords. **Make a new address** ends the old one at once. Ask for a signature when your tool can send one.
 
 ## Only what is worth a run
 
@@ -59,7 +70,7 @@ Every task has limits from the beginning, also when nobody sets any. They stand 
 It begins when an alarm comes, reads the code, the logs and the numbers, and says what most likely broke and what to do now. It changes nothing in a running system. Many alarms at once are one incident with one report.
 
 1. Connect your monitoring to a project in Specs first, so that its alarms arrive there.
-2. Open **Alerts and incidents**, and press **Set it up**. Say which alarms, which repositories, which workspace, and where the logs are.
+2. Open **Cowork**, **Overviews**, **Alerts and incidents**, and press **Set it up**. Say which alarms, which repositories, which workspace, and where the logs are.
 3. Choose where it reports: a channel, or only the page.
 4. Leave the repair off in the beginning. When you allow it, the agent opens a pull request, and a person reads and merges it.
 

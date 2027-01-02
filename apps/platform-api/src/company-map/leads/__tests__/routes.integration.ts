@@ -56,6 +56,13 @@ describe('what the page shows', () => {
     await change({ leads: { name: 'crm', country: 'erp' } })
     await w.a.approve('thing/client')
   })
+  test('another text of one of its systems is approved: the numbers are on their way again, and nobody reads that nobody has ever counted', async () => {
+    await w.a.change('object/erp-client', { description: 'Who buys on account.' })
+    expect(await view()).toMatchObject({ isCounting: true, counted: null, why: null })
+    await w.look()
+    expect(await w.count()).toBe('counted')
+    expect(await view()).toMatchObject({ isCounting: false, counted: { things: CLIENTS } })
+  })
 })
 
 describe('counting again', () => {

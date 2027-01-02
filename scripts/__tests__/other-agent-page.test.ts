@@ -21,7 +21,7 @@ type Settings = ReturnType<typeof settingsOf>
 const URL = 'https://freight.example.com/.well-known/agent-card.json'
 const EVERYWHERE: Settings = {
   url: URL, agent_at: 'https://agents.example.com', skills: { 'find-shipment': 'reads', 'change-delivery-day': 'changes' }, hide: ['name', 'address'],
-  tls: 'verify', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n', client_certificate: true, signed: true, seconds: 90, days: 3, a_minute: 3, call_back: true, at_once: 4, per_second: 10, number_header: 'X-Correlation-ID',
+  tls: 'verify', ca: '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n', client_certificate: true, signed: true, seconds: 90, days: 3, a_minute: 3, call_back: true, at_once: 4, per_second: 10, per_day: 50_000, number_header: 'X-Correlation-ID',
 }
 const WAYS: Record<string, unknown> = {
   basic: { basic: { user: 'agents' } },

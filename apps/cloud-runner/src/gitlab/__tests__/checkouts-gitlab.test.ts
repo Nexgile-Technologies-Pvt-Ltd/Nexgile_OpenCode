@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { GitCredentialsResponse, RunnerRepository } from '@nexgile/platform-client/internal'
 import { startFakeGitLab, type FakeGitLab } from '../../../../platform-api/test/fakes/fake-gitlab.ts'
-import { lineIn } from '../../__tests__/helpers/line-in.ts'
+import { lineIn, shortFolder } from '../../__tests__/helpers/line-in.ts'
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import type { PlatformApi } from '../../platform-api.ts'
 import { Checkouts, classifyGitError, repositoryKey, validateRepository } from '../../github/checkouts.ts'
@@ -77,7 +77,7 @@ beforeAll(async () => {
     allows: () => false,
     refused: () => false,
   }
-  const sock = lineIn(mkdtempSync('/tmp/cogl-'), 'git.sock')
+  const sock = lineIn(shortFolder('cogl-'), 'git.sock')
   socket = await startCredentialSocket({ path: sock, broker, host: hostOf(GITHUB), allowHttp: true, hostTokens })
   env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1', http_proxy: '', HTTP_PROXY: '', https_proxy: '', HTTPS_PROXY: '' }
 }, 60_000)
@@ -284,6 +284,29 @@ describe('Checkouts: GitLab repositories against the fake GitLab', () => {
     expect(gitIn(path, ['log', '-1', '--format=%s', 'origin/main'])).toBe('later')
     expect(lines.filter(l => l.includes('github.checkout') && l.includes('"result":"ok"')).map(l => /"action":"(\w+)"/.exec(l)?.[1])).toEqual(['clone', 'fetch'])
     expect(lines.join('\n')).not.toContain(TOKEN_A)
+  }, 60_000)
+
+  test('the host does not say who the connection is: commits have a name all the same, and the right one as soon as it is known', async () => {
+    const root = freshRoot('nobody')
+    const guess = { name: 'Nexgile Cloud', email: 'oauth2@noreply.127.0.0.1', isGuess: true }
+    let said: typeof guess | { name: string; email: string } = guess
+    const { checkouts } = make(root, { identityFor: async () => said })
+    checkouts.setRepositories([glRepo('acme/platform/api', root)], '1')
+    await checkouts.sync()
+    const path = join(root, 'acme', 'platform', 'api')
+    const author = () => {
+      // as in a workspace without a GitHub connection: nothing but the checkout itself says who commits
+      execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'x'], { cwd: path, env: { ...env, HOME: dir, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } })
+      return gitIn(path, ['log', '-1', '--format=%an <%ae>'])
+    }
+    expect(author()).toBe('Nexgile Cloud <oauth2@noreply.127.0.0.1>')
+    said = { name: 'Shop bot', email: 'bot@contoso.test' }
+    await checkouts.sync()
+    expect(author()).toBe('Shop bot <bot@contoso.test>')
+    // the host is away again: what is known stays
+    said = guess
+    await checkouts.sync()
+    expect(author()).toBe('Shop bot <bot@contoso.test>')
   }, 60_000)
 
   test('a connection PLT-06 marked invalid and a repository without a token fail with their text, and Git is not run', async () => {

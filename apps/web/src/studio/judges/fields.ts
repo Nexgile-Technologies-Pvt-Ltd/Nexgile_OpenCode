@@ -1,8 +1,11 @@
 /** What a person writes about a judge (QUA-1), as the fields of its file. Which file that makes is said by the format, and whether it is right by its check. */
+import type { TFunction } from 'i18next'
+import type { z } from 'zod'
 import { ableKinds, kindsOf, patternProblem, uselessIn } from '@nexgile/agent-spec/judges'
 import { goodFromOf, JudgeSchema, type Json, type JudgeScale, type JudgeSees, type JudgeSeverity, type JudgeValues, type PackageJudge, PACKAGE_LIMITS, rangeOfScale, type ScriptLanguage, type ScriptLimits } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
+import { formatNumber } from '../../format'
 import { severityWithin } from './severity-fields'
 import { kindOfScale } from './words'
 
@@ -87,14 +90,23 @@ export const isSame = (a: Draft, b: Draft): boolean => {
   return inOrder(a) === inOrder(b)
 }
 
+/** What is wrong with a field: a key of ours with its values, or a sentence of the format. */
+export type JudgeProblem = { key: string; values?: Record<string, string> } | { text: string }
+export const problemWords = (t: TFunction, problem: JudgeProblem): string => ('key' in problem ? t(problem.key, problem.values) : problem.text)
+/** Of a number that is too small or too large the format speaks in the words of its code. */
+const wordsOf = (issue: z.core.$ZodIssue): JudgeProblem =>
+  issue.code === 'too_small' && (issue.origin === 'int' || issue.origin === 'number') ? { key: 'common.number.rangeLeast', values: { least: formatNumber(Number(issue.minimum)) } }
+    : issue.code === 'too_big' && (issue.origin === 'int' || issue.origin === 'number') ? { key: 'common.number.rangeMost', values: { most: formatNumber(Number(issue.maximum)) } }
+      : { text: issue.message }
+
 /**
  * What is wrong, by the way to the field: a key of ours for what a form often misses, and else the sentence of the format. A list of lines has
  * one word for all of them: an empty line is left out, so its place in the file is not the one that the person sees.
  */
-export function problemsOf(draft: Draft): Map<string, { key: string } | { text: string }> {
+export function problemsOf(draft: Draft): Map<string, JudgeProblem> {
   const file = cleaned(draft)
-  const found = new Map<string, { key: string } | { text: string }>()
-  const add = (path: string, problem: { key: string } | { text: string }) => { if (!found.has(path)) found.set(path, problem) }
+  const found = new Map<string, JudgeProblem>()
+  const add = (path: string, problem: JudgeProblem) => { if (!found.has(path)) found.set(path, problem) }
   if (file.title === '') add('title', { key: 'studio.judges.form.missing.title' })
   if (file.check === undefined && file.code === undefined && !file.question) add('question', { key: 'studio.judges.form.missing.question' })
   if (typeof file.scale === 'object') {
@@ -104,10 +116,11 @@ export function problemsOf(draft: Draft): Map<string, { key: string } | { text: 
   if (file.real_work?.length === 0) add('real_work', { key: 'studio.judges.form.missing.realWork' })
   file.examples?.forEach(({ answer }, index) => { if (answer === '') add(`examples.${index}.answer`, { key: 'studio.judges.form.missing.answer' }) })
   if (found.has('scale')) return found
-  for (const { path, message } of JudgeSchema.safeParse({ id: 'x', version: 1, ...file }).error?.issues ?? []) {
+  for (const issue of JudgeSchema.safeParse({ id: 'x', version: 1, ...file }).error?.issues ?? []) {
+    const { path } = issue
     const [first, second, third] = path
     // the title and the question are said above, and the whole judge only when nothing else is
-    if (path.length === 0 ? found.size === 0 : !found.has(String(first))) add(first === 'examples' && typeof second === 'number' ? `examples.${second}.${String(third)}` : first === 'check' || first === 'code' ? path.join('.') : String(first ?? 'title'), { text: message })
+    if (path.length === 0 ? found.size === 0 : !found.has(String(first))) add(first === 'examples' && typeof second === 'number' ? `examples.${second}.${String(third)}` : first === 'check' || first === 'code' ? path.join('.') : String(first ?? 'title'), wordsOf(issue))
   }
   if (file.severity && uselessIn(file.severity, badScaleOf(file)).length > 0) add('severity', { key: 'studio.judges.form.missing.severity' })
   const pattern = file.check?.kind === 'pattern' && typeof file.check.pattern === 'string' ? patternProblem(file.check.pattern) : null

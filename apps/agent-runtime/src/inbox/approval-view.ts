@@ -8,6 +8,7 @@ import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
 import { asPutOff, filesShown, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
   getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listNotReached, listQuestionsAbout, listRuns, namesOfIds,
+  SENDER_DOUBTS,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
 import type { AnswerTimes } from '@nexgile/agent-runtime/work-time'
@@ -28,12 +29,14 @@ import { asOpenTo } from './files-of-others.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
 import { Fields, fieldsOfRequest, inOrder, readable } from './fields.ts'
+import { FarAbove, farAboveView } from './far-above.ts'
 import { NotReached, notReachedView } from './not-reached.ts'
 import { nameOfOutside, OutsideRuleView, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayCare, mayDecideNow, Sight, sightOfApproval } from './sight.ts'
 import { atTheirPlaces, sentencesOfApproval, SentencesView } from './sentences-view.ts'
 import { TrueValues, withTrueValues } from './true-values.ts'
+import { TwoWays, twoWaysView } from './two-ways.ts'
 
 /** Values of a case, in the form in which the action or the system has them. */
 const Values = z.record(z.string(), z.unknown())
@@ -146,7 +149,15 @@ export const ApprovalView = z.object({
   standIn: z.string().nullable(),
   /** Since when the stand-in is asked too. */
   standInAskedAt: Time.nullable(),
+  /** The stand-in was asked before the deadline, because too few of those who are asked first were here. */
+  passedOn: z.boolean(),
   handedOverBy: z.string().nullable(),
+  /** What of it is far above the ones before that got their yes, as it was when it was asked. Empty too when whoever reads this does not see the values. */
+  farAbove: z.array(FarAbove),
+  /** An email stands behind it, as it was when it was asked, and nothing proves that it comes from the address in it. `failed`: the check has shown that it does not. Null: nothing of the kind. */
+  mailSender: z.enum(SENDER_DOUBTS).nullable(),
+  /** Its days and numbers that stand in a text where they can be read two ways. Empty too when whoever reads this does not see the values. */
+  twoWays: z.array(TwoWays),
   /** Those who were asked and whom no email about it reaches, while it waits. */
   notReached: z.array(NotReached),
   askedAt: Time,
@@ -288,8 +299,8 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
-    peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
-    notReached: found.notReached,
+    peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
+    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, twoWays: shows && request ? twoWaysView(request) : [], notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),

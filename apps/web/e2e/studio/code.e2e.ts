@@ -108,7 +108,7 @@ const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string
   ['read', 'look', 'title: Look, description', 'title: Look it up, description', 'Look it up'],
   ['rule', 'judge', 'title: Judge', 'title: Judge it', 'Judge it'],
   ['action', 'close', 'title: Close', 'title: Close it', 'Close it'],
-  ['ask', 'ask', 'deadline: 1h', 'deadline: 2h', 'After 2 hours without an answer'],
+  ['ask', 'ask', 'deadline: 1h', 'deadline: 2h', 'After 2 hours (only working hours count) without an answer'],
   ['choose', 'fork', 'title: Fork', 'title: Two ways', 'Two ways'],
   ['parallel', 'both', 'title: Both', 'title: Side by side', 'Side by side'],
   ['each', 'every', 'max: 10', 'max: 12', 'at most 12'],

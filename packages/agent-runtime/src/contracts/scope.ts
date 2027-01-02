@@ -56,3 +56,6 @@ export interface Problem {
   /** What a program can use to say it better, such as the limit and what is left of it. */
   details?: Json
 }
+
+/** How a run ended that is over only for a new one to go on with its work, such as with the release of today after a stop. Whoever waits for the work waits on (docs/agents/programs.md#when-the-work-goes-on-as-a-new-run). */
+export const GOES_ON_AS_NEW = 'goes_on_as_new'

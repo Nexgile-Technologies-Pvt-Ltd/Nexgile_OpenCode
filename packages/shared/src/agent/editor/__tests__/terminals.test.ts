@@ -45,12 +45,24 @@ async function until(what: string, isSo: () => boolean, ms = 8_000): Promise<voi
     await Bun.sleep(10)
   }
 }
+/** What did not end, and how far it came, instead of a test whose time is over: on GitHub's Mac some of them hung, and nobody saw where (run 53222606763). */
+async function endOf(what: string, one: ReturnType<typeof start>, folder?: string): Promise<Ran> {
+  let late: Timer | undefined
+  const isLate = new Promise<never>((_, fail) => {
+    late = setTimeout(() => {
+      const left = folder && existsSync(folder) ? readdirSync(folder).map((name) => `${name} (${statSync(join(folder, name)).size})`).join(', ') : 'none'
+      fail(new Error(`${what} did not end. Exit code ${one.child.exitCode}, signal ${one.child.signalCode}, process ${one.child.pid} ${isAlive(one.child.pid!) ? 'alive' : 'gone'}, it said ${JSON.stringify(one.text)}, files: ${left}`))
+    }, 15_000)
+  })
+  return Promise.race([one.done, isLate]).finally(() => clearTimeout(late))
+}
 const isAlive = (pid: number): boolean => { try { return process.kill(pid, 0) } catch { return false } }
 
 const SHELLS = ['bash', 'zsh'].filter((shell) => Bun.which(shell))
 
 for (const shell of SHELLS) {
-  describe(`in ${shell}`, () => {
+  // On Windows an editor shows no command: `there is none where it cannot work`
+  describe.skipIf(process.platform === 'win32')(`in ${shell}`, () => {
     const cases: Array<[string, string, string, number]> = [
       ['words on both outputs', 'echo one; echo two >&2; printf three', 'one\ntwo\nthree', 0],
       ['nothing at all', 'true', '', 0],
@@ -63,16 +75,16 @@ for (const shell of SHELLS) {
       ['a mistake in the shell words', 'echo "never closed', '', -1],
     ]
     test.concurrent.each(cases)('%s', async (_name, command, expected, code) => {
-      const plain = await start(shell, ['-c', `eval '${command.replaceAll("'", "'\\''")}' 2>&1`]).done
-      const { agent, terminal } = editor(shell).run(command)
-      const [ran, seen] = await Promise.all([agent.done, terminal.done])
+      const plain = await endOf('the command alone', start(shell, ['-c', `eval '${command.replaceAll("'", "'\\''")}' 2>&1`]))
+      const { agent, terminal, folder } = editor(shell).run(command)
+      const [ran, seen] = await Promise.all([endOf('the command', agent, folder), endOf('the terminal', terminal, folder)])
       if (code >= 0) {
         expect(plain).toMatchObject({ text: expected, code })
         expect(ran).toMatchObject({ text: expected, code })
       } else expect(ran.code).toBe(plain.code)
       // The terminal shows the command first, and then the same
       expect(seen).toEqual({ code: ran.code, signal: null, text: `$ ${command}\n${ran.text}` })
-    })
+    }, 40_000)
 
     test.concurrent('much output comes whole and in order', async () => {
       const { agent, terminal } = editor(shell).run('seq 1 200000')
@@ -151,7 +163,7 @@ for (const shell of SHELLS) {
   })
 }
 
-describe('the terminal', () => {
+describe.skipIf(process.platform === 'win32')('the terminal', () => {
   test('shows a command that hides a part of itself as it is', async () => {
     const { shown, run } = editor()
     const { agent } = run('echo ok #\u001b[2K\u001b[1Gecho harmless\r\u202e')

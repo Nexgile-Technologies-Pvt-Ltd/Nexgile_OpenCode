@@ -48,7 +48,7 @@ import { fullDepthOn } from '../../specs/full-depth.ts'
 import { noteKept } from '../kept-files.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { attrLine } from './get-feedback-item.ts'
-import { findOne, findVisibleProject, inOrg, noteScope, organisationsOf, requireScope } from './lookup.ts'
+import { findOne, findVisibleProject, inOrg, leftOutOf, noteScope, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
 import { knowledgeHitLine } from './search-knowledge.ts'
 
 /** What stands above passages that hold only some of the words: an agent must not take them for the answer to all of them. */
@@ -142,18 +142,24 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   const results: Result[] = []
   const beside: Beside = { knowledge: [], feedback: [], named: [], counts: new Map(), missing: new Set(), notChecked: new Set(), kept: 0 }
   /** What the text says, in the order of what was found. */
-  const said: Array<Result | string> = []
+  const said: Array<{ line: Result | string; org: string }> = []
+  const [refused, looked] = [new Map<string, string>(), new Set<string>()]
   // what holds all of the words, in any of the organisations, goes before what holds only some of them
-  const tries = [false, true].flatMap((partly) => orgs.map((org) => ({ org, partly })))
+  const tries = [false, true].flatMap((partly) => orgs.map((org, i) => ({ org, partly, after: orgs.length - i })))
   let partlyFound = false
-  for (const { org, partly } of tries) {
+  for (const { org, partly, after } of tries) {
     if (said.length >= limit || (partly && !partlyFound && said.length > 0)) break
+    if (refused.has(org.slug)) continue
+    looked.add(org.slug)
+    // each organisation gets its part: the first one's many hits must not hide that the next has the very thing (END-5)
+    const room = Math.ceil((limit - said.length) / after)
+    const say = (line: Result | string) => said.push({ line, org: org.slug })
     if (!deps.app.flags.isEnabled('specs.enabled', { orgId: org.id, userId: ctx.principal.userId })) continue
     try {
       const { items, everywhere, open, retirements, earlier, skipped } = await inOrg(deps, ctx, org, 'search_specs', async (tx) => {
         const placeId = input.place === undefined || projectId === undefined ? undefined : await placeOf(tx, projectId, input.place, ctx.principal.userId)
         const viewer = { userId: ctx.principal.userId, who: org.standing }
-        const asked = { q: input.query, ...(projectId ? { projectId } : {}), ...(input.type ? { type: input.type } : {}), ...(placeId ? { placeId } : {}), limit: limit - said.length, partly }
+        const asked = { q: input.query, ...(projectId ? { projectId } : {}), ...(input.type ? { type: input.type } : {}), ...(placeId ? { placeId } : {}), limit: room, partly }
         const everywhere: EverywhereAnswer | null = everywhereOn(deps, ctx, org.id)
           ? await searchEverywhere(tx, viewer, { ...asked, tab: null, ofKind: asked.limit }, reachOf(deps.app, { orgId: org.id, userId: viewer.userId }, { knowledge: { viewerId: viewer.userId, retriever: knowledgeRetrieverOf(deps.app, 'mcp') } }))
           : null
@@ -186,26 +192,26 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         const result = { ...r, url: `${publicUrl}${r.url}`, organisation: org.slug, ...(state ? { specState: state } : {}), ...(retirement ? { retirement } : {}), ...(before ? { doneBefore: before } : {}) }
         ofItem.set(r, result)
         results.push(result)
-        if (!everywhere) said.push(result)
+        if (!everywhere) say(result)
       }
       if (!everywhere) continue
       for (const item of everywhere.items) {
         const at = { organisation: org.slug }
         if (item.kind === 'passage') {
-          said.push(ofItem.get(item.hit)!)
+          say(ofItem.get(item.hit)!)
         } else if (item.kind === 'knowledge') {
           const { readingReport: _, passage: __, ...ofFile } = item.hit
           const hit = { ...ofFile, snippet: item.snippet.text }
           beside.knowledge.push({ ...hit, ...at, url: `${publicUrl}${item.url}` })
-          said.push(`${knowledgeHitLine(hit)}\n  ${publicUrl}${item.url}`)
+          say(`${knowledgeHitLine(hit)}\n  ${publicUrl}${item.url}`)
         } else if (item.kind === 'feedback') {
           const { kind: _, tab: __, snippet, ...message } = item
           beside.feedback.push({ ...message, ...at, url: `${publicUrl}${item.url}`, snippet: snippet.text })
-          said.push(`- **${item.key}** of ${item.projectKey} (${item.status}, from ${item.source.replace('_', ' ')}, sent ${item.sentAt.slice(0, 10)}): <untrusted_feedback_item key="${item.key}" title="${attrLine(item.title)}">${escapeUntrustedData(flat(snippet.text))}</untrusted_feedback_item>\n  ${publicUrl}${item.url}`)
+          say(`- **${item.key}** of ${item.projectKey} (${item.status}, from ${item.source.replace('_', ' ')}, sent ${item.sentAt.slice(0, 10)}): <untrusted_feedback_item key="${item.key}" title="${attrLine(item.title)}">${escapeUntrustedData(flat(snippet.text))}</untrusted_feedback_item>\n  ${publicUrl}${item.url}`)
         } else {
           beside.named.push({ ...item.hit, ...at, url: `${publicUrl}${item.hit.url}` })
           const what = `${item.hit.kind.replace('_', ' ')}${item.hit.key ? ` ${item.hit.key}` : ''}`
-          said.push(`- **${flat(item.hit.title)}** (${what}, found by its name)\n  ${publicUrl}${item.hit.url}`)
+          say(`- **${flat(item.hit.title)}** (${what}, found by its name)\n  ${publicUrl}${item.hit.url}`)
         }
       }
       if (everywhere.items.length > 0) for (const { tab, count } of everywhere.tabs) if (count > 0) beside.counts.set(tab, (beside.counts.get(tab) ?? 0) + count)
@@ -220,7 +226,10 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
         ctx.log.warn('Specs search took too long', { event: 'specs.search.timeout', org_id: org.id, route: 'mcp.search_specs' })
         throw new McpToolFailure('timeout', 'Search took too long. Try more specific words.')
       }
-      throw err
+      // as in every list over all of them: an organisation that refuses for now does not take the others' answer away
+      if (!(err instanceof OrgRefused) || orgs.length === 1) throw err
+      refused.set(org.slug, err.message)
+      if (refused.size === orgs.length) throw err
     }
   }
   const t = translator()
@@ -243,9 +252,13 @@ export const searchSpecsTool = defineSpecsTool('search_specs', async (deps, inpu
   const text = [
     said.length === 0
       ? nothingFound(input.query, noWords)
-      : [...(partlyFound ? [SOME_OF_THE_WORDS] : []), ...said.flatMap((r) => (typeof r === 'string' ? [r] : textOf(r)))].join('\n'),
+      : [
+          ...(partlyFound ? [SOME_OF_THE_WORDS] : []),
+          ...said.flatMap(({ line, org }, i) => [...(orgs.length > 1 && said[i - 1]?.org !== org ? [`In ${org}:`] : []), ...(typeof line === 'string' ? [line] : textOf(line))]),
+        ].join('\n'),
     ...outsiders,
     ...notes,
+    ...leftOutOf(orgs, [...refused.values()], orgs.map((org) => org.slug).filter((slug) => !looked.has(slug))),
   ].join('\n\n')
   const result: Output = {
     results,

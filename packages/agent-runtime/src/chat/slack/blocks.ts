@@ -46,8 +46,23 @@ export function markdownOf(text: string): string {
     if (link === null) whole = whole.replaceAll(raw, () => words)
     else if (host !== null) whole = whole.replaceAll(raw, () => `${raw} (${host})`)
   }
-  return whole.replace(CALLS, '<\u2060')
+  return rewritten(whole).replace(CALLS, '<\u2060')
 }
+/**
+ * Slack names the signs before which a stroke means nothing, and says nothing of HTML (https://docs.slack.dev/reference/block-kit/blocks/markdown-block, read on
+ * 2 January 2027). Whatever it does not name is written so that it is right in both cases. Code stays as it is.
+ */
+const WRITTEN = /(`{3,}|~{3,})[^]*?(?:\n[ >]*\1|(?![^]))|(`+)(?!`)[^]*?(?<!`)\2(?!`)|(?<!\\~)\\([<>$^:=\n]|~(?!\\~))|\\[^]|<u>([^<]*)<\/u>|[ \t]*<br\s*\/?>[ \t]*|^((?:> ?|[ \t])*)___$/gim
+const rewritten = (text: string): string => text.replace(WRITTEN, (all, fence, code, sign: string | undefined, underlined: string | undefined, before: string | undefined, at: number) => {
+  if (fence !== undefined || code !== undefined) return all
+  if (sign !== undefined) return sign
+  if (underlined !== undefined) return underlined
+  if (before !== undefined) return `${before}---`
+  if (all.startsWith('\\')) return all
+  // a cell has one line
+  const line = text.slice(text.lastIndexOf('\n', at) + 1, at)
+  return /^[ >]*\|/.test(line) ? (/^\s*•/.test(text.slice(at + all.length)) ? ' ' : ' · ') : '\n'
+})
 
 const rich = (pieces: readonly Piece[], id?: string): Block => ({ type: 'rich_text', ...(id !== undefined && { block_id: id }), elements: [{ type: 'rich_text_section', elements: pieces }] })
 const words = (text: string, style?: object): Piece => ({ type: 'text', text, ...(style && { style }) })

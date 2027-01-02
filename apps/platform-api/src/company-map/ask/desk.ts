@@ -18,6 +18,7 @@ import { columnsOf, noteFor, notesFor, type Offer, rowsOf, type Source, wordsOf 
 import type { AskedAcross } from '../across/ask.ts'
 import { answerFor } from '../across/runner-routes.ts'
 import type { LooksFor, ToldMap } from '../across/told.ts'
+import { timesBeside } from './time-before.ts'
 import type { Known } from '@nexgile/shared/databases/model-words'
 
 /** Characters of columns that the model gets before it asks for them. */
@@ -144,7 +145,7 @@ People of the organisation have written down and approved what their words and n
 4. Use count, with the SQL of one source, only for what the map does not have. The card then says that the number is not out of the company map.
 5. When a count is refused, you are told why. Put it right and count again. When the map says that two meanings are possible, or the question can mean two of its numbers, use ask_back. First hold each meaning against every word of the question: one that a word of it rules out is no second meaning. "How many do we have?" is what is there now, and never what was sold or came in.
 6. What the map names as giving no answer now: call count_with_map with it all the same, or cannot_answer with stopped. The app then says why there is no number. Never work it out in another way.
-7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, and how many customers fit is row: how_many. A table of the parts is no answer to that. Never round: the app does it. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
+7. Answer what was asked, in the shape in which it was asked. For one number the query gives one row with this number: a share is 100 * turnover FILTER (WHERE …) / turnover, a change is 100 * (now - before) / before, the average month is SELECT avg(turnover) FROM (SELECT date_trunc('month') AS month, turnover FROM … GROUP BY 1), and how many customers fit is row: how_many. A table of the parts is no answer to that. Never round: the app does it. When you cannot write the query for it, use cannot_answer, and never give another one in its place.
 8. That no number has the name of what is asked is no reason to stop. Count it over the tables and their links, and in check_query once more, over another source where one holds the same. Say in no_check when there is no second way:
 - who ordered for the first time in spring, or has never ordered: SELECT count(*) FROM the customers, with one EXISTS or NOT EXISTS for each time that the question names. Who ordered in each of three years has three of them, and the answer is one number and not three
 - whose open invoices are more than their limit: GROUP BY the number of the customer HAVING sum(…) > max(the limit), and row: how_many
@@ -177,6 +178,8 @@ export interface EarlierQuestion {
   whole: string | null
   statement: string | null
   source: string | null
+  /** The days that its words of a time stood for, over the company map. */
+  days?: string | undefined
 }
 
 export interface DeskOptions {
@@ -278,11 +281,12 @@ export class Desk {
     if (cleaned === null) return null
     const [told, ofMap, nearest] = [cleaned.slice(0, parts.length), cleaned[parts.length]!, cleaned[parts.length + 1]!]
     const before = earlier.map((one, at) => `${at + 1}. "${oneLine(one.whole ?? one.question)}"${one.statement ? `, counted in "${one.source}" with:\n${cleaned[parts.length + 2 + at]}` : ''}`)
+    const beside = timesBeside(earlier.at(-1)?.days)
     return [
       about(map !== null), ...(hasSigns ? [hasSigns] : []), ...(map ? [`WHAT THE COMPANY MAP SAYS\n${ofMap}`, 'THE SOURCES BY THEMSELVES, for what the company map does not have'] : []), ...told,
       `WHAT CAN BE ANSWERED, for cannot_answer:\n${nearest || 'nothing is listed'}`,
       `It is ${today} in the time zone of the person, ${timeZone}.`,
-      ...(before.length > 0 ? [`The person has asked before, the oldest first:\n${before.join('\n')}\nThe new question may go on from number ${before.length} ("and in France?", "by month"). Then keep everything that was meant in number ${before.length}, also its conditions and its time, and change only what the new one says.${before.length > 1 ? ' Do not add the times or the conditions of those before it.' : ''} When it stands for itself, it has nothing to do with the earlier ones.\nYou do not see what came out. When the new question speaks of it ("this customer", "these ten", "the second one"), get it first: ask the same as before once more with a tool that shows you the rows, also with its time, and then count for exactly what it names. What is the largest at another time can be another one.`] : []),
+      ...(before.length > 0 ? [`The person has asked before, the oldest first:\n${before.join('\n')}\nThe new question may go on from number ${before.length} ("and the year before?", "by month", "is that more than planned?"). Then keep everything that was meant in number ${before.length}, also its conditions and its time, and change only what the new one says. "It", "that" and "they" are what number ${before.length} counted: a share stays a share and a margin a margin, also at another time and split by something else.${beside === null ? '' : ` ${beside}`}${before.length > 1 ? ' Do not add the times or the conditions of those before it.' : ''} When it stands for itself, it has nothing to do with the earlier ones.\nYou do not see what came out. When the new question speaks of it ("this customer", "these ten", "the second one"), get it first: ask the same as before once more with a tool that shows you the rows, also with its time, and then count for exactly what it names. What is the largest at another time can be another one.`] : []),
     ].join('\n\n')
   }
 

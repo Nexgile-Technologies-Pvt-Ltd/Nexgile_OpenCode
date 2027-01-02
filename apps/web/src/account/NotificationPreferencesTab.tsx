@@ -254,17 +254,19 @@ export default function NotificationPreferencesTab() {
                   const email = switchValue(snap.rows, orgId, info, 'email', snap.fixed)
                   const fixed = fixedIn(snap.fixed, orgId, info.type).map(one => memberships.find(m => m.orgId === one)).filter(one => one !== undefined).map(one => spaceName(one, t))
                   const fixedNote = `${id}-fixed-${info.type}`
+                  // Some kinds have the same title (a document was shared: with a colleague, with a guest), so a switch also says what its kind is about
+                  const about = `${id}-about-${info.type}`
                   return (
                     <tr key={info.type} className="border-b border-border/60 align-top last:border-0" data-preferences-type={info.type}>
                       <th scope="row" className="px-3 py-3 text-start font-normal sm:px-5">
                         <span className="block font-medium text-foreground">{title}</span>
-                        <span className="block max-w-3xl text-muted-foreground">{t(descriptionKeyOf(info.type), wording)}</span>
+                        <span id={about} className="block max-w-3xl text-muted-foreground">{t(descriptionKeyOf(info.type), wording)}</span>
                         {info.mandatory && <span className="block text-foreground/65" aria-hidden="true">{t('web.notifications.mandatory')}</span>}
                         {!info.mandatory && fixed.length > 0 && <span id={fixedNote} dir="auto" className="block text-foreground/65" data-preferences-fixed="">{t('web.notifications.preferences.fixed', { names: formatList(fixed) })}</span>}
                       </th>
                       <td className="px-2 py-2 text-center">
                         {hasSwitch(info, 'in_app') ? (
-                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} disabled={inApp.locked} describedBy={inApp.locked ? fixedNote : undefined} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
+                          <Switch name={`${info.type}:in_app`} checked={inApp.enabled} disabled={inApp.locked} describedBy={inApp.locked ? `${fixedNote} ${about}` : about} label={t('web.notifications.preferences.inAppOf', { title })} onChange={next => change(info, 'in_app', next)} />
                         ) : (
                           <>
                             <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
@@ -275,7 +277,7 @@ export default function NotificationPreferencesTab() {
                       {hasPush && (
                         <td className="px-2 py-2 text-center">
                           {hasSwitch(info, 'push') ? (
-                            <Switch name={`${info.type}:push`} checked={switchValue(snap.rows, orgId, info, 'push').enabled} label={t('web.notifications.preferences.pushOf', { title })} onChange={next => change(info, 'push', next)} />
+                            <Switch name={`${info.type}:push`} checked={switchValue(snap.rows, orgId, info, 'push').enabled} describedBy={about} label={t('web.notifications.preferences.pushOf', { title })} onChange={next => change(info, 'push', next)} />
                           ) : (
                             <>
                               <span className="text-foreground/50" aria-hidden="true">{'–'}</span>
@@ -289,7 +291,7 @@ export default function NotificationPreferencesTab() {
                           name={`${info.type}:email`}
                           checked={email.enabled}
                           disabled={email.locked}
-                          describedBy={email.locked ? (info.mandatory ? mandatoryNote : fixedNote) : undefined}
+                          describedBy={email.locked ? `${info.mandatory ? mandatoryNote : fixedNote} ${about}` : about}
                           label={t('web.notifications.preferences.emailOf', { title })}
                           onChange={next => change(info, 'email', next)}
                         />

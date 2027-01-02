@@ -17,7 +17,8 @@ const HAND_ON: Record<string, string> = {
 
 async function* sources(): AsyncGenerator<{ file: string; text: string }> {
   for (const folder of FOLDERS) {
-    for await (const name of new Bun.Glob('**/*.ts').scan(join(ROOT, folder))) {
+    for await (const found of new Bun.Glob('**/*.ts').scan(join(ROOT, folder))) {
+      const name = found.replaceAll('\\', '/')
       if (!/(^|\/)(__tests__|testing)\//.test(name)) yield { file: `${folder}/${name}`, text: await Bun.file(join(ROOT, folder, name)).text() }
     }
   }
@@ -38,7 +39,8 @@ test('each part that writes to people asks whether the area is there for tests',
 
 test('the title of a window of the Console is written in one place, which says it too', async () => {
   const places: string[] = []
-  for await (const name of new Bun.Glob('**/*.{ts,tsx}').scan(join(ROOT, 'apps/agent-console/src'))) {
+  for await (const found of new Bun.Glob('**/*.{ts,tsx}').scan(join(ROOT, 'apps/agent-console/src'))) {
+    const name = found.replaceAll('\\', '/')
     if (!/(^|\/)__tests__\//.test(name) && /\bdocument\.title = /.test(await Bun.file(join(ROOT, 'apps/agent-console/src', name)).text())) places.push(name)
   }
   expect(places).toEqual(['ui/Page.tsx'])

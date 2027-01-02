@@ -13,7 +13,7 @@ You need the right to manage your organisation's secrets here (Owners and Admins
 1. Open **Settings**, **Cloud sign-in**, and press **Add sign-in**. Choose the cloud and the repositories whose work may sign in. Leave the names from your
    cloud empty for now.
 2. The page now shows three steps with your names filled in: the address that your cloud trusts, the subject that it lets in, and the role that it gives.
-   **The whole trust policy** (for Amazon) or **Everything as commands** (for Google, Azure and Vault) has all of it as one text to copy. Fill in what stands in
+   Open **The whole trust policy** (for Amazon) or **Everything as commands** (for Google, Azure and Vault) below them: it has all of it as one text to copy. Fill in what stands in
    capitals.
 3. Press **Enter the names** and type what your cloud gave you, such as the ARN of the role. None of these names is a secret.
 4. Press **Check now**. Nexgile makes a token as a piece of work would get it, and asks the cloud whether it takes it. The page shows what stands in the token,
@@ -58,7 +58,8 @@ eval "$(nexgile identity env reports)"                 # chooses one of several 
 With `--json` a program can read the answer. Without a token it says why and ends with 1.
 
 - **Several sign-ins of one cloud** for the same work: none of them is set by itself, because the tools can use only one. Choose with `nexgile identity env`.
-- **A key that somebody saved** as a secret of the workspace, such as `AWS_ACCESS_KEY_ID`, counts more than the sign-in. Delete it to use the sign-in.
+- **A sign-in that somebody saved** as a secret of the workspace, such as `AWS_PROFILE`, `AZURE_CLIENT_SECRET` or `VAULT_TOKEN`, counts more than this one. Delete it to use this one.
+  `AWS_ACCESS_KEY_ID` and its secret are no such case: no secret can set them, because an AI connection to Amazon uses these names, and the page Secrets says so.
 - **Each chat and each thread has a token of its own**, and no other work sees it. In a terminal the token also names the people who type there.
 - **An agent does not get to read a token**: in what its commands print there stands `[secret cloud sign-in]` instead, in the chat and for the AI model. The commands
   themselves use it, as in `curl -H "Authorization: Bearer $(nexgile identity token --name amazon)" …`. Your own terminal shows everything.

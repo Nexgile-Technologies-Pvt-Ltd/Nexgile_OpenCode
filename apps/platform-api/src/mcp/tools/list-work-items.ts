@@ -17,7 +17,7 @@ import { storiesOfItems, type StoryOfItem } from '../../specs/work-items/plan.ts
 import { listItemsForPerson, mergePages, type McpItemRow } from '../reads.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool } from './define.ts'
-import { findOne, findVisibleProject, inOrg, itemUrl, noteScope, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
+import { findOne, findVisibleProject, inOrg, itemUrl, leftOutOf, noteScope, OrgRefused, ofWhom, organisationsOf, requireScope } from './lookup.ts'
 import { itemsOfRelease } from './release-items.ts'
 
 /** The statuses listed when the call names none: every one but Done and Canceled. */
@@ -66,6 +66,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
   }
   const pages: Array<Array<McpItemRow & { org: McpOrganisation; story?: StoryOfItem }>> = []
   let phases: Awaited<ReturnType<typeof projectPhases>> = []
+  const refused: string[] = []
   for (const org of orgs) {
     try {
       const rows = await inOrg(deps, ctx, org, 'list_work_items', async (tx) => {
@@ -77,8 +78,8 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
       })
       pages.push(rows.map((r) => ({ ...r, org })))
     } catch (err) {
-      if (err instanceof OrgRefused && orgs.length > 1) continue
-      throw err
+      if (!(err instanceof OrgRefused) || orgs.length === 1) throw err
+      refused.push(err.message)
     }
   }
   const page = mergePages(pages, limit)
@@ -108,7 +109,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
   // #1118: the dates stand in the text too, because an agent that reads only the text would say that an item has none
   const dates = (i: (typeof items)[number]) => i.fromPast ? `${i.dueDate ? `, done ${i.dueDate}` : ''}, before this project was planned here` : `${i.startDate ? `, starts ${i.startDate}` : ''}${i.dueDate ? `, due ${i.dueDate}` : ''}`
   const plan = (i: (typeof items)[number]) => `${i.phase ? `, phase ${i.phase.name}` : ''}${dates(i)}${i.waitsFor ? `, waits for ${i.waitsFor.join(', ')}` : ''}${i.doneBefore ? `, after ${i.doneBefore.join(', ')} (finished)` : ''}`
-  const lines = items.map((i) => `- **${i.key}** ${i.title} (${statusText(i)}${i.assignee ? `, ${i.assignee.name ?? 'assigned'}` : ', unassigned'}${plan(i)})`)
+  const lines = items.map((i) => `- **${i.key}**${ofWhom(orgs, i.organisation)} ${i.title} (${statusText(i)}${i.assignee ? `, ${i.assignee.name ?? 'assigned'}` : ', unassigned'}${plan(i)})`)
   // without a status the finished ones are left out, and without an assignee everybody else's: an agent that is not told so says that there is no work
   const open = input.status === undefined ? 'open ' : ''
   const none = input.assignee === undefined ? `No ${open}work item is assigned to the person you work for. With assignee anyone or unassigned you see the others.` : `No ${open}work items match.`
@@ -123,6 +124,6 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
   const phaseLines = listedPhases.length > 0 ? `\n\nPhases, in order: ${listedPhases.map((p) => `${p.name}${phaseDates(p)}${p.current ? ', current' : ''}${p.fromPast ? ', from before this project was planned here' : ''}`).join('; ')}.` : ''
   return {
     result: { items, nextCursor: page.nextCursor, ...(listedPhases.length > 0 ? { phases: listedPhases } : {}) },
-    text: `${[head, ...lines].join('\n')}${more}${phaseLines}`,
+    text: [`${[head, ...lines].join('\n')}${more}${phaseLines}`, ...leftOutOf(orgs, refused)].join('\n\n'),
   }
 })

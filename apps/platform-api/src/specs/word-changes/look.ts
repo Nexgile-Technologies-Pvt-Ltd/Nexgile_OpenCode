@@ -15,6 +15,7 @@ import { exchangeInHeadings, exchangeInRules, wordExchange, type Exchanged } fro
 import { syncProjectRules } from '../feature-rules.ts'
 import { wordingKey } from '../rule-certainty.ts'
 import type { TextRow } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface WordsAsked {
   way: WordChangeWay
@@ -82,7 +83,7 @@ export async function findTexts(tx: OrgTx, projectId: string, asked: WordsAsked,
   await syncProjectRules(tx, projectId, at)
   const documents = await tx.named('specs.word_changes.documents')<DocumentText>`
     select id, title, markdown, lock = 'approved' as approved from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null order by lower(title), id`
+    where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null order by ${nameOrder(tx, tx.fragment`title`)}, id`
   const rules = Map.groupBy(
     await tx.named('specs.word_changes.rules')<RuleText>`
       select id, document_id as "documentId", ref, text, text_key as "textKey", heading, position, coalesce(confirmed_key = text_key, false) as "isConfirmed" from feature_rules

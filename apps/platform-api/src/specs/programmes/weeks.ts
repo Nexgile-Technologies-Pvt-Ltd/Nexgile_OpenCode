@@ -21,6 +21,7 @@ import { recordOwn, type ProgrammesContext } from './events.ts'
 import { numbersOf } from './numbers.ts'
 import { listProgrammeReleases } from './releases.ts'
 import { requireProgramme } from './store.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const projectLink = (id: string): string => `../../programme#project-${id}`
 export const releaseLink = (id: string): string => `../releases/${id}`
@@ -51,7 +52,7 @@ const weekRows = (tx: OrgTx, programmeId: string, where: ReturnType<OrgTx['fragm
 async function countWeek(tx: OrgTx, programmeId: string, nowMs: number): Promise<WeekNumbers> {
   const projects = await tx.named('specs.programmes.week_projects')<{ id: string; name: string; publishes: boolean }>`
     select p.id, p.name, pp.publishes from programme_projects pp join spec_projects p on p.org_id = pp.org_id and p.id = pp.project_id
-    where pp.org_id = ${tx.orgId} and pp.programme_id = ${programmeId} and p.archived_at is null order by lower(p.name), p.id`
+    where pp.org_id = ${tx.orgId} and pp.programme_id = ${programmeId} and p.archived_at is null order by ${nameOrder(tx, tx.fragment`p.name`)}, p.id`
   const told = projects.filter((p) => p.publishes)
   const numbers = await numbersOf(tx, told.map((p) => p.id), nowMs)
   const releases = (await listProgrammeReleases(tx, programmeId)).filter((r) => r.state === 'planned')

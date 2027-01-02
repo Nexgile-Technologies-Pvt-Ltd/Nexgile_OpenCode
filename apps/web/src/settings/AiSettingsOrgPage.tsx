@@ -35,6 +35,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import { Cable, FileCheck, Globe, Images, ListTodo, Plus, ShieldCheck, Unplug } from 'lucide-react'
+import { formatNumber } from '../format'
 import { KnowledgeGuide } from '../cloud/KnowledgeGuide'
 import { SettingsCard } from './components/SettingsCard'
 import { ListCount, ListEmpty } from './components/SettingsList'
@@ -69,7 +70,7 @@ import { TalkPanel } from './TalkPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
 import { AcceptOneByOnePanel } from './AcceptOneByOnePanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
-import { UsesAiPanel, useUsesAi } from './UsesAiPanel'
+import { UsesAiNotRead, UsesAiPanel, useUsesAi } from './UsesAiPanel'
 import {
   connectionChoiceName,
   aiPageControls,
@@ -153,7 +154,7 @@ function AiSettings() {
   const atLimit = snapshot.status !== 'loading' && atConnectionLimit(connections.length, limit.current)
   const takenSlugs = useMemo(() => connections.map(c => c.slug), [connections])
 
-  const [readUsesAi, setUsesAi, isAsked] = useUsesAi(org.orgId)
+  const { usesAi: readUsesAi, isAsked, error: usesAiError, again: askUsesAi, put: setUsesAi } = useUsesAi(org.orgId)
   // an organisation without AI sees its switch, and the connections that it may want to delete
   const usesAi = readUsesAi !== false
   const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit && usesAi
@@ -209,7 +210,7 @@ function AiSettings() {
 
         cell: c => (c.models.length === 0
           ? <span className="text-tertiary">{t('web.settings.ai.providerModels')}</span>
-          : <span className="[overflow-wrap:anywhere] font-mono text-caption">{c.models.slice(0, 3).join(', ')}{c.models.length > 3 ? ` ${t('web.settings.ai.moreModels', { n: c.models.length - 3 })}` : ''}</span>),
+          : <span className="[overflow-wrap:anywhere] font-mono text-caption">{c.models.slice(0, 3).join(', ')}{c.models.length > 3 ? ` ${t('web.settings.ai.moreModels', { n: formatNumber(c.models.length - 3) })}` : ''}</span>),
       },
       {
         key: 'workspaces',
@@ -283,6 +284,7 @@ function AiSettings() {
       </div>
       {isAsked && <div data-answer-waits="" />}
       {readUsesAi !== null && <UsesAiPanel key={org.orgId} canEdit={controls.editPolicy} usesAi={usesAi} onChanged={setUsesAi} />}
+      {usesAiError !== null && <UsesAiNotRead error={usesAiError} onRetry={askUsesAi} />}
 
       {(usesAi || connections.length > 0) && <SettingsCard
         id="settings-ai-connections"

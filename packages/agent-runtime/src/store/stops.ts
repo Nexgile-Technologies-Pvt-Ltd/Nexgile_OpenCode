@@ -85,14 +85,14 @@ export async function remindStop(tx: AreaTx, stopId: string, at: Date): Promise<
 // Runs that a stop covers
 
 /** A run, the one whose step started it, and so on outwards. A stop of an outer one covers the inner ones. */
-export async function listRunsAround(tx: AreaTx, runId: string): Promise<Array<{ runId: string; workflow: string; releaseId: string; askedBy: string[] }>> {
-  return all(await sqlOf(tx)<{ runId: string; workflow: string; releaseId: string; askedBy: string[] }>`
+export async function listRunsAround(tx: AreaTx, runId: string): Promise<Array<{ runId: string; workflow: string; releaseId: string; askedBy: string[]; createdAt: Date }>> {
+  return all(await sqlOf(tx)<{ runId: string; workflow: string; releaseId: string; askedBy: string[]; createdAt: Date }>`
     with recursive around as (
-      select id, workflow, release_id, parent_run_id, asked_by, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
+      select id, workflow, release_id, parent_run_id, asked_by, created_at, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
       union all
-      select r.id, r.workflow, r.release_id, r.parent_run_id, r.asked_by, a.level + 1 from runs r join around a on r.area_id = ${tx.area} and r.id = a.parent_run_id where a.level < 100
+      select r.id, r.workflow, r.release_id, r.parent_run_id, r.asked_by, r.created_at, a.level + 1 from runs r join around a on r.area_id = ${tx.area} and r.id = a.parent_run_id where a.level < 100
     )
-    select id as "runId", workflow, release_id as "releaseId", coalesce(asked_by, '[]'::jsonb) as "askedBy" from around order by level`)
+    select id as "runId", workflow, release_id as "releaseId", coalesce(asked_by, '[]'::jsonb) as "askedBy", created_at as "createdAt" from around order by level`)
 }
 
 export interface CoveredRun {
@@ -160,12 +160,12 @@ export async function deleteStoppedRuns(tx: AreaTx, runId: string, step?: string
       and (${step ?? null}::text is null or step = ${step ?? null} or starts_with(step, ${step ?? ''} || '/'))`
 }
 
-/** Runs that wait at a stop that is over, and have not heard it. */
+/** Runs that wait at a stop that is over, and have not heard it. Without those of a stop that still holds what began with an older release: `../stops/moves.ts` looks at each of them. */
 export async function listUntoldRuns(tx: AreaTx, page: { after?: StoppedPlace; limit?: number } = {}): Promise<StoppedPlace[]> {
   const { runId = '', step = '' } = page.after ?? {}
   return all(await sqlOf(tx)<StoppedPlace>`
     select w.run_id as "runId", w.step, w.stop_id as "stopId" from stopped_runs w join stops s on s.id = w.stop_id
-    where w.area_id = ${tx.area} and w.told_at is null and s.ended_at is not null and (w.run_id, w.step) > (${runId}, ${step})
+    where w.area_id = ${tx.area} and w.told_at is null and s.ended_at is not null and s.old_releases is null and (w.run_id, w.step) > (${runId}, ${step})
     order by w.run_id, w.step limit ${pageSize(page.limit)}`)
 }
 

@@ -34,6 +34,11 @@ settings:
     example: push@example-agents.iam.gserviceaccount.com
     pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
     optional: true
+  mail_checked_by:
+    title: { en: "Service that takes your mails in before Google: its name in the Authentication-Results of a mail", de: "Dienst, der Ihre E-Mails vor Google annimmt: sein Name in den Authentication-Results einer E-Mail" }
+    example: mx.gateway.example
+    pattern: '^[A-Za-z0-9]([A-Za-z0-9._-]{0,250}[A-Za-z0-9])?$'
+    optional: true
 # each person has a limit of their own for each service: https://developers.google.com/workspace/gmail/api/reference/quota
 pace: { at_once: 5 }
 
@@ -168,7 +173,7 @@ actions:
     answer: { list: mails }
 
   read-mail:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Read a mail, de: Eine E-Mail lesen }
     about: { en: "With its whole text, and with its files unless you say no.", de: "Mit dem ganzen Text und, wenn du nichts anderes sagst, mit ihren Dateien." }
@@ -183,16 +188,18 @@ actions:
       type: object
       properties:
         <<: *mail_fields
+        sender: &mail_sender { type: string, enum: [proven, not_proven, failed], title: "Whether it comes from this address. proven: the domain stands behind it. not_proven: anybody can have written it. failed: somebody else has", nullable: true }
+        answersTo: &answers_to { type: array, title: "Other addresses to which an answer is wanted. Empty: the one in from", items: { type: string } }
         text: &mail_text { type: string, title: Text }
         files:
           type: array
           title: Files
           items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Type, nullable: true }, size: { type: integer, title: Size in bytes }, file: { type: string, format: file, title: The file } }, required: [name] }
       required: [mail, conversation, from, subject, at, text, files]
-    code: read-mail
+    code: read-mail-and-sender
 
   read-conversation:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
     about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
@@ -209,10 +216,12 @@ actions:
         type: object
         properties:
           <<: *mail_fields
+          sender: *mail_sender
+          answersTo: *answers_to
           text: *mail_text
           files: { type: array, title: Names of its files, items: { type: string } }
         required: [mail, conversation, from, subject, at, text]
-    code: read-conversation
+    code: read-conversation-and-sender
     answer: { list: mails }
 
   draft-mail:
@@ -2192,7 +2201,7 @@ actions:
 
 starts:
   mail-came:
-    version: "2"
+    version: "3"
     part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     words:
@@ -2200,11 +2209,13 @@ starts:
       de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail mit einem Label]
     docs: https://developers.google.com/workspace/gmail/api/guides/push
     right: *mail_read
-    input: { type: object, properties: { label: { type: string, title: "Only with this label. Without it, what comes into the inbox", maxLength: 225 }, person: *person } }
+    input: { type: object, properties: { label: { type: string, title: "Only with this label. Without it, what comes into the inbox", maxLength: 225 }, onlyProven: { type: boolean, title: "Only when the sender is proven. All others stay in the mailbox" }, person: *person } }
     output:
       type: object
       properties:
         <<: *mail_fields
+        sender: *mail_sender
+        answersTo: *answers_to
         text: *mail_text
         isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
         files: { type: array, title: Names of its files, items: { type: string } }
@@ -2294,9 +2305,93 @@ starts:
       id: "{task}/{due}"
       time: at
 
+older:
+  # they did not say whether the sender is proven
+  read-mail:
+    - version: "1"
+      part: mail
+      title: { en: Read a mail, de: Eine E-Mail lesen }
+      about: { en: "With its whole text, and with its files unless you say no.", de: "Mit dem ganzen Text und, wenn du nichts anderes sagst, mit ihren Dateien." }
+      words:
+        en: [open an email, get the attachment of a mail, download the files of an email, whole text of a mail]
+        de: [E-Mail öffnen, Anhang einer E-Mail holen, Dateien einer E-Mail herunterladen, ganzer Text einer E-Mail]
+      docs: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get
+      changes: false
+      right: *mail_read
+      input: { type: object, properties: { mail: *mail_number, withFiles: { type: boolean, title: Bring its files too }, person: *person }, required: [mail] }
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          text: *mail_text
+          files:
+            type: array
+            title: Files
+            items: { type: object, properties: { name: { type: string, title: Name }, type: { type: string, title: Type, nullable: true }, size: { type: integer, title: Size in bytes }, file: { type: string, format: file, title: The file } }, required: [name] }
+        required: [mail, conversation, from, subject, at, text, files]
+      code: read-mail
+
+  read-conversation:
+    - version: "1"
+      part: mail
+      title: { en: Read a whole conversation, de: Eine ganze Konversation lesen }
+      about: { en: "All its mails, the oldest first. A long one gives its last 100.", de: "Alle ihre E-Mails, die älteste zuerst. Eine lange gibt ihre letzten 100." }
+      words:
+        en: [email thread, history of an email exchange, what was written before]
+        de: [E-Mail-Verlauf, Schriftwechsel, was vorher geschrieben wurde]
+      docs: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get
+      changes: false
+      right: *mail_read
+      input: { type: object, properties: { conversation: { type: string, title: Number of the conversation, maxLength: 100 }, person: *person }, required: [conversation] }
+      output:
+        type: array
+        items:
+          type: object
+          properties:
+            <<: *mail_fields
+            text: *mail_text
+            files: { type: array, title: Names of its files, items: { type: string } }
+          required: [mail, conversation, from, subject, at, text]
+      code: read-conversation
+      answer: { list: mails }
+
 older_starts:
-  # it did not say whether a program has written the mail
+  # the first one did not say whether a program has written the mail, the second one not whether its sender is proven
   mail-came:
+    - version: "2"
+      part: mail
+      title: { en: A mail came, de: Eine E-Mail ist gekommen }
+      words:
+        en: [new email, on a new mail, when somebody writes, mail with a label]
+        de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail mit einem Label]
+      docs: https://developers.google.com/workspace/gmail/api/guides/push
+      right: *mail_read
+      input: { type: object, properties: { label: { type: string, title: "Only with this label. Without it, what comes into the inbox", maxLength: 225 }, person: *person } }
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          text: *mail_text
+          isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
+          files: { type: array, title: Names of its files, items: { type: string } }
+        required: [mail, conversation, from, subject, at, text]
+      event:
+        # Gmail tells it through Pub/Sub, a service of Google that sends it on with a token
+        token: { issuer: "https://accounts.google.com", keys: "https://www.googleapis.com/oauth2/v3/certs", email: push_account }
+        page: https://console.cloud.google.com/cloudpubsub/subscription/list
+        inside: message.data
+        account: emailAddress
+        account_by: name
+        tells_only: true
+        # it ends after seven days, and Google asks to do it once a day
+        renew: { every: 1d, request: { method: POST, path: /users/me/watch, body: { topicName: "${settings.mail_topic}" } } }
+      circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail] }
+      ask:
+        every: 1m
+        code: mail-came
+        answer: { list: mails }
+        id: "{mail}"
+        time: at
     - version: "1"
       part: mail
       title: { en: A mail came, de: Eine E-Mail ist gekommen }

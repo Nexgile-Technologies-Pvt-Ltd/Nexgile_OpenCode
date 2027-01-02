@@ -14,7 +14,8 @@ import { notesPath } from '../paths'
 export function NotesCard({ orgId, slug }: { orgId: string; slug: string }) {
   const { t } = useTranslation()
   const id = useId()
-  const { value, isOther } = useAnswer(orgId, (signal) => platform.call('companyMapNotes.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
+  const { value, isOther, error } = useAnswer(orgId, (signal) => platform.call('companyMapNotes.list', { params: { orgId }, query: { limit: 1 } }, { signal }))
+  if ((!value || isOther) && error === null) return <div data-answer-waits="" />
   if (!value || isOther) return null
   const total = COMPANY_NOTE_STATES.reduce((sum, one) => sum + value.counts[one], 0)
   const open = value.counts.differs

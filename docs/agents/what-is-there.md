@@ -12,7 +12,7 @@ One page for whoever decides about the product, and for a customer who wants to 
 | Describe work | Workflows with [decision tables that differ by region or customer](decision-tables.md), [schedules](schedules.md) that also call web addresses, [new tries](tries.md) after a failure, [emails in the company's design](mail-designs.md), [large files](files.md), [encrypted and signed files](protect.md) |
 | Ask what the company knows | [Knowledge bases](knowledge-bases.md) of documents and websites, one search over several of them, [questions that go over many documents](knowledge-facts.md), [questions to databases](questions.md) in plain words, [indexes of your own](company-index.md) |
 | Let an agent remember | [A memory](memory.md) that people see, repair and delete, which other programs may write into, and which can lie in a service outside |
-| Work in the systems of the company | [43 systems](ready-connections.md) with 1377 actions and 120 starts stand ready. Others come from [an OpenAPI file](drafts-from-openapi.md) or [an MCP server](mcp.md). Agents also work in [code repositories](repositories.md) and in [a browser](computer.md) |
+| Work in the systems of the company | [43 systems](ready-connections.md) with 1377 actions and 123 starts stand ready. Others come from [an OpenAPI file](drafts-from-openapi.md) or [an MCP server](mcp.md). Agents also work in [code repositories](repositories.md) and in [a browser](computer.md) |
 | Keep to rules | [Rules for contents](content-rules.md), also [in words that a model checks](checks-by-a-model.md), [16 ready sets for laws and standards](rules-for-laws.md) with a report for the auditor, [topics](only-these-topics.md), [personal data](personal-data.md), and [what a person asks about their own data](requests-of-people.md) |
 | Know how good an agent is, and make it better | [25 ready judges](judges.md) and own ones, for a run, a conversation or a call of a tool. [Real runs become tests](case-tests.md), and [Studio proposes what to improve](improve.md) by itself |
 | See what happens and what it costs | [Every run](console.md) with its steps, times and costs, [reports](usage.md), [limits](budgets.md) from an hour to a month, [all Runtimes on one page](all-runtimes.md), [who did what](audit-overview.md) |
@@ -24,14 +24,14 @@ How much it carries, and what was broken on purpose meanwhile, stands in [How la
 
 ## What is off, and why
 
-A new area and a new organisation begin with nothing. An administrator turns on each of the 37 parts of an area on the page [New parts](new-parts.md#turn-a-part-on-and-off) of the Console, and reads there first what can leave the network. Nexgile opens each of the 17 groups of Studio for an organisation, and its owners turn them on.
+A new area and a new organisation begin with nothing. An administrator turns on each of the 38 parts of an area on the page [New parts](new-parts.md#turn-a-part-on-and-off) of the Console, and reads there first what can leave the network. Nexgile opens each of the 17 groups of Studio for an organisation, and its owners turn them on.
 
 | Why it is off | Parts of an area | Groups of Studio | What has to happen |
 | --- | --- | --- | --- |
 | Nothing is missing. It waits for the word of the owner | 12 | 5 | [Below](#what-only-the-owner-can-do), the first line |
 | The customer decides, because texts go somewhere or people may do something new | 17 | 10 | An administrator turns it on, with a reason |
 | Something has to be set up | 4 | 1 | The service of the [sealed boxes](sealed-box.md), or an index |
-| Nobody has tried it with a real system | 4 | 1 | A try with a real account, [below](#what-only-the-owner-can-do) |
+| Nobody has tried it with a real system | 5 | 1 | A try with a real account, [below](#what-only-the-owner-can-do) |
 
 Which part belongs where, what it needs, what can leave your network with it and how it was tried: [the parts of an area](runtime.md#new-parts-of-an-area) and [the groups of Studio](new-parts.md#the-switches-of-studio). These tables come out of the program, so they are never older than it.
 

@@ -14,29 +14,6 @@ let layer: LayerDescription
 /** How the publisher behaves in this test. */
 let publisher: (path: string) => Response | Promise<Response>
 
-beforeAll(() => {
-  const source = join(dir, 'source', 'tool-1.0.0-linux')
-  mkdirSync(join(source, 'bin'), { recursive: true })
-  mkdirSync(join(source, 'extras', 'agent'), { recursive: true })
-  writeFileSync(join(source, 'bin', 'tool'), '#!/bin/sh\necho tool\n', { mode: 0o755 })
-  writeFileSync(join(source, 'extras', 'agent', 'program'), 'not open')
-  writeFileSync(join(source, 'extras', 'kept'), 'kept')
-  execFileSync('tar', ['-czf', join(dir, 'tool.tar.gz'), '-C', join(dir, 'source'), 'tool-1.0.0-linux'])
-  archive = readFileSync(join(dir, 'tool.tar.gz'))
-  server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => {
-    asked++
-    return publisher(new URL(request.url).pathname)
-  } })
-  layer = {
-    name: 'tool', version: '1.0.0', unpackedBytes: 1_000, leaves: ['extras/agent'],
-    archives: { x64: { url: `http://127.0.0.1:${server.port}/releases/tool.tar.gz`, sha256: createHash('sha256').update(archive).digest('hex'), bytes: archive.length, top: 'tool-1.0.0-linux' } },
-  }
-})
-afterAll(() => {
-  void server.stop(true)
-  rmSync(dir, { recursive: true, force: true })
-})
-
 let round = 0
 const layers = (more: Partial<ConstructorParameters<typeof Layers>[0]> = {}) => {
   asked = 0
@@ -46,7 +23,31 @@ const layers = (more: Partial<ConstructorParameters<typeof Layers>[0]> = {}) => 
 }
 const problemOf = (promise: Promise<unknown>) => promise.then(() => null, (error: unknown) => (error instanceof LayerError ? error.problem : error))
 
-describe('a layer', () => {
+// What comes in layers is for Linux: the editor in the browser, Docker and the phone. A computer with Windows has none of them (docs/cloud/own-machines-windows-macos.md)
+describe.skipIf(process.platform === 'win32')('a layer', () => {
+  beforeAll(() => {
+    const source = join(dir, 'source', 'tool-1.0.0-linux')
+    mkdirSync(join(source, 'bin'), { recursive: true })
+    mkdirSync(join(source, 'extras', 'agent'), { recursive: true })
+    writeFileSync(join(source, 'bin', 'tool'), '#!/bin/sh\necho tool\n', { mode: 0o755 })
+    writeFileSync(join(source, 'extras', 'agent', 'program'), 'not open')
+    writeFileSync(join(source, 'extras', 'kept'), 'kept')
+    execFileSync('tar', ['-czf', join(dir, 'tool.tar.gz'), '-C', join(dir, 'source'), 'tool-1.0.0-linux'])
+    archive = readFileSync(join(dir, 'tool.tar.gz'))
+    server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => {
+      asked++
+      return publisher(new URL(request.url).pathname)
+    } })
+    layer = {
+      name: 'tool', version: '1.0.0', unpackedBytes: 1_000, leaves: ['extras/agent'],
+      archives: { x64: { url: `http://127.0.0.1:${server.port}/releases/tool.tar.gz`, sha256: createHash('sha256').update(archive).digest('hex'), bytes: archive.length, top: 'tool-1.0.0-linux' } },
+    }
+  })
+  afterAll(() => {
+    void server.stop(true)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   test('is fetched once, for everybody who asks, without the parts that are left out', async () => {
     const { folder, layers: all } = layers()
     expect(all.placeOf(layer)).toBeNull()
@@ -83,7 +84,8 @@ describe('a layer', () => {
     expect(execFileSync(join(place, 'emulator')).toString()).toBe('phone\n')
     expect(readdirSync(join(place, 'lib64'))).toEqual(['kept.so'])
     expect(readFileSync(join(place, 'system.img')).subarray(-3).toString()).toBe('end')
-    expect(statSync(join(place, 'system.img')).blocks * 512).toBeLessThan(1 << 20)
+    // The pictures are those of phones, which run in workspaces on Linux alone; other disks give the empty part its room
+    if (process.platform === 'linux') expect(statSync(join(place, 'system.img')).blocks * 512).toBeLessThan(1 << 20)
   })
 
   test('is not there when one byte of it is another one, and nothing of it stays', async () => {

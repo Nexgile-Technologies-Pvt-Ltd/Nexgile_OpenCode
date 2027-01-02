@@ -167,6 +167,10 @@ const OBJECT_FIELD: NamedShape = {
     ignore_changes: value(more(yes), absent(false)),
     // another way of writing finds other days, or none
     written: value(unclear, { ...optional, types: ['string'] }),
+    // with it, sums that nobody had refused before are refused, and the other way round
+    tax: value(unclear, { ...optional, types: ['string'] }),
+    unit: value(unclear, { ...optional, types: ['string', 'integer'] }),
+    unit_field: value(unclear, { ...optional, types: ['string', 'integer'] }),
     also: { as: 'set', one: neutral, optional: true },
     agents_may: value(more(rights), { ...absent('never'), same: (a, b) => rights(a, b) === 0 }),
     examples: { as: 'set', one: neutral, optional: true, types: ['string', 'integer'] },
@@ -543,7 +547,7 @@ const MAP_THING: Shape = copied({
 const MAP_WORD: Shape = copied({
   name: 'map_word',
   and: ENTRY,
-  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }) },
+  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }), business_year: value(unclear, { ...optional, covers: ['begins_in', 'called_after'] }) },
 })
 const matchSide = (side: string): Field => ({ as: 'group', shape: { name: `map_match.${side}`, fields: { object: value(unclear), changed: value(neutral, optional) } } })
 /** Each change of it can make two records the same that were two before, so numbers over it can be other ones. */
@@ -561,6 +565,7 @@ const NUMBER: Shape = copied({
     formula: { as: 'expression', risk: unclear, inRows: true },
     where: { as: 'expression', risk: unclear, inRows: true, optional: true },
     unit: value(unclear, optional),
+    tax: value(unclear, optional),
     rates: value(unclear, { ...optional, covers: ['object', 'day'] }),
     day: value(unclear, optional),
     looks_back: value(unclear, optional),
@@ -673,11 +678,12 @@ const budget = (name: string): Shape => ({
 
 /** Whether the sentences of an answer need a source. In a step it holds in place of what the agent's file says, so there "false" lets more through than nothing. */
 const answerSources = (name: string): Field => ({
-  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : own(sources, 'every_sentence') === true ? 1 : -1))),
+  as: 'group', optional: true, risk: less(level((sources) => (sources === undefined ? 0 : own(sources, 'every_sentence') === true ? 2 : own(sources, 'what_was_done') === true ? 1 : -1))),
   shape: {
     name,
     fields: {
       every_sentence: value(less(yes)),
+      what_was_done: value(less(yes), absent(false)),
       least: value(less(level((share) => Number(share))), { ...absent(USUAL_LEAST), ...sameAmount }),
       // after its second try, a person decides too
       below: value(less(level((below) => (below === 'say_so' ? 0 : 1))), absent(USUAL_BELOW)),

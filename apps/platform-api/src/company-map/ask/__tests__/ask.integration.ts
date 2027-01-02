@@ -21,6 +21,8 @@ beforeEach(async () => {
   await w.w.t.admin`delete from data_pages`
 })
 
+/** What is said, without the ids and the times: these can have any digits in them. */
+const words = (body: string): string => body.replace(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|\d{4}-\d\d-\d\dT[\d:.]+Z/g, '')
 const numberOf = ({ answer, body }: { answer: MapAnswer | undefined; body: string }): string | null | undefined => { if (!answer?.card) throw new Error(body); return answer.card.value }
 
 describe('a question', () => {
@@ -188,6 +190,9 @@ describe('a question', () => {
       const got = await w.ask(`How many orders did we get in ${year - 2}${where.startsWith('extract') ? ' altogether' : ''}?`)
       expect(got.answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: expect.stringContaining(`is of ${year - 1}-12-01`) } })
     }
+    // the sum of no row is empty, and says as little of that year
+    w.model.reset(first([count({ sql: `select sum(total) as n from sales.orders where extract(year from paid_at) = ${year - 2}`, check_sql: null, no_check: 'one table', unit: 'EUR', period: String(year - 2) })]))
+    expect((await w.ask(`What did our orders come to in ${year - 2}?`)).answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: expect.stringContaining(`is of ${year - 1}-12-01`) } })
     // within the days that it knows, nothing is 0
     w.model.reset(first([orders(`paid_at >= date '${year - 1}-01-01' and paid_at < '${year}-01-01' and id < 0`, String(year - 1))]))
     expect(numberOf(await w.ask(`How many orders without a number did we get in ${year - 1}?`))).toBe('0')
@@ -320,8 +325,7 @@ describe('a model that makes something up', () => {
   test('words around the number that say another number, a name or an address do not stand on the card', async () => {
     const got = await none([count({ unit: '318 customers', period: 'in March 2019', checked_how: 'Both gave 318, see https://x.example', whole_question: 'Something else' })])
     expect(got.answer!.card).toMatchObject({ value: '200', unit: null, period: null, question: 'How many customers do we have?', check: { state: 'same', how: null } })
-    // an id can have any digits in it
-    expect(got.body.replace(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/g, '')).not.toMatch(/318|2019|x\.example|Something else/)
+    expect(words(got.body)).not.toMatch(/318|2019|x\.example|Something else/)
   })
   test('two ways that differ give no number, and the model is told both', async () => {
     const wrong = count({ check_sql: 'select count(*) as n from sales.orders' })
@@ -331,7 +335,7 @@ describe('a model that makes something up', () => {
     await w.w.t.admin`delete from company_map_asked`
     const never = await none(...Array.from({ length: 7 }, () => [wrong]))
     expect(never.answer).toMatchObject({ result: 'none', card: null, reasons: [{ why: 'unsure', of: null }], closest: [{ text: 'sales.customers' }] })
-    expect(never.body).not.toMatch(/5000|\b200\b/)
+    expect(words(never.body)).not.toMatch(/5000|\b200\b/)
   })
   test('tables, columns and sources that are not there, and a statement that writes', async () => {
     const got = await none([count({ sql: 'select count(*) as n from sales.clients' })], [count({ source: 'erp' })], [count({ sql: 'delete from sales.customers' })], [count({ sql: 'select count(*) as n from hr.people' })], [count()])
@@ -344,7 +348,7 @@ describe('a model that makes something up', () => {
   test('an answer in text is read by nobody', async () => {
     const got = await none({ text: 'You have 318 customers.' }, { text: 'As I said, 318.' })
     expect(got.answer).toMatchObject({ result: 'none', reasons: [{ why: 'other', of: null }] })
-    expect(got.body).not.toContain('318')
+    expect(words(got.body)).not.toContain('318')
     expect(w.model.asked[1]!.talk.at(-1)).toContain('Nobody sees what you write here')
   })
   test('one that never ends is stopped', async () => {
@@ -380,7 +384,7 @@ describe('whose answer it is', () => {
     await w.w.t.admin`update memberships set role = 'editor' where org_id = ${w.A} and user_id = ${colleague.userId}`
     expect(got.answer).toBeUndefined()
     expect(got.error).toBe('access')
-    expect(got.body).not.toContain('200')
+    expect(words(got.body)).not.toContain('200')
   })
   test('a source that is closed in the middle ends it without a number', async () => {
     w.model.reset(async () => {

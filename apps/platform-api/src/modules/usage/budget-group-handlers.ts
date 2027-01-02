@@ -32,6 +32,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { slugForFile } from '../orgs/file-name.ts'
 import { answer, ask, listRequests, ownAsks, readRule, setRule, takeBack, type Answerer } from './asks.ts'
 import { budgetAudit, noStore, signedIn } from './budget-handlers.ts'
 import { toMicro, toUsd, type GroupBudgetRow } from './budget-rules.ts'
@@ -215,7 +216,7 @@ export function budgetGroupHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: 
       async handle(ctx, { params, query }) {
         noStore(ctx)
         const { actorType, actorId } = auditActor(ctx.principal)
-        const { month, rows } = await deps.db.withOrg(
+        const { month, rows, slug } = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
             await budgets.ready(tx)
@@ -238,6 +239,7 @@ export function budgetGroupHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: 
               tx,
             )
             return {
+              slug: await slugForFile(tx),
               month: months.month,
               rows: [
                 [query.by, 'kind', `used_usd_${months.month}`, `used_usd_${months.before}`],
@@ -248,7 +250,7 @@ export function budgetGroupHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: 
           },
           { name: 'budgets.report_file' },
         )
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="spending-by-${query.by}-${month}.csv"`)
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="${slug}-spending-by-${query.by}-${month}.csv"`)
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body: new Response(CSV_BEGIN + csvLines(rows, query.separator)).body!, contentType: 'text/csv' }
       },

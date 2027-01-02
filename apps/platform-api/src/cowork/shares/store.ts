@@ -15,8 +15,9 @@ import { standingOfRow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import { foldedName } from '../../modules/orgs/store.ts'
 import { mayThereRow } from '../../modules/runners/access.ts'
+import { uuidArray } from '../../notifications/preferences.ts'
 import { type DecryptForOrg, type EncryptForOrg, packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
-import { beginsWith, foldedIn, holdsWords } from '../../text-search/looked-for.ts'
+import { beginsWith, folded, foldedIn, holdsWords } from '../../text-search/looked-for.ts'
 
 /** The notification of the database when something of a shared chat changed: its id. */
 export const SHARED_CHATS_CHANNEL = 'shared_chats'
@@ -34,7 +35,7 @@ export interface Sealing {
 const seal = async (tx: OrgTx, by: Sealing, label: string, id: string, value: unknown): Promise<Uint8Array> => packEncrypted(await by.encryptForOrg(tx, { label, id }, JSON.stringify(value)))
 const unseal = async (tx: OrgTx, by: Sealing, label: string, id: string, stored: Uint8Array): Promise<unknown> => JSON.parse(new TextDecoder().decode(await by.decryptForOrg(tx, { label, id }, unpackEncrypted(stored)))) as unknown
 
-export const tellReaders = (tx: OrgTx, id: string) => tx.named('shared_chats.notify')`select pg_notify(${SHARED_CHATS_CHANNEL}, ${id})`
+export const tellReaders = (tx: OrgTx, ids: string | readonly string[]) => tx.named('shared_chats.notify')`select pg_notify(${SHARED_CHATS_CHANNEL}, id) from unnest(${uuidArray([ids].flat())}::text[]) id`
 
 // ── a shared chat ───────────────────────────────────────────────────────────
 
@@ -77,8 +78,8 @@ export async function insertChat(tx: OrgTx, chat: { id: string; workspaceId: str
     values (${chat.id}, ${tx.orgId}, ${chat.workspaceId}, ${chat.chatId}, ${withoutBidiControls(chat.title)}, ${JSON.stringify(chat.hides ?? NOTHING_HIDDEN)}::text::jsonb, ${chat.by}, ${chat.at}, ${chat.at})`
 }
 
-export async function countChange(tx: OrgTx, id: string): Promise<void> {
-  await tx.named('shared_chats.changed')`update shared_chats set revision = revision + 1 where org_id = ${tx.orgId} and id = ${id}`
+export async function countChange(tx: OrgTx, ids: string | readonly string[]): Promise<void> {
+  await tx.named('shared_chats.changed')`update shared_chats set revision = revision + 1 where org_id = ${tx.orgId} and id = any(${uuidArray([ids].flat())}::uuid[])`
 }
 
 /**
@@ -102,14 +103,20 @@ export async function writeHides(tx: OrgTx, by: Sealing, chat: SharedChatRow, hi
   }
 }
 
-/** A chat that is not shared any more: its rows go at once, its files with them. */
-export async function deleteChat(tx: OrgTx, objects: { delete(tx: OrgTx, orgId: string, objectId: string): Promise<void> }, id: string): Promise<boolean> {
-  const files = await tx.named('shared_chats.files_of')<{ objectId: string }>`select object_id as "objectId" from shared_chat_files where org_id = ${tx.orgId} and shared_chat_id = ${id}`
-  const rows = await tx.named('shared_chats.delete')`delete from shared_chats where org_id = ${tx.orgId} and id = ${id} returning id`
-  if (rows.length === 0) return false
+export type EndedChat = Pick<SharedChatRow, 'id' | 'workspaceId' | 'chatId'>
+
+/** Chats that are not shared any more: their rows go at once, their files with them. Answers those that were shared until now; with a new rule of the organisation that can be thousands. */
+export async function deleteChats(tx: OrgTx, objects: { delete(tx: OrgTx, orgId: string, objectId: string): Promise<void> }, ids: readonly string[]): Promise<EndedChat[]> {
+  if (ids.length === 0) return []
+  const these = uuidArray(ids)
+  // always in the same order, so that two who end the same chats do not wait for each other
+  const chats = await tx.named('shared_chats.ending')<EndedChat>`
+    select id, workspace_id as "workspaceId", chat_id as "chatId" from shared_chats where org_id = ${tx.orgId} and id = any(${these}::uuid[]) order by id for update`
+  const files = await tx.named('shared_chats.files_of')<{ objectId: string }>`select object_id as "objectId" from shared_chat_files where org_id = ${tx.orgId} and shared_chat_id = any(${these}::uuid[])`
+  await tx.named('shared_chats.delete')`delete from shared_chats where org_id = ${tx.orgId} and id = any(${these}::uuid[])`
   for (const { objectId } of files) await objects.delete(tx, tx.orgId, objectId)
-  await tellReaders(tx, id)
-  return true
+  await tellReaders(tx, chats.map((c) => c.id))
+  return chats
 }
 
 // ── with whom ───────────────────────────────────────────────────────────────
@@ -195,7 +202,7 @@ export async function findWhom(tx: OrgTx, words: string, besides: string): Promi
       select 'directory_group', g.id, g.display_name::text, null, (
         select count(distinct dm.user_id)::int from org_directory_members d join org_directory_people dp on dp.org_id = d.org_id and dp.id = d.person_id
           join memberships dm on dm.org_id = dp.org_id and dm.user_id = dp.user_id where d.org_id = g.org_id and d.group_id = g.id) from org_directory_groups g where g.org_id = ${tx.orgId}
-    ) f where (${words.trim() !== ''} and ${holdsWords(tx, name, words)}) or f.email = ${words.trim().toLowerCase()}
+    ) f where (${folded(words).trim() !== ''} and ${holdsWords(tx, name, words)}) or f.email = ${words.trim().toLowerCase()}
     order by ${beginsWith(tx, name, words)} desc, ${foldedIn(tx, name)}, f.id limit ${SHARED_CHAT_LIMITS.found + 1}`
   const toOne = ({ kind, id }: { kind: string; id: string }): SharedChatTo => (kind === 'person' ? { userId: id } : kind === 'group' ? { groupId: id } : { directoryGroupId: id })
   return { found: rows.slice(0, SHARED_CHAT_LIMITS.found).map((row) => ({ to: toOne(row), name: cutName(row.name), people: row.people })), hasMore: rows.length > SHARED_CHAT_LIMITS.found }
@@ -557,11 +564,12 @@ export const allChats = (tx: OrgTx) => tx.named('shared_chats.all')<{ id: string
 // ── what goes by itself ─────────────────────────────────────────────────────
 
 /** The chats of the organisation that nobody reads any more: their people are gone, or their time, or the workspace.*/
-export async function chatsOver(tx: OrgTx, at: Date): Promise<Array<{ id: string; workspaceId: string; chatId: string }>> {
-  return tx.named('shared_chats.over')<{ id: string; workspaceId: string; chatId: string }>`
-    select s.id, s.workspace_id as "workspaceId", s.chat_id as "chatId" from shared_chats s join workspaces w on w.org_id = s.org_id and w.id = s.workspace_id
+export async function chatsOver(tx: OrgTx, at: Date): Promise<string[]> {
+  const rows = await tx.named('shared_chats.over')<{ id: string }>`
+    select s.id from shared_chats s join workspaces w on w.org_id = s.org_id and w.id = s.workspace_id
     where s.org_id = ${tx.orgId} and (not (${isThere(tx)}) or not exists (select 1 from shared_chat_people p where p.org_id = s.org_id and p.shared_chat_id = s.id and ${counts(tx, at)}))
     order by s.id limit 1000`
+  return rows.map((r) => r.id)
 }
 
 /** Rows of people that count no more, beside others of the same chat that do. */

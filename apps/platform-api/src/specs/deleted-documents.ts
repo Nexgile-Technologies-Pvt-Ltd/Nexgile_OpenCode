@@ -9,7 +9,7 @@
  * - a feature stands in the tree where it was, and the sub-features that moved up are below it again (`putBack`, feature-tree.ts);
  * - the demands that its rules answered are answered again (`followDeletedDocuments`);
  * - the design of a feature that went with it is there again (DGN-5);
- * - links to the file of a system design document lead to the document again (`documentAtPath`);
+ * - links to the file of the document lead to the document again (`documentArrived`);
  * - its goals are measured again.
  *
  * The name and the export path of a document of the project stayed taken, so neither can clash. It is refused with 409 `conflict` when it is not deleted (`not_deleted`:
@@ -18,7 +18,6 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { type DeletedDocument, PROJECT_LEVEL_DOC_KINDS, type RestoredDocument, type SPECS_PROJECT_DOCS_ROUTES } from '@nexgile/platform-client'
-import { defaultDesignExportPath } from '@nexgile/spec-model/project-docs'
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -28,14 +27,14 @@ import { eventActor, recordSpecsEvent } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { restoreContract } from './contracts/store.ts'
 import { followDeletedDocuments } from './demands/link-rows.ts'
-import { documentAtPath } from './design-docs/store.ts'
+import { documentArrived } from './design-docs/store.ts'
 import { putBack } from './feature-tree.ts'
 import { followGoalsInTx, hasGoalDocumentKind } from './goals/follow.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject, WRITES } from './http.ts'
 import { checkRoom, documentCounts, lockProject, PROJECT_DOC_COLUMNS, type ProjectDocRow } from './project-docs.ts'
 import { pageOf, type PageOf, type PageRequest } from './reads.ts'
 import { signedContract } from './signatures/keep.ts'
-import { DEFAULT_STEERING_ROOT, purgeDateOf, SPECS_RETENTION_DAYS, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
+import { purgeDateOf, SPECS_RETENTION_DAYS, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
 const KINDS = `{${PROJECT_LEVEL_DOC_KINDS.join(',')}}`
 
@@ -88,7 +87,7 @@ export async function restoreDocument(tx: OrgTx, ctx: SpecsContext, actor: Specs
   const hasDesign = found.kind === 'feature' && (await restoreItsDesign(tx, ctx, actor, projectId, documentId, found.deletedAt))
   if (isLiveFeature) await followDeletedDocuments(tx, ctx, who, { documentId }, false)
   const isDesign = found.kind === 'system_design'
-  if (isDesign) await documentAtPath(tx, projectId, found.exportPath ?? defaultDesignExportPath(DEFAULT_STEERING_ROOT, found.name ?? ''), documentId)
+  await documentArrived(tx, projectId, documentId)
   await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: isDesign ? 'specs.design_document.restored' : 'specs.project_document.restored',

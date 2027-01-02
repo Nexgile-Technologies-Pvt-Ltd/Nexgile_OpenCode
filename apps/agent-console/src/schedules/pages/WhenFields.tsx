@@ -99,14 +99,14 @@ export function WhenFields({ when, timeZone, areaZone, error, zoneError, onWhen,
           )}
           <label data-field="timeZone" className="flex max-w-full items-center gap-2">
             {t('schedules.form.in')}
-            <select value={timeZone} aria-label={t('schedules.form.zone')} aria-invalid={zoneError !== null} onChange={(event) => onZone(event.target.value)} className={`min-w-0 ${SMALL}`}>
+            <select value={timeZone} aria-label={t('schedules.form.zone')} aria-invalid={zoneError !== null} aria-describedby={zoneError === null ? undefined : 'zone-error'} onChange={(event) => onZone(event.target.value)} className={`min-w-0 ${SMALL}`}>
               {zones.map((zone) => (
                 <option key={zone}>{zone}</option>
               ))}
             </select>
           </label>
         </div>
-        {zoneError && <p className="mt-1 text-label font-medium text-destructive">{zoneError}</p>}
+        {zoneError && <p id="zone-error" className="mt-1 text-label font-medium text-destructive">{zoneError}</p>}
         {every !== 'lines' && error && (
           <p id="when-error" className="mt-1 text-label font-medium text-destructive">
             {error}

@@ -183,6 +183,7 @@ function Docker({ docker, mayEdit, busy, onSwitch, onReset, onPort }: WorkspaceD
 
 function Packages({ packages, mayEdit, busy, onAdd, onRemove, onResetPackages }: WorkspaceDockerViewProps & { packages: SystemPackagesState }) {
   const { t, i18n } = useTranslation()
+  const id = React.useId()
   const [text, setText] = React.useState('')
   const typed = typedPackages(text)
   const isWorking = packages.status === 'working'
@@ -226,6 +227,7 @@ function Packages({ packages, mayEdit, busy, onAdd, onRemove, onResetPackages }:
             placeholder="libvips-dev postgresql-client"
             aria-label={t('cloud.docker.packages.names')}
             aria-invalid={problem !== null}
+            aria-describedby={problem === null ? undefined : `${id}-problem`}
             autoComplete="off"
             autoCapitalize="none"
             spellCheck={false}
@@ -235,7 +237,7 @@ function Packages({ packages, mayEdit, busy, onAdd, onRemove, onResetPackages }:
           {packages.names.length > 0 && <Button variant="ghost" type="button" disabled={busy || isWorking} onClick={onResetPackages}>{t('cloud.docker.resetPackages.button')}</Button>}
         </form>
       )}
-      {problem && <p className="text-label-sm text-destructive">{problem}</p>}
+      {problem && <p id={`${id}-problem`} className="text-label-sm text-destructive">{problem}</p>}
     </div>
   )
 }
@@ -245,6 +247,7 @@ function RegistrySignIns({ workspaceId, project }: { workspaceId: string; projec
   const { t } = useTranslation()
   const slug = project.config.slug
   const isStored = (project.config.environment?.secretNames ?? []).includes(REGISTRY_SECRET)
+  const id = React.useId()
   const [lines, setLines] = React.useState<RegistrySignIn[] | null>(null)
   const [tried, setTried] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
@@ -294,8 +297,9 @@ function RegistrySignIns({ workspaceId, project }: { workspaceId: string; projec
           {isStored && <p className="text-label-sm text-secondary">{t('cloud.docker.registry.replaces')}</p>}
           {lines.map((line, index) => {
             const problem = tried ? signInProblem(line, lines) : null
-            const field = (name: 'registry' | 'user' | 'token', placeholder: string) => (
-              <Input
+            const field = (name: 'registry' | 'user' | 'token', placeholder: string) => {
+              const isWrong = problem === name || (name === 'registry' && problem === 'twice')
+              return <Input
                 value={line[name]}
                 type={name === 'token' ? 'password' : 'text'}
                 autoComplete="off"
@@ -305,10 +309,11 @@ function RegistrySignIns({ workspaceId, project }: { workspaceId: string; projec
                 onChange={(event) => change(line.key, { [name]: event.target.value })}
                 placeholder={placeholder}
                 aria-label={t(FIELDS[name], { index: index + 1 })}
-                aria-invalid={problem === name || (name === 'registry' && problem === 'twice')}
+                aria-invalid={isWrong}
+                aria-describedby={isWrong ? `${id}-${line.key}-problem` : undefined}
                 className="min-w-32 flex-1"
               />
-            )
+            }
             return (
               <div key={line.key}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -317,7 +322,7 @@ function RegistrySignIns({ workspaceId, project }: { workspaceId: string; projec
                   {field('token', t('cloud.docker.registry.tokenPlaceholder'))}
                   {lines.length > 1 && <IconButton size="sm" aria-label={t('cloud.docker.registry.removeLine', { index: index + 1 })} icon={<Trash2 className="size-3.5" />} onClick={() => setLines(lines.filter((other) => other !== line))} />}
                 </div>
-                {problem && <p className="mt-1 text-label-sm text-destructive" role="alert">{t(PROBLEMS[problem])}</p>}
+                {problem && <p id={`${id}-${line.key}-problem`} className="mt-1 text-label-sm text-destructive" role="alert">{t(PROBLEMS[problem])}</p>}
               </div>
             )
           })}

@@ -25,7 +25,7 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import { platform } from '../../shell/platform'
 import { aheadOr, lookAhead } from '../../shell/read-ahead'
 import { sessionStore } from '../../shell/session'
-import { byTitle } from '../by-name'
+import { byTitle, compareNames } from '../by-name'
 import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
 import { specsProblem } from '../specs-errors'
 import { lookSoon } from './looks-in-a-row'
@@ -50,7 +50,7 @@ sessionStore.subscribe(() => {
 
 /** The projects, newest activity first; ties by name, then key. */
 export function sortProjects(items: readonly SpecProjectListItem[]): SpecProjectListItem[] {
-  return [...items].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
+  return [...items].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || compareNames(a.name, b.name) || a.key.localeCompare(b.key))
 }
 
 export function projectsStore(orgId: string, client: SpecsClient = platform): ListStore<SpecProjectListItem> {

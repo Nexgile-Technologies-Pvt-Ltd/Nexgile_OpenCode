@@ -14,6 +14,8 @@ Below the field are the filters that most people need, with how many each of the
 
 When somebody has left the organisation or has no account any more, their entries go on as they are. Under **Who is responsible** all of these people are one line, *Somebody who is no longer here*: choose it, and give what it finds to somebody else. Until then whoever approved an entry last hears when its source changes, or else everybody who may approve.
 
+A link stands in every list with what it joins, such as *Contacts belongs to Customers*. When you may not see one of the two ends, the link keeps its own name alone.
+
 What can do the most harm comes first: numbers of money and guesses before the names of tables. Press **To decide** to see only what waits for a decision.
 
 You only find what you may see: what was approved, over the sources that you may ask. Whoever may write or approve sees the drafts too.
@@ -25,7 +27,7 @@ The page of an entry says, from the top:
 1. **What it means**, in the words of a person, and below it how it is counted, with the names that people use and not with those of the tables.
 2. Who is responsible, the area, the source with its table, and in how many places it is used.
 3. **What it builds on:** the other entries that it names. Each one opens with a press.
-4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. A draft shows it under **What it builds on**, with the state of each. Programs hold an entry against the whole map too, and warn of three things: another entry has the same name and means something else; a thing or a link finds its rows by a column that may not bring tables together, so every question that goes this way would be refused; or a thing that came from a file has the same id as a table, and a question with this name means the table.
+4. **What is missing or wrong:** questions, guesses and warnings of whoever found it, and what the entry still needs. An approved number over a table that nobody has approved says so at the top, because nobody gets an answer out of it until then. When the description of a column says that some rows do not count, such as "void: entered by mistake", and a number looks at no such column, both pages say it: that of the number, and that of the table with the names of all these numbers. Leave the rows out in the condition of the number, or write into its description that all of them are meant and what the column is called. A draft shows it under **What it builds on**, with the state of each. Programs hold an entry against the whole map too, and warn of three things: another entry has the same name and means something else; a thing or a link finds its rows by a column that may not bring tables together, so every question that goes this way would be refused; or a thing that came from a file has the same id as a table, and a question with this name means the table.
 5. **Everything it says, field by field**, and where somebody proposed a change, what stood there before. **As a file** has the same as text, for people who want to copy it or put it in Git.
 6. **Where it comes from**, with the [notes and terms](company-map-notes.md#when-two-say-something-else) that people wrote about it and the number of those that say something else, what it was tried against and when (**Automatic checks**), **Who uses it**, and **What was decided**.
 
@@ -63,7 +65,7 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 | Link | Order belongs to customer | the two ends, and the column by which they find each other |
 | Match | Clients of Support with Customer | two lists that have no common number, and the fields by which they are compared: name, address, phone and a few more |
 | Number | Turnover | what is counted or added up, of which rows, in which unit, by which day |
-| Word | Takings | what it stands for, and the words that nobody should use for it |
+| Word | Takings | what it stands for, and the words that nobody should use for it. Of the word for your business year, such as "Fiscal year", also in which month it begins ([what agents know then](../agents/questions.md#a-year-that-does-not-begin-in-january)) |
 | Rule | Free delivery | the cases: when this holds, then that |
 | Lookup | Look up a refund | what it needs, what it gives back, and how the system is called |
 | Action | Pay a refund | the same, and how it is checked, whether it can be taken back, how much is allowed, and when a person has to say yes |
@@ -71,6 +73,8 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 
 - Type a few letters wherever the form asks for a table, a column or another entry, and take one that it proposes.
 - **A source that keeps a day as `20261104`** tells nobody that it is a day. Open **Other words and examples** of the column and choose under **Days in this column** how it stands there. Then questions can ask for a month or a year ([days that are kept as digits](../agents/questions.md#days-that-are-kept-as-digits)). A draft of the agent finds such columns by itself.
+- **An amount with the tax and one without it** are both euros, and nothing in them says which is which. Open **Other words and examples** of the column and choose under **Tax in this amount**. From then on no question and no number adds the two up or compares them, and each answer says what its amounts are ([with the tax, or without it](../agents/questions.md#with-the-tax-or-without-it)). A number of the company says it below its formula, when its columns do not.
+- **Kilograms and pieces in one column** are added up without a word, and the sum is nothing that anybody has. Open **Other words and examples** of the column and choose under **What it is counted in**: the same unit in every row, or the column that names the one of each row. From then on a question takes one unit, or has one line for each, and no number adds two of them up. Nothing is converted ([several units](../agents/questions.md#several-units)).
 - **What it says now** stands below the form and changes while you type: the sentence that everybody will read, what is still missing, and what the checks say. Of a mistake in a formula it also says at which place. Nothing is saved for that.
 - **Save as a draft** works too when something is missing. It can be approved when nothing is.
 - **Write all of it as text** shows the same as a file. You never need it.

@@ -69,7 +69,7 @@ export async function fieldsView(env: WatchEnv, tx: OrgTx, who: Looker, entryId:
   return {
     ...view, fields, systems: parts.map(({ name }) => ({ part: name, name: nameOfPart(askable, names, name, entryId) })),
     counted: numbers && isWhole ? { at: count!.countedAt!.toISOString(), things: numbers.things, part: numbers.part } : null,
-    isCounting: isWhole && count !== null && (count.askedAt !== null || (count.numbers === null && count.why === null)), why: isWhole ? (count?.why ?? null) : null,
+    isCounting: isWhole && count !== null && (count.askedAt !== null || (numbers === null && count.why === null)), why: isWhole ? (count?.why ?? null) : null,
     may: { ...view.may, count: mayWrite(who) && counts !== null && isWhole, list: answersFor && counts !== null },
   }
 }

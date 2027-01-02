@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { resolve } from 'node:path';
 import { getAlwaysAskMatch, shellDeletionTargets } from '../always-ask.ts';
 import { shellPaths } from '../folder-scope.ts';
 import { acceptsEditWithoutAsking, type PreToolUseInput } from '../pre-tool-use.ts';
@@ -63,7 +64,7 @@ describe('a file that a line writes is found wherever the arrow stands', () => {
     'echo x | (cat) > F', 'echo "$(echo x > F)"', 'cat <(echo x > F)', "bash -c '(echo x) > F'", 'echo x | tee a > F', '(cd /etc; echo x) > F', '(cd /etc) > F', 'cd /w 2> F', 'a=(1 2); (echo x) > F', "cat <<'E' > F\nx\nE", "(cat <<'E'\nx\nE\n) > F", '{ } > F', "cat <<< '(x' > F"];
 
   it.each(ARROWS)('%s', line => {
-    expect(getAlwaysAskMatch('Bash', { command: line.replaceAll('F', '.git/hooks/pre-commit') }, { workingDirectory: '/w' })).toMatchObject({ kind: 'protected_path', targets: expect.arrayContaining(['/w/.git/hooks/pre-commit']) });
+    expect(getAlwaysAskMatch('Bash', { command: line.replaceAll('F', '.git/hooks/pre-commit') }, { workingDirectory: '/w' })).toMatchObject({ kind: 'protected_path', targets: expect.arrayContaining([resolve('/w/.git/hooks/pre-commit')]) });
     expect(shellPaths(line.replaceAll('F', '/srv/out'), '/w', 'linux')).toContainEqual({ path: '/srv/out', access: 'write' });
     expect(shellPaths(line.replaceAll('F', 'out'), '/w', 'linux')).toContainEqual({ path: '/w/out', access: 'write' });
   });

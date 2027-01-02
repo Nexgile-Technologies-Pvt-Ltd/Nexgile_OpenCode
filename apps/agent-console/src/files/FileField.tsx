@@ -258,7 +258,7 @@ export function FileRow({ file, limits, isOff, onRemove, onGoOn }: { file: SentF
         ) : (
           !isRefused && <p className="mt-0.5 shrink-0 text-label text-secondary tabular-nums">{isComing ? howFarText(texts, file) : t(state === 'looks' ? 'files.state.looks' : 'files.state.waits')}</p>
         )}
-        <Button aria-label={t('sending.takeOut.of', { title: name })} title={t('sending.takeOut')} disabled={isOff} className="shrink-0 border-transparent bg-transparent px-2" onClick={onRemove}>
+        <Button aria-label={t('shell.takeOut.of', { title: name })} title={t('shell.takeOut')} disabled={isOff} className="shrink-0 border-transparent bg-transparent px-2" onClick={onRemove}>
           <Icon name="cross" />
         </Button>
       </div>

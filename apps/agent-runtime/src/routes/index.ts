@@ -10,7 +10,9 @@ import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { changesOverviewRoutes } from './changes-overview.ts'
+import { askedOftenRoutes } from './asked-often.ts'
 import { askedRoutes } from './asked.ts'
+import { billRoutes } from './bills.ts'
 import { boxRoutes } from './box.ts'
 import { brokenPageRoutes } from './broken-pages.ts'
 import { calculationRoutes } from './calculations.ts'
@@ -24,6 +26,7 @@ import { connectionProofRoutes } from './connection-proofs.ts'
 import { connectionTableRoutes } from './connection-tables.ts'
 import { connectionTryRoutes } from './connection-tries.ts'
 import { connectionChoiceRoutes } from './connection-choices.ts'
+import { connectionCallRoutes } from './connection-calls.ts'
 import { connectionRoutes } from './connections.ts'
 import { mcpServerRoutes } from './mcp-servers.ts'
 import { otherAgentRoutes } from './other-agents.ts'
@@ -46,6 +49,7 @@ import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
+import { absenceRoutes } from './absences.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { knowledgeGraphRoutes } from './knowledge-graph.ts'
 import { knowledgeIndexRoutes } from './knowledge-index.ts'
@@ -93,6 +97,7 @@ import { runQuestionRoutes } from './run-questions.ts'
 import { ruleFindRoutes } from './rule-finds.ts'
 import { ruleMeasureRoutes } from './rule-measures.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
+import { runLeftRoutes } from './run-left.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
 import { runWorkbenchRoutes } from './run-workbenches.ts'
@@ -105,6 +110,7 @@ import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
 import { startRoutes } from './starts.ts'
 import { helpDoorRoutes } from './help-doors.ts'
+import { heldCaseRoutes } from './held-cases.ts'
 import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
@@ -131,7 +137,9 @@ export const ROUTES: readonly Route[] = [
   apiFileRoute(() => ROUTES),
   ...signInRoutes,
   ...meRoutes,
+  ...absenceRoutes,
   ...connectionRoutes,
+  ...connectionCallRoutes,
   ...connectionChoiceRoutes,
   ...secretRoutes,
   ...connectionTryRoutes,
@@ -151,6 +159,7 @@ export const ROUTES: readonly Route[] = [
   ...accessKeyRoutes,
   ...identityRoutes,
   ...agentRoutes,
+  ...billRoutes,
   ...budgetRoutes,
   ...alertRoutes,
   ...usageRoutes,
@@ -171,6 +180,7 @@ export const ROUTES: readonly Route[] = [
   ...triesRoutes,
   ...troubleRoutes,
   ...stopRoutes,
+  ...heldCaseRoutes,
   ...helpDoorRoutes,
   ...recoveryRoutes,
   ...organizationRulesRoutes,
@@ -229,9 +239,11 @@ export const ROUTES: readonly Route[] = [
   ...runRoutes,
   ...findRunRoutes,
   ...recheckRoutes,
+  ...askedOftenRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,
+  ...runLeftRoutes,
   ...timeRoutes,
   ...actionRoutes,
   ...decisionRoutes,

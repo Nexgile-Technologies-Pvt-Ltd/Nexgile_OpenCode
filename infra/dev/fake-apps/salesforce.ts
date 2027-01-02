@@ -46,6 +46,8 @@ const NO_MARKETING = 'eddie'
 /** "The search index is updated a little later" */
 const SEARCH_BEHIND_MS = 60_000
 const MOST_AT_ONCE = 200
+/** So long the recycle bin keeps a record: https://help.salesforce.com/s/articleView?id=xcloud.home_delete.htm */
+const BIN_MS = 15 * DAY_MS
 /** Mails to addresses outside, in one day. */
 const DAY_MAILS = 5_000
 const ADDED = ['string', 'currency', 'double', 'date', 'datetime', 'boolean', 'int', 'reference'] as const
@@ -61,6 +63,8 @@ export function createSalesforce(around: Around): AppService {
   const { now } = around
   const signIn = new DeskSignIn(now, { system: 'salesforce', title: 'Salesforce', clientId: DEV_SALESFORCE.clientId, clientSecret: DEV_SALESFORCE.clientSecret, scopes: DEV_SALESFORCE.scopes, between: ' ', lasts: 7200, itself: ADMINISTRATOR })
   let rows: Map<string, Map<string, Row>>
+  /** What was deleted, and what was given up when two records were made one. Only a question to "queryAll" sees it. */
+  let bin: Map<string, { kind: Kind; row: Row; at: number }>
   let files: Map<string, Uint8Array>
   let mails: Array<{ to: string; cc?: string; subject: string; text: string; from: string; record: string | null; html?: true; files?: string[] }>
   let once: Map<string, { by: string; request: string; answer: Answer; until: number }>
@@ -149,6 +153,7 @@ export function createSalesforce(around: Around): AppService {
   function reset(): void {
     signIn.reset()
     rows = new Map(KINDS.map(({ name }) => [name, new Map<string, Row>()]))
+    bin = new Map()
     files = new Map()
     mails = []
     once = new Map()
@@ -306,8 +311,27 @@ export function createSalesforce(around: Around): AppService {
     sales.after(kind.name, row, before, person?.key ?? null)
   }
   function remove(kind: Kind, row: Row, person: Person | null): void {
-    rowsOf(kind).delete(shortId(String(row.get('Id'))))
+    const id = shortId(String(row.get('Id')))
+    rowsOf(kind).delete(id)
+    throwAway(id, kind, row, null)
     sales.gone(kind.name, row, person?.key ?? null)
+  }
+  function throwAway(id: string, kind: Kind, row: Row, into: string | null): void {
+    if (!row.has('MasterRecordId')) return
+    bin.set(id, { kind, row: new Map([...row, ['IsDeleted', true], ['MasterRecordId', into], ['SystemModstamp', at()]]), at: now().getTime() })
+  }
+  /** "The recycle bin keeps deleted records for 15 days" */
+  const binned = (kind: Kind | null): Row[] => [...bin.values()].filter((one) => one.kind.name === kind?.name && now().getTime() - one.at < BIN_MS).map(({ row }) => row)
+  /** "related records are reparented to the master record": https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_merge.htm */
+  function merge(kind: Kind, gone: Row, left: Row): void {
+    const [id, into] = [shortId(String(gone.get('Id'))), String(left.get('Id'))]
+    rowsOf(kind).delete(id)
+    throwAway(id, kind, gone, into)
+    for (const other of KINDS) {
+      const ways = other.fields.filter(({ type, name }) => type === 'reference' && name !== 'MasterRecordId').map(({ name }) => name)
+      for (const row of rowsOf(other).values()) for (const way of ways) if (shortId(String(row.get(way) ?? '')) === id) row.set(way, into)
+    }
+    touched(kind, left, {})
   }
   const notLocked = (row: Row): Problem[] => (locked.has(shortId(String(row.get('Id')))) ? [{ code: 'ENTITY_IS_LOCKED', message: 'the entity is locked for editing' }] : [])
   /** Whoever puts somebody into a campaign, or takes them out, writes the campaign too. */
@@ -349,14 +373,14 @@ export function createSalesforce(around: Around): AppService {
   // ── The interface of data ────────────────────────────────────────────────────────────
 
   const shown = (type: Field['type'], value: Value): Value => (type === 'datetime' && typeof value === 'string' ? shownTime(value) : value)
-  const worldOf = (person: Person) => ({
+  const worldOf = (person: Person, withDeleted = false) => ({
     now, rates: () => currencies,
     at(name: string): AskedObject | null {
       // "This object is for multicurrency organizations only", and only questions find it
       if (name.toLowerCase() === 'currencytype') return Object.keys(currencies).length < 2 ? null : { name: 'CurrencyType', fields: [{ name: 'Id', type: 'id' }, { name: 'IsoCode', type: 'picklist' }, { name: 'ConversionRate', type: 'double' }, { name: 'IsActive', type: 'boolean' }, { name: 'IsCorporate', type: 'boolean' }], rows: Object.entries(currencies).map(([code, rate], index) => new Map<string, Value>([['Id', wholeId('01L', index + 1)], ['IsoCode', code], ['ConversionRate', rate], ['IsActive', true], ['IsCorporate', index === 0]])) }
       const kind = kindSeen(name)
       const isMine = (row: Row): boolean => !owned.has(name.toLowerCase()) || person.key === ADMINISTRATOR || row.get('OwnerId') === userId(person)
-      return kind && { name: kind.name, fields: fieldsOf(kind, person), rows: [...rowsOf(kind).values()].filter(isMine) }
+      return kind && { name: kind.name, fields: fieldsOf(kind, person), rows: [...rowsOf(kind).values(), ...(withDeleted ? binned(kind) : [])].filter(isMine) }
     },
     row(id: string) {
       const found = find(id)
@@ -364,14 +388,14 @@ export function createSalesforce(around: Around): AppService {
     },
     shown,
   })
-  function query(person: Person, text: string, most: number): Answer {
+  function query(person: Person, text: string, most: number, withDeleted = false): Answer {
     if (text === '') throw new No(400, 'MALFORMED_QUERY', 'A query string has to be specified')
     // "requires a filter by a single Id on ContentDocumentId or LinkedEntityId"
     if (/\bFROM\s+ContentDocumentLink\b/i.test(text) && !/\b(?:LinkedEntityId|ContentDocumentId)\s*(?:=\s*'|IN\s*\()/i.test(text)) throw new No(400, 'MALFORMED_QUERY', 'Implementation restriction: ContentDocumentLink requires a filter by a single Id on ContentDocumentId or LinkedEntityId using the equals operator or multiple Id\'s using the IN operator.')
     // "You can only filter on ContentDocument fields if you're filtering by LinkedEntityId"
     if (/\bFROM\s+ContentDocumentLink\b.*\bWHERE\b.*\bContentDocument\./is.test(text) && !/\bLinkedEntityId\s*(?:=\s*'|IN\s*\()/i.test(text)) throw new No(400, 'MALFORMED_QUERY', "Implementation restriction: ContentDocumentLink can't be filtered by fields of ContentDocument without LinkedEntityId.")
     try {
-      const { records, count, isGrouped } = ask(text, worldOf(person), (kind, row) => ({ type: kind, url: addressOf(kind, String(row.get('Id'))) }))
+      const { records, count, isGrouped } = ask(text, worldOf(person, withDeleted), (kind, row) => ({ type: kind, url: addressOf(kind, String(row.get('Id'))) }))
       if (count !== null) return json(200, { totalSize: count, done: true, records: [] })
       if (isGrouped && records.length > most) throw new SoqlError('EXCEEDED_ID_LIMIT', 'Aggregate query does not support queryMore(), use LIMIT to restrict the results to a single batch')
       const locator = `01g${sum(`${text}/${around.next()}`).slice(0, 15).toUpperCase()}`
@@ -400,6 +424,7 @@ export function createSalesforce(around: Around): AppService {
   function needRow(kind: Kind, id: string): Row {
     if (!/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/.test(id)) throw new No(400, 'MALFORMED_ID', `malformed id ${id.slice(0, 40)}`)
     const row = rowsOf(kind).get(shortId(id))
+    if (!row && binned(kind).some((one) => shortId(String(one.get('Id'))) === shortId(id))) throw new No(404, 'ENTITY_IS_DELETED', 'entity is deleted')
     if (!row) throw new No(404, 'NOT_FOUND', 'Provided external ID field does not exist or is not accessible: The requested resource does not exist')
     return row
   }
@@ -639,6 +664,8 @@ export function createSalesforce(around: Around): AppService {
     const wanted = /^batchSize=(\d+)$/i.exec(call.headers['sforce-query-options'] ?? '')?.[1]
     const most = pageSize ?? Math.min(Math.max(Number(wanted ?? 2_000), 200), 2_000)
     if (method === 'GET' && path === `${DATA}/query`) return query(person, call.query.get('q') ?? '', most)
+    // https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_queryall.htm
+    if (method === 'GET' && path === `${DATA}/queryAll`) return query(person, call.query.get('q') ?? '', most, true)
     const more = parts('/query/{locator}')
     if (method === 'GET' && more) return part(more.locator!.split('-')[0]!, Number(more.locator!.split('-')[1] ?? Number.NaN) || 0, most)
     if (method === 'GET' && path === `${DATA}/limits`) return json(200, { DailyApiRequests: { Max: DAY_CALLS, Remaining: DAY_CALLS - day.used }, SingleEmail: { Max: DAY_MAILS, Remaining: mailsLeft } })
@@ -805,6 +832,7 @@ export function createSalesforce(around: Around): AppService {
         { what: 'A text that is too long, a choice that is not listed, a new record without a field that it needs', answer: '400 STRING_TOO_LONG, INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST, REQUIRED_FIELD_MISSING', document: `${DOCS}/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html` },
         { what: 'A return without its serial number: a rule of the company for one form of a case', answer: '400 FIELD_CUSTOM_VALIDATION_EXCEPTION', document: `${DOCS}/platform/api/guide/sforce-api-calls-concepts-core-data-objects.html` },
         { what: 'A second contact with the same mail address', answer: '400 with DUPLICATES_DETECTED inside, unless allowSaveOnDuplicate', document: `${DOCS}/platform/user-interface/references/user-interface` },
+        { what: 'A record that was deleted or merged into another one, for 15 days', answer: '404 ENTITY_IS_DELETED, and "queryAll" names the one that is left in MasterRecordId', document: `${DOCS}/atlas.en-us.api.meta/api/sforce_api_calls_merge.htm` },
         { what: 'A key against repeats that is used for another request', answer: '422; 409 while the first one runs', document: `${DOCS}/platform/user-interface/guide/ui-api-features-records-idempotent.html` },
         { what: 'A change of a record that somebody has changed since', answer: '412, with If-Unmodified-Since', document: `${DOCS}/platform/api-rest/guide/intro-rest-conditional-requests.html` },
         { what: 'A report that somebody deleted, a filter on a column that the report does not offer, a range of days that is none', answer: '404 NOT_FOUND, 400 BAD_REQUEST', document: `${DOCS}/atlas.en-us.api_analytics.meta/api_analytics/sforce_analytics_rest_api_error_responses.htm` },
@@ -865,6 +893,16 @@ export function createSalesforce(around: Around): AppService {
           change(found.kind, found.row, valuesIn(found.kind, input.fields, false, found.row), null)
         },
       },
+      merge: {
+        takes: '{ "gone": "<number>", "into": "<number>" }: a colleague makes one record out of two contacts, accounts, leads or cases, and the first one goes into the recycle bin',
+        run(input) {
+          onlyFields(input, 'gone', 'into')
+          const [gone, left] = [find(textIn(input, 'gone')), find(textIn(input, 'into'))]
+          if (!gone || !left || gone.row === left.row || gone.kind !== left.kind || !gone.row.has('MasterRecordId')) throw new BadCommand('gone and into are the numbers of two contacts, accounts, leads or cases')
+          merge(gone.kind, gone.row, left.row)
+        },
+      },
+      empty_bin: { takes: '{}: an administrator empties the recycle bin, and nobody knows what was in it', run(input) { onlyFields(input); bin = new Map() } },
       hide: {
         takes: '{ "person": "mia", "field": "Case.Priority", "back"?: true }: an administrator takes the right to see this field away from somebody, or gives it back',
         run(input) {

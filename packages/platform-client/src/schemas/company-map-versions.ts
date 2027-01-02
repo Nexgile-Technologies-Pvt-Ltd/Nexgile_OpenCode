@@ -17,8 +17,8 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_REFUSALS, CompanyMapEntry, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, NAME_CURSOR_CHARS, noBidiControls, Timestamp } from './common.ts'
+import { COMPANY_MAP_KINDS, COMPANY_MAP_LIMITS, COMPANY_MAP_REFUSALS, CompanyMapEnds, CompanyMapEntry, CompanyMapKey, CompanyMapVersionMark } from './company-map.ts'
 import { StudioMapChange } from './studio-map.ts'
 import { StudioPerson } from './studio-projects.ts'
 
@@ -61,7 +61,7 @@ export const CompanyMapVersion = z.strictObject({
   /** What the person wrote. Null: nothing, or it is about more than the caller may see. */
   note: z.string().nullable(),
   /** The first entries that changed in it, of those that the caller may see. */
-  entries: z.array(CompanyMapKey.extend({ title: z.string(), became: z.enum(COMPANY_MAP_BECAME) })).max(L.named),
+  entries: z.array(CompanyMapKey.extend({ title: z.string(), ends: CompanyMapEnds.optional(), became: z.enum(COMPANY_MAP_BECAME) })).max(L.named),
   /** How many of those there are. */
   total: Count,
 })
@@ -76,6 +76,8 @@ export type CompanyMapVersions = z.infer<typeof CompanyMapVersions>
 export const CompanyMapVersionChange = CompanyMapKey.extend({
   /** As it is called in the later one, or was called in the last one that had it. */
   title: z.string(),
+  /** Of a link: what its ends are called now. */
+  ends: CompanyMapEnds.optional(),
   became: z.enum(COMPANY_MAP_BECAME),
   /** Field by field. A missing side was not there. */
   changes: z.array(StudioMapChange).max(COMPANY_MAP_LIMITS.changes),
@@ -215,7 +217,7 @@ export const COMPANY_MAP_VERSION_ROUTES = {
   /** Without `to`: what counts now. Without `from`: the version before `to`. */
   'companyMapVersions.changes': defineRoute({
     ...reads, id: 'companyMapVersions.changes', method: 'GET', path: `${MAP}/versions/changes`, params: ofOrg,
-    query: z.strictObject({ from: at.optional(), to: at.optional(), entry: Name.optional(), after: z.string().min(1).max(200).optional(), limit: limit.default(20) }), response: CompanyMapVersionChanges,
+    query: z.strictObject({ from: at.optional(), to: at.optional(), entry: Name.optional(), after: z.string().min(1).max(NAME_CURSOR_CHARS).optional(), limit: limit.default(20) }), response: CompanyMapVersionChanges,
   }),
   /** The text of an entry that counted at a moment. */
   'companyMapVersions.entry': defineRoute({

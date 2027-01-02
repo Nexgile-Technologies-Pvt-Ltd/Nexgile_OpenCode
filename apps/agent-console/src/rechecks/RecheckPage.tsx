@@ -12,7 +12,7 @@ import { tagOf } from '../runs/lengths.ts'
 import { caseInWords } from '../runs/name.ts'
 import { timesIn } from '../runs/times.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
 import { useActWith } from '../ui/act.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
@@ -34,7 +34,7 @@ import { recheckPath } from './paths.ts'
 import { leftOf, nameIn, type Outcome, type Recheck, type RecheckPageOf, type RunInRecheck, STATES } from './words.ts'
 
 /** One case needs the words for everything that a run can do. Whoever looks at the numbers alone does not load them. */
-const CASE = { path: 'runs/recheck/case', load: async () => (await withLateTexts(import('./OneCase.tsx'), 'files', 'inside', 'outside', 'quality.problem', 'quality.result', 'rechecks', 'runs.asker', 'runs.code', 'runs.column', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.panel', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).OneCase }
+const CASE = { path: 'runs/recheck/case', load: async () => (await withLateTexts(import('./OneCase.tsx'), 'files', 'inside', 'outside.why', 'quality.problem', 'quality.result', 'rechecks', 'runs.asker', 'runs.code', 'runs.column', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.panel', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).OneCase }
 
 const EVERY_MS = 10_000
 /** The filter of a recheck is asked again for what has come since. */
@@ -66,6 +66,7 @@ function One({ area, me, known, page, asked }: OneProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { address, client } = useConsole()
+  const leadOn = useWayOn()
   const id = useId()
   const { recheck, people, timeZone } = page
   const params = { area: area.id, recheck: recheck.id }
@@ -92,7 +93,7 @@ function One({ area, me, known, page, asked }: OneProps) {
     try {
       const { run } = await client('rechecks.next', { params, body: after === null ? {} : { after } })
       setTold(run === null ? (then ?? { is: 'none' }) : run === after ? { is: 'only' } : then)
-      if (run !== open) address.go(pathOf(run === null ? filtered : { ...filtered, run }), open === null ? undefined : { replace: true })
+      if (run !== open) leadOn(pathOf(run === null ? filtered : { ...filtered, run }), open === null ? undefined : { replace: true })
       void refresh()
     } catch (error) {
       setTold(then)
@@ -175,8 +176,8 @@ function One({ area, me, known, page, asked }: OneProps) {
                 <ul className="divide-y divide-subtle text-label">
                   {people.map(({ person, decided, holds }) => (
                     <li key={person.id} data-person={person.id} className="py-1.5">
-                      {decided > 0 ? <Link to={pathOf({ by: person.id, ...(open && { run: open }) })} className="underline underline-offset-2"><bdi>{nameIn(texts, person)}</bdi></Link> : <bdi>{nameIn(texts, person)}</bdi>}
-                      <span className="block text-secondary tabular-nums">{[...(decided > 0 ? [t('rechecks.people.done', { count: decided })] : []), ...(holds !== null ? [t('rechecks.people.holds')] : [])].join(' ')}</span>
+                      {decided !== 0 ? <Link to={pathOf({ by: person.id, ...(open && { run: open }) })} className="underline underline-offset-2"><bdi>{nameIn(texts, person)}</bdi></Link> : <bdi>{nameIn(texts, person)}</bdi>}
+                      <span className="block text-secondary tabular-nums">{[...(decided !== null && decided > 0 ? [t('rechecks.people.done', { count: decided })] : []), ...(holds !== null ? [t('rechecks.people.holds')] : [])].join(' ')}</span>
                     </li>
                   ))}
                 </ul>

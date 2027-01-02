@@ -12,7 +12,7 @@
 import { startOf } from '@nexgile/agent-spec/cut'
 import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
-import { isSameText, isText } from '../common.ts'
+import { isSameText, isText, textOrNull } from '../common.ts'
 import { type FieldType, type RecordField, type RecordKind, writtenFields } from '../fields.ts'
 import type { AppFunction, FunctionParts, Prepare, PrepareParts } from '../index.ts'
 
@@ -253,9 +253,9 @@ export const news = (kind: Kind, isChange: boolean, also: (there: RecordKind, pa
 export const IN_PARTS = { 'Sforce-Query-Options': 'batchSize=200' }
 const inParts = (size: number): Record<string, string> => (size === 200 ? IN_PARTS : { 'Sforce-Query-Options': `batchSize=${size}` })
 /** All that a question finds. A question for more than one record says itself how many are enough. */
-export async function rowsOf({ ask }: Pick<PrepareParts, 'ask'>, question: string, size = 200): Promise<JsonObject[]> {
+export async function rowsOf({ ask }: Pick<PrepareParts, 'ask'>, question: string, size = 200, path: '/query' | '/queryAll' = '/query'): Promise<JsonObject[]> {
   const found: JsonObject[] = []
-  let { value } = await ask({ method: 'GET', path: '/query', query: { q: '${input.question}' }, headers: inParts(size) }, { question })
+  let { value } = await ask({ method: 'GET', path, query: { q: '${input.question}' }, headers: inParts(size) }, { question })
   for (;;) {
     const { records, nextRecordsUrl: next } = value as { records: JsonObject[]; nextRecordsUrl?: string }
     if (!Array.isArray(records)) throw new TypeError('no records')
@@ -350,6 +350,35 @@ export const changed = (kind: Kind): AppFunction => async (parts) => {
 export const deleted = (object: string | null, one: string): AppFunction => async ({ input, ask }) => {
   const { status } = await ask({ method: 'GET', path: '/sobjects/{object}/{id}', query: { fields: 'Id' } }, { object: object ?? objectOf(ANY, input), id: idOf(input[one], one) }, { takes: [404] })
   return { found: status === 404 ? [{}] : [] }
+}
+
+/** Two can be made one of these: https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_calls_merge.htm. The number of a record begins with its kind. */
+const MERGED: Readonly<Record<string, string>> = { '001': 'Account', '003': 'Contact', '00Q': 'Lead', '500': 'Case' }
+/** One after the other: the one that was left can have been given up too. */
+const MOST_IN_A_ROW = 10
+/**
+ * The record that is left. The other one lies in the recycle bin and names it there, for 15 days; after that Salesforce does not know the number any more.
+ * https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_queryall.htm
+ */
+export const leftOf: AppFunction = async ({ input, ask }) => {
+  let id = idOf(input.record, 'record')
+  const object = MERGED[id.slice(0, 3)]
+  const passed: string[] = []
+  while (object !== undefined && passed.length < MOST_IN_A_ROW) {
+    const [found] = await rowsOf({ ask }, asked(['Id', 'IsDeleted', 'MasterRecordId'], object, [`Id = ${quoted(id)}`], ''), 200, '/queryAll')
+    if (found?.IsDeleted !== true || !isText(found.MasterRecordId) || passed.includes(found.MasterRecordId)) break
+    passed.push((id = found.MasterRecordId))
+  }
+  return { into: passed.at(-1) ?? null }
+}
+/** Two were made one since then. A merge only touches the one that is given up, so its last change says when that was. */
+export const merges: AppFunction = async (parts) => {
+  const object = String(parts.input.object)
+  if (!Object.values(MERGED).includes(object)) throw new BadInput(`"object" is one of ${Object.values(MERGED).join(', ')}.`)
+  const name = object === 'Case' ? 'MasterRecord.Subject' : 'MasterRecord.Name'
+  const where = ['IsDeleted = true', 'MasterRecordId != null', `SystemModstamp >= ${since(parts)}`]
+  const rows = await rowsOf(parts, asked(['Id', 'MasterRecordId', name, 'SystemModstamp'], object, where, ` ORDER BY SystemModstamp ASC LIMIT ${parts.limit + 1}`), 200, '/queryAll')
+  return { merges: rows.map(({ Id: gone, MasterRecordId: record, MasterRecord: left, SystemModstamp: at }) => ({ object, gone: gone!, record: record!, name: textOrNull((left as JsonObject | null)?.[name.split('.')[1]!]), mergedAt: new Date(String(at)).toISOString() })) }
 }
 
 export const seenOf = async ({ fields }: FunctionParts, object: string, names: readonly string[]): Promise<string[]> => {

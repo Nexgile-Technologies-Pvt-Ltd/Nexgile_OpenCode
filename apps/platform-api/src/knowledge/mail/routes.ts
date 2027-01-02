@@ -17,6 +17,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { actorOf, traceProject } from '../../specs/http.ts'
 import { holdsSecret } from '../../trackers/azure/webhooks.ts'
 import { KNOWLEDGE_PROJECT_RESOURCE } from '../authz.ts'
+import { extractorFor, type KnowledgeExtractor } from '../extractor.ts'
 import { findMailAddress, mailAddressJson, makeMailAddress, removeMailAddress, type MailAddressRow } from './address.ts'
 import { isForLater, isTaken, receiveMail, type IncomingMail } from './receive.ts'
 
@@ -38,6 +39,8 @@ function addressIn(header: string | null): string {
 
 export function knowledgeMailHandlers(deps: AppDeps): Handlers<typeof KNOWLEDGE_MAIL_ROUTES> {
   const { inboundMail } = deps.config
+  let reader: KnowledgeExtractor | undefined
+  const extractor = () => (reader ??= deps.knowledgeExtractor ?? extractorFor(deps.config.knowledge))
   const enabled = (orgId: string) => deps.flags.isEnabled('specs.knowledge', { orgId }) && deps.flags.isEnabled('specs.knowledge_mail', { orgId })
   const result = async (ctx: RequestContext, input: ProjectParams, row: MailAddressRow | null): Promise<KnowledgeMailAddressResult> => {
     const { orgId } = input.params
@@ -100,7 +103,7 @@ export function knowledgeMailHandlers(deps: AppDeps): Handlers<typeof KNOWLEDGE_
         }
         if (isFeedbackAddress(mail.to)) {
           const found = await receiveFeedbackMail(
-            { db: deps.db, objects: deps.objects, enabled: (orgId) => feedbackMailOn(deps, orgId), feedback: feedbackEnv(deps, ctx), now: deps.now, mails: deps.metrics.knowledgeMails },
+            { db: deps.db, objects: deps.objects, enabled: (orgId) => feedbackMailOn(deps, orgId), extractor, feedback: feedbackEnv(deps, ctx), now: deps.now, mails: deps.metrics.knowledgeMails },
             mail,
           )
           return { taken: isTaken(found), ...(isForLater(found) ? { later: true as const } : {}) }

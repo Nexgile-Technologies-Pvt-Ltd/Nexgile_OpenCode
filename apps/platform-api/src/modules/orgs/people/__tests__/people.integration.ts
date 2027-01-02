@@ -344,7 +344,7 @@ describe('a list of made-up people', () => {
     s.later()
     const forProgram = await s.ask(adam, 'GET', `/people/file?columns=${ALL_COLUMNS}&where=tries:some&sort=tries&down=true`)
     expect([forProgram.status, forProgram.headers.get('content-type'), forProgram.headers.get('cache-control')]).toEqual([200, 'text/csv; charset=utf-8', 'private, no-store'])
-    expect(forProgram.headers.get('content-disposition')).toContain('.csv')
+    expect(forProgram.headers.get('content-disposition')).toMatch(/''[a-z0-9-]+-members-\d{4}-\d\d-\d\d\.csv$/)
     const [head, ...rows] = forProgram.text.trimEnd().split(/\r?\n/).map((line) => line.split(','))
     expect(head).toEqual(['name', 'email', 'state', 'role', 'signed_in', 'active', 'projects', 'agents', 'sources', 'documents', 'tries', 'releases', 'answers', 'tokens', 'cost_usd', 'tasks', 'way', 'invited_by', 'since', 'ends', 'runs'])
     const right = made.filter(({ n }) => n.tries > 0).sort((a, b) => b.n.tries - a.n.tries)

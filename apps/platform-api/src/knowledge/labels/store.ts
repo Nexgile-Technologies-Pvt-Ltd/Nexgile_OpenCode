@@ -40,7 +40,9 @@ import { countContents } from './contents.ts'
 import { mustNotBeHere } from './found.ts'
 import { asksByName } from './names.ts'
 import { isKept, statusOf } from '../tree/deletions.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { LABEL_REASON, RULE_OF } from './read.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 interface LabelRow {
   id: string
@@ -116,7 +118,7 @@ export async function listLabels(tx: OrgTx, who: { decides: boolean; hosted: boo
   const files = who.decides ? await filesOf(tx) : null
   const names = who.decides ? await seenAs(tx) : new Map<string, string>()
   const connections = who.decides
-    ? await tx.named('knowledge.labels.connections')<{ id: string; name: string }>`select id, left(name, 200) as name from org_ai_connections where org_id = ${tx.orgId} order by lower(name), id`
+    ? await tx.named('knowledge.labels.connections')<{ id: string; name: string }>`select id, left(name, 200) as name from org_ai_connections where org_id = ${tx.orgId} order by ${nameOrder(tx, tx.fragment`name`)}, id`
     : []
   return {
     labels: rows.map((r) => ({ ...labelJson(r, files && (files.get(r.id) ?? 0)), ...(names.has(r.id) ? { seenAs: names.get(r.id)! } : {}) })),
@@ -212,6 +214,7 @@ export async function updateLabel(tx: OrgTx, ctx: Pick<KnowledgeContext, 'audit'
     throw before.origin === 'own' ? invalid('body.rule', 'A label of the organisation has a rule.') : invalid('body.name', 'The source names this label.')
   }
   const { defaultRule } = await settingsOf(tx)
+  refuseOverwriting<{ name: string | undefined; rule: KnowledgeLabelRule | null | undefined; connections: readonly string[] | undefined }>(before, { name: body.name, rule: body.rule, connections: body.rule === undefined ? undefined : (body.connections ?? []) }, body.was)
   if (body.name !== undefined && body.name !== before.name) {
     await requireFreeName(tx, 'own', body.name, labelId)
     await tx.named('knowledge.labels.rename')`update knowledge_labels set name = ${body.name} where org_id = ${tx.orgId} and id = ${labelId}`

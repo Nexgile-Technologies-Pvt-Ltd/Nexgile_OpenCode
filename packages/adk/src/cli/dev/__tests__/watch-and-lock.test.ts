@@ -181,4 +181,12 @@ describe('a program that dev starts', () => {
     expect(await runToEnd('no-such-program', [], process.env)).toMatchObject({ exit: null, isMissing: true })
     expect(existsSync('no-such-program')).toBe(false)
   })
+
+  test('an argument that no program can have: it never began, and says why', async () => {
+    const child = startChild('bun', ['one\0two'], { env: process.env, log: log() })
+    expect(await child.ended).toBe(null)
+    expect({ hasEnded: child.hasEnded(), why: child.notBegun() }).toEqual({ hasEnded: true, why: expect.stringContaining('null bytes') })
+    child.write('nobody reads this')
+    await child.stop(10)
+  })
 })

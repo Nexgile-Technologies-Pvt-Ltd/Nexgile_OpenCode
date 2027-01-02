@@ -438,6 +438,20 @@ test('no word of a question or an answer stands in the database, the log or the 
   for (const word of [who.auditor.id, 'costUsd', 'made-up/scripted-1']) expect(event.text).toContain(word)
 })
 
+test('in an area that does not say what one person has used, nobody asks about the runs of one person, and everybody about their own', async () => {
+  const other = await createInstallation(settings('runs, run_questions, settings, usage'))
+  try {
+    const quiet = await other.start({ clock, aroundModels: () => model, parts: () => [] })
+    const [ada, mia] = [await addPerson(quiet, 'ada', { finance: ['administrator', 'auditor'] }), await addPerson(quiet, 'mia', { finance: ['operator'] })]
+    const about = async (filter: object) => call(quiet, ada, 'POST', PAGE, { id: crypto.randomUUID(), text: 'How often did it fail?', filter })
+    expect((await call(quiet, ada, 'PUT', '/api/v1/areas/finance/settings/usage', { value: { byPerson: false }, replaces: null, reason: 'The works council wants it' })).status).toBe(200)
+    expect(await about({ who: `person:${mia.id}` })).toMatchObject({ status: 403, body: { error: { reason: 'people' } } })
+    expect((await about({ who: `person:${ada.id}` })).status).not.toBe(403)
+  } finally {
+    await other.drop()
+  }
+}, 30_000)
+
 test('with the part off, or without the page of the runs, there is nothing', async () => {
   for (const features of ['runs', 'run_questions']) {
     const other = await createInstallation(settings(features), undefined, { off: 'as-written' })

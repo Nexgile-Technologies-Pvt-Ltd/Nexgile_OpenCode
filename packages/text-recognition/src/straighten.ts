@@ -42,10 +42,12 @@ export function evenLight({ data, width, height }: Grey): Even {
   }
   paper = smooth(paper, across, down)
   const out = new Uint8Array(width * height)
+  // once for every column: for each dot it would be a gigabyte of little lists
+  const columns = Array.from({ length: width }, (_, x) => between(x, tile, across))
   for (let y = 0; y < height; y++) {
     const [y0, y1, fy] = between(y, tile, down)
     for (let x = 0; x < width; x++) {
-      const [x0, x1, fx] = between(x, tile, across)
+      const [x0, x1, fx] = columns[x]!
       const top = paper[y0 * across + x0]! * (1 - fx) + paper[y0 * across + x1]! * fx
       const low = paper[y1 * across + x0]! * (1 - fx) + paper[y1 * across + x1]! * fx
       const part = data[y * width + x]! / Math.max(24, top * (1 - fy) + low * fy)

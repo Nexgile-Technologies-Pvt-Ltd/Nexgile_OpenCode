@@ -59,7 +59,7 @@ describe('docs/cloud/single-customer.md', () => {
   test('on one machine every command names a service, a program and an option that are there', () => {
     const services = new Set(Object.keys((Bun.YAML.parse(readFileSync(join(ROOT, 'infra/single-customer/compose.yaml'), 'utf8')) as { services: object }).services))
     // also those that stand in a table
-    const said = [...guide.matchAll(/docker compose (?:run --rm|exec) ([a-z0-9-]+)/g)].map(([, service]) => service!)
+    const said = [...guide.matchAll(/docker compose (?:run --rm|exec)(?: -T)? ([a-z0-9-]+)/g)].map(([, service]) => service!)
     expect(new Set(said)).toEqual(new Set(['prepare', 'check', 'platform-1', 'machine', 'restore', 'files-back', 'drill']))
     expect(said.filter((service) => !services.has(service))).toEqual([])
     for (const line of commands.flatMap((one) => one.split(/ && |; /)).filter((one) => /^bun \S+\.ts\b/.test(one))) {

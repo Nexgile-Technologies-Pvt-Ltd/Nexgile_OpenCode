@@ -8,9 +8,10 @@
  *   an empty paragraph the placeholder stood alone in.
  */
 import type { EditorState, Transaction } from '@tiptap/pm/state'
-import { ATTACHMENT_EMBED_TYPES, attachmentContentType, isAttachmentEmbedType, isAttachmentImageType, type AttachmentSummary } from '@nexgile/platform-client'
+import { ATTACHMENT_EMBED_TYPES, isAttachmentEmbedType, isAttachmentImageType, type AttachmentSummary } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
 import type { UploadFile } from '../../../host/files/signed-request'
+import { pickedType } from './picked'
 
 /** The file picker's `accept` for **Insert prototype or video** and **Replace**. */
 export const EMBED_ACCEPT = [...ATTACHMENT_EMBED_TYPES, '.html', '.htm', '.mp4', '.m4v', '.webm'].join(',')
@@ -21,7 +22,7 @@ export function documentFilesOf(files: ArrayLike<UploadFile> | null | undefined)
   const embeds: UploadFile[] = []
   let others = 0
   for (const file of Array.from(files ?? [])) {
-    const type = attachmentContentType(file.name, file.type ?? '')
+    const type = pickedType(file)
     if (isAttachmentImageType(type)) images.push(file)
     else if (isAttachmentEmbedType(type)) embeds.push(file)
     else others += 1
@@ -31,7 +32,7 @@ export function documentFilesOf(files: ArrayLike<UploadFile> | null | undefined)
 
 /** Whether a file becomes an embed of the document. */
 export function isEmbedFile(file: UploadFile): boolean {
-  return isAttachmentEmbedType(attachmentContentType(file.name, file.type ?? ''))
+  return isAttachmentEmbedType(pickedType(file))
 }
 
 /** The label of a new embed: the file's name. */

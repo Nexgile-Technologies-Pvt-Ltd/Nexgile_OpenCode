@@ -169,6 +169,21 @@ describe.skipIf(!hasNode())('Node debug session', () => {
     expect(rec.manager.getState('loop')?.status).toBe('terminated')
   }, 60_000)
 
+  it('stops the program when it is asked to right after it was told to go on', async () => {
+    const program = join(dir, 'at-once.mjs')
+    writeFileSync(program, 'let n = 0\nsetInterval(() => {\n  n++\n}, 10)\n')
+    const rec = new Recorder()
+    await rec.manager.start('once', { config: { name: 'once', type: 'node', program }, breakpoints: { [program]: [{ line: 3 }] } })
+    await rec.waitFor(() => rec.stoppedAfter(0), 'the breakpoint')
+    await rec.manager.setBreakpoints('once', program, [])
+    for (let round = 0; round < 10; round++) {
+      const before = rec.states.length
+      await Promise.all([rec.manager.command('once', 'continue'), rec.manager.command('once', 'pause')])
+      expect((await rec.waitFor(() => rec.stoppedAfter(before), `pause ${round}`, 5_000)).stopReason).toBe('pause')
+    }
+    await rec.manager.stop('once')
+  }, 60_000)
+
   it('restarts with the same configuration and breakpoints', async () => {
     const program = join(dir, 'restart.js')
     writeFileSync(program, 'const x = 1\nconsole.log(x)\n')

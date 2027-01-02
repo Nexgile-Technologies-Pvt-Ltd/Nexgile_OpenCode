@@ -122,8 +122,14 @@ export interface AnswerNote {
   /** It is no note but what the company map says, by the name of its entry: `word/active-customer`. */
   entry?: string | undefined;
 }
+/** What comes again in every week or year. A source counts it: 1 is Monday, or January. */
+export const LINE_CYCLES = ['weekday', 'month_of_year', 'quarter_of_year'] as const;
+export type LineCycle = (typeof LINE_CYCLES)[number];
 export interface AnswerPoints {
   labels: string[];
+  /** The labels, or the names of the series, are numbers of it. `withNames` writes what people say, in the language of whoever reads. */
+  of?: LineCycle;
+  seriesOf?: LineCycle;
   series: Array<{ name: string; values: Array<string | null> }>;
   /** There are more rows than these. */
   isCut: boolean;
@@ -227,6 +233,11 @@ type Problem = { problem: string; code?: 'no_rows' | 'no_value' };
 const quoted = (names: readonly string[]): string => names.slice(0, 20).map((name) => `"${name}"`).join(', ');
 const sameName = (one: string, other: string): boolean => one === other || one.toLowerCase() === other.toLowerCase();
 
+/** Why one number is not there, when what stands beside the rows says it of one number alone (`packages/agent-ontology/src/numbers/answer.ts`). */
+function whyNone({ notes }: AnswerSource['rows']): string | null {
+  const reasons = new Set((notes ?? []).flatMap((note) => /" has no number, because (.+?)\. Say so/.exec(note)?.[1] ?? []));
+  return reasons.size === 1 ? [...reasons][0]! : null;
+}
 /** The place of a column by its name. Without a name the only one with numbers. */
 function columnOf({ columns, rows }: AnswerSource['rows'], name: string | null, of: { what: string; but?: readonly number[] }): number | Problem {
   const names = columns.map((column) => column.name);
@@ -237,6 +248,9 @@ function columnOf({ columns, rows }: AnswerSource['rows'], name: string | null, 
   }
   const numbers = names.map((_, at) => at).filter((at) => !of.but?.includes(at) && rows.some((row) => row[at] !== null) && rows.every((row) => row[at] === null || isNumberText(row[at])));
   if (numbers.length === 1) return numbers[0]!;
+  // the sum of no row is empty: the column is right, and the database has no number for it
+  const empty = names.map((_, at) => at).filter((at) => !of.but?.includes(at) && rows.every((row) => row[at] === null));
+  if (numbers.length === 0 && empty.length === 1) return empty[0]!;
   return { problem: numbers.length === 0 ? `No column of ${of.what} has numbers.` : `Several columns of ${of.what} have numbers: ${quoted(numbers.map((at) => names[at]!))}. Say which one.` };
 }
 
@@ -268,7 +282,7 @@ function read(source: AnswerSource, look: Pick<AnswerLook, 'valueColumn' | 'labe
   if (look.row === 'all' && label !== null) return { value: null, points, change: null };
   const at = look.row === 'first' ? 0 : rows.length - 1;
   const number = rows[at]![value]!;
-  if (number === null) return { problem: 'The number is NULL, so the database has none: for example there is nothing to divide by, or nothing to add up. Ask in another way, or say with does_not_say what is missing.', code: 'no_value' };
+  if (number === null) return { problem: `The number is NULL, so the database has none: ${whyNone(source.rows) ?? 'for example there is nothing to divide by, or nothing to add up'}. Ask in another way, or say with does_not_say what is missing.`, code: 'no_value' };
   const before = label === null ? undefined : rows[look.row === 'first' ? 1 : at - 1];
   return { value: number.trim(), points, change: before && isNumberText(before[value]) ? { ...changeOf(number, before[value]), label: short(before[label!]!) } : null };
 }
@@ -278,15 +292,17 @@ function changeOf(now: string, before: string): { percent: number | null; value:
   return { percent: b === 0 ? null : Math.round(((a - b) / Math.abs(b)) * 1_000) / 10, value: before.trim() };
 }
 
-function pointsOf({ rows, isCut }: AnswerSource['rows'], label: number, value: number, series: number | null): AnswerPoints | Problem {
+function pointsOf({ columns, rows, isCut }: AnswerSource['rows'], label: number, value: number, series: number | null): AnswerPoints | Problem {
+  const cycleOf = (at: number): LineCycle | undefined => LINE_CYCLES.find((one) => one === columns[at]?.kind);
+  const [of, seriesOf] = [cycleOf(label), series === null ? undefined : cycleOf(series)];
   const kept = rows.slice(0, ANSWER_LIMITS.points);
   const more = isCut || rows.length > kept.length;
-  if (series === null) return { labels: kept.map((row) => short(row[label]!)), series: [{ name: '', values: kept.map((row) => row[value]?.trim() ?? null) }], isCut: more };
+  if (series === null) return { ...(of && { of }), labels: kept.map((row) => short(row[label]!)), series: [{ name: '', values: kept.map((row) => row[value]?.trim() ?? null) }], isCut: more };
   const [labels, names] = [[...new Set(kept.map((row) => short(row[label]!)))], [...new Set(kept.map((row) => short(row[series]!)))]];
   if (names.length > ANSWER_LIMITS.series) return { problem: `"series_column" has ${names.length} different values, and a chart with more than ${ANSWER_LIMITS.series} colours cannot be read. Ask for the largest ones and put the others together.` };
   const byName = new Map(names.map((name) => [name, new Map<string, string | null>()]));
   for (const row of kept) byName.get(short(row[series]!))!.set(short(row[label]!), row[value]?.trim() ?? null);
-  return { labels, series: names.map((name) => ({ name, values: labels.map((one) => byName.get(name)!.get(one) ?? null) })), isCut: more };
+  return { ...(of && { of }), ...(seriesOf && { seriesOf }), labels, series: names.map((name) => ({ name, values: labels.map((one) => byName.get(name)!.get(one) ?? null) })), isCut: more };
 }
 
 /** What the second question says to the same: each row, when it has the same rows, or else the one number. `value`: what it says instead, when it differs. */
@@ -426,7 +442,7 @@ export function cardOf(value: unknown): AnswerCard | null {
   const { change, points, check, tables, notes } = value;
   if (value.kind === 'number' && !isNumberText(value.value as string | null)) return null;
   if (change !== null && !(isObject(change) && (change.percent === null || typeof change.percent === 'number') && isText(change.value) && isText(change.label))) return null;
-  if (points !== null && !(isObject(points) && Array.isArray(points.labels) && points.labels.every(isText) && typeof points.isCut === 'boolean' && Array.isArray(points.series)
+  if (points !== null && !(isObject(points) && [points.of, points.seriesOf].every((one) => one === undefined || LINE_CYCLES.includes(one as LineCycle)) && Array.isArray(points.labels) && points.labels.every(isText) && typeof points.isCut === 'boolean' && Array.isArray(points.series)
     && points.series.every((one) => isObject(one) && isText(one.name) && Array.isArray(one.values) && one.values.length === (points.labels as string[]).length && one.values.every((number) => number === null || isNumberText(number as string))))) return null;
   if (!isObject(check) || !['same', 'differs', 'none'].includes(check.state as string) || ![check.statement, check.value, check.how, check.because].every(isTextOrNull) || (check.sources !== undefined && !(Array.isArray(check.sources) && check.sources.every(isText)))) return null;
   if (value.look !== null && !isLook(value.look)) return null;

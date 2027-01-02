@@ -229,6 +229,8 @@ export class Tape {
         },
       }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
+      // a recording answers at once
+      ...(client.comesBackIn && !player && { comesBackIn: (request) => client.comesBackIn!(request) }),
       highestCost: async (request) => {
         const place = await this.place(request.areaId)
         if (!place) return client.highestCost(request)
@@ -238,14 +240,14 @@ export class Tape {
         this.keep(place, { kind: 'cost', asked, answer })
         return answer
       },
-      call: async (request, signal, watch) => {
+      call: async (request, signal, watch, inLine) => {
         const place = await this.place(request.areaId)
-        if (!place) return client.call(request, signal, watch)
+        if (!place) return client.call(request, signal, watch, inLine)
         const asked = askedOf(request, place.own)
         if (player) return player.askModel(place, asked, JSON.stringify([request.instructions, request.messages]))
-        const answer = await client.call(request, signal, watch)
-        // a replay is not broken off at the same moment
-        if (answer.kind === 'failed' && answer.code === 'canceled') return answer
+        const answer = await client.call(request, signal, watch, inLine)
+        // a replay is not broken off at the same moment, and nobody stands before it at the vendor
+        if (answer.kind === 'failed' && (answer.code === 'canceled' || answer.inLine)) return answer
         this.keep(place, { kind: 'model', asked, answer: withoutTimes(answer) })
         return answer
       },

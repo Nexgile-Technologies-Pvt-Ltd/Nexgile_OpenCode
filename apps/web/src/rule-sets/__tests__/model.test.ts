@@ -90,7 +90,7 @@ describe('the form', () => {
     for (const threadsADay of ['', ' 0 ', '1000']) expect(wrong({ threadsADay })).toEqual({})
     const names = typed({}).names
     for (const network of ['https://example.com', 'example.com/a', 'localhost', '10.0.0.1:x', '*']) expect(wrong({ lists: ['network'], names: { ...names, network } }).network!.values).toEqual({ host: network })
-    expect(wrong({ lists: ['skills'], names: { ...names, skills: Array.from({ length: RULE_SET_LIMITS.list + 1 }, (_, i) => `s${i}`).join('\n') } }).skills!.values).toEqual({ max: 100, n: 101 })
+    expect(wrong({ lists: ['skills'], names: { ...names, skills: Array.from({ length: RULE_SET_LIMITS.list + 1 }, (_, i) => `s${i}`).join('\n') } }).skills!.values).toEqual({ max: 100, n: '101' })
     // What is switched off is not looked at
     expect(wrong({ names: { ...names, network: 'https://' } })).toEqual({})
   })

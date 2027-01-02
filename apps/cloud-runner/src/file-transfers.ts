@@ -54,6 +54,7 @@ import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workb
 import { holdFolder, withAllowedFile } from '@nexgile/server-core/handlers/allowed-files'
 import { folderFileName, openFolder, placeNew } from '@nexgile/server-core/handlers/rpc/files-place'
 import { uploadFileName, WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
+import { NEW_FILE } from '@nexgile/shared/utils/open-place'
 import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -139,7 +140,7 @@ export const nodeTransferFileSystem: TransferFileSystem = {
   mkdir: path => fsMkdir(path, { recursive: true }),
   realpath: path => fsRealpath(path),
   async create(path) {
-    const handle = await fsOpen(path, 'wx', 0o644)
+    const handle = await fsOpen(path, NEW_FILE, 0o644)
     return {
       async write(bytes) {
         let done = 0

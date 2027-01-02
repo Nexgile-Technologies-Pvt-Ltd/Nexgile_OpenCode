@@ -29,6 +29,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useStillHere } from '../../shell/use-still-here'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
@@ -163,14 +164,14 @@ export default function SsoPage() {
         >
           <p className="text-label-sm text-secondary">{t('web.sso.planNeeded')}</p>
         </SettingsCard>
-      ) : <ProblemNotice problem={loadProblem} inline />}
+      ) : loaded.state.status === 'error' && <LoadFailed error={loaded.state.error} onRetry={loaded.reload} problemOf={ssoProblem} name="sso" />}
       {loaded.state.status === 'ready' && (
         <>
           <DomainsSection domains={loaded.state.data.domains} rules={loaded.state.data.rules} onChange={changed} />
           {loaded.state.data.rules && loaded.state.data.domains.some(d => d.state === 'verified') && <DomainPeople key={loaded.state.data.domains.filter(d => d.state === 'verified').map(d => d.id).join()} />}
           <ProvidersSection providers={loaded.state.data.providers} onChange={changed} />
           {sent && <DirectorySection settings={sent} onChange={changed} />}
-          {directory.state.status === 'error' && <ProblemNotice problem={ssoProblem(directory.state.error)} inline />}
+          {directory.state.status === 'error' && <LoadFailed error={directory.state.error} onRetry={directory.reload} problemOf={ssoProblem} name="sso-directory" />}
           {!handed && <EnforcementSection data={loaded.state.data} directory={sent} onChange={changed} />}
         </>
       )}
@@ -227,31 +228,33 @@ function DomainRow({ domain, onChange }: { domain: SsoDomain; onChange(): void }
   const [removing, setRemoving] = useState(false)
   const params = { orgId: org.orgId, domainId: domain.id }
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-border bg-sunken p-4" data-sso-domain={domain.domain} data-state={domain.state}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="break-all font-mono text-label font-medium">{domain.domain}</span>
-        <span className="rounded-full bg-raised px-2.5 py-1 text-caption font-medium text-secondary">{t(DOMAIN_STATE_KEYS[domain.state])}</span>
-      </div>
-      {domain.state !== 'verified' && (
-        <>
-          <p className="text-label-sm text-secondary">{t('web.sso.domains.recordHint')}</p>
-          <CopyValue label={t('web.sso.domains.recordName')} value={domain.record.name} name="record-name" />
-          <CopyValue label={t('web.sso.domains.recordValue')} value={domain.record.value} name="record-value" />
-        </>
-      )}
-      {result && <Notice tone="info">{t(CHECK_RESULT_KEYS[result])}</Notice>}
-      <ProblemNotice problem={verify.problem} />
-      <div className="flex flex-wrap gap-2">
+    <li data-sso-domain={domain.domain} data-state={domain.state}>
+      <div role="group" aria-labelledby={`domain-${domain.id}`} className="flex flex-col gap-3 rounded-lg border border-border bg-sunken p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span id={`domain-${domain.id}`} className="break-all font-mono text-label font-medium">{domain.domain}</span>
+          <span className="rounded-full bg-raised px-2.5 py-1 text-caption font-medium text-secondary">{t(DOMAIN_STATE_KEYS[domain.state])}</span>
+        </div>
         {domain.state !== 'verified' && (
-          <PrimaryButton
-            disabled={verify.busy}
-            data-sso-domain-verify=""
-            onClick={() => void verify.run(async () => setResult((await platform.call('sso.domains.verify', { params })).check.result), onChange)}
-          >
-            {verify.busy ? t('web.sso.domains.verifying') : t('web.sso.domains.verify')}
-          </PrimaryButton>
+          <>
+            <p className="text-label-sm text-secondary">{t('web.sso.domains.recordHint')}</p>
+            <CopyValue label={t('web.sso.domains.recordName')} value={domain.record.name} name="record-name" />
+            <CopyValue label={t('web.sso.domains.recordValue')} value={domain.record.value} name="record-value" />
+          </>
         )}
-        {!org.handedStep && <DangerButton onClick={() => setRemoving(true)}>{t('web.sso.domains.remove')}</DangerButton>}
+        {result && <Notice tone="info">{t(CHECK_RESULT_KEYS[result])}</Notice>}
+        <ProblemNotice problem={verify.problem} />
+        <div className="flex flex-wrap gap-2">
+          {domain.state !== 'verified' && (
+            <PrimaryButton
+              disabled={verify.busy}
+              data-sso-domain-verify=""
+              onClick={() => void verify.run(async () => setResult((await platform.call('sso.domains.verify', { params })).check.result), onChange)}
+            >
+              {verify.busy ? t('web.sso.domains.verifying') : t('web.sso.domains.verify')}
+            </PrimaryButton>
+          )}
+          {!org.handedStep && <DangerButton onClick={() => setRemoving(true)}>{t('web.sso.domains.remove')}</DangerButton>}
+        </div>
       </div>
       {removing && (
         <ConfirmDialog
@@ -327,62 +330,64 @@ function ProviderRow({ provider, otherActive, onChange }: { provider: SsoProvide
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-lg border border-border bg-sunken p-4" data-sso-provider={provider.id} data-state={provider.state}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-label font-medium">{provider.displayName}</span>
-        <span className="text-label-sm text-secondary">
-          {t(KIND_KEYS[provider.kind])} · {t(PROVIDER_STATE_KEYS[provider.state])}
-        </span>
-      </div>
-      {provider.oidc && (
-        <>
-          <p className="break-all text-label-sm text-secondary">{t('web.sso.providers.issuer', { issuer: provider.oidc.issuer })}</p>
-          <CopyValue label={t('web.sso.providers.redirectUri')} value={provider.oidc.redirectUri} name="redirect-uri" />
-          <ClientSecretLines provider={provider} onChange={onChange} />
-        </>
-      )}
-      {provider.saml && (
-        <>
-          <p className="break-all text-label-sm text-secondary">{t('web.sso.providers.idpEntityId', { entityId: provider.saml.idpEntityId })}</p>
-          <CopyValue label={t('web.sso.providers.metadataUrl')} value={provider.saml.metadataUrl} name="metadata-url" />
-          <CopyValue label={t('web.sso.providers.acsUrl')} value={provider.saml.acsUrl} name="acs-url" />
-          <ul className="flex flex-col gap-0.5 text-label-sm text-secondary">
-            {provider.saml.certificates.map(c => (
-              <li key={c.fingerprint} className="break-all">{t('web.sso.providers.certificate', { fingerprint: c.fingerprint, notAfter: c.notAfter.slice(0, 10) })}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {provider.lastTest && (
-        <Notice tone={provider.lastTest.outcome === 'succeeded' ? 'info' : 'error'}>
-          {provider.lastTest.outcome === 'succeeded' ? t(testSucceededKey(actions)) : t(testFailureKey(provider.lastTest.reason ?? 'unknown'))}
-        </Notice>
-      )}
-      {provider.lastTest && Object.keys(provider.lastTest.attributes).length > 0 && (
-        <div className="flex flex-col gap-1" data-sso-test-attributes="">
-          <p className="text-label-sm font-medium">{t('web.sso.providers.attributes')}</p>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-label-sm text-secondary">
-            {Object.entries(provider.lastTest.attributes).map(([name, value]) => (
-              <div key={name} className="contents">
-                <dt className="font-mono">{name}</dt>
-                <dd className="break-all">{value}</dd>
-              </div>
-            ))}
-          </dl>
+    <li data-sso-provider={provider.id} data-state={provider.state}>
+      <div role="group" aria-labelledby={`provider-${provider.id}`} className="flex flex-col gap-3 rounded-lg border border-border bg-sunken p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span id={`provider-${provider.id}`} className="text-label font-medium">{provider.displayName}</span>
+          <span className="text-label-sm text-secondary">
+            {t(KIND_KEYS[provider.kind])} · {t(PROVIDER_STATE_KEYS[provider.state])}
+          </span>
         </div>
-      )}
-      <ProblemNotice problem={write.problem} />
-      {opened === 'metadata' && <NewMetadataForm provider={provider} onDone={() => { setOpened(null); onChange() }} onCancel={() => setOpened(null)} />}
-      {opened === 'secret' && <NewSecretForm provider={provider} onDone={() => { setOpened(null); onChange() }} onCancel={() => setOpened(null)} />}
-      <div className="flex flex-wrap gap-2">
-        {actions.map(action => {
-          const Button = action === 'remove' || action === 'disable' ? DangerButton : action === 'activate' ? PrimaryButton : SecondaryButton
-          return (
-            <Button key={action} disabled={write.busy} onClick={() => act(action)} data-sso-provider-action={action}>
-              {t(ACTION_KEYS[action])}
-            </Button>
-          )
-        })}
+        {provider.oidc && (
+          <>
+            <p className="break-all text-label-sm text-secondary">{t('web.sso.providers.issuer', { issuer: provider.oidc.issuer })}</p>
+            <CopyValue label={t('web.sso.providers.redirectUri')} value={provider.oidc.redirectUri} name="redirect-uri" />
+            <ClientSecretLines provider={provider} onChange={onChange} />
+          </>
+        )}
+        {provider.saml && (
+          <>
+            <p className="break-all text-label-sm text-secondary">{t('web.sso.providers.idpEntityId', { entityId: provider.saml.idpEntityId })}</p>
+            <CopyValue label={t('web.sso.providers.metadataUrl')} value={provider.saml.metadataUrl} name="metadata-url" />
+            <CopyValue label={t('web.sso.providers.acsUrl')} value={provider.saml.acsUrl} name="acs-url" />
+            <ul className="flex flex-col gap-0.5 text-label-sm text-secondary">
+              {provider.saml.certificates.map(c => (
+                <li key={c.fingerprint} className="break-all">{t('web.sso.providers.certificate', { fingerprint: c.fingerprint, notAfter: c.notAfter.slice(0, 10) })}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        {provider.lastTest && (
+          <Notice tone={provider.lastTest.outcome === 'succeeded' ? 'info' : 'error'}>
+            {provider.lastTest.outcome === 'succeeded' ? t(testSucceededKey(actions)) : t(testFailureKey(provider.lastTest.reason ?? 'unknown'))}
+          </Notice>
+        )}
+        {provider.lastTest && Object.keys(provider.lastTest.attributes).length > 0 && (
+          <div className="flex flex-col gap-1" data-sso-test-attributes="">
+            <p className="text-label-sm font-medium">{t('web.sso.providers.attributes')}</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-label-sm text-secondary">
+              {Object.entries(provider.lastTest.attributes).map(([name, value]) => (
+                <div key={name} className="contents">
+                  <dt className="font-mono">{name}</dt>
+                  <dd className="break-all">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+        <ProblemNotice problem={write.problem} />
+        {opened === 'metadata' && <NewMetadataForm provider={provider} onDone={() => { setOpened(null); onChange() }} onCancel={() => setOpened(null)} />}
+        {opened === 'secret' && <NewSecretForm provider={provider} onDone={() => { setOpened(null); onChange() }} onCancel={() => setOpened(null)} />}
+        <div className="flex flex-wrap gap-2">
+          {actions.map(action => {
+            const Button = action === 'remove' || action === 'disable' ? DangerButton : action === 'activate' ? PrimaryButton : SecondaryButton
+            return (
+              <Button key={action} disabled={write.busy} onClick={() => act(action)} data-sso-provider-action={action}>
+                {t(ACTION_KEYS[action])}
+              </Button>
+            )
+          })}
+        </div>
       </div>
       {confirm && (
         <ConfirmDialog

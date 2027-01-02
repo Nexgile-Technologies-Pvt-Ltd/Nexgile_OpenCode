@@ -172,6 +172,19 @@ the browser you are using.
 same browser goes to the sign-in page within a couple of seconds. When the Nexgile account offers it, the browser also
 visits its sign-out page; otherwise you land on **Sign in**. Signing out clears the tab even when the connection fails.
 
+When Nexgile cannot end the session at that moment, **Sign in** says "You are not signed out yet" and keeps trying. Until it is done,
+nobody gets into the app in this browser with your session, also in a new tab or after a restart of the browser. Stay until the page
+says "You are signed out now".
+
+Signing out also takes what you wrote and did not send out of this browser, and the list of what you opened last, so that
+the next person at the same computer finds nothing of you. One thing stays: chats without a workspace are kept in your
+browser only, so a sign-out that deleted them would lose them for good. When this browser has such chats, the menu and the
+Account page also offer **Sign out and delete my chats here**. Use it on a computer that other people use too.
+
+What you typed into a field is not offered to the next person: the browser is told not to remember it, except where it should fill in your name,
+your address or a password. Your browser itself keeps which pages you opened, with the words of a search in their addresses, and what you
+downloaded. The app cannot take that away. A guest window of the browser forgets it when it is closed.
+
 ## What the browser keeps
 
 - The session is an `HttpOnly` cookie that no script can read.

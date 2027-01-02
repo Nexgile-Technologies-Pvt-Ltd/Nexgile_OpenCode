@@ -1,7 +1,21 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { ElectronApplication, Page } from '@playwright/test'
+import { startFakeLlmServer } from './support/fake-llm-server'
 import { expect, test } from './support/fixtures'
-import { enterWithoutConnection, PROVIDER_FORM_TITLE } from './support/setup'
+import { completeOnboardingWithFakeLlm, enterWithoutConnection, PROVIDER_FORM_TITLE } from './support/setup'
+
+/** The page is loaded again, and its first two tries to reach the app's own server fail (one did on GitHub's Windows). */
+async function loadWithoutConnection(app: ElectronApplication, window: Page): Promise<() => Promise<number>> {
+  await app.evaluate(({ BrowserWindow }) => {
+    const { webRequest } = BrowserWindow.getAllWindows()[0]!.webContents.session
+    const seen = { tries: 0 }
+    Object.assign(globalThis, { triesOfTheConnection: seen })
+    webRequest.onBeforeRequest({ urls: ['ws://127.0.0.1/*', 'ws://127.0.0.1:*/*'] }, (_details, callback) => callback({ cancel: ++seen.tries <= 2 }))
+  })
+  await window.reload()
+  return () => app.evaluate(() => (globalThis as unknown as { triesOfTheConnection: { tries: number } }).triesOfTheConnection.tries)
+}
 
 test.describe('first launch', () => {
   test('shows "Choose your provider" and keeps all app state in the configured folder', async ({ launch, profile }) => {
@@ -85,5 +99,24 @@ test.describe('first launch', () => {
     await expect(second.window.getByRole('button', { name: 'Select Workspace' })).toContainText('My Workspace')
     await expect(second.window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeHidden()
     expect(second.pageErrors).toEqual([])
+  })
+
+  test('where the first connection to the app\'s own server fails, the form and "Finish" wait for the next one, and so does the app that is set up', async ({ launch }) => {
+    const llm = await startFakeLlmServer({ reply: 'Noted.' })
+    try {
+      const { app, window, pageErrors } = await launch()
+      const first = await loadWithoutConnection(app, window)
+      await completeOnboardingWithFakeLlm(window, llm)
+      expect(await first()).toBe(3)
+
+      const second = await loadWithoutConnection(app, window)
+      await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
+      await expect(window.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeHidden()
+      await expect(window.getByRole('button', { name: 'Select Workspace' })).toContainText('My Workspace')
+      expect(await second()).toBe(3)
+      expect(pageErrors).toEqual([])
+    } finally {
+      await llm.close()
+    }
   })
 })

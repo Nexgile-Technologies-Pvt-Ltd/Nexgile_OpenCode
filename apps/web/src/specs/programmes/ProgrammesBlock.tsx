@@ -3,6 +3,7 @@
  * projects are in it, and **New programme** for people who may make projects: who leads a programme may have no role on any
  * project. Nothing shows while the switch is off, nor to somebody who has no programme and could not make one.
  */
+import { formatNumber } from '../../format'
 import { SPECS_PANEL } from '../components/specs-styles'
 import { useMemo, useSyncExternalStore, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,7 +24,7 @@ import { programmeProblem, PROGRAMMES_FLAG, programmesStore } from './model'
 export function ProgrammesView({ orgSlug, snapshot, mayCreate, onRetry }: { orgSlug: string; snapshot: ListSnapshot<ProgrammeListItem>; mayCreate: boolean; onRetry(): void }) {
   const { t } = useTranslation()
   const items = snapshot.items
-  if (snapshot.status === 'loading') return null
+  if (snapshot.status === 'loading') return <div data-answer-waits="" />
   if (items.length === 0 && snapshot.error === null && !mayCreate) return null
   return (
     <section aria-labelledby="specs-programmes-heading" className={`min-w-0 ${SPECS_PANEL}`} data-programmes={items.length}>
@@ -35,7 +36,7 @@ export function ProgrammesView({ orgSlug, snapshot, mayCreate, onRetry }: { orgS
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex items-center gap-2">
               <h2 id="specs-programmes-heading" className="text-label-lg font-semibold">{t('specs.programmes.title')}</h2>
-              {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-success-tint px-2 py-0.5 text-caption text-success">{items.length}</span>}
+              {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-success-tint px-2 py-0.5 text-caption text-success">{formatNumber(items.length)}</span>}
             </div>
             <p className="text-label-sm text-muted-foreground">{t('specs.programmes.intro')}</p>
           </div>

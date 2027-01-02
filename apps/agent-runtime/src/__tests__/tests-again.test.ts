@@ -12,23 +12,50 @@ const reason = (code: string, message = `Because of ${code}.`) => ({ code, messa
 
 describe('why they have to run again', () => {
   test('each role hears of its own model, and never of that of another one', () => {
-    const tests = { at: null, others: [main, warmer], reasons: [] }
+    const tests = { at: null, others: [main, warmer], reasons: [], versions: [] }
     expect(whyAgain(tests, 'main')).toEqual({ why: 'other_model', was: 'large-1', message: null })
     expect(whyAgain(tests, 'small')).toEqual({ why: 'other_values', was: 'small-1', message: null })
     expect(whyAgain(tests, 'third')).toBeNull()
   })
 
   test('without a report that is the reason, whatever else there is; a model comes before a reason that has nothing to do with it', () => {
-    expect(whyAgain({ at: null, others: [main], reasons: [reason('no_report')] }, 'main')).toEqual({ why: 'no_report', was: null, message: null })
-    expect(whyAgain({ at: null, others: [main], reasons: [reason('too_old')] }, 'main')).toMatchObject({ why: 'other_model' })
-    expect(whyAgain({ at: null, others: [main], reasons: [reason('too_old'), reason('another')] }, 'small')).toEqual({ why: 'other', was: null, message: 'Because of too_old.' })
+    expect(whyAgain({ at: null, others: [main], reasons: [reason('no_report')], versions: [] }, 'main')).toEqual({ why: 'no_report', was: null, message: null })
+    expect(whyAgain({ at: null, others: [main], reasons: [reason('too_old')], versions: [] }, 'main')).toMatchObject({ why: 'other_model' })
+    expect(whyAgain({ at: null, others: [main], reasons: [reason('too_old'), reason('another')], versions: [] }, 'small')).toEqual({ why: 'other', was: null, message: 'Because of too_old.' })
     // the tests ran without this role
-    expect(whyAgain({ at: null, others: [{ ...main, there: null }], reasons: [] }, 'main')).toEqual({ why: 'other_model', was: null, message: null })
+    expect(whyAgain({ at: null, others: [{ ...main, there: null }], reasons: [], versions: [] }, 'main')).toEqual({ why: 'other_model', was: null, message: null })
+  })
+})
+
+describe('another model answers behind the same name', () => {
+  const tests = { at: null, others: [], reasons: [], versions: [{ role: 'main', name: 'large', version: 'large-1' }, { role: 'main', name: 'second', version: 'second-1' }, { role: 'small', name: 'large', version: 'large-7' }] }
+  const here = (answers: { [model: string]: string[] | undefined }) => (model: string) => answers[model] ?? []
+  test('than in the tests: they have to run again, and the one of the tests is named', () => {
+    expect(whyAgain(tests, 'main', null, here({ large: ['large-2'] }))).toEqual({ why: 'other_version', was: 'large-1', message: null })
+    expect(whyAgain(tests, 'main', null, here({ large: ['large-1'], second: ['second-2'] }))).toMatchObject({ was: 'second-1' })
+    // it says more than that they are old, and less than that somebody has chosen another one
+    expect(whyAgain({ ...tests, reasons: [reason('too_old')] }, 'main', null, here({ large: ['large-2'] }))).toMatchObject({ why: 'other_version' })
+    expect(whyAgain({ ...tests, others: [main] }, 'main', null, here({ large: ['large-2'] }))).toMatchObject({ why: 'other_model' })
+  })
+  test('while both answer in turns, when the old one is back, and where nobody knows it, nothing has to run', () => {
+    for (const answers of [{ large: ['large-2', 'large-1'] }, { large: ['large-1'] }, {}]) expect(whyAgain(tests, 'main', null, here(answers))).toBeNull()
+    expect(whyAgain({ ...tests, versions: [] }, 'main', null, here({ large: ['large-2'] }))).toBeNull()
+    expect(whyAgain(tests, 'other', null, here({ large: ['large-2'] }))).toBeNull()
+  })
+  test('the last tests say whether the one that answers here answered in them', () => {
+    const asked = (version: string | null, state = 'passed') => ({ state, askedAt: new Date(1_000), models: { main: { name: 'large', version } } }) as unknown as AskedTestsNow
+    const last = (of: AskedTestsNow, others: OtherModel[] = []) => (({ asNow, ranAs }) => [asNow, ranAs])(lastTestsOf(of, A, 'main', () => others, null, here({ large: ['large-2'] })))
+    expect(last(asked('large-2'))).toEqual([true, null])
+    expect(last(asked('large-1'))).toEqual([false, 'large-1'])
+    expect(last(asked(null))).toEqual([true, null])
+    expect(last(asked('large-1', 'running'))).toEqual([null, null])
+    // somebody has chosen another model meanwhile: that says it
+    expect(last(asked('large-1'), [main])).toEqual([false, null])
   })
 })
 
 describe('a role whose easy requests go to a cheaper model (MDL-3)', () => {
-  const fine = { at: null, others: [], reasons: [] }
+  const fine = { at: null, others: [], reasons: [], versions: [] }
   test('needs tests with both, and only new tests can say more: one that failed or fell with them does not run again by itself', () => {
     for (const why of ['not_tested', 'other_model', 'less_sure']) expect(whyAgain(fine, 'main', why)).toEqual({ why: 'levels', was: null, message: null })
     for (const why of ['failed', 'fell', 'nothing_easy', null]) expect(whyAgain(fine, 'main', why)).toBeNull()

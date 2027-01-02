@@ -283,6 +283,31 @@ describe('its own documents', () => {
     expect((await search(P.hal, 'Bank platform')).map((r) => r.documentId)).not.toContain(doc)
     ok(await w.call(P.fay, 'PATCH', orgPath(`/spec-projects/${programme.id}`), { name: 'Bank platform' }))
   })
+
+  test('come first and once when its name is searched page by page, also those that say the name (#2538)', async () => {
+    const say = await as(P.fay, async (tx) => {
+      const made: string[] = []
+      for (const nth of ['first', 'second', 'third']) {
+        const { documents } = await createSpec(tx, sctx, actor(P.fay), programme.id, { name: `Rules ${nth}`, type: 'feature', flow: 'requirements-first', description: 'SGN-4' })
+        await tx.sql`update spec_documents set markdown = ${`# Rules ${nth}\n\nThe bank platform closes at ten.\n`} where id = ${documents[0]!.id}`
+        await indexDocument(tx, documents[0]!.id)
+        made.push(documents[0]!.id)
+      }
+      return made
+    })
+    for (const limit of [1, 2, 3, 50]) {
+      const ids: string[] = []
+      for (let cursor: string | null = null; ;) {
+        const res = await w.call(P.hal, 'GET', orgPath(`/specs-search?${new URLSearchParams({ q: 'Bank platform', limit: String(limit), ...(cursor && { cursor }) })}`))
+        ok(res)
+        const page = SpecsSearchPage.parse(res.body)
+        ids.push(...page.items.map((item) => item.documentId!))
+        cursor = page.nextCursor
+        if (!cursor) break
+      }
+      expect({ limit, twice: ids.length - new Set(ids).size, missing: say.filter((id) => !ids.includes(id)) }).toEqual({ limit, twice: 0, missing: [] })
+    }
+  })
 })
 
 describe('limits', () => {

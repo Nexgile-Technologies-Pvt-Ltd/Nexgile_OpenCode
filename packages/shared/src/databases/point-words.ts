@@ -1,5 +1,7 @@
 /**
  * What a draft of the company map asks, and why it was guessed (docs/cloud/company-map-drafts.md): "declares no key. Is it …?", "It was worked out, and not compared: nobody counts it anywhere yet."
+ * And why an entry was stopped, when its source or its document changed (docs/cloud/company-map-changes.md): "The column "LAND1" of the table "dbo.KNA1" is gone."
+ * And what stands below "There is no number": a limit, a right or a sign-in that is missing (`noAnswerWords` of packages/app-ui).
  * The programs that draft an entry keep it with the entry, in English. Whoever decides reads it in the language of the app. What a person, a paper or a model wrote is left as it is.
  * Browser-safe: no Node imports.
  *
@@ -52,6 +54,17 @@ const LEADS: ReadonlyArray<readonly [RegExp, string]> = [
 const KINDS: Readonly<Record<string, string>> = { 'a text': 'text', 'a number': 'number', 'true or false': 'boolean', 'a day': 'day', 'a time': 'time', 'a document of its own': 'document', 'a list': 'list', 'something else': 'other' };
 const SAME: Readonly<Record<string, string>> = { 'have the word that stands for it': 'sameWord', 'say the same': 'same', 'say nearly the same': 'nearly', 'say the same or nearly the same': 'sameOrNearly' };
 
+/** What a column holds, as `evidence/database.ts` of agent-ontology calls it. Another word is the type as the database writes it. */
+const TYPES: Readonly<Record<string, string>> = { text: 'text', 'whole number': 'whole', decimal: 'decimal', 'true or false': 'boolean', date: 'day', 'date-time': 'moment', time: 'time', binary: 'file' };
+function typeOf(text: string, language: string, say: Say): string {
+  const [, ofList] = /^list of (.+)$/.exec(text) ?? [];
+  if (ofList !== undefined) return say('type.list', { type: typeOf(ofList, language, say) });
+  return Object.hasOwn(TYPES, text) ? say(`type.${TYPES[text]!}`) : text;
+}
+
+/** `1.2 GB`, as `bytesInWords` writes it. */
+const sizeOf = (text: string, language: string): string => { const at = text.lastIndexOf(' '); return `${number(text.slice(0, at), language)} ${text.slice(at + 1)}`; };
+
 const ANSWERS: Readonly<Record<string, string>> = { 'Yes, it counts': 'answer.counts', 'No, leave it out': 'answer.leaveOut' };
 
 /** How each `{name:kind}` of a sentence is found and shown. */
@@ -69,6 +82,14 @@ const KIND: Readonly<Record<string, { is: string; shown: Shown }>> = {
   share: { is: SHARE, shown: share },
   and: { is: LIST, shown: (found, language, say) => names(found, language, say, 'conjunction') },
   or: { is: LIST, shown: (found, language, say) => names(found, language, say, 'disjunction') },
+  /** `"decimal"`, `a whole number` or `a list of text` */
+  type: { is: '".+?"|a [a-z][a-z -]*?', shown: (found, language, say) => marked(typeOf(found.startsWith('"') ? found.slice(1, -1) : found.slice(2), language, say), language) },
+  size: { is: '\\d[\\d,.]* (?:bytes|[KMGTP]B)', shown: sizeOf },
+  /** By what the rows of a person are found: `a value for "Region"` */
+  by: {
+    is: 'a confirmed address|a group|a value for ".+?"',
+    shown: (found, language, say) => (found === 'a confirmed address' ? say('by.address') : found === 'a group' ? say('by.group') : say('by.field', { field: marked(found.slice('a value for "'.length, -1), language) })),
+  },
   kind: { is: 'word|number|thing', shown: (found, _, say) => say(`kind.${found}`) },
   leads: {
     is: '.+?', shown: (found, language, say) => each(found, /, (?!and the other one|so it is)| and (?!the other one)/, (part) => {
@@ -108,6 +129,11 @@ export const SAYS: Readonly<Record<string, string>> = {
   noKey: '"{place}" has no key. Which fields together make one row different from all others?',
   countedKey: '"{place}" declares no key. Is it {fields:and}?',
   countedKeyWhy: 'It is different in each of the {rows:number} rows that were counted, and never empty.',
+  taxWithout: 'Is the tax left out of {fields:and}?',
+  taxWith: 'Is the tax in {fields:and}?',
+  taxBeside: 'The tax stands beside it by itself, in {fields:and}.',
+  unitSame: 'Is everything in {fields:and} counted in {unit}?',
+  unitOnly: 'Nothing else is in {fields:and} today. If that can change, name the field with the unit of each row instead: then nobody adds up several units.',
   fieldsLeftOut: '"{place}" has {columns:number} columns, and an object has at most {most:number} fields. {left:number} were left out, such as {fields:and}. Is one of them needed?',
   noShape: 'One column holds something that an agent cannot read, such as a picture, or a name that no file may hold: {fields:and}.',
   noShapes: '{number:number} columns hold something that an agent cannot read, such as a picture, or a name that no file may hold: {fields:and}.',
@@ -184,6 +210,7 @@ export const SAYS: Readonly<Record<string, string>> = {
   leavesOutWords: '"{number}" leaves out what has {words:or} as "{field}" in "{table}". Does it count in {numbers:and}?',
   personSaid: '"{question:said}" A person answered: "{answer:said}".',
   leftCondition: '"{condition:words}" is left out, because its table leads to nothing that says it. So rows of it are counted here.',
+  noSuchState: 'No row has "{value}" as "{field}" today, so this number leaves nothing out for it. Look at how the source writes it.',
   otherColumn: 'There {from} is added up, and here {to}: the map changes an amount only with the currency that stands beside it. In the try both gave the same.',
   waitsForTable: 'It can be worked out when the change that waits at {tables:and} is taken: an amount may be added up, or has a currency, only when its table says so.',
   // what is one of a thing (`drafting/numbers/rows.ts`)
@@ -227,6 +254,8 @@ export const SAYS: Readonly<Record<string, string>> = {
   onlyAPart: '{table:table} is very large, and only a part of it was looked at.',
   leadsRight: 'Is {table:table} right about which ones there are?',
   leadsWhy: '{table:table} leads: {reasons:leads}.',
+  openHere: 'Agents may show {fields:and}, and the same is kept back from them as personal in another system: {others:and}.',
+  closedInOne: 'Close it in both, or open it in both when it is not about people.',
   whoCounts: 'Which system is right when they say different things about {fields:and}? Until you say it, an answer shows both. {lines:fields}.',
   looksTheSame: '{table:table} looks the same and was left out, because {other:table} fits better.',
   linkToThing: 'Does {fields} in {table:table} hold the number of "{thing}"?',
@@ -246,6 +275,9 @@ export const SAYS: Readonly<Record<string, string>> = {
   tableLikeThing: 'The thing "{title}" has the id "{id}" too. A question with this name then means the table, so nobody gets an answer out of the thing any more. Write the thing again under another name first.',
   newWords: '"{field}" can also hold {words:and} in the source now. Questions can use [it|them] already. Name [it|them] here too, and say what [it means|they mean] when people call it otherwise.',
   clockUnsaid: '{fields:and} [has|have] no time zone, and nobody has said by which clock the source writes [it|them]. So [it counts|they count] as UTC. When the source writes the local time of its country, what happens in the last hours of a month counts for the next one. Whoever looks after the databases can say it: Settings, Databases, this source, Change, More settings, Time zone.',
+  looksPast: 'The map says of "{field}" of "{table}": "{text:words}" This number does not look at that, and counts every row. When some of them do not count, leave them out in its condition. When all of them are meant, say so in its description, and name "{again}" there.',
+  inCents: '"{field}" of "{table}" is kept in cents, and the unit of this number is "{unit}". So it reads a hundred times too large. Divide the formula by 100, or write "cents" as the unit.',
+  looksPastHere: 'Every row counts in {numbers:and}, whatever stands in "{field}", and its explanation says that some of them do not count. Leave those rows out in the condition of the number, or say in its description that all of them are meant, and name "{again}" there.',
   // a model of another program (`from-models/draft.ts` and `NOTES` of `from-models/why.ts`), and a query of the database that counts like one
   modelLinks: 'The model of {format} says that these belong together. Nobody has looked yet whether the values of both sides fit.',
   notConnected: 'No connected source has the table "{table}". Connect the source, or say which table it is. Until then, nobody gets an answer out of it, and its numbers are not tried.',
@@ -273,6 +305,50 @@ export const SAYS: Readonly<Record<string, string>> = {
   onlyJoined: '[The model|The query there] leaves a row out when it has no partner in the other table: {table}. Here it counts when its key is filled.',
   hidden: '[The model|The query there] hides this number from people. It may be only a step of another one.',
   sameName: 'This file has another number with the same name: {title}.',
+  // why an entry that counts was stopped (agent-ontology `evidence/source.ts` and `evidence/change.ts`, `PARTNERS_GONE` and `reasonOf` of the daily look, `FACTS` of the look at the documents). A name can have a quotation mark in it
+  /** What an answer says of a number that gives none now: `noAnswerNow` of platform-api, `answers.ts` */
+  about: '“{title:words}”: {why:said}',
+  columnGone: 'The column "{column:words}" of the [table|view] "{table:words}" is gone.',
+  columnCannotHold: 'The column "{column:words}" of the [table|view] "{table:words}" cannot hold {words:and} any more.',
+  columnClock: 'The column "{column:words}" of the [table|view] "{table:words}" was {was} and is {is} now, so each day begins at another hour.',
+  columnType: 'The [column|field] "{column:words}" of the [table|view] "{table:words}" was {was:type} and is {is:type} now.',
+  columnTypeKnown: 'The [column|field] "{column:words}" of the [table|view] "{table:words}" is described as {is:type} now. Before, nothing said what it is.',
+  columnTypeUnknown: 'The [column|field] "{column:words}" of the [table|view] "{table:words}" was {was:type}, and nothing says any more what it is.',
+  columnForbidden: 'The account of the connection may not read the column "{column:words}" of the [table|view] "{table:words}" any more.',
+  tableGone: 'The [table|view] "{table:words}" is gone, or the account of the connection may not see it any more.',
+  fewerPartners: 'Many of its keys find no partner in another source any more.',
+  paperWords: 'A sentence on which this entry rests says something else in its document now.',
+  paperAround: 'The words around a sentence on which this entry rests are others in its document now.',
+  paperGone: 'A sentence on which this entry rests is not in its document any more.',
+  paperDeleted: 'The document on which this entry rests was deleted.',
+  paperReplaced: 'Another document counts instead of the one on which this entry rests.',
+  paperEnded: 'The document on which this entry rests does not count any more.',
+  moreChanges: 'And {number:number} more like that.',
+  // why a question has no answer: limits, rights and sign-ins (platform-api, `data-connections/{ask,rows-of-person}.ts` and `company-map/across/ask.ts`)
+  sourceSilent: '"{source:words}" gave no answer, so there is none to the whole question. {why:said}',
+  questionSize: 'This question would read {size:size}, and the limit of the connection for one question is {limit:size}. It was not asked. Ask for fewer days or fewer columns.',
+  questionTooBig: 'This question would read more than {limit:size}, which is the limit of the connection for one question. It was not asked.',
+  dayOver: 'This question does not fit into what one person may read here in a day: {limit:size}, of which {used:size} are used. It was not asked. The next day begins at midnight UTC.',
+  daySize: 'This question would read {size:size}. It does not fit into what one person may read here in a day: {limit:size}, of which {used:size} are used. It was not asked. The next day begins at midnight UTC.',
+  callsOver: 'This question does not fit into what this connection may call in a day: {limit:number} [calls|call], of which {used:number} are used by all who ask it. It was not asked. The next day begins at midnight (UTC). Whoever looks after the connection can raise the limit under Settings, Databases.',
+  callsNeeded: 'This question needs {calls:number} [calls|call]. It does not fit into what this connection may call in a day: {limit:number} [calls|call], of which {used:number} are used by all who ask it. It was not asked. The next day begins at midnight (UTC). Whoever looks after the connection can raise the limit under Settings, Databases.',
+  callsGone: 'This connection has no calls left today. It was not asked.',
+  sizeUnknown: 'The database does not say how much this question would read, and this connection asks only questions of which it is known. It was not asked. Whoever looks after it can allow it under Settings, Databases.',
+  partsOver: 'This question needs {parts:number} parts, and one question may have {most:number}. Ask for less at once.',
+  rowsUnsaid: 'Nobody has said yet who sees which rows of "{table:words}", so it is closed. Whoever looks after the connection can say it under Settings, Databases.',
+  rowsColumnGone: 'The column "{column:words}", which says whose the rows of "{table:words}" are, is not there any more, so the table is closed. Whoever looks after the connection can choose another one under Settings, Databases.',
+  rowsNone: 'Each person sees only their own rows of "{table:words}", by {by:by}, and you have none. So there is no answer, and not a 0. Ask whoever looks after the connection.',
+  rowsNobody: 'Each person sees only their own rows of "{table:words}", and what is answered here goes to others, such as a channel, or nobody in particular asks.',
+  rowsNotAll: 'Each person sees only their own rows of "{table:words}", and there is no row that everybody who reads this answer may see.',
+  rowsOthersRead: 'Each person sees only their own rows of "{table:words}", and others who may see fewer of them read this chat too. Ask it in a workspace where you are alone.',
+  signInMissing: 'Each person asks this system with their own sign-in, and you have not signed in there yet. You can do it under Settings, Databases.',
+  accountMissing: 'Each person asks this database with an account of their own, and you have not entered yours yet. You can do it under Settings, Databases.',
+  signInOver: 'Your sign-in to this system is over, so nothing was asked. Sign in again under Settings, Databases.',
+  viewUnseen: 'The view "{view:words}" can show columns that are hidden. Whoever looks after the connection has to look at it first, under Settings, Databases.',
+  hiddenLost: 'In the table "{table:words}" a column that was hidden is not there any more, so it can have another name now. Whoever looks after the connection has to say which, under Settings, Databases.',
+  tableUnseen: '"{source:words}" shows no table "{table:words}", in which the rows of "{title:words}" lie. It was renamed or taken out, or it is not open. Whoever looks after the source can say it.',
+  rightLost: 'You may not ask one of the sources of this question any more, so there is no answer.',
+  mapChanged: 'The company map, or what may be seen of a source, was changed while the question ran, so its answer is not given. Ask again.',
 };
 
 interface Sentence { key: string; is: RegExp; values: ReadonlyArray<{ name: string; shown: Shown }> }

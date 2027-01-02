@@ -10,7 +10,7 @@
  * A new page and a changed one are drafts, which only those see who may write in the site. "Publish" shows it to everybody who may read there.
  */
 import { endOf, startOf } from '@nexgile/agent-spec/cut'
-import { BadInput, ChangedThere } from '../../calls/fill.ts'
+import { BadInput, ChangedThere, InUse } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { type Asks, got, sent } from '../asking.ts'
 import { asAsked, isText, withId } from '../common.ts'
@@ -319,13 +319,13 @@ const changePage: AppFunction = async (parts) => {
   return { ...shown(now), before: before! }
 }
 /** Whoever edits a page has it checked out, and the page says who that is. */
-async function busy(parts: FunctionParts, site: string, page: string, then: string): Promise<BadInput> {
+async function busy(parts: FunctionParts, site: string, page: string, then: string): Promise<InUse> {
   const { publishingState: { level, checkedOutBy } = {} } = (await got(parts, PAGE, { values: { site, page }, query: { $select: FACTS } })) as unknown as Page
-  return new BadInput(`This page is being worked on by ${(level === 'checkout' ? nameOfWho(checkedOutBy) : null) ?? 'somebody'} at the moment, ${then}`)
+  return new InUse(`This page is being worked on by ${(level === 'checkout' ? nameOfWho(checkedOutBy) : null) ?? 'somebody'} at the moment, ${then}`)
 }
 async function written(parts: FunctionParts, site: string, page: string, change: JsonObject): Promise<Page> {
   const { status, value } = await sent(parts, 'PATCH', PAGE, { values: { site, page }, body: { '@odata.type': TYPE, ...change }, how: { takes: [423] } })
-  if (status === 423) throw await busy(parts, site, page, 'and nobody else can change it as long. Try it again later.')
+  if (status === 423) throw await busy(parts, site, page, 'and nobody else can change it as long.')
   const now = value as unknown as Page | undefined
   return isText(now?.id) && isText(now.eTag) ? now : ((await got(parts, PAGE, { values: { site, page }, query: { $select: FACTS } })) as unknown as Page)
 }

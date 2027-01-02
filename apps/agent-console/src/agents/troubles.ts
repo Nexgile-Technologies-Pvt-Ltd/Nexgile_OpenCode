@@ -13,6 +13,7 @@ export const TROUBLES = [
   'alert.not_sent',
   'alert.subject_gone',
   'area.recovering',
+  'bases.nobody',
   'budget.agent_gone',
   'budget.near',
   'budget.used_up',
@@ -32,13 +33,17 @@ export const TROUBLES = [
   'connection.day_used_up',
   'connection.refused',
   'connection.secret_ends',
+  'connection.share_nearly_used_up',
+  'connection.share_used_up',
   'content.harm',
   'content.rule',
   'event.refused',
   'event_address.certificate_ends',
   'event_address.workflow_gone',
+  'files.not_deleted',
   'files.office_away',
   'files.scanner_away',
+  'files.space',
   'files.virus',
   'identity.ends_soon',
   'identity.shared_account',
@@ -64,6 +69,8 @@ export const TROUBLES = [
   'model.not_for_agent',
   'model.not_set_up',
   'model.not_tested',
+  'model.other_version',
+  'model.takes_turns',
   'outside.closed',
   'outside.not_asked',
   'outside.not_delivered',
@@ -157,6 +164,8 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
   // the page of the companies whose people may be asked. The question or approval itself is asked inside, and stands in the inbox
   if (code === 'outside.not_asked' && about.why === 'domain') return { parts: ['outside'], text: 'problems.to.outside', feature: 'flows' }
+  if (group === 'bases') return { parts: ['knowledge-bases', ...(about.base ? [about.base] : [])], text: 'problems.to.base', feature: 'knowledge' }
+  if (code === 'files.space') return { parts: ['files'], text: 'problems.to.files', feature: 'files' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
   if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }

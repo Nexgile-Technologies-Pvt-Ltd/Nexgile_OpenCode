@@ -74,6 +74,8 @@ interface Going {
   /** Which one of the links of the page that lead there was pressed, from 0. */
   nth?: number
 }
+/** Whose words an entry of the browser's history keeps. */
+const WHO = 'who'
 const withoutQuestion = (path: string): string => path.replace(/\?.*$/s, '')
 
 export interface AddressOptions {
@@ -102,6 +104,7 @@ export class Address {
   /** What `keepSoon` has still to write. */
   private readonly soon = new Map<string, unknown>()
   private timer: ReturnType<typeof setTimeout> | undefined
+  private person: string | null = null
   private readonly moved = (): void => {
     this.hasMoved = true
     this.visits++
@@ -177,10 +180,19 @@ export class Address {
 
   /** What somebody has opened on the page of this address, such as how many lines of a list: it is there again after "back", "forward" and a reload, and not for a new visit. */
   kept(name: string): unknown {
-    return (this.window.history.state as Record<string, unknown> | null)?.[name]
+    return this.ofEntry()?.[name]
   }
   keep(name: string, value: unknown): void {
-    this.window.history.replaceState({ ...(this.window.history.state as object | null), [name]: value }, '')
+    this.window.history.replaceState({ ...this.ofEntry(), ...(this.person !== null && { [WHO]: this.person }), [name]: value }, '')
+  }
+  /** Who is here. "Back" also leads to the pages of whoever had this tab before, and what they looked for there is not for the next one. */
+  isFor(person: string): void {
+    this.person = person
+  }
+  private ofEntry(): Record<string, unknown> | null {
+    const state = this.window.history.state as Record<string, unknown> | null
+    const who = state?.[WHO]
+    return who === undefined || this.person === null || who === this.person ? state : null
   }
   /** The same for words while somebody types them: a browser takes only so many changes of its history in a while, and then the next page does not open either. */
   keepSoon(name: string, value: unknown): void {

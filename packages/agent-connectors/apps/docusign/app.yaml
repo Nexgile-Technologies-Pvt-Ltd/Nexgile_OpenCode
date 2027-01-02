@@ -95,8 +95,9 @@ refusals:
     PLAN_ITEM_NOT_ENABLED: not_possible
     ENVELOPE_CANNOT_VOID_INVALID_STATE: not_possible
     ENVELOPE_INVALID_STATUS: not_possible
-    EDIT_LOCK_NOT_LOCK_OWNER: not_possible
-    EDIT_LOCK_ENVELOPE_ALREADY_LOCKED: not_possible
+    # somebody has it open in the browser. Such a lock ends after 15 minutes at the latest: https://www.docusign.com/blog/developers/the-trenches-whos-locking-my-envelopes
+    EDIT_LOCK_NOT_LOCK_OWNER: in_use
+    EDIT_LOCK_ENVELOPE_ALREADY_LOCKED: in_use
     # since 2026 with the status 429, and before with 400
     HOURLY_APIINVOCATION_LIMIT_EXCEEDED: too_many_calls
     BURST_APIINVOCATION_LIMIT_EXCEEDED: too_many_calls

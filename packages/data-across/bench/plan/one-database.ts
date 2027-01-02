@@ -5,7 +5,7 @@
 import { type AskableTable, type CheckedQuestion, type CheckedTable, type CommonKey, everyTableOf, type MatchOfMap, type PairedBy, saysWhichRow } from '@nexgile/agent-spec/asked'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import type { Columns } from '@nexgile/agent-spec/meanings'
-import type { Part, Row, Together } from '../../src/join/index.ts'
+import { type Part, putTogether, type Row, type Together, type TogetherAnswer } from '../../src/join/index.ts'
 
 const at = (table: string, field: string, fields: Columns): number => { const place = Object.keys(fields).indexOf(field); if (place < 0) throw new Error(`${table} has no ${field}.`); return place }
 type Same = (value: string | null, word: string) => boolean
@@ -17,11 +17,11 @@ const SEES: Readonly<Record<string, Readonly<Record<string, (value: (field: stri
   support: {},
   sales: { account: (value, same) => !same(value('region'), 'West') && value('number') !== null, invoice: (value, same) => !same(value('state'), 'waiting'), client: (value, same) => !same(value('language'), 'fr') },
 }
-/** A time of UTC by the clock of a place. */
+/** A time of UTC by the clock of a place. What stands for "without an end" and for "nobody knows" is no moment of a clock, and the same day everywhere (docs/agents/questions.md). */
 function byClock(time: string | null, zone: string): string | null {
-  if (time === null) return null
+  if (time === null || time.startsWith('9999-12-31') || time.startsWith('0001-01-01')) return time
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(`${time.replace(' ', 'T')}Z`)).map(({ type, value }) => [type, value]))
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
+  return `${parts.year!.padStart(4, '0')}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
 }
 const isTime = (fields: Columns, name: string): boolean => { const field = fields[name]!; return field.type === 'string' && field.format === 'date-time' }
 const numbersOf = (fields: Columns, names: readonly string[]): Set<string> => new Set(names.filter((name) => { const field = fields[name]!; return field.type === 'integer' || (field.type === 'string' && field.format === 'decimal') }))
@@ -194,4 +194,13 @@ export function inOneDatabase(questions: readonly CheckedQuestion[], tables: rea
     }
   })
   return { parts, asks, asker: { id: 'u-1', email: 'mia@acme.test' } }
+}
+/** Each question on its own where all of them together have none: null for one with a number of more digits than can be kept exactly. */
+export async function answersOfOne(questions: readonly CheckedQuestion[], ...of: [readonly AskableTable[], Readonly<Record<string, readonly Row[]>>, string, (readonly string[])?, PairsOfMatches?]): Promise<Array<TogetherAnswer | null>> {
+  const right = await putTogether(inOneDatabase(questions, ...of))
+  if (right.ok) return [...right.answers]
+  if (!right.message.includes('more digits than can be kept exactly')) throw new Error(right.message)
+  if (questions.length === 1) return [null]
+  const half = Math.ceil(questions.length / 2)
+  return [...(await answersOfOne(questions.slice(0, half), ...of)), ...(await answersOfOne(questions.slice(half), ...of))]
 }

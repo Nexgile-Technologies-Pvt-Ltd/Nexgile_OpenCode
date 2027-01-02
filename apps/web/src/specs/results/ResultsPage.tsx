@@ -280,7 +280,7 @@ function OrgResultsView({ org, client }: { org: CurrentOrg; client: ResultsClien
   const { actions, news } = useTakeAway(
     {
       counted: all,
-      text: () => (all.results ? resultsText({ name: org.personal ? t('specs.results.yourProjects') : org.name, results: all.results }, sortProjects(all.results.projects, sort, words.locale), all.results.moreProjects, words, shown) : ''),
+      text: () => (all.results ? resultsText({ name: org.personal ? t('specs.results.yourProjects') : org.name, results: all.results }, sortProjects(all.results.projects, sort), all.results.moreProjects, words, shown) : ''),
       file: (query) => client.download('specs.results.orgFile', { params: { orgId: org.orgId }, query }),
     },
     period,

@@ -30,6 +30,7 @@ import { uuidArray } from '../work-items/rules.ts'
 import type { PublishedState } from './compare.ts'
 import { DATA_FORMAT, DATA_VERSION, type Content, type DataDifference, type DataRule, type DataSample } from './form.ts'
 import { isOther } from './words.ts'
+import { compareNames } from '../../text-search/name-order.ts'
 
 export interface Choice {
   rules: OldSystemFileRules
@@ -70,7 +71,7 @@ export async function areasOf(tx: OrgTx, system: Pick<SystemRow, 'id' | 'project
   const ids = await featuresOf(tx, system.projectId, repositories.map((r) => r.id), isWholeProject)
   const rows = await tx.named('specs.old_system_files.areas')<Area>`
     select id, name, title, revision::int as version from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[])`
-  return rows.toSorted((a, b) => order(a.title.toLowerCase(), b.title.toLowerCase()) || order(a.id, b.id))
+  return rows.toSorted((a, b) => compareNames(a.title, b.title) || order(a.id, b.id))
 }
 
 const order = <T extends string | number>(a: T, b: T) => (a < b ? -1 : a > b ? 1 : 0)
@@ -474,7 +475,7 @@ async function sampleOf(tx: OrgTx, system: SystemRow, people: People, at: Date):
 /** Where the code of the rules is from, and the commits at which it was read. */
 function repositoriesIn(rules: readonly DataRule[]): Content['repositories'] {
   const byName = Map.groupBy(rules.flatMap((r) => [...r.code, ...(r.codeRead?.code ?? [])]), (l) => l.repository)
-  return [...byName].toSorted((a, b) => order(a[0].toLowerCase(), b[0].toLowerCase())).map(([name, lines]) => ({
+  return [...byName].toSorted((a, b) => compareNames(a[0], b[0])).map(([name, lines]) => ({
     name,
     commits: [...Map.groupBy(lines, (l) => l.commit)].flatMap(([commit, at]) => (commit === null ? [] : [{ commit, places: at.length }])).toSorted((a, b) => b.places - a.places || order(a.commit, b.commit)),
   }))

@@ -104,7 +104,7 @@ async function fullCase(): Promise<{ scope: RunScope; canceled: string; digests:
   const canceled = Bun.randomUUIDv7()
   await store.inArea('finance', (tx) => addRun(tx, { id: canceled, caseId: scope.caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'person', id: 'sam' }, input: { inline: { customer: ADA, telephone: TELEPHONE } }, at: w.people.clock.now() }))
   await journal().stepBegins({ ...scope, runId: canceled }, { ...step, input: { customer: ADA } })
-  await journal().runIsCanceled('finance', canceled, `${ADA} took the order back`)
+  await journal().runIsCanceled('finance', canceled, { code: 'canceled', message: `${ADA} took the order back` })
   return { scope, canceled, digests: digestsOf(TELEPHONE, scope, '600.00') }
 }
 

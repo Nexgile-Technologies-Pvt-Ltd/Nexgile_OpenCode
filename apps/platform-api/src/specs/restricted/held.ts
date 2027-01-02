@@ -17,7 +17,7 @@ import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import type { SpecsRequestMeta } from '../activity.ts'
-import { peopleOf, restrictedAmong, saidOf, type RestrictedFile } from './files.ts'
+import { peopleOf, restrictedAmong, saidOf, strictestFirst, type RestrictedFile } from './files.ts'
 
 const DAY_MS = 86_400_000
 /** A text that is being sent for longer than this was lost with its server: it can be sent again. */
@@ -180,13 +180,18 @@ export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly He
     ).map((d) => [d.id, d]),
   )
   const people = new Map<string, string[]>()
-  for (const projectId of new Set(rows.map((r) => r.projectId))) people.set(projectId, await peopleOf(tx, projectId))
+  const restricted = new Map<string, Map<string, RestrictedFile>>()
+  for (const [projectId, ofIt] of Map.groupBy(rows, (r) => r.projectId)) {
+    people.set(projectId, await peopleOf(tx, projectId))
+    restricted.set(projectId, new Map((await restrictedAmong(tx, projectId, people.get(projectId)!, ofIt.flatMap((r) => r.fileIds))).map((f) => [f.id, f])))
+  }
+  const labels = await strictestFirst(tx, [...restricted.values()].flatMap((files) => [...files.values()].map((f) => f.labelId)))
   const names = await readableHere(tx, userId, rows[0]!.projectId, rows)
   const said = await namesOf(tx, userId, rows[0]!.projectId, people.get(rows[0]!.projectId)!, rows.map((r) => r.content))
   const out: HeldText[] = []
   for (const row of rows) {
     const inProject = people.get(row.projectId)!
-    const files = await restrictedAmong(tx, row.projectId, inProject, row.fileIds)
+    const files = [...new Set(row.fileIds)].flatMap((id) => restricted.get(row.projectId)!.get(id) ?? [])
     const state = stateAt(row, now)
     const kept = state === 'waiting' || state === 'sending' ? row.content : null
     const closed = kept !== null && isClosedTo(names, files)
@@ -203,7 +208,7 @@ export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly He
       texts: content && 'texts' in content ? content.texts : [],
       document: row.documentId ? (documents.get(row.documentId) ?? null) : null,
       // opened to everybody since: nothing is restricted any more, and the person still decides
-      sources: files.length > 0 ? await saidOf(tx, inProject, files) : { files: row.fileIds.length, label: null, limited: false, readers: null, people: inProject.length },
+      sources: files.length > 0 ? await saidOf(tx, inProject, files, labels) : { files: row.fileIds.length, label: null, limited: false, readers: null, people: inProject.length },
       files: row.fileIds.flatMap((id) => names.get(id) ?? []).slice(0, HELD_TEXT_FILES_SHOWN).map(({ id, name }) => ({ id, name })),
       names: content && 'arguments' in content ? namesIn(content, said).slice(0, HELD_TEXT_NAMES_SHOWN) : [],
       closed,

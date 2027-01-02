@@ -4,7 +4,7 @@ import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAY
 import { newSecret } from '../shared.ts'
 import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
 
-const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown', 'tries_over']
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'model_changed', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown', 'tries_over']
 /** What a settings file has to say of an alert, and what it may leave out. */
 interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
 /** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */
@@ -46,6 +46,7 @@ test('an alert that is saved comes back the same, whatever is in it', () => {
     { when: { kind: 'rule_found', from: 'high', withinMinutes: 60, atLeast: 1 }, tell: [{ by: 'email', owner: true }], againMinutes: null },
     { when: { kind: 'rule_found', package: 'refunds', from: 'low', rule: 'Discounts, large ones', withinMinutes: 1440, atLeast: 25 }, tell: [{ by: 'email', owner: true }] },
     { when: { kind: 'connection_away', connection: 'orders' }, forMinutes: 2880, tell: [{ by: 'email', roles: ['operator'] }], quiet: { weekends: true } },
+    { when: { kind: 'model_changed' }, tell: [{ by: 'teams', name: 'Agents' }], againMinutes: null },
     { when: { kind: 'approval_waits', role: 'finance-lead' }, forMinutes: 90, tell: [{ by: 'email', group: true }], quiet: { from: '22:00', to: '07:00' } },
     { when: { kind: 'ends_soon', days: 7 }, tell: [{ by: 'email', roles: ['operator'] }] },
   ]
@@ -75,9 +76,11 @@ test('a number as people write it, in both ways and never guessed', () => {
   const draft = emptyDraft('runs_failed', true)
   const percent = (text: string): unknown => problemsOf({ ...draft, percent: text })[0]?.[1] ?? (ruleFrom({ ...draft, percent: text }).rule.when.percent)
   expect(['5', ' 2,5 ', '2.5', '0', '', 'five', '-1', '100', '1.250', '99999999999'].map(percent)).toEqual([
-    5, 2.5, 2.5, 0, 'alerts.form.number.missing', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'inbox.field.unclear', 'alerts.form.number.wrong',
+    5, 2.5, 2.5, 0, 'alerts.form.number.missing', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'unsure.number', 'alerts.form.number.wrong',
   ])
   expect(problemsOf({ ...draft, atLeast: '2.5' })).toEqual([['atLeast', 'alerts.form.number.whole']])
+  // nobody means one and a half runs
+  expect(ruleFrom({ ...draft, atLeast: '1,500' }).rule.when).toMatchObject({ atLeast: 1500 })
   expect(problemsOf({ ...draft, within: { count: '2', unit: 'days' } })).toEqual([['within', 'alerts.form.span.wrong']])
   expect(problemsOf({ ...draft, within: { count: '4', unit: 'minutes' } })).toEqual([['within', 'alerts.form.span.wrong']])
   for (const usd of ['1 250,50', '1.250,50', '1,250.50', '1250.50']) expect(ruleFrom({ ...draft, kind: 'cost', usd }).rule.when).toEqual({ kind: 'cost', usd: '1250.50', per: 'day' })
@@ -142,6 +145,13 @@ test('another question gets its own time, and no way that only an approval has',
   // what judges find is told at once, or at the hour of the day
   expect(ruleFrom({ ...withKind({ ...emptyDraft('approval_waits', true) }, 'finding'), lasts: { count: '10', unit: 'minutes' } }).rule).toMatchObject({ when: { kind: 'finding', from: 'low' }, forMinutes: 0 })
   expect([other.lasts, problemsOf(other).map(([, problem]) => problem)]).toEqual([{ count: '10', unit: 'minutes' }, ['alerts.form.who.missing']])
+})
+
+test('that another model answers behind a name is told at once and once; another question gets back that it is repeated', () => {
+  const draft = withKind({ ...emptyDraft('approval_waits', true), again: '60' }, 'model_changed')
+  expect(ruleFrom({ ...draft, lasts: { count: '10', unit: 'minutes' } }).rule).toMatchObject({ when: { kind: 'model_changed' }, forMinutes: 0, againMinutes: null })
+  expect(ruleFrom(withKind(draft, 'runs_failed')).rule.againMinutes).toBe(240)
+  expect(newName({ kind: 'model_changed' }, new Set(['model-changes']))).toBe('model-changes-2')
 })
 
 test('a rule for texts is told from a high severity on, at once and once for its time; another question gets back what it had', () => {

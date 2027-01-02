@@ -219,7 +219,7 @@ export class Pool {
       return !goal || here.has(this.leadOf(goal)) || this.isInThing(this.refIn(to))
     })
     const sources = [...this.sources.values()].map(({ name, connection }): DraftedSource => ({ name, connection, tables: this.insides.get(connection)?.drafts.tables ?? [], asks: true }))
-    const across = draftsAcross({ things: chosen, links, ...(model && { model: { ...model, questions: 0, usage: { input: 0, output: 0 }, silent: 0, why: null, thrown: { invented: 0, impossible: 0, unusable: 0, examples: [] } } }) }, { sources, map: world, at, language: this.language })
+    const across = draftsAcross({ things: chosen, links, known: this.linksAcross, ...(model && { model: { ...model, questions: 0, usage: { input: 0, output: 0 }, silent: 0, why: null, thrown: { invented: 0, impossible: 0, unusable: 0, examples: [] } } }) }, { sources, map: world, at, language: this.language })
     for (const find of across.finds) {
       if (find.kind === 'link') { addLink(find); continue }
       const [first] = [find.content.source].flat()

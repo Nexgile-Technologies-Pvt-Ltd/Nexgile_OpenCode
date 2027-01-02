@@ -115,7 +115,8 @@ test('three systems of 1,000 features each take seconds, and the other requests 
   const took = performance.now() - from
   isOver = true
   await others
-  expect(took).toBeLessThan(5_000)
+  // GitHub's computers with Windows and macOS are slower than the one of a developer, and the service runs on Linux
+  expect(took).toBeLessThan(process.platform === 'linux' ? 5_000 : 20_000)
   expect(longest).toBeLessThan(took / 4)
   expect(turns).toBeGreaterThan(100)
   // the three systems are written first, which is not part of the five seconds above

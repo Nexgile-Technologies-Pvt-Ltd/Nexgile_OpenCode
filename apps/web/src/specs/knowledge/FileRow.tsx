@@ -186,7 +186,7 @@ export function DescriptionForm(p: { name: string; initial: string | null; busy:
         {t('specs.knowledge.describe.hint', { used: text.length, max: KNOWLEDGE_DESCRIPTION_MAX_CHARS })}
       </p>
       {(over || p.error) && (
-        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive" data-knowledge-describe-error="">
+        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-knowledge-describe-error="">
           {over ? t('specs.knowledge.describe.tooLong', { max: KNOWLEDGE_DESCRIPTION_MAX_CHARS }) : p.error}
         </p>
       )}
@@ -443,7 +443,7 @@ export function FileRow(p: FileRowProps) {
           </SecondaryButton>
         )}
         {p.canManage && canRetry(p.file) && (
-          <SecondaryButton onClick={p.onRetry} disabled={p.busy} data-knowledge-retry="">
+          <SecondaryButton onClick={p.onRetry} disabled={p.busy} aria-label={t('specs.knowledge.retryOf', { name: p.file.name })} data-knowledge-retry="">
             {t('specs.knowledge.retry')}
           </SecondaryButton>
         )}

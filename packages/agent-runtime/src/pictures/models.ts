@@ -55,7 +55,7 @@ export interface PictureModels {
   make(asks: AsksForPictures, asked: PicturesAsked, signal: AbortSignal): Promise<PicturesMade>
 }
 
-export interface PictureModelsParts extends Pick<ModelClientParts, 'settings' | 'secrets' | 'network' | 'classes' | 'refuses' | 'whyNot' | 'stops' | 'clock' | 'google' | 'azure' | 'staysAtItsAddress' | 'states'> {
+export interface PictureModelsParts extends Pick<ModelClientParts, 'settings' | 'secrets' | 'network' | 'classes' | 'refuses' | 'whyNot' | 'stops' | 'clock' | 'google' | 'azure' | 'staysAtItsAddress' | 'states' | 'counts'> {
   /** Whether the area works with files. */
   isOn(areaId: string): boolean
   tell(notice: ModelNotice): Promise<void>
@@ -107,19 +107,29 @@ export function createPictureModels(parts: PictureModelsParts): PictureModels {
     const name = { connection: choice.connection, model: choice.model, version: null }
     const stays = parts.staysAtItsAddress?.(asks.areaId, choice.connection) === true
     const fetch: typeof network.fetch = (input, init) => network.fetch(input, stays ? { ...init, redirect: 'manual' } : init)
-    const began = clock.now().getTime()
+    const began = clock.now()
+    const counted = { areaId: asks.areaId, connection: choice.connection, kind: connection.kind, model: choice.model, at: began }
+    let isCounted = false
+    /** It went out, and nobody says here what its vendor makes of it. */
+    const unsure = (): void => { if (!isCounted) parts.counts?.({ ...counted, usage: null, costUsd: null, isUnsure: true }) }
     try {
       const { pictures, usage, version } = await askForPictures(choice.connection, connection, choice, { fetch, secrets, google, azure, now: () => clock.now() }, asked, signal)
+      const costUsd = sum(pictures.map(() => choice.pictures!.price))
+      parts.counts?.({ ...counted, usage, costUsd, pictures: pictures.length })
+      isCounted = true
       const marked = pictures.map((bytes) => markPicture(bytes, choice.knownAs ?? choice.model))
       const good = marked.filter((one) => one !== null)
       if (good.length === 0) throw new VectorProblem('bad_answer', `What the model "${choice.model}" of the connection "${choice.connection}" gave is no picture.`)
-      return { kind: 'made', pictures: good, model: { ...name, version }, usage, costUsd: sum(marked.map(() => choice.pictures!.price)) }
+      return { kind: 'made', pictures: good, model: { ...name, version }, usage, costUsd }
     } catch (error) {
+      if (signal.aborted) unsure()
       signal.throwIfAborted()
       if (!(error instanceof VectorProblem)) throw error
       if (error.code === 'refused') return { kind: 'refused', model: name }
       const code = FAILURES[error.code]
-      return { kind: 'failed', code, message: error.message, isAway: AWAY.has(code), mayHaveCost: code === 'broken_answer' || clock.now().getTime() - began >= AT_WORK_MS, retryAfterMs: error.retryAfterMs, model: name }
+      const mayHaveCost = code === 'broken_answer' || clock.now().getTime() - began.getTime() >= AT_WORK_MS
+      if (mayHaveCost) unsure()
+      return { kind: 'failed', code, message: error.message, isAway: AWAY.has(code), mayHaveCost, retryAfterMs: error.retryAfterMs, model: name }
     }
   }
 

@@ -2893,6 +2893,14 @@ The base tables:
 - `0855_audit_names_project_index.sql` (#2522, `-- migrate: no-transaction`) builds `audit_names_spec_project_idx`, so that the names of a project go with it without a look through the table.
 - `0856_audit_names_of_the_app_store.sql` (#2522) gives the trigger function of `0848_audit_names.sql` another look at the app store: the title of an entry is kept when it is deleted only if a version of it was
   approved. It deletes the names that were kept of entries that nobody had approved.
+- `0858_large_company.sql` (END-5, [a large company](#writing-queries)) writes nine functions about rights again in PL/pgSQL, with the same answers: `own_roles_of`, `own_rights`, `own_right_held`,
+  `org_unit_rights`, `studio_project_rights`, `studio_project_grant`, `studio_projects_shut`, `studio_projects_open` and `org_units_shut`. It adds `own_rights_by_person(org)`, the rights that own roles
+  give, of everybody at once. Expand only.
+- `0859_large_company_indexes.sql` (END-5, `-- migrate: no-transaction`) builds three indexes for the same: `studio_chats_person`, `workspaces_with_machine` on the workspaces that have a machine or are
+  about to get one, and `workspaces_code_index` on the machines that read code for the search. Expand only.
+- `0860_company_map_words.sql` (CMP-8, [when a source changes](company-map-changes.md#when-a-source-writes-its-words-in-another-way)) lets `company_map_key_counts` have a row for an object too, and adds
+  `words`: how many of its rows have each word by which a number chooses them, and how many other values the column has. Expand only: a column that may be null, and a wider check.
+- `0861_name_order.sql` (#2528, [writing queries](#writing-queries)) adds the collation `name_order`, in which "Step 2" stands before "Step 10". Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2968,6 +2976,25 @@ await db.withOrg(orgId, async (tx) => {
   the titles that one page links to took a quarter of a second. `=` and `<` of text, numbers, times and ids are leakproof, and so is `md5(…)`. Three ways out: a column that holds the value as it is asked
   for; a function of the owner that answers with the ids, as those of `0851` do; or a question that reads the rows once for everybody (`standing` in `modules/directory/store.ts`). Such an index can still give
   the order of a list. `apps/platform-api/test/indexes-for-somebody.integration.ts` holds each of them with who it is for, and fails for a new one; the Runtime has the same test.
+- Something that is asked about one person, one project or one repository must not be asked again for each of them: a company has 10,000 people. Ask for everybody in one question, and then look each up.
+  For who may do what there are `standingOfEveryRow` and `memberMay` (`authz/own-roles.ts`), `peopleToTell` (`specs/authz.ts`, whom a message about a project goes to) and `rulesOf(tx, about)`
+  (`modules/own-machines/pools.ts`). A message to those who may decide asked for the rights of each person: 8.5 seconds with 10,000 people. So did a list of people, with `own_rights` in its columns.
+- A function of the language SQL that PostgreSQL cannot write into the question itself is planned anew in every statement that calls it, and so are those that it calls. One in PL/pgSQL keeps its plans for
+  as long as the connection lives. This counts for what a policy calls, which every statement pays for: `studio_projects_shut` took 9 ms of each before `0858`.
+- A subquery of a statement over all organisations names the organisation too (`i.org_id = w.org_id and i.workspace_id = w.id`), or the index that begins with `org_id` is not used: the look for machines that
+  nobody knows read 71 million rows for 6,300 workspaces.
+- The same holds for what a join is looked up by. Under a policy `w.id = coalesce(t.thread_of, t.id)`, `f.id = value::uuid` and `f.id = (e ->> 'fileId')::uuid` read every row of the organisation: `coalesce` and
+  the cast of a text are not leakproof. Write `case when t.thread_of is null then t.id else t.thread_of end`; make the ids first, `= any(array(select value::uuid from …))` or
+  `from unnest(array(select x::uuid from …)) b (id)`; or let `jsonb_to_recordset(…) as e ("fileId" uuid)` give them their type. A run of the Runtime that repeats another one, or was started by one, read all
+  runs of its area for each step up. `query-lists.test.ts` finds the first form.
+- "This one's own, or one that something else names" in one condition (`i.theme_id = t.id or i.id in (select …)`) reads every row as well. Take the ids of both with `union` and look the rows up by them
+  (`reportsOf` in `feedback/evidence.ts`: 3 ms in place of 420 with 150,000 reports).
+- A change that concerns everybody, such as a rule of the organisation or a Git server that goes, changes its rows with one statement, writes their entries with `auditSink.recordAll` and tells of them
+  with one `notifyAccesses`. One after the other, five statements for each of 4,900 places in workspaces took longer than the 30 seconds that a request has. A transaction holds the lock of a workspace for
+  no more than a few hundred of them: all transactions of the database share a few thousand locks. `settlePlaces` (`modules/repository-rights/places.ts`) says where the next ones begin.
+- A function that answers with a list of people, such as `org_unit_reached_by`, is called with what is the same for all rows: `tx.orgId`, and not `m.org_id`. Called with a column of the row it is asked again
+  for each of 10,000 people (5.9 seconds). `query-lists.test.ts` finds it.
+- Of what a company ever made, most sleeps. A question about the workspaces that run now begins with `hasMachine` (`modules/runners/has-machine.ts`), the words of the partial index `workspaces_with_machine`.
 - Hold a row that others name with `for no key update`, as an ordinary `update` does. Whoever stores a row with a foreign key to it asks for its key, and
   `for update` makes them wait: a comment, a link or an activity row of somebody else then stands still until the end of the transaction, and
   two who wait for each other end as a deadlock, which a person sees as "Something went wrong on our side". `for update` is for a transaction that deletes
@@ -2979,6 +3006,7 @@ await db.withOrg(orgId, async (tx) => {
   - an automation before its runs; the connected project of a tracker before its tickets (`lockTracker`);
   - the turn of the looks of a project of Studio (`takeTurns`) before its findings; the looks that begin by themselves, the orders and the findings of a Runtime
     before the Runtime, when it is deleted (`holdWorkOf`).
+- `apps/platform-api/test/question-per-row.integration.ts` asks every reading route twice, the second time with 60 more rows in every table, and fails when one sends more than 25 additional questions.
 
   A job that cannot keep the order waits for less than a second, lets go and begins again (`givingWay` in `modules/storage/objects-service.ts`).
   `answeredOrWaiting` in `test/helpers/at-once.ts` is for the test of one such pair: the test holds the first row, the change waits for it, and the test
@@ -2992,6 +3020,12 @@ await db.withOrg(orgId, async (tx) => {
   row by another table holds the row by a statement of its own first (`select … for update`) and looks and writes in the next one, as
   `dropLimits` in `studio/improve/limits-store.ts` does; and whoever changes the other table holds the same row before. `oneAfterTheOther` in
   `test/helpers/at-once.ts` is for the test of such a pair.
+- A list that people read by name has one order, the one in which somebody looks for a name: "Step 2" before "Step 10", whatever is written in capitals, and "Ärger" beside "Arbeit".
+  In a query that is ``order by ${nameOrder(tx, tx.fragment`f.name`)}, f.id``, and for the next page the same on the left side of `>`; a list that code sorts takes `compareNames` (both of
+  `text-search/name-order.ts`), and one that the browser sorts the `compareNames` of `apps/web/src/specs/by-name.ts`. The cursor of a page holds the name as it is, in full. The order is the collation
+  `name_order` of `0861`, which is as fast as `lower(name)`; it needs a PostgreSQL with ICU, as the official packages, images and managed services have it. No index and no unique rule uses it, so that
+  a newer ICU breaks nothing: PostgreSQL may say once in each connection that the collation was made with another version, until `alter collation name_order refresh version`.
+  `scripts/__tests__/name-order.test.ts` finds a list of Specs or of the documents that has an order of its own. Names for a program, such as paths and the short names in an address, keep theirs.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.

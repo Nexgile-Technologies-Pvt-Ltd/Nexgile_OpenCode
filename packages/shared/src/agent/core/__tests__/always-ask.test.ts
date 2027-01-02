@@ -111,7 +111,7 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
   // "Permanently deletes /data/workspace/ca-split" for a scratch folder in /tmp: the prompt named a file of the project
   it('names the files in the folder the line changed to', () => {
     const targets = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx())?.targets;
-    expect(targets('mkdir -p ~/.x && cd /tmp && rm -rf scratch')).toEqual([resolve('/tmp', 'scratch')]);
+    expect(targets('mkdir -p ~/.x && cd /tmp && rm -rf scratch')).toEqual([resolve(process.platform === 'win32' ? tmpdir() : '/tmp', 'scratch')]);
     expect(targets('rm a.txt; cd sub && rm b.txt; cd deeper && rm c.txt')).toEqual([join(project, 'a.txt'), join(project, 'sub', 'b.txt'), join(project, 'sub', 'deeper', 'c.txt')]);
     expect(targets('cd "$BUILD" && rm d.txt; cd - && rm e.txt')).toEqual([join(project, 'd.txt'), join(project, 'e.txt')]);
     expect(targets('cd && rm f.txt')).toEqual([join(homedir(), 'f.txt')]);

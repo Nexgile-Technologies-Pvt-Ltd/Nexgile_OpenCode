@@ -17,6 +17,7 @@ import { LINK_PLACE_KEY, type LinkPlaces, linkPlaceSchema, MOST_LINK_PLACES } fr
 import { chosenIn, parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
+import { NOT_SAID_HOW, type WrittenInArea, writtenSchema } from '@nexgile/agent-runtime/gateway'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
 import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, labelProblems, labelsOfModels, modelFacts, modelSettings, type ModelSettings, MOST_FACTS, partOfRole, twiceInFacts } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
@@ -28,6 +29,7 @@ import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type FormerService, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { type PageReading, pageReadingSchema, USUAL_PAGE_READING } from '@nexgile/agent-runtime/recognition'
 import { type RunQuestionsSetting, runQuestionsSchema, USUAL_RUN_QUESTIONS } from '@nexgile/agent-runtime/run-questions'
+import { type TranslationsSetting, translationsSchema, USUAL_TRANSLATIONS } from '@nexgile/agent-runtime/translations'
 import { MOST_PLANNED, PLANNED_ID, type PlannedReports, plannedSchema, type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
@@ -163,6 +165,8 @@ export interface AreaSettings {
   work: WorkLook
   /** When people of the area work: days, hours and public holidays. Nothing in it: nobody has said anything about it. */
   workingTime: WorkingTime
+  /** How those write who write to this area: which of both 03/04/2027 is, and 1.234. Nothing in it: nobody has said it. */
+  writing: WrittenInArea
   /** Which fields of an input name a person who signs in here, and by what, and which memory services of other companies the area may use. It counts where the feature `memory` is on. */
   memory: MemoryOfArea
   /** The places outside of this network in which its code and browsers may run (`outsidePlaces`). Null: each that an administrator connects. Empty: none, only the own boxes. */
@@ -173,6 +177,8 @@ export interface AreaSettings {
   pageReading: PageReading
   /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */
   runQuestions: RunQuestionsSetting
+  /** Which model puts what waits for somebody into their language, and what the texts of a day may cost. It counts where the feature `translations` is on. */
+  translations: TranslationsSetting
   /** Who reads an answer to an email of this area: an address of its own, or the one of `mail`. Null: nobody, and every email says so. */
   replyTo: string | null
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
@@ -542,6 +548,7 @@ export const AREA_VALUES = {
   improvesIn: z.union([z.literal(false), z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, 'is not the id of an area')], { error: 'is not the id of an area, and not false' }),
   usage: usageSchema,
   runQuestions: runQuestionsSchema,
+  translations: translationsSchema,
   qualityRounds: qualityRoundsSchema,
   alerts: z.record(z.string().regex(ALERT_ID, 'is not a name: small letters, digits and "-", at most 64'), alertSchema).refine((all) => Object.keys(all).length <= MOST_ALERTS, `has more than ${MOST_ALERTS}`),
   schedules: z.record(z.string().regex(SCHEDULE_KEY, 'is no name of a schedule: "refunds_refund_nightly" is the package, the workflow and the start in its file, and one of the area ends in "__" and 8 letters and digits'), scheduleSchema).superRefine((all, ctx) => {
@@ -563,6 +570,7 @@ export const AREA_VALUES = {
   pageReading: pageReadingSchema,
   work: workSchema,
   workingTime: workingTimeSchema,
+  writing: writtenSchema,
   checks: z
     .record(
       z.string().regex(CHECK_ID, NO_CHECK_ID),
@@ -771,11 +779,13 @@ export function schemas({ folder, env }: SettingsSource) {
     improvesIn: AREA_VALUES.improvesIn.nullish().transform((v): string | false => v ?? false),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
+    writing: AREA_VALUES.writing.nullish().transform((v): WrittenInArea => v ?? NOT_SAID_HOW),
     memory: memorySchema,
     outside: z.strictObject({ places: z.array(z.enum(PLACE_NAMES, { error: `is one of ${PLACE_NAMES.join(', ')}` })).max(PLACE_NAMES.length).refine((names) => new Set(names).size === names.length, 'names a place twice').nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? { places: null }),
     usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
     pageReading: AREA_VALUES.pageReading.nullish().transform((v): PageReading => v ?? USUAL_PAGE_READING),
     runQuestions: AREA_VALUES.runQuestions.nullish().transform((v): RunQuestionsSetting => v ?? USUAL_RUN_QUESTIONS),
+    translations: AREA_VALUES.translations.nullish().transform((v): TranslationsSetting => v ?? USUAL_TRANSLATIONS),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
@@ -1147,6 +1157,8 @@ function checkModels({ models, areas = [] }: Partial<Settings>, problem: (path: 
   }
 }
 
+/** Of the rule about what an answer says of its own work. */
+export const WORK_NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds what an answer says was done against what was really done'
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
 export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
 export const CLASSES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part keeps a text with a class from models, systems and people'
@@ -1170,6 +1182,7 @@ export const waitingRules = (content: ContentPolicy): Array<{ path: string[]; me
 function checkParts({ areas = [] }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
   for (const { id, features, content } of areas) {
     if (content.sources && !features.includes('answer_sources')) problem(['areas', id, 'content', 'sources'], NEEDS_ANSWER_SOURCES)
+    if (content.whatWasDone && !features.includes('answer_sources')) problem(['areas', id, 'content', 'whatWasDone'], WORK_NEEDS_ANSWER_SOURCES)
     if (!features.includes('organization_rules')) for (const { path, message } of waitingRules(content)) problem(['areas', id, 'content', ...path], message)
   }
 }

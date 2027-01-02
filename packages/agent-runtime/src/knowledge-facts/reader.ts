@@ -18,7 +18,7 @@ import {
   addFacts, type AreaTx, type BaseToCompare, carryFacts, countAllFacts, type DocumentToRead, dropThings, endFactReading, type FactReadingRow, factsToCompare, getFactMap, hasDocument, holdFactReading, holdReadingMoney, keepBase, letGoComparing, letGoFactReadings, listToCompare,
   nextDocuments, noteCompared, noteDocumentCompared, notePartRead, partsAfter, pauseFactReading, proposePairs, putThings, type ReadingPause, type ReadPart, restFactReading, settleReadingMoney, type Store, takeFactReading, takeToCompare, tryDocument,
 } from '../store/index.ts'
-import { type WhereWaits, whereWaits } from '../waiting/index.ts'
+import { HeldIn, type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { type DraftedFact, type DraftedThing, readDrafted } from './drafted.ts'
 import { readInstructions } from './instructions.ts'
 import { BY_HAND, type FactMap, KeptMapSchema } from './map.ts'
@@ -67,6 +67,8 @@ class Waits extends Error {
 export class FactKeeper {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
+  /** Where it has to give something back at its end. */
+  private readonly had = new HeldIn()
   private bell = Promise.withResolvers<void>()
   private readonly where: WhereWaits
   private readonly heldMs: number
@@ -95,7 +97,7 @@ export class FactKeeper {
       over.abort()
     }
     await works.all()
-    for (const areaId of areas()) await store.inArea(areaId, (tx) => letGoFactReadings(tx, this.holder).then(() => letGoComparing(tx, this.holder)), 'facts.let_go').catch(() => {})
+    await this.had.letGo((areaId) => store.inArea(areaId, (tx) => letGoFactReadings(tx, this.holder).then(() => letGoComparing(tx, this.holder)), 'facts.let_go'))
   }
 
   private said(areaId: string, err: unknown, signal: AbortSignal): void {
@@ -110,7 +112,7 @@ export class FactKeeper {
   async readAll(areaId: string, signal: AbortSignal): Promise<void> {
     const { store, clock, isStopped } = this.parts
     while (!signal.aborted && !(await isStopped(areaId))) {
-      const one = await store.inArea(areaId, (tx) => takeFactReading(tx, this.holder, clock.now(), this.until()), 'facts.take')
+      const one = await this.had.take(areaId, store.inArea(areaId, (tx) => takeFactReading(tx, this.holder, clock.now(), this.until()), 'facts.take'))
       if (!one) return
       try {
         await this.read(areaId, one, signal)
@@ -272,7 +274,7 @@ export class FactKeeper {
   async compareAll(areaId: string, signal: AbortSignal): Promise<void> {
     const { store, clock, log } = this.parts
     while (!signal.aborted) {
-      const one = await store.inArea(areaId, (tx) => takeToCompare(tx, this.holder, clock.now(), this.until()), 'facts.take_compare')
+      const one = await this.had.take(areaId, store.inArea(areaId, (tx) => takeToCompare(tx, this.holder, clock.now(), this.until()), 'facts.take_compare'))
       if (!one) return
       const sum = { documents: 0, still: 0, gone: 0 }
       for (let next = await this.toCompare(areaId, one); next.length > 0; next = await this.toCompare(areaId, one)) {

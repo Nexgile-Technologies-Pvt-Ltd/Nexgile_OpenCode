@@ -703,11 +703,6 @@ export interface RunnersConfig {
   layersUrl: string | null
   /** RUNNER_PHONES_ON_TRIAL (MCH-8, development and test only): what `NEXGILE_RUNNER_PHONES_ON_TRIAL` of each runner is; null: phones only where the machine can run them. */
   phonesOnTrial: string | null
-  /**
-   * RUNNERS_ON_ONE_HOST (development and test only): how many runners share this machine and one user id, so `NEXGILE_RUNNERS_ON_ONE_HOST` of
-   * each: the kernel counts the processes of all of them against the cap of each one's commands. Default 1.
-   */
-  onOneHost: number
   /** RUNNER_EXTENSION_STORE_URL: the store that the editor in the browser takes its extensions from (SHW-6, `NEXGILE_RUNNER_EXTENSION_STORE_URL`), in the form of Open VSX; null: Open VSX. */
   extensionStoreUrl: string | null
   /**
@@ -1750,7 +1745,6 @@ const EnvSchema = z.object({
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_LAYERS_URL: z.string().max(2048).optional(),
   RUNNER_PHONES_ON_TRIAL: z.enum(['', 'made-up', 'without-kvm']).optional(),
-  RUNNERS_ON_ONE_HOST: int(1, 64).default(1),
   RUNNER_EXTENSION_STORE_URL: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   OWN_MACHINES_DIR: z.string().max(500).optional(),
@@ -2009,7 +2003,6 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   const layersUrl = placeOf('RUNNER_LAYERS_URL')
   const extensionStoreUrl = placeOf('RUNNER_EXTENSION_STORE_URL')
   if (e.RUNNER_PHONES_ON_TRIAL && strict) problems.push(`RUNNER_PHONES_ON_TRIAL: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
-  if (e.RUNNERS_ON_ONE_HOST > 1 && strict) problems.push(`RUNNERS_ON_ONE_HOST: refused when NEXGILE_ENV is ${e.NEXGILE_ENV}`)
 
   const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
     .split(',')
@@ -2074,7 +2067,6 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     otlpEndpoint,
     layersUrl,
     phonesOnTrial: e.RUNNER_PHONES_ON_TRIAL || null,
-    onOneHost: e.RUNNERS_ON_ONE_HOST,
     extensionStoreUrl,
     tlsCaFile,
     dialProxy,

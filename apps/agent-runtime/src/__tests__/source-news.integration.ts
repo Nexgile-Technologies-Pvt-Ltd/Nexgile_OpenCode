@@ -4,6 +4,7 @@
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { createHash, randomBytes } from 'node:crypto'
 import { handbookFiles, hasOpenssl, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
 import { selfSignedClient } from '../../../../infra/dev/certificates.ts'
 import { bringHere } from '../../../../infra/dev/webhooks.ts'
@@ -236,6 +237,24 @@ test.skipIf(!isPossible)('neither the database nor the log has the secret of a n
   for (const { name } of tables) expect([name, JSON.stringify(await t.owner.unsafe(`select x::text as row from "${name}" x`)).includes(secrets[0]!)]).toEqual([name, false])
   const log = JSON.stringify(t.lines)
   expect([log.includes(secrets[0]!), log.includes('Bonus'), log.includes('source_notices_refused')]).toEqual([false, false, true])
+})
+
+/** What Google brings back with each notice. */
+const tokenOf = (channel: string, secret: string): string => `finance.${Buffer.from(channel.replaceAll('-', ''), 'hex').toString('base64url')}.${secret}`
+test.skipIf(!isPossible)('a notice of Google Drive has no body: its proof stands in its headers, and without it nobody is here', async () => {
+  const [watch, channel, secret] = [crypto.randomUUID(), crypto.randomUUID(), randomBytes(24).toString('base64url')]
+  await t.owner.begin(async (tx) => {
+    await tx`insert into knowledge_source_watches (area_id, id, system, connection, place, since, next_at) values ('finance', ${watch}, 'google_drive', 'drive', 'the-library', now(), now() + interval '1 day')`
+    await tx`insert into knowledge_source_channels (area_id, id, watch_id, proof, address, made_at, asked_at) values ('finance', ${channel}, ${watch}, ${createHash('sha256').update(secret).digest('hex')}, 'https://agents.example.com', now(), now())`
+  })
+  const address = `${program.url}/api/v1/notices/drive?area=finance&channel=${channel}`
+  const headers = { 'x-goog-channel-id': channel, 'x-goog-channel-token': tokenOf(channel, secret), 'x-goog-message-number': '1', 'x-goog-resource-id': 'library-7', 'x-goog-resource-state': 'sync' }
+  expect(await send(address, { headers })).toMatchObject({ status: 204, text: '' })
+  expect((await send(address, { headers: { ...headers, 'x-goog-message-number': '2', 'x-goog-resource-state': 'change' } })).status).toBe(204)
+  expect((await send(address, { headers: { ...headers, 'x-goog-channel-token': tokenOf(channel, randomBytes(24).toString('base64url')) } })).status).toBe(401)
+  expect((await send(address)).status).toBe(401)
+  expect(await t.owner`select state, taken::int as taken, refused::int as refused from knowledge_source_watches where id = ${watch}`).toEqual([{ state: 'arrive', taken: 1, refused: 2 }] as never)
+  await t.owner`delete from knowledge_source_watches where id = ${watch}`
 })
 
 test.skipIf(!isPossible)('a website sends no notices, and without the part "knowledge" the address takes none', async () => {

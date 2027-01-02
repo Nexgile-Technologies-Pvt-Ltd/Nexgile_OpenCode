@@ -11,10 +11,10 @@ import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.t
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
-import { connectionsPath } from '../address.ts'
 import { kindName } from '../kind-names.ts'
 import { kindMore } from '../kinds.ts'
 import { newPath } from '../new-path.ts'
+import { BackToAll } from './BackToAll.tsx'
 
 const DATABASE = { path: 'connections/new/database', load: async () => (await import('../../databases/pages/NewDatabase.tsx')).NewDatabase }
 const KIND = { path: 'connections/new/kind', load: async () => (await import('./NewConnection.tsx')).OfKind }
@@ -37,15 +37,6 @@ export function AddConnection({ area, me, rest: [part] }: ConsolePageProps) {
   if (kind === null) return <Choose area={area} above={above} />
   if (kind === 'document_system') return <OpenPage page={DOCUMENTS} {...{ area, me, above }} />
   return kind === 'app' ? <OpenPage key={query.get('app')} page={APP} app={query.get('app')} wanted={wanted} {...{ area, me, above }} /> : <OpenPage key={kind} page={KIND} kind={kind} app={null} wanted={wanted} {...{ area, me, above }} />
-}
-
-export function BackToAll({ area, find }: { area: string; find?: string }) {
-  const { t } = useTexts()
-  return (
-    <Link to={connectionsPath(area, find)} className="mb-2 inline-flex min-h-8 items-center gap-1 text-label text-secondary underline-offset-2 hover:underline pointer-coarse:min-h-11">
-      <span aria-hidden>←</span> {t('connect.back')}
-    </Link>
-  )
 }
 
 function Closed({ area, above }: { area: AreaOfMe; above: ReactNode }) {

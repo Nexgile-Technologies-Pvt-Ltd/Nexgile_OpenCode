@@ -55,6 +55,8 @@ export type CouldNotTell = Omit<PersonsAnswer, 'saw'>
 export interface ClaimOptions {
   /** The attempt that this one takes back. When another one does so already, it `exists`, whatever its key is. */
   undoes?: string
+  /** The attempt of the same piece of work that this one takes back when a step or an agent of the run does so itself. It is only written down: what may happen does not depend on it. */
+  makesUpFor?: string
   /**
    * What is kept in place of the input and the key fields, for example with signs in place of hidden values. Whether two inputs
    * or two keys are the same is decided by the true ones, of which only digests are kept.

@@ -155,17 +155,34 @@ class AnswerSources:
 
 
 def every_sentence(
-    *, least: Amount | None = None, below: Literal["person", "say_so", "try_again"] | None = None, model: Model | str | None = None
+    *,
+    what_was_done: Literal[True] | None = None,
+    least: Amount | None = None,
+    below: Literal["person", "say_so", "try_again"] | None = None,
+    model: Model | str | None = None,
 ) -> AnswerSources:
     """Every sentence of an answer rests on what the agent has read: ``sources=every_sentence(least="0.8", below="person", model=small)``.
 
     A program compares numbers, days and names, and a model says whether a source says the same. ``least`` is the share of the sentences that need
     a source, "0.8" when nothing is written; "Kind regards" does not count. ``below`` says what becomes of an answer under it: a ``person``
     decides and can take sentences out, ``say_so`` lets it go on and says which they are, and with ``try_again`` the agent answers once more
-    before a person decides. ``model`` compares the meaning; without it, the model of the agent does.
+    before a person decides. ``model`` compares the meaning; without it, the model of the agent does. With ``what_was_done=True``, what the
+    answer says that was done has to be true as well, as in ``what_was_done``.
     """
     used = Used()
-    return AnswerSources(written(every_sentence=True, least=maybe_amount(least), below=below, model=used.id(model)), tuple(used.parts))
+    value = written(every_sentence=True, what_was_done=what_was_done, least=maybe_amount(least), below=below, model=used.id(model))
+    return AnswerSources(value, tuple(used.parts))
+
+
+def what_was_done(*, below: Literal["person", "say_so", "try_again"] | None = None, model: Model | str | None = None) -> AnswerSources:
+    """What an answer says that was done is true: ``sources=what_was_done(below="try_again", model=small)``.
+
+    "I have refunded you EUR 200" and "A colleague will call you tomorrow" are held against what was really done: the actions of this answer, those
+    before it in the case or the conversation, and the steps of the workflow behind it. No other sentence needs a source. ``below`` says what becomes of
+    an answer with such a sentence that is not true, and ``model`` who finds it, as in ``every_sentence``.
+    """
+    used = Used()
+    return AnswerSources(written(every_sentence=False, what_was_done=True, below=below, model=used.id(model)), tuple(used.parts))
 
 
 ListForm: TypeAlias = Literal["json", "table", "itself"]

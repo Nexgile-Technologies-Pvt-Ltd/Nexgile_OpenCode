@@ -92,7 +92,7 @@ export function typedNumber(text: string): number {
   const read = readTypedNumber(text)
   return read.is === 'number' ? read.value : read.is === 'two_ways' && text.includes(',') ? typedNumber(text.replace(',', '')) : NaN
 }
-const whyNone = (text: string): GoalProblem => (readTypedNumber(text).is === 'two_ways' ? 'twoWays' : 'number')
+const whyNone = (text: string, other: GoalProblem = 'number'): GoalProblem => (readTypedNumber(text).is === 'two_ways' ? 'twoWays' : other)
 
 export const linesOf = (text: string): string[] => [...new Set(text.split('\n').map(line => line.trim()).filter(Boolean))]
 
@@ -140,7 +140,7 @@ export function readGoalDraft(draft: GoalDraft, now: number): { goal: GoalInput;
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.at)) problems.at = { why: 'time' }
   const weeklyUsd = parseTypedDollars(draft.weeklyUsd)
   if (!draft.weeklyUsd.trim()) problems.weeklyUsd = { why: 'missing' }
-  else if (!Number.isFinite(weeklyUsd)) problems.weeklyUsd = { why: 'dollars' }
+  else if (!Number.isFinite(weeklyUsd)) problems.weeklyUsd = { why: whyNone(draft.weeklyUsd, 'dollars') }
   else if (weeklyUsd < L.weeklyUsd.min) problems.weeklyUsd = { why: 'least', max: L.weeklyUsd.min }
   else if (weeklyUsd > L.weeklyUsd.max) problems.weeklyUsd = { why: 'most', max: L.weeklyUsd.max }
   const measuredBy = linesOf(draft.measuredBy)

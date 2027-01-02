@@ -3,7 +3,9 @@
  * each number, empty where the service's own holds. Without React.
  */
 import { AGENT_LIMIT_NAMES, isAgentLimitInUsd, type AgentLimitName, type AgentLimits, type PutAgentLimitsBody } from '@nexgile/platform-client'
-import { formatNumber, typedNumber } from '../format'
+import { numberProblemWords, readTypedNumber } from '@nexgile/ui/typed-number'
+import { amountFault, amountOf, amountText } from '../budgets/model'
+import { formatNumber } from '../format'
 import { formatUsd } from './AiHostedModelPanel'
 
 export type AgentLimitsForm = Record<AgentLimitName, string>
@@ -28,8 +30,8 @@ export const LIMIT_KEYS: Readonly<Record<AgentLimitName, { label: string; hint: 
 
 const each = <T>(of: (name: AgentLimitName) => T) => Object.fromEntries(AGENT_LIMIT_NAMES.map((name) => [name, of(name)])) as Record<AgentLimitName, T>
 
-/** A number as it is typed: "25", "0.5". */
-export const asTyped = (value: number | null): string => (value === null ? '' : String(value))
+/** A number as it is typed: "25", "0.5", and "0,5" where people write so. */
+export const asTyped = amountText
 
 /** A number as the page writes it: "$25.00", "20". */
 export const limitWords = (name: AgentLimitName, value: number, locale: string): string => (isAgentLimitInUsd(name) ? formatUsd(value, locale) : formatNumber(value, { locale }))
@@ -38,17 +40,21 @@ export const agentLimitsForm = (limits: AgentLimits): AgentLimitsForm => each((n
 
 /** What somebody typed: null when the line is empty, undefined when it is no number of this kind. */
 function valueOf(name: AgentLimitName, typed: string): number | null | undefined {
-  const text = typedNumber(typed)
-  if (text === '') return null
-  return (isAgentLimitInUsd(name) ? /^\d{1,9}(\.\d{1,2})?$/ : /^\d{1,9}$/).test(text) ? Number(text) : undefined
+  const read = readTypedNumber(typed, { isWhole: true })
+  if (read.is === 'empty') return null
+  if (isAgentLimitInUsd(name)) return amountOf(typed) ?? undefined
+  return read.is === 'number' && read.value >= 0 ? read.value : undefined
 }
+
+const countFault = (typed: string): { key: string; values?: Record<string, string> } =>
+  readTypedNumber(typed, { isWhole: true }).is === 'two_ways' ? numberProblemWords('two_ways', typed, { isWhole: true }) : { key: 'web.settings.ai.limits.notACount' }
 
 export function agentLimitProblems(form: AgentLimitsForm, limits: AgentLimits, locale: string): AgentLimitProblems {
   const problems: AgentLimitProblems = {}
   for (const name of AGENT_LIMIT_NAMES) {
     const value = valueOf(name, form[name])
     if (value === null) continue
-    if (value === undefined) problems[name] = { key: isAgentLimitInUsd(name) ? 'web.settings.ai.limits.notAnAmount' : 'web.settings.ai.limits.notACount' }
+    if (value === undefined) problems[name] = isAgentLimitInUsd(name) ? amountFault(form[name], 'web.settings.ai.limits.notAnAmount') : countFault(form[name])
     else if (value > limits.max[name]) problems[name] = { key: 'web.settings.ai.limits.tooHigh', values: { max: limitWords(name, limits.max[name], locale) } }
     else if (value < limits.min[name]) problems[name] = { key: 'web.settings.ai.limits.tooLow', values: { min: limitWords(name, limits.min[name], locale) } }
   }

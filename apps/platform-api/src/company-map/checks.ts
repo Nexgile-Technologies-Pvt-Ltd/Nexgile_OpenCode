@@ -88,7 +88,7 @@ export async function lookAt(tx: OrgTx, { open, asker, now, lacks = [] }: { open
 async function sourceOf(tx: OrgTx, open: OpenSources, key: CompanyMapKey): Promise<unknown> {
   const row = await readEntry(tx, key, open)
   if (!row || row.removed) return undefined
-  const [cut] = await withoutClosedParts(tx, open, 'entries', [{ kind: key.kind, content: row.entry.content }])
+  const [cut] = await withoutClosedParts(tx, open, 'entries', [row.entry])
   return cut?.more === false ? cut.content.source : undefined
 }
 

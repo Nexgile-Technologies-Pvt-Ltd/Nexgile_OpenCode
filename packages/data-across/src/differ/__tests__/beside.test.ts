@@ -67,6 +67,11 @@ describe('a question about one record', () => {
     expect(said).toContain('Credit limit of "Lind AG": ERP says "20 EUR", and Shop says "20 USD". ERP counts. They are in different currencies, so nobody has compared them.')
     expect((await ask("select name, credit_limit from customer where no = 'C-0001'")).said).toEqual(['Credit limit of "Nordwerk GmbH": ERP says "1000 EUR", and Shop says "900 EUR". ERP counts.'])
   })
+  test('quantities are held against each other in one unit, however each system writes it, and not in two', async () => {
+    const store = async (no: string) => (await ask(`select name, stock from customer where no = '${no}'`)).said.filter((one) => one.startsWith('In store'))
+    expect(await store('C-0001')).toEqual(['In store of "Nordwerk GmbH": ERP says "12 KGM", and Shop says "13 kg". This answer has the one of ERP. Nobody has decided which of them counts. Olivia Owner can.'])
+    expect(await store('C-0002')).toEqual(['In store of "Lind AG": ERP says "12 KGM", and Shop says "12 pcs". This answer has the one of ERP. Nobody has decided which of them counts. Olivia Owner can. They are in different units, so nobody has compared them.'])
+  })
   test('a day and the time of it by another clock are one day; another day is named', async () => {
     const since = async (no: string) => (await ask(`select since from customer where no = '${no}'`, { thing: { leads: { since: 'crm' } } })).said
     // 23:30 of the 29th is the 1st of March in Berlin
@@ -90,6 +95,11 @@ describe('what nobody may hear', () => {
   test('a column that is hidden in the other system is not asked for, and a hidden key asks nobody', async () => {
     expect((await ask("select name, country from customer where no = 'C-0002'", { isOpen: (object, columns) => object !== 'debtor' || !columns.includes('name1') })).said).toEqual(['Country of "Lind AG": ERP says "DE", and CRM says "FR" and Shop says "AT". ERP counts.'])
     expect((await ask("select name from customer where no = 'C-0002'", { isOpen: (object, columns) => object !== 'account' || !columns.includes('no') })).beside).toBeNull()
+  })
+  test('a column of which the answer itself has a part alone is held against nothing', async () => {
+    const { said, asked } = await ask("select name, country from customer where no = 'C-0002'", { isOpen: (object, columns) => object !== 'account' || !columns.includes('name') })
+    expect(said).toEqual(['Country of "Lind AG": ERP says "DE", and CRM says "FR" and Shop says "AT". ERP counts.'])
+    expect(asked.length).toBe(2)
   })
 })
 

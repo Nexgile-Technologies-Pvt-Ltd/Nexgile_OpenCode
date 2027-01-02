@@ -23,6 +23,8 @@ export const isAsked = ({ kind, content }: Pick<Entry, 'kind' | 'content'>): boo
 
 export const COLUMN_RIGHTS = ['show', 'group', 'add_up', 'join'] as const
 export type ColumnRight = (typeof COLUMN_RIGHTS)[number]
+/** Whether the tax is in an amount, as the format writes it. */
+export const TAXES = ['included', 'excluded', 'alone'] as const
 
 export interface ColumnRow {
   /** Its name in the file. */
@@ -49,14 +51,16 @@ export function columnsOf(t: TFunction, { id, content, open }: Entry & Pick<MapE
     ...(to.object === id && from.object !== id && to.fields.includes(name) ? [from.object] : []),
   ]))].map((one) => ({ id: one, title: written(titles.get(one) ?? one) }))
   return Object.entries(fieldsOf(content.fields)).map(([name, value]) => {
-    const { title, description, column, agents_may: may, personal, also, enum: choices, currency, examples, value_words: words } = fieldsOf(value)
+    const { title, description, column, agents_may: may, personal, also, enum: choices, currency, unit, unit_field: holder, examples, value_words: words } = fieldsOf(value)
+    const ofUnits = textOf(holder)
     return {
       name, column: written(textOf(column) ?? name), title: written(textOf(title) ?? name),
       may: may === 'never' ? 'never' : Array.isArray(may) ? COLUMN_RIGHTS.filter((right) => (may as Json[]).includes(right)) : null,
       isPersonal: personal === true, links: others(name),
       says: [
         sentence(textOf(description)),
-        textOf(currency) && t('studio.map.questions.column.unit', { unit: textOf(currency) }),
+        (textOf(currency) ?? textOf(unit)) && t('studio.map.questions.column.unit', { unit: textOf(currency) ?? textOf(unit) }),
+        ofUnits && t('studio.map.questions.column.unitIn', { column: textOf(fieldsOf(fieldsOf(content.fields)[ofUnits]).title) ?? ofUnits }),
         Array.isArray(choices) && t('studio.map.questions.column.values', { values: v.names(choices, say) }),
         itemsOf(examples).length > 0 && t('studio.words.data.examples', { values: v.names(examples, say) }),
         ...itemsOf(words).map((one) => sentence(v.wordOfValues(one, say))),

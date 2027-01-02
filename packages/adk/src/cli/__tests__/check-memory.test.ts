@@ -132,7 +132,8 @@ describe('the command', () => {
   })
 })
 
-test('whoever stops it in the middle leaves nothing there', async () => {
+// on Windows nobody can send the Ctrl+C of a person to another program: this one would end at once, without tidying up
+test.skipIf(process.platform === 'win32')('whoever stops it in the middle leaves nothing there', async () => {
   const service = await startMemory(EXAMPLE_IN_TYPESCRIPT)
   try {
     const { exit } = await cli.call(['check-memory', service.address], { ...withKey, started: (child) => {

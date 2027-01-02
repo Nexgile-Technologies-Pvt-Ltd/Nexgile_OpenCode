@@ -31,6 +31,9 @@ const WITHOUT: Readonly<Record<string, string>> = {
   'src/specs/github/__tests__/renamed.integration.ts': 'a repository that has another name, on any host: the rows are written as the services write them, and nothing is asked of a host',
 }
 
+/** The path inside the app, as the list above has it on every system. */
+const within = (path: string): string => relative(APP, path).replaceAll('\\', '/')
+
 describe('one fake GitHub', () => {
   const all = ['src', 'test', 'scripts'].flatMap((d) => files(join(APP, d))).filter((f) => !f.endsWith('github-fakes.test.ts'))
 
@@ -39,16 +42,16 @@ describe('one fake GitHub', () => {
       const text = readFileSync(f, 'utf8')
       return SERVER.test(text) && GITHUB_ROUTES.test(text)
     })
-    expect(offenders.map((f) => relative(APP, f))).toEqual([])
+    expect(offenders.map((f) => within(f))).toEqual([])
   })
 
   test('the GitHub integration tests start OPS-01’s server through startFakeGitHub', () => {
     const helper = readFileSync(join(APP, 'test/helpers/github-world.ts'), 'utf8')
     expect(helper).toMatch(/import \{[^}]*\bstartFakeGitHub\b[^}]*\} from '\.\.\/\.\.\/\.\.\/\.\.\/infra\/dev\/fake-github\/server\.ts'/)
-    const users = all.filter((f) => /\.integration\.ts$/.test(f) && /github/i.test(f) && !(relative(APP, f) in WITHOUT))
+    const users = all.filter((f) => /\.integration\.ts$/.test(f) && /github/i.test(f) && !(within(f) in WITHOUT))
     expect(users.length).toBeGreaterThanOrEqual(3)
-    for (const f of Object.keys(WITHOUT)) expect([f, all.some((other) => relative(APP, other) === f)]).toEqual([f, true])
-    for (const f of users) expect([relative(APP, f), /githubWorld\(|startFakeGitHub\(/.test(readFileSync(f, 'utf8'))]).toEqual([relative(APP, f), true])
+    for (const f of Object.keys(WITHOUT)) expect([f, all.some((other) => within(other) === f)]).toEqual([f, true])
+    for (const f of users) expect([within(f), /githubWorld\(|startFakeGitHub\(/.test(readFileSync(f, 'utf8'))]).toEqual([within(f), true])
   })
 
   test('the check would catch a second fake', () => {

@@ -193,13 +193,15 @@ export interface ListRowProps {
   problem?: SpecsProblem | null
   /** The part of this row that is the Tab stop of the list. */
   stop?: RowStop | null
+  /** Another row of the list has the same name. */
+  isTwin?: boolean
   onChoose?(id: string, isRange: boolean): void
   onRun?(row: RowWords, action: RowAction): void
 }
 
 const nothing = () => {}
 
-export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false, isBusy = false, problem = null, stop = null, onChoose = nothing, onRun = nothing }: ListRowProps) {
+export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false, isBusy = false, problem = null, stop = null, isTwin = false, onChoose = nothing, onRun = nothing }: ListRowProps) {
   const { t } = useTranslation()
   const withMenu = hasMenu(row)
   const { menu, beside, onContextMenu } = useRowMenu(!withMenu || isBusy)
@@ -213,6 +215,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
     onMouseEnter: showWhole,
     children: row.name,
     'aria-label': row.told ? `${row.name}, ${row.told}` : undefined,
+    'aria-description': (isTwin && second) || undefined,
     'data-row-stop': 'name',
   }
   return (

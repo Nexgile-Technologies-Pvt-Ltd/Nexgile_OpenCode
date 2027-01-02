@@ -101,6 +101,8 @@ export interface ToolCall {
   attemptId: string | null
   /** For a write: the key against repeats, when the package says how the system takes one. */
   key: string | null
+  /** For a write: a model wrote text of the input that is longer than a line. An email says so in a line that programs read (docs/agents/written-by-ai.md). */
+  aiWords?: true
   /** For a write: the version that the record must still have (`If-Match`). A system that sees another one refuses with the code `version_changed`. */
   expectVersion: string | null
   /**
@@ -113,6 +115,8 @@ export interface ToolCall {
   answers?: readonly AnsweredBack[]
   /** The answers belong to another call that is over, such as the same read a while ago. The system asks once more, and hears the same. */
   isAskedAnew?: true
+  /** It goes also when the calls of a day are used up that the connection allows: it finds out whether something has happened that has left already, or a person tries one call with a button. */
+  isNeeded?: true
   /**
    * The run can wait for hours and days. A system whose work goes on after `timeoutMs` answers `not_known` with `waitsFor`, and the same call gets the
    * end later. Without it, this call is the only chance. An action always waits: the ledger does it.
@@ -140,6 +144,15 @@ export interface ToolCall {
   records?: RecordsOfCall | NoRecordsHere
   /** For a write with a key, and for the look for it: what a connector needs to do the work once although it takes several requests. */
   memory?: CallMemory
+  /**
+   * For a write about files, and for the look for it: how the run has met the file last that the action calls so (one of `MetFile.at`). One that it has
+   * read or put there counts before one that only stood in a list. Null: it has met none. It waits while the database is away.
+   *
+   * - Repeat: the same, unless the run has met it again.
+   * - Restart: call it again.
+   * - Cancel: rejects while it waits.
+   */
+  lastMet?(at: string): Promise<LastMet | null>
   /** For a write: what `ToolConnector.shows` has said before, and what a person has said yes to. Exactly this goes out. */
   agreed?: ShownBefore
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
@@ -212,16 +225,23 @@ export const TOO_MANY_CALLS = 'too_many_calls'
 export const DAY_USED_UP = 'day_used_up'
 /** The code when the thing that a read waits for is still at work over there, such as the run of a workflow. The system has answered, and there is nothing to tell yet. */
 export const STILL_AT_WORK = 'still_at_work'
-/** Whether the same call is to be made again later: there were too many before it, or it asks for the end of something that is not over. The case waits then, and that is no failed attempt. */
-export const isBusy = (code: string): boolean => code === TOO_MANY_CALLS || code === DAY_USED_UP || code === STILL_AT_WORK
+/** The code when somebody has the file or the record open over there at the moment, or another program is at work on it. The system lets nobody else change it as long, and nothing was changed. */
+export const IN_USE = 'in_use'
+/**
+ * Whether the same call is to be made again later: there were too many before it, it asks for the end of something that is not over, or somebody has open what it changes.
+ * The case waits then, and that is no failed attempt.
+ */
+export const isBusy = (code: string): boolean => code === TOO_MANY_CALLS || code === DAY_USED_UP || code === STILL_AT_WORK || code === IN_USE
 /** For so long a case waits for a system that takes no more calls. Then this work has failed, and the package says what comes next. */
 export const LONGEST_BUSY_MS = 3_600_000
 /** A day, and a little more: many systems count the last 24 hours, and others begin a new day at some time of their own. */
 export const LONGEST_DAY_MS = 26 * 3_600_000
 /** Work over there can wait for a person of its own. Whoever wants to know sooner that it is not over says so with the time of the step or of the case. */
 export const LONGEST_AT_WORK_MS = 7 * 24 * 3_600_000
+/** Some open a file in the morning and close it in the evening, and some forget it over night. What is open longer than a day is for a person. */
+export const LONGEST_IN_USE_MS = 24 * 3_600_000
 /** For so long a case waits after this code. */
-export const longestBusyMs = (code: string): number => (code === DAY_USED_UP ? LONGEST_DAY_MS : code === STILL_AT_WORK ? LONGEST_AT_WORK_MS : LONGEST_BUSY_MS)
+export const longestBusyMs = (code: string): number => (code === DAY_USED_UP ? LONGEST_DAY_MS : code === STILL_AT_WORK ? LONGEST_AT_WORK_MS : code === IN_USE ? LONGEST_IN_USE_MS : LONGEST_BUSY_MS)
 const BUSY_PAUSE_MS = { first: 10_000, most: 60_000 }
 const DAY_PAUSE_MS = 15 * 60_000
 /** What has taken an hour takes some minutes more, and each question is a saved step. */
@@ -229,12 +249,12 @@ const LONG_WORK = { after: 60, pauseMs: 5 * 60_000 }
 /**
  * The pause after a system has not taken a call `times` times in a row: at most 10 seconds, then 20, 40 and 60. `name` is the one of the call.
  * It says how much of that it waits, half of it at the least: those that were sent away together would be sent away again together.
- * When the day of the system is used up, up to a quarter of an hour. Of something that is still at work after an hour, up to five minutes.
+ * When the day of the system is used up, up to a quarter of an hour. Of something that is still at work or still open after an hour, up to five minutes.
  */
 export function busyPauseMs(times: number, name: string, code: string = TOO_MANY_CALLS): number {
   let hash = 2_166_136_261
   for (const sign of `${name}#${times}`) hash = Math.imul(hash ^ sign.codePointAt(0)!, 16_777_619)
-  const most = code === DAY_USED_UP ? DAY_PAUSE_MS : code === STILL_AT_WORK && times > LONG_WORK.after ? LONG_WORK.pauseMs : Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
+  const most = code === DAY_USED_UP ? DAY_PAUSE_MS : (code === STILL_AT_WORK || code === IN_USE) && times > LONG_WORK.after ? LONG_WORK.pauseMs : Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
   return Math.round(most * (0.5 + ((hash >>> 0) % 1_000) / 2_000))
 }
 
@@ -423,6 +443,26 @@ export interface PlacedFile {
   isNew: boolean
 }
 
+/**
+ * A file over there as a call has met it. So whoever takes it away later, or writes over it, can tell whether it is still that one. Nothing of its
+ * content is in here.
+ */
+export interface MetFile {
+  /** What the system calls it by, and where it stands with its name, when that is something else. An action can name it in either way. */
+  at: readonly string[]
+  /** What the system says of its content, such as a version, or its size and its time. Two marks that are the same mean the same content. */
+  mark: string
+  /** In bytes. Null: the system does not say it. */
+  size: number | null
+  /** SHA-256 of its bytes, when they came or went with this call. Null: it only stood in a list. */
+  digest: string | null
+}
+/** How this run has met a file last, or a run that belongs together with it. */
+export interface LastMet extends Omit<MetFile, 'at'> {
+  /** The read that showed it. Null: the run has put it there itself. */
+  observationId: string | null
+}
+
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
 export type ToolOutcome = (
   | {
@@ -453,11 +493,16 @@ export type ToolOutcome = (
       placed?: PlacedFile
       /** From an action that took a file away over there: what the system called it by. */
       takenAway?: string
+      /** From a call about files over there: those that it has shown, fetched or put there. */
+      met?: readonly MetFile[]
       /** From an action: what it has worked on. With it a start sees that what begins a run is the answer to it. */
       things?: readonly DoneThere[]
     }
-  /** The system answered no, so nothing was changed. */
-  | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)
+  /**
+   * The system answered no, so nothing was changed. `restsOn`, with the code `version_changed`: the reads that do not hold any more, and none when what
+   * the run itself has made there is another thing now.
+   */
+  | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack; restsOn?: readonly string[] } & AboutAttempt)
   /** Proven: the call never reached the system (no address, no connection). Nothing was changed. */
   | ({ kind: 'not_sent'; code: string; message: string } & AboutAttempt)
   /**
@@ -518,7 +563,7 @@ export type DocumentOutcome =
 /** What a look for the work of one attempt shows. */
 export type FoundWrite =
   /** `times` above 1: the system did it more than once. The rest is as in the answer to the write. */
-  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string; things?: readonly DoneThere[] }
+  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string; met?: readonly MetFile[]; things?: readonly DoneThere[] }
   /** The answer to the write came after nobody waited for it any more. As every answer, it still has to be shown by the check of the package. */
   | { kind: 'answered'; output: Json; notes: string[]; files?: CameAlong[]; exchange?: Exchange }
   /** The same, and the answer is a no: nothing was changed. */

@@ -10,12 +10,13 @@
  * The rules and the words for each wrong entry are in `network-model.ts`; each shows under the list before anything
  * is sent, and a refusal of the server is shown for the entry its `details[].path` names.
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Clock3, Globe, Plus, ShieldCheck } from 'lucide-react'
 import { SettingsCard } from '../components/SettingsCard'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
 import { EGRESS_MAX_HOSTS } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { useErrorSummary } from '../../pages/error-summary'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -23,8 +24,10 @@ import { useFlag, useFlagOffByDefault, useSetFlag } from '../../shell/flags'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { platform } from '../../shell/platform'
+import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { useLoaded } from '../components/use-loaded'
 import { settingsPath } from '../registry'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import {
@@ -57,19 +60,7 @@ export default function NetworkAccessPage() {
   const isOwnInstallation = !!useKnownSession().session?.isSingleOrg
   const ownNetwork = useFlagOffByDefault(PRIVATE_NETWORK_FLAG, org.orgId)
   const hasSystems = ownNetwork === 'on' && controls.canEdit
-  const [saved, setSaved] = useState<string[] | null>(null)
-  const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
-
-  useEffect(() => {
-    let current = true
-    setSaved(null)
-    setLoadProblem(null)
-    platform.call('orgs.egress.get', { params: { orgId: org.orgId } }).then(
-      (answer) => { if (current) setSaved(answer.allowedHosts) },
-      (error: unknown) => { if (current) setLoadProblem(settingsProblem(error)) },
-    )
-    return () => { current = false }
-  }, [org.orgId])
+  const { state, reload, set } = useLoaded(org.orgId, async () => (await platform.call('orgs.egress.get', { params: { orgId: org.orgId } })).allowedHosts)
 
   return (
     <SettingsColumn>
@@ -77,11 +68,11 @@ export default function NetworkAccessPage() {
       {ownNetwork === 'wait' && controls.canEdit && <div data-answer-waits="" />}
       {hasSystems && <PrivateNetworkCard key={org.orgId} />}
       <SettingsCard icon={Globe} id="settings-network-allowed" title={t('web.settings.network.allowedTitle')}>
-        {loadProblem && <ProblemNotice problem={loadProblem} inline />}
-        {!loadProblem && saved === null && <SettingsLoading />}
-        {saved !== null && (controls.canEdit
-          ? <HostsForm key={org.orgId} saved={saved} onSaved={setSaved} />
-          : <HostsReadOnly hosts={saved} />)}
+        {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="network" />}
+        {state.status === 'loading' && <SettingsLoading />}
+        {state.status === 'ready' && (controls.canEdit
+          ? <HostsForm key={org.orgId} saved={state.data} onSaved={set} />
+          : <HostsReadOnly hosts={state.data} />)}
       </SettingsCard>
       <SettingsCard icon={ShieldCheck} id="settings-network-built-in" title={t('web.settings.network.builtInTitle')}>
         <AlwaysReached isOwnInstallation={isOwnInstallation} slug={org.slug} />
@@ -103,7 +94,7 @@ export function AlwaysReached({ isOwnInstallation, slug }: { isOwnInstallation: 
     <>
       <p className="text-label-sm text-secondary">{t('web.settings.network.builtInDescription')}</p>
       <details className="rounded-md border border-border bg-sunken px-4 py-3" data-network-built-in="">
-        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: BUILT_IN_HOSTS.length })}</summary>
+        <summary className="cursor-pointer text-label-sm font-medium text-accent">{t('web.settings.network.builtInShow', { n: formatNumber(BUILT_IN_HOSTS.length) })}</summary>
         <ul className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 border-t border-border pt-3 font-mono text-label-sm text-secondary sm:grid-cols-2 xl:grid-cols-3">
           {BUILT_IN_HOSTS.map(host => <li key={host} className="break-all">{host}</li>)}
         </ul>
@@ -204,7 +195,7 @@ function HostsForm({ saved, onSaved }: { saved: string[]; onSaved(hosts: string[
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <label htmlFor={`${id}-hosts`} className="text-label-sm font-medium">{t('web.settings.network.hostsLabel')}</label>
-          <span className="text-label-sm tabular-nums text-secondary" aria-live="polite">{t('web.settings.network.count', { n: entries.length, max: EGRESS_MAX_HOSTS })}</span>
+          <span className="text-label-sm tabular-nums text-secondary" aria-live="polite">{t('web.settings.network.count', { n: formatNumber(entries.length), max: EGRESS_MAX_HOSTS })}</span>
         </div>
         <p id={`${id}-hint`} className="text-label-sm text-secondary">{t('web.settings.network.hostsHint')}</p>
         <div className="@container">

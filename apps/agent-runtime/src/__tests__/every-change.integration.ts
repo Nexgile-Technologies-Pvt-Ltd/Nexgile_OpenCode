@@ -20,6 +20,7 @@ setDefaultTimeout(120_000)
 
 /** The request in `route-fixtures.ts` meets something that is not there, or that is so already. This is the line when there is something. */
 const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
+  'approvals.translate': 'text.translated',
   'asked.change': 'asked.changed',
   'asked.switch': 'asked.switched_on',
   'case_tests.withdraw': 'case.kept_back',
@@ -70,6 +71,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'memory.delete_unused': 'memory.deleted_together',
   'memory.give_service_key': 'memory.service_key_stored',
   'memory.give_up_service': 'memory.service_given_up',
+  'memory.move': 'memory.brought_over',
   'memory.settle_differences': 'memory.sent_again',
   'my_channel_links.claim': 'channel.linked',
   'my_channel_links.undo': 'channel.unlinked',
@@ -87,6 +89,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'public_agents.open': 'public_agent.opened',
   'quality_rounds.stop': 'quality.round_stopped',
   'questions.add_file': 'file.refused',
+  'questions.translate': 'text.translated',
   'releases.activate': 'release.activated',
   'rechecks.again': 'recheck.opened_again',
   'rechecks.change': 'recheck.changed',
@@ -99,6 +102,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.program_again': 'code.run_again',
   'runs.raise_class': 'case.class_decided',
   'runs.retry_step': 'step.retried',
+  'runs.settle': 'run.settled',
   'runs.stop_tries': 'tries.stopped',
   'runs.stop_worker': 'job.stopped',
   'runs.take_computer': 'computer.taken',
@@ -108,6 +112,8 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.use_computer': 'computer.acted',
   'runs.use_workbench': 'workbench.did',
   'secrets.test': 'secret.new_tested',
+  'stops.cases_by_hand': 'stop.cases_by_hand',
+  'stops.cases_go': 'stop.cases_go_on',
   'studio.agree_key': 'studio.key_trusted',
   'studio.ask_key': 'studio.key_asked',
   'studio.connect': 'studio.connected',
@@ -157,6 +163,7 @@ const STANDS_IN_THE_ROW: Record<string, `${string}.${string}`> = {
 }
 /** A person arranges what only they see. */
 const THEIR_OWN: Record<string, string[]> = {
+  'when they are away: others see it while it holds, and afterwards nobody can count how often somebody was away. What it brought to the stand-in says so (`passed_on`)': ['me.set_absence', 'me.end_absence'],
   'their own conversation': ['conversations.stop', 'conversations.end', 'conversations.rename'],
   'how the lists look to them': ['run_look.choose', 'run_views.add', 'run_views.change', 'run_views.delete', 'my_tours.keep'],
   'what they asked about runs, and the tables that they had made': ['run_questions.forget', 'run_files.delete'],
@@ -173,7 +180,7 @@ const ON_THE_WAY: Record<string, string[]> = {
 }
 /** A question, a look or a try: afterwards everything is as it was. What it costs stands in the costs of the area. A page that broke in a browser stands in the log. */
 const ONLY_ASKS = new Set([
-  'actions.look', 'broken_pages.tell', 'case_sets.look', 'changes.check_seal', 'channels.test', 'checks.compare', 'checks.test', 'connections.check.account',
+  'actions.look', 'case_sets.look', 'changes.check_seal', 'channels.test', 'checks.compare', 'checks.test', 'connections.check.account',
   'connections.questions.draft', 'connections.questions.look', 'connections.test', 'connections.try', 'event_addresses.look', 'kept.look',
   'knowledge_bases.list_indexes', 'knowledge_bases.search', 'knowledge_bases.test_index', 'knowledge_facts.ask', 'knowledge_facts.look_at_graph',
   'knowledge_facts.test_graph', 'knowledge_groups.search', 'mcp_servers.for_package', 'mcp_servers.look', 'mcp_servers.look_again', 'memory.look',

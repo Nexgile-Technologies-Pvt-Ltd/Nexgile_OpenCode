@@ -1,6 +1,7 @@
 /** Tries to hurt the program, or to get around it, with a file of a thing or of a word (rules C5 and P4 of docs/security/company-map.md, #2478). */
 import { describe, expect, test } from 'bun:test'
 import { Glob } from 'bun'
+import { fileURLToPath } from 'node:url'
 import { readPackage } from '../../files/index.ts'
 import { commonKeyMaker } from '../../key-rules/index.ts'
 import { commonNames, MapThingSchema, ownField, PACKAGE_LIMITS, readPart } from '../../schema/index.ts'
@@ -101,8 +102,8 @@ describe('a text of an entry is a text', () => {
   })
   test('no regular expression is made out of a text of an entry', async () => {
     const own = ['key-rules/index.ts', 'check/things.ts', 'schema/things.ts', 'schema/words.ts', 'schema/key-rules.ts']
-    const root = new URL('../../', import.meta.url).pathname
-    expect([...new Glob('{key-rules,check,schema}/*.ts').scanSync(root)].filter((file) => own.includes(file)).sort()).toEqual([...own].sort())
+    const root = fileURLToPath(new URL('../../', import.meta.url))
+    expect([...new Glob('{key-rules,check,schema}/*.ts').scanSync(root)].map((file) => file.replaceAll('\\', '/')).filter((file) => own.includes(file)).sort()).toEqual([...own].sort())
     for (const file of own) expect([file, /new RegExp|\bRegExp\(|\.match\((?!\/)/.test(await Bun.file(root + file).text())]).toEqual([file, false])
   })
 })

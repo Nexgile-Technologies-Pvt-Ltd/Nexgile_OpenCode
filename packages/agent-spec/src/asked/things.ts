@@ -4,7 +4,7 @@
  *
  * The part that leads says which ones there are. The others add their fields to it by the common key, and nothing else.
  */
-import { rightsOf } from '../meanings/index.ts'
+import { differByTax, differByUnit, rightsOf } from '../meanings/index.ts'
 import { type CommonKey, keyOfPart, type PairedPart } from '../meanings/across/matched.ts'
 import type { KeyReading } from '../schema/key-rules.ts'
 import type { Link, LinkEnd } from '../schema/links.ts'
@@ -106,9 +106,11 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
     const first = decided === undefined ? all[0] : all.find(({ part }) => part.name === decided)
     if (!first) continue
     take(name, first.part, first.field)
-    if (all.length < 2 || isTheirKey(all)) continue
-    shared[name] = [first, ...all.filter((one) => one !== first)].map(({ part, field }) => ({ part: part.name, field }))
-    if (decided === undefined && !elsewhere.includes(name)) open[name] = all.map(({ part }) => part.name)
+    // what somebody has paid and the price without the tax are two amounts of one order, and not two opinions about one. So are 2 boxes and 24 pieces
+    const same = all.filter(({ part, field }) => !differByTax(fields[name]!, part.table.fields[field]!) && !differByUnit(fields[name]!, part.table.fields[field]!))
+    if (same.length < 2 || isTheirKey(all)) continue
+    shared[name] = [first, ...same.filter((one) => one !== first)].map(({ part, field }) => ({ part: part.name, field }))
+    if (decided === undefined && !elsewhere.includes(name)) open[name] = same.map(({ part }) => part.name)
   }
   /** A field of this part and of no other one. Where the thing has another one of this name, the part stands in front of it: `crm_id`. */
   const nameIn = (part: AskablePart, field: string): string => {
@@ -124,10 +126,12 @@ export function thingTable(thing: MapThing, name: string, tableOf: (object: stri
   // the orders of the CRM hang on its account, by a number that no other source knows
   for (const part of parts) for (const field of linked(part.table.id)) if (mayJoin(part.table, [field])) nameIn(part, field)
   for (const [name, field] of Object.entries(fields)) {
-    if (field.type !== 'string' || field.currency_field === undefined) continue
-    // amounts are in the currency of their own row, and never in that of another system
-    const currency = nameOf(from, from[name]!.part, field.currency_field)
-    if (currency === undefined) { delete fields[name]; delete from[name]; delete open[name]; delete shared[name] } else if (currency !== field.currency_field) fields[name] = { ...field, currency_field: currency }
+    const part = field.type === 'string' && field.currency_field !== undefined ? 'currency_field' as const : 'unit_field' as const
+    const holder = (field as Partial<Record<typeof part, string>>)[part]
+    if (holder === undefined) continue
+    // amounts are in the currency of their own row, and never in that of another system, and quantities in its unit
+    const known = nameOf(from, from[name]!.part, holder)
+    if (known === undefined) { delete fields[name]; delete from[name]; delete open[name]; delete shared[name] } else if (known !== holder) fields[name] = { ...field, [part]: known } as ObjectField
   }
   const { table } = lead
   return {

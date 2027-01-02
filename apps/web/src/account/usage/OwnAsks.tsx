@@ -79,7 +79,7 @@ function One({ orgId, own, ask, onChanged }: { orgId: string; own: Own; ask: Bud
   return (
     <li className="flex min-w-0 flex-col gap-1 py-2" data-own-ask={ask.id} data-own-ask-state={ask.state}>
       <span className="flex min-w-0 items-baseline justify-between gap-2">
-        <span className="min-w-0 wrap-anywhere">{t('web.budgets.asks.more', { amount: budgetAmount(ask.amountUsd, locale), until: untilWords(ask.untilDay, own.timeZone, serverNow(), locale, t) })}</span>
+        <span id={`ask-${ask.id}`} className="min-w-0 wrap-anywhere">{t('web.budgets.asks.more', { amount: budgetAmount(ask.amountUsd, locale), until: untilWords(ask.untilDay, own.timeZone, serverNow(), locale, t) })}</span>
         <Outcome ask={ask} />
       </span>
       <span className="text-secondary wrap-anywhere">
@@ -87,7 +87,7 @@ function One({ orgId, own, ask, onChanged }: { orgId: string; own: Own; ask: Bud
       </span>
       {ask.reason !== '' && <span className="text-secondary wrap-anywhere whitespace-pre-line" dir="auto">{t('web.budgets.asks.quoted', { text: ask.reason })}</span>}
       {budget && <span className="text-secondary wrap-anywhere">{waitingWords(budget, t, locale)}</span>}
-      {waits && <SecondaryButton className="self-start" onClick={() => void back()} disabled={busy} aria-busy={busy} data-ask-back="">{t('web.budgets.asks.back')}</SecondaryButton>}
+      {waits && <SecondaryButton className="self-start" aria-describedby={`ask-${ask.id}`} onClick={() => void back()} disabled={busy} aria-busy={busy} data-ask-back="">{t('web.budgets.asks.back')}</SecondaryButton>}
       {problem && <ProblemNotice problem={problem} />}
     </li>
   )

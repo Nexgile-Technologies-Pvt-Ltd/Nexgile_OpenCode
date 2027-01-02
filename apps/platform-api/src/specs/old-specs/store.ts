@@ -14,6 +14,7 @@ import { inScopes } from '../../knowledge/shared/rule.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import type { FileNow, SortedFile } from './sort.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface PlanRow {
   id: string
@@ -216,7 +217,7 @@ export async function filesNow(tx: OrgTx, plan: Pick<PlanRow, 'projectId' | 'fol
       join knowledge_versions v on v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version
       left join lateral (select max(c.version) as version, sum(char_length(c.text)) as characters from knowledge_chunks c where c.org_id = f.org_id and c.file_id = f.id) t on true
     where f.org_id = ${tx.orgId} and f.status <> 'deleted' and f.withdrawn_at is null and ${inScopes(tx, scopes, plan.projectId)} and ${isInPlace(tx, plan)}
-    order by lower(f.name), f.id`
+    order by ${nameOrder(tx, tx.fragment`f.name`)}, f.id`
   const model = await modelOfJobs(tx)
   const kept = new Set(await tx.readForModel(model, () => keptAmong(tx, rows.map((r) => r.id))))
   return rows.map(({ ready, over, unreadable, empty, changedAt, ...r }) => ({

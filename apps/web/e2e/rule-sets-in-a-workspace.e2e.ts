@@ -497,7 +497,8 @@ test('the container is killed while a set holds: the same holds after its start,
   docker('kill', before.container)
   await expect.poll(() => { const now = containerOf(at.workspace); return now !== '' && now !== before.container }, { timeout: 180_000 }).toBe(true)
   await openWorkspace(page, org, at.workspace)
-  at.rpc = await openRpc(page, { orgId: org.id, workspaceId: at.workspace.id })
+  // on a busy computer a machine that has just begun takes its first connection late; the app itself tries again too
+  await expect(async () => { at.rpc = await openRpc(page, { orgId: org.id, workspaceId: at.workspace.id }) }).toPass({ timeout: 120_000 })
   expect(memory()).toBeLessThan(before.memory)
   expectHeld(await allRounds(at, 'after-the-start'))
 

@@ -259,7 +259,8 @@ export class CompanyMapStreams {
       if (!sight) return null
       // before the rows: what is written in between is read once more, and never left out
       const { changes } = await readHead(tx)
-      const isSame = sight.text === stream.sight
+      // fewer writes than it knows: the database came back from a backup, and nobody knows what the page has of the time after it
+      const isSame = sight.text === stream.sight && changes >= last
       const rows = isSame && changes > last ? await changedSince(tx, sight.open, { after: last, written: sight.written, limit: EVENTS_AT_ONCE + 1 }) : []
       // somebody who writes sees the text that counts of an entry whose draft is not for them
       const others = isSame && changes > last && sight.written && !sight.open.all ? await changedSince(tx, sight.open, { after: last, written: false, limit: EVENTS_AT_ONCE + 1 }) : []
@@ -270,7 +271,7 @@ export class CompanyMapStreams {
     if (stream.closed) return
     if (!now) return stream.end()
     stream.sight = now.sight
-    stream.last = Math.max(stream.last, now.changes)
+    stream.last = now.changes
     const shown = new Set(now.rows.filter(({ isVisible }) => isVisible).map(({ kind, id }) => `${kind}/${id}`))
     const all = [...now.rows, ...now.others.filter(({ kind, id }) => !shown.has(`${kind}/${id}`))]
     const events: CompanyMapEvent[] = !now.isSame || all.length > EVENTS_AT_ONCE ? [{ type: 'map' }] : eventsOf(all)

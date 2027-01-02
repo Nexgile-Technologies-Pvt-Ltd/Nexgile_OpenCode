@@ -28,6 +28,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { TILL } from '../support/screen.ts'
 import { askedBy, cardState, startThreadsWithoutAsking, threadCard } from '../support/scripted.ts'
 import { asOwner, deleteWorkspaces, trustAndOpen } from '../support/workspace.ts'
+import { builtAhead, imageScript } from './machines.ts'
 import { wrongIn, type Left } from './steps.ts'
 import { Walk } from './walk.ts'
 
@@ -37,19 +38,11 @@ const FLAGS = ['cloud.environments', 'cloud.thread_machines', 'cloud.side_servic
 const STEPS = 90
 const NAME = 'A day'
 
-/** An image out of the workspace's own Python, so that nothing has to be fetched. Its container serves the folder that it starts in. */
-const IMAGE = `set -e
-cd "$(mktemp -d "$HOME/.cache/image.XXXX")"
-{ command -v python3 | xargs realpath; python3 -c 'import sys, sysconfig; print(sysconfig.get_path("stdlib"))'; } > names
-ldd "$(head -1 names)" $(find "$(tail -1 names)/lib-dynload" -name '*.so') | grep -oE '/[^ ]+\\.so[^ ]*' | sort -u >> names
-tar -chf - --exclude=test --exclude=__pycache__ --exclude=site-packages -T names 2> /dev/null | docker import -c "ENTRYPOINT [\\"$(head -1 names)\\"]" - shop:test
-`
-
 const SHOP: Record<string, string> = {
   '.gitignore': 'node_modules/\nwalk-*.txt\ntill.log\n',
   'total.test.cjs': "if (require('ready') !== 'installed ahead') process.exit(1)\nconsole.log('1 passed')\n",
   'till.py': TILL,
-  'image.sh': IMAGE,
+  'image.sh': imageScript('shop:test'),
   'site/index.html': '<title>Shop</title><h1>Shop in a container</h1>\n',
   'db/seed.sql': "CREATE TABLE lamps (name text);\nINSERT INTO lamps VALUES ('Moon'), ('Sun');\n",
   '.nexgile/environment.yaml': `services:
@@ -70,7 +63,7 @@ const database = (name: string) => timed('database', `psql -Atc "insert into lam
 const THREADS = [
   { name: 'prices', run: database('prices') },
   { name: 'orders', run: database('orders') },
-  { name: 'mail', run: `bash image.sh > walk-image.txt 2>&1; ${timed('container', `docker run -d --name web -p 8080:8080 -v "$PWD/site:/site" -w /site shop:test -m http.server 8080 > walk-id.txt && for i in $(seq 150); do curl -sf --noproxy localhost http://localhost:8080 > walk-site.txt && break; sleep 0.2; done; grep -q "Shop in a container" walk-site.txt`)}` },
+  { name: 'mail', run: `${timed('image', 'bash image.sh > walk-import.txt 2>&1')}; ${timed('container', `docker run -d --name web -p 8080:8080 -v "$PWD/site:/site" -w /site shop:test -m http.server 8080 > walk-id.txt && for i in $(seq 150); do curl -sf --noproxy localhost http://localhost:8080 > walk-site.txt && break; sleep 0.2; done; grep -q "Shop in a container" walk-site.txt`)}` },
   { name: 'till', run: timed('screen', '(python3 till.py & echo $! > walk-pid.txt; for i in $(seq 150); do grep -q "^at " till.log 2> /dev/null && break; sleep 0.2; done; grep -q "^at " till.log; is=$?; kill "$(cat walk-pid.txt)"; wait; exit $is)') },
   { name: 'cart', run: timed('tests', 'node total.test.cjs > walk-passed.txt') },
 ]
@@ -128,10 +121,13 @@ const stateOf = (org: TestOrg, workspaceId: string) => asOwner(org, async client
   .catch((err: unknown) => { if (err instanceof PlatformApiError && err.code === 'not_found') return 'deleted' as const; throw err })
 const until = (org: TestOrg, workspaceId: string, state: string) => expect.poll(() => stateOf(org, workspaceId), { timeout: 120_000, intervals: [200], message: `the workspace is ${state}` }).toBe(state)
 
-/** Tries to reach each of the other machines from this one again and again, until `stop` or its own end. Answers what it reached. */
+/**
+ * Tries to reach each of the other machines from this one again and again, until `stop` or its own end. Answers what it reached. Between two rounds it
+ * waits: without that, six machines that knock keep four processors busy, and the walk measures its own knocking (an image took 53 seconds instead of 5).
+ */
 function knockFrom(container: string, others: readonly string[]): () => Promise<string[]> {
   const addresses = others.flatMap(other => docker('inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}{{slice .Name 1}}', other).split(' ').filter(Boolean))
-  const script = 'rm -f /tmp/enough; while [ ! -f /tmp/enough ]; do for host in "$@"; do for port in 5432 6379 8080 9100 9101; do timeout 1 bash -c "exec 3<>/dev/tcp/$host/$port" 2> /dev/null && echo "$host:$port"; done; done; done; echo over'
+  const script = 'rm -f /tmp/enough; while [ ! -f /tmp/enough ]; do for host in "$@"; do for port in 5432 6379 8080 9100 9101; do timeout 1 bash -c "exec 3<>/dev/tcp/$host/$port" 2> /dev/null && echo "$host:$port"; done; done; sleep 3; done; echo over'
   // A machine that stops meanwhile ends it: what it reached until then counts
   const said = inside(container, script, ...addresses).catch((error: { stdout?: string }) => error.stdout ?? '')
   return async () => {
@@ -154,6 +150,7 @@ async function numbersOfThreads(walk: Walk, containers: readonly string[], rows:
     expect((await written(containers, 'walk-rows.txt', 2)).map(said => said.split('\n').at(-1)!.split(' ').sort().join(' ')).sort()).toEqual(rows)
     return took('walk-database.txt', 2)
   }, asIs)
+  walk.fact('Until the image of the container was packed and in Docker', `${(await took('walk-image.txt', 1) / 1000).toFixed(1)} s`)
   await walk.step({ what: 'Containers in 1 of them', task: 'MCH-5', goalSeconds: 15 }, () => took('walk-container.txt', 1), asIs)
   await walk.step({ what: 'A desktop program on the screen of 1', task: 'MCH-7', goalSeconds: 15 }, () => took('walk-screen.txt', 1), asIs)
   await walk.step({ what: 'The tests of the project in 1', task: 'MCH-1', goalSeconds: 5 }, () => took('walk-tests.txt', 1), asIs)
@@ -168,18 +165,6 @@ interface Story {
   model: { baseUrl: string; model: string }
   fakeGithub: FakeGithubHelpers
 }
-
-/** An environment for the repository, as soon as its first version is good. */
-const builtAhead = (org: TestOrg, repositoryId: string): Promise<string> => asOwner(org, async (client) => {
-  const params = { orgId: org.id }
-  const { environment } = await client.call('environments.create', { params, body: { repositoryId } })
-  const of = { ...params, environmentId: environment.id }
-  // the number of the version that is good, or why the first one is not
-  const made = async () => (await client.call('environments.get', { params: of })).environment.used?.number ?? (await client.call('environments.builds.get', { params: { ...of, number: 1 } })).build.failure
-  await expect.poll(made, { timeout: 300_000, intervals: [500] }).not.toBeNull()
-  expect(await made()).toBe(1)
-  return environment.id
-})
 
 /** A new workspace, as soon as the tests of the project pass in it: what they need is from the environment. */
 async function startedFrom(org: TestOrg, repository: Story['repository'], resourceClass: 'small' | 'medium'): Promise<{ id: string }> {

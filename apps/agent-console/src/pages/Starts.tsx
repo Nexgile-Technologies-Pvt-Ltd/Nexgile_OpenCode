@@ -27,10 +27,10 @@ import { momentIn } from '../ui/time.ts'
 import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './index.ts'
 
 /** Whoever looks for something in the list needs no form yet, and whoever starts by hand needs none of the other two. */
-const BY_HAND = { path: 'starts/by-hand', load: async () => (await withLateTexts(import('../starts/pages/StartByHand.tsx'), 'files', 'files.password', 'inbox.field', 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused')).StartByHand }
+const BY_HAND = { path: 'starts/by-hand', load: async () => (await withLateTexts(import('../starts/pages/StartByHand.tsx'), 'files', 'files.password', 'inbox.field', 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused', 'unsure')).StartByHand }
 const CHOICES = { path: 'starts/choices', load: async () => (await withLateTexts(import('../choices/pages/BesideStart.tsx'), 'alerts', 'changes', 'choices', 'connect.kind', 'setting')).ChoicesBesideStart }
-const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'chosen', 'runs.budget', 'schedules', 'schedules.call', 'schedules.calls', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
-const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'chosen', 'inbox.field', 'schedules', 'sending', 'setting', 'starts', 'starts.form')).BySystems }
+const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'chosen', 'runs.budget', 'runs.list', 'schedules', 'schedules.call', 'schedules.calls', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
+const SYSTEMS = { path: 'starts/systems', load: async () => (await withLateTexts(import('../event-addresses/pages/BySystems.tsx'), 'addresses', 'changes', 'chosen', 'inbox.field', 'runs.list', 'schedules', 'setting', 'starts', 'starts.form', 'unsure')).BySystems }
 
 type Start = Answer<'starts.list'>['starts'][number]
 

@@ -38,9 +38,9 @@ export type CompanyMapTableName = z.infer<typeof CompanyMapTableName>
 
 /**
  * `gone`: it is not there any more. `other_sort`: it holds something else now, such as a text where a number was. `type`: a type that means something else, or that nobody knows. `partners`: fewer of
- * its keys than before find their partner in another source.
+ * its keys than before find their partner in another source. `word`: no row has the word `was` any more, by which numbers choose their rows.
  */
-export const COMPANY_MAP_CHANGE_CODES = ['gone', 'other_sort', 'type', 'partners'] as const
+export const COMPANY_MAP_CHANGE_CODES = ['gone', 'other_sort', 'type', 'partners', 'word'] as const
 /**
  * `waiting`: a whole table is missing, and a second look decides. `asked`: nobody knows whether the entries are still right; they stay in use until `until`. `stopped`: nobody gets an answer out of
  * them. `back`: the source is as it was, and one press makes them count again.
@@ -65,7 +65,7 @@ export const CompanyMapSourceChange = z.strictObject({
   table: CompanyMapTableName,
   /** Null: the whole table. */
   column: Name.nullable(),
-  /** The type that it had and has, as the database writes it. Null: nobody knows it, or it is not there. */
+  /** The type that it had and has, as the database writes it. Null: nobody knows it, or it is not there. For `word` the word, as the map has it. */
   was: Type.nullable(),
   is: Type.nullable(),
   /** The best first, and what the agent found before all others. Exactly one fits when `isLikely`; it is still a person who says that it is the same. */

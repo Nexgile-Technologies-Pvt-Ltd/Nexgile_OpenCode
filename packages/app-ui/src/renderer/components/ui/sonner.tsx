@@ -5,6 +5,7 @@ import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react"
 import { Spinner } from "@nexgile/ui"
 import { useTheme } from "@/context/ThemeContext"
+import { useToastButtons } from "@/lib/toast-buttons"
 import { useFocusInToasts, watchToastFocus } from "@/lib/toast-focus"
 import { watchToastHover } from "@/lib/toast-hover"
 import { COUNTED_HERE, useToastTimes } from "@/lib/toast-time"
@@ -143,6 +144,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   const { dialog: dialogBottom, card: inCard, wait } = useToastPlace()
   const overDialog = !compact && dialogBottom !== null
   useToastTimes()
+  useToastButtons()
   useEffect(() => watchToastHover(), [])
   useEffect(() => watchToastFocus(), [])
   const isReadByKeyboard = useFocusInToasts()

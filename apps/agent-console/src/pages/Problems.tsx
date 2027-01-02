@@ -37,6 +37,9 @@ const EVERY = { every: 10_000 }
 /** Longer than this a run that failed does not stand here: nobody can say that they have seen it. */
 const FAILED_HOURS = 24
 const MOST_FAILED = 20
+/** Of those that ended in the middle, and that nobody has seen to since (docs/agents/stops.md). */
+const LEFT = { has: 'left', last: '90d' } as const
+const LEFT_EVERY = { every: 60_000 }
 /** One that was tried again went well then, or its last try stands here. */
 const FAILED = { state: 'failed,overdue', endedWithinHours: FAILED_HOURS, without: 'tried_again', limit: 200 } as const
 type Run = Answer<'runs.in_trouble'>['runs'][number]
@@ -64,6 +67,8 @@ function AllProblems({ area, me }: ConsolePageProps) {
   const troubles = useAnswer('troubles.list', { ...ofArea, ...((withNoted || least || isWorstFirst) && { query: { ...(withNoted && { withNoted: 'true' as const }), ...(least && { severity: fromSeverity(least) }), ...(isWorstFirst && { order: 'worst' as const }) } }) }, EVERY)
   const tools = useAnswer('tools.list_changes', ofArea, EVERY)
   const sources = useAnswer('sources.list_changes', ofArea, EVERY)
+  const canFind = isHere({ feature: 'runs' }, area)
+  const left = useAnswer('runs.numbers', { ...ofArea, query: LEFT }, { ...LEFT_EVERY, waits: !canFind })
   const stops = useStops(area.id)
   const isNew = ({ id }: Trouble): boolean => troubles.data?.troubles.some((one) => one.id === id && one.notedAt === null) !== false
   const [onNoted, onLost] = useLostRemoval(String(withNoted), troubles.at, isNew, () => {
@@ -78,7 +83,7 @@ function AllProblems({ area, me }: ConsolePageProps) {
   }
 
   const all = [runs, over, inbox, agents, troubles, tools, sources] as const
-  const isAllHere = all.every(({ data, error }) => data !== undefined && error === null)
+  const isAllHere = [...all, ...(canFind ? [left] : [])].every(({ data, error }) => data !== undefined && error === null)
   // as old as the oldest of them. One that is refused says so in its own place, and when all of them are, one sentence is enough
   const known = {
     data: all.every(({ data, error }) => data !== undefined || error !== null) ? true : undefined,
@@ -94,12 +99,13 @@ function AllProblems({ area, me }: ConsolePageProps) {
   // nothing is wrong with them, so they are no problem that counts
   const notSetUp = (sources.data?.unseen.length ?? 0) - unseen
   const changes = (sources.data?.changes.length ?? 0) + unseen
-  const count = (runs.data?.runs.length ?? 0) + failed.length + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + (tools.data?.changes.length ?? 0) + changes
+  const behind = left.data?.runs ?? 0
+  const count = (runs.data?.runs.length ?? 0) + failed.length + behind + unknown + (agents.data?.found ?? 0) + (troubles.data?.troubles.filter(({ notedAt }) => notedAt === null).length ?? 0) + (tools.data?.changes.length ?? 0) + changes
   return (
     <Page
       title={t('problems.title')}
       known={known}
-      actions={maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: agents.data?.openRuns ?? null }]} stops={stops} onStopped={() => void stops.refresh()} />}
+      actions={maySetStops(area.roles) && <StopButton area={area} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: agents.data?.openRuns ?? null }]} stops={stops} onStopped={() => void stops.refresh()} />}
     >
       <div className="max-w-3xl space-y-8">
         {isAllHere && count === 0 && <Notice kind="good">{t('problems.none')}</Notice>}
@@ -119,6 +125,11 @@ function AllProblems({ area, me }: ConsolePageProps) {
           <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-label">
             <Go to={areaPath(area.id, 'problems', 'failed')}>{t(maySee({ needs: 'runs.retry_steps' }, area.roles) ? 'problems.failed.together' : 'problems.failed.byCause')}</Go>
             <Go to={`${areaPath(area.id, 'runs')}?${new URLSearchParams({ state: FAILED.state, ended: String(FAILED_HOURS) }).toString()}`}>{t('problems.failed.all')}</Go>
+          </p>
+        </Part>
+        <Part title={t('problems.left')} known={left} count={behind}>
+          <p>
+            {t('problems.left.count', { count: behind })} <Go to={`${areaPath(area.id, 'runs')}?${new URLSearchParams({ ...LEFT, show: 'list' })}`}>{t('problems.left.go')}</Go>
           </p>
         </Part>
         <Part title={t('problems.unknown')} known={inbox} count={unknown}>

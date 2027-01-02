@@ -371,3 +371,31 @@ test('an answer whose sentences need a source says to every program which of the
   world.script = () => 'Good morning.'
   expect(textOf(await taskOf(send(mia, message('Hello'))))).toBe('Good morning.')
 })
+
+test('a message that waited at a stop is answered by the repaired agent, and its task keeps its number (#2215)', async () => {
+  const asOlga = async (method: string, path: string, body?: unknown): Promise<any> => {
+    const { status, body: answer } = await olga.ask(method, path, body)
+    if (status >= 300) throw new Error(JSON.stringify(answer))
+    return answer
+  }
+  const first = await taskOf(send(mia, message('Is the lamp still there?')))
+  const { stop } = await asOlga('POST', '/stops', { covers: 'agent', id: 'refunds', form: 'pause', reason: 'It names a wrong discount.' })
+  const waits = await taskOf(send(mia, message('And the other one?', { contextId: first.contextId }), { returnImmediately: true }))
+  const now = async (): Promise<any> => (await rpc(mia, 'GetTask', { id: waits.id })).result
+  await until('it waits', async () => (await asOlga('GET', `/stops/${stop.stopId}/cases`)).counts.talks === 1)
+  expect((await now()).status.state).toBe('TASK_STATE_WORKING')
+  await helpdeskIn(w.program, withDamage())
+  world.script = () => 'Both are there.'
+  await asOlga('DELETE', `/stops/${stop.stopId}`, { reason: 'It is repaired.', waiting: 'today' })
+  const seen = new Set<string>()
+  await until('its answer', async () => {
+    const { state } = (await now()).status
+    seen.add(state)
+    return state === 'TASK_STATE_COMPLETED'
+  })
+  expect([...seen].filter((state) => state !== 'TASK_STATE_WORKING' && state !== 'TASK_STATE_SUBMITTED')).toEqual(['TASK_STATE_COMPLETED'])
+  expect(textOf(await now())).toContain('Both are there.')
+  // the next one of the same talk is a task of its own, as before
+  const next = await taskOf(send(mia, message('Thank you', { contextId: first.contextId })))
+  expect([next.contextId, next.status.state]).toEqual([first.contextId, 'TASK_STATE_COMPLETED'])
+})

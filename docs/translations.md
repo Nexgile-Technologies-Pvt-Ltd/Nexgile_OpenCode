@@ -42,7 +42,7 @@ Write a date, a number and the order of a list with `shownLocale()` (`@nexgile/s
 
 Some texts are not in the code of a page: an error of the AI service, which a workspace says in English because it cannot know who reads it, an entry of the directory, a recipe, a skill that comes with the app. Show such a text with `builtIn(text)` (`@nexgile/shared/i18n/built-in`), and name its place in `scripts/i18n/built-in-words.ts`. The translation is looked up by the text itself, so what a person wrote stays as it is, and a text that has changed is shown in English until somebody runs the tool.
 
-A question or a reason that a program writes beside a draft of the company map has names and numbers in it, so it cannot be looked up whole. Write the sentence into `SAYS` of `packages/shared/src/databases/point-words.ts` and its text into `en.json`.
+A question or a reason that a program writes beside a draft of the company map, and what it says when a source changed and an entry is stopped, has names and numbers in it, so it cannot be looked up whole. Write the sentence into `SAYS` of `packages/shared/src/databases/point-words.ts` and its text into `en.json`.
 
 ## Translate what is new
 
@@ -81,4 +81,4 @@ A language that is written from right to left is not offered yet. The pages alre
 
 ## Texts that get longer
 
-Other languages need up to 40 % more room. `apps/web/e2e/cowork-languages-layout.e2e.ts` shows the pages of Cowork, the account and the settings with English texts that are 40 % longer, and looks for a page that scrolls sideways, a text that is cut, a broken word, and buttons that lie on each other. When you build a page, let a button grow, let a label wrap, and never set the width of a text in pixels.
+Other languages need up to 40 % more room. `apps/web/e2e/cowork-languages-layout.e2e.ts` shows the pages of Cowork, the account and the settings with English texts that are 40 % longer, and looks for a page that scrolls sideways, a text that is cut, a broken word, and buttons that lie on each other. It looks at the same pages in Korean too, whose lines end behind a word and not behind any syllable (`packages/ui/src/styles/languages.css`). When you build a page, let a button grow, let a label wrap, and never set the width of a text in pixels.

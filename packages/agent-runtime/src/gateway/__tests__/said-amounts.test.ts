@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { moneyIn, numbersIn } from '../said-amounts.ts'
+import { moneyIn, numbersIn, textsOf } from '../said-amounts.ts'
+
+test('what somebody has written in sentences is a text of its own, beside what a system says in its own way', () => {
+  expect(textsOf({ amount: '12.50', note: 'Weight 1.234 kg,\nby rail', lines: [{ weight: '1.234' }, { weight: ' ', count: 3, is: true, of: null }] })).toEqual(['Weight 1.234 kg,\nby rail', '12.50\n1.234'])
+  expect(textsOf('03/04/2027')).toEqual(['03/04/2027'])
+  for (const value of [null, undefined, 3, '', {}, [' ']]) expect(textsOf(value)).toEqual([])
+})
 
 describe('the numbers of a text', () => {
   const says = (text: string, amount: string) => expect({ text, has: numbersIn(text).has(amount) }).toEqual({ text, has: true })

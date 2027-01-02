@@ -35,6 +35,9 @@ Every step that ended in the old run and does not come after the chosen one, als
 repeated it, from where and why (`run.repeated`), and names the steps that it took over (`steps.taken`). The record of the old one gets
 `run.repeated` too.
 
+A program that named [an address](programs.md#an-address-in-the-start-of-a-run) when it started the old run is called for the new one too, and `firstRun` says which
+run it had started. So it hears that a case which had failed went well after all.
+
 - **In a loop**, the chosen round is done again and the rounds before it are taken over. Items of a list that ran beside it and ended are
   taken over too.
 - **A step that was done only because another one failed**, such as a message to a person in `on_failure`: the new run begins with the step that
@@ -60,6 +63,8 @@ old run stands in the ledger.
 - Only the role **operator**, only as a person and not with a key, and only with a reason.
 - Only a run that is over. While a repeat goes on, nobody can start another one of the same work.
 - An old run that was repeated does not go on any more: "let it go again" and "all failed runs" leave it out (`repeated`).
+- When somebody has said that [nothing is left to do](stops.md#nothing-is-left-to-do-here) in the old run, the page warns first: what was done by hand since then comes once more. "Let it go again" is
+  refused then (`settled`).
 - No tries of a draft, no conversations and no runs of agents of another kit.
 - Nobody repeats a run whose personal data was deleted.
 - A repeat takes over no result that [left the record](record.md#what-a-system-does-not-allow-to-keep), because its system does not allow to keep it

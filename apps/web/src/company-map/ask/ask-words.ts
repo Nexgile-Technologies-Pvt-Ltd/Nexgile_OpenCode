@@ -2,13 +2,13 @@
 import type { TFunction } from 'i18next'
 import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
-import { checkOf, lineName, numberInWords } from '@nexgile/shared/databases/answer-words'
-import { restsInWords } from '@nexgile/shared/databases/missing'
-import { numberWords as inWords } from '@/components/company-map/asked-words'
+import { checkOf, lineName, numberInWords, periodInWords, withNames } from '@nexgile/shared/databases/answer-words'
+import { restsInWords, sourceInWords, sourcesIn } from '@nexgile/shared/databases/missing'
+import { numberWords as inWords, warningsOf } from '@/components/company-map/asked-words'
 import { activeLanguage, formatDateTime } from '../../format'
 import { mapPath } from '../paths'
 
-export { cannotWords, exampleLabel, exampleQuestion, reasonWords, stepWords } from '@/components/company-map/asked-words'
+export { cannotWords, exampleLabel, exampleQuestion, reasonWords, saidOf, stepWords } from '@/components/company-map/asked-words'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 /** Of a question only its id stands in the address: the browser's history and a proxy's log keep addresses. */
@@ -37,21 +37,24 @@ const plain = (text: string): string => text.replace(/\s+/g, ' ').trim().replace
  * An answer as the text of a chat (Go on in Cowork): the number with what is missing in it, when it was asked and of what, whether two ways agreed, and the statement, so that a chat can go on from
  * there. A name or a word of a source is text in it, and never a sign of Markdown.
  */
-export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'connection'>, t: TFunction): string {
-  if (!card) return ''
+export function answerText({ card: asKept, connection }: Pick<MapAnswer, 'card' | 'connection'>, t: TFunction): string {
+  if (!asKept) return ''
+  const card = withNames(asKept, activeLanguage())
   const number = numberWords(card)
   const checked = checkOf(card.check, activeLanguage())
-  const { beside, below } = restsInWords(card, activeLanguage(), (key, values) => t(key, values))
+  const { below } = restsInWords(card, activeLanguage(), (key, values) => t(key, values))
   const said = (all: readonly string[]) => (all.length === 0 ? [] : [all.map(plain).join('\n\n')])
   const rows = card.points === null ? [] : card.points.labels.slice(0, 20).map((label, at) => `- ${plain(lineName(label, (key) => t(key)))}: ${card.points!.series.map(({ name, values }) => [name && `${plain(name)} `, numberInWords(values[at] ?? '', card.unit, activeLanguage())].join('')).join(', ')}`)
+  // whoever goes on in the chat reads there too that a source is a copy, and how old it is
+  const sources = card.from?.length ? sourcesIn(card.from).map((one) => sourceInWords(one, activeLanguage(), (key, values) => t(key, values))) : [connection?.name ?? card.connection]
   const facts = [
-    [connection?.name ?? card.connection, ...card.tables].filter(Boolean).map((name) => plain(name!)).join(', '),
+    [...sources, ...card.tables].filter(Boolean).map(plain).join(', '),
     card.askedAt === null ? null : t('dataAnswer.askedAt', { time: formatDateTime(card.askedAt) }),
     card.checkedNumber !== undefined && card.check.state === 'none' ? t('dataAnswer.checkedNumber') : plain(t(checked.key, checked.values)),
   ].filter(Boolean)
   return [
-    `**${number === null ? plain(card.kind === 'nothing' ? t('dataAnswer.doesNotSay') : card.question) : plain(number)}**${card.period === null ? '' : ` (${plain(card.period)})`}`,
-    ...said(beside),
+    `**${number === null ? plain(card.kind === 'nothing' ? t('dataAnswer.doesNotSay') : card.question) : plain(number)}**${card.period === null ? '' : ` (${plain(periodInWords(card.period, activeLanguage()))})`}`,
+    ...said(warningsOf(card, t, activeLanguage())),
     ...(rows.length > 0 ? [rows.join('\n')] : []),
     ...(card.why === null ? [] : [plain(card.why)]),
     facts.join(' · '),

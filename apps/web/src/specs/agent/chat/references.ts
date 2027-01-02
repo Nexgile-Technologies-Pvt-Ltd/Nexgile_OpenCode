@@ -15,6 +15,7 @@
 import { AGENT_CHAT_LIMITS, withoutBidiControls, type AgentChatMessageAttachment, type AgentChatMessageReference, type AgentChatReference, type AgentChatTurnChange, type MentionTarget } from '@nexgile/platform-client'
 import type { PickedHeading } from '../../design-docs/mentions-model'
 import { nameAndTell, tellTwins } from '../../by-name'
+import { canBecomeSmaller } from '../../../host/files/photos'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
 import { feedbackItemPath, knowledgePath, projectSettingsPath, themePath, workItemPath } from '../../paths'
 import type { ChatPlace } from './answer'
@@ -276,7 +277,7 @@ export function attachmentFileHref(orgId: string, chatId: string, attachment: Pi
 // ---- files ----
 
 /** Why a picked, dropped or pasted file is not added. */
-export type FileRefusal = 'type' | 'cannotReadHere' | 'empty' | 'tooLarge' | 'tooMany'
+export type FileRefusal = 'type' | 'cannotReadHere' | 'empty' | 'tooLarge' | 'tooMany' | 'photo'
 
 /** The largest file, in MB (its refusal's sentence says it). */
 export const ATTACHMENT_MAX_MB = Math.round(AGENT_CHAT_LIMITS.attachmentMaxBytes / (1024 * 1024))
@@ -285,7 +286,8 @@ export const ATTACHMENT_MAX_MB = Math.round(AGENT_CHAT_LIMITS.attachmentMaxBytes
 export function fileRefusal(file: { name: string; type: string; size: number }, count: number): FileRefusal | null {
   if (!knowledgeContentTypeOf(file)) return 'type'
   if (file.size === 0) return 'empty'
-  if (file.size > AGENT_CHAT_LIMITS.attachmentMaxBytes) return 'tooLarge'
+  // a photo is made smaller on its way
+  if (file.size > AGENT_CHAT_LIMITS.attachmentMaxBytes && !canBecomeSmaller(file)) return 'tooLarge'
   if (count >= AGENT_CHAT_LIMITS.attachmentsPerMessage) return 'tooMany'
   return null
 }
@@ -297,6 +299,7 @@ const FILE_REFUSAL_KEYS: Readonly<Record<FileRefusal, string>> = {
   empty: 'specs.agent.chat.files.refused.empty',
   tooLarge: 'specs.agent.chat.files.refused.tooLarge',
   tooMany: 'specs.agent.chat.files.refused.tooMany',
+  photo: 'specs.project.errors.photoUnreadable',
 }
 
 export function fileRefusalKey(refused: FileRefusal): string {

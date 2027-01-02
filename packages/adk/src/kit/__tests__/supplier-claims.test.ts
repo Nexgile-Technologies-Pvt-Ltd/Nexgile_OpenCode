@@ -72,6 +72,7 @@ describe('a step that writes a file', () => {
     expect(wrong({ name: 'a', template: role('head') })).toContain('this is the text "role:head"')
     expect(wrong({ name: 'a', template: template('claim.docx', 'words' as never) })).toBe(`The template "claim.docx": A template is the file itself, as bytes: template('claim.docx', readFileSync(new URL('./templates/claim.docx', import.meta.url))). This is the text "words".`)
     // a name that no template can have is said where the format says it
-    expect(wrong({ name: 'a', template: template('claim.dotx' as 'claim.docx', bytes('templates/claim.docx')) })).toContain('Open this one in Word, Excel or PowerPoint, and save it as one of them.')
+    expect(wrong({ name: 'a', template: template('claim.docm' as 'claim.docx', bytes('templates/claim.docx')) })).toContain('Open this one in Word, Excel or PowerPoint, and save it as one of them.')
+    expect(wrong({ name: 'a', template: template('claim.dotx' as 'claim.docx', bytes('templates/claim.docx')) })).toContain('Here the name of this file ends with ".docx". Change the ending, and leave the file as it is.')
   })
 })

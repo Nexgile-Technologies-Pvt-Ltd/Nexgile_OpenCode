@@ -21,18 +21,32 @@ const AFTER_THE_PAGE = /\/agent-connectors\/src\/catalogue\/files\/summaries\.ts
 type Chunk = Pick<Rollup.OutputChunk, 'type' | 'code' | 'imports' | 'isEntry' | 'isDynamicEntry'> & Partial<Pick<Rollup.OutputChunk, 'facadeModuleId' | 'dynamicImports'>> & { viteMetadata?: { importedCss: Set<string> } }
 type Files = Record<string, Chunk | Pick<Rollup.OutputAsset, 'type' | 'source'>>
 
-const zipped = (file: Files[string]): number => gzipSync(file.type === 'chunk' ? file.code : file.source, { level: 9 }).byteLength
+/** Many pages need the same files, so each is looked at once: this takes most of the time of a build otherwise. */
+const once = <File extends object, Found>(look: (file: File) => Found): ((file: File) => Found) => {
+  const known = new WeakMap<File, { found: Found }>()
+  return (file) => {
+    const before = known.get(file)
+    if (before) return before.found
+    const found = look(file)
+    known.set(file, { found })
+    return found
+  }
+}
+
+const zipped = once((file: Files[string]): number => gzipSync(file.type === 'chunk' ? file.code : file.source, { level: 9 }).byteLength)
 
 /** Whether a chunk has texts, and which: those of a start, or the beginning of late ones. */
 const textsIn = ({ facadeModuleId }: Chunk): string | null => LATE_FILE.exec(facadeModuleId ?? '')?.[1] ?? null
 /** A page that names a late text has asked for all with this beginning. */
 const LATE_TEXT = new RegExp(`["'\`]((${LATE.toReversed().join('|').replaceAll('.', '\\.')})\\.[\\w.]*)(["'\`]|\\$\\{)?`, 'g')
 const LATE_KEYS = Object.keys(english).filter((key) => lateOf(key) !== null)
+/** As the code names them: without the ending for one and for many. */
+const WHOLE_KEYS = new Set(LATE_KEYS.flatMap((key) => [key, key.replace(/_[a-z]+$/, '')]))
 /** The late texts that the code of a page names. An event such as `memory.used` and a route such as `models.list` have names like texts, and nobody loads a text for them. */
-function lateTextsOf(code: string): string[] {
-  const names = [...code.matchAll(LATE_TEXT)].filter(([, name, , end]) => LATE_KEYS.some((key) => (end !== undefined && end !== '${' ? key === name || key.replace(/_[a-z]+$/, '') === name : key.startsWith(name!))))
+const lateTextsOf = once(({ code }: Chunk): string[] => {
+  const names = [...code.matchAll(LATE_TEXT)].filter(([, name, , end]) => (end !== undefined && end !== '${' ? WHOLE_KEYS.has(name!) : LATE_KEYS.some((key) => key.startsWith(name!))))
   return names.map(([, , beginning]) => beginning!)
-}
+})
 
 /** The files that a chunk needs before it runs, with itself. */
 function neededBy(name: string, files: Files, found = new Set<string>()): Set<string> {
@@ -79,7 +93,7 @@ export function startSize(files: Files): { bytes: number; page: string; work: Pa
   /** What comes with these chunks after a start, with their late texts. */
   const sizeWith = (...names: string[]): number => {
     const needs = [...new Set(names.flatMap((name) => [...neededBy(name, files)]))].filter((one) => !start.has(one))
-    const late = new Set(needs.flatMap((one) => { const part = files[one]; return part?.type === 'chunk' ? lateTextsOf(part.code) : [] }))
+    const late = new Set(needs.flatMap((one) => { const part = files[one]; return part?.type === 'chunk' ? lateTextsOf(part) : [] }))
     return [...late].reduce((sum, one) => sum + (texts.get(one) ?? 0), sizeOf(needs))
   }
   const alone = sizeOf(start) + (texts.get(START) ?? 0)

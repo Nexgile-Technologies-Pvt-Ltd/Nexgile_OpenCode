@@ -58,7 +58,7 @@ export function PlacesDialog({ orgId, set, words, isPersonal, onChanged, onClose
   const [snapshot, list] = usePagedList<RuleSetPlace, { items: RuleSetPlace[]; nextCursor: string | null; total: number }>(`rule-set-places:${set.id}:${asked}:${round}`, async (cursor) => {
     const { items, total, nextOffset } = await platform.call('ruleSets.places', { params: { orgId, setId: set.id }, query: { q: asked, offset: cursor ? Number(cursor) : 0 } })
     return { items, total, nextCursor: nextOffset === null ? null : String(nextOffset) }
-  })
+  }, { keyOf: ({ placeId }) => placeId, counts: true })
   const total = snapshot.page?.total ?? snapshot.items.length
   const lines = useRef<HTMLUListElement>(null)
 

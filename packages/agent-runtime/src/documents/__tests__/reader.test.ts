@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { given } from '../../own-process/__tests__/of-windows.ts'
 import { createDocumentReader } from '../reader.ts'
 import { docxFile, paragraph, pdfFile } from '../../testing/made-up-documents.ts'
 
@@ -37,7 +38,7 @@ describe('the process', () => {
     delete process.env.MADE_UP_SECRET
     const { names, form, text } = JSON.parse(result.kind === 'text' ? result.parts[0]!.text : '')
     expect([form, text]).toEqual(['markdown', '# x'])
-    expect(names.filter((name: string) => !/^(BUN_RUNTIME_TRANSPILER_CACHE_PATH|SystemRoot)$/.test(name))).toEqual([])
+    expect(given(names).filter((name) => name !== 'BUN_RUNTIME_TRANSPILER_CACHE_PATH')).toEqual([])
   })
 
   test('is ended when it takes too long, and nothing of it is left', async () => {

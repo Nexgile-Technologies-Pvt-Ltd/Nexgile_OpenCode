@@ -5,10 +5,10 @@ import { expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { heardOn, listen } from './support/heard.ts'
 
-const open = async (bench: Bench, context: BrowserContext, path = 'memory', roles = ['operator']): Promise<Page> => {
-  await bench.signInAs(context, 'Olga', { finance: roles })
+const open = async (bench: Bench, context: BrowserContext, path = 'memory', roles = ['operator'], area = 'finance'): Promise<Page> => {
+  await bench.signInAs(context, 'Olga', { [area]: roles })
   const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/finance/${path}`)
+  await page.goto(`${bench.address}/areas/${area}/${path}`)
   return page
 }
 const customer = (): string => `C-${crypto.randomUUID().slice(0, 8)}`
@@ -113,6 +113,75 @@ test('nobody deletes a text that they have not read: an agent writes a new one w
   await dialog.getByRole('button', { name: 'Delete it' }).click()
   await expect(dialog.getByRole('alert')).toContainText('This entry has changed in the meantime.')
   await expect(entry).toBeVisible()
+})
+
+test('two records of one customer were made one: an operator brings what two agents remember to the number that is left', async ({ context, bench }) => {
+  await bench.asWritten('annals')
+  const [old, left] = [customer(), customer()]
+  const { id } = await bench.tell('remembered', { area: 'annals', value: old, texts: ['Wants letters on paper.', 'Is deaf. Never call.'] })
+  await bench.tell('remembered', { area: 'annals', value: old, name: 'expenses', agent: 'receipt-reader', texts: ['Pays late.'] })
+  await bench.tell('remembered', { area: 'annals', value: left, texts: ['Has two shops.'] })
+  await listen(context)
+  const page = await open(bench, context, `memory/${id}`, ['operator'], 'annals')
+  const hears = (text: string) => expect.poll(async () => (await heardOn(page)).filter(({ by }) => by === 'voice').map((one) => one.text)).toContain(text)
+  await page.getByRole('button', { name: 'Bring to another number' }).click()
+  const dialog = page.getByRole('dialog', { name: `Bring what is remembered about customer_id ${old} to another number?` })
+  await expect(dialog.getByRole('listitem')).toHaveCount(2)
+  const where = dialog.getByLabel('Number, name or address of the record that is left')
+  await expect(where).toBeFocused()
+  await dialog.getByLabel('Why?').fill('Two records of one customer.')
+  await dialog.getByRole('button', { name: 'Bring it there' }).click()
+  await expect(dialog).toContainText('Write where it goes.')
+  await expectAccessible(page)
+  await where.fill(` ${old} `)
+  await dialog.getByRole('button', { name: 'Bring it there' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('It is at this number already.')
+  await where.fill(left)
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByLabel('Why?')).toHaveValue('Two records of one customer.')
+  await dialog.getByRole('button', { name: 'Bring it there' }).click()
+  await hears(`3 entries are at ${left} now.`)
+  await expect(page.getByRole('heading', { name: `customer_id ${left}`, level: 1 })).toBeVisible()
+  for (const text of ['Has two shops.', 'Wants letters on paper.', 'Is deaf. Never call.']) await expect(page.getByRole('main')).toContainText(text)
+  await expect(page.getByRole('main').getByRole('link', { name: /receipt-reader/ })).toBeVisible()
+  await expectAccessible(page)
+  // whoever goes back to the old one hears that it is not there, and the list knows one number of the two
+  await page.goto(`${bench.address}/areas/annals/memory?search=${old}`)
+  await expect(page.getByRole('link', { name: `customer_id ${old}` })).toHaveCount(0)
+  await page.goto(`${bench.address}/areas/annals/memory/${id}`)
+  await expect(page.getByRole('button', { name: 'Bring to another number' })).toHaveCount(0)
+})
+
+test('what has to stay for a legal case is not brought to another number, and no answer leads to the list', async ({ context, bench }) => {
+  await bench.asWritten('annals')
+  const [old, left] = [customer(), customer()]
+  const { id } = await bench.tell('remembered', { area: 'annals', value: old, texts: ['Wants letters on paper.'] })
+  const page = await open(bench, context, `memory/${id}`, ['operator'], 'annals')
+  await page.getByRole('button', { name: 'Bring to another number' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Number, name or address of the record that is left').fill(left)
+  await dialog.getByLabel('Why?').fill('Two records of one customer.')
+  // somebody else keeps it meanwhile
+  const hold = await page.request.post(`${bench.address}/api/v1/areas/annals/memory/${id}/hold`, { headers: { origin: new URL(bench.address).origin }, data: { reason: 'A case at court.' } })
+  expect(hold.status()).toBe(204)
+  const now = dialog.getByRole('button', { name: 'Bring it there' })
+  await now.click()
+  await expect(page.getByRole('main')).toContainText('This has to stay for a legal case.')
+  await expect(page.getByRole('button', { name: 'Bring to another number' })).toHaveCount(0)
+  const end = await page.request.post(`${bench.address}/api/v1/areas/annals/memory/${id}/hold/end`, { headers: { origin: new URL(bench.address).origin }, data: { reason: 'It is over.' } })
+  expect(end.status()).toBe(204)
+  await page.reload()
+  await page.getByRole('button', { name: 'Bring to another number' }).click()
+  await dialog.getByLabel('Number, name or address of the record that is left').fill(left)
+  await dialog.getByLabel('Why?').fill('Two records of one customer.')
+  // it is done, and the answer gets lost
+  await page.route('**/move', async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await now.click()
+  await expect(page).toHaveURL(new RegExp(`/memory\\?search=${left}$`))
+  await expect(page.getByRole('link', { name: `customer_id ${left}` })).toBeVisible()
 })
 
 test('an auditor reads and has no buttons, a builder has no such page, and strange texts break nothing', async ({ context, bench, browser }) => {

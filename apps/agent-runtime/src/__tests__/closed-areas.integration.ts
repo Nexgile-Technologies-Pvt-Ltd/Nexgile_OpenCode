@@ -15,10 +15,10 @@ import { createInstallation, settingsError, type TestInstallation } from './test
 
 /** What a part or the daily cleaning deletes when its time is over, by the table. */
 const HAS_AN_END = [
-  'a2a_refusals', 'agent_memory_calls', 'agent_memory_deletions', 'agent_memory_proposals', 'agent_memory_sent', 'alert_secrets', 'budget_days', 'budget_extras', 'budget_marks', 'budget_rests', 'budget_turns',
-  'channel_offers', 'event_arrivals', 'event_messages', 'event_secrets', 'guard_calls', 'guard_day_finds', 'guard_days', 'guard_maps', 'kept_entries', 'kept_values', 'model_calls', 'model_levels', 'model_tests', 'notices',
+  'a2a_refusals', 'absences', 'agent_memory_calls', 'agent_memory_deletions', 'agent_memory_proposals', 'agent_memory_sent', 'alert_secrets', 'budget_days', 'budget_extras', 'budget_marks', 'budget_rests', 'budget_turns',
+  'channel_offers', 'event_arrivals', 'event_messages', 'event_secrets', 'guard_calls', 'guard_day_finds', 'guard_days', 'guard_maps', 'kept_entries', 'kept_values', 'model_calls', 'model_levels', 'model_tests', 'model_versions', 'notices',
   'outside_computer_acts', 'outside_computers', 'outside_sessions', 'person_access', 'person_requests', 'proof_days', 'public_counts', 'public_visitors', 'rule_finds', 'rule_measures', 'run_files', 'run_question_costs',
-  'run_questions', 'run_series', 'schedule_calls', 'schedule_starts', 'start_rounds', 'studio_agent_days', 'studio_days', 'things_done', 'trigger_events', 'troubles', 'usage_days', 'usage_runs', 'use_report_sends', 'webhook_calls', 'webhook_secrets', 'worker_calls',
+  'run_questions', 'run_series', 'schedule_calls', 'schedule_starts', 'start_rounds', 'studio_agent_days', 'studio_days', 'things_done', 'translation_costs', 'trigger_events', 'troubles', 'usage_days', 'usage_runs', 'use_report_sends', 'webhook_calls', 'webhook_secrets', 'worker_calls',
 ]
 const AREAS = ['finance', 'sales', 'gone']
 /** Without this it has no end. */
@@ -28,6 +28,13 @@ const BY_TABLE: Record<string, (isFull: boolean) => Record<string, unknown>> = {
 const LONG_AGO = new Date('2016-01-01T10:00:00Z')
 /** `finance` has every part, `sales` has none any more, and `gone` is there until somebody takes it out. */
 const allOf = (text: string): string => `${text}  gone:\n    name: Gone\n    timeZone: Asia/Tokyo\n    roles:\n      administrator: { people: [owner@acme.test] }\n`.replace(/^( {4})timeZone: /gm, `$1features: [${AREA_FEATURES.join(', ')}]\n$1timeZone: `)
+
+/** The tables of the library below the engine that know a run, with what a row needs beside it. */
+const LIBRARY: ReadonlyArray<readonly [string, Record<string, string>]> = [
+  ['workflow_status', { status: "'SUCCESS'", name: "'agent.run'" }], ['workflow_input', { inputs: "'a letter'" }], ['workflow_output', { output: "'an answer'" }],
+  ['operation_outputs', { function_id: '1', output: "'what a step found'" }], ['streams', { key: "'k'", value: "'v'", '"offset"': '1' }], ['workflow_events', { key: "'k'", value: "'v'" }],
+  ['workflow_events_history', { key: "'k'", value: "'v'", function_id: '1' }], ['external_objects', { object_key: 'run', store_id: "'s'", created_at: '1' }],
+]
 
 interface Column {
   table: string
@@ -63,7 +70,10 @@ describe('an area that the settings do not name any more', () => {
   afterAll(() => t.drop())
 
   test('what goes after its days goes there too, and so it does where only the part was switched off', async () => {
-    await (await t.start()).stop()
+    const first = await t.start()
+    // each area has begun to count its use: without that there would be nothing to clean
+    for (let i = 0; i < 100 && (await sql`select 1 from usage_areas`).length < AREAS.length; i++) await Bun.sleep(100)
+    await first.stop()
     const columns = await columnsOf(sql)
     await sql.begin(async (tx) => {
       await letRowsStandAlone(tx)
@@ -189,6 +199,8 @@ describe('the command "areas"', () => {
         await tx.unsafe(`alter table ${table} enable trigger user`)
       }
       await tx`insert into agent_engine.cancels (run_id, reason) values ('sales 1', 'made up'), ('finance 1', 'made up')`
+      // the library below the engine: a run, what it was given, and what a step has found
+      for (const [table, more] of LIBRARY) await tx.unsafe(`insert into agent_engine_dbos.${table} (workflow_uuid${Object.keys(more).map((name) => `, ${name}`).join('')}) select run${Object.values(more).map((value) => `, ${value}`).join('')} from unnest(array['sales 1', 'finance 1']) run`)
       await tx`update areas set closed_at = now() where id = 'sales'`
       await tx`update channels set gone_at = null`
     })
@@ -218,6 +230,10 @@ describe('the command "areas"', () => {
       expect(await counts('finance')).toEqual(finance)
       expect(forgotten).toEqual(['sales 1'])
       expect((await t.owner`select run_id from agent_engine.cancels`).map((row: { run_id: string }) => row.run_id)).toEqual(['finance 1'])
+      for (const [table] of LIBRARY) expect([table, ...(await t.owner.unsafe(`select workflow_uuid as run from agent_engine_dbos.${table}`)).map(({ run }: { run: string }) => run)]).toEqual([table, 'finance 1'])
+      // and none that nobody has thought of: a new version of the library can bring one
+      expect((await t.owner`select distinct table_name as name from information_schema.columns where table_schema = 'agent_engine_dbos' and column_name = 'workflow_uuid' order by 1`).map(({ name }: { name: string }) => name))
+        .toEqual([...LIBRARY.map(([table]) => table)].sort())
       expect(await store.asAdministrator(listDeletedAreas, 'test')).toEqual([{ id: 'sales', by: 'Olga', at: expect.any(Date) }])
       expect(await deleteAreaRows(t.env.DB_OWNER_URL!, 'sales', { ...options, word: 'this' })).toEqual({ kind: 'deleted_before' })
     } finally {

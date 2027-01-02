@@ -16,7 +16,7 @@ import { useMayAsk } from '../agent/may-ask'
 import { searchPath } from '../paths'
 import { searchShortcutLabel } from '../search/model'
 import { useSearchName } from '../search/search-name'
-import { useSearchInHeader } from '../search/header-search'
+import { useSearchPlace } from '../search/header-search'
 import { useSearchShortcut } from '../search/search-shortcut'
 import type { PageBarActions } from './PageBar'
 
@@ -29,9 +29,9 @@ export function useSearchAndAgent(org: CurrentOrg, project: Pick<SpecProjectDeta
   const searchName = useSearchName(org.orgId)
   const openSearch = () => navigateShell(searchPath(org.slug, `project:${project.key} `))
   useSearchShortcut(openSearch)
-  const isInHeader = useSearchInHeader(org.orgId)
+  const isOnPage = useSearchPlace(org.orgId) === 'page'
   return [
-    !isInHeader && { id: 'search', label: searchName, icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
+    isOnPage && { id: 'search', label: searchName, icon: Search, shortcut: searchShortcutLabel(isMac), onSelect: openSearch },
     mayAsk && { id: 'agent', label: t('specs.agent.drawer.button'), icon: Bot, shortcut: agentShortcutLabel(isMac), goesOn: works ? t('specs.agent.chat.helpers.works') : undefined, expanded: isAgentSeen, controls: AGENT_DRAWER_ID, data: { 'data-agent-drawer-toggle': '' }, onSelect: from => toggleAgentDrawer({ from }) },
   ]
 }

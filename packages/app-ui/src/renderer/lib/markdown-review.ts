@@ -7,6 +7,7 @@
  * the messages sent to the agent, and whitespace-normalized text search used to
  * find a quoted passage again in the rendered document.
  */
+import { placed } from './local-storage'
 
 export interface ReviewComment {
   id: string
@@ -123,33 +124,35 @@ export function findAllOccurrences(haystack: string, needle: string): number[] {
 
 // ── Comment storage (per file, kept in localStorage so drafts survive a restart) ──
 
-const STORAGE_PREFIX = 'nexgile.markdownReview.comments:'
+const keyOf = (filePath: string) => `nexgile.markdownReview.comments:${placed(filePath)}`
 const listeners = new Set<() => void>()
 const cache = new Map<string, ReviewComment[]>()
 const EMPTY: ReviewComment[] = []
 
 function load(filePath: string): ReviewComment[] {
-  const cached = cache.get(filePath)
+  const key = keyOf(filePath)
+  const cached = cache.get(key)
   if (cached) return cached
   let comments: ReviewComment[] = EMPTY
   try {
-    const raw = globalThis.localStorage?.getItem(STORAGE_PREFIX + filePath)
+    const raw = globalThis.localStorage?.getItem(key)
     const parsed = raw ? JSON.parse(raw) : null
     if (Array.isArray(parsed)) comments = parsed.filter(c => c && typeof c.quote === 'string' && typeof c.note === 'string')
   } catch {
     // unavailable or corrupt storage: start empty
   }
-  cache.set(filePath, comments)
+  cache.set(key, comments)
   return comments
 }
 
 export const reviewCommentStore = {
   get: load,
   set(filePath: string, comments: ReviewComment[]): void {
-    cache.set(filePath, comments)
+    const key = keyOf(filePath)
+    cache.set(key, comments)
     try {
-      if (comments.length === 0) globalThis.localStorage?.removeItem(STORAGE_PREFIX + filePath)
-      else globalThis.localStorage?.setItem(STORAGE_PREFIX + filePath, JSON.stringify(comments))
+      if (comments.length === 0) globalThis.localStorage?.removeItem(key)
+      else globalThis.localStorage?.setItem(key, JSON.stringify(comments))
     } catch {
       // keep the in-memory copy
     }

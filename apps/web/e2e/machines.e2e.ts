@@ -143,6 +143,8 @@ test.describe('with a real machine', () => {
       await expectNoSeriousViolations(elsewhere)
       await picture(elsewhere, 'machines-remove')
       await remove.getByRole('textbox').fill('build-01')
+      // the open page may ask for its connection once more before it hears that the workspace cannot run, and the browser writes down that no
+      consoleGuard.allow(new RegExp(`/workspaces/${workspaceId}/rpc(\\?[^']*)?' failed: .*Unexpected response code: 409`))
       await remove.getByRole('button', { name: m('remove.confirm') }).click()
       await expect(elsewhere.getByText(m('empty'))).toBeVisible()
       await expect(page.getByText(en('cloud.workspace.error.machine_removed'))).toBeVisible({ timeout: 60_000 })

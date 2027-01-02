@@ -4,7 +4,7 @@
  */
 import { auditActorOf, registerOnMemberLeaving } from '../orgs/hooks.ts'
 import { onAccessChanged } from '../runners/access.ts'
-import { forgetPlace } from './store.ts'
+import { forgetPlaces } from './store.ts'
 
 export function registerPersonalSecretHooks(): () => void {
   const removers = [
@@ -16,9 +16,7 @@ export function registerPersonalSecretHooks(): () => void {
         await event.audit.record({ action: 'personal_secret.deleted', orgId, actor: auditActorOf(event), target: { type: 'user', id: userId }, outcome: 'success', requestId, ip, userAgent, details: { reason: 'left', count: had.n } }, tx)
       }
     }),
-    onAccessChanged('personal_secrets', async (tx, workspaceId, userId, role) => {
-      if (role === null) await forgetPlace(tx, workspaceId, userId)
-    }),
+    onAccessChanged('personal_secrets', (tx, changes) => forgetPlaces(tx, changes.filter((c) => c.role === null))),
   ]
   return () => {
     for (const remove of removers) remove()

@@ -113,6 +113,10 @@ test('the details of a model: its place, when it steps in, its price, and out of
   await expect(dialog(page)).toContainText('Choose at least one.')
   await expect(dialog(page)).toContainText('Write both prices, such as 2.50.')
   await dialog(page).getByRole('checkbox', { name: /^are at their limit/ }).check()
+  // nobody guesses whether that is one and a half
+  await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill('1,500')
+  await dialog(page).getByRole('button', { name: 'Take it over' }).click()
+  await expect(dialog(page)).toContainText('This can be read in two ways. Write 1250 or 1.25, without a sign between the thousands.')
   // as somebody writes it in German
   await dialog(page).getByRole('textbox', { name: 'What it reads' }).fill(' 0,5 ')
   await dialog(page).getByLabel('Place in the list').selectOption('2 of 3')

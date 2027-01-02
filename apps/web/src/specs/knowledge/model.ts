@@ -10,6 +10,7 @@
 import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, memberAllows, plainPassage, type KnowledgeContentType, type KnowledgeFile, type KnowledgeHit, type MemberStanding, type SpecsRole } from '@nexgile/platform-client'
 import { secretLabel } from '@nexgile/shared/artifacts/secret-patterns'
 import { activeLanguage, numberFormat } from '../../format'
+import { photoEndings, sentAs } from '../../host/files/photos'
 import { codeOf, detailNumber, detailString, retryAfterOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -57,15 +58,17 @@ export interface KnowledgeScope {
 }
 
 /** The `accept` of the file picker. */
-export const KNOWLEDGE_ACCEPT = [...KNOWLEDGE_CONTENT_TYPES, ...Object.keys(KNOWLEDGE_EXTENSIONS).map((e) => `.${e}`)].join(',')
+export const KNOWLEDGE_ACCEPT = [...KNOWLEDGE_CONTENT_TYPES, ...Object.keys(KNOWLEDGE_EXTENSIONS).map((e) => `.${e}`)].join(',') + photoEndings()
 
 /**
  * The type a picked file is sent as, or null for one SAG-02 does not take. The end of its name decides: browsers often give
- * Markdown and CSV no type, and Windows calls a CSV file an Excel one. A name without a known end leaves it to the browser.
+ * Markdown and CSV no type, and Windows calls a CSV file an Excel one. A name without a known end leaves it to the browser. The photo
+ * of an iPhone is sent as a JPEG.
  */
 export function knowledgeContentTypeOf(file: { name: string; type: string }): KnowledgeContentType | null {
-  const bare = file.type.split(';')[0]!.trim().toLowerCase()
-  return knowledgeTypeOfName(file.name) ?? ((KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(bare) ? (bare as KnowledgeContentType) : null)
+  const { name, type } = sentAs(file)
+  const bare = type.split(';')[0]!.trim().toLowerCase()
+  return knowledgeTypeOfName(name) ?? ((KNOWLEDGE_CONTENT_TYPES as readonly string[]).includes(bare) ? (bare as KnowledgeContentType) : null)
 }
 
 /** Whether a file is an image (KB-1): it takes a description, its searchable text. */

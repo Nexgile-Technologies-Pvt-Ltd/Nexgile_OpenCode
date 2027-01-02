@@ -160,6 +160,8 @@ export function askedDocumentsTests(server: () => TestMongo, orders = 300): void
     const shop = await openMongoShop(server())
     return {
       connector: shop.connector, close: () => shop.close(),
+      // a text without a letter is nothing in a document
+      held: (value) => (value?.trim() === '' ? null : value),
       async make(id, fields, all) {
         const types = fields as unknown as Record<string, { type: string; format?: string }>
         // a time of `bench` is one of UTC and does not say so
@@ -175,5 +177,8 @@ export function askedDocumentsTests(server: () => TestMongo, orders = 300): void
   acrossByChance('a MongoDB, one with several sorts of values in a field, and a PostgreSQL', beside)
   acrossByChance('two MongoDB and a PostgreSQL, with customers who have an old and a new number', beside, { kind: 'moved' })
   acrossByChance('two MongoDB and a PostgreSQL with a few rows', beside, { isSmall: true })
+  acrossByChance('two MongoDB and a PostgreSQL, with strange values', beside, { odd: 'all' })
+  acrossByChance('two MongoDB and a PostgreSQL, with amounts of 14 digits', beside, { odd: 'large' })
+  acrossByChance('two MongoDB and a PostgreSQL, with strange days', beside, { odd: 'days' })
   numbersByChance('two MongoDB and a PostgreSQL', beside)
 }

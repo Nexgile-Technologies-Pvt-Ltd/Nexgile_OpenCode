@@ -9,7 +9,7 @@
  * same sheet lose nothing.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
-import { BadInput, ChangedThere, NotAllowed } from '../../calls/fill.ts'
+import { BadInput, ChangedThere, InUse, NotAllowed } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import type { AppRequest } from '../../schema/index.ts'
 import { type Asks, each, jsonIn, sent } from '../asking.ts'
@@ -134,12 +134,12 @@ export async function inSession<Made>(parts: FunctionParts, work: (book: Book) =
 /** Nobody sees a session, and one more does no harm: it ends by itself after some minutes. */
 async function begun(book: Book): Promise<string> {
   const { status, value } = await sent(book, 'POST', below(book.place, '/workbook/createSession'), { values: book.place.values, body: { persistChanges: true }, how: { prepares: true, mayRepeat: true, takes: [409, 423] } })
-  if (status === 409 || status === 423) throw new BadInput(ALONE)
+  if (status === 409 || status === 423) throw new InUse(ALONE)
   const { id } = (value ?? {}) as { id?: string }
   if (!isText(id)) throw new TypeError('Excel gave no session.')
   return id
 }
-const ALONE = 'Somebody has this workbook open alone, or has checked it out, so nobody else can change it now. Try it again when it is closed.'
+export const ALONE = 'Somebody has this workbook open alone, or has checked it out, so nobody else can change it now.'
 async function ended(book: Book, session: string): Promise<void> {
   try {
     await within(book.ask, session)({ method: 'POST', path: below(book.place, '/workbook/closeSession') }, book.place.values, { prepares: true })
@@ -166,8 +166,9 @@ export async function askedFor<Answer>({ ask, place }: Pick<Book, 'ask' | 'place
 }
 
 const REFUSED = [403, 404, 409, 423]
+/** Whether somebody has it open so that nobody else can write into it. */
+export const isOpenThere = (status: number, answer: Json | undefined): boolean => status === 423 || innerCodeOf(answer) === 'accessConflict'
 const SAID: Readonly<Record<string, string>> = {
-  accessConflict: ALONE,
   insertDeleteConflict: 'Excel cannot move the cells there: a table or merged cells are only partly in the way. Take whole rows or columns of the table, or another place.',
   filteredRangeConflict: 'A filter hides a part of these cells, and Excel changes nothing then. "clear-table-filter" shows them again.',
   itemAlreadyExists: 'This workbook has something with this name already. Take another name.',
@@ -188,7 +189,8 @@ export async function change(book: Book, method: AppRequest['method'], path: str
   const { status, value } = answer
   if (status < 400 || takes.includes(status)) return answer
   if (status === 403 && sheet !== null && (await protectionOf(book, sheet)) !== null) throw new BadInput(`The sheet "${sheet}" is protected, and this is not allowed there. "unprotect-sheet" opens it, when it has no password.`)
-  const said = status === 403 ? undefined : (SAID[innerCodeOf(value)] ?? 'Excel does not take this now. Somebody can have the workbook open alone, or something stands in the way. Try it again later.')
+  if (status !== 403 && isOpenThere(status, value)) throw new InUse(ALONE)
+  const said = status === 403 ? undefined : (SAID[innerCodeOf(value)] ?? 'Excel does not take this now. Something stands in the way.')
   if (said !== undefined) throw new BadInput(said)
   // it is the account that may not, and the usual refusal says which right is missing. Nothing was done, so asking again changes nothing
   return request([])

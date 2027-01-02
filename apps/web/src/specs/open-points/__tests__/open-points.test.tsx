@@ -302,6 +302,7 @@ describe('the list', () => {
     expect([bar(7), bar(8), bar(0, 'refund')].map((markup) => markup.includes('data-point-search'))).toEqual([false, true, true])
     expect(textOf(bar(8))).toContain('Search the open points')
     expect(textOf(bar(8, '', 'oddities'))).toContain('Search the oddities')
+    expect(textOf(bar(8420))).toContain('Open (8,420)')
     expect(bar(1, 'refund')).toContain('value="refund"')
     // how many it found is said once the list is the answer to it
     expect([textOf(bar(1, 'refund')).includes('found'), textOf(bar(1, 'refund', null, 1)).includes('1 found'), textOf(bar(0, 'refund', null, 0)).includes('0 found')]).toEqual([false, true, true])

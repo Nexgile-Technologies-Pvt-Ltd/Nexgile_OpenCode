@@ -281,6 +281,7 @@ import { registerAutomationResolvers } from './automations/authz.ts'
 import { registerFeedbackDeletionStep, registerFeedbackExportParts, registerFeedbackJobs } from './feedback/privacy.ts'
 import { startAutomationAccessPauses } from './automations/access.ts'
 import { registerHandoverJobs, startHandover } from './handover/index.ts'
+import { registerHandoverRenameStep } from './handover/renamed.ts'
 import { registerAutomationDeletionStep, registerAutomationExportParts } from './automations/privacy.ts'
 import { registerRunChangesExportPart } from './handoff/privacy.ts'
 import { registerCoworkThreadJobs } from './cowork/threads/dispatcher.ts'
@@ -480,6 +481,7 @@ import { registerQuestionSetsDeletionStep } from './specs/question-sets/privacy.
 import { registerSubprocessorListJobs } from './legal/subprocessor-list.ts'
 import { speaksFor } from './languages/index.ts'
 import { registerAccountEmailJob } from './privacy/account-email.ts'
+import { registerRenamedJob } from './privacy/renamed.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
 import { registerDirectoryHooks } from './modules/directory/service.ts'
@@ -490,7 +492,7 @@ import { registerBillingJobs, registerBillingOrgHooks } from './modules/billing/
 import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
-import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { registerCollabJobs, startRestoredCopies } from './specs/collab/jobs.ts'
 import { registerReplacementWordsExportPart } from './specs/parity/own-words-export.ts'
 import { registerCodeWordsExportPart } from './specs/code-words-export.ts'
 import { registerProjectWordsExportPart } from './specs/project-words-export.ts'
@@ -1063,6 +1065,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // activity is indexed by the subscriber's job (both roles enqueue it in the change's transaction)
     const stopSearchIndex = startSearchIndex({ db, logger, lag: metrics.specsSearchIndexLag, now: deps.now })
     deps.lifecycle.onShutdown('specs.search', async () => stopSearchIndex())
+    // what was typed in the last seconds before a document was deleted stands in its Markdown copy when it is brought back (a job)
+    const stopRestoredCopies = startRestoredCopies(db)
+    deps.lifecycle.onShutdown('specs.collab.restored', async () => stopRestoredCopies())
     // KB-3: each new revision of a knowledge note's document queues its indexing for the knowledge search
     const stopKnowledgeNotes = startKnowledgeNotes({ db, logger })
     deps.lifecycle.onShutdown('knowledge.notes', async () => stopKnowledgeNotes())
@@ -1612,6 +1617,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerCommentsDeletionStep()
     registerQuestionSetsDeletionStep()
     registerPageAlertsDeletionStep()
+    // END-5: and the name that somebody has from today, in the same places
+    registerHandoverRenameStep()
+    registerRenamedJob(registry, () => deps.db)
     // SAG-03: library changes reach running cloud workspaces (skills:syncLibrary); rejected versions go after 30 days
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
     // STU-2: a project of Studio is gone 30 days after somebody deleted it

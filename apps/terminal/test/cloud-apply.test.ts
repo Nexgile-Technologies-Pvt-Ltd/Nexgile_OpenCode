@@ -2,13 +2,15 @@
  * `nexgile cloud apply`: the change of a thread in the folder of a person. Every case ends with what the folder holds, because what must never happen
  * is that something of the person is gone.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 import type { CoworkThreadPatch } from '@nexgile/platform-client/schemas/cowork-threads-api'
 import { apply, changedOf, type Applied } from '../src/cloud/apply'
 import { notPushed, packChanges, standOf } from '../src/cloud/folder'
 import { madeUpThread, makeRepos, type Folder, type Repos } from './support/repos'
+
+setDefaultTimeout(30_000)
 
 const LINES = Array.from({ length: 12 }, (_, i) => `line ${i + 1}`)
 const TEXT = `${LINES.join('\n')}\n`
@@ -72,16 +74,18 @@ describe('a folder without work of its own', () => {
       symlinkSync('run.sh', join(folder.path, 'start'))
     }))
     expect(new Uint8Array(await Bun.file(join(mine.path, 'logo.png')).arrayBuffer())).toEqual(bytes)
-    expect(statSync(join(mine.path, 'run.sh')).mode & 0o111).not.toBe(0)
+    if (process.platform !== 'win32') expect(statSync(join(mine.path, 'run.sh')).mode & 0o111).not.toBe(0)
     expect(readlinkSync(join(mine.path, 'start'))).toBe('run.sh')
   })
 
   test('from a folder below the top, and with a name that Git would take for an option or a pattern', async () => {
     const { mine, thread } = repos()
     mkdirSync(join(mine.path, 'docs'))
-    const patch = thread((folder) => { folder.write({ '-x': 'a\n', '*.ts': 'b\n', 'tab\tname': 'c\n', ':(top)x': 'd\n' }) })
+    // Windows has only the first two of these names
+    const names = ['-x', '[a-z].ts', ...(process.platform === 'win32' ? [] : ['*.ts', 'tab\tname', ':(top)x'])]
+    const patch = thread((folder) => { folder.write(Object.fromEntries(names.map((name) => [name, `in ${name}\n`]))) })
     await apply({ folder: join(mine.path, 'docs'), thread: madeUpThread(), patch, isCheck: false })
-    expect(['-x', '*.ts', 'tab\tname', ':(top)x'].map((name) => mine.read(name))).toEqual(['a\n', 'b\n', 'c\n', 'd\n'])
+    expect(names.map((name) => mine.read(name))).toEqual(names.map((name) => `in ${name}\n`))
   })
 })
 

@@ -10,7 +10,7 @@ import { type Added, broughtProvider } from '../kept.ts'
 import { ProviderCard } from './ProviderCard.tsx'
 import { RoleCard } from './RoleCard.tsx'
 import { areOpen } from '../used-by.ts'
-import { whereOf } from '../words.ts'
+import { whereOf } from '../where.ts'
 import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -23,7 +23,7 @@ import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
-import { type ConsolePageProps, maySee } from '../../pages/index.ts'
+import { type ConsolePageProps, isHere, maySee } from '../../pages/index.ts'
 
 /** While a model is tested, and somebody waits for how it ends. */
 const SOON_MS = 4_000
@@ -37,9 +37,11 @@ const FEW_PROVIDERS = 8
 const FEW_BESIDE = 3
 
 // the page of the roles stays small (`scripts/size-budget.ts`)
-const CARD = { path: 'models/choose-card', load: async () => (await withLateTexts(import('./ChooseCard.tsx'), 'models', 'models.choose', 'models.goesTo')).ChooseCard }
+const CARD = { path: 'models/choose-card', load: async () => (await withLateTexts(import('./ChooseCard.tsx'), 'models', 'models.choose', 'models.goesTo', 'models.kind')).ChooseCard }
 const TIMES = { path: 'models/times', load: async () => (await withLateTexts(import('./ModelTimes.tsx'), 'times')).ModelTimes }
 const ENDING = { path: 'models/ending', load: async () => (await withLateTexts(import('./EndingModels.tsx'), 'models', 'models.choose')).EndingModels }
+
+const TRANSLATIONS = { path: 'models/translations', load: async () => (await withLateTexts(import('./TranslationsCard.tsx'), 'agents.stop', 'agents.stop.covers', 'alerts', 'budgets', 'changes', 'models.translations', 'setting.answering', 'unsure')).TranslationsCard }
 
 export function RolesAndProviders({ area, me }: ConsolePageProps) {
   const texts = useTexts()
@@ -116,6 +118,7 @@ export function RolesAndProviders({ area, me }: ConsolePageProps) {
               </Button>
             )}
             {search === '' && <OpenPage page={TIMES} area={area.id} />}
+            {search === '' && isHere({ feature: 'translations' }, area) && isHere({ feature: 'settings' }, area) && maySee({ needs: 'settings.list' }, area.roles) && <OpenPage page={TRANSLATIONS} area={area} roles={data.roles} />}
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
             {isFirst && beside}

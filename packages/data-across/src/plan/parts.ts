@@ -196,7 +196,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
   const chosen = (question.chosen ?? []).map(({ isNot }, choice): CheckedChoice => ({ isNot, tables: tables.filter((_, at) => groups[at]!.choice === choice), where: together(ofChoice[choice]!.map(inLast)) })).filter((one) => one.tables.length > 0)
   const commonOf = (as: string, key: CommonKey): string => commonIn(parts.get(groupOf.get(as)!.id)!, as, key)
   const needs = groups.flatMap(({ tables: [lead] }) => lead!.needs.map((one) => ({ own: commonOf(lead!.as, one.own), other: commonOf(one.as, one.other) })))
-  const once = groups.flatMap(({ id }) => onceOf(parts.get(id)!) ?? [])
+  const once = groups.flatMap(({ id }) => onceOf(parts.get(id)!, question.today) ?? [])
 
   const columns = question.columns.map((one) => one)
   const keys = question.keys.map((key, at): CheckedKey => {
@@ -248,15 +248,16 @@ export const pairsIn = (mine: Part, as: string, theirs: Part, on: NonNullable<Us
 export const commonIn = (part: Part, as: string, { fields, rule, moved, paired }: CommonKey): string =>
   part.common(fields.map((field) => `${as}.${field}`), rule, moved === undefined ? undefined : `${as}.${moved}`, paired && { by: paired, own: `${as}.${paired.own}` })
 /** The key of which each value counts once in this part, if there is one. */
-export function onceOf(part: Part): Divided['once'][number] | null {
+export function onceOf(part: Part, today: string): Divided['once'][number] | null {
   const lead = part.group.tables[0]!
-  return lead.once ? { path: commonIn(part, lead.as, lead.once), first: isChosen(lead) ? firstOf(part, lead) : null } : null
+  return lead.once ? { path: commonIn(part, lead.as, lead.once), first: isChosen(lead) ? firstOf(part, lead, today) : null } : null
 }
-/** Which row counts: the earlier one, and of two of the same time the one whose own key comes first. */
-function firstOf(part: Part, { as, once, table }: UsedTable): PlanFirst {
+/** Which row counts: the earlier one, and of two of the same time the one whose own key comes first. Of a table with a row for each time it is the one of today. */
+function firstOf(part: Part, { as, once, table }: UsedTable, day: string): PlanFirst {
   const by = once!.firstBy === undefined ? undefined : part.momentOf(`${as}.${once!.firstBy}`)
   const then = table.key.filter((name) => rightsOf(table.fields[name]).length > 0).map((name) => fieldOf(part.column(`${as}.${name}`)))
-  return { ...(by !== undefined && { by }), then }
+  const now = once!.now && { from: part.momentOf(`${as}.${once!.now.from}`), until: part.momentOf(`${as}.${once!.now.until}`), day }
+  return { ...(by !== undefined && { by }), ...(now && { now }), then }
 }
 
 const sortOf = (field: Field): string => (field.type === 'string' ? (field.format === 'decimal' ? 'number' : field.format === 'date' || field.format === 'date-time' ? 'day' : 'text') : field.type === 'integer' ? 'number' : field.type)

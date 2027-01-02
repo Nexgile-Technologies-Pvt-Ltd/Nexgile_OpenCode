@@ -28,7 +28,8 @@ import {
   type TestStepView,
   type TestSystem,
 } from '@nexgile/platform-client'
-import { decodeOffset, encodeOffset, uuidArray } from './store.ts'
+import { byMoment, byPerson, fromMoment, fromNumber, type NumberPlace, numberCursor, pageByMoment, type Placed, placeOfPerson } from './pages.ts'
+import { uuidArray } from './store.ts'
 import { holdsWords } from '../text-search/looked-for.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -138,7 +139,8 @@ export async function executionCount(tx: OrgTx, runId: string): Promise<number> 
 
 /** A page of the project's live runs for the list's filters, newest first, with the total. */
 export async function listRuns(tx: OrgTx, projectId: string, q: TestRunListQuery, viewerId: string | null): Promise<{ items: TestRun[]; nextCursor: string | null; total: number }> {
-  const offset = decodeOffset(q.cursor)
+  const from = fromMoment(q.cursor)
+  const by = byMoment(tx, tx.fragment`r.created_at`, tx.fragment`r.id`, from, 'newest')
   if (q.owner === 'me' && !viewerId) return { items: [], nextCursor: null, total: 0 }
   const owner = q.owner === 'me' ? viewerId : (q.owner ?? null)
   const where = tx.fragment`
@@ -149,20 +151,20 @@ export async function listRuns(tx: OrgTx, projectId: string, q: TestRunListQuery
       and ${holdsWords(tx, tx.fragment`r.name`, q.q)}
       and (${q.createdAfter ?? null}::timestamptz is null or r.created_at >= ${q.createdAfter ?? null}::timestamptz)
       and (${q.createdBefore ?? null}::timestamptz is null or r.created_at < ${q.createdBefore ?? null}::timestamptz)`
-  const rows = await tx.named('tests.run_list')<RunRow>`
-    select ${RUN_COLUMNS(tx)} from test_runs r ${RUN_JOINS(tx)}
-    where ${where}
-    order by r.created_at desc, r.id desc
-    limit ${q.limit + 1} offset ${offset}`
+  const rows = await tx.named('tests.run_list')<RunRow & Placed>`
+    select ${RUN_COLUMNS(tx)}, ${by.moment} as moment from test_runs r ${RUN_JOINS(tx)}
+    where ${where} ${by.behind}
+    order by ${by.order}
+    limit ${q.limit + 1} offset ${from.skip}`
   const [count] = await tx.named('tests.run_total')<{ n: number }>`select count(*)::int as n from test_runs r where ${where}`
-  const page = rows.slice(0, q.limit)
+  const { rows: page, nextCursor } = pageByMoment(rows, q.limit)
   const counts = await countsOf(
     tx,
     page.map((r) => r.id),
   )
   return {
     items: page.map((r) => runJson(r, counts.get(r.id) ?? emptyCounts())),
-    nextCursor: rows.length > q.limit ? encodeOffset(offset + q.limit) : null,
+    nextCursor,
     total: count?.n ?? 0,
   }
 }
@@ -300,10 +302,18 @@ function executionOrder(tx: OrgTx, groupBy: TestExecutionGroup) {
     case 'result':
       return tx.fragment`array_position(${RESULT_ORDER}::text[], e.result), e.case_number`
     case 'tester':
-      return tx.fragment`t.display_name is null, lower(t.display_name), e.tester_id, e.case_number`
+      return tx.fragment`${byPerson(tx, tx.fragment`t.display_name`, tx.fragment`e.tester_id`)}, e.case_number`
     default:
       return tx.fragment`e.case_number`
   }
+}
+
+/** SQL: what comes after this place in the same order. */
+function behind(tx: OrgTx, groupBy: TestExecutionGroup, place: NumberPlace | null) {
+  if (!place) return tx.fragment``
+  if (groupBy === 'none') return tx.fragment`and e.case_number > ${place.number}::int`
+  const there = groupBy === 'result' ? tx.fragment`array_position(${RESULT_ORDER}::text[], ${place.group}::text)` : placeOfPerson(tx, place.group)
+  return tx.fragment`and (${executionOrder(tx, groupBy)}) > (${there}, ${place.number}::int)`
 }
 
 async function executionGroups(tx: OrgTx, runId: string, f: ExecutionFilters, groupBy: TestExecutionGroup): Promise<TestExecutionGroupCount[]> {
@@ -326,7 +336,7 @@ export async function listExecutions(
   q: TestExecutionListQuery,
   viewerId: string | null,
 ): Promise<{ items: TestExecutionSummary[]; nextCursor: string | null; total: number; groups: TestExecutionGroupCount[] }> {
-  const offset = decodeOffset(q.cursor)
+  const from = fromNumber(q.groupBy, q.groupBy === 'result' ? TEST_RESULTS : q.groupBy === 'tester' ? 'people' : null, q.cursor)
   if (q.tester === 'me' && !viewerId) return { items: [], nextCursor: null, total: 0, groups: [] }
   const keyed = q.q ? /^tc-([1-9][0-9]{0,8})$/i.exec(q.q.trim()) : null
   const f: ExecutionFilters = {
@@ -339,13 +349,15 @@ export async function listExecutions(
   const where = executionWhere(tx, runId, f)
   const rows = await tx.named('tests.execution_list')<ExecutionRow>`
     select ${EXECUTION_COLUMNS(tx)} from test_executions e ${EXECUTION_JOINS(tx)}
-    where ${where}
+    where ${where} ${behind(tx, q.groupBy, from.after)}
     order by ${executionOrder(tx, q.groupBy)}
-    limit ${q.limit + 1} offset ${offset}`
+    limit ${q.limit + 1} offset ${from.skip}`
   const [count] = await tx.named('tests.execution_total')<{ n: number }>`select count(*)::int as n from test_executions e where ${where}`
+  const page = rows.slice(0, q.limit)
+  const last = page.at(-1)
   return {
-    items: rows.slice(0, q.limit).map(executionSummaryJson),
-    nextCursor: rows.length > q.limit ? encodeOffset(offset + q.limit) : null,
+    items: page.map(executionSummaryJson),
+    nextCursor: rows.length > q.limit && last ? numberCursor(q.groupBy, { group: q.groupBy === 'result' ? last.result : q.groupBy === 'tester' ? last.testerId : null, number: last.caseNumber }) : null,
     total: count?.n ?? 0,
     groups: await executionGroups(tx, runId, f, q.groupBy),
   }
@@ -361,9 +373,11 @@ export async function allExecutions(tx: OrgTx, runId: string): Promise<Execution
 
 /** A case in every live run (the case page's execution history), newest run first. */
 export async function caseExecutions(tx: OrgTx, caseId: string, page: { limit: number; cursor?: string }): Promise<{ items: TestCaseExecution[]; nextCursor: string | null }> {
-  const offset = decodeOffset(page.cursor)
+  const from = fromMoment(page.cursor)
+  const by = byMoment(tx, tx.fragment`r.created_at`, tx.fragment`r.id`, from, 'newest')
   const rows = await tx.named('tests.case_executions')<{
     id: string
+    moment: string
     runId: string
     runName: string
     runStatus: TestRunStatus
@@ -376,12 +390,14 @@ export async function caseExecutions(tx: OrgTx, caseId: string, page: { limit: n
     finishedAt: Date | null
     createdAt: Date
   }>`
-    select e.id, e.run_id as "runId", r.name as "runName", r.status as "runStatus", r.system as "runSystem", r.system_name as "runSystemName", r.variant, e.result, e.tester_id as "testerId", t.display_name as "testerName",
+    select e.id, ${by.moment} as moment, e.run_id as "runId", r.name as "runName", r.status as "runStatus", r.system as "runSystem", r.system_name as "runSystemName", r.variant, e.result, e.tester_id as "testerId", t.display_name as "testerName",
       e.finished_at as "finishedAt", r.created_at as "createdAt"
     from test_executions e join test_runs r on r.org_id = e.org_id and r.id = e.run_id left join users t on t.id = e.tester_id
-    where e.org_id = ${tx.orgId} and e.case_id = ${caseId} and r.deleted_at is null
-    order by r.created_at desc, r.id desc
-    limit ${page.limit + 1} offset ${offset}`
+    where e.org_id = ${tx.orgId} and e.case_id = ${caseId} and r.deleted_at is null ${by.behind}
+    order by ${by.order}
+    limit ${page.limit + 1} offset ${from.skip}`
+  // the place is that of the run
+  const { nextCursor } = pageByMoment(rows.map(({ runId, moment }) => ({ id: runId, moment })), page.limit)
   return {
     items: rows.slice(0, page.limit).map((r) => ({
       id: r.id,
@@ -396,6 +412,6 @@ export async function caseExecutions(tx: OrgTx, caseId: string, page: { limit: n
       finishedAt: isoOrNull(r.finishedAt),
       createdAt: iso(r.createdAt),
     })),
-    nextCursor: rows.length > page.limit ? encodeOffset(offset + page.limit) : null,
+    nextCursor,
   }
 }

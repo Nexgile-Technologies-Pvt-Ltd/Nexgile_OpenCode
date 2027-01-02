@@ -14,6 +14,7 @@ import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
 import { whileDbAway } from '../../../../test/helpers/db-away.ts'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { everyRowOf, rowsThatDiffer } from '../../../../test/helpers/whole-database.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { agentChatEnvOf, configureAgentChat } from '../../agent-chat/env.ts'
@@ -222,24 +223,8 @@ const DIFFERS: Record<string, string> = {
   page_take_pages: 'its pages',
 }
 
-async function everything(): Promise<Map<string, string[]>> {
-  const tables = (await w.t.admin`select c.table_name as name from information_schema.columns c join information_schema.tables t using (table_schema, table_name) where c.table_schema = 'public' and c.column_name = 'org_id' and t.table_type = 'BASE TABLE' order by 1`) as Array<{ name: string }>
-  const out = new Map<string, string[]>()
-  for (const { name } of tables) {
-    if (name in DIFFERS) continue
-    const rows = (await w.t.admin.unsafe(`select to_jsonb(t)::text as row from "${name}" t where org_id = '${A}' order by 1`)) as Array<{ row: string }>
-    out.set(name, rows.map((r) => r.row))
-  }
-  return out
-}
-
-function differences(before: Map<string, string[]>, after: Map<string, string[]>): string[] {
-  return [...after].flatMap(([table, rows]) => {
-    const was = new Set(before.get(table))
-    const is = new Set(rows)
-    return [...rows.filter((r) => !was.has(r)).map((r) => `+ ${table} ${r.slice(0, 700)}`), ...(before.get(table) ?? []).filter((r) => !is.has(r)).map((r) => `- ${table} ${r.slice(0, 700)}`)]
-  })
-}
+const everything = () => everyRowOf(w.t.admin, A, DIFFERS)
+const differences = rowsThatDiffer
 
 describe('one press', () => {
   test('makes every page with its text, parents first, and Undo leaves the project as it was', async () => {

@@ -43,6 +43,7 @@ import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './p
 import type { SameQuestions } from './same-questions.ts'
 import type { AnswerReader } from './live-answer.ts'
 import type { AnswerSource, Source } from './sources.ts'
+import type { Deed } from '../claims/index.ts'
 import type { ChatSummary, KeptAct, OlderMessage } from './older-messages.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
@@ -86,10 +87,18 @@ export interface StepTool {
   git?: { does: GitAction; connection: string }
 }
 
+/** The files that came with an earlier message. */
+export interface CameWith {
+  /** Their numbers, in the order in which they came. */
+  files: readonly string[]
+  /** The message as it was before their names were written below it. */
+  words: string
+}
+
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */
 export interface ChatMessage {
   /** What was said before, the oldest first. The answers of the agent name `sources` by their signs. */
-  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string; /** As `from` of the message. */ from?: MessageWriter } | { by: 'agent'; text: string }>
+  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string; /** As `from` of the message. */ from?: MessageWriter; came?: CameWith } | { by: 'agent'; text: string }>
   sources: readonly Source[]
   /** What the earlier answers have shown of their sources (SAF-5). */
   shown?: ReadonlyArray<Pick<HeldSentences, 'passages' | 'sources'>>
@@ -293,6 +302,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   ends?: StepEnds
   /** What it has read besides its documents, in place of its input. For a helper: what the agent that asks it has read, because that one wrote the input. */
   readBefore?: readonly ReadThing[]
+  /** What was done before this step in the same case or conversation, and what surely comes after it. Left out: nothing, or nobody holds the answer against it. */
+  done?: readonly Deed[]
   /** Whoever starts it needs to know what it has read (`AgentStepResult.things`): the agent that asks a helper, or a judge that holds its sentences against that. */
   tellsThings?: true
   /** For a helper: what others of its team ask a person too. The team is that of the first agent, with every level below it. */
@@ -447,6 +458,8 @@ export type AgentStepResult = {
   read: readonly SourceText[]
   /** What it has read that a sentence can rest on. Empty when nobody needs it. */
   things: readonly ReadThing[]
+  /** What it has done itself, and what its helpers have done for it, in this order. */
+  deeds: readonly Deed[]
   /** The actions that its helpers and theirs have done, by the names of their tools. */
   helpersDid: readonly string[]
 } & (

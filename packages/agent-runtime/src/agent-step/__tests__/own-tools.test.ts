@@ -145,7 +145,7 @@ describe('a rule that a person decides', () => {
         title: 'Whether the shop pays out of goodwill',
         text: 'Finance decides whether this customer gets the money all the same.\ninvoiceId: R-1',
         form: { type: 'object', properties: { allowed: { type: 'boolean' } }, required: ['allowed'] },
-        people: { role: 'role:finance-lead', standInRole: null, deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-08T09:00:00.000Z' },
+        people: { role: 'role:finance-lead', standInRole: null, deadline: '2027-01-06T09:00:00.000Z', end: '2027-01-08T09:00:00.000Z', ours: true },
       },
     ])
     kept.signals.set(signal, [{ state: 'answered', answer: { allowed: true }, answeredBy: 'lea' }])

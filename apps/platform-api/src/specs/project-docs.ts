@@ -67,7 +67,7 @@ import { followDeletedDocuments } from './demands/link-rows.ts'
 import { followGoalsInTx, hasGoalDocumentKind } from './goals/follow.ts'
 import { assertDesignExportPath, designRoots, exportPathOf, exportPathTaken, exportPathTakenError, type DesignRoots } from './design-docs/export-path.ts'
 import { categoryForDocument } from './design-docs/categories.ts'
-import { documentAtPath, documentLeft, rebuildDocumentLinks } from './design-docs/store.ts'
+import { documentArrived, documentAtPath, documentLeft, documentsMade, rebuildDocumentLinks } from './design-docs/store.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specsContext, traceProject, WRITES } from './http.ts'
 import { freeRulePrefix } from './rule-prefixes.ts'
 import { DEFAULT_STEERING_ROOT, DOCUMENT_COLUMNS, getProject, insertFirstVersion, limitReached, liveDocumentCount, touchProject, type SpecsChangeActor, type SpecsContext, type WrittenText } from './store.ts'
@@ -528,13 +528,9 @@ export async function createProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   // DOC-2.1: a new feature goes last at the top of the feature tree
   if (input.kind === 'feature') {
     await tx.named('specs.project_docs.feature_place')`update spec_documents set position = ${await lastPlace(tx, projectId, doc.id)} where org_id = ${tx.orgId} and id = ${doc.id}`
-    if (input.markdown !== undefined) await rebuildDocumentLinks(tx, doc.id)
   }
-  if (place) {
-    await documentAtPath(tx, projectId, place.exportPath, doc.id)
-    // DOC-3: a category's starting text may hold design blocks and links: the registry and the links know them at once
-    if (category?.startingText) await rebuildDocumentLinks(tx, doc.id)
-  }
+  // its own links, and those of the project's other documents to it
+  await documentsMade(tx, projectId, [doc.id], ctx.now())
   await touchProject(tx, projectId, at)
   // SCP-14: a document that comes with goals
   if (hasGoalDocumentKind(input.kind)) await followGoalsInTx(tx, ctx, eventActor(actor), projectId, at)
@@ -557,18 +553,19 @@ export async function createStarterSet(tx: OrgTx, ctx: SpecsContext, actor: Spec
   checkRoom(ctx, await documentCounts(tx, projectId), missing.length)
   const at = new Date(ctx.now())
   const templates = await projectTemplateTexts(tx, projectId, missing.map((d) => starterTemplateType(d.name)).filter((t): t is TemplateType => t !== null))
-  const created: string[] = []
+  const created: Array<{ id: string; name: string }> = []
   for (const doc of missing) {
     if (await systemDesignExportTaken(tx, projectId, doc.name)) continue
     const type = starterTemplateType(doc.name)
     const row = await insertProjectDoc(tx, ctx, actor, projectId, { kind: doc.kind, name: doc.name, title: doc.title, template: doc.name }, at, undefined, { projectTemplate: type ? templates.get(type) : undefined })
-    if (row) created.push(doc.name)
+    if (row) created.push({ id: row.id, name: doc.name })
   }
   if (created.length > 0) {
+    await documentsMade(tx, projectId, created.map((doc) => doc.id), ctx.now())
     await touchProject(tx, projectId, at)
     await followGoalsInTx(tx, ctx, eventActor(actor), projectId, at)
   }
-  return created
+  return created.map((doc) => doc.name)
 }
 
 export interface UpdateProjectDocInput {
@@ -608,11 +605,12 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
   const doc = await requireProjectDoc(tx, documentId, { lock: true })
   const design = doc.kind === 'system_design'
   if (!design && (input.scope !== undefined || input.categoryId !== undefined || input.featureId !== undefined || input.exportPath !== undefined || input.repositoryId !== undefined)) throw notSystemDesign()
-  for (const field of ['title', 'name'] as const) {
+  const others = (['title', 'name'] as const).filter((field) => {
     const was = input.from?.[field]
-    if (input[field] === undefined || input[field] === doc[field] || was === undefined || was === (doc[field] ?? '')) continue
-    throw new ApiError('stale_revision', 'Somebody else named it since.', { details: { title: doc.title, name: doc.name } })
-  }
+    return input[field] !== undefined && input[field] !== doc[field] && was !== undefined && was !== (doc[field] ?? '')
+  })
+  if (others.length > 0)
+    throw new ApiError('stale_revision', 'Somebody else named it since.', { details: { reason: 'changed_meanwhile', title: doc.title, name: doc.name, now: Object.fromEntries(others.map((field) => [field, doc[field]])) } })
   const exported = () => documentWasExported(tx, documentId)
   const fields: Array<'name' | 'title' | 'scope' | 'category' | 'feature' | 'export_path' | 'repository'> = []
   if (input.name !== undefined && input.name !== doc.name) {
@@ -702,6 +700,8 @@ export async function updateProjectDoc(tx: OrgTx, ctx: SpecsContext, actor: Spec
     await documentAtPath(tx, doc.projectId, place.exportPath, documentId)
     await rebuildDocumentLinks(tx, documentId, { force: true })
   }
+  // another name is another file, and the links to the one before lead here too
+  else if (fields.includes('name')) await documentArrived(tx, doc.projectId, documentId)
   if (doc.kind === 'feature' && fullDepthOf(tx.orgId)) await renameItsDesign(tx, ctx, actor, doc, next)
   await touchProject(tx, doc.projectId, at)
   return rows[0] as ProjectDocRow
@@ -775,6 +775,7 @@ export async function undeleteSkill(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
   const rows = await tx.named('specs.project_docs.undelete')`
     update spec_documents set deleted_at = null, updated_at = ${at} where org_id = ${tx.orgId} and project_id = ${projectId} and id = ${documentId} and kind = 'skill' and deleted_at is not null returning id`
   if (rows.length === 0) throw new ApiError('not_found')
+  await documentArrived(tx, projectId, documentId)
   await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.project_document.restored',

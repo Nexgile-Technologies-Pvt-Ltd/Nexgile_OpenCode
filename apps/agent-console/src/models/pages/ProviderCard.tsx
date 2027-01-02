@@ -28,7 +28,8 @@ import type { Connection, ModelsOfArea, Tested } from '../draft.ts'
 import { keptEdit, type Open, saveEdit } from '../open-edit.ts'
 import { isProvider, WAYS } from '../provider.ts'
 import { partWords, wayWords } from '../provider-words.ts'
-import { canText, namesIn, problemText, whereOf } from '../words.ts'
+import { whereOf } from '../where.ts'
+import { canText, namesIn, problemText } from '../words.ts'
 import { useTests } from './use-tests.ts'
 
 const EDIT = { path: 'models/edit-provider', load: async () => (await withLateTexts(import('./EditProvider.tsx'), 'changes', 'connect', 'connect.field', 'models')).EditProvider }

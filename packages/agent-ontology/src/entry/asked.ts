@@ -22,9 +22,16 @@ export const withClock = <Of extends EntryFields>(content: Of, clock: unknown): 
 export function withPeoplesWords(found: EntryContent, known: EntryFields): EntryContent {
   if (!isGroup(known.questions) || !isGroup(found.fields) || !isGroup(known.fields)) return found
   const byColumn = new Map(Object.entries(known.fields).flatMap(([name, field]) => (isGroup(field) ? [[field.column ?? name, field] as const] : [])))
+  const [all, there] = [known.fields, found.fields]
+  // a field that somebody has called something else holds the same column
+  const now = (holder: unknown): string | undefined => {
+    if (typeof holder !== 'string' || holder.includes('.')) return holder as string | undefined
+    const column = isGroup(all[holder]) ? (all[holder].column ?? holder) : holder
+    return Object.entries(there).find(([name, field]) => isGroup(field) && (field.column ?? name) === column)?.[0]
+  }
   const fields = Object.entries(found.fields).map(([name, field]) => {
     const before = isGroup(field) ? byColumn.get(field.column ?? name) : undefined
-    return [name, isGroup(field) && before ? withSaid(field, before) : field]
+    return [name, isGroup(field) && before ? withSaid(field, before.unit_field === undefined ? before : { ...before, unit_field: now(before.unit_field) }) : field]
   })
   const { also, rows, time_zone: clock } = known.questions
   const questions = isGroup(found.questions) ? { ...found.questions, ...given({ rows, time_zone: clock, also: found.questions.also ?? also }) } : known.questions
@@ -40,14 +47,19 @@ function withSaid(now: Group, before: Group): Group {
   }
   const found = withSaidDays(now, before)
   if (before.type !== found.type || before.format !== found.format) return now
-  return { ...found, ...given({ agents_may: before.agents_may, also: now.also ?? before.also, value_words: now.value_words ?? before.value_words }) }
+  const { unit: _unit, unit_field: _holder, ...rest } = found
+  // Either the unit of all rows or the field with the one of each, never both. Numbers of the company can add up a column that is there already, and whoever reads the source again must not make
+  // them wrong: then people say it themselves, and until they do, an answer says that it adds up whatever unit stands there
+  const isSaid = before.unit !== undefined || before.unit_field !== undefined || (Array.isArray(before.agents_may) && before.agents_may.includes('add_up'))
+  const unit = isSaid ? { unit: before.unit, unit_field: before.unit_field } : { unit: found.unit, unit_field: found.unit_field }
+  return { ...rest, ...given({ ...unit, agents_may: before.agents_may, tax: before.tax ?? now.tax, also: now.also ?? before.also, value_words: now.value_words ?? before.value_words }) }
 }
 
 /** Somebody has said that digits are days, and whoever reads the database again found only digits, as in a table with a few rows. */
 function withSaidDays(now: Group, before: Group): Group {
   const isDigits = now.type === 'integer' || (now.type === 'string' && (now.format === undefined || now.format === 'decimal'))
   if (before.written === undefined || !isDigits) return now
-  const { type: _type, format: _format, enum: _enum, minimum: _minimum, maximum: _maximum, currency: _currency, currency_field: _field, examples: _examples, value_words: _words, ...rest } = now
+  const { type: _type, format: _format, enum: _enum, minimum: _minimum, maximum: _maximum, currency: _currency, currency_field: _field, unit: _unit, unit_field: _holder, examples: _examples, value_words: _words, ...rest } = now
   return { ...rest, ...given({ type: before.type, format: before.format, nullable: before.nullable, written: before.written }) }
 }
 

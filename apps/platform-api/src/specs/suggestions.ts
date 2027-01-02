@@ -129,13 +129,14 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { isMoment, momentOf } from '../http/moments.ts'
 import type { RateLimitRule, RateLimitStore } from '../http/middleware/rate-limit.ts'
 import { stateNote, withStateNote } from '../knowledge/states/note.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Counter } from '../observability/metrics.ts'
 import type { Logger } from '../observability/logger.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } from './activity.ts'
-import { specsResolver } from './authz.ts'
+import { peopleToTell, specsResolver } from './authz.ts'
 import { insertedAfter } from '../mcp/tools/quote-forms.ts'
 import { noteInAnsweredThread, reopenAnsweredThread, resolveAnsweredThread } from './comments.ts'
 import { onlyChangedBy } from './collab/authors.ts'
@@ -633,12 +634,12 @@ async function proposedInWindow(env: SuggestionsEnv, tx: OrgTx, documentId: stri
 }
 
 /** The people who may decide are told of an agent's or automation's suggestion (at most once per document in 10 minutes). */
-async function notifyProposed(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, link: DocumentLink, suggestionId: string, reason: 'proposed' | 'paused', dedupeKey: string): Promise<void> {
+async function notifyProposed(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionActor, projectId: string, link: DocumentLink, suggestionId: string, reason: 'proposed' | 'paused', dedupeKey: string): Promise<void> {
   if (!env.notifier) return
   await env.notifier.notify(tx, {
     type: 'specs.suggestion.proposed',
     orgId: tx.orgId,
-    recipients: { resource: { type: 'spec_document', id: link.documentId, orgId: tx.orgId } },
+    recipients: await peopleToTell(tx, projectId, 'suggestion.decide'),
     payload: { ...link, suggestionId, source: actor.source as 'agent' | 'automation' | 'mcp' | 'api', reason },
     actorId: actor.userId,
     dedupeKey,
@@ -710,7 +711,7 @@ async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: s
       if (!pausesTold.has(dedupeKey)) {
         const link = await documentLink(tx, documentId)
         // the link opens the oldest suggestion of the hour (the refused one has no record)
-        if (link) await notifyProposed(env, tx, actor, link, paused.oldestId, 'paused', dedupeKey)
+        if (link) await notifyProposed(env, tx, actor, found.projectId, link, paused.oldestId, 'paused', dedupeKey)
       }
       return { doc: found, paused: { ...paused, dedupeKey } }
     },
@@ -782,7 +783,7 @@ async function storeCreated(
       await recordSpecsEvent(tx, env.events, { ...suggestionEvent({ verb: 'specs.suggestion.created', row: created, specId: doc.specId }), ...eventActor(actor), meta: actor.meta })
       if (byAgent && !made.quiet && !(await proposedInWindow(env, tx, documentId, id))) {
         const link = await documentLink(tx, documentId)
-        if (link) await notifyProposed(env, tx, actor, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
+        if (link) await notifyProposed(env, tx, actor, doc.projectId, link, id, 'proposed', `suggestions:${documentId}:${Math.floor(env.now() / PROPOSED_WINDOW_MS)}`)
       }
       const sources = await insertSources(tx, actor, doc, made.sources.map((source) => ({ ...source, suggestionId: id })), now)
       await recordSourcesAdded(tx, env.events, actor, doc, sources.flatMap((source, i) => ('id' in source ? [{ id: source.id, kind: made.sources[i]!.checked.kind, proposed: true }] : [])))
@@ -1223,18 +1224,16 @@ const STATUS_SETS: Record<ListQuery['status'], readonly SuggestionStatus[]> = {
 
 const badCursor = () => invalid('query.cursor', 'is not a cursor of this list')
 
-export function encodeSuggestionCursor(r: Pick<SuggestionRow, 'createdAt' | 'id'>): string {
-  return Buffer.from(`s.${r.createdAt.toISOString()}.${r.id}`, 'utf8').toString('base64url')
+export function encodeSuggestionCursor(r: { moment: string; id: string }): string {
+  return Buffer.from(`s.${r.moment}.${r.id}`, 'utf8').toString('base64url')
 }
 
-export function decodeSuggestionCursor(cursor: string | undefined): { at: Date; id: string } | null {
+export function decodeSuggestionCursor(cursor: string | undefined): { at: string; id: string } | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^s\.(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\.([0-9a-f-]{36})$/.exec(text)
-  if (!m) throw badCursor()
-  const at = new Date(m[1] as string)
-  if (Number.isNaN(at.getTime())) throw badCursor()
-  return { at, id: m[2] as string }
+  const m = /^s\.(.+Z)\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/.exec(text)
+  if (!m || !isMoment(m[1])) throw badCursor()
+  return { at: m[1], id: m[2] as string }
 }
 
 /** A document's suggestions of a status, oldest first. */
@@ -1242,8 +1241,8 @@ export async function listSuggestions(tx: OrgTx, documentId: string, query: List
   const after = decodeSuggestionCursor(query.cursor)
   const statuses = `{${STATUS_SETS[query.status].join(',')}}`
   const desc = query.order === 'desc'
-  const rows = await tx.named('specs.suggestions.list')<SuggestionRow>`
-    select ${ROW_COLUMNS(tx)}
+  const rows = await tx.named('specs.suggestions.list')<SuggestionRow & { moment: string }>`
+    select ${ROW_COLUMNS(tx)}, ${momentOf(tx, tx.fragment`s.created_at`)} as moment
     from spec_suggestions s left join users ua on ua.id = s.author_user_id left join users ud on ud.id = s.decided_by
     where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = any(${statuses}::text[])
       and (${after?.at ?? null}::timestamptz is null or ${desc ? tx.fragment`(s.created_at, s.id) < (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid)` : tx.fragment`(s.created_at, s.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid)`})

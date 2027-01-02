@@ -4,8 +4,8 @@
  * CRM with a table of its own orders keeps with each call the number of an order in the ERP.
  */
 import { canonicalText } from '../entry/canonical.ts'
-import { columnOf, placeOf, type TableDescription } from '../from-sql/describe.ts'
-import { sameName } from '../from-sql/names.ts'
+import { columnOf, placeOf, type ColumnDescription, type TableDescription } from '../from-sql/describe.ts'
+import { plainName, sameName, wordsOf } from '../from-sql/names.ts'
 import { LEAST_SURE, WITH_A_WARNING, type Against } from './judge.ts'
 import type { Meeting } from './meet.ts'
 import { findKeyRule } from './meet.ts'
@@ -47,6 +47,8 @@ const MUCH_BY_CHANCE = 0.3
 const FEW = 20
 /** Columns that are tried for each two sources. */
 const MOST_LINKS = 60
+/** Columns of the same name that are tried, when their name says nothing of a thing. */
+const MOST_ALIKE = 12
 
 /** Where a column of another source leads: a table with its key. `isReal` false: the name of the table says that it is a copy or a test. */
 export interface LinkTarget { source: Source; table: TableDescription; key: readonly string[]; rule?: SideRule; isReal?: boolean }
@@ -92,6 +94,8 @@ export async function linksAcross(profiles: readonly Profile[], targets: readonl
   }).sort((a, b) => Number(a.isNamed) - Number(b.isNamed) || Number(a.target.called !== undefined) - Number(b.target.called !== undefined) || Number(looksLikeKey(b.column)) - Number(looksLikeKey(a.column))
     || b.from.namedBy - a.from.namedBy || (b.from.table.rows.count ?? 0) - (a.from.table.rows.count ?? 0)).slice(0, MOST_LINKS)
 
+  const alike = byOneNumber(profiles, targets, (from, name) => tries.some((one) => one.from === from && one.column.name === name))
+
   const found = new Map<LinkProposal, { from: Profile; target: Target }>()
   await inTurns(tries, atOnce, async ({ from, column, target }) => {
     if (until() || columnOf(from.table, column.name) === undefined) return
@@ -99,12 +103,20 @@ export async function linksAcross(profiles: readonly Profile[], targets: readonl
     const link = await linkAcross(from, [column.name], asTarget(target))
     if (link) found.set(link, { from, target })
   })
+  await inTurns(alike, atOnce, async ({ from, column, target: { profile, sources }, at }) => {
+    if (until()) return
+    counted.links++
+    const target: Target = { profile, sources, key: [at] }
+    const link = await linkAcross(from, [column], asTarget(target))
+    // a name alone says little, so nothing may speak against it
+    if (link && link.against.length === 0 && link.meeting.proof.other.several === 0) found.set(link, { from, target })
+  })
   const nameOf = ({ from }: LinkProposal) => `${from.source}\0${placeOf(from.table)}\0${from.columns.join()}`
-  const targetOf = ({ to }: LinkProposal) => `${to.source}\0${placeOf(to.table)}`
+  const targetOf = ({ to }: LinkProposal) => `${to.source}\0${placeOf(to.table)}\0${to.columns.join()}`
   // a column leads to one thing: of several that it could name, the one in which most of its values are
   const seen = new Set<string>()
   const chosen = [...found.keys()].sort((a, b) => b.sure - a.sure || b.share - a.share || (`${nameOf(a)}${targetOf(a)}` < `${nameOf(b)}${targetOf(b)}` ? -1 : 1)).filter((link) => !seen.has(nameOf(link)) && seen.add(nameOf(link)))
-  // a thing has one rule for its key: that of the surest link to it. The others have to reach the same common key
+  // a number of a thing has one rule: that of the surest link to it. The others have to reach the same common key
   const rules = new Map<string, SideRule>()
   const same = new Map<LinkProposal, LinkProposal | null>()
   for (const link of chosen) if (!rules.has(targetOf(link))) rules.set(targetOf(link), link.to.rule)
@@ -113,4 +125,31 @@ export async function linksAcross(profiles: readonly Profile[], targets: readonl
     same.set(link, until() ? null : await linkAcross(from, link.from.columns, { ...asTarget(target), rule: rules.get(targetOf(link))! }))
   })
   return chosen.flatMap((link) => (same.has(link) ? same.get(link) ?? [] : link))
+}
+
+/** A number that is called the same in two systems, and whose name says of no thing where it leads. */
+interface Alike { from: Profile; /** In the other table. */ column: string; target: Target; /** In the table to which it leads. */ at: string }
+/** In so many tables of one source a column of this name says nothing of a thing, such as `created_by`. */
+const IN_MANY = 4
+/**
+ * The place where a meter hangs has a number, and the contract in another system names the same one: no name leads from one table to the other, and both columns are called the same. Between two such tables
+ * one way is enough: to the one that leads to fewer others, because contracts come and go at one meter. Only tables that a single source has: everything else has its own key already.
+ */
+function byOneNumber(profiles: readonly Profile[], targets: readonly Target[], isTried: (from: Profile, column: string) => boolean): Alike[] {
+  const inside = ({ table, source }: Profile): string[][] => [...table.foreignKeys.map(({ columns }) => columns), ...(source.links ?? []).filter((link) => placeOf(link.from) === placeOf(table)).map((link) => link.from.columns)]
+  const numbersOf = (profile: Profile): ColumnDescription[] => {
+    const taken = new Set([...inside(profile).flat(), ...(profile.table.primaryKey ?? [])])
+    return profile.table.columns.filter((column) => !taken.has(column.name) && column.aboutPerson !== true && column.choices === undefined && holdsShortWords(column) && (looksLikeKey(column) || wordsOf(column.name).length > 1) && !isTried(profile, column.name))
+  }
+  const all = profiles.filter(({ about }) => about.notReal === null).map((profile) => ({ profile, leads: inside(profile).length, name: `${profile.source.name}\0${placeOf(profile.table)}`, numbers: new Map(numbersOf(profile).map((column) => [`${plainName(column.name)}\0${column.kind}`, column])) }))
+  const many = Map.groupBy(all.flatMap(({ profile, numbers }) => [...numbers.keys()].map((number) => `${profile.source.name}\0${number}`)), (one) => one)
+  const ends = new Map(targets.filter(({ sources }) => sources.size === 1).map((target) => [target.profile, target]))
+  return all.flatMap((to) => {
+    const target = ends.get(to.profile)
+    if (target === undefined || to.numbers.size === 0) return []
+    return all.filter((from) => from.profile.source !== to.profile.source && (!ends.has(from.profile) || from.leads > to.leads || (from.leads === to.leads && from.name > to.name))).flatMap((from) => [...to.numbers].flatMap(([number, { name: at }]): Alike[] => {
+      const column = from.numbers.get(number)
+      return column === undefined || [from, to].some(({ profile }) => many.get(`${profile.source.name}\0${number}`)!.length >= IN_MANY) ? [] : [{ from: from.profile, column: column.name, target, at }]
+    }))
+  }).slice(0, MOST_ALIKE)
 }

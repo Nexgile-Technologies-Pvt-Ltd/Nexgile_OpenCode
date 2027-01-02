@@ -176,6 +176,7 @@ import { orgWebSearchOn } from './web-reads.ts'
 import { placeForTurn, registerAgentChatLineJob, timeOfAnswer } from './in-line.ts'
 import { registerAgentChatQueueJob } from './queue.ts'
 import { askedInARow, picksPlan } from './questions.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export const AGENT_CHAT_EVENT = 'specs:agentChatEvent'
 /** The holding instance's deadline is the turn's timeout plus this. */
@@ -363,7 +364,7 @@ async function promptDocuments(
     from spec_documents d left join specs s on s.id = d.spec_id and s.org_id = d.org_id
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
       and d.kind <> 'knowledge' and (d.retired_at is null or d.id = ${contextId}::uuid)
-    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), s.title nulls first, d.kind, d.title, d.id`
+    order by (d.id = ${contextId ?? '00000000-0000-0000-0000-000000000000'}::uuid) desc, (d.kind = 'skill'), (d.kind = 'contract'), (d.spec_id is not null), ${nameOrder(tx, tx.fragment`s.title`)} nulls first, d.kind, ${nameOrder(tx, tx.fragment`d.title`)}, d.id`
   const { chosen: listed, left, more } = promptDocumentsChosen(all, contextId)
   // the context document stays first (its text first within the budget), with its place in the tree
   const arranged = inTreeOrder(listed)

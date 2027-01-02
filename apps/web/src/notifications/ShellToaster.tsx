@@ -11,6 +11,7 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert } from 'lucide-react'
 import { toast, Toaster, useSonner } from '@/lib/host-toast'
+import { useToastButtons } from '@/lib/toast-buttons'
 import { useFocusInToasts, watchToastFocus } from '@/lib/toast-focus'
 import { watchToastHover } from '@/lib/toast-hover'
 import { COUNTED_HERE, useToastTimes } from '@/lib/toast-time'
@@ -63,6 +64,7 @@ export default function ShellToaster() {
   const place = usePlace()
   const offset = place && (place.isUpper ? { top: place.edge } : { bottom: place.edge })
   useToastTimes()
+  useToastButtons()
   useEffect(() => connectRequestToasts(toast), [])
   useEffect(() => watchToastHover(), [])
   useEffect(() => watchToastFocus(), [])

@@ -31,6 +31,16 @@ For all cases of a month, let the administrator write [one file on the server](.
 
 A record holds names. The file is outside of the Runtime then, and yours to protect.
 
+## A sample out of many cases
+
+You do not read every case of a year. Draw some of them by lot, in an area with the part `runs`:
+
+1. Open **Runs** and choose what you want to draw from: the first and the last day of the year, the agent, and what else matters, such as the yes of a person in its record. Above the table stands how many were found.
+2. Choose **Save as**, **Some of them, drawn by lot for an audit …**. Type how many you need, and a word of your own. Press **Draw**.
+3. The page shows what was drawn. Press **Check all records**, open each run, or print all of them with **For paper or PDF**. **Save all records (ZIP)** gives you everything for your own files, with the result of each check.
+
+Nobody can choose which cases come: the word decides it, and everybody who has it can [work it out again](../console.md#a-sample-by-lot) without the Runtime. The record of the area has each draw with its word, so you also see when somebody has drawn before you, or several times. What was drawn stands there for 30 days. Afterwards the same filter and the same word draw the same ones.
+
 ## Who may do what
 
 - **People and keys** shows who has which role, and which programs have a key.

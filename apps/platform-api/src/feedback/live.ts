@@ -25,7 +25,7 @@ import { findLiveProject, isReadOnly, runsProjectRow } from '../specs/authz.ts'
 import { dayOf, markCaseShipped } from './cases.ts'
 import type { FeedbackActor } from './service.ts'
 import { readTheme, type ThemeRow } from './store.ts'
-import { livesOf, type LifeEnd, type LifeRow } from './lives.ts'
+import { countsFrom, livesOf, type LifeEnd, type LifeRow } from './lives.ts'
 import { audienceOf, checkMessage, draftOf, tellPeople, tellState, toldState, type TellEnv } from './tell.ts'
 import { laterReports, type LaterReport, type LinkedWorkItem, type ThemeFacts } from './verdict-facts.ts'
 import { queueThemeVerdicts } from './verdict-queue.ts'
@@ -36,6 +36,8 @@ const DAY_MS = 86_400_000
 const NEWS_DAYS = 7
 /** A person says that it is live since a day of the last year. */
 const MARK_DAYS = 366
+/** The service does not know where the person is: a day begins on the first islands 14 hours before it does in UTC. */
+const FIRST_ISLANDS_MS = 14 * 3_600_000
 /** Times one theme was live. */
 const LIVES = 200
 export const TOLD_FLAG = 'specs.feedback_told'
@@ -71,7 +73,7 @@ export function releasedSince(workItems: readonly LinkedWorkItem[]): Released | 
 
 /** What says that it is there again, for a life of the theme: a report from after it, on a version that has the fix. */
 async function backOf(tx: OrgTx, themeId: string, life: Pick<LifeRow, 'liveAt' | 'version' | 'source' | 'madeAt'>): Promise<CameBack | null> {
-  const mark = { at: ms(life.liveAt), version: life.version, ...(life.source === 'person' ? { saidAt: ms(life.madeAt) } : {}) }
+  const mark = { at: countsFrom(life), version: life.version, ...(life.source === 'person' ? { saidAt: ms(life.madeAt) } : {}) }
   return cameBack({ workItems: [], reports: await laterReports(tx, themeId, new Date(mark.at)), mark })
 }
 
@@ -304,12 +306,13 @@ export async function markLive(tx: OrgTx, env: LiveEnv, actor: FeedbackActor, th
   if (theme.status === 'archived') throw new ApiError('conflict', 'This theme is archived: open it again first.', { details: { reason: 'theme_archived' } })
   const now = env.feedback.now()
   const today = dayOf(now)
-  if (body.on !== undefined && body.on > today) throw invalid('on', 'must not be after today', 'future')
+  if (body.on !== undefined && body.on > dayOf(now + FIRST_ISLANDS_MS)) throw invalid('on', 'must not be after today', 'future')
   if (body.on !== undefined && Date.parse(`${body.on}T00:00:00Z`) < now - MARK_DAYS * DAY_MS) throw invalid('on', 'must be within the last year', 'far')
   const lives = await livesOf(tx, theme.id, LIVES)
   if (lives[0] && lives[0].endedAt === null) return
   if (lives.length >= LIVES) throw new ApiError('limit_reached', `The limit lives_per_theme (${LIVES}) is reached.`, { details: { limit: 'lives_per_theme', max: LIVES } })
-  const at = body.on === undefined || body.on === today ? now : Date.parse(`${body.on}T00:00:00Z`) + DAY_MS - 1
+  // the day that the person named is the day that the page and the message say: one that has not come in UTC is its first moment, hours from now
+  const at = body.on === undefined || body.on === today ? now : Date.parse(`${body.on}T00:00:00Z`) + (body.on < today ? DAY_MS - 1 : 0)
   await startLife(tx, env, theme, { source: 'person', at: new Date(at), releaseId: null, version: body.version, actor: actor.userId })
   const [life] = await livesOf(tx, theme.id)
   if (life) await announce(tx, env, theme, life, actor.userId)

@@ -92,6 +92,7 @@ function conversationsPart(areas: () => readonly string[], onChange: (hear: () =
       const all = areas()
       const waits = new Set(await where.among(all))
       for (const area of all) {
+        if (signal.aborted) break
         try {
           if (waits.has(area)) await conversations.endStopped(area)
           if (round % FOLD_EVERY === 0) while (!signal.aborted && (await conversations.foldEvents(area)) > 0);
@@ -128,7 +129,7 @@ function conversationsPart(areas: () => readonly string[], onChange: (hear: () =
 }
 
 const WENT: Record<Going['kind'], Awaited<ReturnType<ConversationsOptions['goOn']>>> = {
-  goes_on: 'goes_on', result_unknown: 'result_unknown', not_failed: 'not_failed', no_such_run: 'not_failed', data_deleted: 'not_failed', overdue: 'not_failed', repeated: 'not_failed', one_by_one: 'not_failed', run_inside: 'not_failed',
+  goes_on: 'goes_on', result_unknown: 'result_unknown', not_failed: 'not_failed', no_such_run: 'not_failed', data_deleted: 'not_failed', overdue: 'not_failed', repeated: 'not_failed', settled: 'not_failed', one_by_one: 'not_failed', run_inside: 'not_failed',
 }
 
 /** Where the Console shows a conversation to the person whose it is, on the pages for employees: they are there for everybody who may talk with an agent. */

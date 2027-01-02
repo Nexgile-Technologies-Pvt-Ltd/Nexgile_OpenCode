@@ -916,6 +916,8 @@ export interface CloudEntry {
   programs?: string[]
   /** The web app's bundle metafile (apps/web/vite-plugins/third-party-licenses.ts writes it during the build) */
   bundleMeta?: string
+  /** Packages of which the web app's build copies a file as it is, instead of taking its code into the app's own files */
+  ownFiles?: string[]
 }
 
 export const CLOUD_ENTRIES: Record<string, CloudEntry> = {
@@ -931,7 +933,7 @@ export const CLOUD_ENTRIES: Record<string, CloudEntry> = {
   // built files of the Console too
   'apps/agent-runtime': { label: 'the agent Runtime', walk: ['apps/agent-runtime', 'apps/agent-console'] },
   'apps/agent-console': { label: 'the agent Console', walk: ['apps/agent-console'] },
-  'apps/web': { label: 'the web app', walk: ['apps/web'], bundleMeta: 'apps/web/dist/meta/web-bundle.json' },
+  'apps/web': { label: 'the web app', walk: ['apps/web'], bundleMeta: 'apps/web/dist/meta/web-bundle.json', ownFiles: ['libheif-js'] },
 }
 
 /** The files a cloud list is written as: the repository's three, then the list. */
@@ -985,7 +987,8 @@ export function collectCloudLicences(options: CloudCollectOptions): CollectResul
       metaFiles = [metaFile]
       try {
         for (const dir of packageDirsFromMetafiles(metaFiles, root, [join(root, options.entry)]).keys()) {
-          located.push({ ...readPackageLicence(dir), source: 'bundle', origin: repoRelative(root, dir), dir })
+          const read = readPackageLicence(dir)
+          located.push({ ...read, source: spec.ownFiles?.includes(read.name) ? 'resource' : 'bundle', origin: repoRelative(root, dir), dir })
         }
       } catch (error) {
         errors.push((error as Error).message)

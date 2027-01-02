@@ -5,7 +5,7 @@
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { hiddenIn, type KnownReaches, NotWritten, pipelineText, QUESTION_SQL, reachesOf, saidOfReach, sayWithoutZone, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
-import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
+import { type CheckedQuestion, everyTableOf, saysHowLong, TooManyLines } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
 import type { PipelineQuestion, Question, RawAnswer } from './driver.ts'
@@ -92,11 +92,12 @@ export function hidingIn(asked: AskedOperation, described: ReadonlyMap<string, T
 
 /** What the answer has to say about tables that end before the days of the question: one note for each. `isFile`: no job fills them. It never rejects. */
 export async function endingIn({ asks, tables, asker, person }: Pick<AskedOperation, 'asks' | 'tables' | 'asker' | 'person'>, known: KnownReaches, ask: (small: CheckedQuestion) => Promise<Array<Array<string | null>>>, isFile = false): Promise<string[]> {
-  const reaches = reachesOf(asks).map((reach) => {
-    const { place, fields, zone, seen, given } = tables.find(({ id }) => id === reach.id)!
+  const reaches = reachesOf(asks).flatMap((reach) => {
+    const { place, key, fields, zone, seen, given } = tables.find(({ id }) => id === reach.id)!
+    if (saysHowLong({ key, fields }, reach.field)) return []
     // the rules about rows can name the person, those of the map and those of the database
     const isPartly = seen.where !== null || person !== undefined
-    return { ...reach, fields, zone: zone ?? 'UTC', key: [place, given, ...(isPartly ? [seen.where, asker] : [])], isPartly }
+    return [{ ...reach, fields, zone: zone ?? 'UTC', key: [place, given, ...(isPartly ? [seen.where, asker] : [])], isPartly }]
   })
   return (await known.missingOf(reaches, asks.today, ask)).map(({ of, missing }) => saidOfReach(of, missing, { isPartly: of.isPartly, isFile }))
 }
@@ -168,4 +169,10 @@ export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, Ta
 export const mostBytesOf = (settings: SqlSettings): number | null => (SAYS_BEFORE.has(settings.system) ? bytesOf((settings as { most_megabytes?: number }).most_megabytes ?? MOST_MEGABYTES) : null)
 const SAYS_BEFORE: ReadonlySet<SqlSettings['system']> = new Set(['postgresql', 'mysql', 'mariadb', 'snowflake', 'bigquery', 'mongodb'])
 
-export const answerOf = ({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): JsonObject => questionAnswer(asks, lines(rows), more)
+export function answerOf({ asks }: AskedOperation, { lines }: MadeQuestion, { rows, more }: Pick<RawAnswer, 'rows' | 'more'>): ReturnType<typeof questionAnswer> {
+  try {
+    return questionAnswer(asks, lines(rows), more)
+  } catch (error) {
+    throw error instanceof TooManyLines ? new SqlFailure('refused', 'too_many_rows', error.message) : error
+  }
+}

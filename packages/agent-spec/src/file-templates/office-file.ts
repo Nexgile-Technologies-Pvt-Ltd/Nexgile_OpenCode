@@ -108,20 +108,30 @@ export class OfficeFile {
   }
 
   /** Adds a part, its kind and who needs it. The id of the relation. */
-  add(name: string, text: string, { type, kind, of }: { /** Behind `application/vnd.openxmlformats-officedocument.` */ type: string; kind: string; of: string }): string {
-    this.write(name, text)
-    this.write(TYPES, this.text(TYPES).replace('</Types>', () => `<Override PartName="/${name}" ContentType="application/vnd.openxmlformats-officedocument.${type}"/></Types>`))
-    return this.relate(of, kind, name)
+  add(name: string, text: string, how: { /** Behind `application/vnd.openxmlformats-officedocument.` */ type: string; kind: string; of: string }): string {
+    return this.addAll([{ name, text }], how)[0]!
+  }
+  /** Adds many parts of one kind at once: one after the other, each would read the lists of the file again. */
+  addAll(parts: ReadonlyArray<{ name: string; text: string }>, { type, kind, of }: { type: string; kind: string; of: string }): string[] {
+    for (const { name, text } of parts) this.write(name, text)
+    this.write(TYPES, this.text(TYPES).replace('</Types>', () => `${parts.map(({ name }) => `<Override PartName="/${name}" ContentType="application/vnd.openxmlformats-officedocument.${type}"/>`).join('')}</Types>`))
+    return this.relateAll(of, kind, parts.map(({ name }) => name))
   }
   /** Says that a part needs another one. The id of the relation. */
   relate(of: string, kind: string, target: string): string {
-    const relations = relationsName(of)
+    return this.relateAll(of, kind, [target])[0]!
+  }
+  private relateAll(of: string, kind: string, targets: readonly string[]): string[] {
     const ids = new Set(this.relationsOf(of).map(({ id }) => id))
-    let number = ids.size + 1
-    while (ids.has(`rId${number}`)) number++
-    const relation = `<Relationship Id="rId${number}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="/${escapeXml(target)}"/>`
-    this.write(relations, this.relationsXml(of).replace('</Relationships>', () => `${relation}</Relationships>`))
-    return `rId${number}`
+    let number = ids.size
+    const made = targets.map((target) => {
+      do number++
+      while (ids.has(`rId${number}`))
+      return { id: `rId${number}`, target }
+    })
+    const relations = made.map(({ id, target }) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="/${escapeXml(target)}"/>`)
+    this.write(relationsName(of), this.relationsXml(of).replace('</Relationships>', () => `${relations.join('')}</Relationships>`))
+    return made.map(({ id }) => id)
   }
 
   /** Says that a part has links to these addresses, all at once. */

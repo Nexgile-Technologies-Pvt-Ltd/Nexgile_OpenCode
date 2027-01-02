@@ -9,6 +9,7 @@ import { ApiError } from '../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { visibleProjectKeys } from '../project-requests/store.ts'
 import { getSpecRow, type SpecsChangeActor, type SpecsContext } from '../store.ts'
+import { refuseOverwriting } from '../../http/meanwhile.ts'
 import { openSpecs, overlapsOf, pairsOf } from './store.ts'
 
 /** The projects of `ids` that the person may view. */
@@ -30,6 +31,7 @@ export async function setAgreement(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   if (!now.other) throw new ApiError('forbidden', 'Someone who may see both specs has to say what was agreed.')
   if (agreement && agreement.key !== now.key) throw new ApiError('conflict', 'The wording of a shared rule changed meanwhile.', { details: { reason: 'wording_changed' } })
   if (agreement ? pair.agreedHow === agreement.how && pair.agreedKey === agreement.key : !pair.agreedAt) return { spec, overlap: now }
+  if (agreement) refuseOverwriting({ how: pair.agreedHow }, { how: agreement.how }, agreement.was)
   await tx.named('specs.overlaps.agree')`
     update spec_overlaps set agreed_at = ${agreement ? new Date(ctx.now()) : null}::timestamptz, agreed_by = ${agreement ? actor.userId : null}::uuid,
       agreed_how = ${agreement?.how ?? null}::text, agreed_key = ${agreement?.key ?? null}::text, reopened_at = null

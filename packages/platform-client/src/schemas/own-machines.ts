@@ -310,10 +310,11 @@ export const AffectedWorkspaces = z.object({
 export type AffectedWorkspaces = z.infer<typeof AffectedWorkspaces>
 
 /**
- * Why a place takes no new workspace now. `too_small`: no machine there is large enough, also when it is empty. `no_card`: the size needs a graphics card, and no machine
+ * Why a place takes no new workspace now. `full`: the workspaces that run there leave it no memory. `disk`: that would do, but less of the disk is free than the size
+ * may take. `too_small`: no machine there is large enough, also when it is empty. `no_card`: the size needs a graphics card, and no machine
  * there has one that is ready. `other_system`: the workspace is for another system than every machine there has (MCH-11).
  */
-export const PLACE_PROBLEMS = ['none', 'other_system', 'away', 'paused', 'full', 'too_small', 'no_card', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
+export const PLACE_PROBLEMS = ['none', 'other_system', 'away', 'paused', 'full', 'disk', 'too_small', 'no_card', 'not_trusted', 'clock', 'outdated', 'not_ready'] as const
 export type PlaceProblem = (typeof PLACE_PROBLEMS)[number]
 /** What a pool that lets workspaces wait waits for. A workspace that no machine of it can ever take is refused at once. */
 export const isWaitedFor = (problem: PlaceProblem): boolean => problem !== 'too_small' && problem !== 'no_card' && problem !== 'not_trusted' && problem !== 'other_system'

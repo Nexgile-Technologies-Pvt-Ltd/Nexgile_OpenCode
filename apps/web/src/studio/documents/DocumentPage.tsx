@@ -5,6 +5,7 @@ import { ArrowLeft, Trash2 } from 'lucide-react'
 import { classOfDocument, INFORMATION_CLASSES, type InformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
 import { partsOfDocument } from '@nexgile/agent-spec/documents'
 import { DateSchema, filePath, PACKAGE_LIMITS, type PackageDocument } from '@nexgile/agent-spec/schema'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { useMoreLines } from '@nexgile/ui/page-search'
 import { formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
@@ -91,11 +92,11 @@ export function DocumentPage({ document, hasClasses, editing, notes, factsHref, 
 function Field({ id, label, value, max, type = 'text', locked, hint, wrong, onSet }: { id: string; label: string; value: string; max: number; type?: 'text' | 'date'; locked: boolean; hint: string; wrong(text: string): string | null; onSet(text: string): void }) {
   const [text, setText] = useState(value)
   const problem = wrong(text)
-  const take = () => { if (problem === null) onSet(text) }
+  const take = ({ currentTarget }: { currentTarget: HTMLInputElement }) => { if (!saysHalfDate(currentTarget) && problem === null) onSet(text) }
   return (
     <TextField
       id={id} type={type} label={label} dir="auto" value={text} maxLength={max} readOnly={locked} autoComplete="off" hint={hint} error={problem}
-      onChange={({ target }) => setText(target.value)} onBlur={take} enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) take() }}
+      onChange={({ target }) => setText(target.value)} onBlur={take} enterKeyHint="done" onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) take(event) }}
       className={type === 'date' ? 'w-fit' : ''}
     />
   )

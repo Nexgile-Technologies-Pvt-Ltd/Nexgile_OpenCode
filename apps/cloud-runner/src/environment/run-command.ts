@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process'
 import { getExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 import type { SingleCommand } from '@nexgile/shared/environments'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
-import { shellOfThisSystem } from '@nexgile/shared/terminal/windows-bash'
+import { shellOfThisSystem, wordsForWindowsBash } from '@nexgile/shared/terminal/windows-bash'
 import { endGroup } from '@nexgile/shared/utils/end-group'
 
 export interface CommandRun {
@@ -50,7 +50,8 @@ export function runCommand(command: SingleCommand, o: CommandOptions): RunningCo
     const args = bashArgs(command)
     // The launcher gives a command the secrets that the description names. A runner without a sandbox has none, and the
     // command would do its work with an empty token
-    let plan: Pick<LaunchPlan, 'file' | 'args' | 'env'> = { file: shellOfThisSystem('/bin/bash'), args, env: { ...o.env, ...getExtraCommandEnv() } }
+    const bash = shellOfThisSystem('/bin/bash')
+    let plan: Pick<LaunchPlan, 'file' | 'args' | 'env'> = { file: bash, args: wordsForWindowsBash(bash, args), env: { ...o.env, ...getExtraCommandEnv() } }
     const launcher = getCommandLauncher()
     if (launcher) {
       try {

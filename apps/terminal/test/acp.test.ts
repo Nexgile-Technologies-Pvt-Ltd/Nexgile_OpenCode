@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join as inFolder } from 'node:path'
+import { join as inFolder, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { CLIENT_EDITOR_READ, CLIENT_EDITOR_TERMINAL, CLIENT_EDITOR_WRITE } from '@nexgile/server-core/transport/client'
 import { EditorTerminals } from '@nexgile/shared/agent/editor'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -197,7 +198,7 @@ describe('a turn', () => {
     engine.say({ type: 'text_complete', text: 'I look at the test.', isIntermediate: true, turnId: 't1', messageId: 'engine-1' })
     engine.say({ type: 'tool_start', toolUseId: 'r', toolName: 'Read', toolInput: { file_path: 'src/a.ts', offset: 12 }, turnId: 't1' })
     await until('the step', () => shown.steps.get('r')?.status === 'in_progress')
-    expect(shown.steps.get('r')).toMatchObject({ kind: 'read', locations: [{ path: '/work/shop/src/a.ts', line: 12 }] })
+    expect(shown.steps.get('r')).toMatchObject({ kind: 'read', locations: [{ path: resolve('/work/shop/src/a.ts'), line: 12 }] })
     engine.say({ type: 'tool_result', toolUseId: 'r', toolName: 'Read', result: 'const a = 1', turnId: 't1' })
     engine.say({ type: 'tool_start', toolUseId: 'w', toolName: 'TodoWrite', toolInput: { todos: [{ content: 'Find it', status: 'completed', activeForm: 'Finding' }, { content: 'Repair it', status: 'in_progress', activeForm: 'Repairing' }] }, turnId: 't1' })
     engine.say({ type: 'tool_result', toolUseId: 'w', toolName: 'TodoWrite', result: 'ok', turnId: 't1' })
@@ -369,7 +370,7 @@ describe('a prompt', () => {
   it('holds files, parts of files and pictures in their order', async () => {
     const at = folder({ 'src/a b.ts': 'x', 'src/c.ts': 'y' })
     const { engine, editor, id, ...rest } = await begun({}, at)
-    const uri = (name: string) => `file://${encodeURI(inFolder(at, name))}`
+    const uri = (name: string) => pathToFileURL(inFolder(at, name)).href
     const turn = editor.prompt(id, [
       { type: 'text', text: 'Compare' },
       { type: 'resource_link', uri: uri('src/a b.ts'), name: 'a b.ts' },
@@ -478,8 +479,8 @@ describe('a question for permission', () => {
     const change = { lines: [{ kind: 'same', text: 'a' }, { kind: 'removed', text: 'b' }, { kind: 'added', text: 'c' }], added: 1, removed: 1, more: 4 }
     const { engine, editor, turn } = await asked({ onQuestion: () => 'allow_once' }, { toolName: 'Edit', command: '/work/shop/src/a.ts', change, offerAcceptEdits: true }, { toolUseId: 'e', toolName: 'Edit', toolInput: { file_path: '/work/shop/src/a.ts', old_string: 'b', new_string: 'c' } })
     await until('the answer', () => answers(engine).length)
-    expect(editor.questions[0]).toMatchObject({ title: 'Change src/a.ts', kind: 'edit' })
-    expect(editor.questions[0]!.content).toEqual([{ type: 'diff', path: '/work/shop/src/a.ts', oldText: 'a\nb', newText: 'a\nc' }, { type: 'content', content: { type: 'text', text: 'and 4 more lines' } }])
+    expect(editor.questions[0]).toMatchObject({ title: `Change ${inFolder('src', 'a.ts')}`, kind: 'edit' })
+    expect(editor.questions[0]!.content).toEqual([{ type: 'diff', path: resolve('/work/shop/src/a.ts'), oldText: 'a\nb', newText: 'a\nc' }, { type: 'content', content: { type: 'text', text: 'and 4 more lines' } }])
     done(engine)
     await turn
   })
@@ -948,6 +949,8 @@ describe('the texts of the editor', () => {
 })
 
 describe('the terminals of the editor', () => {
+  // On Windows a command has no terminal of the editor: its step shows the text (`EditorTerminals`)
+  const withTerminals = it.skipIf(process.platform === 'win32')
   /** A turn in which the engine runs a command, and an editor that shows it. */
   async function working(options: JoinOptions = {}) {
     const root = folder()
@@ -970,7 +973,7 @@ describe('the terminals of the editor', () => {
   const sayOver = (place: string, code: number) => writeFileSync(inFolder(place, 'code'), `${code}\n`)
   const isReleased = ({ terminals: [terminal] }: MadeUpEditor) => terminal?.isReleased
 
-  it('show a command while it runs and afterwards, in its step', async () => {
+  withTerminals('show a command while it runs and afterwards, in its step', async () => {
     const { engine, editor, announce, start, end, step, finish } = await working()
     const command = 'npm test\necho "$HOME"; rm -rf /nowhere'
     announce(command)
@@ -1006,7 +1009,7 @@ describe('the terminals of the editor', () => {
     expect(editor.asked.filter((one) => one.method.startsWith('terminal/')).map((one) => one.method)).toEqual(['terminal/create', 'terminal/wait_for_exit', 'terminal/release'])
   })
 
-  it('that the person closes, in whatever way, stop the command; one that could not start does not', async () => {
+  withTerminals('that the person closes, in whatever way, stop the command; one that could not start does not', async () => {
     for (const signal of ['SIGHUP', 'SIGKILL'] as const) {
       const { editor, begin, step, turn, engine } = await working()
       const place = begin(signal)
@@ -1029,7 +1032,7 @@ describe('the terminals of the editor', () => {
     await finish()
   })
 
-  it('give way to the text where nothing could be written for them, where they come too late, and where the editor opens none', async () => {
+  withTerminals('give way to the text where nothing could be written for them, where they come too late, and where the editor opens none', async () => {
     const text = [{ type: 'content', content: { type: 'text', text: '```\nfine\n```' } }]
     // A sandbox in which the folder of the command cannot be written
     const boxed = await working()

@@ -109,7 +109,7 @@ describe('changing', () => {
     await written({ id: page, title: 'Being written', out: true, published: false })
     for (const [action, more] of [['change-page', { title: 'x' }], ['publish-page', {}], ['delete-page', {}]] as const) {
       const outcome = await w.ask(action, { site, page, ...more })
-      expect({ action, ...outcome }).toMatchObject({ action, code: 'bad_input', message: expect.stringContaining(`worked on by ${ADAM}`) })
+      expect({ action, ...outcome }).toMatchObject({ action, code: 'in_use', message: expect.stringContaining(`worked on by ${ADAM}`) })
     }
   })
   test('in two languages, only one of them is changed, and that is said', async () => {

@@ -8,6 +8,8 @@ export type SentencesRule = {
   /** "0.8" for 80 %. */
   least: string
   below: BelowLeast
+  /** What an answer says of its own work has to be true. `only`: and no other sentence needs a source. */
+  deeds?: 'only' | 'too'
 }
 
 /** `held`: a source says it. `none`: no source does. `nothing`: it claims nothing, such as "Kind regards". `unknown`: nobody could look. */
@@ -26,7 +28,21 @@ export interface HeldSentence {
   by: number[]
   /** What the sources say instead, in the words of a model. */
   says?: string
+  /** It says that something was done, or that somebody is going to do it, and was held against what was really done. */
+  deed?: DeedKind
 }
+
+/** `did`: something was done. `will`: somebody is going to do it. */
+export type DeedKind = 'did' | 'will'
+
+/**
+ * How an action or a step of the workflow stands when the answer is written. `unknown`: nobody knows whether it was done. `over`: nobody has approved it in time.
+ * `comes`: it comes after this answer. `may_come`: so it does when the work goes this way.
+ */
+export type DeedState = 'done' | 'failed' | 'unknown' | 'approved' | 'refused' | 'over' | 'withdrawn' | 'open' | 'comes' | 'may_come'
+
+/** How many sentences say that something was done or will be done, and how many of these are true. Null: nobody could look. */
+export type DeedShare = { said: number; held: number } | null
 
 /** A sentence of a source, or an entry of its data. */
 export interface HeldPassage {
@@ -53,6 +69,8 @@ export interface HeldSource {
   /** The number of the observation or of the receipt. */
   receipt: string | null
   document?: { page: string; version: string; address: string }
+  /** Of an action or a step that an answer is held against, because it says that something was done. */
+  state?: DeedState
   /** In a conversation: the number of its sign in the answer. */
   number?: number
 }
@@ -77,4 +95,6 @@ export interface SentenceShare {
   percent: number
   /** The least share that the package wants: "0.8". */
   least: string
+  /** Left out: what the answer says about its own work was not looked at by itself. One sentence too few is too few, whatever `least` says. */
+  deeds?: DeedShare
 }

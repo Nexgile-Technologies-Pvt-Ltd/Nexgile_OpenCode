@@ -112,7 +112,7 @@ const GRANTS = (tx: OrgTx) => tx.fragment`
   from org_guest_grants gr
   join spec_projects p on p.org_id = gr.org_id and p.id = gr.project_id
   left join spec_documents d on d.org_id = gr.org_id and d.id = gr.document_id
-  left join specs s on s.org_id = gr.org_id and s.id = coalesce(gr.spec_id, d.spec_id)
+  left join specs s on s.org_id = gr.org_id and s.id = case when gr.spec_id is null then d.spec_id else gr.spec_id end
   left join question_set_people qp on qp.org_id = gr.org_id and qp.id = gr.question_person_id
   left join question_sets q on q.org_id = qp.org_id and q.id = qp.set_id`
 

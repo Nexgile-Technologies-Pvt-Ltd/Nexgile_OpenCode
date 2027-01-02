@@ -168,7 +168,9 @@ test(`${KILLS} times a program is killed while rights change: each place is ther
       },
     }
     await promise
-    expect((await placesIn('workspace_access')).length + (await placesIn('workspace_access_held')).length, 'at every moment each place is in one of both').toBe(given.length)
+    // with one question: between two, places go from one to the other
+    const [{ n }] = (await admin`select ((select count(*) from workspace_access where org_id = ${orgId}) + (select count(*) from workspace_access_held where org_id = ${orgId}))::int as n`) as [{ n: number }]
+    expect(n, 'at every moment each place is in one of both').toBe(given.length)
   }
   // on a busy computer a program is often killed before it answers anybody
   for (let waited = 0; (answers['200'] ?? 0) <= 5 && waited < 60_000; waited += 100) await Bun.sleep(100)

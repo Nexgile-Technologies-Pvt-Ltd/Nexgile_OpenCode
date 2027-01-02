@@ -120,7 +120,7 @@ export function sourceHandlers(deps: AppDeps, env: SourcesEnv = sourcesEnv(deps)
         const rows = found.slice(0, query.limit)
         const last = rows.at(-1)
         return {
-          items: await views(ctx, tx, rows), nextCursor: found.length > query.limit && last ? encodeCursor([last.name.toLowerCase(), last.id]) : null, total: await store.countSources(tx, who, query.query),
+          items: await views(ctx, tx, rows), nextCursor: found.length > query.limit && last ? encodeCursor([last.sort, last.id]) : null, total: await store.countSources(tx, who, query.query),
           waiting: who.manages ? (await findSources(env, tx)).length : null, may: { manage: who.manages && actsAsPerson(ctx) },
         }
       }),

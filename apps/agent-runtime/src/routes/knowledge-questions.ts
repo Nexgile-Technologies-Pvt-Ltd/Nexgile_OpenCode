@@ -296,7 +296,7 @@ export const knowledgeQuestionRoutes = [
     answer: { own: 'The table as CSV in UTF-8', type: 'application/octet-stream' },
     async handle(ctx) {
       const { questions } = await asked(ctx.runtime.questionsOfBases.list(...at(ctx), { state: 'known', limit: MOST_QUESTIONS }))
-      return new Response(questionTable(questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${ctx.params.base}-questions.csv`) })
+      return new Response(questionTable(questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${ctx.area}-${ctx.params.base}-questions.csv`) })
     },
   }),
   route({
@@ -449,7 +449,7 @@ export const knowledgeQuestionRoutes = [
     async handle(ctx) {
       const { number, base } = ctx.params
       const { measurement, questions } = await asked(ctx.runtime.measurements.questions(...at(ctx), number, { limit: MOST_QUESTIONS }))
-      return new Response(measuredTable(measurement, questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${base}-measurement-${number}.csv`) })
+      return new Response(measuredTable(measurement, questions, ctx.query.language, ctx.query.separator), { headers: savedAs(`${ctx.area}-${base}-measurement-${number}.csv`) })
     },
   }),
 

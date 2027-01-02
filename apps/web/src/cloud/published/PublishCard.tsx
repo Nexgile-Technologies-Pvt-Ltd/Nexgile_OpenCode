@@ -182,14 +182,14 @@ export function PublishCard({ client, org, userId, workspaceId, creationId, deta
                 <div key={one} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                   <label className={`flex min-h-8 min-w-0 flex-1 basis-32 items-center gap-2 max-sm:min-h-11 pointer-coarse:min-h-11 ${isOffered ? 'cursor-pointer' : 'text-secondary'}`}>
                     <input
-                      type="radio" name={`${id}-who`} value={one} checked={choice.audience === one} disabled={!isOffered} aria-describedby={isOffered ? undefined : `${id}-not`} onChange={() => change({ audience: one })}
+                      type="radio" name={`${id}-who`} value={one} checked={choice.audience === one} disabled={!isOffered} aria-describedby={isOffered ? undefined : `${id}-not-${one}`} onChange={() => change({ audience: one })}
                       className="size-4 shrink-0 accent-[var(--accent-solid)]" data-publish-for={one}
                     />
-                    <span className="min-w-0 wrap-anywhere">{t(AUDIENCE_KEYS[one], { org: org.name })}</span>
+                    <span id={`${id}-for-${one}`} className="min-w-0 wrap-anywhere">{t(AUDIENCE_KEYS[one], { org: org.name })}</span>
                   </label>
                   {!isOffered && (
-                    <span id={`${id}-not`} className="min-w-0 rounded-full bg-foreground/[0.07] px-2.5 py-0.5 text-caption font-medium wrap-anywhere" data-publish-refused={one}>
-                      {mayRules ? <ShellLink href={rulesHref} className="inline-flex items-center underline underline-offset-2 max-sm:min-h-11 pointer-coarse:min-h-11">{t('cloud.published.who.allow')}</ShellLink> : t('cloud.published.who.notAllowed')}
+                    <span id={`${id}-not-${one}`} className="min-w-0 rounded-full bg-foreground/[0.07] px-2.5 py-0.5 text-caption font-medium wrap-anywhere" data-publish-refused={one}>
+                      {mayRules ? <ShellLink href={rulesHref} aria-describedby={`${id}-for-${one}`} className="inline-flex items-center underline underline-offset-2 max-sm:min-h-11 pointer-coarse:min-h-11">{t('cloud.published.who.allow')}</ShellLink> : t('cloud.published.who.notAllowed')}
                     </span>
                   )}
                 </div>

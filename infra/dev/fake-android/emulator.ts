@@ -5,7 +5,7 @@
 import { createServer as createHttp2Server, type ServerHttp2Session, type ServerHttp2Stream } from 'node:http2'
 import net, { type AddressInfo } from 'node:net'
 import { encode, Message, type Fields } from '../../../apps/cloud-runner/src/phone/protobuf.ts'
-import type { MadeUpPhone } from './phone.ts'
+import { dotsOf, type MadeUpPhone } from './phone.ts'
 
 export interface ServedPhone {
   service: number
@@ -22,21 +22,31 @@ const framed = (fields: Fields): Buffer => {
   return Buffer.concat([head, body])
 }
 
-function picture(phone: MadeUpPhone): Buffer {
-  const { width, height, rgba } = phone.picture()
-  return framed({ 1: { 1: 1, 3: width, 4: height }, 4: rgba, 5: phone.seq })
+/** As the real one: it fits into the size that was asked for, however the phone is held, and without one it is as large as the screen. */
+function picture(phone: MadeUpPhone, asked: Message): Buffer {
+  const { quarters, ...whole } = phone.picture()
+  const part = Math.min(1, (asked.number(3) || whole.width) / whole.width, (asked.number(4) || whole.height) / whole.height)
+  const [width, height] = [Math.floor(whole.width * part), Math.floor(whole.height * part)]
+  const rgba = part === 1 ? whole.rgba : Buffer.alloc(width * height * 4)
+  if (part < 1) {
+    const [from, to] = [dotsOf(whole.rgba), dotsOf(rgba)]
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) to[y * width + x] = from[Math.floor(y / part) * whole.width + Math.floor(x / part)]!
+    }
+  }
+  return framed({ 1: { 1: 1, 2: { 1: quarters }, 3: width, 4: height }, 4: rgba, 5: phone.seq })
 }
 
 function answer(phone: MadeUpPhone, stream: ServerHttp2Stream, method: string, asked: Message): void {
   const end = (fields: Fields = {}): void => { stream.end(framed(fields)) }
   if (phone.isHanging) return
   switch (method) {
-    case 'getScreenshot': stream.end(picture(phone)); return
+    case 'getScreenshot': stream.end(picture(phone, asked)); return
     case 'streamScreenshot': {
       let isWaiting = false
       const send = () => {
         if (stream.destroyed || isWaiting) return
-        isWaiting = !stream.write(picture(phone))
+        isWaiting = !stream.write(picture(phone, asked))
       }
       stream.on('drain', () => { isWaiting = false; send() })
       const off = phone.onChange(send)

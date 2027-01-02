@@ -27,8 +27,8 @@ export interface Kind extends Titles, Said {
 
 /** Sentences that a question has or not: `{+later}`. */
 export const SENTENCES = {
-  en: { later: ' When the area is opened, it is done without another question.', help: ' If somebody may be in danger, help comes first.', noModel: ' The model that compares the meaning could not be asked, so sentences may be here that have a source.' },
-  de: { later: ' Wird der Bereich geöffnet, geschieht sie ohne weitere Frage.', help: ' Wenn jemand in Gefahr sein kann, geht die Hilfe vor.', noModel: ' Das Modell, das die Bedeutung vergleicht, konnte nicht gefragt werden. Also können hier Sätze stehen, die eine Quelle haben.' },
+  en: { later: ' When the area is opened, it is done without another question.', help: ' If somebody may be in danger, help comes first.', noModel: ' The model that compares the meaning could not be asked, so sentences may be here that have a source.', noLook: ' The model that compares them could not be asked, so sentences may be here that are true.' },
+  de: { later: ' Wird der Bereich geöffnet, geschieht sie ohne weitere Frage.', help: ' Wenn jemand in Gefahr sein kann, geht die Hilfe vor.', noModel: ' Das Modell, das die Bedeutung vergleicht, konnte nicht gefragt werden. Also können hier Sätze stehen, die eine Quelle haben.', noLook: ' Das Modell, das sie vergleicht, konnte nicht gefragt werden. Also können hier Sätze stehen, die stimmen.' },
 } as const
 
 const RESTORED_SAID = {
@@ -71,6 +71,16 @@ const SAID = {
     de: {
       said: '{percent} % der Sätze haben eine Quelle. Das Paket will {least} %, also entscheidet eine Person, bevor die Antwort weitergeht.{+noModel}',
       theirs: { from: 'Die Antwort', text: 'Das sagt keine Quelle:\n{lines}\n\nDie ganze Antwort:\n{answer}' },
+    },
+  },
+  deeds: {
+    en: {
+      said: 'The answer says that something was done, or that somebody will do it. Nothing that was done in this case or this conversation shows it, so a person decides before the answer goes on.{+noLook}',
+      theirs: { from: 'The answer', text: 'Nothing that was done or read shows this:\n{lines}\n\nThe whole answer:\n{answer}' },
+    },
+    de: {
+      said: 'Die Antwort sagt, dass etwas getan wurde oder dass jemand es tun wird. Nichts, was in diesem Vorgang oder Gespräch getan wurde, zeigt das. Also entscheidet eine Person, bevor die Antwort weitergeht.{+noLook}',
+      theirs: { from: 'Die Antwort', text: 'Das zeigt nichts, was getan oder gelesen wurde:\n{lines}\n\nDie ganze Antwort:\n{answer}' },
     },
   },
   sources: {

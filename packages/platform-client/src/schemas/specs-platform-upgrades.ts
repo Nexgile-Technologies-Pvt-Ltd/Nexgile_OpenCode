@@ -322,6 +322,8 @@ export const SetPlatformFindingBody = z.strictObject({
   objectId: Id,
   /** Null: nobody says anything of it any more; what was found by name counts. */
   say: z.strictObject({ verdict: z.enum(UPGRADE_VERDICTS), reason: line(PLATFORM_LIMITS.reasonChars) }).nullable(),
+  /** What the person saw of it, null for nothing: when another person said something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+  was: z.strictObject({ verdict: z.enum(UPGRADE_VERDICTS), reason: z.string().max(10_000) }).nullable().optional(),
 })
 export type SetPlatformFindingBody = z.infer<typeof SetPlatformFindingBody>
 

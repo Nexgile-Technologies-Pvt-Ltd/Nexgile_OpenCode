@@ -13,6 +13,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { slugForFile } from '../orgs/file-name.ts'
 import { costMicroUsd } from '../runners/threads/machines.ts'
 import { isoDay, previousPeriod, type LimitKey, type Period } from './limits.ts'
 import { METER_NAMES, METERS, type Meter } from './meters.ts'
@@ -243,7 +244,7 @@ export function usageHandlers(deps: AppDeps): {
                 tx.named('usage.export_page')<{ day: string; meter: string; dimension_key: string; quantity: string }>`
                   select day::text as day, meter, dimension_key, sum(quantity)::text as quantity from usage_daily
                   where org_id = ${params.orgId} and day >= ${query.from}::date and day <= ${query.to}::date
-                    and (${cursor?.day ?? null}::date is null or (day, meter, dimension_key) > (${cursor?.day ?? null}::date, ${cursor?.meter ?? ''}, ${cursor?.key ?? ''}))
+                    ${/* the day by itself is what the index can begin at: else each page reads the whole time again */ cursor ? tx.fragment`and day >= ${cursor.day}::date and (day, meter, dimension_key) > (${cursor.day}::date, ${cursor.meter}, ${cursor.key})` : tx.fragment``}
                   group by day, meter, dimension_key
                   order by day, meter, dimension_key
                   limit ${EXPORT_PAGE}`,
@@ -262,7 +263,8 @@ export function usageHandlers(deps: AppDeps): {
             ))
           },
         })
-        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="usage-${query.from}-${query.to}.csv"`)
+        const slug = await deps.db.withOrg(params.orgId, slugForFile, { name: 'usage.export_name' })
+        ctx.responseHeaders.set('Content-Disposition', `attachment; filename="usage-${slug}-${query.from}-${query.to}.csv"`)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         ctx.responseHeaders.set('X-Content-Type-Options', 'nosniff')
         return { body, contentType: 'text/csv' }

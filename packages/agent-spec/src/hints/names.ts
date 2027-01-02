@@ -245,8 +245,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   const last = path.at(-1)
   // The names of the fields that have to be there, beside the fields themselves
   if (path.at(-2) === 'required' && typeof last === 'number') return fieldsOf(at(file, path.slice(0, -2))).filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name))
-  // An amount whose currency stands in another field of the same group
-  if (last === 'currency_field') {
+  // An amount whose currency, or a number whose unit, stands in another field of the same group
+  if (last === 'currency_field' || last === 'unit_field') {
     const beside = fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
     return here.part === 'objects' ? [...beside, ...textsOfLinked(here)] : beside
   }

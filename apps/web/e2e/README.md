@@ -117,14 +117,19 @@ of the Console. Only Chromium can be told to do it. A test that counts each lett
 NEXGILE_E2E_PRESS_AGAIN=twice NEXGILE_E2E_PRESS_AGAIN_LOG=/tmp/again.jsonl bun run test:e2e:web -- studio/branches.e2e.ts --project=chromium
 ```
 
-For the tests of Studio (`support/press-again.ts`). Every button that changes something is pressed a second time by itself: with `twice`
-while the service still works on the first press, with `lost` after the answer to the first one got lost. The person of the test
+For the tests of Studio, and with `NEXGILE_E2E_PRESS_AGAIN_IN=all` for every test (`support/press-again.ts`). Every button that changes something is
+pressed a second time by itself: with `twice` while the service still works on the first press, with `lost` after the answer to the first one got
+lost, with `refused` after the service could not do it once (a 500; nothing was done). The person of the test
 then has to get to the same end as without it, so the tests stay as they are. Each press is a line of the log: the route,
 whether it was sent with a key, and what the second press did. `locked`, `gone` and `same key` are right. `another key` or
 `no key` means that the service did it twice, or refused the second one: look whether the page then says the truth.
 `meanwhile` is the state of the button a moment after the first press; where it is `locked`, nobody can press twice by mistake.
 `says` is what the page told after the lost answer, and `saysThen` what it told after the second press was refused: nobody else was
 there, so a page that blames somebody else is wrong.
+
+With `refused` a line says more. `says` is what the page told new since the press: nothing there is a fault. `isKept`: a switch or a choice still shows what
+was not saved. `gone`: the window closed although nothing was done. `lost`: what somebody had typed or chosen there and does not stand there any more.
+A second line with `stillSays`: the second press went well, and the page still says that it went wrong.
 
 The canvas saves by itself, so there only the answer gets lost and nothing is pressed again (`itself`). A switch, a checkbox and a
 button that stays pressed are not pressed again either: they would be as they were before. The client asks by itself twice more where a request has a key or its
@@ -159,6 +164,16 @@ NEXGILE_WALK_LOG=1 NEXGILE_E2E_PICTURES=/tmp/pages bun run test:e2e:web -- every
 `every-page.e2e.ts` opens each page of Cowork, the settings and the account by its address, for an Owner and for a Viewer, at a desk and on a phone, with every part that
 is delivered off on, and with all of them off. It reads the pages from the lists of the app, so a new one is looked at from its first day. Pages of one test alone:
 `NEXGILE_WALK_ONLY='searches,settings git'`. With `NEXGILE_WALK_LOG` each finding is said at once, and the pictures are for your own eyes.
+
+### Every page, when one question has no answer
+
+```bash
+NEXGILE_WALK_LOG=1 NEXGILE_WALK_ONLY='wiki,settings git' bun run test:e2e:web -- every-request.e2e.ts --project=chromium
+```
+
+`every-request.e2e.ts` opens the same pages (`support/every-place.ts`) in an organisation that has something of most kinds, and lets each thing that a page asks the platform
+fail once. The page is as before then, or it says so and has a button that brings everything back. What a page may leave out without a word stands in the list `EXTRAS` of the
+test, with the reason: a new page belongs there only for something that nobody misses, never for a list that looks empty when it could not be read.
 
 ### What stands out
 
@@ -207,7 +222,9 @@ Somebody saves in a window, sees that they forgot something, and opens it again 
 saved shows them the values of before, and sends these when they press "Save" (`@nexgile/ui/opens-again`). With this switch each page of the web app
 and of the Console presses the button of a window once more as soon as the window is gone after a change, while the next answers are on their way,
 and a line of the file says which `field` `shows` what stood there before, and what was `saved`. Then the second window is closed. A page is right when it takes
-what it shows from the answer to the change, or opens the window when the next answer is there. Tests may be red with it, because answers come later.
+what it shows from the answer to the change, or opens the window when the next answer is there: the web app does the second one for every window
+(`src/opens-later.ts`), and the Console with `useOpensLater`. A window for something new begins with its defaults again, which is right, and stands in the
+file all the same. Tests may be red with it, because answers come later.
 
 ### Whoever opens the links first
 

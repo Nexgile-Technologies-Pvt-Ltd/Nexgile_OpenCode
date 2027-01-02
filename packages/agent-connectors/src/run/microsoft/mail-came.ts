@@ -12,7 +12,7 @@ import { isByProgram } from '../automatic.ts'
 import { inAnswer, isNotThere, isText, squeezed } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { boxOf, listed, quoted } from './common.ts'
-import { attachedTo, contentOf, folderNamed, type Mail, MOST_PAGE, SHOWN, shown } from './mail.ts'
+import { attachedTo, contentOf, folderNamed, type Mail, MOST_PAGE, PROOF, proofOf, SHOWN, shown } from './mail.ts'
 
 const MOST_TEXT = 20_000
 
@@ -41,10 +41,12 @@ const mailsSince: AppFunction = async (parts) => {
   const quiet = { ...parts, note: () => undefined }
   const read = await each(all, async (one): Promise<JsonObject | null> => {
     try {
-      const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body,internetMessageHeaders` } }, { ...box.values, mail: inAnswer(one.id, 'the number of a mail') }, { asFile: MOST_PAGE })) as unknown as Mail
+      const mail = jsonIn(await parts.ask({ method: 'GET', path: `${box.path}/messages/{mail}`, query: { $select: `${SHOWN},body,${PROOF}` } }, { ...box.values, mail: inAnswer(one.id, 'the number of a mail') }, { asFile: MOST_PAGE })) as unknown as Mail
+      const proof = proofOf(mail, parts.settings.mail_checked_by)
+      if (parts.input.onlyProven === true && proof.sender !== 'proven') return null
       const { text, files } = await contentOf(quiet, box, mail, await attachedTo(parts, box, mail))
       const headOf = (name: string) => mail.internetMessageHeaders?.find((one) => one.name.toLowerCase() === name.toLowerCase())?.value
-      return { ...shown(mail), isAutomatic: isByProgram(headOf), text: text.slice(0, MOST_TEXT).toWellFormed(), files: files.map(({ about }) => about.name) }
+      return { ...shown(mail), ...proof, isAutomatic: isByProgram(headOf), text: text.slice(0, MOST_TEXT).toWellFormed(), files: files.map(({ about }) => about.name) }
     } catch (error) {
       // somebody has just deleted it
       if (isNotThere(error)) return null

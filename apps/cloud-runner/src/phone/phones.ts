@@ -354,7 +354,7 @@ export class WorkspacePhones implements IPhonesHost {
     if (this.o.place.isSlow && !slot.isPatient) slot.isPatient = await makePatient(adb)
     if (!(await hasStarted(adb))) return null
     const service = new EmulatorService(() => this.programs.open(phonePorts(index).service))
-    const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned)
+    const phone = new AndroidPhone(adb, service, { ...PHONE_SCREEN }, onTurned, this.o.place.isSlow ? SLOW : this.scale)
     await phone.prepare()
     if ((await phone.settings()).hasNetwork) await phone.isConnected()
     return phone

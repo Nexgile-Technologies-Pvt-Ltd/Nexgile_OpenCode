@@ -158,10 +158,13 @@ test('inline visuals: chart with hover, Save as artifact twice is v2, timeline a
     await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'dark' })
     await expect(window.locator('html')).toHaveClass(/dark/)
     await expect(chart.getByTestId('inline-chart')).toHaveAttribute('data-art-theme', 'dark')
-    await chart.scrollIntoViewIfNeeded()
-    const darkBox = (await plot.boundingBox())!
-    await window.mouse.move(darkBox.x + darkBox.width * 0.82, darkBox.y + darkBox.height * 0.6)
-    await expect(tooltip).toBeVisible()
+    // The chat that was opened again still goes to its end once: on GitHub's Windows the chart moved away from under the mouse
+    await expect(async () => {
+      await chart.scrollIntoViewIfNeeded()
+      const darkBox = (await plot.boundingBox())!
+      await window.mouse.move(darkBox.x + darkBox.width * 0.82, darkBox.y + darkBox.height * 0.6)
+      await expect(tooltip).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 30_000 })
     await window.waitForTimeout(300)
     await window.screenshot({ path: testInfo.outputPath('inline-visuals-dark.png') })
     expect(pageErrors).toEqual([])

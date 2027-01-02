@@ -37,6 +37,24 @@ describe('HAVING where nothing is grouped', () => {
   })
 })
 
+describe('the largest one of a single line', () => {
+  const refused = (query: string, overLines?: number): string => { const found = checkQuestion(query, ALL, { today: '2026-12-31', limit: 500, ...(overLines && { overLines }) }); return found.ok ? 'asked' : found.problems.map(({ code, message }) => `${code}: ${message}`).join('\n') }
+  test('is the sum of everything, so it is refused with the way to the largest one', () => {
+    for (const query of ['SELECT turnover FROM order ORDER BY turnover DESC LIMIT 1', "SELECT claims_per_thousand WHERE during('2026') ORDER BY 1 DESC LIMIT 1"]) expect([query, refused(query)]).toEqual([query, expect.stringContaining('without GROUP BY there is only one')])
+    // the way is told where somebody may go it
+    const WAY = 'SELECT max(turnover) FROM (SELECT order_no, turnover FROM order GROUP BY order_no), with the WHERE inside.'
+    expect([refused('SELECT turnover FROM order ORDER BY turnover DESC LIMIT 1', 500).includes(WAY), refused('SELECT turnover FROM order ORDER BY turnover DESC LIMIT 1').includes('SELECT max(')]).toEqual([true, false])
+    expect(said('select sum(net_amount) from order order by sum(net_amount) desc limit 1')).toEqual([expect.stringContaining('without GROUP BY there is only one, with the number of all rows together')])
+  })
+  test('an order that chooses nothing is no mistake, and the smallest one is refused as the largest one is', () => {
+    for (const query of ['SELECT turnover FROM order ORDER BY 1', 'SELECT count(*) AS n FROM order ORDER BY n LIMIT 7']) expect([query, refused(query)]).toEqual([query, 'asked'])
+    expect(refused('SELECT turnover FROM order ORDER BY turnover LIMIT 1')).toContain('without GROUP BY there is only one')
+  })
+  test('with lines to choose from it is as it was', () => {
+    for (const query of ['select region, turnover from order group by region order by turnover desc limit 1', 'select order_day, net_amount from order order by net_amount desc limit 1', 'select turnover from order limit 1']) expect([query, said(query)]).toEqual([query, []])
+  })
+})
+
 describe('a time that stands only where rows are looked for', () => {
   const always = starting(COUNTED_ALWAYS)
   test('is said, because the number beside it is then of all days', () => {
@@ -91,6 +109,38 @@ describe('a time that only puts the lines in order, or chooses them', () => {
       `SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region ORDER BY before DESC`, `SELECT c.region, ${then} FROM customer c GROUP BY c.region ORDER BY ${then} DESC`, `SELECT c.region, turnover, ${then} AS before FROM customer c GROUP BY c.region ORDER BY before DESC`,
       `SELECT c.region, turnover FROM customer c WHERE during('2025') GROUP BY c.region ORDER BY ${then} DESC`, 'SELECT c.region, turnover FROM customer c GROUP BY c.region HAVING claims > 2 ORDER BY turnover DESC', `SELECT c.region FROM customer c GROUP BY c.region ORDER BY ${then} DESC`,
     ]) expect([query, always(query)]).toEqual([query, []])
+  })
+})
+
+describe('a time that only the number has that is shown', () => {
+  const always = starting(COUNTED_ALWAYS)
+  const then = "turnover FILTER (WHERE during('2025'))"
+  const by = (what: string) => [`Counted over all days: "Turnover" decides ${what} by all days, and what is shown has a time.`]
+  test('is said, because all days decide which lines there are, or their order', () => {
+    expect(always(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING turnover > 50`)).toEqual(by('which lines there are'))
+    expect(always(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region ORDER BY turnover DESC LIMIT 3`)).toEqual(by('the order of the lines'))
+    expect(always(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING turnover > 50 ORDER BY turnover DESC`)).toEqual(by('the order of the lines and which lines there are'))
+    expect(always(`SELECT c.region, 100 * ${then} / 7 AS share FROM customer c GROUP BY c.region HAVING 2 * turnover > 50`)).toEqual(by('which lines there are'))
+    expect(always(`SELECT c.name, ${then} AS before FROM invoice i JOIN customer c ON i.customer_no = c.account_no GROUP BY c.name HAVING turnover > 50`, ONE)).toEqual(by('which lines there are'))
+  })
+  test('and not when it chooses by the same time, or the number of all days stands there too, or another one chooses', () => {
+    for (const query of [
+      `SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING ${then} > 50`, `SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING before > 50 ORDER BY before`, `SELECT c.region, turnover, ${then} AS before FROM customer c GROUP BY c.region HAVING turnover > 50`,
+      `SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING claims > 2`, "SELECT c.region, turnover FROM customer c WHERE during('2025') GROUP BY c.region HAVING turnover > 50", 'SELECT c.region, turnover FROM customer c GROUP BY c.region HAVING turnover > 50',
+    ]) expect([query, always(query)]).toEqual([query, []])
+  })
+  test('in HAVING a name that stands behind AS is what it names, also when a number of the company is called so', () => {
+    const asks = (query: string) => {
+      const found = checkQuestion(query, ALL, { today: '2026-12-31', limit: 500 })
+      return found.ok ? found.question.across?.asked.map(({ number, wanted }) => [number.id, wanted.days]) : found.problems
+    }
+    const same = asks(`SELECT c.region, ${then} AS turnover FROM customer c GROUP BY c.region HAVING turnover > 50`)
+    expect(same).toEqual(asks(`SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region HAVING ${then} > 50`))
+    expect(same).toEqual([['turnover', expect.any(Array)]])
+    expect(always(`SELECT c.region, ${then} AS turnover FROM customer c GROUP BY c.region HAVING turnover > 50`)).toEqual([])
+    // one number below the name of another one is refused before anybody asks which of them HAVING means (misread.ts)
+    expect(asks('SELECT c.region, claims AS turnover FROM customer c GROUP BY c.region HAVING turnover > 2')).toEqual([expect.objectContaining({ code: 'two_meanings' })])
+    expect(asks('SELECT c.region, round(turnover) AS turnover FROM customer c GROUP BY c.region HAVING turnover > 2')).toEqual([['turnover', null]])
   })
 })
 

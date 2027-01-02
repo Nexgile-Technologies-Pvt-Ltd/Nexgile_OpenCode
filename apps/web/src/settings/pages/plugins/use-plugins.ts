@@ -43,7 +43,7 @@ export function usePluginList(orgId: string, { q, show, marketplaceId }: Filters
       const next = offset + ORG_PLUGIN_LIMITS.page
       return { items: page.plugins, nextCursor: next < page.total ? String(next) : null, total: page.total }
     },
-    { keyOf: ({ id }) => id, quiet: true },
+    { keyOf: ({ id }) => id, quiet: true, counts: true },
   )
   const was = useRef(listIs)
   useEffect(() => {

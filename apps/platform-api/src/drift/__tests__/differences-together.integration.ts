@@ -186,7 +186,9 @@ describe('the list', () => {
     expect(await found(`keep.ts  deletes\t${order}`)).toEqual([2])
     expect([await found('#2'), await found(`#2 ${basket}`)]).toEqual([[2], []])
     // a sign of a pattern is a sign
-    for (const sign of ['%', '_%', '\\', "'", '"', '*']) expect([sign, await found(sign)]).toEqual([sign, []])
+    for (const sign of ['%', '_%', '\\', '"', '*']) expect([sign, await found(sign)]).toEqual([sign, []])
+    // an apostrophe does not count (#2512): alone, nothing is typed yet
+    expect(await found("'")).toEqual([1, 2, 3])
     expect(await found('_DAYS')).toEqual([1, 2, 3])
     expect(await found('zebra')).toEqual([])
     // with the other filters, and in pages: the number is the one of all pages

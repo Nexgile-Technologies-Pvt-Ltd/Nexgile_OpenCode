@@ -26,7 +26,7 @@ import { makePath } from '../../case-tests/sets/address.ts'
 import { judgePath, MOST_TICKED } from '../../quality/rounds/address.ts'
 import { beginPath } from '../../rechecks/address.ts'
 import { besideTime } from '../cards.ts'
-import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
+import { addressOf, BAD, type Beside, besideOf, type Filter, filterOf, HAS, isMore, OF_ANSWERS, OF_SOURCES, queryOf, valuesOf, withFields, withTime } from '../filter.ts'
 import { filterWords, timeWords } from '../find-words.ts'
 import { timesIn } from '../times.ts'
 import { ActionsOfNumber } from './ActionsOfNumber.tsx'
@@ -35,7 +35,8 @@ import { NumbersTable, type Pressed, RunCharts } from './RunCharts.tsx'
 import { RunFilter } from './RunFilter.tsx'
 import { RunTable } from './RunTable.tsx'
 import type { RunUsesProps } from './RunUses.tsx'
-import { RunViews } from './RunViews.tsx'
+import { RunViews, type WantedFile } from './RunViews.tsx'
+import type { SettleProps } from './Settle.tsx'
 import { useColumns } from './use-columns.ts'
 
 const EVERY_MS = 5_000
@@ -54,18 +55,23 @@ const NONE: ReadonlySet<string> = new Set()
 /** One line, and only where somebody has begun one. */
 const RECHECKS = { path: 'runs/rechecks/open', load: async () => (await withLateTexts(import('../../rechecks/OpenRechecks.tsx'), 'rechecks')).OpenRechecks }
 /** Only for areas that have the part `run_questions`. */
-const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).AskRuns }
-const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.problem', 'severity')).RunFiles }
+const ASK = { path: 'runs/ask', load: async () => (await withLateTexts(import('../ask/AskRuns.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.ask', 'runs.asker', 'runs.fact', 'runs.find', 'runs.list', 'runs.problem', 'severity')).AskRuns }
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./RunFiles.tsx'), 'content.harm', 'content.kind', 'content.mark', 'runs.asker', 'runs.fact', 'runs.files', 'runs.find', 'runs.list', 'runs.lot', 'runs.problem', 'severity')).RunFiles }
 /** A button above the table, whose dialog is for whoever wants other columns: the table does not wait for it. */
 const COLUMNS = { path: 'runs/columns', load: async () => (await withLateTexts(import('./RunColumns.tsx'), 'runs.cards', 'runs.column', 'runs.rows')).RunColumns }
 /** Below the charts, after a press. */
-const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'runs.find')).RunUses }
-const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+const SETTLE = { path: 'runs/settle', load: async () => (await withLateTexts(import('./Settle.tsx'), 'runs.behind')).Settle }
+const USES = { path: 'runs/uses', load: async () => (await withLateTexts(import('./RunUses.tsx'), 'agents.stop', 'agents.stop.covers', 'runs.find')).RunUses }
+const BESIDE_LIST = { path: 'runs/beside', load: async () => (await withLateTexts(import('./RunBeside.tsx'), 'content.harm', 'content.kind', 'content.mark', 'quality.problem', 'quality.result', 'runs.asker', 'runs.column', 'runs.fact', 'runs.find', 'runs.list', 'runs.panel', 'runs.problem', 'runs.rows', 'runs.values', 'severity')).RunBeside }
+
+const isOne = (some: readonly string[], one: string): boolean => some.includes(one)
+const isMadeHere = (area: ConsolePageProps['area'], one: (typeof HAS)[number]): boolean =>
+  one === 'score' ? cardsFor(area).includes('scores') : isOne(OF_SOURCES, one) ? isHere({ feature: 'across' }, area) : !isOne(OF_ANSWERS, one) || isHere({ feature: 'answer_sources' }, area)
 
 /** What can be asked here: a part that is off has made nothing of it. What the address asks already stays, also after the part was turned off. */
 const hasFor = (area: ConsolePageProps['area'], filter: Filter): Array<(typeof HAS)[number]> => {
   const asked = new Set(valuesOf(filter, 'has').map((one) => one.replace(/^-/, '')))
-  return HAS.filter((one) => asked.has(one) || (one === 'score' ? cardsFor(area).includes('scores') : !(OF_SOURCES as readonly string[]).includes(one) || isHere({ feature: 'across' }, area)))
+  return HAS.filter((one) => asked.has(one) || isMadeHere(area, one))
 }
 
 export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
@@ -106,7 +112,7 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   const chosen = views.data?.views.find(({ id }) => id === viewId)
   /** What is open below the charts. */
   /** What the filter finds is wanted as such a file. */
-  const [files, setFiles] = useState<'csv' | 'jsonl' | null>(null)
+  const [files, setFiles] = useState<WantedFile | null>(null)
   const [detail, setDetail] = useOpened<'table' | 'uses' | null>('detail', null)
   /** The runs that somebody has chosen to compare, by their id. They stay while the list goes on. */
   const [compared, setCompared] = useOpened<ReadonlySet<string>>('compared', NONE)
@@ -133,6 +139,8 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   useHeard(() => (list.data && count !== undefined ? (rows.length === 0 ? nothingOn(t, before, t('runs.find.nothing')) : count) : null), { when: JSON.stringify([filter, before]) })
   const pressedPath = ({ from: first, to: end, isBad }: Pressed): string => pathOf(withFields(withTime(filter, { from: first, to: end }), isBad ? { state: BAD } : {}))
   const isEmpty = found?.hasRuns === false
+  /** The area does not say what one person has used, and the filter names somebody. */
+  const isOfOne = numbers.error?.reason === 'people'
   const pale = isPale && old.is === 'known' ? { numbers: old.numbers, name: besideTime(texts, old.time) } : null
   const isBeside = useIsWide(BESIDE)
   const look = { rows: by, sort, order, columns: columns.shown.map((column) => ({ ...column })) }
@@ -157,10 +165,15 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
         </div>
       }
     >
-      {files && <OpenPage page={FILES} area={area} format={files} filter={filter} words={filterWords(texts, filter, choices, timeZone)} look={look} count={found?.runs} timeZone={timeZone} onClose={() => setFiles(null)} />}
+      {files && <OpenPage page={FILES} area={area} what={files} filter={filter} words={filterWords(texts, filter, choices, timeZone)} look={look} count={found?.runs} timeZone={timeZone} onClose={() => setFiles(null)} />}
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
       {seesAll && !isEmpty && <OpenPage page={RECHECKS} area={area.id} isQuiet />}
-      {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
+      {isOfOne && (
+        <div className="mb-4">
+          <Notice>{t('runs.find.people')}</Notice>
+        </div>
+      )}
+      {!isEmpty && !isOfOne && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
       <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
         <RunFilter filter={filter} choices={choices} has={hasFor(area, filter)} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />
@@ -281,7 +294,9 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
               )}
             </Notice>
           )}
-          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} mayRecheck={mayRecheck} filter={filter} onNone={() => setCompared(NONE)} />
+          <Compare area={area.id} compared={compared} mayJudge={mayJudge} mayMakeTests={mayMakeTests} mayRecheck={mayRecheck} filter={filter} onNone={() => setCompared(NONE)}
+            settle={valuesOf(filter, 'has').includes('left') && maySee({ needs: 'runs.settle' }, area.roles) ? { refresh: () => void Promise.all([asks.refresh(), numbers.refresh()]), at: asks.at } : null}
+          />
           <ListPages
             label={t('runs.list.pages')}
             back={before ? { text: t(sort === 'at' && order === 'desc' ? 'runs.list.newest' : 'runs.rows.first'), go: () => go(filter) } : null}
@@ -351,12 +366,15 @@ function Search({ search, onSearch }: { search: string; onSearch(search: string)
 }
 
 /** Stays at the lower edge of the window, so that nobody has to look for it after a long list. */
-function Compare({ area, compared, mayJudge, mayMakeTests, mayRecheck, filter, onNone }: { area: string; compared: ReadonlySet<string>; mayJudge: boolean; mayMakeTests: boolean; mayRecheck: boolean; filter: Filter; onNone(): void }) {
+function Compare({ area, compared, mayJudge, mayMakeTests, mayRecheck, filter, settle, onNone }: { area: string; compared: ReadonlySet<string>; mayJudge: boolean; mayMakeTests: boolean; mayRecheck: boolean; filter: Filter; /** Where the list is of those that ended in the middle. */ settle: Pick<SettleProps, 'refresh' | 'at'> | null; onNone(): void }) {
   const { t } = useTexts()
   const ids = [...compared]
+  /** Of some of them it could not be said, and they are not in the list any more. */
+  const [note, setNote] = useState<string | null>(null)
   const bar = useKeptBar()
   return (
     <Said when={ids.length} className="sticky bottom-2 z-10 mt-3 empty:hidden">
+      {ids.length === 0 && note !== null && <p className="rounded-lg border bg-floating px-4 py-2 text-label shadow-elev-2">{note}</p>}
       {ids.length > 0 && (
         <div ref={bar} data-kept-bar className="flex flex-wrap items-center gap-3 rounded-lg border bg-floating px-4 py-2 text-label shadow-elev-2">
           <p className="font-semibold">{t('runs.find.chosen', { count: ids.length })}</p>
@@ -370,6 +388,16 @@ function Compare({ area, compared, mayJudge, mayMakeTests, mayRecheck, filter, o
           {mayJudge && (ids.length <= MOST_TICKED ? <LinkButton to={judgePath(area, { filter, runs: ids })}>{t('runs.find.judge.chosen', { count: ids.length })}</LinkButton> : <p className="text-secondary">{t('runs.find.judge.tooMany', { most: MOST_TICKED })}</p>)}
           {mayMakeTests && ids.length <= MOST_TICKED && <LinkButton to={makePath(area, { runs: ids })}>{t('runs.find.tests.chosen', { count: ids.length })}</LinkButton>}
           {mayRecheck && ids.length <= MOST_TICKED && <LinkButton to={beginPath(area, { runs: ids })}>{t('runs.find.recheck.chosen', { count: ids.length })}</LinkButton>}
+          {settle && ids.length <= MOST_TICKED && (
+            <OpenPage<SettleProps>
+              page={SETTLE} isQuiet area={area} runs={ids} isChosen {...settle}
+              onDone={(said) => {
+                setNote(said)
+                onNone()
+                settle.refresh()
+              }}
+            />
+          )}
           <Button onClick={onNone}>{t('runs.find.compare.none')}</Button>
         </div>
       )}

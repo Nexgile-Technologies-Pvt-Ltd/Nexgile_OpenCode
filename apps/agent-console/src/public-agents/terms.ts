@@ -3,6 +3,7 @@ import { clearOf, isUnclear } from '@nexgile/agent-spec/answers'
 import { MOST_TERMS, PUBLIC_NAME, siteOf } from '@nexgile/agent-spec/public-window'
 import type { ApiError, CallInput } from '../api/client.ts'
 import type { TextKey, TextValues } from '../i18n/index.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import type { Choice, Opened, OpenedAgent } from './words.ts'
 
 type Body = Omit<NonNullable<CallInput<'public_agents.open'>['body']>, 'package' | 'agent' | 'reason'>
@@ -40,7 +41,10 @@ const amountIn = (typed: string): string | null => {
   const text = typed.trim().replace(',', '.')
   return /^\d{1,6}(?:\.\d{1,6})?$/.test(text) && Number(text) > 0 && Number(text) <= MOST_TERMS.dayUsd ? text : null
 }
-const wholeIn = (typed: string, most: number): number | null => (/^\d{1,7}$/.test(typed.trim()) && Number(typed) >= 1 && Number(typed) <= most ? Number(typed) : null)
+function wholeIn(typed: string, most: number): number | null {
+  const number = wholeNumberOf(typed)
+  return number !== null && number >= 1 && number <= most ? number : null
+}
 
 /** The terms for the Runtime, or what is not right yet, by the name of its field. */
 export function termsIn(draft: TermsDraft): { terms: Body } | { problems: Problems } {
@@ -63,7 +67,7 @@ export function termsIn(draft: TermsDraft): { terms: Body } | { problems: Proble
   const [perVisitor, perNetwork, keepDays] = [whole('perVisitor'), whole('perNetwork'), whole('keepDays')]
   const forAll = draft.forAll.trim() === '' ? null : whole('forAll')
   const dayUsd = amountIn(draft.dayUsd)
-  if (isUnclear(draft.dayUsd.trim())) problems.dayUsd = { text: 'inbox.field.unclear' }
+  if (isUnclear(draft.dayUsd.trim())) problems.dayUsd = { text: 'unsure.number' }
   else if (dayUsd === null) problems.dayUsd = { text: 'public.wrong.amount' }
   if (Object.keys(problems).length > 0) return { problems }
   // what somebody typed for a window that they do not want is not kept, and what is wrong in it holds nothing up

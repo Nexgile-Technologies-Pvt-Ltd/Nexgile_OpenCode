@@ -8,6 +8,7 @@ import { isObjectPlace, isWay, nameOfId, objectPlace, placeId, Reach, thingPlace
 import { keyFields, leadingPart, type BusinessObject, type MapThing, type ObjectField } from '@nexgile/agent-spec/schema'
 import { commentForModel, type DraftModelRequest } from '../../from-sql/model.ts'
 import { isClosed, shownNames } from './shown.ts'
+import type { StateAsked, StateSeen } from './states.ts'
 import { nameOfLanguage } from '../language.ts'
 
 /** Goes into the source of each number of a model. A change of the instructions below gets a new number. */
@@ -42,6 +43,8 @@ export interface NumbersGiven {
   isOpen?(object: BusinessObject): boolean
   /** A thing of which nobody has spoken yet, for a number that no thing of the map can hold. Null: this table can be none. */
   ownThing?(object: BusinessObject): MapThing | null
+  /** How the source of a column writes a state. Undefined: nobody has looked yet. */
+  stateOf?(asked: StateAsked): StateSeen | undefined
   /** The code of the language in which titles and sentences are written. */
   language: string
 }
@@ -111,8 +114,14 @@ const shorter = (words: string | undefined, most: number): string => { const sho
 function columnLine(name: string, shown: string, field: ObjectField, isCurrency: boolean): string {
   const kind = KINDS[`${field.type}${'format' in field && field.format ? ` ${field.format}` : ''}`] ?? field.type
   const values = 'enum' in field && field.enum ? field.enum.slice(0, 20).map((one) => JSON.stringify(one)).join(', ') : ''
-  const words = [shown === name ? (field.title !== undefined && field.title !== name ? quoted(shorter(field.title, 80)) : '') : `${name} in the source`, shorter(field.description, 200), values && `one of ${values}`, isCurrency ? 'the currency of the amounts of this row, and there are several' : '']
+  const words = [shown === name ? (field.title !== undefined && field.title !== name ? quoted(shorter(field.title, 80)) : '') : `${name} in the source`, shorter(field.description, 200), values && `one of ${values}`, isCurrency ? 'the currency of the amounts of this row, and there are several' : '', countedIn(field)]
   return `  ${shown}: ${[kind, ...words.filter(Boolean)].join('. ')}`
+}
+
+/** In what it is counted. Without it a model writes a sum over kilograms and pieces. */
+function countedIn(field: ObjectField): string {
+  const { unit, unit_field: holder } = field as { unit?: string; unit_field?: string }
+  return unit !== undefined ? `counted in ${unit}` : holder !== undefined ? `counted in the unit that ${holder} names in each row: add up only the rows of one unit` : ''
 }
 
 interface Shown { id: string; text: string }
@@ -187,6 +196,12 @@ export function numbersQuestions(given: NumbersGiven): NumbersQuestion[] {
     return { request: { instructions: ASK(given.language), text: data, answer: ANSWER, maxOutputTokens: 16_000 }, data }
   })
 }
+
+/** The same question once more, for a model that gave none at all: of eleven tables of a company, asked twelve times, a good one said twice that there is nothing to count (#2519). */
+export const noneYet = `You said:
+{"numbers":[]}
+
+These tables are in use, so people count what is in them. Give "numbers" once more. Go through the tables one by one: how many there are of what stands in it, what they are worth together where it has an amount, how many of them are still open where it says so, and how long something takes where it has two days. Leave out what is counted already. Give an empty list only when none of these tables can give one.`
 
 /** The same question once more, for what it forgot: a model gives the numbers that stand in its sentences, and few of those that a table can give beside them. */
 export const moreBeside = (taken: readonly { id: string; title: string }[]): string =>

@@ -13,6 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import { specFinished, type FinishItemStatus, type FinishWorkflow } from '@nexgile/spec-model/features'
 import { titleKey } from '../work-items/extract.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface Pair {
   featureId: string
@@ -43,7 +44,7 @@ export async function pairsOf(tx: OrgTx, projectId: string): Promise<Pair[]> {
     select id, name, title from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'feature' and spec_id is null and deleted_at is null and retired_at is null
       ${isAny ? tx.fragment`` : tx.fragment`and id in (select unnest(${uuidArray(named)}::uuid[]))`}
-    order by lower(title), id`
+    order by ${nameOrder(tx, tx.fragment`title`)}, id`
   const byTitle = Map.groupBy(features, (f) => titleKey(f.title))
   const specOf = new Map<string, (typeof specs)[number]>()
   for (const { featureId, specId, state } of joins) {

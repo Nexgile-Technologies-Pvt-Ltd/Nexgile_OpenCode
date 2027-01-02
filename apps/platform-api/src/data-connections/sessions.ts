@@ -181,14 +181,20 @@ export class DataSessions {
   }
 
   /** Rejects with a `SqlFailure` without a secret in it, or with the reason of `signal`. */
-  private async run<T>(open: Turned, signal: AbortSignal, work: (session: Session) => Promise<T>): Promise<T> {
+  private async run<T>(open: Turned, signal: AbortSignal, work: (session: Session, spentMs: number) => Promise<T>, withinMs = Infinity): Promise<T> {
     const kept = this.of(open)
     // whether a source is back is asked once
     const tries = open.turn.isTry ? 1 : TRIES
     let used: Session | null = null
+    /** What the database took for the tries that it ended itself. */
+    let spentMs = 0
     for (let attempt = 1; ; attempt++) {
+      let begun = performance.now()
       try {
-        return await kept.pool.use(signal, (session) => work(used = session), TURN_WITHIN_MS)
+        return await kept.pool.use(signal, (session) => {
+          begun = performance.now()
+          return work(used = session, spentMs)
+        }, TURN_WITHIN_MS)
       } catch (error) {
         // it can go on over there after nobody waits for it here
         const isOver = (used as Session | null)?.isOver ?? null
@@ -197,9 +203,16 @@ export class DataSessions {
         // an old connection had ended, which says nothing of how the source is now
         if (error instanceof GoneBefore && attempt < TRIES) continue
         if (!(error instanceof SqlFailure)) throw error
+        const waitMs = 500 * attempt ** 2
         // nothing was asked yet, and it passes in a moment
         if (error.mayPass && error.kind === 'not_sent' && attempt < tries) {
-          await Bun.sleep(500 * attempt ** 2)
+          await Bun.sleep(waitMs)
+          continue
+        }
+        // something else needed the same table: a copy of a database ends a question that is in the way of a change that it has to write. It gave nothing, and a question changes nothing. All tries
+        // together have the time of one
+        if (error.mayPass && error.code === 'conflict' && attempt < TRIES && (spentMs += performance.now() - begun) + waitMs < withinMs) {
+          await Bun.sleep(waitMs)
           continue
         }
         const message = withoutSecrets(error.message, kept.secrets)
@@ -216,8 +229,10 @@ export class DataSessions {
   /** `person`: whom the rules of the database itself hear about, and the tables that have to have one. */
   read(open: Turned, { sql, rows, isInLists = false, questionId, person = null, taken }: { sql: string; rows: number; isInLists?: boolean; questionId: string; person?: Reader | null; taken?: Taken | undefined }, signal: AbortSignal): Promise<RawAnswer> {
     const timeoutMs = open.limits.seconds * 1000
-    return this.run(open, signal, (session) =>
-      session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true, ...(isInLists && { isInLists }) }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person, taken, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
+    return this.run(open, signal, (session, spentMs) => {
+      const leftMs = Math.ceil(timeoutMs - spentMs)
+      return session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true, ...(isInLists && { isInLists }) }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person, taken, timeoutMs: leftMs, withinMs: leftMs + WAKE_MS }, signal)
+    }, timeoutMs)
   }
 
   /** What the database hides from the account in these tables, in their order (hides.ts). Each is asked about once in ten minutes. Rejects as a question does. */

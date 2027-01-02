@@ -34,6 +34,7 @@ import { forgetRuleChanges } from './feature-rules.ts'
 import { retiredFeatures } from './retirement/store.ts'
 import { getSpecRow, limitReached, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 import { ofToday } from './past-work/today.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 const featureNotFound = () => new ApiError('not_found', 'A feature document was not found in this project.')
 const featureRetired = (title: string) => new ApiError('conflict', `The feature "${title}" is retired, so no spec can change it. Bring it back first.`, { details: { reason: 'feature_retired' } })
@@ -56,7 +57,7 @@ export async function specFeatures(tx: OrgTx, specId: string): Promise<SpecFeatu
     from spec_feature_links l
     join spec_documents d on d.org_id = l.org_id and d.id = l.document_id and d.deleted_at is null and d.kind = 'feature'
     where l.org_id = ${tx.orgId} and l.spec_id = ${specId}
-    order by lower(d.title), d.name, d.id
+    order by ${nameOrder(tx, tx.fragment`d.title`)}, d.name, d.id
     limit ${MAX_FEATURES_PER_SPEC}`
   return rows.map(featureJson)
 }
@@ -84,7 +85,7 @@ export async function setSpecFeatures(tx: OrgTx, ctx: SpecsContext, actor: Specs
         select title from spec_documents
         where org_id = ${tx.orgId} and project_id = ${spec.projectId} and spec_id is null and kind = 'feature' and deleted_at is null
           and retired_at is not null and id = any(${`{${left.join(',')}}`}::uuid[])
-        order by lower(title), id
+        order by ${nameOrder(tx, tx.fragment`title`)}, id
         limit 1`
       throw retired ? featureRetired(retired.title) : featureNotFound()
     }

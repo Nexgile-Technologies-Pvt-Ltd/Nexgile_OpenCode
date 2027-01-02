@@ -224,6 +224,7 @@ function ApproverDialog(props: RuleDialogProps) {
 const SMALL = `${FIELD} h-9 w-full text-label-sm`
 
 function ContentDialog(props: RuleDialogProps) {
+  const id = useId()
   const { t } = useTranslation()
   const { above } = props.now
   const [lines, setLines] = useState<readonly StudioUnitContent[]>(setOf(props.now).rules.content)
@@ -261,7 +262,7 @@ function ContentDialog(props: RuleDialogProps) {
             return (
               <li key={at} className="flex min-w-0 flex-col gap-1.5" data-rule-content={`${line.kind} ${line.place} ${line.rule}`}>
                 <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-end gap-2 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_auto]">
-                  <select value={line.kind} aria-label={t('studio.unit.content.kind', words)} aria-invalid={problem === at || undefined} onChange={(event) => change(at, { kind: event.target.value })} className={`${SMALL} max-md:col-span-2`} data-content-kind="">
+                  <select value={line.kind} aria-label={t('studio.unit.content.kind', words)} aria-invalid={problem === at || undefined} aria-describedby={problem === at ? `${id}-problem` : undefined} onChange={(event) => change(at, { kind: event.target.value })} className={`${SMALL} max-md:col-span-2`} data-content-kind="">
                     {kindsFor(hasMore, line.kind).map((kind) => <option key={kind} value={kind}>{t(`studio.unit.contentKind.${kind}`)}</option>)}
                   </select>
                   <select value={line.place} aria-label={t('studio.unit.content.place', words)} onChange={(event) => change(at, { place: event.target.value })} className={`${SMALL} max-md:col-span-2`} data-content-place="">
@@ -272,7 +273,7 @@ function ContentDialog(props: RuleDialogProps) {
                   </select>
                   <SecondaryButton onClick={() => { setProblem(null); setLines(lines.filter((_, index) => index !== at)) }} aria-label={t('studio.unit.content.remove', words)} className="grid size-9 shrink-0 place-items-center !p-0 max-md:size-11" data-content-remove=""><X aria-hidden="true" className="size-4" /></SecondaryButton>
                 </div>
-                {problem === at && <p role="alert" className="text-label-sm text-destructive" data-content-twice="">{t('studio.unit.content.twice')}</p>}
+                {problem === at && <p id={`${id}-problem`} role="alert" className="text-label-sm text-destructive" data-content-twice="">{t('studio.unit.content.twice')}</p>}
               </li>
             )
           })}

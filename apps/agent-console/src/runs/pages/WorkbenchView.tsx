@@ -50,7 +50,7 @@ export interface WorkbenchViewProps {
 }
 
 /** Only when its agent waits for a person, and that person can say yes or no right here. */
-const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'files', 'inbox.agent', 'inbox.ask', 'inbox.change', 'inbox.decide', 'inbox.done', 'inbox.field', 'inbox.files', 'inbox.hand', 'inbox.limit', 'inbox.no', 'inbox.problem', 'inbox.values', 'inbox.when', 'workbenches')).AsksOnBench }
+const ASKS = { path: 'runs/workbench/asks', load: async () => (await withLateTexts(import('./AsksOnBench.tsx'), 'content.kind', 'files', 'inbox.agent', 'inbox.ask', 'inbox.change', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.hand', 'inbox.limit', 'inbox.lost', 'inbox.no', 'inbox.problem', 'inbox.values', 'inbox.when', 'unsure', 'workbenches')).AsksOnBench }
 
 /** As often as it does something, about once a second. */
 const WATCHED_MS = 1000

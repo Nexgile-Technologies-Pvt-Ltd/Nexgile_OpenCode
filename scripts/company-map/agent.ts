@@ -21,8 +21,8 @@ export function scriptedAgent({ questions, unanswerable, oneSource, overTheMap =
     const plant = plants.get(id)
     // the second time it gives up, as an agent that was told that its count was refused
     const told = talk.filter((one) => one.startsWith('tool: '))
-    // what is counted has no day, and that was asked once: the same once more is the answer to it
-    const isMeant = told.length === 1 && told[0]!.includes('count again as it is')
+    // what is counted has no day, or nobody had seen the state that is left out, and that was asked once: the same once more is the answer to it
+    const isMeant = told.length === 1 && ['count again as it is', 'with the same statements when they are right'].some((words) => told[0]!.includes(words))
     if (told.length > 0 && !isMeant) return { calls: [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]] }
     if (plant) return { calls: [plant as [string, never]] }
     const asks = queries.get(id)

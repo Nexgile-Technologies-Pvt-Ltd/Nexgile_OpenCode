@@ -208,6 +208,23 @@ describe('what the Git settings of a folder start by themselves', () => {
     }
   });
 
+  it.skipIf(process.platform === 'win32')('an answer of Git that is lost is not "nothing", unless there is nothing in the file', () => {
+    const path = process.env.PATH;
+    writeFileSync(join(base, 'git'), '#!/bin/sh\n', { mode: 0o755 });
+    try {
+      process.env.PATH = `${base}:${path}`;
+      for (const [text, program] of [
+        ['[core]\n\tfsmonitor = ./watch.sh\n', join(repo, '.git/config')], ['[core] fsmonitor\n', join(repo, '.git/config')],
+        ['', null], ['# a comment\n\n[core]\n  ; another one\n[remote "origin"]\n', null],
+      ] as const) {
+        writeFileSync(join(repo, '.git/config'), text);
+        expect([text, gitProgramOf(repo)]).toEqual([text, program]);
+      }
+    } finally {
+      process.env.PATH = path;
+    }
+  });
+
   it('looking starts nothing', () => {
     const ran = join(base, 'ran');
     const program = join(base, 'p.sh');

@@ -14,11 +14,12 @@ test('there is a word for each way and each comparison of the Runtime', () => {
 test('what stands there is no change until somebody changes it, and then only that is sent', () => {
   expect(changedIn(USUAL, written())).toEqual({})
   expect(changedIn(USUAL, written({ limit: ' 8 ', least: 0.4 }))).toEqual({ limit: 8, least: 0.4 })
+  expect([wrongSettings(written({ length: '2,000', shared: '1.000' })), changedIn(USUAL, written({ length: '2,000', shared: '1.000' }))]).toEqual([{}, { length: 2000, shared: 1000 }])
   expect(changedIn(USUAL, written({ draft: true, draftUsd: '1,5' }))).toEqual({ draft: true, draftUsd: 1.5 })
   // money for drafts that nobody makes is no change, and nothing that could be wrong
   expect([changedIn(USUAL, written({ draftUsd: 'x' })), wrongSettings(written({ draftUsd: 'x' }))]).toEqual([{}, {}])
   // an amount that can be read in two ways is asked again, and one that is kept stands there so that it cannot be
-  for (const draftUsd of ['1.500', '1,500']) expect(wrongSettings(written({ draft: true, draftUsd }))).toEqual({ draftUsd: 'inbox.field.unclear' })
+  for (const draftUsd of ['1.500', '1,500']) expect(wrongSettings(written({ draft: true, draftUsd }))).toEqual({ draftUsd: 'unsure.number' })
   const kept = { ...USUAL, draft: true, draftUsd: 1.125 }
   expect([writtenOf(kept).draftUsd, wrongSettings(writtenOf(kept)), changedIn(kept, writtenOf(kept))]).toEqual(['1.1250', {}, {}])
   const where = [{ field: 'country', is: 'one_of' as const, values: ['DE', 'Berlin, Mitte'], today: false, orEmpty: true }]

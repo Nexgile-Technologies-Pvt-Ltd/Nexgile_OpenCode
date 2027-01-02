@@ -64,7 +64,7 @@ describe('who reads the pages, and for how much', () => {
     expect(wrongIn({ ...draft, level: 'text' }, choice('here', 'no_folder')).size).toBe(0)
     expect(wrongIn(draft, undefined).get('by')).toBe('reads.by.missing')
     for (const pagesOfFile of ['', '0', '1001', '1.5', '-3', 'ten']) expect(wrongIn({ ...draft, pagesOfFile }, choice('here')).get('pagesOfFile'), pagesOfFile).toBe('reads.pagesOfFile.wrong')
-    expect(wrongIn({ ...draft, pagesOfFile: '1000' }, choice('here')).size).toBe(0)
+    for (const pagesOfFile of ['1000', '1,000']) expect([wrongIn({ ...draft, pagesOfFile }, choice('here')).size, readingValue({ ...draft, pagesOfFile }, SETTING)['pagesOfFile']]).toEqual([0, 1000])
   })
 })
 

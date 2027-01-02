@@ -32,7 +32,8 @@
 import { createClient, type PlatformClient, type Routes } from '@nexgile/platform-client'
 import { waitingClient } from './before-call'
 import { rememberRequestId } from './last-request-id'
-import { noteAnswer, noteDone, noteRefused } from './refused-request'
+import { rememberingClient } from './catching-up'
+import { noteAnswer, noteAsked, noteDone, noteRefused, underWay } from './refused-request'
 import { safeReturnTo } from './return-to'
 import { SHELL_API_ROUTES } from './api-routes'
 import { askingClient } from './restricted-ask'
@@ -172,13 +173,17 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     ...(options.isSamePerson && { isSamePerson: options.isSamePerson }),
     fetch: (async (url: string, init: RequestInit) => {
       // OPS-04: every call starts a trace that platform-api continues (traceparent.ts)
-      const res = await baseFetch(url, withTraceparent(init))
+      const asked = noteAsked(init.method)
+      const res = await baseFetch(url, withTraceparent(init)).catch((lost: unknown) => {
+        if (asked) underWay.delete(asked)
+        throw lost
+      })
       noteServerDate(res.headers.get('date'))
       // Before the page sees the error, so "Report a problem" already carries its id
       if (res.status >= 400 && res.status !== 401) rememberRequestId(await requestIdOfAnswer(res))
       if (res.ok) noteDone(init.method, url)
       // What a form holds when it closes now was not sent (`closed-typing.ts`)
-      noteAnswer(init.method, res.status)
+      noteAnswer(init.method, res.status, asked)
       if (res.status === 401) {
         reauth = await reauthOf(res)
         // so that the notice after the sign-in goes away once the same request went well (`refused-request.ts`)
@@ -250,7 +255,7 @@ export function setSamePersonHandler(handler: (me: unknown) => boolean): void {
 /** Whether that answer of `GET /api/v1/me` is still that of the person whose page this is, for a client of the tab's own. */
 export const isSamePerson = (me: unknown): boolean => samePersonHandler(me)
 
-const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformClient({
+const tabClient = rememberingClient(waitingClient(askingClient(noticingClient(createWebPlatformClient({
   onUnauthorized: url => unauthorizedHandler(url),
   onOrgSuspended: () => orgSuspendedHandler(),
   onSsoRequired: url => ssoRequiredHandler(url),
@@ -258,7 +263,7 @@ const tabClient = waitingClient(askingClient(noticingClient(createWebPlatformCli
   onAddressRefused: (details, url) => addressRefusedHandler(details, url),
   onOwnKeyRefused: (details, url) => ownKeyRefusedHandler(details, url),
   isSamePerson,
-}))))
+})))))
 let tabToken: string | null = null
 
 /** The tab's client. It asks the person before a text that rests on restricted sources goes on (TRC-9), and before a setting that is kept in code is changed by hand (CLI-10), wherever that is. */

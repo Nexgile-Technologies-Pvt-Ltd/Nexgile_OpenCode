@@ -4,6 +4,11 @@ import type { TableNames } from '../across/told.ts'
 
 const namesDays = (text: string): boolean => /\bduring\s*\(/i.test(text) || daysIn(text) !== ''
 
+const AGO = /(?<![\p{L}\p{M}])(?:ago|vor|il y a|hace|fa|há|atrás|geleden|पहले|قبل|منذ)(?![\p{L}\p{M}])|[前전]$/iu
+const BY_AGE = /\b(?:days|hours|minutes)_between\s*\([^()]*\btoday\s*\(\s*\)\s*\)\s*(?:[<>]=?|=|between\b)|[<>]=?\s*today\s*\(\s*\)/i
+/** "Parcels that left us more than 30 days ago", asked as `days_between(sent_on, today()) > 30`: the query has the time that is meant. `meant`: the words of the question, such as "30 days ago". */
+export const isByAge = (meant: string, query: string): boolean => AGO.test(meant) && BY_AGE.test(query)
+
 /**
  * Whether the time of a query is the one of this column: `turnover FILTER (WHERE during('2026-12')) AS december, complaints` is of December only in its first one. What stands in WHERE holds for
  * all of them. What stands in ORDER BY and HAVING puts the rows in order or chooses them, and the number that is shown beside them is still of all days. `at`: the place of the column behind SELECT. What nobody can read is of some time when the query names one.
@@ -11,8 +16,9 @@ const namesDays = (text: string): boolean => /\bduring\s*\(/i.test(text) || days
 export function isOfSomeTime(asked: string, at: number | null = null): boolean {
   // `turnover AS turnover_2022` is of no time
   const query = withPlainNames(asked)
-  const parsed = at === null ? null : parseQuery(query, { mayChoose: true })
-  if (!parsed?.ok) return namesDays(query)
+  const parsed = at === null ? null : parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  // `SELECT avg(turnover) FROM (SELECT …)`: the time stands inside, and holds for all that is made of its lines
+  if (!parsed?.ok || parsed.query.around) return namesDays(query)
   const { items, orderBy, having } = parsed.query
   // each column as it is written, and with it those that it names: `december / november AS growth`
   const own = new Set<number>([at!])
@@ -85,8 +91,8 @@ const A_TIME = /(\bduring\s*\([^()']*)'(?:[^']|'')*'|'\d{4}-\d\d(?:-\d\d)?(?:[T 
 
 /** "How many were it on 31 December, and how many a year before?": these columns count the same, and each of them at another time. */
 export function isOneAtTimes(query: string, columns: readonly number[]): boolean {
-  const parsed = parseQuery(query, { mayChoose: true })
-  if (!parsed.ok || columns.length < 2) return false
+  const parsed = parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  if (!parsed.ok || parsed.query.around || columns.length < 2) return false
   const written = columns.map((at) => { const one = parsed.query.items[at]; return one ? query.slice(one.from, one.to).replace(/\s+as\s+\S+\s*$/i, '').replace(/\s+/g, ' ').toLowerCase() : '' })
   return new Set(written).size === columns.length && new Set(written.map((text) => text.replace(A_TIME, (_, call?: string) => `${call ?? ''}''`))).size === 1
 }

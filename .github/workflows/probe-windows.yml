@@ -13,12 +13,12 @@ jobs:
   probe:
     name: Probe, ${{ matrix.part }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15]
-        part: [walk, programs]
+        os: [windows-2025]
+        part: [kit, started, program, format, runtime-1, runtime-2, runtime-3, runtime-4]
     defaults:
       run:
         shell: bash
@@ -47,7 +47,10 @@ jobs:
             programs) set -- packages/adk/src/cli/dev packages/adk/src/worker ;;
             kit) set -- packages/adk ;;
             format) set -- packages/agent-spec packages/agent-ontology packages/agent-connectors packages/data-across packages/file-readers packages/protect ;;
-            runtime) set -- packages/agent-runtime/src ;;
+            runtime-1) set -- packages/agent-runtime/src/[a-b]*/ packages/agent-runtime/src/connectors/app/ ;;
+            runtime-2) set -- $(ls -d packages/agent-runtime/src/c*/ packages/agent-runtime/src/connectors/*/ | grep -v '/connectors/$' | grep -v '/connectors/app/$') packages/agent-runtime/src/__tests__/ ;;
+            runtime-3) set -- packages/agent-runtime/src/[d-o]*/ ;;
+            runtime-4) set -- packages/agent-runtime/src/[p-z]*/ ;;
             program) set -- apps/agent-runtime/src ;;
             started)
               "$PGBIN/initdb" -D "$RUNNER_TEMP/pg" -U postgres -A trust -E UTF8 --no-locale > logs/initdb.log 2>&1
@@ -55,11 +58,11 @@ jobs:
               export TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres
               (cd packages/adk && bun run build)
               for f in apps/agent-runtime/src/__tests__/{command-line,command-line-check,command-line-map,command-line-things,dev,dev-bases,dev-replay,dev-runs,dev-servers,dev-worker,development,kits,test-command}.integration.ts; do
-                echo "== $f"; timeout 400 bun test --timeout 90000 "./$f" > "logs/$(basename $f).log" 2>&1; grep -aE "^\(fail\)| pass$| fail$|^error:" "logs/$(basename $f).log" | sort | uniq -c | head -40
+                echo "== $f"; timeout 400 bun test --timeout 90000 "./$f" > "logs/$(basename $f).log" 2>&1 || true; grep -aE "^\(fail\)| pass$| fail$|^error:" "logs/$(basename $f).log" | sort | uniq -c | head -40 || true
               done
               exit 0 ;;
           esac
-          timeout 2400 bun test --timeout 60000 "$@" > "logs/${{ matrix.part }}.log" 2>&1 || true
+          timeout 3000 bun test --timeout 60000 "$@" > "logs/${{ matrix.part }}.log" 2>&1 || true
           grep -aE "^\(fail\)| pass$| fail$|^Ran |^error:" "logs/${{ matrix.part }}.log" | sort | uniq -c | sort -rn | head -150
 
       - name: Keep everything that it wrote

@@ -53,6 +53,7 @@ describe('threads.json and a crash (THR-01-16)', () => {
       const child = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'] })
       await new Promise<void>(done => child.stdout!.once('data', () => done()))
       // Let it write for a while (a different time each round), then kill it as a crash would.
+      while (!existsSync(file)) await new Promise(done => setTimeout(done, 2))
       await new Promise(done => setTimeout(done, 40 + round * 37))
       const exited = new Promise(done => child.once('exit', done))
       child.kill('SIGKILL')

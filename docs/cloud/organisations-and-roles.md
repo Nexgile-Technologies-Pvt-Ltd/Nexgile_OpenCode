@@ -563,7 +563,7 @@ cannot read or change organisation A. For each pass it builds two organisations 
 - **API tokens**: a personal and a service token of B call each route that takes a token, with A's ids.
 
 Every call must answer the expected status, hold none of A's values in its body (ids, names, slugs, emails, display
-names), and leave every row of A unchanged (an md5 of A's rows before and after). It prints one summary line, for
+names), and leave every row of A unchanged (PostgreSQL writes down every write to one). It prints one summary line, for
 example `tenant isolation: 27 routes, 21 with fixtures, 6 exempt; … 0 problems; 1214 ms`, and each exemption with its
 reason. The callers of one route share what its fixture made for as long as each was refused and changed nothing;
 after a problem, or for a route whose fixture has an `expect`, the next caller gets a fixture of its own. Meta tests
@@ -582,6 +582,7 @@ fails the mixed-ids pass.
       ids: [ws.id],                                                                  // never in an answer to B
       mixed: { params: { orgId: ctx.orgB.id, workspaceId: ws.id } },                // B's org, A's resource
       // expect: 404 by default; 200 or 201 for a route about the caller's own data
+      // usesUp: the tables of A that such a call may write to: the secret of a sign-in works once, whoever brings it
     }
   },
 },

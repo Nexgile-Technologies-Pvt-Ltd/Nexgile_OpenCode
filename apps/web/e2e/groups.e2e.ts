@@ -427,8 +427,15 @@ test('@speed names of every kind, 500 groups and 1,000 people in one of them', a
   await seedDirectoryGroup(org, 'Everybody', 1_000)
   await open(page, org)
   await expect(list(page).locator('[data-group-link]')).toHaveCount(100)
+  // somebody deletes one of the first hundred meanwhile, so all behind it move up: none of them is left out
+  const groups = (offset: number) => client.call('studio.groups.list', { params: { orgId: org.id }, query: { offset } })
+  const gone = (await groups(0)).groups[50]!
+  await client.call('studio.groups.delete', { params: { orgId: org.id, groupId: gone.id }, body: {} })
   await page.locator('[data-groups-more]').click()
-  await expect(list(page).locator('[data-group-link]')).toHaveCount(200)
+  await expect.poll(() => list(page).locator('[data-group-link]').count()).toBeGreaterThan(190)
+  const links = await list(page).locator('[data-group-link]').evaluateAll(all => all.map(one => new URL((one as HTMLAnchorElement).href).searchParams.get('group')))
+  expect(links).toEqual([...(await groups(0)).groups, ...(await groups(100)).groups].map(({ id }) => id).slice(0, links.length))
+  await client.call('studio.groups.create', { params: { orgId: org.id }, body: { name: gone.name } })
   await list(page).getByRole('searchbox').fill('group 0321')
   await expect(list(page).locator('[data-group-link]')).toHaveCount(1)
   await line(page, 'Group 0321').click()

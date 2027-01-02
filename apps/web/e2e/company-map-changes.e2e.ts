@@ -516,6 +516,38 @@ test('an ERP that writes its numbers in another way: no column is gone, and the 
   } finally { await closeShop(crm.shop) }
 })
 
+test('an ERP that writes its countries in another way: no column is gone, the number would be 0, and the page says which word no row has any more', async ({ page, org, addMember }) => {
+  // as with the keys above, the service counts at the next minute of its clock: once before the change and once after it
+  test.setTimeout(420_000)
+  await addMember(org, 'admin@acme.test', 'admin')
+  erp = await connectErp(page, org)
+  const german = (word: string) => numberOf('german-customers', 'Customers in Germany', 'customer', `count(country == '${word}')`)
+  const abroad = (word: string) => numberOf('customers-abroad', 'Customers abroad', 'customer', `count(country != '${word}')`)
+  await approved(page, org, [['object', CUSTOMER], ['number', numberOf('customers', 'Customers', 'customer', 'count()')], ['number', german('DE')], ['number', abroad('DE')]])
+  await readAgain(page, org)
+  const counted = async () => (await recordOf(page, org, erp!.connectionId)).filter(({ title }) => title === 'The map counts the words by which numbers choose their rows').length
+  await expect.poll(counted, { timeout: 150_000, intervals: [2_000] }).toBeGreaterThan(0)
+  await open(page, org, 'erp')
+  await expect(box(page)).toBeHidden()
+
+  await inErp(erp, `update dbo."KNA1" set "LAND1" = case "LAND1" when 'DE' then 'DEU' when 'FR' then 'FRA' else 'USA' end`)
+  await readAgain(page, org)
+  const sentence = 'No row has DE in dbo.KNA1.LAND1 any more'
+  await expect.poll(async () => { await open(page, org, 'erp'); return line(page, sentence).count() }, { timeout: 150_000, intervals: [4_000] }).toBe(1)
+  // both numbers that need the word, and not the one that counts everybody
+  await expect(line(page, sentence)).toContainText('Customers in Germany')
+  await expect(line(page, sentence)).toContainText('Customers abroad')
+  expect(await stateOf(page, org, 'number/german-customers')).toBe('approved')
+  await inBothThemes(page)
+  expect(await layoutProblems(page)).toEqual([])
+  await shot(page, 'cmp8-words')
+  await expectNoSidewaysScroll(page, 'words')
+
+  // whoever writes the new word into both is done: there is nothing to press
+  await approved(page, org, [['number', german('DEU')], ['number', abroad('DEU')]], undefined, true)
+  await expect.poll(async () => { await open(page, org, 'erp'); return line(page, sentence).count() }, { timeout: 150_000, intervals: [4_000] }).toBe(0)
+})
+
 test('@speed 1,000 entries rest on one column that is gone: the page stands within a second, and one press brings them all back', async ({ page, org, addMember }) => {
   test.setTimeout(420_000)
   await addMember(org, 'admin@acme.test', 'admin')

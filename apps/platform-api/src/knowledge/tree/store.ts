@@ -12,6 +12,7 @@ import { everyFile } from '../files.ts'
 import { NEEDS, placeState, UPLOAD_LOST } from '../needs.ts'
 import { hiddenFolders } from '../readers/folders.ts'
 import { API_SOURCE, standsApart } from '../source-kind.ts'
+import { nameOrder } from '../../text-search/name-order.ts'
 
 export interface PlaceFolder extends TreeFolder {
   name: string
@@ -54,9 +55,8 @@ export async function placeTree(tx: OrgTx, projectId: string | null, { leaves = 
   return tree
 }
 
-/** `name` so that it sorts as a person reads it: without capitals, and with every number filled up to twenty digits. */
-const readable = (tx: OrgTx, name: SqlFragment) =>
-  tx.fragment`lower(regexp_replace(regexp_replace(${name}, '(\\d+)', ${'0'.repeat(20)} || '\\1', 'g'), '\\d*(\\d{20})', '\\1', 'g'))`
+/** A row's name in the order in which a person looks for it. */
+const ROW_NAME = (tx: OrgTx): SqlFragment => nameOrder(tx, tx.fragment`s.name`)
 
 interface LevelRow {
   kind: KnowledgeTreeItem['kind']
@@ -71,7 +71,6 @@ interface LevelRow {
   position: string | null
   /** 0 for what holds others, 1 for the rest. */
   rank: number
-  sortName: string
   id: string
 }
 
@@ -123,24 +122,23 @@ function levelRows(tx: OrgTx, projectId: string | null, folderId: string | null,
       from knowledge_files f
       where f.org_id = ${tx.orgId} and f.${place} and f.${inside} and f.status <> 'deleted' and ${isOf(tx, more.of)} and f.id not in (${pageIds(tx, projectId)})
     ),
-    sorted as (select h.*, ${readable(tx, tx.fragment`h.name`)} as "sortName" from here h),
-    shown as materialized (select * from sorted s where true ${more.further} order by s.position is null, s.position, s.rank, s."sortName", s.id limit ${more.limit}),
+    shown as materialized (select * from here s where true ${more.further} order by s.position is null, s.position, s.rank, ${ROW_NAME(tx)}, s.id limit ${more.limit}),
     files as materialized (select f.* from knowledge_files f where f.org_id = ${tx.orgId} and f.id = any(array(select "fileId" from shown where "fileId" is not null))),
     versions as materialized (select v.* from knowledge_versions v where v.org_id = ${tx.orgId} and v.file_id = any(array(select id from files)))
     select case when s."fileId" is null then 'folder' when f.kind = 'note' then 'page' else 'file' end as kind, s."fileId", s."folderId", f.document_id as "documentId", s.name,
-      v.content_type as "contentType", case when ${UPLOAD_LOST(tx)} then 'failed' else f.status end as status, ${NEEDS(tx)} as needs, s."isFromSource", s.position, s.rank, s."sortName", s.id
+      v.content_type as "contentType", case when ${UPLOAD_LOST(tx)} then 'failed' else f.status end as status, ${NEEDS(tx)} as needs, s."isFromSource", s.position, s.rank, s.id
     from shown s left join files f on f.id = s."fileId" left join versions v on v.file_id = f.id and v.version = f.current_version
-    order by s.position is null, s.position, s.rank, s."sortName", s.id`
+    order by s.position is null, s.position, s.rank, ${ROW_NAME(tx)}, s.id`
 }
 
-type Mark = [position: string | null, rank: number, sortName: string, id: string]
+type Mark = [position: string | null, rank: number, name: string, id: string]
 
-const markOf = (r: LevelRow): string => Buffer.from(JSON.stringify([r.position, r.rank, r.sortName, r.id] satisfies Mark), 'utf8').toString('base64url')
+const markOf = (r: LevelRow): string => Buffer.from(JSON.stringify([r.position, r.rank, r.name, r.id] satisfies Mark), 'utf8').toString('base64url')
 
 function readMark(cursor: string): Mark {
   try {
     const m = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown
-    if (Array.isArray(m) && m.length === 4 && (m[0] === null || typeof m[0] === 'string') && (m[1] === 0 || m[1] === 1) && typeof m[2] === 'string' && typeof m[3] === 'string' && /^[0-9a-f-]{36}$/.test(m[3])) return m as Mark
+    if (Array.isArray(m) && m.length === 4 && (m[0] === null || typeof m[0] === 'string') && (m[1] === 0 || m[1] === 1) && typeof m[2] === 'string' && typeof m[3] === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(m[3])) return m as Mark
   } catch {
     // answered below
   }
@@ -165,7 +163,7 @@ export async function readLevel(tx: OrgTx, projectId: string | null, q: Knowledg
   const [tree, hidden] = [await placeTree(tx, projectId, { leaves: false }), await hiddenFolders(tx, projectId)]
   if (folderId !== null && (!tree.has(folderId) || hidden.has(folderId))) throw new ApiError('not_found')
   const at = q.cursor === undefined ? null : readMark(q.cursor)
-  const behind = at && tx.fragment`(s.rank, s."sortName", s.id) > (${at[1]}, ${at[2]}, ${at[3]}::uuid)`
+  const behind = at && tx.fragment`(s.rank, ${ROW_NAME(tx)}, s.id) > (${at[1]}, ${at[2]}, ${at[3]}::uuid)`
   const further =
     !at ? tx.fragment``
     : at[0] === null ? tx.fragment`and s.position is null and ${behind!}`

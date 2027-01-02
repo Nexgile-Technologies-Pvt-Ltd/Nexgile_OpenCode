@@ -11,6 +11,7 @@ import { codeOf, detailString, retryAfterOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { sourceProblem } from './sources-model'
 import { folded, holdsWords } from '../../shell/find-words'
+import { compareNames } from '../by-name'
 
 /** Places shown at once; the person types to see others. */
 export const SHOWN_PLACES = 50
@@ -25,14 +26,14 @@ export const PAGE_PARTS = 20
 export const canConnectPlaces = (who: MemberStanding): boolean => memberAllows(who, 'knowledge.connect')
 
 /** The connections a place can be chosen from now, by name. `isOff`: whether folders of that system are off, which each system is by itself (SWI-2). */
-export function choosable(connections: readonly KnowledgeConnection[], locale: string, isOff: (kind: string) => boolean = () => false): KnowledgeConnection[] {
-  return connections.filter((c) => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind) && !isOff(c.kind)).sort((a, b) => a.name.localeCompare(b.name, locale))
+export function choosable(connections: readonly KnowledgeConnection[], isOff: (kind: string) => boolean = () => false): KnowledgeConnection[] {
+  return connections.filter((c) => KNOWLEDGE_CHOOSABLE_KINDS.includes(c.kind) && !isOff(c.kind)).sort((a, b) => compareNames(a.name, b.name))
 }
 
 
 /** The spaces by name, each once: the list came in parts, and a space can move from one to the next meanwhile. */
-export function byName(places: readonly KnowledgePlace[], locale: string): KnowledgePlace[] {
-  return [...new Map(places.map((p) => [p.id, p])).values()].sort((a, b) => a.name.localeCompare(b.name, locale) || a.id.localeCompare(b.id, locale))
+export function byName(places: readonly KnowledgePlace[]): KnowledgePlace[] {
+  return [...new Map(places.map((p) => [p.id, p])).values()].sort((a, b) => compareNames(a.name, b.name) || a.id.localeCompare(b.id))
 }
 
 /** The places whose name or key holds what was typed: a key or a name that is exactly this first, then the ones that begin so. */

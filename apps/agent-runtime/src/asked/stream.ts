@@ -19,7 +19,7 @@ const isSettled = ({ state }: SeenTask): boolean => isOver(state) || state === '
 
 /** The task as soon as it is over or asks something, or as it is after a while. */
 export const whenSettled = (asking: Asking, row: AskedTaskRow, { isEnough = isSettled, longestMs = LONGEST_WAIT_MS }: { isEnough?(seen: SeenTask): boolean; longestMs?: number } = {}): Promise<SeenTask> =>
-  whenEnough(asking.runtime, { area: asking.offer.area, run: row.runId }, { look: async () => await seenTask(asking, await taskRow(asking, row.runId)), isEnough, longestMs, signal: asking.request.signal })
+  whenEnough(asking.runtime, { area: asking.offer.area, run: row.worksIn }, { look: async () => await seenTask(asking, await taskRow(asking, row.runId)), isEnough, longestMs, signal: asking.request.signal })
 
 /** Ends the run of a task, and gives it as it is then. A step that takes longer ends later, and nothing begins after it. */
 export async function canceled(asking: Asking, id: string): Promise<Task> {
@@ -82,7 +82,7 @@ export async function streamOf(asking: Asking, row: AskedTaskRow, { isAnswer, wr
     const pieces = await piecesOf(asking, row, ({ text, isMore }) => {
       if (!isSaid) say([{ artifactUpdate: { taskId, contextId, artifact: { artifactId: 'answer', name: 'Answer', parts: [{ text }] }, append: isMore, lastChunk: false } }])
     })
-    const line = following(runtime, { area: asking.offer.area, run: row.runId }, async () => {
+    const line = following(runtime, { area: asking.offer.area, run: row.worksIn }, async () => {
       const seen = await seenTask(asking, await taskRow(asking, row.runId))
       if (changed(last.task, seen.task)) {
         // the end is the last that is said

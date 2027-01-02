@@ -21,6 +21,7 @@ import { NothingLeft } from './NothingLeft'
 import { approvalProblem, approverName, nameOf, type ApprovalProblem, type StepView } from './model'
 import { useStillOpen } from './still-open'
 import { nameWords } from './name-words'
+import { compareNames } from '../by-name'
 
 export function RequestReviewDialog({ target, step, isOver = false, approvers, selfId, membersHref, onClose, onDone, onStale }: {
   target: ApprovalCallTarget
@@ -47,7 +48,7 @@ export function RequestReviewDialog({ target, step, isOver = false, approvers, s
   const words = nameWords(t)
   const owners = useReviewOwners(target.client, target.orgId, target.specId)
   const { owns, withoutPeople } = reviewOwners(owners ?? [])
-  const people = [...approvers].sort((a, b) => Number(owns.has(b.userId)) - Number(owns.has(a.userId)) || Number(a.userId === selfId) - Number(b.userId === selfId) || approverName(a, words).localeCompare(approverName(b, words)))
+  const people = [...approvers].sort((a, b) => Number(owns.has(b.userId)) - Number(owns.has(a.userId)) || Number(a.userId === selfId) - Number(b.userId === selfId) || compareNames(approverName(a, words), approverName(b, words)))
   const fault = chosen.length === 0 ? 'specs.approvals.review.pickOne' : chosen.length > APPROVAL_LIMITS.reviewRequestPeople ? 'specs.approvals.review.tooMany' : null
 
   async function send() {

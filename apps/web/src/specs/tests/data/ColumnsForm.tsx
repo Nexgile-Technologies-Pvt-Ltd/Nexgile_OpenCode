@@ -100,7 +100,7 @@ function TableColumns({ facts, at, decided, checks, busy, onPerson, onRule, onCo
           return (
             <li key={i} className={`grid min-w-0 grid-cols-1 gap-x-4 gap-y-1.5 py-2.5 text-label-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] ${isFound ? '-mx-2 rounded-md bg-destructive/5 px-2' : ''}`} data-column={name} data-column-kind={c.kind}>
               <div className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-                <span className="font-medium"><bdi>{name}</bdi></span>
+                <span id={`${id}-${i}`} className="font-medium"><bdi>{name}</bdi></span>
                 <span className="text-secondary">{holds(c)}</span>
                 {linked.length > 0 && <span className="text-secondary" data-linked="">{t('specs.tests.data.columns.linked', { columns: formatList(linked.map((l) => `${l.table}: ${l.column}`), { locale }) })}</span>}
                 {isFound && (
@@ -127,7 +127,7 @@ function TableColumns({ facts, at, decided, checks, busy, onPerson, onRule, onCo
                 </div>
                 {own.rule !== 'remove' && c.kind !== 'empty' && (
                   <label className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
-                    <input type="checkbox" className="size-4 shrink-0 accent-accent" checked={own.known} disabled={busy} onChange={(event) => onColumn(i, { known: event.target.checked })} data-known="" />
+                    <input type="checkbox" className="size-4 shrink-0 accent-accent" checked={own.known} disabled={busy} aria-describedby={`${id}-${i}`} onChange={(event) => onColumn(i, { known: event.target.checked })} data-known="" />
                     {t('specs.tests.data.columns.known')}
                   </label>
                 )}

@@ -15,6 +15,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, codeVersionTag, type CodeImport, type CreateReleaseBody, type Release, type ReleaseAnswer, type ReleaseCheck, type SpecProjectRepository } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { formatDate } from '../../format'
@@ -30,6 +31,7 @@ import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
 import { branchMissing, emptyRelease, releaseBody, releaseFaults, problemAfterChange, releaseProblem, releaseValues, scopeOf, taggedCode, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
 import { holdsWords } from '../../shell/find-words'
+import { compareNames } from '../by-name'
 
 const LABEL = 'text-label-sm font-medium'
 const FIELD = 'rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
@@ -271,7 +273,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
   const [check, setCheck] = useState<{ value: ReleaseCheck | null; problem: ReleaseProblem | null; checking: boolean }>({ value: null, problem: null, checking: true })
   const features = useChoices<Choice>('features', useCallback(async () => {
     const list = await client.call('specs.projectDocs.list', { params: { orgId, projectId }, query: { kind: 'feature' } })
-    return list.items.map((d) => ({ id: d.id, title: d.title })).sort((a, b) => a.title.localeCompare(b.title))
+    return list.items.map((d) => ({ id: d.id, title: d.title })).sort((a, b) => compareNames(a.title, b.title))
   }, [client, orgId, projectId]))
   // read now and to its end: the list that other pages keep can be from an hour ago, or not further than its first hundred
   const specs = useChoices<Choice>('specs', useCallback(async () => (await allSpecs(client, { orgId, projectId })).map((s) => ({ id: s.id, title: s.title })), [client, orgId, projectId]))
@@ -414,7 +416,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
           ) : (
             <>
               <SecondaryButton type="submit" disabled={running} aria-disabled={running} data-release-plan="">{busy === 'plan' ? t('specs.releases.form.planning') : t('specs.releases.form.plan')}</SecondaryButton>
-              <PrimaryButton onClick={() => void submit(true)} disabled={running || blocked} aria-disabled={running || blocked} data-release-freeze-now="">{busy === 'freeze' ? t('specs.releases.freeze.busy') : t('specs.releases.form.freeze')}</PrimaryButton>
+              <PrimaryButton onClick={(event) => void (!saysHalfDate(event.currentTarget.form) && submit(true))} disabled={running || blocked} aria-disabled={running || blocked} data-release-freeze-now="">{busy === 'freeze' ? t('specs.releases.freeze.busy') : t('specs.releases.form.freeze')}</PrimaryButton>
             </>
           )}
         </>

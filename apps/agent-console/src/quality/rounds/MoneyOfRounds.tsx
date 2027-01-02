@@ -7,7 +7,7 @@ import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import type { Look } from './words.ts'
 
-const CHANGE = { path: 'quality/rounds/money', load: async () => (await withLateTexts(import('./ChangeMoney.tsx'), 'agents.stop', 'alerts', 'budgets', 'changes', 'inbox.field', 'quality', 'rounds', 'setting')).ChangeMoneyOfRounds }
+const CHANGE = { path: 'quality/rounds/money', load: async () => (await withLateTexts(import('./ChangeMoney.tsx'), 'agents.stop', 'agents.stop.covers', 'alerts', 'budgets', 'changes', 'quality', 'rounds', 'setting', 'unsure')).ChangeMoneyOfRounds }
 
 interface MoneyProps {
   area: AreaOfMe

@@ -25,6 +25,7 @@ import { withHashJoins } from './hash-joins.ts'
 import { actorOf, projectResource, READS, traceProject } from './http.ts'
 import { uuidArray } from './work-items/rules.ts'
 import { ofToday } from './past-work/today.ts'
+import { nameOrder } from '../text-search/name-order.ts'
 
 const TESTS_FLAG = 'specs.tests' satisfies FlagKey
 
@@ -60,11 +61,11 @@ const requirementRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragme
     exists (select 1 from spec_comment_threads t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.document_id = n."documentId" and t.status = 'open' and t.kind is not null) as waiting
   from (
     select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, null::text as name, left(d.title, 200) as title,
-      coalesce(d.is_written, false) as done, ${factsBehind(tx)} as behind, lower(left(s.title, 200)) as sort
+      coalesce(d.is_written, false) as done, ${factsBehind(tx)} as behind, left(s.title, 200) as sort
     from specs s join spec_documents d on d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id = s.id and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and d.deleted_at is null
     where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null
     union all
-    select d.id, null, null, null, d.kind, d.name, left(d.title, 200), coalesce(d.is_written, false), ${factsBehind(tx)}, lower(left(d.title, 200))
+    select d.id, null, null, null, d.kind, d.name, left(d.title, 200), coalesce(d.is_written, false), ${factsBehind(tx)}, left(d.title, 200)
     from spec_documents d
     where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id is null and d.kind = 'feature' and d.deleted_at is null and d.retired_at is null
   ) n`
@@ -91,7 +92,7 @@ const decidedDocuments = (tx: OrgTx, projectId: string, isToChange = false): Sql
  */
 const designRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select n."documentId", n."specId", n."specSlug", n."specName", n.kind, n.name, n.title, null::text as "criterionId", 0 as position,
-    n.agreed and not n.waiting and not n.is_to_change as done, n.waiting, n.decided and not n.waiting as decided, n.behind, lower(coalesce(n."specName", n.title)) as sort
+    n.agreed and not n.waiting and not n.is_to_change as done, n.waiting, n.decided and not n.waiting as decided, n.behind, coalesce(n."specName", n.title) as sort
   from (
     select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, d.name, left(d.title, 200) as title,
       d.spec_id is null or s.workflow -> 'approvals' -> 'design' is not null as agreed, coalesce(d.is_written, false) as begun, ${factsBehind(tx)} as behind,
@@ -110,7 +111,7 @@ const designRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
  */
 export const criterionRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, null::text as name, left(d.title, 200) as title,
-    k.id as "criterionId", k.at::int as position, tested.spec_id is not null as done, tested.spec_id is null as waiting, ${factsBehind(tx)} as behind, lower(left(s.title, 200)) as sort
+    k.id as "criterionId", k.at::int as position, tested.spec_id is not null as done, tested.spec_id is null as waiting, ${factsBehind(tx)} as behind, left(s.title, 200) as sort
   from specs s
   join spec_documents d on d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.spec_id = s.id and d.kind = case s.type when 'bugfix' then 'bugfix' else 'requirements' end and d.deleted_at is null
   cross join lateral unnest(d.criterion_ids) with ordinality k(id, at)
@@ -130,7 +131,7 @@ export const criterionRows = (tx: OrgTx, projectId: string): SqlFragment => tx.f
  */
 const pageCriterionRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select d.id as "documentId", null::uuid as "specId", null::text as "specSlug", null::text as "specName", d.kind, d.name, left(d.title, 200) as title,
-    r.ref as "criterionId", r.position, tested.rule_id is not null as done, tested.rule_id is null as waiting, ${factsBehind(tx)} as behind, lower(left(d.title, 200)) as sort
+    r.ref as "criterionId", r.position, tested.rule_id is not null as done, tested.rule_id is null as waiting, ${factsBehind(tx)} as behind, left(d.title, 200) as sort
   from spec_documents d
   join feature_rules r on r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.document_id = d.id and r.kind = 'criterion' and r.gone_at is null and r.ref is not null
   left join (
@@ -297,8 +298,8 @@ export async function stageRows(tx: OrgTx, projectId: string, stage: ProjectStag
     select r."documentId", r."specId", r."specSlug", r."specName", r.kind, r.name, r.title, r."criterionId", r.done, r.waiting, r.sort, r.position ${stage === 'designs' ? tx.fragment`, r.decided` : tx.fragment``}
     from (${rowsFor(tx, stage, projectId, onePage)}) r
     where (${show === 'all'}::boolean or (${show === 'done'}::boolean and r.done) or (${show === 'open'}::boolean and not r.done) or (${show === 'waiting'}::boolean and r.waiting))
-      and (${after === null}::boolean or (r.sort, r."documentId", r.position) > (${after?.[0] ?? ''}::text, ${after?.[1] ?? null}::uuid, ${after?.[2] ?? 0}::int))
-    order by r.sort, r."documentId", r.position
+      and (${after === null}::boolean or (${nameOrder(tx, tx.fragment`r.sort`)}, r."documentId", r.position) > (${after?.[0] ?? ''}::text, ${after?.[1] ?? null}::uuid, ${after?.[2] ?? 0}::int))
+    order by ${nameOrder(tx, tx.fragment`r.sort`)}, r."documentId", r.position
     limit ${input.limit + 1}`)
   const page = rows.slice(0, input.limit)
   // the words of the criteria, only for the specs and the features of this page

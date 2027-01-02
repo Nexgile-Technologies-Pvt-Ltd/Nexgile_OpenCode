@@ -28,13 +28,20 @@ export function onlyKeyOfHistory({ key, fields }: BusinessObject): string | null
   return key.length === 2 && others.length === 1 && Object.keys(fields).some(isA('ends')) ? others[0]! : null
 }
 
+/** Each row of this table is one of them, and no other system has any: a bill by its year and its number. So the rows are counted as they were, also where no column alone tells them apart. */
+const isRowOf = ({ in: parts }: MapThing, { id, key }: BusinessObject): boolean => {
+  const [own, ...others] = Object.values(parts)
+  return others.length === 0 && own!.object === id && [own!.key].flat().toSorted().join('\n') === key.toSorted().join('\n')
+}
+
 /** The same number over each thing to which its rows lead, the nearest one first. */
 export function overThings({ object: _table, ...said }: SaidNumber, object: BusinessObject, { map, reach }: { map: MapForNumbers; reach: Reach }): SaidNumber[] {
-  const formula = countedBy(said.formula, onlyKey(object))
-  if (formula === null) return []
-  return thingsFrom(reach, map, object.id).toSorted((one, other) => one.length - other.length).map(({ thing }): SaidNumber => {
+  const byKey = countedBy(said.formula, onlyKey(object))
+  return thingsFrom(reach, map, object.id).toSorted((one, other) => one.length - other.length).flatMap(({ thing }): SaidNumber[] => {
+    const formula = byKey ?? (isRowOf(thing, object) ? said.formula : null)
+    if (formula === null) return []
     const over = (text: string, isFormula: boolean): string => (namesInText(text, { over: 'object', isFormula }) ?? []).toReversed()
       .reduce((now, { name, from, isNumber }) => (isNumber ? now : `${now.slice(0, from)}${nameOver(map, thing, object.id, name)}${now.slice(from + name.length)}`), text)
-    return { ...said, thing: thing.id, formula: over(formula, true), ...(said.where !== undefined && { where: over(said.where, false) }), ...(said.day !== undefined && { day: nameOver(map, thing, object.id, said.day) }) }
+    return [{ ...said, thing: thing.id, formula: over(formula, true), ...(said.where !== undefined && { where: over(said.where, false) }), ...(said.day !== undefined && { day: nameOver(map, thing, object.id, said.day) }) }]
   })
 }

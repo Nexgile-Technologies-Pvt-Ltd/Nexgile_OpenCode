@@ -137,7 +137,7 @@ export function DocumentsThere({ client, files, lost, disabled, isInProject, has
   /** The person signed in at a system of the project, so those of the project are read again. */
   onSignedIn(): Promise<void>
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
   const [connections, setConnections] = useState<readonly KnowledgeConnection[] | null>(null)
@@ -157,7 +157,7 @@ export function DocumentsThere({ client, files, lost, disabled, isInProject, has
     return () => void latest.current++
   }, [read])
   const signing = useSystemSignIn({ client, orgId, onChanged: async () => void (await Promise.all([read(), onSignedIn()])) })
-  const copied = choosable(connections ?? [], i18n.language || 'en')
+  const copied = choosable(connections ?? [])
   const systems = (connections ?? []).filter(one => one.kind === 'mcp' && one.state !== 'expired' && (one.signIn || one.tools?.some(tool => tool.on)) && !systemsOn.some(on => on.id === one.id))
   /** Where the person signs in first, so that the agent can look there for them: of the project's, and of those chosen just now. */
   const signIns = [

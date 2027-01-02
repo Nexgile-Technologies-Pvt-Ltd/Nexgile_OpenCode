@@ -281,7 +281,7 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
           </div>}
           {(thread || pending) && <div className="home-chat-turn">
             {thread?.turns.map((turn, index) => <div key={index} className="flex min-w-0 flex-col gap-5">
-              <p className="home-chat-bubble" dir="auto"><TextWithSigns text={ownWords(turn.question)} /></p>
+              <p id={`turn-${index}`} className="home-chat-bubble" dir="auto"><TextWithSigns text={ownWords(turn.question)} /></p>
               {turn.underRules && <UnderRulesNote underRules={turn.underRules} className="-mt-3 self-end" />}
               {turn.answer && !turn.asked && <div className="min-w-0 overflow-x-auto [overflow-wrap:anywhere]" data-direct-answer="">
                 {turn.code ? <CodeAnswer text={turn.answer} code={turn.code} depth={turn.depth ?? 'quick'} steps={turn.steps ?? []} isLast={turn === last} isBusy={busy} open={opened?.place ?? null}
@@ -302,7 +302,7 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
                 </p>
               )}
               {turn.session && turn.session.startsWith('/o/' + encodeURIComponent(slug) + '/agents/w/') && (
-                <a href={turn.session} className="self-start text-label text-accent hover:underline">{t('cloud.cowork.direct.openTask')}</a>
+                <a href={turn.session} aria-describedby={`turn-${index}`} className="self-start text-label text-accent hover:underline">{t('cloud.cowork.direct.openTask')}</a>
               )}
               {turn.scope && !turn.session && <p className="text-label text-secondary">{t(turn.scope === 'repository' ? 'cloud.cowork.direct.needsRepo' : 'cloud.cowork.direct.needsRunner')}</p>}
               {turn === offer && !busy && !draft.text.trim() && <button type="button" onClick={() => run({ text: turn.question, files: [] }, turn)}

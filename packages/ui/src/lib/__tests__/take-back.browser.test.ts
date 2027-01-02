@@ -162,7 +162,8 @@ describe.skipIf(typeof browser === 'string')('Ctrl+Z after the page has written'
     const taken = await page.evaluate(() => { addEventListener('keydown', (event) => ((window as never as { keys: boolean[] }).keys ??= []).push(event.defaultPrevented)); return true })
     expect(taken).toBe(true)
     await page.locator('#plain').pressSequentially('abc')
-    await page.keyboard.press('Control+z')
+    // The browser's own key, which is Command on a Mac
+    await page.keyboard.press('ControlOrMeta+z')
     expect(await page.inputValue('#plain')).toBe('')
     expect(await page.evaluate(() => (window as never as { keys: boolean[] }).keys.some(Boolean))).toBe(false)
   }), 30_000)

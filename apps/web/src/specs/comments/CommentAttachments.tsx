@@ -12,12 +12,13 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_LIMITS, isAttachmentImageType, type AttachmentSummary } from '@nexgile/platform-client'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
+import { photoEndings } from '../../host/files/photos'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { COMMENT_BUTTON } from './buttons'
 
 /** The file picker's `accept` for comment and work item attachments (`.log` is text). */
-export const FILE_ACCEPT = [...ATTACHMENT_CONTENT_TYPES, '.md', '.csv', '.json', '.log', '.txt'].join(',')
+export const FILE_ACCEPT = [...ATTACHMENT_CONTENT_TYPES, '.md', '.csv', '.json', '.log', '.txt'].join(',') + photoEndings()
 
 /** An image of a comment at its full size, as far as the window allows, with a link that downloads it. */
 export function CommentImageDialog({ image, onClose }: { image: AttachmentSummary; onClose(): void }) {

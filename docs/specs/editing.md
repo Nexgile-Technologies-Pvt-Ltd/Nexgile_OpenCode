@@ -21,6 +21,7 @@ editor is SPC-03's (`apps/web/src/specs/editor/`); the service behind it (SPC-02
   "Saved. What you write is saved by itself, a moment later.", where the browser would offer to store the web page as a file.
   When the server is killed between the two, the next one that opens the document, for a person or for a change by the
   program, writes the copy; when nobody opens it, the worker does within two minutes (`specs.collab.copies`, every minute).
+  For a document that was deleted in these seconds, a job writes the copy once the document, its spec or its project is restored.
 
 ## The editor
 
@@ -470,6 +471,9 @@ read-only, and says "You no longer have access to this document, so your last ch
 before you leave this page." with **Copy my unsent text** and **Dismiss**. The text is kept in the page only: the
 offline copy is deleted as usual. After **Dismiss** the page reads the project again and says what the person can
 see now (often "Page not found"). Without unsaved edits it does that at once.
+
+Whoever is removed from an organisation and stays signed in for others keeps no copy of its documents on the device, also of those that
+they never open again: the offline copies go with the next page that is loaded ([what the browser keeps](../cloud/security.md#what-the-browser-keeps)).
 
 If the session ends while someone types (it expired, or was revoked), what they typed meanwhile stays in the offline
 copy. When the editor is the first part of the page to find out, it says "You were signed out." with **Sign in again**

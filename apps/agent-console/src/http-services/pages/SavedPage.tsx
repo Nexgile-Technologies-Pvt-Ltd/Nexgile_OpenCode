@@ -10,6 +10,7 @@ import { useFrame } from '../../connections/pages/Frame.tsx'
 import { SecretTimes } from '../../connections/pages/SecretTimes.tsx'
 import { TakeOver } from '../../connections/pages/TakeOver.tsx'
 import { TestCard } from '../../connections/pages/TestCard.tsx'
+import { DayCalls } from '../../day-calls/DayCalls.tsx'
 import type { TextKey } from '../../i18n/index.ts'
 import { withLateTexts } from '../../i18n/index.ts'
 import { SettingsOff } from '../../new-parts/SettingsOff.tsx'
@@ -216,7 +217,8 @@ function More({ area, me, name, about, data, isUnsaved, hasTest, refresh }: { ar
       {!hasTest && <TestCard area={area} name={name} system={about} held={data} isUnsaved={isUnsaved} refresh={refresh} />}
       {data.kind === 'sql' && isHere({ feature: 'questions' }, area) && <InPlainLanguage area={area.id} name={name} />}
       {proof !== null && maySee({ needs: 'proofs.look' }, area.roles) && <OpenPage page={LAST_PROOF} area={area.id} kind={proof} name={name} />}
-      <OpenPage page={PAUSES} area={area} me={me} target={{ covers: 'connection', id: name, name: t('agents.stop.covers.connection', { name: visible(name) }), openRuns: null }} />
+      <DayCalls area={area} name={name} kind={data.kind} system={data.settings.system} />
+      <OpenPage page={PAUSES} area={area} me={me} target={{ connection: name }} />
       <ChangesStrip area={area} name={name} timeZone={data.timeZone} />
       <section className="space-y-2 pt-2">
         <h2 className="text-title">{t('connections.tab.uses')}</h2>

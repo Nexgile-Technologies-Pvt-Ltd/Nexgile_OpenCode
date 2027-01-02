@@ -7,7 +7,7 @@ import { ownUseOfHost, useDictationHost, useMapSearch, useRoleAllows } from '@/h
 import type { HostDictation } from '@/dictation/source'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
-import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
+import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, MAX_SENT_IMAGE_BYTES, maxAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
 import {
   Paperclip,
   ChevronUp,
@@ -72,10 +72,10 @@ import { enqueueMessage, queuedMessagesAtom, withoutQueuedMessage, type QueuedMe
 import { promptSuggestionsAtom, visiblePromptSuggestion, withoutPromptSuggestion } from '@/atoms/prompt-suggestions'
 import { QueuedMessages } from './QueuedMessages'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
-import { useInputAvailableHeight } from '@/hooks/useInputAvailableHeight'
+import { useInputRoom } from '@/hooks/useInputAvailableHeight'
 import { useTransportConnectionState } from '@/hooks/useTransportConnectionState'
 import { createAttachmentSync } from './attachment-sync'
-import { composerFitsNotices, getComposerMaxHeight } from './composer-height'
+import { composerFitsNotices, composerOnPageMaxHeight, composerTextMaxHeight, getComposerMaxHeight } from './composer-height'
 import { getContextDisplay, getContextDisplayLabels, type ContextStatus } from './context-display'
 import { createPendingPlanDispatcher } from './pending-plan-dispatch'
 import { scrollFocusedCaretIntoView } from '@/lib/scroll-focused-caret'
@@ -144,6 +144,7 @@ import { ChatPromptHint } from './ChatPromptHint'
 import { OwnAsks } from '@/components/look-back/OwnAsks'
 import { withoutEmptyFormLines, type PromptHintLineProps } from './PromptHintLine'
 import { ctrlKeyName } from '@nexgile/ui/shortcut-label'
+import { photoThatFits, typeOfPicked } from '@nexgile/ui/smaller-photo'
 
 
 /** Default rotating placeholders are now generated inside FreeFormInput via useMemo + t() */
@@ -630,8 +631,11 @@ export function FreeFormInput({
   const dragCounterRef = React.useRef(0)
   const containerRef = React.useRef<HTMLDivElement>(null)
   const contentScrollRef = React.useRef<HTMLDivElement>(null)
-  const availableHeight = useInputAvailableHeight(containerRef, maxHeight === undefined)
-  const composerMaxHeight = maxHeight ?? getComposerMaxHeight(availableHeight, 'freeform')
+  const room = useInputRoom(containerRef, maxHeight === undefined)
+  const shareOfPane = getComposerMaxHeight(room.height, 'freeform')
+  const composerMaxHeight = maxHeight ?? (hostComposer ? composerOnPageMaxHeight(shareOfPane) : shareOfPane)
+  // In a chat that scrolls as a whole only the text keeps to a height: composerTextMaxHeight
+  const onlyTextIsLimited = maxHeight === undefined && room.scrolls
   const showsFolderNotices = composerFitsNotices(composerMaxHeight)
   const sourceButtonRef = React.useRef<HTMLButtonElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -1183,7 +1187,9 @@ export function FreeFormInput({
       setLoadingCount(prev => prev - 1)
       return
     }
-    await takeFile(file, overrideName || file.name, {
+    // The photo of a telephone that is too large for one message is made smaller instead of refused
+    const photo = await photoThatFits(file, maxAttachmentBytes(maxMessageBytesRef.current), { bytes: MAX_SENT_IMAGE_BYTES, side: 8000 })
+    await takeFile(photo, overrideName || photo.name, {
       refuse: refuseUnsendableAttachment,
       read: readFileAsAttachment,
       add: attachment => setAttachments(prev => [...prev, attachment]),
@@ -1264,12 +1270,12 @@ export function FreeFormInput({
 
         let type: FileAttachment['type'] = 'unknown'
         const fileName = overrideName || file.name
-        if (file.type.startsWith('image/')) type = 'image'
+        if (typeOfPicked(file).startsWith('image/')) type = 'image'
         else if (file.type === 'application/pdf') type = 'pdf'
         else if (file.type.includes('text') || fileName.match(/\.(txt|md|json|js|ts|tsx|py|css|html)$/i)) type = 'text'
         else if (file.type.includes('officedocument') || fileName.match(/\.(docx?|xlsx?|pptx?)$/i)) type = 'office'
 
-        const mimeType = file.type || 'application/octet-stream'
+        const mimeType = typeOfPicked(file) || 'application/octet-stream'
 
         // For text files, decode the ArrayBuffer as UTF-8 text
         let text: string | undefined
@@ -2173,7 +2179,7 @@ export function FreeFormInput({
           // Drop target: inset focus ring + accent tint (never clipped by the card)
           isDraggingOver && 'ring-2 ring-inset ring-focus bg-accent-tint'
         )}
-        style={{ maxHeight: composerMaxHeight }}
+        style={onlyTextIsLimited ? undefined : { maxHeight: composerMaxHeight }}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
@@ -2296,7 +2302,8 @@ export function FreeFormInput({
         >
         {detachedToolbar && <div className={COMPOSER_CARD_EDGE}>{attachButton}</div>}
         {/* The desktop scroller spans through the action column to the card edge. */}
-        <div ref={contentScrollRef} className={cn("min-h-0 overflow-y-auto overscroll-contain", detachedToolbar && "min-w-0 flex-1 rounded-r-2xl")} data-composer-content>
+        <div ref={contentScrollRef} className={cn("min-h-0 overflow-y-auto overscroll-contain", detachedToolbar && "min-w-0 flex-1 rounded-r-2xl")} data-composer-content
+          style={onlyTextIsLimited ? { maxHeight: composerTextMaxHeight(composerMaxHeight) } : undefined}>
         <div className={detachedToolbar ? "flex items-end gap-1" : "contents"}>
         <div className={detachedToolbar ? "min-w-0 flex-1" : "contents"}>
         {/* Pre-flight image-support warning — only for pi_compat connections

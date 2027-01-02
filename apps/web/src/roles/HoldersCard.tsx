@@ -57,7 +57,7 @@ export function HoldersCard({ orgId, orgSlug, role, mine, readAgain, onGive, onT
       const answer = await platform.call('roles.holders', { params: { orgId, roleId: role.id }, query: { q: asked, offset: cursor ? Number(cursor) : 0 } })
       return { items: answer.items, nextCursor: answer.nextOffset === null ? null : String(answer.nextOffset) }
     },
-    { keyOf: holder => `${holder.kind}:${holder.id}`, quiet: true },
+    { keyOf: holder => `${holder.kind}:${holder.id}`, quiet: true, counts: true },
   )
   const refresh = () => void list.refresh()
   usePeriodicRefresh(refresh, REFRESH_MS)

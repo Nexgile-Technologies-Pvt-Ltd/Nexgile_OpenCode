@@ -11,6 +11,8 @@ const today = new Date().toISOString().slice(0, 10)
 /** The first day of the month so many months before this one. */
 export const monthBefore = (months: number): string => new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - months, 1)).toISOString().slice(0, 10)
 const later = (day: string, days: number): string => new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10)
+/** The last month that the view of an old year shows. By the clock and not by its name: the orders go back 30 months, whenever this runs. */
+export const OLD = { from: monthBefore(25), to: later(monthBefore(24), -1) }
 export const LAST = { from: monthBefore(1), to: later(monthBefore(0), -1) }
 
 const MONTHS = 30
@@ -56,7 +58,7 @@ export const ERP = {
     await view(shop, 'v_orders_real', `select id, customer, ordered_on, net from sales.sales_orders where state <> 'cancelled'`)
     await view(shop, 'v_orders_year', `select id, ordered_on, net, extract(year from ordered_on)::int as year from sales.v_orders_real`)
     await view(shop, 'v_revenue', `select year, sum(net) as "NET_REVENUE" from sales.v_orders_year group by year`)
-    await view(shop, 'v_kpi_2024', `select ${MONTH} as "MONAT", count(distinct customer) as "AKTIVE_KUNDEN" from sales.sales_orders where ordered_on < date '2025-01-01' group by 1`)
+    await view(shop, 'v_kpi_2024', `select ${MONTH} as "MONAT", count(distinct customer) as "AKTIVE_KUNDEN" from sales.sales_orders where ordered_on <= date '${OLD.to}' group by 1`)
     await view(shop, 'v_billed', `select date_trunc('month', billed_on)::date as month, sum(amount) as billed from sales.invoices group by 1`)
   },
 }

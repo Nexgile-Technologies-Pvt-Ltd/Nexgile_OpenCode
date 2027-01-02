@@ -1,4 +1,3 @@
-import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { costOfEach, expectedCost, judgingRoles, type JudgeResult, withLast } from '@nexgile/agent-spec/judges'
@@ -23,6 +22,7 @@ import { readSide } from '../side.ts'
 import { count } from '../text.ts'
 import { writeWhole } from '../whole-file.ts'
 import { assertBeside } from './build.ts'
+import { takeFolder } from '../take-away.ts'
 
 const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
@@ -252,7 +252,7 @@ class Tests {
     const { docker, boxes } = launch
     const deleteAll = async () => {
       await deleteDatabase(place, server, docker)
-      rmSync(place.path('objects'), { recursive: true, force: true })
+      await takeFolder(place.path('objects'))
     }
     // what a killed one has left: the Runtime would go on with its runs
     await deleteAll()

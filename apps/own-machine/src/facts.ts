@@ -117,3 +117,21 @@ export class Load {
     return { processors: percent(processors || 0), memory: percent(memoryUsed(read('/proc/meminfo')) ?? 0), disk: percent(disk.used), diskFreeGiB: disk.freeGiB }
   }
 }
+
+/** A runner, and of four threads each the agent, a server of development and a test that waits for changes: few at a time, but more than the 128 that most systems begin with. */
+const WATCHERS_OF_A_WORKSPACE = 16
+/** Linux counts the programs that watch files for each user number on the whole machine, and the workspaces all work with the same one. How many they need here when that is more than `most`. */
+export function watchersNeeded(memoryMiB: number, most: number): number | null {
+  const workspaces = Math.floor((memoryMiB / 1024 - 1) / 4)
+  const needed = workspaces * WATCHERS_OF_A_WORKSPACE
+  return needed > most ? 2 ** Math.ceil(Math.log2(Math.max(needed, 512))) : null
+}
+
+/** NaN where the kernel does not say it. */
+export function mostWatchers(file = '/proc/sys/fs/inotify/max_user_instances'): number {
+  try {
+    return Number.parseInt(readFileSync(file, 'utf8'))
+  } catch {
+    return Number.NaN
+  }
+}

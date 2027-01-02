@@ -2,7 +2,7 @@
  * Two sets of content rules for the same texts (BAS-2, #1981): what the settings file of the installation says, and what somebody has written on
  * top of it. The stricter one wins for each kind in each place, for each mark, word and subject. So nothing that is added makes a text freer.
  */
-import { asksAsMuch, BY_SEVERITY, hidesMore, joinHiddenAs, joinJudged, joinOnlyTopics, joinSenseRules, joinSeverityRules, looserJudged, milderFollows, severerOf, type Severity, writeJudged, WHOLLY_HIDDEN, joinSourcesRules, looserSense, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
+import { asksAsMuch, BY_SEVERITY, hidesMore, joinHiddenAs, joinJudged, joinOnlyTopics, joinSenseRules, joinSeverityRules, looserJudged, milderFollows, severerOf, type Severity, writeJudged, WHOLLY_HIDDEN, joinSourcesRules, joinWorkRules, looserSense, looserWork, looserSources, MARK_RULES, type OnlyTopics, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content-rules'
 import { joinClassRules, looserClasses, nameOfClass } from '@nexgile/agent-spec/classes'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, ORDER_MARKS } from '../contracts/index.ts'
@@ -68,6 +68,7 @@ export function joinPolicies(first: ContentPolicy, second: ContentPolicy): Conte
     harm: joinHarm(one.harm, other.harm),
     outsideCheckFails: stricter(OUTSIDE_FAILS, one.outsideCheckFails, other.outsideCheckFails),
     sources: joinSourcesRules(one.sources, other.sources),
+    whatWasDone: joinWorkRules(one.whatWasDone, other.whatWasDone),
     onlyTopics: joinOnlyTopics(one.onlyTopics, other.onlyTopics),
     sense: joinSenseRules(one.sense, other.sense),
     severity,
@@ -120,6 +121,10 @@ export function looserPlaces(from: ContentPolicy, to: ContentPolicy): LooserPlac
     if (part === 'all') say(['sources'], 'is missing, so an answer would no longer need a source for each sentence')
     else say(['sources', part], `is "${to.sources![part]}", and "${from.sources![part]}" asks for more`)
   }
+  for (const part of looserWork(from.whatWasDone, to.whatWasDone)) {
+    if (part === 'all') say(['whatWasDone'], 'is missing, so nobody would look whether it is true what an answer says was done')
+    else say(['whatWasDone', part], `is "${to.whatWasDone![part]}", and "${from.whatWasDone![part]}" asks for more`)
+  }
   for (const [index, list] of from.onlyTopics.entries()) if (!to.onlyTopics.some((one) => asksAsMuch(list, one))) say(['onlyTopics', index], 'is missing, or lets the agents speak about more than before')
   for (const part of looserSense(from.sense, to.sense)) {
     if (part === 'all') say(['sense'], 'is missing, so nobody would look for texts without sense')
@@ -152,7 +157,7 @@ const findsAsMuch = (was: OwnRule, is: OwnRule): boolean =>
 const keepsAsMuch = (was: Topic, is: Topic): boolean => isAsBad(was, is) && (!was.bySeverity || is.bySeverity === true) && was.about === is.about && was.places.every((place) => is.places.includes(place)) && !isLooser(TOPIC_ORDER, was.then, is.then)
 
 /** As the settings file writes it: `parseContentPolicy` gives the same again. */
-export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, hiddenAs, outsideCheckFails, sources, onlyTopics, sense, severity, judged, classes }: ContentPolicy): { [name: string]: Json } {
+export function writeContentPolicy({ places, marks, own, topics, readable, harm, shownToPeople, notKept, hiddenAs, outsideCheckFails, sources, whatWasDone, onlyTopics, sense, severity, judged, classes }: ContentPolicy): { [name: string]: Json } {
   return {
     places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, { ...places[place] }])),
     marks: { ...marks },
@@ -168,6 +173,7 @@ export function writeContentPolicy({ places, marks, own, topics, readable, harm,
     ...writtenHiddenAs(hiddenAs),
     outsideCheckFails,
     ...(sources === null ? {} : { sources: { ...sources } }),
+    ...(whatWasDone === null ? {} : { whatWasDone: { ...whatWasDone } }),
     ...(onlyTopics.length === 0 ? {} : { onlyTopics: onlyTopics.length === 1 ? writeOnlyTopics(onlyTopics[0]!) : onlyTopics.map(writeOnlyTopics) }),
     ...(sense === null ? {} : { sense: { least: sense.least, then: sense.then, ...(sense.says && { says: { ...sense.says } }) } }),
     ...(severity === null ? {} : { severity: { then: { ...severity.then }, ...(severity.asks !== null && { asks: severity.asks }), ...(Object.keys(severity.of).length > 0 && { of: { ...severity.of } }) } }),
