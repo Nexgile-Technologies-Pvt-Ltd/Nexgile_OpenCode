@@ -23,7 +23,6 @@ const ELSEWHERE: Record<string, string> = {
   'specs/tests/TestRunPage.tsx total': 'an element with a sentence',
   'specs/tests/TestRunsPage.tsx total': 'an element with a sentence',
   'specs/tests/bug-parts.tsx total': 'an element with a sentence',
-  'specs/versions/EverythingDone.tsx number: freshCount': SENTENCE,
   'specs/views/FiltersBar.tsx filterCount': 'never more than there are filters',
   'specs/views/RoadmapView.tsx unscheduledCount': SENTENCE,
   'studio/ontology/PeoplePage.tsx count': 'one to three',

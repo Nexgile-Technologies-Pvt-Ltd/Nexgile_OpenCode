@@ -4,6 +4,7 @@
  * still stands there. What is pure of it is in this file.
  */
 import { holdsText } from '@nexgile/agent-spec/ai-words'
+import { startOf } from '@nexgile/agent-spec/cut'
 import { type Expr, type ExprValues, evaluateValue, referencesOf } from '@nexgile/agent-spec/expr'
 import type { ApprovalRequest, Json, JsonObject, LeftUse, OthersWords, RunScope } from '../contracts/index.ts'
 import { canonicalJson, compareAmounts, isAmount } from '../ledger/index.ts'
@@ -118,7 +119,7 @@ const isSame = (now: string | null, wanted: string | null): boolean => now === w
 
 const said = (value: Json): string | null => {
   const text = typeof value === 'string' ? value : value === null ? '' : canonicalJson(value)
-  return text === '' ? null : text.length > MOST_LETTERS ? `${text.slice(0, MOST_LETTERS)}…` : text
+  return text === '' ? null : text.length > MOST_LETTERS ? `${startOf(text, MOST_LETTERS)}…` : text
 }
 
 /** Whether a person is asked, and not only an agent: what the package says, or else for a value and for money. */
@@ -142,7 +143,7 @@ export function noMoreWords(fields: PutsBack['fields'], day: string): string {
   const now = fields.map(({ field, now }) => `${field} says ${now === null ? 'nothing' : `“${short(now)}”`} now`).join(', ')
   return `This was done on ${day} by another request, and it was not done once more. What it had left does not stand there any more${now === '' ? '' : `: ${now}`}. It has been changed since then. Do not report it as it was, and say that it was changed.`
 }
-const short = (text: string): string => (text.length > 200 ? `${text.slice(0, 200)}…` : text)
+const short = (text: string): string => (text.length > 200 ? `${startOf(text, 200)}…` : text)
 
 export const CHANGED_SINCE = 'changed_since'
 
