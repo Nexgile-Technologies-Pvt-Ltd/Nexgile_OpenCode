@@ -157,7 +157,7 @@ function Info_PageContent({ children, className, wide, fullWidth }: Info_PageCon
     <div className="relative flex-1 min-h-0">
       {/* No edge mask: the hero sits 16px under the header and a fade would dim it. */}
       <ScrollArea className="h-full">
-        <div className={cn(DETAIL_COLUMN_CLASS, wide && 'max-w-[960px] px-8', fullWidth && 'max-w-full')}>
+        <div className={cn(DETAIL_COLUMN_CLASS, wide && 'max-w-[60rem] px-8', fullWidth && 'max-w-full')}>
           <div className={cn('space-y-6', className)}>{children}</div>
         </div>
       </ScrollArea>

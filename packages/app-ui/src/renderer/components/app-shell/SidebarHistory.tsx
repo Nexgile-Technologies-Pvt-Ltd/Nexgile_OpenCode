@@ -557,6 +557,11 @@ const ROW_CLASS =
   "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent " +
   "data-[selected=true]:bg-accent-tint data-[selected=true]:font-semibold data-[selected=true]:text-accent data-[focused=true]:ring-2 data-[focused=true]:ring-inset data-[focused=true]:ring-accent"
 
+/** A name that fades out where it is cut: at its end, which is on the left for Arabic and Hebrew (with `dir="auto"`) */
+const FADED_NAME =
+  "min-w-0 flex-1 overflow-hidden whitespace-nowrap text-left " +
+  "[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] rtl:[mask-image:linear-gradient(to_left,black_calc(100%-20px),transparent)]"
+
 function HistorySessionRow({
   item,
   depth,
@@ -644,9 +649,10 @@ function HistorySessionRow({
               ? <CodeXml className="size-4 shrink-0 text-secondary" aria-hidden="true" />
               : <MessageCircle className="size-4 shrink-0 text-secondary" aria-hidden="true" />)}
             <span
+              dir="auto"
+              title={title}
               className={cn(
-                "min-w-0 flex-1 overflow-hidden whitespace-nowrap",
-                "[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]",
+                FADED_NAME,
                 item.isAsyncOperationOngoing && "animate-shimmer-text",
               )}
             >
@@ -755,7 +761,7 @@ function PinnedProjectRow({
             className={cn(ROW_CLASS, "pr-9")}
           >
             <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
-            <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)]">
+            <span dir="auto" title={project.config.name} className={FADED_NAME}>
               {project.config.name}
             </span>
           </button>

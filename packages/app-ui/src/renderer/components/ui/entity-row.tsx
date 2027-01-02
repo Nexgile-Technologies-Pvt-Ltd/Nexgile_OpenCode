@@ -394,9 +394,10 @@ export function EntityRow({
                 {icon}
               </div>
             )}
-            <div data-slot="entity-row-title" className={cn(
+            {/* Names that begin alike are told apart by their end: a phone, which has no hover, gives them a second line */}
+            <div data-slot="entity-row-title" title={typeof title === 'string' ? title : undefined} className={cn(
               "font-sans min-w-0 text-foreground",
-              titleTrailing ? "truncate" : "line-clamp-2",
+              titleTrailing ? "truncate @max-mobile/shell:line-clamp-2 @max-mobile/shell:whitespace-normal @max-mobile/shell:wrap-anywhere" : "line-clamp-2 wrap-anywhere",
               titleClassName,
             )}>
               {title}

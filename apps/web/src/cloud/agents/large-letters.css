@@ -1,0 +1,36 @@
+/*
+ * A page of a workspace in a column that holds fewer than about 30 letters in a line: letters set twice as large, on a phone or in a narrow
+ * window. First the pages of the settings and of a skill, a source or an automation, then the bar of a page and a workstream's chat. What
+ * stands in one line on every other phone did not fit: buttons ended past the edge, a choice of three was three letters, a page had no name,
+ * and a text beside its button had one word in each line. Here a button goes on in a second line, a choice goes on below, and a text takes the
+ * line for itself. The size is in rem, so that it goes by the letters.
+ */
+@container panel (max-width: 18rem) {
+  .settings-detail-column [data-slot="button"],
+  .settings-detail-column [data-slot$="-trigger"],
+  .settings-detail-column [role="radio"] {
+    flex-shrink: 1;
+    max-width: 100%;
+    height: auto;
+    min-height: 2rem;
+    white-space: normal;
+  }
+  .settings-detail-column [data-slot="select-trigger"] { min-width: min(10rem, 100%); }
+  .settings-detail-column [role="radiogroup"] { flex-wrap: wrap; }
+  .settings-detail-column :is(button, [role="radiogroup"]) .truncate { white-space: normal; overflow-wrap: anywhere; }
+  /* the row of a switch stays one: its text on the left, the switch on the right */
+  .settings-detail-column .flex:not([data-layout]):not(:has(> button[data-slot="switch"])):has(> .min-w-0.flex-1) { flex-wrap: wrap; }
+  .settings-detail-column .flex:not([data-layout]):not(:has(> button[data-slot="switch"])) > .min-w-0.flex-1 { flex-basis: calc(100% - 3rem); }
+  .settings-detail-column .shrink-0 > .flex { flex-wrap: wrap; }
+
+  /* A page's bar holds two lines of its buttons, which do not grow with the letters: the name has the first one */
+  .panel-header-row { flex-wrap: wrap; align-content: center; row-gap: 0; }
+  .panel-header-row > .panel-header-name { flex-basis: calc(100% - 3rem); }
+  .panel-header-row > .panel-header-name ~ * { margin-inline-start: auto; }
+
+  .thread-card-row { flex-wrap: wrap; }
+  .thread-card-row > .thread-card-name { flex: 1 1 calc(100% - 2rem); white-space: normal; overflow-wrap: anywhere; }
+
+  /* the words have the whole width of the message box, and Send stands below them */
+  [data-message-box] textarea { padding-right: 0.375rem; padding-bottom: 2.5rem; }
+}

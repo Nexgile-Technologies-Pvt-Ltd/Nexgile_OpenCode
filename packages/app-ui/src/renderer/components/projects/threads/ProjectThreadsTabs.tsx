@@ -61,6 +61,7 @@ import { ReportPictures, ReportPreviewLine, ThreadAppLine } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { useFollowNewest } from './follow-newest'
+import { useEarlierEntries } from './earlier-entries'
 import { updateFromBaseText, updateFromBaseWentWell } from './update-from-base'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
@@ -70,6 +71,7 @@ import { ChatReplyContext, type ChatReply } from '@nexgile/ui'
 import { projectReplyKey, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { projectSettingsOpenAtom } from '@/atoms/project-page'
 import { ProcessingIndicator } from '@/components/app-shell/chat-display/ProcessingIndicator'
+import { EarlierMessagesHint } from '@/components/app-shell/chat-display/TranscriptStates'
 import type { LoadedProject } from '@nexgile/shared/projects'
 import { reportCardText } from '@nexgile/shared/threads/pane'
 import { ChannelReportLine } from '@/components/projects/goal/GoalChannels'
@@ -182,7 +184,7 @@ export function LoadError({ error }: { error: string }) {
  * thread opened from its card (or What went wrong?), Compare side by side and `/btw` open in the
  * panel at the right of the chat (`ProjectWorkspace`), never in place of it.
  */
-export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, instead, onOpenGoal, onSent, onOpenThread, onSideQuestion, onCommand, onCompare }: {
+export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, instead, showEntry, onOpenGoal, onSent, onOpenThread, onSideQuestion, onCommand, onCompare }: {
   workspaceId: string
   projectSlug: string
   projectName: string
@@ -193,6 +195,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   reload: () => void
   /** AUT-7: the page Goal in place of the messages; the message box stays below it. */
   instead?: React.ReactNode
+  /** Draws the chat from this entry on, for the page around it: of a long chat only the newest entries are drawn. */
+  showEntry?: React.MutableRefObject<((entryId: string) => void) | null>
   onOpenGoal?: (() => void) | undefined
   /** The person sent a message. */
   onSent?: () => void
@@ -207,6 +211,14 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   const scrollRef = useRef<HTMLDivElement>(null)
   // Follows the newest entry while the person is at the bottom, as a chat does
   const showNewest = useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
+  const entries = React.useMemo(() => orderProjectChat(state.chat), [state.chat])
+  const { above, drawFrom } = useEarlierEntries(scrollRef, `${workspaceId}/${projectSlug}`, entries.length)
+  const draw = useCallback((entryId: string) => { drawFrom(entries.findIndex(entry => entry.id === entryId)) }, [entries, drawFrom])
+  useEffect(() => {
+    if (!showEntry) return
+    showEntry.current = draw
+    return () => { showEntry.current = null }
+  }, [showEntry, draw])
 
   const restart = async () => {
     try {
@@ -256,6 +268,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
     reply: (ref) => setReplyDrafts(drafts => withReplyDraft(drafts, replyKey, ref)),
     openOriginal: (messageId) => {
       const original = state.chat.find(entry => entry.id === messageId)
+      if (original) draw(messageId)
       const target = original && !(original.kind === 'user_message' && original.deletedAt)
         ? scrollRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(messageId)}"]`)
         : null
@@ -268,7 +281,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
       setTimeout(() => target.removeAttribute('data-reply-flash'), 2400)
     },
     assistantLabel: t('threads.chat.coordinator'),
-  }), [replyKey, setReplyDrafts, state.chat, t])
+  }), [replyKey, setReplyDrafts, state.chat, draw, t])
 
   return (
     <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
@@ -291,6 +304,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               {mayWrite && <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>}
             </div>
           ) : (
+            <>
+            {above > 0 && <EarlierMessagesHint count={above} />}
             <ol
               className={cn(
                 'space-y-3',
@@ -304,12 +319,15 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
                 workspaceId={workspaceId}
                 projectSlug={projectSlug}
                 state={state}
+                chat={entries}
+                above={above}
                 calls={calls}
                 hasGoal={!!onOpenGoal}
                 mayChangeStack={mayWrite && !!project && !state.runningElsewhere}
                 onCardAction={onCardAction}
               />
             </ol>
+            </>
           )}
           {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
           {state.coordinatorSilent && (
@@ -408,10 +426,13 @@ interface ChatCalls {
 }
 
 /** The entries of the chat: drawn again when they, a thread or what a person may do changes, and not because a panel opens beside them. */
-const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, state, calls, hasGoal, mayChangeStack, onCardAction }: {
+const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, state, chat, above, calls, hasGoal, mayChangeStack, onCardAction }: {
   workspaceId: string
   projectSlug: string
   state: ProjectThreadsState
+  /** Its entries in the order of the page, and how many at the top are not drawn yet */
+  chat: readonly ProjectChatEntry[]
+  above: number
   calls: React.MutableRefObject<ChatCalls>
   hasGoal: boolean
   mayChangeStack: boolean
@@ -419,7 +440,6 @@ const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, 
 }) {
   const { t } = useTranslation()
   const threads = new Map(state.threads.map(th => [th.id, th]))
-  const chat = orderProjectChat(state.chat)
   const decisions = cardDecisions(state.chat)
   const startedFor = new Map<string, number>()
   for (const entry of state.chat) if (entry.kind === 'thread_card' && entry.replyTo) startedFor.set(entry.replyTo, (startedFor.get(entry.replyTo) ?? 0) + 1)
@@ -438,7 +458,7 @@ const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, 
   // one list for all cards: each asks which stack it started
   const started = React.useMemo(() => (state.chat.some(entry => entry.kind === 'plan_card' && entry.stack) ? stacksIn(state.threads) : []), [state.chat, state.threads])
   const newestReports = new Set(new Map(chat.flatMap(entry => (entry.kind === 'thread_report' ? [[entry.threadId, entry.id]] : []))).values())
-  return chat.map(entry => (
+  return chat.slice(above).map(entry => (
     <ChatEntry
       key={entry.id}
       entry={entry}
@@ -552,14 +572,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         >
           <ThreadColorStripe color={thread?.color} />
         {/* Its state's mark, its title and badges, then Stop and the arrow that opens it. */}
-        <div className="flex items-center gap-2.5 px-3 py-2.5">
+        <div className="thread-card-row flex items-center gap-2.5 px-3 py-2.5">
           {thread ? <ThreadStateIcon thread={thread} /> : <CircleDashed className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
           {thread ? (
-            <button type="button" dir="auto" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => onOpen(thread.id)} title={t('threads.card.open')} data-testid="thread-card-open">
+            <button type="button" dir="auto" className="thread-card-name min-w-0 truncate text-left font-medium hover:underline @max-mobile/shell:line-clamp-2 @max-mobile/shell:whitespace-normal @max-mobile/shell:wrap-anywhere" onClick={() => onOpen(thread.id)} title={thread.title} data-testid="thread-card-open">
               {thread.title}
             </button>
           ) : (
-            <span dir="auto" className="min-w-0 truncate font-medium">{entry.title}</span>
+            <span dir="auto" className="thread-card-name min-w-0 truncate font-medium @max-mobile/shell:line-clamp-2 @max-mobile/shell:whitespace-normal @max-mobile/shell:wrap-anywhere" title={entry.title}>{entry.title}</span>
           )}
           {thread?.attempt?.keptAt && <Info_Badge color="success" data-testid="attempt-kept">{t('threads.attempts.kept')}</Info_Badge>}
           {thread?.mode && thread.mode !== 'code' && (

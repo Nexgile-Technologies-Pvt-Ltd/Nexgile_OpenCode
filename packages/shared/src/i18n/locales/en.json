@@ -12951,6 +12951,7 @@
   "searchPalette.actions": "Actions",
   "searchPalette.composeWith": "New session: {{query}}",
   "searchPalette.description": "Search sessions, workstreams, pages, creations and scheduled automations",
+  "searchPalette.firstResults": "The first {{shown}} of {{count}} results. Write more words to find the others.",
   "searchPalette.hintActions": "Actions",
   "searchPalette.hintChangeType": "Change type",
   "searchPalette.hintClose": "Close",

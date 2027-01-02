@@ -25,13 +25,14 @@ export interface ComposerNoticeProps {
 export function ComposerNotice({ icon, children, actionLabel, onAction, actionDisabled, title, className, ...rest }: ComposerNoticeProps) {
   return (
     <div
-      className={cn('flex shrink-0 items-center gap-2 rounded-lg bg-info-tint px-3 py-2 text-label-sm text-secondary', className)}
+      className={cn('flex shrink-0 flex-wrap items-center gap-2 rounded-lg bg-info-tint px-3 py-2 text-label-sm text-secondary', className)}
       title={title}
       data-testid={rest['data-testid']}
       data-composer-notice
     >
       <span aria-hidden className="flex shrink-0 text-info [&_svg]:size-3.5">{icon}</span>
-      <span className="min-w-0 flex-1">{children}</span>
+      {/* With large letters on a phone the action goes below: beside it the text had one word in each line */}
+      <span className="min-w-0 flex-[1_1_min(9rem,calc(100%-2rem))]">{children}</span>
       {onAction && (
         <button
           type="button"

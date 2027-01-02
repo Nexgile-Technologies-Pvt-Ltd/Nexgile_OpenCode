@@ -2173,6 +2173,14 @@ function AppShellContent({
     else navigate(routes.view.allSessions(), { replace: true })
   }, [isAutoCompact, navState, isRestored, canGoBack, goBack])
 
+  // A window that gets narrow while Settings are open (letters enlarged in the browser, a phone that is turned) has no room
+  // for the modal: its page goes on as a page. It was gone, and came back with the wide window.
+  useEffect(() => {
+    if (!isAutoCompact || settingsModalPage === null) return
+    setSettingsModalPage(null)
+    navigate(routes.view.settings(settingsModalPage))
+  }, [isAutoCompact, settingsModalPage])
+
   // Handler for What's New overlay
   const handleWhatsNewClick = useCallback(async () => {
     const content = await window.electronAPI.getReleaseNotes()

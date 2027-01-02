@@ -444,10 +444,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   }, [goalAsked, slug, project.config.id, showGoal])
   /** From the page Goal back to the chat, at one entry of it. */
   const goalButton = useRef<HTMLButtonElement>(null)
+  const showEntry = useRef<((entryId: string) => void) | null>(null)
   const openChat = useCallback((entryId?: string) => {
     showGoal(false)
     // The messages are hidden until the page is gone, and what had the focus goes with it
     requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (entryId) showEntry.current?.(entryId)
       const card = entryId ? rowRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`) : null
       card?.scrollIntoView({ block: 'center' })
       ;(card?.querySelector('button') ?? goalButton.current)?.focus({ preventScroll: true })
@@ -806,6 +808,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
               state={state}
               reload={() => { void reload() }}
               instead={goalOpen ? <GoalPage {...goalProps} side={goalBeside ? null : goalSide} /> : undefined}
+              showEntry={showEntry}
               onOpenGoal={hasGoalPage ? () => showGoal(true) : undefined}
               onSent={() => showGoal(false)}
               onOpenThread={openThread}

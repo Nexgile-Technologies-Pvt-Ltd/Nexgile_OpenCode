@@ -178,7 +178,10 @@ is delivered off on, and with all of them off. It reads the pages from the lists
 another script. `support/full-org.ts` fills it in about ten seconds and says what it could not put in. A new list belongs in there too.
 
 `inside-a-workspace.e2e.ts` does both inside an open workspace (the chat, the lists, its settings) and prints a long chat. It needs runner containers
-(`NEXGILE_DEV_RUNNERS=provider`) and takes three minutes. `NEXGILE_WALK_ONLY='chat,skills'` looks at some of its pages alone.
+(`NEXGILE_DEV_RUNNERS=provider`) and takes four minutes. `NEXGILE_WALK_ONLY='chat,skills'` looks at some of its pages alone.
+
+`a-year-of-work.e2e.ts` opens a workspace that was used for a long time: 70 chats, a workstream with 90 threads and 270 entries in its chat. Nobody can type that in a test, so
+`support/year-of-work.ts` writes it where the app keeps it, in the workspace's own container, which then starts anew. It needs runner containers too.
 
 ### Every page, when one question has no answer
 

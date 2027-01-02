@@ -65,6 +65,7 @@ import { StarSpinner } from '@nexgile/ui'
 import { OpenInVsCodeItem } from '@/components/files/OpenInVsCode'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { FileName } from '@/components/ui/file-path'
 import {
   DropdownMenu,
   DropdownMenuSub,
@@ -589,7 +590,7 @@ function ChatRow({ chat, now, onOpen }: { chat: ProjectChatRow; now: number; onO
         {chat.working
           ? <StarSpinner className="size-4 text-accent" />
           : <MessageSquare className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
-        <span className="min-w-0 flex-1 truncate">{chat.name}</span>
+        <span className="min-w-0 flex-1 truncate" title={chat.name}>{chat.name}</span>
         {chat.unread && <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
         <span className="shrink-0 text-label-sm tabular-nums text-tertiary">{ago(new Date(chat.at).toISOString(), now)}</span>
       </button>
@@ -671,7 +672,7 @@ function OverviewRow({ thread, now, showSnooze, onOpen, onSideBySide, onMarks, o
         ) : (
           <div className="flex min-w-0 items-center gap-1.5">
             {thread.pinned && <Pin className="size-3 shrink-0 text-tertiary" role="img" aria-label={t('threads.overview.pinMark')} data-testid="overview-pin-mark" />}
-            <button type="button" dir="auto" className="min-w-0 truncate text-left font-medium text-foreground after:absolute after:inset-0 after:content-['']" onClick={onOpen} data-testid="overview-row-title">
+            <button type="button" dir="auto" className="min-w-0 truncate text-left font-medium text-foreground after:absolute after:inset-0 after:content-[''] @max-mobile/shell:line-clamp-2 @max-mobile/shell:whitespace-normal @max-mobile/shell:wrap-anywhere" onClick={onOpen} title={thread.title} data-testid="overview-row-title">
               {thread.title}
             </button>
             {thread.unread && (
@@ -988,7 +989,7 @@ function ThreadWorktreeLine({ thread }: { thread: ThreadRecord }) {
     <div className="flex min-w-0 flex-col gap-0.5 text-label-sm text-tertiary" data-testid="thread-worktree">
       <span className="flex min-w-0 items-center gap-1" title={thread.worktree ? t('threads.worktree.where', { worktree: thread.worktree, branch: thread.branch }) : undefined}>
         <GitBranch className="size-3 shrink-0" aria-hidden="true" />
-        <span className="truncate font-mono" data-thread-branch={thread.branch}>{thread.branch}</span>
+        <span className="flex min-w-0 font-mono" title={thread.worktree ? undefined : thread.branch} data-thread-branch={thread.branch}><FileName name={thread.branch} /></span>
       </span>
       {kept && <span className="text-secondary" data-testid="thread-worktree-kept" data-kept-reason={thread.worktreeKept?.reason}>{t(kept.key, kept.values)}</span>}
       {!kept && thread.worktreeRemovedAt && <span data-testid="thread-worktree-removed">{t('threads.worktree.removed')}</span>}
