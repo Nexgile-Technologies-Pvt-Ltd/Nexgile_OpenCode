@@ -6,9 +6,11 @@ import { type AreaOfMe, maySee } from '../../pages/index.ts'
 import type { Times } from '../../runs/times.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { isHeard } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
+import { NoAnswer } from '../../ui/NoAnswer.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Failed } from '../../ui/Page.tsx'
@@ -38,6 +40,7 @@ export function CameLaterOf({ area, run, stand, times, isPrint, refresh, onKnown
   const id = useId()
   const params = { area: area.id, run }
   const known = useAnswer('runs.came_again', { params })
+  const me = useAnswer('me.get').data
   const { state, send } = useSend(known.refresh)
   const [said, setSaid] = useState<keyof typeof SAID | null>(null)
   const { data, error } = known
@@ -49,9 +52,15 @@ export function CameLaterOf({ area, run, stand, times, isPrint, refresh, onKnown
   useEffect(() => {
     if (isThere) onKnown?.()
   }, [isThere])
+  // the answer got lost, and the page has heard since that somebody has read it: whoever stands in the record now
+  const isLost = state.kind === 'unsure' && isHeard(known.at, state.since) && !!later && later.read >= later.came
+  useEffect(() => {
+    if (isLost) refresh?.()
+  }, [isLost])
   if (!later) return error ? <Failed error={error} refresh={known.refresh} /> : null
   const mayLook = maySee({ needs: 'runs.read_came_again' }, area.roles)
   const isUnread = later.read < later.came
+  const says = said ?? (isLost ? (later.looked?.person.id === me?.id ? 'read' : 'known') : null)
   const look = (): void => {
     setSaid(null)
     void send(
@@ -96,9 +105,9 @@ export function CameLaterOf({ area, run, stand, times, isPrint, refresh, onKnown
           {t('came.read')}
         </Button>
       )}
-      <Said className="empty:hidden">{said && <Notice kind={said === 'more' ? 'info' : 'good'}>{t(SAID[said])}</Notice>}</Said>
+      <Said className="empty:hidden">{says && <Notice kind={says === 'more' ? 'info' : 'good'}>{t(SAID[says])}</Notice>}</Said>
       <div role="alert" className="empty:hidden">
-        {state.kind === 'unsure' && isUnread && <Notice kind="bad">{t('came.look.unsure')}</Notice>}
+        {state.kind === 'unsure' && isUnread && <NoAnswer text="came.look.unsure" at={known.at} lost={state} />}
       </div>
       {state.kind === 'error' && <ErrorNotice error={state.error} />}
     </section>
