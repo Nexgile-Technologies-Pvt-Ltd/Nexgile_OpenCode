@@ -298,7 +298,12 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     if (body.singleValueExtendedProperties !== undefined) {
       const given = body.singleValueExtendedProperties
       if (!Array.isArray(given) || given.some((p: unknown) => !isRecord(p) || typeof p.value !== 'string' || !/^(String|Integer|Boolean|SystemTime|Double|Long) (0x[0-9a-f]+|\{[0-9a-f-]{36}\} (Name \S.*|Id 0x[0-9a-f]+))$/i.test(String(p.id)))) throw outlook(400, 'ErrorInvalidProperty', "The property id is invalid: it is such as 'String {66f5a359-4659-4830-9070-00047ec6ac6e} Name Color'.")
-      for (const p of given as { id: string; value: string }[]) mail.marks = [...mail.marks.filter(mark => mark.id !== p.id), { id: p.id, value: p.value }]
+      for (const p of given as { id: string; value: string }[]) {
+        mail.marks = [...mail.marks.filter(mark => mark.id !== p.id), { id: p.id, value: p.value }]
+        // PS_INTERNET_HEADERS: Exchange writes such a property as a line of the head
+        const [, name] = /^String \{00020386-0000-0000-c000-000000000046\} Name (\S+)$/i.exec(p.id) ?? []
+        if (name !== undefined) mail.headers = [...mail.headers.filter(header => header.name.toLowerCase() !== name.toLowerCase()), { name, value: p.value }]
+      }
     }
     if (body.attachments !== undefined) {
       if (!Array.isArray(body.attachments)) throw outlook(400, 'RequestBodyRead', "'attachments' is a list.")

@@ -66,6 +66,8 @@ once you may no longer read what is in it.
   as a house font, or the text is in Hindi, a file of more than about five pages has no numbers there until you press F9.
 - The [signatures](signatures.md) of approvals that stand, in a table at the end: name, meaning, date and time, and the text that was
   signed.
+- When an agent wrote words of a document in it, the properties of the file say so, for programs: [a program can see that an
+  agent wrote it](../agents/written-by-ai.md). Nothing of it is seen in the text.
 - Headings, paragraphs, lists, quotes, code, tables, task lists and pictures as Word's own. A component, a data model
   and an integration become tables.
 - Mermaid diagrams are drawn as pictures, with their source as the text a screen reader reads: flowcharts, sequence, class, state, entity-relationship and XY charts. Any

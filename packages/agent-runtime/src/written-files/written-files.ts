@@ -4,6 +4,7 @@
  * case is the next version of it, and the earlier one stays as it was: whoever said yes to a version said it to these bytes. The pictures that a model
  * has made for an agent (FIL-6) are kept in the same way.
  */
+import { type AiMark, type AiShare, MARKED_KINDS, markPdf } from '@nexgile/agent-spec/ai-mark'
 import type { LookKind } from '@nexgile/agent-spec/file-templates'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import type { WrittenKind } from '@nexgile/agent-spec/schema'
@@ -43,6 +44,8 @@ export interface FileToWrite {
   template: string | null
   /** Values that a step has opened stand in the data (`markOf`). */
   opened?: OpenedMark
+  /** A model has written the text of the file, or a part of it. Left out: nothing of it. The file says so itself, where its kind has a place for it. */
+  words?: AiShare
 }
 
 /** `isNew`: whether this step has written it, and not another one the same before. */
@@ -146,13 +149,14 @@ export class StoredWrittenFiles implements WrittenFiles {
     this.printer = options.printer ?? createPrinter(options.office)
   }
 
-  async write(by: WrittenBy, { name: given, as, order, template, opened }: FileToWrite, signal?: AbortSignal): Promise<(FileWritten & { bytes: Uint8Array }) | NotWritten> {
+  async write(by: WrittenBy, { name: given, as, order, template, opened, words }: FileToWrite, signal?: AbortSignal): Promise<(FileWritten & { bytes: Uint8Array }) | NotWritten> {
     const { store, isOn } = this.options
     const { areaId, runId, caseId } = by.scope
     if (!isOn(areaId)) return refused('files_not_here', 'This area does not work with files. An operator can switch that on.')
     const name = nameOfFile(given, as)
     if (name === null) return refused('file_not_written', 'The name of the file is empty.')
-    const whole = { ...order, source: this.withLook(areaId, order.source) }
+    const aiMark = words === undefined || !MARKED_KINDS.has(as) ? null : markFor(by.scope, name, words)
+    const whole = { ...order, source: this.withLook(areaId, order.source), ...(aiMark && { mark: aiMark }) }
     let mark = opened ?? null
     let made = await this.writer.write(whole, signal)
     if (!made.ok && made.needs) {
@@ -171,7 +175,7 @@ export class StoredWrittenFiles implements WrittenFiles {
     }, 'files.written')
     if (known) return { ...writtenBy(by, known), bytes }
     signal?.throwIfAborted()
-    const kept = await this.keep(by, { id, name, template, digest, bytes, madeFrom: null, told: null, holds: holds.length > 0 ? holds : null, opened: mark })
+    const kept = await this.keep(by, { id, name, template, digest, bytes, madeFrom: null, told: null, holds: holds.length > 0 ? holds : null, opened: mark, aiMark })
     return kept.kind === 'written' ? { ...kept, bytes } : kept
   }
 
@@ -184,10 +188,13 @@ export class StoredWrittenFiles implements WrittenFiles {
     const printed = await this.printer.print(from.type as PrintedType, source, signal)
     signal?.throwIfAborted()
     if (!printed.ok && !((isTrial || isTest) && printed.why === 'not_here')) return refused('pdf_not_made', `${WHY_NO_PDF[printed.why]} “${from.name}” is there, in the same case.`, printed.why !== 'not_here')
-    const bytes = printed.ok ? printed.pdf : new TextEncoder().encode(standsIn(from))
+    // the program that prints it leaves out what the other file says about itself
+    const aiMark = from.aiMark && printed.ok ? markFor(by.scope, name, from.aiMark.share) : null
+    const marked = aiMark && printed.ok ? markPdf(printed.pdf, aiMark) : null
+    const bytes = printed.ok ? (marked ?? printed.pdf) : new TextEncoder().encode(standsIn(from))
     const digest = sha256(bytes)
     const pages = printed.ok ? ((await this.options.countPages?.(bytes, signal)) ?? null) : null
-    const kept = await this.keep(by, { id: idFrom('file', [areaId, runId, callOf(by), name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, opened: from.opened, told: printed.ok ? null : 'text', holds: pages === null ? null : [{ what: 'pages', count: pages }] })
+    const kept = await this.keep(by, { id: idFrom('file', [areaId, runId, callOf(by), name, digest, from.id]), name, template: from.template, digest, bytes, madeFrom: from.id, opened: from.opened, aiMark: marked && aiMark, told: printed.ok ? null : 'text', holds: pages === null ? null : [{ what: 'pages', count: pages }] })
     // a workbook has rows and sheets, and on how many pages it is printed says nothing about it
     if (kept.kind === 'written' && pages !== null && from.type === TYPES.docx) await store.inArea(areaId, (tx) => keepPages(tx, { id: from.id, pages }), 'files.written')
     return kept
@@ -337,7 +344,7 @@ const OF_A_PROGRAM: Readonly<Record<string, string>> = { json: TYPES.json, jsonl
 /** Agents may read a file that holds two of them when they may read both. */
 const stricter = (one: OpenedMark | null, other: OpenedMark | null): OpenedMark | null => (one && other ? { agents: one.agents === true && other.agents === true } : (one ?? other))
 
-type ToLookAt = { bytes: Uint8Array } & Pick<NewVersion, 'id' | 'name' | 'digest' | 'template' | 'madeFrom' | 'told' | 'holds' | 'drawn' | 'opened'>
+type ToLookAt = { bytes: Uint8Array } & Pick<NewVersion, 'id' | 'name' | 'digest' | 'template' | 'madeFrom' | 'told' | 'holds' | 'drawn' | 'opened' | 'aiMark'>
 class TooMany extends Error {}
 
 const tooMany = (most: MostWritten): NotWritten => refused('too_many_files', `This case has as many written files as one may have: ${most.files.toLocaleString('en-US')}, or ${most.bytes / 1024 / 1024 / 1024} GB.`)
@@ -352,6 +359,8 @@ const standsIn = ({ name, digest }: FileRow): string =>
   `No program that makes a PDF is set up here. In a try and in a test, this text stands in for the PDF of “${name}” (SHA-256 ${digest}). A real run needs the service for files of Office programs.`
 
 const refused = (code: NotWritten['code'], message: string, again = false): NotWritten => ({ kind: 'refused', code, message, again })
+/** The same for every version of a file, so that the same data give the same bytes. Which version somebody has in their hand says its digest. */
+const markFor = ({ areaId, caseId }: RunScope, name: string, share: AiShare): AiMark => ({ share, file: idFrom('file', ['words', areaId, caseId, name]) })
 const callOf = ({ step, requestKey = step }: WrittenBy): string => requestKey
 const writtenBy = (by: WrittenBy, file: FileRow): FileWritten => ({ kind: 'written', file, isNew: file.runId === by.scope.runId && file.requestKey === callOf(by) })
 

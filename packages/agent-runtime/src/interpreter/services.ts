@@ -230,6 +230,8 @@ export interface RestsAbove {
   because: string[]
   /** Who has seen which of them, as in `ActionRequest`. */
   seenBy?: SeenBy
+  /** The fields of its input in which a model has written more than a line. Left out: none. */
+  words?: string[]
 }
 
 /** How a run ended, for the run that started it. */

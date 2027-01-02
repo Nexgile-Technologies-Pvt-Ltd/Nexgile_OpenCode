@@ -2,6 +2,7 @@
  * A page of HTML as one file (BLD-5): with its look, its title and its language in it, readable on paper and on a telephone, and right for whoever has it read
  * out. A text and a list become one here. Whatever stands in them, only words come out: nothing of it is HTML.
  */
+import { type AiMark, markOfPage } from '../ai-mark/index.ts'
 import { startOf } from '../cut/index.ts'
 import type { Json } from '../schema/values.ts'
 import { cleanHtml, type CleanOptions, escapedText, escapedValue, schemeOf, type TakenOut } from '../html/index.ts'
@@ -39,17 +40,18 @@ export interface PageParts {
   bodyTag: string
   body: string
   rules: HtmlRules
+  mark: AiMark | undefined
 }
 
 /** The whole page. It asks for nothing from outside but the pictures of the hosts that the package names, wherever somebody opens it. */
-export function pageOf({ title, language, direction, head, bodyTag, body, rules: { scripts = false, picturesFrom = [] } }: PageParts): string {
+export function pageOf({ title, language, direction, head, bodyTag, body, rules: { scripts = false, picturesFrom = [] }, mark }: PageParts): string {
   const policy = `default-src 'none'; style-src 'unsafe-inline'; img-src ${['data:', ...picturesFrom.map((host) => `https://${host}`)].join(' ')}${scripts ? "; script-src 'unsafe-inline'" : ''}; form-action 'none'; base-uri 'none'`
   return `<!DOCTYPE html>
 <html lang="${escapedValue(language)}"${direction === null ? '' : ` dir="${direction}"`}>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1">${mark ? `\n${markOfPage(mark)}` : ''}
 <title>${escapedText(title)}</title>
 <style>
 ${ALWAYS}
@@ -205,7 +207,7 @@ export function writeHtmlText(markdown: string, title: string, writing: Writing,
   return caught(() => {
     const pictures = new Pictures(writing.pictures)
     const blocks = blocksOf(markdown, { rich: isOurs })
-    return finished({ title, language: writing.language ?? 'en', direction: runsLeft(plainWords(blocks.flatMap((block) => ('words' in block ? block.words : [])).slice(0, 1))) ? 'rtl' : null, head: '', inside: `<body>\n<main>\n${blocksInHtml(blocks, isOurs ? pictures : null)}\n</main>\n</body>`, rules: { ...writing.html, scripts: false } }, pictures, undefined)
+    return finished({ title, mark: writing.mark, language: writing.language ?? 'en', direction: runsLeft(plainWords(blocks.flatMap((block) => ('words' in block ? block.words : [])).slice(0, 1))) ? 'rtl' : null, head: '', inside: `<body>\n<main>\n${blocksInHtml(blocks, isOurs ? pictures : null)}\n</main>\n</body>`, rules: { ...writing.html, scripts: false } }, pictures, undefined)
   })
 }
 
@@ -221,7 +223,7 @@ export function writeHtmlRows({ name, rows, fields }: RowsToWrite, writing: Writ
     }
     const head = fields.map(({ heading, type }) => ({ html: lines(heading), says: heading, side: type.kind === 'money' || type.kind === 'decimal' || type.kind === 'whole' ? 'end' : '' }))
     const table = tableInHtml(head, (Array.isArray(rows) ? rows : []).map((row) => fields.map(({ field, type }) => cell(isObject(row) ? row[field] : undefined, type))))
-    return finished({ title: name, language: writing.language ?? 'en', direction: null, head: '', inside: `<body>\n<main>\n<h1${runsLeft(name) ? ' dir="rtl"' : ''}>${escapedText(name)}</h1>\n${table}\n</main>\n</body>`, rules: { ...writing.html, scripts: false } }, new Pictures(writing.pictures), undefined)
+    return finished({ title: name, mark: writing.mark, language: writing.language ?? 'en', direction: null, head: '', inside: `<body>\n<main>\n<h1${runsLeft(name) ? ' dir="rtl"' : ''}>${escapedText(name)}</h1>\n${table}\n</main>\n</body>`, rules: { ...writing.html, scripts: false } }, new Pictures(writing.pictures), undefined)
   })
 }
 

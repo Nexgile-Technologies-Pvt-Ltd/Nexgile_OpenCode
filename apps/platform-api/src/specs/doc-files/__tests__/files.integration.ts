@@ -12,6 +12,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { readMark } from '@nexgile/agent-spec/ai-mark'
 import { createJobQueue, type JobQueue, type OrgTx } from '@nexgile/db'
 import { attachmentUrl, DOCUMENT_FILE_LIMITS, DOCX_CONTENT_TYPE, type CreateDocumentFileSetBody, type DocumentFilePart, type SpecDocumentFile, type WordTemplateAnswer } from '@nexgile/platform-client'
 import { strFromU8, unzipSync, zipSync } from 'fflate'
@@ -111,8 +112,8 @@ async function until(documentId: string, check: (markdown: string) => boolean): 
   }
 }
 
-async function edit(documentId: string, text: string): Promise<void> {
-  await applyServerChange(A, documentId, { kind: 'api', actorUserId: P.owner.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, text, kind, 'api'))
+async function edit(documentId: string, text: string, by: 'api' | 'agent' = 'api'): Promise<void> {
+  await applyServerChange(A, documentId, { kind: by, actorUserId: P.owner.userId }, ({ doc, adapter, kind }) => adapter.applyMarkdown(doc, text, kind, 'api'))
   await until(documentId, (m) => m === text)
 }
 
@@ -209,6 +210,21 @@ describe('a document', () => {
     expect(full.word.deleted).toEqual(['The shop'])
     expect(full.word.text).toContain('Nobody has approved this yet.')
     expect(full.word.text).toContain('No requirement names a source.')
+  })
+
+  test('a file with words of an agent says so where programs read it, and one that people wrote alone does not (END-5)', async () => {
+    const project = await newProject()
+    const spec = await newSpec(project.id, 'Returns', { requirements: '# Requirements\n\nStart.\n', design: '# Design\n\nThe ledger.\n' })
+    const { requirements, design } = spec.docs as Record<'requirements' | 'design', string>
+    const says = async (answer: Answer) => readMark((await finished(P.viewer, answer)).bytes)
+    await edit(requirements, '# Requirements\n\nThe shop takes lamps back.\n')
+    expect(await says(await ofDocument(P.viewer, requirements))).toBeNull()
+    await edit(design, '# Design\n\nThe ledger has one entry for each return.\n', 'agent')
+    for (const ask of [() => ofDocument(P.viewer, design), () => pdfOf(P.viewer, design), () => ofSet(P.viewer, project.id, { specId: spec.id })]) expect(await says(await ask())).toEqual({ share: 'part', file: null })
+    // a person changes a word, and the others are still those of the agent
+    await edit(design, '# Design\n\nThe ledger has one line for each return.\n')
+    expect(await says(await ofDocument(P.viewer, design))).toEqual({ share: 'part', file: null })
+    expect(await says(await ofDocument(P.viewer, requirements))).toBeNull()
   })
 
   test('comments: an answered thread is one thread, words that are gone are kept in the comment, a resolved thread is left out', async () => {

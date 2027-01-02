@@ -1,4 +1,5 @@
 /** Files that have no template: a text as a document or as slides, and rows as a table. */
+import { markOffice } from '../ai-mark/index.ts'
 import type { ExprType } from '../expr/index.ts'
 import type { Json } from '../schema/values.ts'
 import { blankWord, ROWS, sheetForRows, sheetName, TEXT, type Column } from './blank.ts'
@@ -15,9 +16,10 @@ export function writeWordText(read: Read, markdown: string, writing: Writing, lo
   return template.fill({ [TEXT]: markdown }, { kind: 'object', fields: { [TEXT]: { type: { kind: 'text' } } } }, { ...writing, isByRules: true })
 }
 
-export function writeSlides(markdown: string, look?: Uint8Array): Written {
+export function writeSlides(markdown: string, { mark }: Pick<Writing, 'mark'>, look?: Uint8Array): Written {
   const file = look ? openOffice(look) : blankPowerPoint()
   const written = file && slidesFrom(markdown, file)
+  if (written) markOffice(written, mark)
   return written ? { ok: true, bytes: written.bytes() } : { ok: false, message: 'The presentation that says what the slides look like cannot be read.' }
 }
 

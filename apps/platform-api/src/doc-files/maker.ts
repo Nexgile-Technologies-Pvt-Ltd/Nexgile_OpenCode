@@ -21,6 +21,7 @@
  * the file could not be made; the reason on stderr may quote a document, so nobody logs it.
  */
 import { join } from 'node:path'
+import { marked } from '@nexgile/agent-spec/ai-mark'
 import { acceptedOffset, acceptedTree, documentTree, inlineByPlace, parseSpecMarkdown, type TreeBlock } from '@nexgile/spec-editor'
 import type { DocFileComment, DocFileDocument, DocFileItem, DocFileJob, DocFileMade, DocFileRemark, PagesJob, PagesMade } from './content.ts'
 import { DiagramDrawer, type Diagram } from './diagrams.ts'
@@ -128,7 +129,7 @@ async function make(folder: string): Promise<{ ok: DocFileMade } | { refused: 'n
       if (pagesOf(made.bytes) <= 1) break
       made = await makeFile(job.head, [read({ ...job.items[0]!, file })], template)
     }
-    await Bun.write(join(folder, 'out'), made.bytes)
+    await Bun.write(join(folder, 'out'), job.head.hasAiWords ? marked(made.bytes, job.format, { share: 'part', file: null, system: 'Nexgile Specs' }) : made.bytes)
     return { ok: { headings: made.headings, comments: made.comments } }
   } catch (err) {
     if (err instanceof NoFont) return { refused: 'no_font' }

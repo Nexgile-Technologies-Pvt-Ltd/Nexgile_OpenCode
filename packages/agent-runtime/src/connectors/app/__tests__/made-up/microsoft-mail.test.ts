@@ -253,6 +253,17 @@ describe('writing', () => {
     expect(await w.connector.write({ ...call, memory: { ...call.memory!, known: written() } })).toMatchObject({ kind: 'done', notes: ['The draft of this mail is gone: the try before this one has sent it, or somebody has deleted it. Look among the sent mails.'] })
     expect(there('eddie', 'inbox')).toEqual([])
   })
+  test('a mail whose words a model wrote says so in its head, where a program reads it and no person', async () => {
+    const { id } = await mailTo({ from: 'eddie', subject: 'Order 12', text: 'When?' })
+    const says = (mail: any): string[] => mail.headers.filter(({ name }: any) => name === 'x-ai-disclosure').map(({ value }: any) => value)
+    for (const isOfModel of [true, false]) {
+      const more = isOfModel ? ({ aiWords: true } as const) : {}
+      await w.out('send-mail', { to: [EDDIE], subject: 'New', text: `New ${isOfModel}` }, more)
+      await w.out('answer-mail', { mail: id, to: [EDDIE], text: `Answer ${isOfModel}` }, more)
+      await w.out('forward-mail', { mail: id, to: [EDDIE], text: `Look ${isOfModel}` }, more)
+      for (const words of ['New', 'Answer', 'Look']) expect(says(there('eddie', 'inbox').find(({ text }) => text.startsWith(`${words} ${isOfModel}`)))).toEqual(isOfModel ? ['mode=ai-originated'] : [])
+    }
+  })
   test('an answer keeps the conversation and writes nothing of the old mail below it', async () => {
     const { id, conversation } = await mailTo({ subject: 'Order 12', text: 'The old words' })
     const output = await w.out('answer-mail', { mail: id, to: [OTTO], text: 'Thank you.' })

@@ -101,6 +101,8 @@ export interface ToolCall {
   attemptId: string | null
   /** For a write: the key against repeats, when the package says how the system takes one. */
   key: string | null
+  /** For a write: a model wrote text of the input that is longer than a line. An email says so in a line that programs read (docs/agents/written-by-ai.md). */
+  aiWords?: true
   /** For a write: the version that the record must still have (`If-Match`). A system that sees another one refuses with the code `version_changed`. */
   expectVersion: string | null
   /**

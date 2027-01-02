@@ -9,9 +9,10 @@ const at = (article: number): string => `https://ai-act-service-desk.ec.europa.e
  * 2027 to the systems that Annex III names.
  */
 export const euAiAct: LawSet = {
-  id: 'eu-ai-act', edition: 1, asOf: '2026-12-29',
+  id: 'eu-ai-act', edition: 2, asOf: '2026-12-29',
   rules: [
     { id: 'told', place: 'Article 50(1)', url: at(50), held: { by: 'person' }, proof: [], test: ASKED_TEST },
+    { id: 'marked', place: 'Article 50(2)', url: at(50), held: { by: 'program' }, proof: ['runs'], test: PROVEN_BY.marked },
     { id: 'literacy', place: 'Article 4', url: at(4), held: { by: 'person' }, proof: [], test: ASKED_TEST },
     { id: 'overseers', place: 'Article 26(2)', url: at(26), held: { by: 'person' }, proof: ['roles'], test: ASKED_TEST },
     { id: 'rely', place: 'Article 14(4)(b)', url: at(14), held: { by: 'program' }, proof: ['approvals'], test: PROVEN_BY.unusual },

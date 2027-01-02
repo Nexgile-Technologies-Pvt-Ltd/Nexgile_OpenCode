@@ -211,8 +211,8 @@ describe('the report for an auditor', () => {
     // the record of these runs was deleted after its time, which is something else than that nothing happened
     expect(ruleOf(made, 'log').proof.map(({ runtime, kind, state }) => [runtime, kind, state])).toContainEqual(['Plant', 'runs', 'deleted'])
     expect(ruleOf(made, 'log').proof.filter(({ runtime }) => runtime === 'Shy').every(({ state }) => state === 'kept_back')).toBe(true)
-    expect(made.rules.length).toBe(13)
-    expect(Object.values(made.counts).reduce((sum, count) => sum + count, 0)).toBe(13)
+    expect(made.rules.length).toBe(14)
+    expect(Object.values(made.counts).reduce((sum, count) => sum + count, 0)).toBe(14)
     // the page works it out with the same code from what the other route says
     const { areas, projects } = await seen()
     const rules = written(await s.page())

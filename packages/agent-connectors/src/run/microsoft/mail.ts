@@ -10,6 +10,7 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, got, instant, jsonIn, refusalIn, sent, textsIn, timeIn } from '../asking.ts'
 import { asHtml, inAnswer, isText } from '../common.ts'
+import { DISCLOSURE } from '../disclosure.ts'
 import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
@@ -49,6 +50,8 @@ export const SHOWN = 'id,conversationId,subject,bodyPreview,from,toRecipients,cc
 const ATTACHED = 'id,name,contentType,size,isInline'
 /** Only programs see it: https://learn.microsoft.com/en-us/graph/api/resources/extended-properties-overview */
 const MARK = 'String {5c1b7a0e-3f0d-4d0b-9a52-6c1f0a7d2e84} Name NexgileCall'
+/** Graph refuses every name of a line that does not begin with x-. */
+const SAYS = `x-${DISCLOSURE.name.toLowerCase()}`
 
 export const mailsOf = (all: readonly Somebody[] | undefined): string[] => (all ?? []).flatMap(({ emailAddress }) => (isText(emailAddress?.address) ? [emailAddress.address] : []))
 
@@ -307,11 +310,16 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
     body: { contentType: 'text', content: String(input.text ?? '') }, ...(to.length > 0 && { toRecipients: to.map(somebody) }), ccRecipients: cc.map(somebody), bccRecipients: bcc.map(somebody),
     ...(isText(input.mailbox) && { from: somebody(input.mailbox) }), ...marks,
   }
+  // Graph takes only names with x-, and only in a new mail. An answer has it as the property that Exchange makes such a line from.
+  const [inNew, inAnswered] = !parts.aiWords ? [{}, {}] : [
+    { internetMessageHeaders: [{ name: SAYS, value: DISCLOSURE.value }] },
+    { singleValueExtendedProperties: [...marks.singleValueExtendedProperties, { id: `String {00020386-0000-0000-C000-000000000046} Name ${SAYS}`, value: DISCLOSURE.value }] },
+  ]
   const how = { prepares: true } as const
   // Graph writes the old mail below its answer. Only what somebody has seen before goes out, so our text takes the place of all of it.
   const asked = from !== null
     ? sent(parts, 'POST', `${box.path}/messages/{from}/${from.as}`, { values: { ...box.values, from: from.mail }, body: { message: marks }, how: { ...how, asFile: MOST_PAGE } })
-    : sent(parts, 'POST', `${box.path}/messages`, { values: box.values, body: { subject: String(input.subject ?? ''), ...content }, how })
+    : sent(parts, 'POST', `${box.path}/messages`, { values: box.values, body: { subject: String(input.subject ?? ''), ...content, ...inNew }, how })
   const answer = await asked.catch(async (error: unknown) => {
     // perhaps only the answer was lost, and the next try is another call that does not know of this draft
     if (refusalIn(error) === null) await cleared(parts, box).catch(() => undefined)
@@ -322,7 +330,7 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
   if (!isText(id)) throw new TypeError('This is no draft.')
   try {
     // only a mail that goes on as a whole keeps the old one below
-    const body = from?.as === 'createForward' ? { ...content, body: above(String(input.text ?? ''), old) as Json } : content
+    const body = { ...content, ...inAnswered, ...(from?.as === 'createForward' && { body: above(String(input.text ?? ''), old) as Json }) }
     if (from !== null) await sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body, how: { ...how, mayRepeat: true } })
     for (const file of files) await attach(parts, box, id, file)
   } catch (error) {

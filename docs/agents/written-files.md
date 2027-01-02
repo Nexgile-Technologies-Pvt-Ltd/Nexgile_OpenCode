@@ -152,6 +152,10 @@ A file belongs to its case, with the name of the step and the ending of its kind
 
 So a yes to a file holds for exactly this file. The input of an action names it by its number, the page of the approval shows the input, and an approval counts only for [the input that a person has seen](approvals.md). Whoever changes the letter afterwards has a new version with another number, and that one needs a yes of its own.
 
+### The mark of an AI
+
+When a text of an agent stands in the file, its properties say so, for programs: [A program can see that an agent wrote it](written-by-ai.md). Nothing of it is seen in the text, and a table of numbers has none.
+
 ### When no file is written
 
 | Code | Why |

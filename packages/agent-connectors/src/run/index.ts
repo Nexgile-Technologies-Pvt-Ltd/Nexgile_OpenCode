@@ -177,6 +177,8 @@ export interface FunctionParts {
   agreed?: ShownBefore
   /** Somebody has seen `agreed` and has said yes to it. Without it, nobody was asked. */
   isAgreed?: true
+  /** A model wrote text of the input that is longer than a line. An email says so (`DISCLOSURE`). */
+  aiWords?: true
   /** What this action has written down with the same key before. Null: nothing. */
   known: JsonObject | null
   /**

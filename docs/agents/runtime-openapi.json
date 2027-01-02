@@ -191213,6 +191213,25 @@
             }
           },
           {
+            "name": "sha256",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "mark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "required": false,
@@ -191335,6 +191354,17 @@
                           },
                           "isDrawn": {
                             "type": "boolean"
+                          },
+                          "aiWords": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "all",
+                              "part",
+                              null
+                            ]
                           },
                           "staysIn": {
                             "type": [
@@ -191475,6 +191505,7 @@
                           "addedAt",
                           "who",
                           "isDrawn",
+                          "aiWords",
                           "staysIn",
                           "case",
                           "package",
@@ -192263,6 +192294,25 @@
                 "personal",
                 "bank"
               ]
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "mark",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
             }
           }
         ],

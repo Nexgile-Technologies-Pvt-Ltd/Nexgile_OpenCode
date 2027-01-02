@@ -353,7 +353,7 @@ export function fillHtml({ pieces, title, page, scripts }: HtmlTemplate, levels:
     // it is escaped already, and is escaped again where it is written
     const says = writePieces(title, levels, writing, { ...hand, value: (text) => text, free: (markdown) => plainLines(blocksOf(markdown, { isFree: true })) }, room).replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim()
     return finished({
-      title: says || name, language: page.language ?? writing.language ?? 'en', direction: page.direction, head: page.head, inside, rules: writing.html ?? {},
+      title: says || name, language: page.language ?? writing.language ?? 'en', direction: page.direction, head: page.head, inside, rules: writing.html ?? {}, mark: writing.mark,
     }, pictures, writing.html?.scripts ? (script) => scripts.has(keyOf(script)) : undefined, page.out)
   })
 }

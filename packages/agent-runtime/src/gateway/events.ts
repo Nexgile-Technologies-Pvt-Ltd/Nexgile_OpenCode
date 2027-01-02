@@ -29,6 +29,8 @@ export type AttemptNote = {
   accounts: Record<string, string>
   /** `ActionRequest.retries`, when there is one: with it, what the system asked back is found again. */
   retries?: number
+  /** `ToolCall.aiWords`: also whoever sends the call once more says so. */
+  aiWords?: true
   /** The restore after which it was found that this was done already. Nothing was called for this attempt. */
   foundAfter?: string
   /** What the connector has written down about a call of several requests (`CallMemory`). The ledger writes it there while the attempt is open. */

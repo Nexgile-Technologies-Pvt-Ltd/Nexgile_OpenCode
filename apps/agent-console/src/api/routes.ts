@@ -24422,6 +24422,8 @@ export interface ApiRoutes {
       origin?: "came" | "written"
       olderThanDays?: number
       only?: "held" | "personal" | "bank"
+      sha256?: string
+      mark?: string
       before?: string
       limit?: number
       format?: "json" | "csv"
@@ -24441,6 +24443,7 @@ export interface ApiRoutes {
           name: string | null
         }
         isDrawn: boolean
+        aiWords: "all" | "part" | null
         staysIn: string | null
         case: {
           id: string
@@ -24559,6 +24562,8 @@ export interface ApiRoutes {
       origin?: "came" | "written"
       olderThanDays?: number
       only?: "held" | "personal" | "bank"
+      sha256?: string
+      mark?: string
     }
     body: undefined
     answer: {
