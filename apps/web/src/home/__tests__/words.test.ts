@@ -98,6 +98,13 @@ test('isAboutOldSystem: a system that is there and that nobody knows, not a mist
 })
 
 describe('titleOf', () => {
+  test('a pasted table with 100,000 signs between its columns does not hold up the page', () => {
+    const began = performance.now()
+    expect(titleOf(`Orders ${'1;;;;;;;;,,,,'.repeat(8_000)}${';'.repeat(100_000)}x`)).toStartWith('Orders 1')
+    expect(titleOf(`Orders of today${';'.repeat(100_000)}`)).toBe('Orders of today')
+    expect(performance.now() - began).toBeLessThan(1_000)
+  })
+
   test('the first sentence, without its full stop', () => {
     expect(titleOf('Customers lose their basket. They should keep it.')).toBe('Customers lose their basket')
     expect(titleOf('\n\n  Pay   by invoice  \nfor companies')).toBe('Pay by invoice')
