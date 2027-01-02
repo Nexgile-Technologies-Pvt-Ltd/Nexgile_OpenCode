@@ -286,16 +286,31 @@ describe('NodeDebugAdapter', () => {
     for (const [command, method] of [['next', 'Debugger.stepOver'], ['stepIn', 'Debugger.stepInto'], ['stepOut', 'Debugger.stepOut'], ['continue', 'Debugger.resume'], ['pause', 'Debugger.pause']] as const) {
       expect((await t.request(command, { threadId: 1 })).success).toBe(true)
       expect(t.cdp.methods().pop()).toBe(method)
+      // V8 says that the program goes on, and only after that is it asked to stop
+      if (command === 'continue') t.cdp.emit('Debugger.resumed', {})
     }
+    expect(t.events('continued')).toHaveLength(1)
     t.cdp.emit('Debugger.paused', { reason: 'other', hitBreakpoints: [], callFrames: [frame('f0', 'main', 2)] })
     expect(t.events('stopped').pop()!.body).toMatchObject({ reason: 'pause' })
     await t.request('next', { threadId: 1 })
     t.cdp.emit('Debugger.resumed', {})
-    expect(t.events('continued')).toHaveLength(1)
+    expect(t.events('continued')).toHaveLength(2)
     t.cdp.emit('Debugger.paused', { reason: 'other', hitBreakpoints: [], callFrames: [frame('f0', 'main', 3)] })
     expect(t.events('stopped').pop()!.body).toMatchObject({ reason: 'step' })
     t.cdp.emit('Debugger.paused', { reason: 'exception', hitBreakpoints: [], callFrames: [frame('f0', 'main', 3)] })
     expect(t.events('stopped').pop()!.body).toMatchObject({ reason: 'exception' })
+  })
+
+  it('asks the program to stop only when it goes on, when somebody has just told it to', async () => {
+    const t = await launched()
+    t.cdp.emit('Debugger.paused', { reason: 'other', hitBreakpoints: ['bp'], callFrames: [frame('f0', 'main', 1)] })
+    await t.request('continue', { threadId: 1 })
+    const stops = t.request('pause', { threadId: 1 })
+    await new Promise(r => setTimeout(r, 20))
+    expect(t.cdp.methods()).not.toContain('Debugger.pause')
+    t.cdp.emit('Debugger.resumed', {})
+    expect((await stops).success).toBe(true)
+    expect(t.cdp.methods().pop()).toBe('Debugger.pause')
   })
 
   it('evaluates in the selected frame, or globally, and reports exceptions', async () => {
