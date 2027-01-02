@@ -288,6 +288,16 @@ test('for whom somebody writes stands there, and what of the customer this tells
   expect(shownText({ ...request, speaksFor: null } as never)).toBe(shownText(request))
 })
 
+test('what the text says stands there beside what a record says', () => {
+  const one = { kind: 'on_its_way', written: 'Your lamp is\non its way.', field: 'status', value: 'packed', readAt: null }
+  const lines = (change: object, more = 0) => shownText({ ...request, standsOtherwise: { all: [{ ...one, ...change }], more } as never }).split('\n').slice(4).join('\n')
+  expect(lines({})).toStartWith('The text says how it stands: “Your lamp is\\non its way.”\n  A record says otherwise: status: packed')
+  expect(lines({ field: 'delivered_at', value: null })).toContain('delivered_at: (empty)')
+  expect(lines({ field: null, value: null })).toContain('A record says otherwise, and it was read with the access of a person')
+  expect(lines({}, 2)).toContain('\n  2 more such sentences')
+  expect(shownText({ ...request, standsOtherwise: null } as never)).toBe(shownText(request))
+})
+
 test('what only they say stands there, and what a record says of it', () => {
   const one = { kind: 'sent_back', sentences: ['I have sent\nit back.'], more: 0, isTheirs: false, says: null }
   const lines = (change: object, writes: string[] = []) => shownText({ ...request, onlyClaimed: { all: [{ ...one, ...change }], writes } as never }).split('\n').slice(4).join('\n')

@@ -15,7 +15,7 @@ const AT = '2027-01-05T10:00:00.000Z'
 type Claimed = NonNullable<Approval['onlyClaimed']>
 type Claim = Claimed['all'][number]
 const BACK: Claim = { kind: 'sent_back', sentences: ['I have sent the lamp back.'], more: 0, isTheirs: false, says: null }
-const view = { checks: [], danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, appointment: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
+const view = { checks: [], danger: [], keepsOtherwise: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, speaksFor: null, onlyClaimed: null, standsOtherwise: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, mailInCopy: false, notNow: null, papers: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, notAttached: null, appointment: null, cameIn: null, nobodyReads: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view'] & Parameters<typeof standsOut>[0]
 
 function markup(language: Language, onlyClaimed: Claimed | null, change: object = {}): string {
   const memory = createMemory()
@@ -63,8 +63,8 @@ test('a text that says that it is so: an agent can write another one, a step can
 })
 
 test('the text that says it can be changed there', () => {
-  const of = { agent: 'writer', takesBack: false, input: { order: '4711', text: 'Hello Anna, your return has arrived.', subject: 'Your letter' }, shows: null, moving: null, unfinished: [], otherDay: null, cameIn: null, speaksFor: null }
-  expect([textsOf({ ...of, onlyClaimed: { all: [BACK], writes: ['your return has arrived.'] } }), textsOf({ ...of, onlyClaimed: { all: [BACK], writes: [] } }), textsOf({ ...of, onlyClaimed: null })]).toEqual([['text'], [], []])
+  const of = { agent: 'writer', takesBack: false, input: { order: '4711', text: 'Hello Anna, your return has arrived.', subject: 'Your letter' }, shows: null, moving: null, unfinished: [], otherDay: null, cameIn: null, speaksFor: null, standsOtherwise: null }
+  expect([textsOf({ ...of, onlyClaimed: { all: [BACK], writes: ['your return has arrived.'] } }), textsOf({ ...of, onlyClaimed: { all: [BACK], writes: [] } }), textsOf({ ...of, onlyClaimed: null, standsOtherwise: null })]).toEqual([['text'], [], []])
 })
 
 test('nothing of the letter does anything on the page, and nobody says yes before it stands there', () => {

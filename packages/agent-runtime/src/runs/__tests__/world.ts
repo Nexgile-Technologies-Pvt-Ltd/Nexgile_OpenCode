@@ -104,6 +104,7 @@ export interface Outside {
   confirmed?: NonNullable<InterpreterServices['confirmed']>
   grants?: NonNullable<InterpreterServices['grants']>
   theirWord?: NonNullable<InterpreterServices['theirWord']>
+  howItStands?: NonNullable<InterpreterServices['howItStands']>
   /** What knows whether an answer speaks of a file that did not come. Left out: nobody looks. */
   notAttached?: NonNullable<InterpreterServices['notAttached']>
   /** What says whose letter it is that a colleague has passed on. Left out: nobody does. */
@@ -239,6 +240,7 @@ export class RunsWorld {
       confirmed: { unfounded: async (...args) => (await this.outside.confirmed?.unfounded(...args)) ?? [] },
       grants: { unallowed: async (...args) => (await this.outside.grants?.unallowed(...args)) ?? [] },
       theirWord: { inTexts: async (...args) => (await this.outside.theirWord?.inTexts(...args)) ?? [] },
+      howItStands: { inTexts: async (...args) => (await this.outside.howItStands?.inTexts(...args)) ?? [] },
       notAttached: { stillWithout: async (...args) => (await this.outside.notAttached?.stillWithout(...args)) ?? [], inTexts: async (...args) => (await this.outside.notAttached?.inTexts(...args)) ?? [] },
       passedOn: { tell: async (...args) => (await this.outside.passedOn?.tell(...args)) ?? null, colleagues: async (...args) => (await this.outside.passedOn?.colleagues(...args)) ?? (() => false) },
       bases: basesOfRuns(() => this.outside.bases ?? this.nobodysBases), content, harm: this.harm, computers: this.computers, workbenches: this.workbenches, people: peopleOfRuns(new StoredFacts(store)), deeds: new StoredDeeds({ store }), chats: new StoredChatTurns({ store, keys: KEYS, clock, live: this.live, observations: this.observations, cancel: (run) => cancelRun({ ...this.services, engine }, run) }),

@@ -63,6 +63,8 @@ const RECORDS: Array<[TheirWordKind, unknown, string | null]> = [
   ['not_arrived', { order: '4711', delivery: { status: 'delivered', signed_by: 'Berger' } }, 'no'],
   ['not_arrived', { order: '4711', delivery_status: 'in transit' }, 'yes'],
   ['not_arrived', { order: '4711', status: 'shipped' }, null],
+  ['not_arrived', { order: '4711', status: 'label_created' }, 'yes'],
+  ['not_arrived', { order: '4711', status: 'not shipped' }, 'yes'],
   ['not_arrived', { parcel: 'P1', status: 'lost' }, 'yes'],
   ['not_arrived', { order: '4711', delivered_at: null }, 'yes'],
   ['not_arrived', { order: '4711', delivered_at: '2026-12-03' }, 'no'],

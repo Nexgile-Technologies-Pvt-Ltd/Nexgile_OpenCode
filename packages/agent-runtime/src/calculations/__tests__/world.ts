@@ -21,6 +21,7 @@ import { createPolicyDecider } from '../../policy/index.ts'
 import { LetterDangers } from '../../danger/index.ts'
 import { DeathsLook } from '../../passed-away/index.ts'
 import { HowToReach } from '../../how-to-reach/index.ts'
+import { HowItStands } from '../../how-it-stands/index.ts'
 import { OnlyTheirWord } from '../../their-word/index.ts'
 import { LetterAsks } from '../../person-requests/index.ts'
 import { SaidNoLook } from '../../said-no/index.ts'
@@ -132,12 +133,13 @@ export class CalculatingWorld {
     const confirmed = (this.w.outside.confirmed = new PromisesConfirmed(this.confirms))
     const grants = (this.w.outside.grants = new GrantsOfAgents(this.confirms))
     const theirWord = (this.w.outside.theirWord = new OnlyTheirWord({ ...this.confirms, files: files! }))
+    const howItStands = (this.w.outside.howItStands = new HowItStands(this.confirms))
     const notAttached = (this.w.outside.notAttached = new LettersWithoutFile({ store, keys: KEYS, said: saidAmounts }))
     const recipients = new Recipients({ store, said: saidAmounts })
     const realPeople = new RealPeopleInTests({ of: () => this.tests, recipients })
     const speaksFor = new SpokenFor({ store, keys: KEYS, approvals, observations, said: saidAmounts })
     this.w.outside.gateway = new Gateway({
-      notAttached, speaksFor, theirWord, howToReach: new HowToReach({ store, keys: KEYS, content, said: saidAmounts, files: files! }), realPeople, packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers, ownData, deaths, saidNo: new SaidNoLook({ store, keys: KEYS, content, observations }),
+      notAttached, speaksFor, theirWord, howItStands, howToReach: new HowToReach({ store, keys: KEYS, content, said: saidAmounts, files: files! }), realPeople, packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers, ownData, deaths, saidNo: new SaidNoLook({ store, keys: KEYS, content, observations }),
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
       saidAmounts, cameIn: new DaysOfReceipt(this.confirms), nobodyReads: new MailboxesOfNobody({ ...this.confirms, content }), passedOn: this.w.outside.passedOn = new LettersPassedOn({ store, content }), taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), papers: new ValuesOfPapers({ files: files!, observations, store }),
       telephones, nightRest: new NightRests({ store, of: () => ({ said: this.night, timeZone: 'Europe/Berlin' }), reveal: async ({ areaId, caseId }, value) => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value }), recipients, theirLanguage: new TheirLanguage({ store, said: saidAmounts, approvals: this.w.approvals }), moving: new DaysThatMove({ store, keys: KEYS }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), ofOthers: new LettersOfOthers({ store, keys: KEYS, observations, said: saidAmounts }), forColleagues: new LettersForColleagues({ store, keys: KEYS, observations, said: saidAmounts, clock }), rightAmounts: new RightAmounts({ store, keys: KEYS, said: saidAmounts }), promised: new PromisedByUs({ store, keys: KEYS, approvals: this.w.approvals, said: saidAmounts }), confirmed, grants, whichDay: new WhichDayCounts({ store, keys: KEYS, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),

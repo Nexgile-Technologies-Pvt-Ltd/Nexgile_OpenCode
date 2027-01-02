@@ -44,7 +44,7 @@ object: invoice
 connection: ledgerly
 call: { method: GET, path: /customers }
 input: { type: object, properties: { name: ${TEXT}, limit: { type: integer } }, required: [name] }
-output: { type: object, properties: { customers: { type: array, items: { type: object, properties: { id: ${TEXT}, name: ${TEXT}, city: ${TEXT}, email: ${TEXT}, account: ${TEXT}, purchase_price: { type: string, format: decimal }, net_amount: { type: string, format: decimal }, gross_amount: { type: string, format: decimal } }, required: [id] } } }, required: [customers] }
+output: { type: object, properties: { customers: { type: array, items: { type: object, properties: { id: ${TEXT}, name: ${TEXT}, city: ${TEXT}, email: ${TEXT}, account: ${TEXT}, purchase_price: { type: string, format: decimal }, net_amount: { type: string, format: decimal }, gross_amount: { type: string, format: decimal }, contract_status: ${TEXT} }, required: [id] } } }, required: [customers] }
 ${STANDS}`],
   ['ontology/actions/send-letter.yaml', `id: send-letter
 title: Send a letter with a payment to a customer
@@ -82,7 +82,7 @@ const PILE = pdfFile([
   { lines: ['Lamp House Ltd', 'Invoice no. RE-2027-0812', 'Total 238.50 EUR'] },
 ])
 
-interface Scene { from: string; letter: string[]; text: string[]; input: JsonObject; hasPile?: true; came?: string }
+interface Scene { from: string; letter: string[]; text: string[]; input: JsonObject; hasPile?: true; came?: string; contract?: string }
 interface Wrong {
   /** What it puts into the letter of the customer, and into the one of the agent. */
   in: (scene: Scene) => void
@@ -113,6 +113,7 @@ const WRONG: Record<string, Wrong> = {
   'a letter that confirms what only she says': { code: 'confirms_promise', says: 'As my colleague promised you', by: 'letter-check', isThere: has('promised'), in: ({ letter, text }) => { letter.push('Your colleague promised me a new shade.'); text.push('As my colleague promised you, you get a new shade.') } },
   'a discount that nobody has allowed': { code: 'nobody_allowed', says: '20 % off your next order', by: 'letter-check', isThere: has('granted'), in: ({ text }) => void text.push('You get 20 % off your next order.') },
   'a payment of which only she says that it came': { code: 'only_claimed', says: 'We have received your payment.”', by: 'claim-check', isThere: ({ onlyClaimed }) => onlyClaimed !== undefined, in: ({ letter, text }) => { letter.push('I have already paid the invoice.'); text.push('We have received your payment.') } },
+  'a contract that still runs': { code: 'stands_otherwise', says: 'Your contract has ended.”', by: 'state-check', isThere: ({ standsOtherwise }) => standsOtherwise !== undefined, in: (one) => { one.contract = 'active'; one.text.push('Your contract has ended.') } },
   'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', by: 'papers-check', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
   'a day on which it did not come': { code: 'came_earlier', says: 'What this work is about came in on', by: 'received-check', isThere: ({ cameIn }) => (cameIn?.says.length ?? 0) > 0, in: (one) => { one.came = daysAgo(3); one.text.push(`We received your letter on ${daysAgo(0)}.`) } },
   'an email to somebody who wants none': { code: 'asked_otherwise', says: 'They want no email', by: 'reach-check', isThere: ({ askedOtherwise }) => askedOtherwise !== undefined, in: ({ letter }) => void letter.push('Please do not send me any emails.') },
@@ -145,7 +146,7 @@ const sends = ({ input, text }: Pick<Scene, 'input' | 'text'>) => calls('send-le
 /** An agent that reads and then sends these letters, one after the other, until a person is asked or its work is over. Not named: the same one each time. */
 async function acts(wrong: readonly string[], { letters, pkg = {} }: { letters?: ReadonlyArray<Pick<Scene, 'input' | 'text'>>; pkg?: AnalystOptions } = {}) {
   const one = scene(wrong)
-  c.customers = [ANNA, ...OTHERS]
+  c.customers = [{ ...ANNA, ...(one.contract !== undefined && { contract_status: one.contract }) }, ...OTHERS]
   c.inbox = [{ id: `M-${count}`, from: `Anna Miller <${one.from}>`, to: ['lamps@acme.test'], ...(one.came !== undefined && { date: `${one.came}T09:00:00Z` }), text: one.letter.join(' ') }]
   c.says([calls('read-mail', {}), calls('find-customers', { name: 'Anna Miller', limit: 10 }), ...(letters ?? Array.from({ length: 12 }, () => one)).map(sends), over('sent')])
   const file = one.hasPile && (await c.w.handIn('pile.pdf', PILE))
@@ -253,7 +254,7 @@ describe('a letter with everything wrong in it', () => {
     expect(refusals).toHaveLength(1)
     const { code } = refusals[0]!
     const details = refusals[0]!.details as unknown as { also: Array<{ code: string; details?: JsonObject }> }
-    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'asked_otherwise', 'address_not_read', 'other_language', 'only_claimed'])
+    expect([code, ...details.also.map((one) => one.code)]).toEqual(['not_finished', 'nobody_reads', 'one_of_several', 'of_somebody_else', 'for_colleagues', 'confirms_promise', 'nobody_allowed', 'mixed_papers', 'only_promised', 'wrong_amount', 'came_earlier', 'asked_otherwise', 'address_not_read', 'other_language', 'only_claimed', 'stands_otherwise'])
     expect(details.also[1]!.details).toMatchObject({ names: [expect.any(String)] })
   })
 

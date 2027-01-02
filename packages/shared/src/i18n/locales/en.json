@@ -73251,6 +73251,7 @@
   "studio.try.ask.bySaidNo": "Somebody whom it is about has said no to what agents do with them.",
   "studio.try.ask.bySeveral": "Several records fit what was said, and this names one of them. Nothing in the case says which one is meant.",
   "studio.try.ask.bySpeaksFor": "Somebody writes for a customer, and nothing that was read says that they may.",
+  "studio.try.ask.byState": "Its text says how something stands, and a system says otherwise.",
   "studio.try.ask.bySystem": "The system wants a person to say yes first, because everybody can see it, it goes to many people, or it cannot be brought back.",
   "studio.try.ask.byTakenBack": "It was done before, and a person took it back.",
   "studio.try.ask.may": "May “{{action}}” be done?",

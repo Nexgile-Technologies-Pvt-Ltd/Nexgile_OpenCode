@@ -10,9 +10,9 @@ import type { Approval } from '../words.ts'
 
 /**
  * The fields of the input that people will read word for word: what the system shows of it is exactly what stands in them, or somebody has to finish them, or a number of
- * terms that hold on other days stands there, or it tells somebody who writes for a customer something about them, or it confirms what only the customer says. Without an agent nobody could take another text.
+ * terms that hold on other days stands there, or it tells somebody who writes for a customer something about them, or it confirms what only the customer says, or a system says otherwise. Without an agent nobody could take another text.
  */
-export function textsOf({ agent, takesBack, input, shows, unfinished, moving, otherDay, cameIn, speaksFor, onlyClaimed }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'shows' | 'unfinished' | 'moving' | 'otherDay' | 'cameIn' | 'speaksFor' | 'onlyClaimed'>): string[] {
+export function textsOf({ agent, takesBack, input, shows, unfinished, moving, otherDay, cameIn, speaksFor, onlyClaimed, standsOtherwise }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'shows' | 'unfinished' | 'moving' | 'otherDay' | 'cameIn' | 'speaksFor' | 'onlyClaimed' | 'standsOtherwise'>): string[] {
   if (agent === null || takesBack) return []
   const read = new Set(shows?.parts.flatMap(({ title, text }) => [title, text]))
   const open = new Set([...unfinished, ...movedIn(moving)].flatMap(({ path }) => (path.length === 1 ? path : [])))
@@ -21,7 +21,8 @@ export function textsOf({ agent, takesBack, input, shows, unfinished, moving, ot
   // a number alone in a field of its own is no text
   const tells = (text: string): boolean => /\s/u.test(text) && (speaksFor?.gives.some((one) => text.includes(one)) ?? false)
   const confirms = (text: string): boolean => onlyClaimed?.writes.some((one) => text.includes(one.replace(/…$/u, ''))) ?? false
-  return Object.entries(input).flatMap(([name, value]) => (typeof value === 'string' && value !== '' && (read.has(value) || open.has(name) || isOfOtherDay(value) || isOfCameIn(name, value) || tells(value) || confirms(value)) ? [name] : []))
+  const isOtherwise = (text: string): boolean => standsOtherwise?.all.some(({ written }) => text.includes(written.replace(/…$/u, ''))) ?? false
+  return Object.entries(input).flatMap(([name, value]) => (typeof value === 'string' && value !== '' && (read.has(value) || open.has(name) || isOfOtherDay(value) || isOfCameIn(name, value) || tells(value) || confirms(value) || isOtherwise(value)) ? [name] : []))
 }
 
 /** All of a letter with short lines stands there, and a long one can be rolled. */

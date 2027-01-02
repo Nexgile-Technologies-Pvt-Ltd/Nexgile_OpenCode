@@ -4,10 +4,9 @@
  * the sentence and the field of the record are both something that it has read. This finds such sentences in a letter, and those of ours that say that it is
  * so. What a record says of the same, `records.ts` reads. Without a model, in the eight languages of most letters. Pure.
  */
-import { sentencesOf, type Stretch } from '../claims/sentences.ts'
-import { startOf } from '../cut/index.ts'
-import { withoutOlder } from '../unfinished/index.ts'
-import { isDoneIn } from './records.ts'
+import type { Stretch } from '../claims/sentences.ts'
+import { ASKS, BUT, isOneOf, partsOf, sentencesIn } from './parts.ts'
+import { doneAt, isDoneIn } from './records.ts'
 import { WORDS, type TheirWords } from './words.ts'
 
 export { actsOn } from './acts.ts'
@@ -22,27 +21,9 @@ export interface TheirWord extends Stretch {
   kind: TheirWordKind
 }
 
-/** More of a letter nobody reads for this. */
-const MOST_READ = 200_000
-/** No sentence of a letter is longer, and a list without a full stop says nothing of this kind. */
-const MOST_OF_A_LOOK = 1_500
 const MOST_FOUND = 5
-/** Whoever asks says nothing yet: "Should I send it back?" But "Where is my parcel?" says that it is not here. */
-const ASKS = /[?？]["'”’»)\]]*$/u
+/** "Where is my parcel?" says that it is not here. */
 const ASKS_WHERE = /(?<!\p{L})(?:where|wo|où|dónde|donde|dove|dov['’]è|waar|onde|gdzie)(?!\p{L})/iu
-/** What stands behind it says something else: "I have paid, but you write that I have not." */
-const BUT = /(?:[,;:–—]\s*|\s)(?:but|and|so|therefore|however|yet|aber|und|also|deshalb|daher|sondern|trotzdem|dennoch|jedoch|doch|mais|et|donc|pourtant|pero|y|así que|por eso|sin embargo|ma|e|quindi|perciò|però|maar|en|dus|daarom|mas|portanto|por isso|porém|ale|i|więc|dlatego|jednak)\s|[;:–—]\s/giu
-
-const isOneOf = (all: readonly RegExp[], text: string): boolean => all.some((one) => one.test(text))
-const partsOf = (sentence: string): string[] => sentence.split(BUT).filter((part) => part.trim() !== '')
-
-function* sentencesIn(text: string): Generator<Stretch & { sentence: string }> {
-  const read = startOf(withoutOlder(text), MOST_READ)
-  for (const { start, end } of sentencesOf(read)) {
-    const sentence = startOf(read.slice(start, end), MOST_OF_A_LOOK).replace(/\s+/gu, ' ').trim()
-    if (sentence !== '') yield { start, end, sentence }
-  }
-}
 
 /** The sentences of a letter in which somebody says so of themselves. Of each kind the first ones, in the order of the letter. */
 export function saysOfThemselves(letter: string): TheirWord[] {
@@ -74,7 +55,7 @@ export function saysItIsSo(text: string, kinds: readonly TheirWordKind[] = THEIR
   for (const { start, end, sentence } of sentencesIn(text)) {
     if (found.length >= MOST_FOUND) break
     if (ASKS.test(sentence)) continue
-    const kind = kinds.find((one) => WORDS.some(({ ours, notOurs }) => [sentence, ...partsOf(sentence)].some((part) => isOneOf(ours[one], part) && !isOneOf(notOurs, one === 'not_arrived' ? withoutNever(part) : part) && (one === 'not_arrived' || !NEVER.test(part))) && !isOneOf(notOurs, withoutNever(sentence.split(BUT)[0] ?? ''))))
+    const kind = kinds.find((one) => WORDS.some(({ ours, notOurs }) => [sentence, ...partsOf(sentence)].some((part) => isOneOf(ours[one], part) && !isOneOf(notOurs, one === 'not_arrived' ? withoutNever(part) : part) && (one === 'not_arrived' || (!NEVER.test(part) && !isDenied(part, one)))) && !isOneOf(notOurs, withoutNever(sentence.split(BUT)[0] ?? ''))))
     if (kind) found.push({ start, end, kind })
   }
   return found
@@ -82,6 +63,12 @@ export function saysItIsSo(text: string, kinds: readonly TheirWordKind[] = THEIR
 
 /** "Your parcel never arrived": nothing came back, and nothing was paid. "Mai" is a month in two other languages. */
 const NEVER = /(?<!\p{L})(?:never|nie|niemals|jamais|nunca|nooit|nigdy|non (?:\p{L}+ ){0,2}?mai)(?!\p{L})/iu
+/** "The invoice has not been paid yet": a "not" stands right before it. */
+const isDenied = (part: string, kind: TheirWordKind): boolean => {
+  const at = doneAt(part, kind)
+  return at > 0 && NOT_YET.test(part.slice(0, at).split(/[,;:]/u).at(-1)!.trim().split(/\s+/u).slice(-4).join(' '))
+}
+const NOT_YET = /(?<!\p{L})(?:not|never|no|nicht|nie|kein\p{L}*|pas|jamais|nunca|non|niet|nooit|geen|não|nigdy)(?!\p{L})|n['’]t(?!\p{L})/iu
 /** "It has not arrived" can be what a system says today. "It never arrived" is what they have written. */
 const withoutNever = (part: string): string => (NEVER.test(part) ? part.replace(/(?<!\p{L})(?:never|nie|niemals|jamais|nunca|nooit|nigdy|mai|no|non|ne|não)(?!\p{L}) ?/giu, '') : part)
 

@@ -1360,6 +1360,7 @@ message Approval {
   repeated NobodyRead nobody_reads = 96;
   AskedOtherwise asked_otherwise = 97;
   OnlyClaimed only_claimed = 98;
+  StandsOtherwise stands_otherwise = 99;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1785,6 +1786,21 @@ message Approval {
         optional string field = 2;
         optional string value = 3;
       }
+    }
+  }
+
+  message StandsOtherwise {
+    repeated All all = 1;
+    int64 more = 2;
+
+    message All {
+      // One of: on_its_way, sent, delivered, not_sent, paid, unpaid, refunded, came_back, not_back, ended, running,
+      // approved, refused, in_review, in_stock, sold_out.
+      string kind = 1;
+      string written = 2;
+      optional string field = 3;
+      optional string value = 4;
+      optional string read_at = 5;
     }
   }
 

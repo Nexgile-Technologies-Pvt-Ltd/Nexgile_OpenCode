@@ -34,6 +34,7 @@ import { KeptOtherwise } from './KeptOtherwise.tsx'
 import { WantedBy } from './WantedBy.tsx'
 import { WritesFor } from './WritesFor.tsx'
 import { OnlyTheySay } from './OnlyTheySay.tsx'
+import { StandsOtherwise } from './StandsOtherwise.tsx'
 import { OtherWay } from './OtherWay.tsx'
 import { OddPhone } from './OddPhone.tsx'
 import { InFile } from './InFile.tsx'
@@ -43,7 +44,7 @@ import { RealNow } from './RealNow.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'checks' | 'input' | 'danger' | 'died' | 'askedOtherwise' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'mailInCopy' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'onlyClaimed' | 'appointment' | 'nobodyReads' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'checks' | 'input' | 'danger' | 'died' | 'askedOtherwise' | 'farAbove' | 'elsewhere' | 'amount' | 'inputFields' | 'mailSender' | 'mailInCopy' | 'notNow' | 'state' | 'readsAlike' | 'putsBack' | 'keepsOtherwise' | 'twoWays' | 'oneOf' | 'promised' | 'otherDay' | 'notAttached' | 'cameIn' | 'speaksFor' | 'onlyClaimed' | 'standsOtherwise' | 'appointment' | 'nobodyReads' | 'unfinished' | 'papers' | 'files' | 'moving' | 'goesAt' | 'agent' | 'cameAgain' | 'wanted' | 'until' | 'countsAt' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
@@ -53,7 +54,7 @@ export interface FarAboveProps {
 const MOST_ALONE = 2
 
 export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps) {
-  const { danger, died, askedOtherwise, farAbove, amount, inputFields, mailSender, mailInCopy, notNow, readsAlike, putsBack, keepsOtherwise, twoWays, oneOf, promised, otherDay, notAttached, appointment, papers, cameIn, speaksFor, onlyClaimed, nobodyReads, cameAgain, wanted, run, unread } = view
+  const { danger, died, askedOtherwise, farAbove, amount, inputFields, mailSender, mailInCopy, notNow, readsAlike, putsBack, keepsOtherwise, twoWays, oneOf, promised, otherDay, notAttached, appointment, papers, cameIn, speaksFor, onlyClaimed, standsOtherwise, nobodyReads, cameAgain, wanted, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -66,7 +67,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       </Notice>
     )
   })
-  const count = danger.length + [askedOtherwise, cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, onlyClaimed, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(mailInCopy) + Number(view.answered.length > 0) + new Set(nobodyReads.map(({ why }) => why === 'colleague')).size + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished) + Number(isForReal(view))
+  const count = danger.length + [askedOtherwise, cameAgain, readsAlike, notNow, mailSender, promised, otherDay, notAttached, cameIn, speaksFor, onlyClaimed, standsOtherwise, appointment, wanted, putsBack, view.elsewhere].filter((one) => one !== null).length + Number(mailInCopy) + Number(view.answered.length > 0) + new Set(nobodyReads.map(({ why }) => why === 'colleague')).size + twoWays.length + oneOf.length + unread.length + farAbove.length + Number(papers?.isMixed === true) + Number(movedIn(view.moving).length > 0) + noticesIn(view.unfinished) + Number(isForReal(view))
   return (
     <>
       {count > MOST_ALONE && <p className="font-medium">{t('inbox.far.count', { count })}</p>}
@@ -103,6 +104,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
       <NotForThem view={view} />
       {speaksFor !== null && <WritesFor {...speaksFor} />}
       {onlyClaimed !== null && <OnlyTheySay claimed={onlyClaimed} mayChange={view.agent !== null} isOpen={view.state === 'open'} />}
+      {standsOtherwise !== null && <StandsOtherwise stands={standsOtherwise} mayChange={view.agent !== null} isOpen={view.state === 'open'} times={times} />}
       {promised !== null && <SaidToBePromised promised={promised} />}
       <Confirms view={view} />
       <OtherAmount view={view} />

@@ -99,6 +99,8 @@ export interface InterpreterBase {
   grants: NonNullable<InterpreterServices['grants']>
   /** Knows whether an answer says that something is so of which only somebody outside says that. */
   theirWord: NonNullable<InterpreterServices['theirWord']>
+  /** Knows whether an answer says that something stands otherwise than the records say it. */
+  howItStands: NonNullable<InterpreterServices['howItStands']>
   notAttached: NonNullable<InterpreterServices['notAttached']>
   writtenHere: NonNullable<InterpreterServices['writtenHere']>
   passedOn: NonNullable<InterpreterServices['passedOn']>

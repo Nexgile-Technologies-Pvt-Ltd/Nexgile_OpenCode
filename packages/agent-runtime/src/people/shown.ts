@@ -235,6 +235,14 @@ function onlyClaimedLines({ all, writes }: NonNullable<ApprovalRequest['onlyClai
   ]
 }
 
+const standsLines = ({ all, more }: NonNullable<ApprovalRequest['standsOtherwise']>): string[] => [
+  ...all.flatMap(({ written, field, value }) => [
+    `The text says how it stands: “${line(written)}”`,
+    `  A record says otherwise${field === null ? ', and it was read with the access of a person' : `: ${line(field)}: ${value === null || value === '' ? '(empty)' : line(value)}`}`,
+  ]),
+  ...(more > 0 ? [`  ${more} more such sentences`] : []),
+]
+
 function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {
   const size = ({ value, currency }: (typeof amounts)[number]): string => (currency === null ? line(value) : `${line(value)} ${line(currency)}`)
   return [
@@ -380,6 +388,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.promised) lines.push(...promisedLines(request.promised))
   if (request.speaksFor) lines.push(...speaksForLines(request.speaksFor))
   if (request.onlyClaimed) lines.push(...onlyClaimedLines(request.onlyClaimed))
+  if (request.standsOtherwise) lines.push(...standsLines(request.standsOtherwise))
   if (request.notAttached) lines.push(...notAttachedLines(request.notAttached))
   if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   if (request.cameIn) lines.push(...cameInLines(request.cameIn))

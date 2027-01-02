@@ -263819,6 +263819,80 @@
                         "writes"
                       ]
                     },
+                    "standsOtherwise": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "all": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "on_its_way",
+                                  "sent",
+                                  "delivered",
+                                  "not_sent",
+                                  "paid",
+                                  "unpaid",
+                                  "refunded",
+                                  "came_back",
+                                  "not_back",
+                                  "ended",
+                                  "running",
+                                  "approved",
+                                  "refused",
+                                  "in_review",
+                                  "in_stock",
+                                  "sold_out"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              },
+                              "field": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "value": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "readAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "written",
+                              "field",
+                              "value",
+                              "readAt"
+                            ]
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "all",
+                        "more"
+                      ]
+                    },
                     "nobodyReads": {
                       "type": "array",
                       "items": {
@@ -265968,6 +266042,7 @@
                     "cameIn",
                     "speaksFor",
                     "onlyClaimed",
+                    "standsOtherwise",
                     "nobodyReads",
                     "askedOtherwise",
                     "otherDay",
@@ -270285,6 +270360,80 @@
                             "writes"
                           ]
                         },
+                        "standsOtherwise": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "all": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "on_its_way",
+                                      "sent",
+                                      "delivered",
+                                      "not_sent",
+                                      "paid",
+                                      "unpaid",
+                                      "refunded",
+                                      "came_back",
+                                      "not_back",
+                                      "ended",
+                                      "running",
+                                      "approved",
+                                      "refused",
+                                      "in_review",
+                                      "in_stock",
+                                      "sold_out"
+                                    ]
+                                  },
+                                  "written": {
+                                    "type": "string"
+                                  },
+                                  "field": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "readAt": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "written",
+                                  "field",
+                                  "value",
+                                  "readAt"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "all",
+                            "more"
+                          ]
+                        },
                         "nobodyReads": {
                           "type": "array",
                           "items": {
@@ -272434,6 +272583,7 @@
                         "cameIn",
                         "speaksFor",
                         "onlyClaimed",
+                        "standsOtherwise",
                         "nobodyReads",
                         "askedOtherwise",
                         "otherDay",
@@ -275737,6 +275887,80 @@
                             "writes"
                           ]
                         },
+                        "standsOtherwise": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "all": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "on_its_way",
+                                      "sent",
+                                      "delivered",
+                                      "not_sent",
+                                      "paid",
+                                      "unpaid",
+                                      "refunded",
+                                      "came_back",
+                                      "not_back",
+                                      "ended",
+                                      "running",
+                                      "approved",
+                                      "refused",
+                                      "in_review",
+                                      "in_stock",
+                                      "sold_out"
+                                    ]
+                                  },
+                                  "written": {
+                                    "type": "string"
+                                  },
+                                  "field": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "readAt": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "written",
+                                  "field",
+                                  "value",
+                                  "readAt"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "all",
+                            "more"
+                          ]
+                        },
                         "nobodyReads": {
                           "type": "array",
                           "items": {
@@ -277886,6 +278110,7 @@
                         "cameIn",
                         "speaksFor",
                         "onlyClaimed",
+                        "standsOtherwise",
                         "nobodyReads",
                         "askedOtherwise",
                         "otherDay",
@@ -281188,6 +281413,80 @@
                             "writes"
                           ]
                         },
+                        "standsOtherwise": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "all": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "on_its_way",
+                                      "sent",
+                                      "delivered",
+                                      "not_sent",
+                                      "paid",
+                                      "unpaid",
+                                      "refunded",
+                                      "came_back",
+                                      "not_back",
+                                      "ended",
+                                      "running",
+                                      "approved",
+                                      "refused",
+                                      "in_review",
+                                      "in_stock",
+                                      "sold_out"
+                                    ]
+                                  },
+                                  "written": {
+                                    "type": "string"
+                                  },
+                                  "field": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "readAt": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "written",
+                                  "field",
+                                  "value",
+                                  "readAt"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "all",
+                            "more"
+                          ]
+                        },
                         "nobodyReads": {
                           "type": "array",
                           "items": {
@@ -283337,6 +283636,7 @@
                         "cameIn",
                         "speaksFor",
                         "onlyClaimed",
+                        "standsOtherwise",
                         "nobodyReads",
                         "askedOtherwise",
                         "otherDay",
@@ -286640,6 +286940,80 @@
                             "writes"
                           ]
                         },
+                        "standsOtherwise": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "all": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "on_its_way",
+                                      "sent",
+                                      "delivered",
+                                      "not_sent",
+                                      "paid",
+                                      "unpaid",
+                                      "refunded",
+                                      "came_back",
+                                      "not_back",
+                                      "ended",
+                                      "running",
+                                      "approved",
+                                      "refused",
+                                      "in_review",
+                                      "in_stock",
+                                      "sold_out"
+                                    ]
+                                  },
+                                  "written": {
+                                    "type": "string"
+                                  },
+                                  "field": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "readAt": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "written",
+                                  "field",
+                                  "value",
+                                  "readAt"
+                                ]
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            }
+                          },
+                          "required": [
+                            "all",
+                            "more"
+                          ]
+                        },
                         "nobodyReads": {
                           "type": "array",
                           "items": {
@@ -288789,6 +289163,7 @@
                         "cameIn",
                         "speaksFor",
                         "onlyClaimed",
+                        "standsOtherwise",
                         "nobodyReads",
                         "askedOtherwise",
                         "otherDay",

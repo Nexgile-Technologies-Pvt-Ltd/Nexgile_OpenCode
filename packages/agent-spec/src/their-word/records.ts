@@ -33,18 +33,18 @@ export const knownTogether = (together: readonly string[][], letters: readonly s
   return [...together, ...letters.filter((group) => group.some((name) => known.has(name)))]
 }
 
-type Fields = Readonly<Record<string, unknown>>
-const isFields = (one: unknown): one is Fields => typeof one === 'object' && one !== null && !Array.isArray(one)
+export type Fields = Readonly<Record<string, unknown>>
+export const isFields = (one: unknown): one is Fields => typeof one === 'object' && one !== null && !Array.isArray(one)
 const DEEPEST = 10
 const MOST_GROUPS = 5_000
 const MOST_NAMES = 30
 const MOST_SHOWN = 80
 
-const wordsOf = (name: string): string => name.replace(/[_./:-]+/gu, ' ').replace(/(?<=\p{Ll}|\p{N})(?=\p{Lu})/gu, ' ').trim().toLowerCase()
-const whole = (words: string): RegExp => new RegExp(String.raw`^(?:${words})$`, 'iu')
-const holds = (words: string): RegExp => new RegExp(String.raw`(?<!\p{L})(?:${words})`, 'iu')
+export const wordsOf = (name: string): string => name.replace(/[_./:-]+/gu, ' ').replace(/(?<=\p{Ll}|\p{N})(?=\p{Lu})/gu, ' ').trim().toLowerCase()
+export const whole = (words: string): RegExp => new RegExp(String.raw`^(?:${words})$`, 'iu')
+export const holds = (words: string): RegExp => new RegExp(String.raw`(?<!\p{L})(?:${words})`, 'iu')
 
-const STATUS = holds(String.raw`(?:status|state|stage|progress|zustand|stand|statut|état|estado|stato|situação|stan)(?!\p{L})`)
+export const STATUS = holds(String.raw`(?:status|state|stage|progress|zustand|stand|statut|état|estado|stato|situação|stan)(?!\p{L})`)
 const WHEN = String.raw`(?: (?:at|on|date|time|am|datum|le|el|il|op|em|dnia))?`
 
 /** `yes`, `no`: what its value can say by itself. `here`: what it says only in a field or a record about this. `about`: the names of such fields and records. */
@@ -102,19 +102,21 @@ const READS: Readonly<Record<Exclude<TheirWordKind, 'paid_twice'>, Reads>> = {
     named: whole(String.raw`(?:is |was |has (?:been )?)?(?:cancel+ed|terminated|cancellation|termination|cancellation received|cancellation booked|notice received|gekündigt|kündigung|kündigung eingegangen|storniert|résiliée?|résiliation|annulée?|cancelad[oa]|cancelación|baja|disdett[oa]|disdetta|annullat[oa]|opgezegd|opzegging|geannuleerd|cancelamento|rescindid[oa]|wypowiedzian[aey]|wypowiedzenie|anulowan[aey])${WHEN}|date of (?:cancellation|termination)|(?:cancellation|termination) (?:date|received${WHEN}|effective${WHEN})`),
   },
 }
+/** It was never sent, so it has not arrived. */
+export const PACKED = whole('(?:shipping )?label (?:created|printed|generated)|awaiting (?:shipment|shipping|fulfil+ment|pick ?up|dispatch|collection|stock)|ready (?:to ship|for (?:shipment|shipping|dispatch|pick ?up))|(?:not|not yet|never) (?:shipped|dispatched|sent|fulfilled)|un(?:fulfilled|shipped)|to be shipped|picking|picked|packing|packed|back ?order(?:ed)?|pre ?transit|in production|on hold|(?:in |im )?verpackung|(?:ge|ver)packt|versandbereit|versandfertig|(?:noch )?nicht (?:versandt|versendet|verschickt)|kommissionier(?:t|ung)|in produktion|en préparation|emballée?|non expédiée?|prête? à (?:être expédiée?|expédier)|en preparación|embalad[oa]|no enviad[oa]|in preparazione|imballat[oa]|non spedit[oa]|(?:nog )?niet verzonden|ingepakt|in voorbereiding|em preparação|não enviad[oa]|em separação|spakowan[aey]|niewysłan[aey]|nie wysłan[aey]|w przygotowaniu|skompletowan[aey]')
 /** What is still to be paid: nothing of it means that it is paid. */
 const OPEN_AMOUNT = whole(String.raw`(?:total |sum )?(?:open|outstanding|unpaid|remaining|amount|balance)(?: (?:amount|balance|due|sum|total|open|outstanding|to pay))+|(?:open|outstanding|due)(?: amount)?|amount (?:due|open|outstanding)|(?:offene[rs]? |rest)(?:betrag|summe|forderung|posten)|offen|noch offen|(?:montant |solde |reste )(?:dû|à payer|ouvert)|(?:importe |saldo |monto )(?:pendiente|abierto)|(?:importo |saldo )(?:aperto|residuo|dovuto)|openstaand(?: bedrag)?|(?:valor |saldo )(?:em aberto|pendente|devido)|(?:kwota |saldo )(?:do zapłaty|zaległa|pozostała)`)
 /** A credit of a customer is a balance too, so only nothing says something. */
 const BALANCE = whole('balance|account balance|saldo|kontostand|solde|current balance')
 
-const isNothing = (value: unknown): boolean => value === null || value === undefined || value === false || (typeof value === 'string' && /^(?:\s*|[-–—]|no|none|false|nein|non|nee|não|nie|n\/a|null|never|nie)$/iu.test(value)) || (Array.isArray(value) && value.length === 0)
-const numberOf = (value: unknown): number | null => {
+export const isNothing = (value: unknown): boolean => value === null || value === undefined || value === false || (typeof value === 'string' && /^(?:\s*|[-–—]|no|none|false|nein|non|nee|não|nie|n\/a|null|never|nie)$/iu.test(value)) || (Array.isArray(value) && value.length === 0)
+export const numberOf = (value: unknown): number | null => {
   if (typeof value === 'number') return value
   if (typeof value !== 'string' || !/^\s*(?:\p{Sc}|[A-Z]{3})?\s*[+-]?\d[\d.,'’\s]*(?:\p{Sc}|[A-Z]{3})?\s*$/u.test(value)) return null
   // only whether it is nothing counts
   return /[1-9]/u.test(value) ? (/-\s*\d/u.test(value) ? -1 : 1) : 0
 }
-const shown = (value: unknown): string => {
+export const shown = (value: unknown): string => {
   if (isNothing(value) && typeof value !== 'boolean') return typeof value === 'string' ? value.trim() : ''
   const text = (Array.isArray(value) ? `${value.length}` : String(value)).trim()
   return text.length <= MOST_SHOWN ? text : `${text.slice(0, MOST_SHOWN - 1).toWellFormed()}…`
@@ -122,7 +124,7 @@ const shown = (value: unknown): string => {
 const isScalar = (value: unknown): boolean => value === null || typeof value !== 'object'
 
 /** What one field of a record says. `around`: the names of the fields in which the record stands, and those beside it. */
-function ofField(kind: Exclude<TheirWordKind, 'paid_twice'>, name: string, value: unknown, around: string, beside: string, isNumbered: boolean): RecordSays | null {
+export function ofField(kind: Exclude<TheirWordKind, 'paid_twice'>, name: string, value: unknown, around: string, beside: string, isNumbered: boolean): RecordSays | null {
   const { about, yes, no, yesHere, noHere, underway, named, list } = READS[kind]
   const key = wordsOf(name)
   const so = (isSo: boolean): RecordSays => (isSo === (kind !== 'not_arrived') ? 'yes' : 'no')
@@ -138,7 +140,7 @@ function ofField(kind: Exclude<TheirWordKind, 'paid_twice'>, name: string, value
   // the kind of an order or of a letter is no state of it
   if (text !== '' && isStatus) {
     const isHere = about.test(key) || about.test(around) || isNumbered || (kind !== 'sent_back' && about.test(beside))
-    if (yes.test(text) || (isHere && yesHere.test(text))) return 'yes'
+    if (yes.test(text) || (isHere && yesHere.test(text)) || (kind === 'not_arrived' && PACKED.test(text))) return 'yes'
     if (no.test(text) || (isHere && noHere.test(text))) return 'no'
     if (isHere && underway?.test(text)) return 'underway'
   }
@@ -154,7 +156,7 @@ const failed = (one: Fields): boolean => Object.entries(one).some(([name, value]
 const isName = (value: unknown): value is string | number =>
   typeof value === 'number' ? Number.isInteger(value) && value > 99 : typeof value === 'string' && value.length > 2 && value.length <= 80 && /\d/u.test(value) && !/[\s@]/u.test(value) && !/^\d{4}-\d{2}-\d{2}/u.test(value) && !/^[+-]?\d+[.,]\d{1,2}$/u.test(value)
 /** What says who somebody is, where they live, or how much it is, and not which thing is meant. */
-const NO_THING = holds(String.raw`customer|client|kunde?n?(?!\p{L})|user|person|member(?!ship)|contact|company|firma|phone|telefon|mobile|mail|address|adresse|street|zip|plz|postcode|postal|city|iban|bic|amount|price|total|sum|betrag|preis|currency|quantity|menge|count|year|jahr|age`)
+export const NO_THING = holds(String.raw`customer|client|kunde?n?(?!\p{L})|user|person|member(?!ship)|contact|company|firma|phone|telefon|mobile|mail|address|adresse|street|zip|plz|postcode|postal|city|iban|bic|amount|price|total|sum|betrag|preis|currency|quantity|menge|count|year|jahr|age`)
 /** The numbers and ids that stand directly in these fields, in small letters. */
 export const namesIn = (fields: Fields): string[] => Object.entries(fields).flatMap(([name, one]) => (isName(one) && !NO_THING.test(wordsOf(name)) ? [String(one).toLowerCase()] : []))
 /** The same in all that stands in a value: in the input of an action. */
@@ -245,3 +247,5 @@ const DONE: Readonly<Record<TheirWordKind, RegExp>> = {
   ended: holds(String.raw`(?:cancel+ed|terminated|gekündigt|storniert|résiliée?|annulée?|cancelad[oa]|canceló|rescindid[oa]|disdett[oa]|annullat[oa]|opgezegd|geannuleerd|cancelou|wypowiedzian[aey]|wypowiedział\p{L}*|anulowan[aey])(?!\p{L})`),
 }
 export const isDoneIn = (sentence: string, kind: TheirWordKind): boolean => DONE[kind].test(sentence)
+/** Where in it that stands. Below 0: nowhere. */
+export const doneAt = (sentence: string, kind: TheirWordKind): number => sentence.search(DONE[kind])

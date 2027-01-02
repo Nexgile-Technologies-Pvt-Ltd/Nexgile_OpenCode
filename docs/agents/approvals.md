@@ -178,6 +178,10 @@ The other way round, an agent wants to write "as my colleague promised you", and
 
 "I have sent the lamp back, please refund me." Whoever decides reads that sentence above the buttons, what a system says of the same, such as `return_status: expected`, and where they can look. An agent that acts on it hears it first: money that goes back, a second parcel, no more reminders, an invoice marked as paid. When it wants the same again, a person decides, also where the package asks nobody, and a step of a workflow waits for a person at once. A letter of the agent that says "we have received your payment", and no system says so, waits in the same way. What counts as such a sentence, and how you say that you take the word of a customer for it, stands in ["I have sent the lamp back, please refund me"](their-word.md).
 
+## The text says one thing, and a system says another
+
+"Good news, your lamp is on its way", and at the order stands `status: label_created`. Whoever decides reads the sentence above the buttons, the field with what stands in it, when it was read, and where they can look. The agent hears it first and can write how it really stands. When it wants the same again, a person decides, also where the package asks nobody. It is the same with an invoice, a refund, a return, a contract, an application and the stock. What counts, and how you say what a word of your system means, stands in ["Good news, your lamp is on its way"](how-it-stands.md).
+
 ## Somebody wants to be reached in another way
 
 "Please do not call me, I am at work." Whoever decides about a call, a text message or an email reads that sentence above the buttons, what this would do, and when they can be called. An agent that calls all the same hears it first. When it wants the same again, a person decides, also where the package asks nobody, and a step of a workflow waits for a person at once. After "only after 5 pm" the yes can wait: the call goes out as soon as somebody has said yes. What counts as such a sentence, and whose number is meant, stands in ["please do not call me, I am at work"](how-to-reach.md).

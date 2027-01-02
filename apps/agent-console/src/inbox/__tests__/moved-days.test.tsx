@@ -52,13 +52,13 @@ describe('above the buttons', () => {
     expect(read('en', { ...view, goesAt: AT, moving: moving({ written: '5 January', says: 'date', shift: null, reads: null }) })).toStartWith('When it goes out, a day in it is over')
     const same = moving({ isMoved: false, reads: '2027-01-05' })
     expect([read('en', { ...view, moving: same }), read('en', { ...view, moving: null })]).toEqual(['', ''])
-    const first = { checks: [], danger: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, putsBack: null, keepsOtherwise: [], twoWays: [], unfinished: [], unread: [], oneOf: [], answered: [], isAnswer: false, state: 'open', speaksFor: null, onlyClaimed: null, cameAgain: null, wanted: null, promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, nobodyReads: [] }
+    const first = { checks: [], danger: [], died: [], askedOtherwise: null, farAbove: [], elsewhere: null, mailSender: null, mailInCopy: false, notNow: null, readsAlike: null, putsBack: null, keepsOtherwise: [], twoWays: [], unfinished: [], unread: [], oneOf: [], answered: [], isAnswer: false, state: 'open', speaksFor: null, onlyClaimed: null, standsOtherwise: null, cameAgain: null, wanted: null, promised: null, otherDay: null, notAttached: null, cameIn: null, appointment: null, nobodyReads: [] }
     expect([view.moving, same, null].map((one) => standsOut({ ...first, moving: one } as never))).toEqual([true, false, false])
   })
 
   test('a word that turns the text around does nothing here, and the text with the day can be changed', () => {
     expect(read('en', { ...view, moving: moving({ written: 'tomor\u202ewor' }) })).not.toContain('\u202e')
-    const of = { agent: 'writer', takesBack: false, speaksFor: null, onlyClaimed: null, input: { text: 'We come tomorrow.', on: '2027-01-05' }, shows: null, unfinished: [], otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], moving: view.moving } as Parameters<typeof textsOf>[0]
+    const of = { agent: 'writer', takesBack: false, speaksFor: null, onlyClaimed: null, standsOtherwise: null, input: { text: 'We come tomorrow.', on: '2027-01-05' }, shows: null, unfinished: [], otherDay: null, notAttached: null, cameIn: null, nobodyReads: [], moving: view.moving } as Parameters<typeof textsOf>[0]
     expect([textsOf(of), textsOf({ ...of, moving: moving({ isMoved: false }) }), textsOf({ ...of, agent: null })]).toEqual([['text'], [], []])
   })
 })

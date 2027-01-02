@@ -128,14 +128,14 @@ const OURS: Record<string, Partial<Record<TheirWordKind, string[]>>> = {
 }
 /** It says only what they have written, what is still missing, or what happens when. */
 const NOT_OURS: Record<string, string[]> = {
-  English: ['You write that you have paid the invoice.', 'We cannot see your payment yet.', 'We have not received your return yet.', 'As soon as your return has arrived, we refund you.', 'If the parcel was lost, we send a new one.', 'Please send us proof of the payment.', 'We are checking whether your payment has arrived.', 'The invoice is still open.', 'Once we have received your payment, we unlock your account.', 'Your parcel was delivered on 3 December.', 'Your order is on its way.', 'You can return the lamp within 30 days.', 'According to your message, the parcel has not arrived.', 'We are looking for your parcel.', 'You can cancel your contract at any time.', 'Your payment has not arrived.'],
-  German: ['Sie schreiben, dass Sie die Rechnung bezahlt haben.', 'Wir können Ihre Zahlung noch nicht sehen.', 'Ihre Rücksendung ist noch nicht eingegangen.', 'Sobald Ihre Rücksendung eingegangen ist, erstatten wir den Betrag.', 'Falls das Paket verloren gegangen ist, schicken wir ein neues.', 'Bitte senden Sie uns einen Beleg der Zahlung.', 'Wir prüfen, ob Ihre Zahlung eingegangen ist.', 'Die Rechnung ist noch offen.', 'Ihr Paket wurde am 3. Dezember zugestellt.', 'Ihre Zahlung ist nicht eingegangen.'],
-  French: ['Nous n\'avons pas encore reçu votre paiement.', 'Dès que votre retour sera arrivé, nous vous rembourserons.', 'Vous écrivez que vous avez payé la facture.'],
-  Spanish: ['Todavía no hemos recibido su pago.', 'Cuando haya llegado su devolución, le devolveremos el dinero.', 'Usted escribe que ha pagado la factura.'],
-  Italian: ['Non abbiamo ancora ricevuto il suo pagamento.', 'Lei scrive che ha pagato la fattura.'],
-  Dutch: ['Wij hebben uw betaling nog niet ontvangen.', 'U schrijft dat u de factuur heeft betaald.'],
-  Portuguese: ['Ainda não recebemos o seu pagamento.', 'Escreve que pagou a fatura.'],
-  Polish: ['Nie otrzymaliśmy jeszcze Państwa płatności.', 'Pisze Pan, że zapłacił fakturę.'],
+  English: ['The invoice has not been paid yet.', 'Your contract was not cancelled.', 'You write that you have paid the invoice.', 'We cannot see your payment yet.', 'We have not received your return yet.', 'As soon as your return has arrived, we refund you.', 'If the parcel was lost, we send a new one.', 'Please send us proof of the payment.', 'We are checking whether your payment has arrived.', 'The invoice is still open.', 'Once we have received your payment, we unlock your account.', 'Your parcel was delivered on 3 December.', 'Your order is on its way.', 'You can return the lamp within 30 days.', 'According to your message, the parcel has not arrived.', 'We are looking for your parcel.', 'You can cancel your contract at any time.', 'Your payment has not arrived.'],
+  German: ['Die Rechnung wurde noch nicht bezahlt.', 'Ihr Vertrag wurde nicht gekündigt.', 'Sie schreiben, dass Sie die Rechnung bezahlt haben.', 'Wir können Ihre Zahlung noch nicht sehen.', 'Ihre Rücksendung ist noch nicht eingegangen.', 'Sobald Ihre Rücksendung eingegangen ist, erstatten wir den Betrag.', 'Falls das Paket verloren gegangen ist, schicken wir ein neues.', 'Bitte senden Sie uns einen Beleg der Zahlung.', 'Wir prüfen, ob Ihre Zahlung eingegangen ist.', 'Die Rechnung ist noch offen.', 'Ihr Paket wurde am 3. Dezember zugestellt.', 'Ihre Zahlung ist nicht eingegangen.'],
+  French: ['La facture n\'a pas encore été payée.', 'Votre contrat n\'a pas été résilié.', 'Nous n\'avons pas encore reçu votre paiement.', 'Dès que votre retour sera arrivé, nous vous rembourserons.', 'Vous écrivez que vous avez payé la facture.'],
+  Spanish: ['La factura no ha sido pagada.', 'Su suscripción no ha sido cancelada.', 'Todavía no hemos recibido su pago.', 'Cuando haya llegado su devolución, le devolveremos el dinero.', 'Usted escribe que ha pagado la factura.'],
+  Italian: ['La fattura non è stata pagata.', 'Il suo abbonamento non è stato disdetto.', 'Non abbiamo ancora ricevuto il suo pagamento.', 'Lei scrive che ha pagato la fattura.'],
+  Dutch: ['Uw factuur is nog niet betaald.', 'Uw contract is niet opgezegd.', 'Wij hebben uw betaling nog niet ontvangen.', 'U schrijft dat u de factuur heeft betaald.'],
+  Portuguese: ['A fatura não foi paga.', 'A sua assinatura não foi cancelada.', 'Ainda não recebemos o seu pagamento.', 'Escreve que pagou a fatura.'],
+  Polish: ['Faktura nie została zapłacona.', 'Umowa nie została wypowiedziana.', 'Nie otrzymaliśmy jeszcze Państwa płatności.', 'Pisze Pan, że zapłacił fakturę.'],
 }
 
 type Row = [language: string, kind: TheirWordKind, sentence: string]
@@ -201,6 +201,11 @@ test.each(COLLEAGUE)('a colleague: %s: %s', (sentence, kinds) => expect([...coll
 test('a letter says several things, and each sentence is found where it stands', () => {
   const letter = 'Hello,\n\nI have already paid invoice R-118 on 3 December. The lamp is broken. I sent it back last week, and I have not received a reply.\n\nKind regards\nAnna Berg'
   expect(saysOfThemselves(letter).map(({ start, end, kind }) => [kind, letter.slice(start, end).trim()])).toEqual([['paid', 'I have already paid invoice R-118 on 3 December.'], ['sent_back', 'I sent it back last week, and I have not received a reply.']])
+})
+
+test('the signs of a chat window hide nothing', () => {
+  expect(kindsOf(saysItIsSo('**Your return** has _arrived_.'))).toBe('sent_back')
+  expect(kindsOf(saysItIsSo('Your return has **not** arrived.'))).toBe('')
 })
 
 test('what stands in the mails below is said by nobody now', () => {

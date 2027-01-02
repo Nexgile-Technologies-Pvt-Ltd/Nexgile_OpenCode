@@ -7,7 +7,7 @@ import type { DatedText } from '@nexgile/agent-spec/claims'
 import { addressesInText, togetherIn } from '@nexgile/agent-spec/mail-addresses'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { CaseFiles } from '../agent-step/index.ts'
-import type { Json, Observations, RunScope, SeenThrough } from '../contracts/index.ts'
+import type { Json, Observations, RunScope, SeenThrough, Time } from '../contracts/index.ts'
 import { TalkTexts } from '../conversations/texts.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { getRun, getTurnOfRun, listEventsOfFamily, listFilesBehind, publicIdOf, startOfRun, type Store } from '../store/index.ts'
@@ -91,7 +91,7 @@ export interface Said {
   texts: string[]
   value?: Json
   at?: Date
-  read?: { tool: SeenThrough; forPerson: string | null }
+  read?: { tool: SeenThrough; forPerson: string | null; /** When. */ at?: Time }
   isOutside?: true
   /** The rule that has decided, or the title of the question that somebody has answered. */
   about?: string
@@ -204,7 +204,7 @@ export class SaidAmounts {
   private async *said(scope: RunScope, observationIds: readonly string[]): AsyncGenerator<Said> {
     const { store, keys, observations, files } = this.parts
     const { areaId, runId, caseId } = scope
-    for (const answer of observationIds.length === 0 ? [] : await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output), read: { tool: answer.tool, forPerson: answer.forPerson }, ...(answer.output !== undefined && { value: answer.output }) }
+    for (const answer of observationIds.length === 0 ? [] : await observations.answers(scope, observationIds)) if (answer && answer.tool.kind !== 'code') yield { by: 'system', texts: textsOf(answer.output), read: { tool: answer.tool, forPerson: answer.forPerson, at: answer.at }, ...(answer.output !== undefined && { value: answer.output }) }
 
     const { key, events, first, turns, given } = await store.inArea(areaId, async (tx) => {
       const { events, firstRunIds } = await listEventsOfFamily(tx, runId, ['rule.decided', 'question.asked', 'question.answered'])

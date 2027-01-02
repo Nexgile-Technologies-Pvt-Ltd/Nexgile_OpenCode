@@ -242,6 +242,14 @@ export class PreparedRelease {
     return { ...holder, timeZone: workflow.time_zone }
   }
 
+  /** The actions that this workflow does by itself, each as `id title`. Empty: there is no such workflow. */
+  acts(id: string): string[] {
+    const workflow = own(this.pkg.workflows, id)
+    const ids = new Set<string>()
+    if (workflow) walkSteps(workflow, (step) => void (step.kind === 'action' && ids.add(step.action)))
+    return [...ids].map((action) => `${action} ${own(this.pkg.actions, action)?.title ?? ''}`)
+  }
+
   /** The actions that go over this connection. */
   actionsOf(connection: string): string[] {
     return Object.entries(this.pkg.actions).flatMap(([id, action]) => (action.connection === connection ? [id] : []))

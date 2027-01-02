@@ -36,6 +36,7 @@ In the order in which a person reads it:
 | A period, a price or a right is out of terms that hold on other days | Yes | [When terms hold](which-day-counts.md) |
 | Somebody writes for a customer, nothing says that they may, and this tells them something about the customer or changes something | Yes | ["I am writing for my mother"](for-somebody-else.md) |
 | It follows from something of which only somebody outside says that it is so, such as "I have sent the lamp back", or its text says that it is so | Yes | ["I have sent the lamp back, please refund me"](their-word.md) |
+| Its text says how something stands, such as "your lamp is on its way", and the record says otherwise | Yes | ["Good news, your lamp is on its way"](how-it-stands.md) |
 | The text speaks of a photo or a receipt as if it were here, and it did not come with the letter | Yes | ["The receipt is attached", and it is not](not-attached.md) |
 | It says that something came in on another day than the one on which it did | Yes | [The day on which something came in](came-in.md) |
 | Something else stands in the calendar at the time of an appointment, or that time is over | Yes | [Appointments](appointments.md) |

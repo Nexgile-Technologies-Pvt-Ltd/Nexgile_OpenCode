@@ -33942,6 +33942,16 @@ export interface ApiRoutes {
         }>
         writes: Array<string>
       } | null
+      standsOtherwise: {
+        all: Array<{
+          kind: "on_its_way" | "sent" | "delivered" | "not_sent" | "paid" | "unpaid" | "refunded" | "came_back" | "not_back" | "ended" | "running" | "approved" | "refused" | "in_review" | "in_stock" | "sold_out"
+          written: string
+          field: string | null
+          value: string | null
+          readAt: string | null
+        }>
+        more: number
+      } | null
       nobodyReads: Array<{
         path: Array<string> | null
         address: string
@@ -34963,6 +34973,16 @@ export interface ApiRoutes {
           }>
           writes: Array<string>
         } | null
+        standsOtherwise: {
+          all: Array<{
+            kind: "on_its_way" | "sent" | "delivered" | "not_sent" | "paid" | "unpaid" | "refunded" | "came_back" | "not_back" | "ended" | "running" | "approved" | "refused" | "in_review" | "in_stock" | "sold_out"
+            written: string
+            field: string | null
+            value: string | null
+            readAt: string | null
+          }>
+          more: number
+        } | null
         nobodyReads: Array<{
           path: Array<string> | null
           address: string
@@ -35848,6 +35868,16 @@ export interface ApiRoutes {
             } | null
           }>
           writes: Array<string>
+        } | null
+        standsOtherwise: {
+          all: Array<{
+            kind: "on_its_way" | "sent" | "delivered" | "not_sent" | "paid" | "unpaid" | "refunded" | "came_back" | "not_back" | "ended" | "running" | "approved" | "refused" | "in_review" | "in_stock" | "sold_out"
+            written: string
+            field: string | null
+            value: string | null
+            readAt: string | null
+          }>
+          more: number
         } | null
         nobodyReads: Array<{
           path: Array<string> | null
@@ -36737,6 +36767,16 @@ export interface ApiRoutes {
           }>
           writes: Array<string>
         } | null
+        standsOtherwise: {
+          all: Array<{
+            kind: "on_its_way" | "sent" | "delivered" | "not_sent" | "paid" | "unpaid" | "refunded" | "came_back" | "not_back" | "ended" | "running" | "approved" | "refused" | "in_review" | "in_stock" | "sold_out"
+            written: string
+            field: string | null
+            value: string | null
+            readAt: string | null
+          }>
+          more: number
+        } | null
         nobodyReads: Array<{
           path: Array<string> | null
           address: string
@@ -37622,6 +37662,16 @@ export interface ApiRoutes {
             } | null
           }>
           writes: Array<string>
+        } | null
+        standsOtherwise: {
+          all: Array<{
+            kind: "on_its_way" | "sent" | "delivered" | "not_sent" | "paid" | "unpaid" | "refunded" | "came_back" | "not_back" | "ended" | "running" | "approved" | "refused" | "in_review" | "in_stock" | "sold_out"
+            written: string
+            field: string | null
+            value: string | null
+            readAt: string | null
+          }>
+          more: number
         } | null
         nobodyReads: Array<{
           path: Array<string> | null

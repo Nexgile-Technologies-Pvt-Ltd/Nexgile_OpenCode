@@ -6,7 +6,7 @@ import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { TellsPassedOn } from '../passed-on/index.ts'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, ConfirmedPromises, FindsGrants, FindsNotAttached, HoldsTheirWord, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, ConfirmedPromises, FindsGrants, FindsNotAttached, HoldsTheirWord, HoldsHowItStands, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -423,6 +423,8 @@ export interface InterpreterServices {
   /** Whether an agent's answer gives something at our cost that nothing of ours allows. Left out: nobody looks. */
   grants?: FindsGrants
   theirWord?: HoldsTheirWord
+  /** The same of sentences about how an order, an invoice or an application stands (docs/agents/how-it-stands.md). */
+  howItStands?: HoldsHowItStands
   /** Whether a letter speaks of a file that did not come (`../not-attached`). Left out: nobody looks. */
   notAttached?: FindsNotAttached
   /** How those write who write to an area, such as the day first. Left out: nobody has said it. */

@@ -4,7 +4,7 @@
  * step behind it does it.
  */
 import { evaluateValue } from '@nexgile/agent-spec/expr'
-import { listsInside, type Step } from '@nexgile/agent-spec/schema'
+import { listsInside, type Step, walkSteps } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest } from '../agent-step/index.ts'
 import { inputInShort } from '../agent-step/older-messages.ts'
 import type { Deed } from '../claims/index.ts'
@@ -19,12 +19,21 @@ const DOES: ReadonlySet<Step['kind']> = new Set<Step['kind']>(['action', 'ask', 
 
 /** The request with what was done around it, when the agent or one of its helpers needs to know it. */
 export async function withDeeds(run: WorkflowRun, { step, frame }: Pick<Work, 'step' | 'frame'>, request: AgentStepRequest, turn: ChatTurn | null = null): Promise<AgentStepRequest> {
-  if (!needsDeeds(request)) return request
+  const acts = turn ? [] : actsOf(run)
+  if (!needsDeeds(request)) return acts.length === 0 ? request : { ...request, acts }
   const { scope, services: { deeds }, checked: { pkg } } = run
   const refs = deeds ? ((await run.durable(`${request.key}@done`, async () => (await deeds.list(scope, turn ?? undefined)) as unknown as Json)) as unknown as DeedRef[]) : []
   const acted = deeds && refs.length > 0 ? await deeds.words(scope.areaId, refs) : []
   const actions = acted.map(({ action, ...one }): Deed => ({ title: pkg.actions[action]?.title ?? action, ...one }))
-  return { ...request, done: [...(turn ? [] : doneBefore(frame.stretch, frame)), ...actions, ...(turn ? [] : comesAfter(step.id, frame, (later) => givenTo(later, step.id, run, frame)))] }
+  return { ...request, ...(acts.length > 0 && { acts }), done: [...(turn ? [] : doneBefore(frame.stretch, frame)), ...actions, ...(turn ? [] : comesAfter(step.id, frame, (later) => givenTo(later, step.id, run, frame)))] }
+}
+
+/** What the workflow does by itself, each action as `id title`: a letter says "we have refunded you", and the step behind it does it. */
+function actsOf({ start, checked: { pkg } }: WorkflowRun): string[] {
+  const workflow = Object.hasOwn(pkg.workflows, start.workflow) ? pkg.workflows[start.workflow] : undefined
+  const ids = new Set<string>()
+  if (workflow) walkSteps(workflow, (step) => void (step.kind === 'action' && ids.add(step.action)))
+  return [...ids].map((id) => `${id} ${pkg.actions[id]?.title ?? ''}`)
 }
 
 const needsDeeds = ({ agent: { sources, team } }: AgentStepRequest): boolean => sources?.deeds !== undefined || team?.helpers.some(({ needsDeeds }) => needsDeeds) === true

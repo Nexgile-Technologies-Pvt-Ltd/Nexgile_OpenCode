@@ -25,7 +25,7 @@ Most people who write so are right, and the system is a day late. Some have sent
 
 In English, German, French, Spanish, Italian, Dutch, Portuguese and Polish. It counts in a mail, in a ticket, in a form with which a run begins, in what a visitor writes to an agent, and in [a letter that came as a file](letters-in-files.md).
 
-**A letter of the agent waits too, when it says that it is so:** "We have received your payment." "Your return has arrived." "We are sorry that your parcel never arrived." In writing, your company has confirmed it then. "Thank you for telling us that you have paid. We look into it" confirms nothing and goes out.
+**A letter of the agent waits too, when it says that it is so:** "We have received your payment." "Your return has arrived." "We are sorry that your parcel never arrived." In writing, your company has confirmed it then. "Thank you for telling us that you have paid. We look into it" confirms nothing and goes out. When nobody has written such a thing, and the letter of the agent still says something else than your system, [the agent hears that too](how-it-stands.md).
 
 **In a conversation nobody stands between.** So the agent hears it about its answer, and the person in front of it never reads that sentence, neither while it is written nor afterwards. When it gives the same answer a second time, it goes out.
 

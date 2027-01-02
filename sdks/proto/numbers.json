@@ -878,7 +878,8 @@
       "mail_in_copy": [95,"bool"],
       "nobody_reads": [96,"list .Approval.NobodyRead"],
       "asked_otherwise": [97,".Approval.AskedOtherwise"],
-      "only_claimed": [98,".Approval.OnlyClaimed"]
+      "only_claimed": [98,".Approval.OnlyClaimed"],
+      "stands_otherwise": [99,".Approval.StandsOtherwise"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1967,6 +1968,17 @@
       "says": [1,"string"],
       "field": [2,"string"],
       "value": [3,"string"]
+    },
+    "Approval.StandsOtherwise": {
+      "all": [1,"list .Approval.StandsOtherwise.All"],
+      "more": [2,"int64"]
+    },
+    "Approval.StandsOtherwise.All": {
+      "kind": [1,"string"],
+      "written": [2,"string"],
+      "field": [3,"string"],
+      "value": [4,"string"],
+      "read_at": [5,"string"]
     }
   },
   "calls": {

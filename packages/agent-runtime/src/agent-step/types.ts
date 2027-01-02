@@ -47,6 +47,7 @@ import type { LettersInFiles } from '../letter-files/look.ts'
 import type { NotAttachedLetter } from '../not-attached/letters.ts'
 import type { TellsPassedOn } from '../passed-on/index.ts'
 import type { ConfirmsClaim } from '../their-word/told.ts'
+import type { SaidOtherwise } from '../how-it-stands/index.ts'
 import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
@@ -342,6 +343,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   readBefore?: readonly ReadThing[]
   /** What was done before this step in the same case or conversation, and what surely comes after it. Left out: nothing, or nobody holds the answer against it. */
   done?: readonly Deed[]
+  /** What the workflow around this step does by itself, each action as `id title`: a letter can say what a later step does. Left out: nothing. */
+  acts?: readonly string[]
   /** Whoever starts it needs to know what it has read (`AgentStepResult.things`): the agent that asks a helper, or a judge that holds its sentences against that. */
   tellsThings?: true
   /** For a helper: what others of its team ask a person too. The team is that of the first agent, with every level below it. */
@@ -444,6 +447,12 @@ export interface HoldsTheirWord {
   inTexts(texts: readonly WrittenText[], asked: { scope: RunScope; observationIds: readonly string[]; told: readonly string[] }): Promise<ConfirmsClaim[]>
 }
 
+/** Finds the sentences of an answer that say that something stands otherwise than the records say it (docs/agents/how-it-stands.md). */
+export interface HoldsHowItStands {
+  /** As `unfounded` of `ConfirmedPromises`. `told`: what the company has told the agent. `acts`: what the workflow around it does by itself. */
+  inTexts(texts: readonly WrittenText[], asked: { scope: RunScope; observationIds: readonly string[]; told: readonly string[]; acts: readonly string[] }): Promise<SaidOtherwise[]>
+}
+
 /** Finds the sentences of an answer that speak of a photo or a receipt as if it were here, when it did not come with the letter that says so (docs/agents/not-attached.md). */
 export interface FindsNotAttached {
   /** The sentences of these letters for which no file has come to the case since. `isTalk`: a file of before can be the one that they mean. */
@@ -487,6 +496,8 @@ export interface AgentStepServices {
   writtenHere?: (areaId: string) => WrittenHere
   /** Whether its answer says that something is so of which only somebody outside says that. Left out: nobody looks. */
   theirWord?: HoldsTheirWord
+  /** Sentences of an answer about how something stands, held against the records. Without it nobody looks. */
+  howItStands?: HoldsHowItStands
   /** Whether a letter speaks of a file that did not come, and its answer of what is in it. Left out: nobody looks. */
   notAttached?: FindsNotAttached
   /** Says whose letter it is that a colleague has passed on. Left out: nobody does. */

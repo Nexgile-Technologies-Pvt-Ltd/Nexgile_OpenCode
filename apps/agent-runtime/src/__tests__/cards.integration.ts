@@ -504,6 +504,22 @@ describe('what stands on a card', () => {
     expect(await notes({ says: [], late: ['Too late.'], came: [] }, 'en')).toEqual(['On which day this came in was read with the access of a person, so it is only for this person. “Too late.” says that somebody was too late. Look whether it was in time on the day on which it came in.'])
   })
 
+  test('whoever is asked reads on the card that a record says something else than the text', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const first = { kind: 'on_its_way' as const, written: 'Your lamp is on its way.', field: 'status' as string | null, value: 'packed' as string | null, readAt: null }
+    const note = async (change: Partial<typeof first>, language: 'en' | 'de' = 'en', more = 0) => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { order: 'L-1001' }, standsOtherwise: { all: [{ ...first, ...change }], more } })
+      const notes = open(await look(mia, id, { language })).card.notes.filter((one) => /^(?:The text says|Im Text steht)/u.test(one))
+      expect(notes).toHaveLength(1)
+      return notes[0]!
+    }
+    expect(await note({})).toBe('The text says “Your lamp is on its way.” A system says otherwise: “status: packed”. Say yes only when you know that the text is right.')
+    expect(await note({}, 'de', 2)).toBe('Im Text steht “Your lamp is on its way.” Ein System sagt etwas anderes: “status: packed”. Es gibt 2 weitere solche Sätze. Sagen Sie nur Ja, wenn Sie wissen, dass der Text stimmt.')
+    expect(await note({ field: 'delivered_at', value: null })).toContain('“delivered_at: empty”')
+    expect(await note({ field: null, value: null })).toContain('That was read with the access of a person, so it is only for this person.')
+  })
+
   test('whoever is asked reads on the card what only the customer says, and what a system says of it', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

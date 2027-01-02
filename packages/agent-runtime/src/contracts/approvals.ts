@@ -311,6 +311,12 @@ export interface OnlyClaimed {
   /** The sentences of its text that say that it is so, at most three. Empty: the action itself follows from it, such as money that goes back. */
   writes: string[]
 }
+/** Its text says how something stands, and a record that was read says otherwise, so that both cannot be true (docs/agents/how-it-stands.md). */
+export interface StandsOtherwise {
+  /** At most five of its sentences, each with what the record says. `field` and `value` are null when it was read with the access of a person, and `value` is empty when nothing stands in the field. `readAt`: null when the work began with it. */
+  all: Array<{ kind: 'on_its_way' | 'sent' | 'delivered' | 'not_sent' | 'paid' | 'unpaid' | 'refunded' | 'came_back' | 'not_back' | 'ended' | 'running' | 'approved' | 'refused' | 'in_review' | 'in_stock' | 'sold_out'; written: string; field: string | null; value: string | null; readAt: Time | null }>
+  more: number
+}
 /** A letter says that its writer speaks for somebody else, and no record that was read says that they may (docs/agents/for-somebody-else.md). */
 export interface SpeaksFor {
   /** The sentences themselves, at most three, and so many more. */
@@ -506,6 +512,8 @@ export interface ApprovalRequest {
   speaksFor?: SpeaksFor
   /** Only somebody outside says that it is so. `askedBy` is `claim-check` when a person is asked because of it alone. */
   onlyClaimed?: OnlyClaimed
+  /** Its text says how something stands, and the record says otherwise. `askedBy` is `state-check` when a person is asked because of it alone. */
+  standsOtherwise?: StandsOtherwise
   /** It reaches somebody in another way than they have asked for. `askedBy` is `reach-check` when a person is asked because of it alone. */
   askedOtherwise?: AskedOtherwise
   /**

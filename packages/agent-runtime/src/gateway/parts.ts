@@ -33,6 +33,7 @@ import type { RightAmounts } from './right-amounts.ts'
 import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { HowToReach } from '../how-to-reach/index.ts'
+import type { HowItStands } from '../how-it-stands/index.ts'
 import type { OnlyTheirWord } from '../their-word/index.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
 import type { TellsPassedOn } from '../passed-on/index.ts'
@@ -476,6 +477,8 @@ export interface GatewayParts {
   appointments?: Pick<Appointments, 'odd' | 'isHeard'>
   /** Without it, "I have sent the lamp back" is as good as a return that a system knows. */
   theirWord?: Pick<OnlyTheirWord, 'look'>
+  /** Letters that say how something stands, held against the records (`../how-it-stands`). Without it nobody looks. */
+  howItStands?: Pick<HowItStands, 'look'>
   /** Without it, whoever writes "please do not call me" is called. */
   howToReach?: Pick<HowToReach, 'look'>
   clock: Clock
