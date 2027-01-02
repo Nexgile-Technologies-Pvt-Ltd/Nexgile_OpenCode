@@ -137,7 +137,9 @@ describe('a match of the map, over its routes', () => {
   test('taken out of the map it is there for nobody, and its pairs go without waiting for the night', async () => {
     const { admin } = w.x.P
     const kept = async () => (await w.x.w.t.admin`select (select count(*)::int from company_match_pairs) as pairs, (select count(*)::int from company_match_keeps where matched_at is not null) as kept, (select min(next_at) from company_match_keeps) as next`)[0] as { pairs: number; kept: number; next: Date | null }
-    // this night is over, and the next one is far away
+    // it is noon, whenever this test runs: this night is over, and the next one is far away
+    const day = 24 * 3_600_000
+    w.x.w.clock.now += day - ((w.x.w.clock.now + day / 2) % day)
     await run(MATCH_DUE_JOB, null, {})
     await work()
     const before = await kept()
