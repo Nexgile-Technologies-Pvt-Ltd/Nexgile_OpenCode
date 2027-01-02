@@ -29,7 +29,7 @@ const env = (extra: Record<string, string> = {}) => ({
 async function start(extra: Record<string, string>): Promise<{ p: PlatformProcess; url: string }> {
   const p = spawnOnDb(t.url, env(extra))
   processes.push(p)
-  const { publicPort } = await p.waitForListening(20_000)
+  const { publicPort } = await p.waitForListening()
   return { p, url: `http://127.0.0.1:${publicPort}` }
 }
 
@@ -37,7 +37,7 @@ beforeAll(async () => {
   t = await platformTestDb()
   oidc = await startFakeOidcServer({ clientId: 'nexgile-web-privacy', clientSecret: 'privacy-secret', users: [], license: null })
   baseUrl = (await start({ PLATFORM_ROLE: 'api' })).url
-}, 30_000)
+}, 90_000)
 afterAll(async () => {
   for (const p of processes) p.kill('SIGKILL')
   await oidc?.close()

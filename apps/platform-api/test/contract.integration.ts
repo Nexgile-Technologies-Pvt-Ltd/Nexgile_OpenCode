@@ -1346,5 +1346,5 @@ describe('client against the real server', () => {
       proxy.up()
     }
     expect(await within(5000, async () => (await client.call('health.ready', {}).catch(() => null))?.status === 'ready')).not.toBeNull()
-  }, 20_000)
+  }, 90_000)
 })

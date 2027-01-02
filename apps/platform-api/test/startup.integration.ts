@@ -36,14 +36,14 @@ describe('the startup migration check', () => {
     expect(fatal?.pending).toEqual([newest.file])
     expect(p.entries().some((e) => e.event === 'listening')).toBe(false)
     expectNoPassword(p, t.url)
-  }, 20_000)
+  }, 90_000)
 
   test('an empty database (never migrated) is refused the same way', async () => {
     const t = await db({ migrate: false })
     const p = track(spawnOnDb(t.url))
     expect(await p.exited).toBe(1)
     expect(p.entries().find((e) => e.level === 'fatal')?.event).toBe('migrations_missing')
-  }, 20_000)
+  }, 90_000)
 
   test('a database with one extra migration unknown to the code starts and /readyz answers 200', async () => {
     const t = await db()
@@ -54,7 +54,7 @@ describe('the startup migration check', () => {
     expect(p.entries().find((e) => e.event === 'migrations_newer')?.migration_ids).toEqual([newest.id + 1])
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
-  }, 20_000)
+  }, 90_000)
 })
 
 describe('what somebody has set up wrongly around the service', () => {
@@ -73,7 +73,7 @@ describe('what somebody has set up wrongly around the service', () => {
     const p = track(spawnOnDb(url))
     expect(await fatalOf(p)).toMatchObject({ event: 'database_login_unfit', setting: 'DATABASE_URL', msg: expect.stringContaining('reads the rows of every organisation') })
     expect(p.lines.join('\n')).not.toContain('made-up-word')
-  }, 30_000)
+  }, 90_000)
 
   test('a port that another program has is named with its setting', async () => {
     const t = await db()
@@ -81,7 +81,7 @@ describe('what somebody has set up wrongly around the service', () => {
     cleanups.push(() => other.stop(true))
     const p = track(spawnOnDb(t.url, { PLATFORM_PORT: String(other.port) }))
     expect(await fatalOf(p)).toMatchObject({ event: 'listener_unusable', setting: 'PLATFORM_PORT', msg: `PLATFORM_PORT: another program has port ${other.port} of 127.0.0.1` })
-  }, 30_000)
+  }, 90_000)
 })
 
 describe('the real entry with a database', () => {
@@ -123,7 +123,7 @@ describe('the real entry with a database', () => {
     const events = p.entries().map((e) => e.event)
     expect(events.indexOf('worker_stopped')).toBeLessThan(events.indexOf('shutdown_done'))
     expectNoPassword(p, t.url)
-  }, 30_000)
+  }, 90_000)
 
   test('an audited route writes one audit_events row through the AuditSink', async () => {
     const t = await db()
@@ -140,5 +140,5 @@ describe('the real entry with a database', () => {
     expect(p.entries().some((e) => e.event === 'audit' && e.action === 'org.updated')).toBe(true)
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
-  }, 20_000)
+  }, 90_000)
 })

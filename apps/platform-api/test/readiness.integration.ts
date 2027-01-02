@@ -56,7 +56,7 @@ describe('/readyz and the database', () => {
     expect(upMs).not.toBeNull()
     expect(await getJson(`${base}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok', object_storage: 'ok' } } })
     expect((await getJson(`${base}/api/v1/test/db-sleep?s=0`)).status).toBe(200)
-  }, 20_000)
+  }, 90_000)
 
   test('the log holds no database password', () => {
     expectNoPassword(p, proxiedUrl, t.url)

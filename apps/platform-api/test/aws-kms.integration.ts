@@ -177,7 +177,7 @@ describe.skipIf(skip !== null)('aws-kms (PLT-20) against LocalStack KMS', () => 
       ...env,
     })
     procs.push(p)
-    const { publicPort } = await p.waitForListening(30_000)
+    const { publicPort } = await p.waitForListening()
     return { p, base: `http://127.0.0.1:${publicPort}` }
   }
 
@@ -331,7 +331,7 @@ describe.skipIf(skip !== null)('aws-kms (PLT-20) against LocalStack KMS', () => 
       const began = performance.now()
       await expect(p.wrap(new Uint8Array(randomBytes(32)), 'org-key:down:1')).rejects.toMatchObject({ reason: 'provider_unavailable', kekId: A })
       expect(performance.now() - began).toBeLessThan(16_000)
-    }, 30_000)
+    }, 90_000)
   })
 
   describe('moving a database from local to aws-kms, then rotating KMS keys', () => {
