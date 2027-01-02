@@ -285,6 +285,11 @@ from the test itself: it has changed something behind the page, or answers in th
 not saved yet and does not promise more. `moved` says that the page went on by itself meanwhile, and that says nothing. The same change on the same kind of page
 is looked at twice in a run. Each look takes three to eight seconds, in which the test waits, so give the tests more time.
 
+`NEXGILE_E2E_OPEN_BESIDE=/tmp/beside.jsonl` asks the other question: does a page that stands open follow what is done elsewhere? Then a second tab stands at
+the same address since before the change, as a colleague has it. It is given twelve seconds, and after that it is compared with the page opened anew: `here` stands only
+on the tab that stood open, `anew` only on the other, and `followed` says how many seconds it took. Many pages of settings read once on purpose; a chat, a workstream
+and every page that says "by itself" have to follow.
+
 ### Wider spaces, a contrast theme, and what is too pale
 
 ```bash
