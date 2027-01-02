@@ -1,5 +1,6 @@
 /** The third part of `starts/<start>/table`: what would begin, which lines do not fit and why, and what runs of this workflow have cost. */
 import type { FormField } from '@nexgile/agent-spec/answers'
+import { useMoreLines } from '@nexgile/ui/page-search'
 import { useId, useState } from 'react'
 import { useTexts } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
@@ -34,7 +35,7 @@ export function Look({ checked, columns, lines, taken, fields, isOff, nameOf, on
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const [shown, setShown] = useState(SHOWN)
+  const [shown, setShown] = useMoreLines(SHOWN)
   const { fits, wrong, twice, there, first, cost } = checked
   const number = (of: number): string => numberIn(texts, of)
   const byLine = new Map(lines.map((one) => [one.line, one]))
