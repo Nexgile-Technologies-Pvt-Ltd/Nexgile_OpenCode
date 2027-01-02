@@ -47,10 +47,13 @@ export const holdsSql = (path: string): boolean => SQL_ENDINGS.has(/\.([^./]+)$/
 
 // ── asking for one ──────────────────────────────────────────────────────────
 
-export async function askForComparison(tx: OrgTx, db: Db, importId: string, at: Date, opts: { soon?: boolean } = {}): Promise<void> {
-  await tx.named('specs.code_imports.comparison_ask')`
-    insert into code_import_comparisons as c (org_id, import_id, state, asked_at) values (${tx.orgId}, ${importId}, 'waiting', ${at})
-    on conflict (org_id, import_id) do update set state = 'waiting', error = null, asked_at = excluded.asked_at`
+/** False when somebody deletes the import at this moment: then there is nothing to compare any more, and nobody waits for it. */
+export async function askForComparison(tx: OrgTx, db: Db, importId: string, at: Date, opts: { soon?: boolean } = {}): Promise<boolean> {
+  const asked = await tx.named('specs.code_imports.comparison_ask')`
+    with there as (select id from code_imports where org_id = ${tx.orgId} and id = ${importId} for key share skip locked)
+    insert into code_import_comparisons as c (org_id, import_id, state, asked_at) select ${tx.orgId}, id, 'waiting', ${at} from there
+    on conflict (org_id, import_id) do update set state = 'waiting', error = null, asked_at = excluded.asked_at returning 1`
+  if (asked.length === 0) return false
   const minute = Math.floor(at.getTime() / WAIT_MS)
   await createJobQueue(db).enqueue(
     {
@@ -63,6 +66,7 @@ export async function askForComparison(tx: OrgTx, db: Db, importId: string, at: 
     },
     tx,
   )
+  return true
 }
 
 /** The imports with a version in the projects that use a repository, or in one project. */

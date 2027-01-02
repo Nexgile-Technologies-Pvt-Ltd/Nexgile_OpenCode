@@ -2044,6 +2044,12 @@ describe('the permission matrix over HTTP', () => {
 
   // 503 says that something is not there: no Git host is connected in this world
   const isOurError = ({ status }: Answer) => status >= 500 && status !== 503
+  /** What the log says of it: the answer itself names no reason. */
+  const whyOurs = (answer: Answer): string => {
+    const requestId = (answer.body as { error?: { requestId?: string } } | null)?.error?.requestId
+    const line = requestId && w.lines.findLast((one) => one.includes('"level":"error"') && one.includes(requestId))
+    return line ? (JSON.parse(line) as { err?: { message?: string } }).err?.message ?? line.slice(0, 300) : answer.text.slice(0, 160)
+  }
   const changing = Object.entries(MATRIX).filter(([, route]) => route.fresh)
 
   test('each route that changes something, pressed three times in the same moment by two people: nobody gets an error of ours', async () => {
@@ -2073,7 +2079,7 @@ describe('the permission matrix over HTTP', () => {
       const s = await scene(fresh as RouteCase['fresh'] & object, P.owner).catch(() => null)
       if (!s) continue
       const answers = await Promise.all(picked.map(async ([id, route], n) => ({ id, answer: await route.call(s, n % 2 === 0 ? P.owner : P.admin).catch(() => null) })))
-      for (const { id, answer } of answers) if (answer && isOurError(answer)) problems.push(`${id}: ${answer.status} (${answer.text.slice(0, 160)}) beside ${picked.map(([other]) => other).join(' ')}`)
+      for (const { id, answer } of answers) if (answer && isOurError(answer)) problems.push(`${id}: ${answer.status} (${whyOurs(answer)}) beside ${picked.map(([other]) => other).join(' ')}`)
     }
     console.log(`${rounds} rounds`)
     expect(problems).toEqual([])

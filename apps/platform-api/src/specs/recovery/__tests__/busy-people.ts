@@ -49,7 +49,14 @@ export function clockGoesOn(w: OrgsWorld): void {
 }
 export async function datesOfTheDatabase(w: OrgsWorld): Promise<void> {
   const later = Math.round((w.clock.now - Date.now()) / 1000) + 86_400
-  for (const [table, column] of [['spec_document_updates', 'created_at'], ['spec_document_versions', 'created_at'], ['spec_activity', 'at']]) await w.t.admin.unsafe(`alter table ${table} alter column ${column} set default now() + interval '${later} seconds'`)
+  // in a trigger and not as a default: some queries name the time themselves (`clock_timestamp()`). What the service dates by its own clock stays
+  for (const [table, column] of [['spec_document_updates', 'created_at'], ['spec_document_versions', 'created_at'], ['spec_activity', 'at']])
+    await w.t.admin.unsafe(`
+      create or replace function ${table}_later() returns trigger language plpgsql as $$ begin
+        if new.${column} < clock_timestamp() + interval '1 minute' then new.${column} := new.${column} + interval '${later} seconds'; end if;
+        return new;
+      end $$;
+      create or replace trigger a_day_later before insert on ${table} for each row execute function ${table}_later()`)
 }
 
 /** Where people open pages, to type in them. */

@@ -874,6 +874,38 @@ describe('deleting an import', () => {
     expect((await detail((await imported(projectId, SHOP, { name: 'gone' })).importId)).fullName).toBe('database/gone')
   })
 
+  test('while somebody compares it, connects a repository or makes a document: nobody gets an error of ours', async () => {
+    const { projectId } = await aProject()
+    const { importId } = await imported(projectId)
+    /** Does `during` while another transaction holds what `holding` did. */
+    const meanwhile = async <T>(holding: string, during: () => Promise<T>): Promise<T> => {
+      const [begun, goOn] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+      const held = w.t.admin.begin(async (tx: { unsafe(text: string): Promise<unknown> }) => {
+        await tx.unsafe(holding)
+        begun.resolve()
+        await goOn.promise
+      })
+      await Promise.race([begun.promise, held])
+      return during().finally(async () => {
+        goOn.resolve()
+        await held
+      })
+    }
+    // whoever makes a document holds the project, and has read which repositories it has: the import goes after it
+    const { deleted, first } = await meanwhile(`select 1 from spec_projects where id = '${projectId}' for no key update`, async () => {
+      const deleted = w.call(P.owner, 'DELETE', `${org()}/code-imports/${importId}`)
+      return { deleted, first: await Promise.race([deleted.then(() => 'the import'), Bun.sleep(400).then(() => 'the document')]) }
+    })
+    expect([first, (await deleted).status]).toEqual(['the document', 204])
+
+    // the import is gone for the others only when its transaction ends; they do not wait for it
+    const { importId: second } = await imported(projectId)
+    await compared(second)
+    const [asked, connected] = await meanwhile(`delete from code_imports where id = '${second}'`, () =>
+      Promise.all([w.call(P.viewer, 'POST', `${org()}/code-imports/${second}/comparison`), w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/repositories`, { gitRepositoryId: alpha })]))
+    expect([asked.status, connected.status]).toEqual([404, 201])
+  })
+
   test('while its file is read: the job stops, and nothing comes back', async () => {
     const { projectId } = await aProject()
     const env = codeImportsEnv(w.deps)
