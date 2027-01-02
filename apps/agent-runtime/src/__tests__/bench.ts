@@ -2694,6 +2694,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
    * `payers`: the people for whom, one after the other. Runs, cost and tokens are those of the line together, and half of the runs took less than `middle` milliseconds.
    */
   async worked({ area, day, lines }: { area: string; day: string; lines: Array<Record<string, any>> }) {
+    // a Runtime that has just started has not begun to count this area yet, and then nobody knows its clock
+    await program!.runtime.usage.ready(area)
     await installation.owner.begin(async (sql) => {
       await sql`set local session_replication_role = replica`
       for (const [index, line] of lines.entries()) {

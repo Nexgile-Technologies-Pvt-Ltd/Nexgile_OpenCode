@@ -1,7 +1,7 @@
 /** An operator takes back what a run did, in the Console with the real Runtime (GTW-1). What counts is what stands in Ledgerly at the end. */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, type Bench } from './support/bench.ts'
+import { ALL_ON, expect, test, type Bench } from './support/bench.ts'
 import { fits } from './support/fits.ts'
 import { saidIn } from './support/said.ts'
 import { settled } from './support/settled.ts'
@@ -162,7 +162,9 @@ test('the number of the refund in the other system leads here: which action, who
   await expect(found(page).getByRole('listitem')).toHaveCount(1)
   await expect(found(page)).toContainText(/Book a refund · Done.*Approved by lead, /)
   await expect(found(page)).not.toContainText('Taken back since')
-  await expect(main(page).locator('ul > li').filter({ has: page.getByRole('link') })).toHaveCount(2)
+  // its run stands in the list below, which is a table where the runs have numbers and filters
+  if (ALL_ON) await expect(main(page).getByRole('rowheader')).toHaveCount(1)
+  else await expect(main(page).locator('ul > li').filter({ has: page.getByRole('link') })).toHaveCount(2)
   await expectAccessible(page)
   await fits(page)
   await found(page).getByRole('link', { name: 'What was sent and answered' }).click()
@@ -197,7 +199,8 @@ test('the number of the refund in the other system leads here: which action, who
   await fits(hers)
   await expectAccessible(hers)
   await hers.goto(`${bench.address}/areas/finance/runs?search=${id}0`)
-  await expect(main(hers).getByText(/^Kein Lauf passt\. Die Suche findet .* die ganze Nummer eines Auftrags/)).toBeVisible()
+  await expect(main(hers).getByText(/^Kein Lauf passt/)).toBeVisible()
+  await expect(main(hers).getByText(/^(?:Kein Lauf passt\. )?Die Suche findet .* die ganze Nummer eines Auftrags/)).toBeVisible()
   await expect(found(hers)).toHaveCount(0)
   await german.close()
 })
