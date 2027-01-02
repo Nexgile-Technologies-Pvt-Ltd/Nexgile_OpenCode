@@ -67,9 +67,9 @@ const ofSql = (shop: SqlShop): ChanceShop => ({
   connect: (a, name) => a.x.connected(shop.body(name), { seen: { schemas: [columnIn(shop.system, 'sales')], tables: [] } }),
   close: () => shop.close(),
 })
-/** `zone`: it writes its times by this clock and says nothing of it in the table, so its connection has to. */
-export async function postgresShop(zone?: string): Promise<ChanceShop> {
-  const shop = await openShop()
+/** `zone`: it writes its times by this clock and says nothing of it in the table, so its connection has to. `encoding`: it is not kept in UTF-8. */
+export async function postgresShop(zone?: string, encoding?: string): Promise<ChanceShop> {
+  const shop = await openShop({ encoding })
   const own = ofSql({ system: 'postgresql', run: (text) => shop.admin.query(text), body: (name) => { const body = shop.body({ name }); return { ...body, settings: { ...body.settings, ...(zone !== undefined && { time_zone: zone }) } } }, grant: (table) => shop.admin.query(`grant select on ${placeIn('postgresql', table)} to ${shop.reader}`), close: () => shop.close() })
   if (zone === undefined) return own
   return {

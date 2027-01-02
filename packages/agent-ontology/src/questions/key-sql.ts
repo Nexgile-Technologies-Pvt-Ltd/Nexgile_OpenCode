@@ -88,6 +88,13 @@ const ZEROS = (length: number): string => `'${'0'.repeat(length)}'`
 function lists(capitals: boolean, withNothing: boolean): { from: string; to: string; gone: string } {
   return { from: BLANKS + OTHER_DIGITS + (capitals ? SMALL_LETTERS : ''), to: ' '.repeat(BLANKS.length) + DIGITS.repeat(3) + (capitals ? CAPITAL_LETTERS : ''), gone: withNothing ? UNSEEN : UNSEEN.replace('\u0000', '') }
 }
+/**
+ * The lists that stand beside a query of PostgreSQL. `from`: each sign becomes the one at its place in `to`, and those behind the end of `to` go. A database with an alphabet of its own refuses them
+ * as they are, so whoever asks it leaves out what it does not have (alphabet.ts).
+ */
+export const SIGN_LISTS: ReadonlyArray<{ from: string; to: string }> = [
+  ...[false, true].map((capitals) => { const { from, to, gone } = lists(capitals, false); return { from: from + gone, to } }), { from: SIGNS, to: '' },
+]
 const isFloat = (type: string): boolean => /^(?:real|double|float|binary_)/i.test(type)
 /** A whole number in a column with a floating point, up to which each of them is exact: 2 to the power of 53. */
 const wholeOnly = (name: string, as: string): string => `case when ${name} = floor(${name}) and abs(${name}) < 9007199254740992 then ${as} end`
@@ -130,6 +137,8 @@ const postgresql: KeyDialect = {
   // `translate` goes through its first list for each letter, and a list with odd signs is made anew for each row: seven seconds for a million keys. Nearly each key is made of the signs of a
   // keyboard, and for them there is nothing to do: one second. In this order of letters `upper` changes the letters of the keyboard and no other
   read: (one, capitals, put) => inPostgresql.trim(`case when ${one} ~ '^[ -~]*$' then ${capitals ? `upper(${one})` : one} else ${inPostgresql.read(one, capitals, put)} end`),
+  // the sign is only looked for here, so a database that is not kept in UTF-8 can do it with one that it does not have (alphabet.ts)
+  before: (one, sign) => `split_part(${one}, ${sign}, 1)`,
   noZeros: (one) => `regexp_replace(${one}, '^0+(?=.)', '')`,
 }
 

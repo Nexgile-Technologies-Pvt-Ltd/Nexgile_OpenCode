@@ -5,6 +5,7 @@ import {
   type DatabaseReader, type SqlConnection,
 } from '@nexgile/agent-ontology/from-sql'
 import { postgresRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
+import { alphabetOf, ENCODING_OF_POSTGRES } from '@nexgile/agent-ontology/questions'
 import { whyNoAnswer } from '../why-no-answer.ts'
 import { openMysql } from './mysql.ts'
 import { openOracle } from './oracle.ts'
@@ -44,6 +45,8 @@ async function openPostgres(url: string, name: string): Promise<OpenedDatabase> 
   // which then fails anyway
   pool.on('error', () => {})
   pool.on('connect', (client) => client.on('error', () => {}))
+  // asked once, and again where nobody gave an answer
+  let inAlphabet: ReturnType<typeof alphabetOf> | undefined
   const connection: SqlConnection = {
     async query(text, values) {
       const client = await pool.connect().catch((err: unknown) => Promise.reject(postgresFailure(err)))
@@ -51,8 +54,10 @@ async function openPostgres(url: string, name: string): Promise<OpenedDatabase> 
       try {
         await client.query('begin transaction isolation level repeatable read read only')
         await client.query(postgresLimits(TIMEOUT_MS))
+        if (values.length > 0 && inAlphabet === undefined) inAlphabet = alphabetOf((await client.query<{ encoding: string }>(ENCODING_OF_POSTGRES)).rows[0]?.encoding)
+        const written = values.length > 0 ? inAlphabet?.(text, values) : undefined
         // `extended`: one command and no more. In the simple form, a `commit` in the text would end the reading
-        const { rows } = await client.query({ text, values: [...values], queryMode: 'extended' } as { text: string; values: unknown[] })
+        const { rows } = await client.query<Record<string, unknown>>({ text: written?.text ?? text, values: written?.values ?? [...values], queryMode: 'extended' } as { text: string; values: unknown[] })
         await client.query('commit')
         return rows as Record<string, unknown>[]
       } catch (err) {
