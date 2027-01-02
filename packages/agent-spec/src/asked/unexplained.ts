@@ -5,7 +5,7 @@
  */
 import type { Expr } from '../expr/tree.ts'
 import { columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
-import { CURRENCIES, isCurrency, isExchangeRate, looksLikeUnits, namesMoney, nameWords, unitColumnOf } from '../names/index.ts'
+import { CURRENCIES, isCurrency, isExchangeRate, namesMoney, nameWords } from '../names/index.ts'
 import { isObjectLink } from '../schema/links.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableTable } from './askable.ts'
@@ -22,7 +22,7 @@ export const OVER_TOO = 'says which ones are gone or over, and they count here t
 
 /** So many columns of one table are named, and so many tables: a list of everything that is unclear reads nobody. */
 export const MOST_COLUMNS = 3
-const MOST_TABLES = 2
+export const MOST_TABLES = 2
 /** A longer text is no code. */
 const CODE = 3
 
@@ -139,8 +139,18 @@ function tableAt(id: string, { tables, overThings }: Askable): Rows | null {
   const object = overThings?.map.objects[id]
   return tables.find((one) => one.id === id) ?? (object ? { id, name: id, title: object.title, key: object.key, fields: object.fields } : null)
 }
+interface LookedAt { named: ReadonlySet<string>; rows: Rows[]; added: Added[] }
+/** Many sentences are made of it for one question. */
+const known = new WeakMap<CheckedQuestion, { text: string; askable: Askable; found: LookedAt }>()
 /** What a query looks at, by the names of the columns. `text`: the query as it was written. */
-export function lookedAt(text: string, question: CheckedQuestion, askable: Askable): { named: ReadonlySet<string>; rows: Rows[]; added: Added[] } {
+export function lookedAt(text: string, question: CheckedQuestion, askable: Askable): LookedAt {
+  const before = known.get(question)
+  if (before?.text === text && before.askable === askable) return before.found
+  const found = lookAt(text, question, askable)
+  known.set(question, { text, askable, found })
+  return found
+}
+function lookAt(text: string, question: CheckedQuestion, askable: Askable): LookedAt {
   const { rows, looked, added } = countedIn(question, askable)
   const named = new Set([...columnsNamed(text), ...looked])
   // a thing has names of its own for the columns of its tables
@@ -158,12 +168,10 @@ function isOpenAmount(name: string, field: ObjectField | undefined): boolean {
   if (field === undefined || (field.type !== 'integer' && !(field.type === 'string' && field.format === 'decimal'))) return false
   return !hasCurrency(field) && isNamed(namesMoney, name, field)
 }
-/** A number of which the map does not say in what it is counted. */
-const isOpenQuantity = (field: ObjectField): boolean => (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')) && !hasCurrency(field) && field.unit === undefined && field.unit_field === undefined
 const isRate = (field: ObjectField | undefined, name: string, amount: string): boolean => field !== undefined && name !== amount && isNamed((text) => isExchangeRate(text, [amount]), name, field)
 const LINE = word('lines?', 'items?', 'positions?', 'pos', 'posten', 'details?', 'zeilen?', 'lignes?', 'l(?:i|í)neas?', 'righe', 'riga', 'linhas?', 'regels?')
 /** The invoices, when these are their lines: what stands on an invoice counts for each line of it, such as its currency and that it is a credit note. */
-function wholesOf({ id, name, title, key }: Rows, askable: Askable): Rows[] {
+export function wholesOf({ id, name, title, key }: Rows, askable: Askable): Rows[] {
   const links = [...askable.links, ...Object.values(askable.overThings?.map.links ?? {}).filter(isObjectLink).map(({ from, to, many }) => ({ from: { table: from.object, fields: from.fields }, to: { table: to.object, fields: to.fields }, many }))]
   const own = [name, title].map(nameWords)
   const found = links.flatMap(({ from, to, many }) => {
@@ -195,13 +203,16 @@ export function countedTables(text: string, question: CheckedQuestion, askable: 
   return { named, tables: [...new Map([...rows, ...wholes, ...looksFor].map((table) => [table.id, table])).values()], adds: new Set([...ofMoney, ...wholes.map(({ id }) => id)]) }
 }
 
+/** `titles`: with quotation marks. */
+export const notExplained = (titles: readonly string[], table: string): string =>
+  `${UNEXPLAINED} ${titles.length < 2 ? titles.join('') : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)!}`} of "${table}", and every row counts here, whatever stands there.`
 /** What a question counts whatever it says, each table once. `text`: the query as it was written. */
 export function unexplainedIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
   return notLookedAt(text, question, askable).flatMap(({ table, open: all }) => {
     const open = all.filter(([name, field]) => isUnexplained(name, field, table))
     if (open.length === 0) return []
     const titles = [...new Set(open.map(([name, field]) => titleOf(name, field)))].slice(0, MOST_COLUMNS).map((title) => `"${title}"`)
-    return [`${UNEXPLAINED} ${titles.length < 2 ? titles.join('') : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)!}`} of "${table.title}", and every row counts here, whatever stands there.`]
+    return [notExplained(titles, table.title)]
   }).slice(0, MOST_TABLES)
 }
 
@@ -223,25 +234,21 @@ export function overToo(text: string, question: CheckedQuestion, askable: Askabl
   }).slice(0, 1)
 }
 
-/** An amount that a question adds up as it stands, although a column says in which currency each of them is, or a quantity beside which a column says its unit. */
+/** An amount that a question adds up as it stands, although a column says in which currency each of them is. A quantity with its unit beside it: units-together.ts. */
 export interface AsItStands {
   /** The sentence for whoever reads the answer. */
   note: string
-  /** What the column says of each of them. */
-  says: 'currency' | 'unit'
-  /** Where the currency or the unit stands, by the names that a query has for it. Null: nobody can ask for that table by itself. */
+  /** Where the currency stands, by the names that a query has for it. Null: nobody can ask for that table by itself. */
   saidIn: { table: string; column: string } | null
 }
-/** In the note of such an amount, and of such a quantity. */
+/** In the note of such an amount. */
 export const AS_IT_STANDS = 'is added up as it stands, whatever currency'
-export const IN_ANY_UNIT = 'is added up as it stands, whatever unit'
 /**
  * 13,000 invoices in cents, 800 of them in Swiss francs: `sum(net)` adds francs to euros, and the number looks right (#2519). A whole number has no currency in the map, and the lines of an invoice do
  * not say theirs. Silent when the sum takes an exchange rate, and when the query looks at the currency.
  */
 export function asItStandsIn(text: string, question: CheckedQuestion, askable: Askable): AsItStands[] {
   const { named, rows, added } = lookedAt(text, question, askable)
-  const canBeAsked = ({ id }: Rows, field: ObjectField): boolean => askable.tables.some((one) => one.id === id) && rightsOf(field).includes('group')
   const found = rows.flatMap((table) => added.flatMap(({ of, name, with: beside }): AsItStands[] => {
     const field = table.fields[name]
     if (of !== table.id || field === undefined || !isOpenAmount(name, field) || beside.some(([where, other]) => isRate(tableAt(where, askable)?.fields[other], other, name))) return []
@@ -250,21 +257,10 @@ export function asItStandsIn(text: string, question: CheckedQuestion, askable: A
       if (currencies.length === 0) continue
       if (currencies.some(([other, one]) => named.has(other.toLowerCase()) || ('enum' in one && one.enum?.length === 1))) return []
       const [column, one] = currencies[0]!
-      return [{ note: `"${titleOf(name, field)}" of "${table.title}" ${AS_IT_STANDS} "${titleOf(column, one)}" of "${place.title}" names.`, says: 'currency', saidIn: canBeAsked(place, one) ? { table: place.name, column } : null }]
+      const canBeAsked = askable.tables.some(({ id }) => id === place.id) && rightsOf(one).includes('group')
+      return [{ note: `"${titleOf(name, field)}" of "${table.title}" ${AS_IT_STANDS} "${titleOf(column, one)}" of "${place.title}" names.`, saidIn: canBeAsked ? { table: place.name, column } : null }]
     }
     return []
   }))
-  // 200 boxes and 65 kilograms: only the table itself can say it, because the lines of an order have other units than the one before them
-  for (const table of rows) {
-    const units = Object.entries(table.fields).filter(([, one]) => one.type === 'string' && one.format === undefined && (one.enum === undefined ? one.examples === undefined || looksLikeUnits(one.examples.map(String)) : one.enum.length > 1 && looksLikeUnits(one.enum.map(String)))).map(([name]) => name)
-    for (const { of, name, with: beside } of added) {
-      const field = table.fields[name]
-      if (of !== table.id || field === undefined || beside.length > 1 || !isOpenQuantity(field)) continue
-      const column = unitColumnOf(name, units)
-      if (column === null || named.has(column.toLowerCase())) continue
-      const one = table.fields[column]!
-      found.push({ note: `"${titleOf(name, field)}" of "${table.title}" ${IN_ANY_UNIT} "${titleOf(column, one)}" of "${table.title}" names.`, says: 'unit', saidIn: canBeAsked(table, one) ? { table: table.name, column } : null })
-    }
-  }
   return [...new Map(found.map((one) => [one.note, one])).values()].slice(0, MOST_TABLES)
 }

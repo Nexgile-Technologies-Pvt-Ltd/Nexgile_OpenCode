@@ -436,6 +436,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfLead = false
     let isToldOfCurrency = false
     let isToldOfUnits = false
+    let isToldOfPer = false
+    let isToldOfAlike = false
+    let isToldOfOff = false
     const seenThere: SeenThere = new Map()
     let isToldOfSplit = false
     /** The conditions of most numbers that a query left out, as they were told last. */
@@ -767,7 +770,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isInOrder, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, isInOrder, isGone, isEveryTime, isElsewhere, isUnclear, isPast, isNothing, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -980,9 +983,21 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfCurrency = true
           hints.push(`query adds up amounts of several currencies as if they were one: ${stands.currencies.join(' ')} When a column there says what one unit is worth, change each amount with it inside of sum(), and look first which way it is meant. When there is none, take one currency and say so in the title, or group by the currency. When neither can be done, count again as it is.`)
         }
-        if (!isToldOfUnits && stands.units.length > 0) {
+        if (!isToldOfUnits && isOfUnits.length > 0) {
           isToldOfUnits = true
-          hints.push(`query adds up quantities in several units as if they were one: ${stands.units.join(' ')} Take one unit and say so in the title, or group by the unit. When a column there says how much of one unit another one has, change each quantity with it inside of sum(). When none of it can be done, count again as it is.`)
+          hints.push(`${isOfUnits.join(' ')} Kilograms and pieces are no one number. When the question names a unit, or something that has only one, choose it in WHERE, also in check_query, and say the unit in the title. Otherwise GROUP BY the unit with row all, so that there is a row for each. When a column there says how much of another unit one of them is, change each quantity with it inside of sum(). When none of it can be done, count again as it is.`)
+        }
+        if (!isToldOfOff && isOffTwice.length > 0) {
+          isToldOfOff = true
+          hints.push(`${isOffTwice.join(' ')} Less a number below zero is more. Add it in place of taking it off, also in check_query. Where credit notes and refunds have their minus, sum(amount) over all rows is right.`)
+        }
+        if (!isToldOfAlike && isAlike.length > 0) {
+          isToldOfAlike = true
+          hints.push(`${isAlike.join(' ')} Take off what counts the other way round, such as credit notes, money that went back, or the other side of an account: sum(amount) FILTER (WHERE kind <> 'credit_note') - sum(amount) FILTER (WHERE kind = 'credit_note'), also in check_query. What is in a warehouse is what came in less what went out. When the question is about one side only, choose it in WHERE and say so in the title. When both are really meant to be added up, count again as it is.`)
+        }
+        if (!isToldOfPer && isPerMany.length > 0) {
+          isToldOfPer = true
+          hints.push(`${isPerMany.join(' ')} Divide each price by it inside of sum(): sum(quantity * price / price_unit), also in check_query. When that column means something else, count again as it is.`)
         }
         if (!isToldOfTwice && isTwice !== null) {
           isToldOfTwice = true
@@ -1008,7 +1023,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         }
         const worked = isToldOfWorked ? null : notWorkedOut(look.question, query, numbers.flatMap((number) => [lineOf(map!.text, number) ?? [], map!.formulas?.get(number) ?? []].flat()))
         // for the average of the months there have to be months
-        const isList = (card.points?.labels.length ?? 0) > 1 && worked === null && asksForOne(look.question)
+        const isList = (card.points?.labels.length ?? 0) > 1 && worked === null && asksForOne(look.question) && !isByUnit
         if (!isToldOfEach && (isEach.length > 0 || isList)) {
           isToldOfEach = true
           hints.push(isEach.length > 0 ? `${isEach.slice(0, 5).join(', ')} beside the number splits it: there is one row for each, and no total. When the question wants one number, leave ${isEach.length === 1 ? 'it' : 'them'} out of SELECT. When it wants a row for each, count again with row all, and name label_column.`

@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, fromNothing, inTitles, lastDaysToSay, looksPast, matchesAmong, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
+import { addedAlike, type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, fromNothing, inTitles, lastDaysToSay, looksPast, matchesAmong, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, unitsTogether, withAlike, withPer, withTakenOff, withUnits, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -418,14 +418,14 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   /**
    * What the notes of a question say once its sources were asked, each with a small question beside it. Null: nobody has to hear of it. Amounts that are added up as they stand although a column names the
    * currency of each can all be in the same one after all (#2519). And where the map says that some rows do not count, and nothing looks at that, it is how many of them there are (#2530). When a source
-   * does not say it, the note stays.
+   * does not say it, the note stays. Quantities in several units are only said where a line of the answer has more than one of them.
    */
   async function oncePutBeside(question: CheckedQuestion): Promise<{ told: ReadonlyMap<string, string | null>; nothings: string[] }> {
     // nobody reads the notes of a number that a draft tries
     if (asking.map) return { told: new Map(), nothings: [] }
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
     const rowsOf = (one: CheckedQuestion | null, among: AmongKeys | null = null) => (one === null ? null : askBeside(one, until, among).catch(() => null))
-    const [amounts, explained, nothings, days] = await Promise.all([
+    const [amounts, explained, nothings, days, sides] = await Promise.all([
       Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, saidIn }) => {
         const which = saidIn === null ? null : checkQuestion(`SELECT "${saidIn.column}" AS said, count(*) AS n FROM "${saidIn.table}" GROUP BY "${saidIn.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
         const rows = await rowsOf(which?.ok ? which.question : null)
@@ -436,8 +436,33 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       Promise.all(mayStandForNothing(asking.question, question, ready.askable).map(async ({ asks, among, note }) => note((await rowsOf(asks, among && { columns: [among.column], rule: null, keys: among.texts })) ?? []) ?? [])),
       // "how it stood on the last day that there is": without the day nobody sees that it is one of two weeks ago
       Promise.all(lastDaysToSay(question, (id) => ready.askable.tables.find((table) => table.id === id)).map(async ({ note, asks, withDay }) => { const day = (await rowsOf(asks))?.[0]?.[0]; return [note, day ? withDay(day) : note] as const })),
+      sidesAndUnits(question, rowsOf),
     ])
-    return { told: new Map<string, string | null>([...amounts, ...explained, ...days]), nothings: nothings.flat() }
+    return { told: new Map<string, string | null>([...amounts, ...explained, ...days, ...sides]), nothings: nothings.flat() }
+  }
+  /** The same of what is added up in several units or for the price of a hundred, of credit notes and both sides of a booking, and of what is taken off twice. */
+  async function sidesAndUnits(question: CheckedQuestion, rowsOf: (one: CheckedQuestion | null) => Promise<ReadonlyArray<ReadonlyArray<string | null>> | null> | null): Promise<Array<readonly [string, string | null]>> {
+    /** What stands in a column of a whole table, where nobody can say which of its rows count. */
+    const valuesIn = (at: { table: string; column: string } | null): CheckedQuestion | null => {
+      const all = at === null ? null : checkQuestion(`SELECT "${at.column}" AS value, count(*) AS n FROM "${at.table}" GROUP BY "${at.column}" ORDER BY n DESC`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+      return all?.ok ? all.question : null
+    }
+    const [quantities, prices, alike, off] = await Promise.all([
+      Promise.all(unitsTogether(asking.question, question, ready.askable).map(async (one) => {
+        const [units, mixed] = await Promise.all([rowsOf(one.values ?? valuesIn(one.unit)), rowsOf(one.mixed)])
+        return [one.note, units === null ? one.note : withUnits(one, units, mixed === null || mixed.length > 0)] as const
+      })),
+      Promise.all(pricedPer(asking.question, question, ready.askable).map(async (one) => { const rows = await rowsOf(one.values ?? valuesIn(one.unit)); return [one.note, withPer(one, rows)] as const })),
+      Promise.all(addedAlike(asking.question, question, ready.askable).map(async (one) => {
+        const every = one.values !== null || one.all === null ? null : checkQuestion(`SELECT "${one.all.column}" AS value, count(*) AS n, sum("${one.all.amount}") AS total FROM "${one.all.table}" GROUP BY "${one.all.column}" ORDER BY n DESC`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+        const [sides, mixed] = await Promise.all([rowsOf(one.values ?? (every?.ok ? every.question : null)), rowsOf(one.mixed)])
+        const said = withAlike(one, sides, mixed === null || mixed.length > 0)
+        // one sentence for one column
+        return said === null ? [[one.note, null] as const] : [[one.note, said] as const, [one.instead, null] as const]
+      })),
+      Promise.all(takenOff(question, ready.askable).map(async (one) => [one.note, withTakenOff(one, await rowsOf(one.total))] as const)),
+    ])
+    return [...quantities, ...prices, ...alike.flat(), ...off]
   }
   /** What is said of fields over many records, out of the numbers of the last count, and a total with the other value where nobody has decided. Nothing of it takes the answer away. */
   async function sayMany(question: CheckedQuestion, { columns, rows }: Pick<Lines, 'columns' | 'rows'>, { isSaid = false, ...kept }: Further & { isSaid?: boolean }): Promise<Further> {
@@ -615,6 +640,13 @@ const WHY: Readonly<Record<Exclude<Extract<Awaited<ReturnType<typeof runPlan>>, 
 const IN_WORDS = new Intl.ListFormat('en')
 const lowNames = (names: readonly string[]): Set<string> => new Set(names.map((name) => name.toLowerCase()))
 
+/** With the tables that say in which currency or unit its amounts are, when they lie in a source that is asked anyway: the invoices of its lines, and the articles of its deliveries. */
+function withNames<T extends Pick<AskableTable, 'id' | 'connection' | 'place'>>({ question: text, map }: AskingAcross, question: CheckedQuestion, askable: OpenMap['askable'], objects: readonly T[]): Array<T | AskableTable> {
+  if (map) return [...objects]
+  const names = new Set([...asItStandsIn(text, question, askable).map(({ saidIn }) => saidIn), ...unitsTogether(text, question, askable).map(({ unit }) => unit)].flatMap((one) => one?.table ?? []))
+  return [...objects, ...askable.tables.filter(({ id, name, connection }) => names.has(name) && objects.some((one) => one.connection === connection) && !objects.some((one) => one.id === id))]
+}
+
 /** Steps 1 and 2: the question, its plan, and where each part lies. Nothing is asked. Throws `No`. */
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
@@ -630,7 +662,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
     const cut = map.isCut ? ' Parts of the company map are about sources that you may not ask, so they are not here.' : ''
     throw new No('refused', 'not_understood', `${checked.problems.map(({ message }) => message).join(' ')}${cut}`)
   }
-  const objects = withPartners(askable, withListsOfThings(askable, checked.question, objectsOf(askable, checked.question)))
+  const objects = withNames(asking, checked.question, askable, withPartners(askable, withListsOfThings(askable, checked.question, objectsOf(askable, checked.question))))
   const { found, email } = await env.db.withOrg(orgId, async (tx) => {
     const found = new Map<string, { name: string; row: ConnectionRow | null; tables: Map<string, { described: NonNullable<ReturnType<typeof describeTable>>; hidden: ReadonlySet<string>; inPart: ReadonlySet<string>; rows: number | null } | null> }>()
     for (const { id, connection, place } of objects) {

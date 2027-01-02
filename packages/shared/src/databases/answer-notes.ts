@@ -144,6 +144,21 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.asItStands', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever currency "(.+?)" of "(.+)" names\.$/,
     read: ([, amount, of, currency, where]) => ({ amount: amount!, of: of!, currency: currency!, where: where! }),
   },
+  {
+    key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.pricedPer' : 'dataAnswer.says.pricedPerSome'), isBeside: true,
+    is: /^"(.+?)" of "(.+?)" is for as many as "(.+?)" says, and nothing here divides by that(?:: (".*" \d+))?\.$/,
+    read: ([, amount, of, per, values], language) => ({ amount: amount!, of: of!, per: per!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
+  {
+    key: ([, , , , , values]) => (values === undefined ? 'dataAnswer.says.addedAlike' : 'dataAnswer.says.addedAlikeSome'), isBeside: true,
+    is: /^"(.+?)" of "(.+?)" is added up without a minus, whatever "(.+?)" of "(.+?)" says(?:: (".*" \d+))?\.$/,
+    read: ([, amount, of, by, place, values], language) => ({ amount: amount!, of: of!, by: by!, place: place!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
+  {
+    key: () => 'dataAnswer.says.takenOffTwice', isBeside: true,
+    is: /^"(.+?)" of "(.+?)" is taken off here, although it is below zero already\.$/,
+    read: ([, amount, of]) => ({ amount: amount!, of: of! }),
+  },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
   {
     key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
@@ -182,8 +197,9 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.limitInCents', isBeside: true, is: /^"(.+)" is held against ([\d,.]+) cents here, and that is ([\d,.]+) in the currency itself\.$/, read: ([, of, cents, money], language) => ({ of: of!, cents: number(cents!, language), money: number(money!, language) }) },
   { key: 'dataAnswer.says.inCents', isBeside: true, is: /^"(.+)" is an amount in cents\.$/, read: ([, of]) => ({ of: of! }) },
   {
-    key: 'dataAnswer.says.asItStandsUnit', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever unit "(.+?)" of "(.+)" names\.$/,
-    read: ([, amount, of, unit, where]) => ({ amount: amount!, of: of!, unit: unit!, where: where! }),
+    key: ([, , , , , values]) => (values === undefined ? 'dataAnswer.says.asItStandsUnit' : 'dataAnswer.says.asItStandsUnitSome'), isBeside: true,
+    is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever unit "(.+?)" of "(.+?)" names(?:: (".*" \d+))?\.$/,
+    read: ([, amount, of, unit, where, values], language) => ({ amount: amount!, of: of!, unit: unit!, where: where!, ...(values !== undefined && { values: countsIn(values, language) }) }),
   },
   {
     key: 'dataAnswer.says.oneUnit', isBeside: true, is: /^Only what is counted in (.+) is in here, and what "(.+)" has in another unit is left out\.$/,

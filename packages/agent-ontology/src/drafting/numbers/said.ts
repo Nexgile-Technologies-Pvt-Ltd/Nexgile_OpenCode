@@ -9,7 +9,7 @@
  *
  * What could not be taken goes back to the model once, each with its reason.
  */
-import { isOfColumn, isSameName } from '@nexgile/agent-spec/asked'
+import { isNoUnit, isOfColumn, isSameName } from '@nexgile/agent-spec/asked'
 import { startOf } from '@nexgile/agent-spec/cut'
 import { closest, parseExpression, type Expr } from '@nexgile/agent-spec/expr'
 import { checkAcross, checkNumber, fieldOfThing, idOfName, isObjectPlace, isWay, namesInText, nameOfId, objectPlace, placeId, Reach, type MapForNumbers, type NameAt } from '@nexgile/agent-spec/meanings'
@@ -621,7 +621,7 @@ class Reader {
    * the same, so what is counted is called there as the company calls it.
    */
   private unitOfRows(unit: string | null, { expr, text, names }: { expr: Expr; text: string; names: ReadonlyArray<{ isNumber: boolean }> }, { title, home }: { title: string; home: Home }): string | null {
-    if (unit === null) return null
+    if (unit === null || isNoUnit(unit)) return null
     const rows = home.thing?.title ?? home.object.title
     const isAddedUp = isOfColumn(expr) && !names.some(({ isNumber }) => isNumber)
     if (isAddedUp && [rows, home.object.title].some((name) => name !== undefined && isSameName(unit, name))) return null

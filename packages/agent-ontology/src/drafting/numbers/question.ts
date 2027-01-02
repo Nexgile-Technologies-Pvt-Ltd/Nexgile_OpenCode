@@ -12,7 +12,7 @@ import type { StateAsked, StateSeen } from './states.ts'
 import { nameOfLanguage } from '../language.ts'
 
 /** Goes into the source of each number of a model. A change of the instructions below gets a new number. */
-export const NUMBERS_PROMPT_VERSION = 'numbers/4'
+export const NUMBERS_PROMPT_VERSION = 'numbers/5'
 
 /** A number that somebody counts already, or that the map has. */
 export interface NumberLine {
@@ -86,6 +86,7 @@ How names work:
 
 Rules:
 - What holds for every number holds for each of yours: when a sentence says that test accounts count nowhere, every number that can leave them out does.
+- A price can be for a hundred pieces. When another column says for how many a price is (PEINH, price unit), divide by it inside of the sum: sum(qty * price / price_unit).
 - Use a limit, such as a number of days or an amount, and the code of a state only when a sentence, the words of a column or a number that is counted already says it. When a number needs a limit that nobody has written down, do not choose one: write {limit} where it belongs, and give "asks": "question", one sentence that asks a person for it, and "choices", two or three usual ones, such as 30, 60 and 90.
 - Of two papers that say something else the newer one holds.
 - Leave out a number that these tables cannot give, and one of which you do not know how this company counts it. A gap is better than a guess that sounds right.

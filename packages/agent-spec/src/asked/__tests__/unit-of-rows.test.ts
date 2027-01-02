@@ -1,7 +1,7 @@
 /** "2,486,077 orders" for the turnover of these orders (#2481): the map had no currency, and the model wrote what the rows are. */
 import { expect, test } from 'bun:test'
 import { parseExpression } from '../../expr/index.ts'
-import { isOfColumn, isSameName, namesRows } from '../index.ts'
+import { isNoUnit, isOfColumn, isSameName, namesRows } from '../index.ts'
 
 const formula = (text: string) => { const read = parseExpression(text, { inRows: true, ofTables: true }); if (!read.ok) throw new Error(text); return read.expr }
 
@@ -16,4 +16,8 @@ test('any other unit stays', () => {
   for (const unit of ['EUR', '€', '%', 'days', 'pieces', 'kg', '件', '円', 'order lines']) expect([unit, namesRows(unit, formula('sum(net)'), ['Order', '订单', 'Daily orders', ''])]).toEqual([unit, false])
   expect(isOfColumn(formula('1 + 1'))).toBe(false)
   expect([isSameName('', ''), isSameName('orders', 'orders of a day')]).toEqual([false, false])
+})
+test('"quantity" says nothing of what was counted, and a real unit does', () => {
+  for (const unit of ['quantity', 'Qty', 'Menge', 'Mengen', 'total amount', 'Anzahl', 'quantité', '数量', '수량', '合计', 'Count', 'stock quantity', 'Delivery quantity', 'quantité livrée', '出荷数量', 'average']) expect([unit, isNoUnit(unit)]).toEqual([unit, true])
+  for (const unit of ['EUR', 'pieces', 'units', 'kg', 'orders', 'points', '件', '個', '%', '€', '', 'order lines', 'average orders', '顧客']) expect([unit, isNoUnit(unit)]).toEqual([unit, false])
 })
