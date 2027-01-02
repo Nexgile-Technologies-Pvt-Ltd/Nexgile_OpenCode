@@ -8,6 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import { REQUIREMENT_SOURCE_LIMITS, type RequirementSourceKind, type RequirementSourceTwoWays } from '@nexgile/platform-client'
 import { sourceValueKey, type SourceWithValues } from '@nexgile/spec-model/source-readings'
 import { mayBeTwoWays, settledBy, twoWaysReader, type SettledText } from '@nexgile/spec-model/two-ways'
+import { twoWaysFound } from '@nexgile/spec-model/two-ways-rules'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { unbreakTags } from '../text-search/breaks.ts'
 import { projectWritingStandard } from './templates.ts'
@@ -25,7 +26,7 @@ const KEPT = 500
 /** What the text of a version says of them, and no word of it. Only for so long: a version can be read again by a better reader. */
 const settled = new Map<string, { text: SettledText; until: number }>()
 
-async function settledByFile(tx: OrgTx, userId: string, fileId: string, version: number): Promise<SettledText> {
+export async function settledByFile(tx: OrgTx, userId: string, fileId: string, version: number): Promise<SettledText> {
   const key = `${tx.orgId}:${fileId}:${version}`
   const kept = settled.get(key)
   if (kept && kept.until > Date.now()) return kept.text
@@ -38,6 +39,13 @@ async function settledByFile(tx: OrgTx, userId: string, fileId: string, version:
   settled.set(key, { text, until: Date.now() + KEPT_MS })
   if (settled.size > KEPT) settled.delete(settled.keys().next().value!)
   return text
+}
+
+/** What an agent that reads a part of a file is told of the values in it that can be two (`twoWaysFound`); null for none. */
+export async function twoWaysOfFile(tx: OrgTx, userId: string, file: { fileId: string; version: number; projectId?: string | undefined }, text: string): Promise<string | null> {
+  if (!mayBeTwoWays(text)) return null
+  const project = file.projectId ? (await projectWritingStandard(tx, file.projectId)).language : 'en'
+  return twoWaysFound(twoWaysReader({ project, within: await settledByFile(tx, userId, file.fileId, file.version) })(text))
 }
 
 /** A source whose words the reader may read. */

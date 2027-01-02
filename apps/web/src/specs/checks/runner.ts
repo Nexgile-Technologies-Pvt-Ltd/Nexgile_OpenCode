@@ -397,7 +397,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
   }
 
   const coverage = api ? followCoverage(api, target, () => schedule()) : null
-  const ofSources = api ? followSourceValues(api, target, () => schedule()) : null
+  const ofSources = api ? followSourceValues(api, target, () => schedule(0)) : null
   const scope = api && SPEC_KINDS.has(target.kind) ? followNotNow(api, target, () => schedule()) : null
 
   const differs = api ? followProjectVariants(api, target, () => schedule()) : null

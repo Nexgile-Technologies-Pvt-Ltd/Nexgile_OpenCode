@@ -163,6 +163,7 @@ suggest changes sees the finding without the buttons. The rule is [`two-ways.ts`
 - a sentence that says how days are written: `DD/MM/YYYY`;
 - the language of the document. In German, French, Spanish, Italian, Dutch and Portuguese the day comes first. English says it only with its country
   in the front matter: `language: en-GB` or `language: en-US`;
+- for amounts, others on the page that write their parts with the other sign: beside `12,50 EUR`, `1.500 EUR` is one thousand five hundred;
 - for measures, other amounts on the page that are clear (`0.5 kg`). Money is found all the same: a page has several writers.
 
 What is counted ("1.500 orders"), a percentage, versions, chapters and standards, addresses, links, code and what stands in quotation marks are
@@ -171,6 +172,12 @@ neither days nor amounts. One document lists at most 200.
 Coding agents are told the same: `read_spec_document` says it on the first page (`twoWays`, [mcp.md](mcp.md)), and the brief of a work item has the
 section **Ask before you build**. Both tell the agent not to choose: to ask, and where nobody can answer now, to say in its answer and in the
 pull request which one it took. A value of a criterion that the rest of its specification settles is not in the brief.
+
+Agents that write are told never to choose either ([`two-ways-rules.ts`](../../packages/spec-model/src/two-ways-rules.ts)): **Draft** and **Refine**,
+Ask the agent with its helpers, and a long run, for a product with code and for a new one. Such a value is written with both readings
+("3 April 2027 or 4 March 2027") and asked with what the agent has at that place: a flag at the line with an answer for each, a question of the
+requirement, a comment on the passage, or a line under **Open**. The values in the instruction and in the passages that a draft is given are named in
+its prompt, and [`read_knowledge_file`](mcp.md#read_knowledge_file) names those of each page in front of its text, unless the file settles them.
 
 A day or an amount that is clear here can come from a source where it is not. That is found as well, and a person says which one is meant:
 [sources.md](sources.md#when-a-passage-can-be-read-in-two-ways).

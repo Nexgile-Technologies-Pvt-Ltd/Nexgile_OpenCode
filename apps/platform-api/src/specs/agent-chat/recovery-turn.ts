@@ -155,6 +155,7 @@ export interface SourceSwitches {
   outline: boolean
   trust: boolean
   validity: boolean
+  twoWays: boolean
 }
 
 export interface RecoveryTurnPrompts {

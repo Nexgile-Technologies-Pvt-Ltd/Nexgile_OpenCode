@@ -205,7 +205,7 @@ async function upload(team: SpecsTeam, projectId: string, text: string): Promise
 }
 
 const taken = (page: Page, criterion = '') => page.locator('[data-checks-panel] [data-check-code="SPEC_SOURCE_TWO_WAYS"]').filter({ hasText: criterion })
-const meant = (page: Page, value: string) => page.locator(`[data-source-means="${value}"]`)
+const meant = (page: Page, value: string) => page.locator(`[data-source-two-ways] [data-source-means="${value}"]`)
 
 test('a requirement that took one of two readings from its source asks a person which one is meant', async ({ page, browser, specsTeam }) => {
   test.setTimeout(240_000)

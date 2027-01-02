@@ -1,7 +1,7 @@
 /**
  * #2547 on PostgreSQL: a requirement says one of two things that its source can mean ("03/04/2027" in a letter, "3 April 2027" in the requirement).
  * Covered: the source with both readings, for a file, a comment's words and what somebody said; a file that settles how it writes its days; the
- * same answer in the sources, the checks, `read_spec_document` and the brief of a work item; who may say which is meant, and who may not; the
+ * same answer in the sources, the checks, `read_spec_document` and the brief of a work item; what `read_knowledge_file` says in front of a page; who may say which is meant, and who may not; the
  * other sources of the same file; two people at once, and one who changes it; a file that the reader may not open; a place that says the other
  * one; the switch; what the audit log holds; a source whose file is deleted or whose words are hidden. Run by `bun run test:platform`.
  */
@@ -262,6 +262,20 @@ describe('a coding agent', () => {
     expect((await means(P.editor, documentId, source.id, { written: '03/04/2027', value: '2027-04-03' })).status).toBe(200)
     expect(await brief()).not.toContain('Ask before you build')
     expect((await tool(P.viewer, 'read_spec_document', { document: documentId })).structured.twoWays).toBeUndefined()
+  })
+
+  test('reads in front of a page of a file which of its days and amounts can be two, unless the file settles them', async () => {
+    const read = async (fileId: string, more: Record<string, unknown> = {}) => (await tool(P.viewer, 'read_knowledge_file', { fileId, ...more })).text
+    const found = (...values: string[]) => `_Can be read in two ways, and nothing in this file says which is meant: ${values.join(', ')}. Never choose one: where you write it, write both and ask a person._`
+    const [day, amount] = ['03/04/2027 (3 April 2027 or 4 March 2027)', '1.500 (1,500 or 1.50)']
+    const letter = await aFile()
+    expect(await read(letter)).toContain(found(day, amount))
+    expect(await read(letter, { section: 'Large orders' })).toContain(found(amount))
+    await whileOff(async () => expect(await read(letter)).not.toContain('Can be read in two ways'))
+    // the rest of the file says it, also for a part that does not
+    const settled = await aFile(`${LETTER}\n## Until when\n\nThe prices hold until 31/03/2028, and the post costs 12,50 EUR.\n`)
+    for (const more of [{}, { section: 'Large orders' }]) expect(await read(settled, more)).not.toContain('Can be read in two ways')
+    expect(await read(await aFile('# Neue Preise\n\nDie neuen Preise gelten ab 03/04/2027 für jeden Betrieb, der bei uns bestellt.\n'))).not.toContain('Can be read in two ways')
   })
 
   test('cannot say itself which one is meant', async () => {

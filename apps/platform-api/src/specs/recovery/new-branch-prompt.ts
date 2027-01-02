@@ -13,6 +13,7 @@ import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model/agent-jo
 import { EARS_LANGUAGES, type SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import type { ProductDifference, ProductFeature } from '@nexgile/spec-model/product-tree'
 import { flagRules, NEW_PRODUCT_ORDER_RULES } from '@nexgile/spec-model/source-trust'
+import { twoWaysRules } from '@nexgile/spec-model/two-ways-rules'
 import { linkLines, restOf, type PageLeft, type PromptPage } from './branch-prompt.ts'
 import type { Written } from './new-product.ts'
 import { READ_RUN_PAGE } from '../../mcp/client-tools.ts'
@@ -157,7 +158,7 @@ const SILENT_GAPS = [
   '- **People outside the product whom an end concerns.** When a request is refused, stopped or late, somebody who does not work with the product may wait for the answer: who tells them, and how.',
 ]
 
-const restsOn = (p: Pick<NewBranchPrompt, 'answers'>): string[] => [
+const restsOn = (p: Pick<NewBranchPrompt, 'answers' | 'sources'>): string[] => [
   '## Where each criterion comes from',
   '',
   'Every acceptance criterion names who asks for it, or the document is refused:',
@@ -176,6 +177,7 @@ const restsOn = (p: Pick<NewBranchPrompt, 'answers'>): string[] => [
   ...SILENT_GAPS,
   '',
   ...flagRules({ comments: false }),
+  ...(p.sources?.twoWays ? [`- ${twoWaysRules('flag')}`] : []),
   '',
 ]
 
@@ -278,6 +280,7 @@ export function productPagesLines(p: ProductPagesPrompt): string[] {
     `- Write ${p.pages.length === 1 ? 'the one page' : `the ${p.pages.length} pages`} below, all of them in this answer. Hand in each one with propose_document: type \`product\`, its \`name\` and its title as they stand. One that the project has already (\`document\`) is never proposed: fill it with suggest_spec_change, each suggestion in the place of a line in italics or behind the last sentence of a part, and change no sentence that somebody wrote.`,
     '- **Give each kind of person one name**, and say what they do and what they may not. Give each thing that the product keeps one word too, and say in one sentence what it is ("An invoice is what a supplier sends us, on paper or by email"). The features use these words and no others.',
     '- Write what the documents say, short: a page that takes longer than three minutes to read is not read. Say with each fact where it comes from, in the sentence: the name of the document, and its day where two differ. What nobody wrote is one line under the heading **Open**, as a question: never a guess, also not for a number in Measures of success.',
+    ...(p.sources?.twoWays ? [`- ${twoWaysRules('open')}`] : []),
     '- What the product shall not do, and what comes later, stands in the page of its limits.',
     '- Do not describe the features: they get pages of their own. Name them by their titles.',
     NO_DESIGN,

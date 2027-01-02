@@ -20,6 +20,7 @@ import { daysIn, placedDaysIn } from './days.ts';
 import { proseLines, type TextLine } from './terms.ts';
 import { DETECT_MAX_CHARS, detectLanguage, type TextLanguage } from './text-language.ts';
 import { specLanguageOf, writtenLanguage } from './ears-languages.ts';
+import { TWO_WAYS_NAMED, twoWaysRules, type TwoWaysAsk } from './two-ways-rules.ts';
 import { isMoney, valueKey, valuesIn } from './written-values.ts';
 
 export const SPEC_TWO_WAYS = 'SPEC_TWO_WAYS';
@@ -327,3 +328,16 @@ export function twoWaysReader({ project = 'en', within = '' }: Omit<TwoWaysOptio
     return found.toSorted((a, b) => a.line - b.line || a.column - b.column).slice(0, MAX_TWO_WAYS);
   };
 }
+
+/** Those that stand in what the agent is given, one in a line. A passage is a part of its source, whose rest may settle them. */
+export function twoWaysNamed(given: ReadonlyArray<{ name: string; text: string }>, project: TextLanguage = 'en'): string[] {
+  const read = twoWaysReader({ project });
+  const found = given.flatMap(({ name, text }) => read(text).map(({ written, readings }) => `${written} in ${name}: ${readings.join(' or ')}`));
+  return [...new Set(found)].slice(0, TWO_WAYS_NAMED).map((line) => `- ${line}`);
+}
+
+/** What the prompt of a draft or a refinement says of them: the rule, by what its answer has to ask with, and those that it is given. */
+export const twoWaysOfJob = (project: TextLanguage = 'en') => (ask: TwoWaysAsk, given: ReadonlyArray<{ name: string; text: string }>): string[] => {
+  const named = twoWaysNamed(given, project);
+  return ['## A day or an amount that can be two', '', twoWaysRules(ask), ...(named.length > 0 ? ['In what you were given these can be two, as far as the passages tell:', ...named] : [])];
+};

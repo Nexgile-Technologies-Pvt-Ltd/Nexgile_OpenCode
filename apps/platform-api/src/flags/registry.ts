@@ -2813,12 +2813,12 @@ export const FLAGS = [
   {
     key: 'specs.two_ways',
     description:
-      "Days and amounts that can be two (#2547), such as 03/04/2027 and 1.500 EUR: while off, the checks do not find them, and neither read_spec_document nor the brief of a work item says anything of them. Documents stay as they are, and so do suggestions already made.",
+      "Days and amounts that can be two (#2547), such as 03/04/2027 and 1.500 EUR: while off, the checks do not find them, neither a source, read_spec_document, read_knowledge_file nor the brief of a work item says anything of them, and agents that write are not told to ask. Documents stay as they are, and so do suggestions already made.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2027-01-02',
-    enforcedIn: 'specs/two-ways.ts (`twoWaysOn`, which the checks, the agent tools and the briefs read) and the web app, which leaves the check out',
+    enforcedIn: 'specs/two-ways.ts (`twoWaysOn`, which the checks, the sources, the agent tools, the briefs and the prompts of agents that write read) and the web app, which leaves the check out',
   },
   {
     key: 'specs.missing_topics',
