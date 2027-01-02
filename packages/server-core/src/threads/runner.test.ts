@@ -25,7 +25,7 @@ import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/
 import { secondOpinionLine, verificationLine } from '@nexgile/shared/threads/verify'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { fallbackReport, GO_ON_MESSAGE, reportFromTool, ThreadRunner, threadModeSlug, type ThreadRunnerSessions } from './runner'
+import { doubtAbout, fallbackReport, GO_ON_MESSAGE, reportFromTool, ThreadRunner, threadModeSlug, type ThreadRunnerSessions } from './runner'
 import { CHECK_MAX_TURNS, type ThreadCheckAsk } from './verify'
 
 class FakeSessions {
@@ -495,6 +495,22 @@ describe('reports', () => {
     expect(reportFromTool(th, { outcome: 'blocked', summary: 'Waits.', did: '', question: { text: 'null' } }).question).toBeUndefined()
     // an answer that is this word can be suggested
     expect(reportFromTool(th, { outcome: 'blocked', summary: 'Waits.', did: '', question: { text: 'Which one?', suggestions: ['None', 'The first'] } }).question?.suggestions).toEqual(['None', 'The first'])
+  })
+
+  it('is asked back when it says "finished" and, in the same breath, that it did not see it', () => {
+    const seen = { line: 'node supplier.mjs orders the pots', met: true, how: 'Ran it against a made-up supplier' }
+    const open = { line: 'node newsletter.mjs sends the newsletter', met: false, how: 'The address is blocked' }
+    const supposed = { did: 'Added it.', assumed: ['The supplier refuses orders without a content type'], could_not_reach: ['SUPPLIER_KEY is not set'] }
+    const doubt = (input: Parameters<typeof reportFromTool>[1]) => doubtAbout(reportFromTool(th, input))
+    expect(doubt({ outcome: 'finished', summary: 'Repaired.', did: '', done_when: [seen, open] })).toContain('But the line "node newsletter.mjs sends the newsletter" is not met.')
+    const guessed = doubt({ outcome: 'finished', summary: 'Repaired.', ...supposed, done_when: [seen] })
+    expect(guessed).toContain('you could not reach "SUPPLIER_KEY is not set", and you assumed "The supplier refuses orders without a content type"')
+    expect(guessed).toContain('with the outcome "blocked"')
+    // one of the two alone is an ordinary report, and so is one that does not say "finished"
+    expect(doubt({ outcome: 'finished', summary: 'Repaired.', did: '', assumed: supposed.assumed, done_when: [seen] })).toBe('')
+    expect(doubt({ outcome: 'finished', summary: 'Repaired.', did: '', could_not_reach: supposed.could_not_reach })).toBe('')
+    expect(doubt({ outcome: 'blocked', summary: 'Needs the key.', ...supposed, done_when: [open] })).toBe('')
+    expect(doubt({ outcome: 'failed', summary: 'There is no such page.', ...supposed, done_when: [open] })).toBe('')
   })
 
   it('falls back by how the turn ended', () => {
