@@ -430,15 +430,27 @@ public final class Api {
 
     /**
      * Of {@code me.get}.
+     * @param saidBy self, administrator
+     */
+    public record MeAreasAbsence(String firstDay, String lastDay, Boolean isNow, String saidBy) {
+        static MeAreasAbsence of(Object json) {
+            Map<String, Object> it = Json.object(json);
+            return new MeAreasAbsence(As.read(it, "firstDay", As::text), As.read(it, "lastDay", As::text), As.read(it, "isNow", As::flag), As.read(it, "saidBy", As::text));
+        }
+    }
+
+    /**
+     * Of {@code me.get}.
      * @param features a2a, across, alerts, answer_sources, app_sources, budgets, changes_overview, channels, chat, computers, connections, event_addresses, files, flows, hosted, knowledge, knowledge_facts, mcp, memory, model_choice, models, organization_rules, outside_index, programs, public_agents, quality, questions, run_questions, runs, schedules, sealed_box, settings, signs, tours, usage, web, workbench; can be null
      * @param classes can be null
      * @param isCheck can be null
      * @param isForTests can be null
+     * @param absence can be null
      */
-    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, List<MeAreasClasses> classes, Object isCheck, Object isForTests) {
+    public record MeAreas(String id, String name, List<String> roles, MeAreasSees sees, List<String> features, List<MeAreasClasses> classes, Object isCheck, Object isForTests, MeAreasAbsence absence) {
         static MeAreas of(Object json) {
             Map<String, Object> it = Json.object(json);
-            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "classes", As.list(MeAreasClasses::of)), As.read(it, "isCheck", As::any), As.read(it, "isForTests", As::any));
+            return new MeAreas(As.read(it, "id", As::text), As.read(it, "name", As::text), As.read(it, "roles", As.list(As::text)), As.read(it, "sees", MeAreasSees::of), As.read(it, "features", As.list(As::text)), As.read(it, "classes", As.list(MeAreasClasses::of)), As.read(it, "isCheck", As::any), As.read(it, "isForTests", As::any), As.read(it, "absence", MeAreasAbsence::of));
         }
     }
 

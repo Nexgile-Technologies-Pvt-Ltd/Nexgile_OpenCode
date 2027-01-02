@@ -61,7 +61,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
   stand_in: thing => `${upper(thing)} waits for you as a stand-in.`,
   answered: () => 'Your question was answered. The approval still waits for you.',
-  nobody: thing => `${upper(thing)} waits, and too few people can answer it. Give somebody the role, or it ends without an answer.`,
+  nobody: thing => `${upper(thing)} waits, and too few people who can answer it are here. Give somebody the role, or it ends without an answer.`,
   still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
   not_done: () => 'What you approved was not done. Its page says why.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,

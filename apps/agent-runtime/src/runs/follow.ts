@@ -85,7 +85,7 @@ function callerNow({ store, clock, programs: { reads } }: Runtime, area: string,
       caller: await reads.read(JSON.stringify(['roles', caller.kind, caller.id]), 'new', () => store.asAdministrator(async (tx): Promise<Follower | null> => {
         if (caller.kind === 'access_key') return (await openAccessKeys(tx, [caller.id], now)).length > 0 ? caller : null
         const areas = new Map<string, Set<string>>()
-        for (const { area: one, role } of await rolesInAreas(tx, caller.id)) areas.set(one, (areas.get(one) ?? new Set()).add(role))
+        for (const { area: one, role } of await rolesInAreas(tx, caller.id, now)) areas.set(one, (areas.get(one) ?? new Set()).add(role))
         return { ...caller, areas }
       }, 'streams.roles')),
     }

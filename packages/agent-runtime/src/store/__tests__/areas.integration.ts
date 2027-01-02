@@ -21,7 +21,7 @@ const FOLDER = join(import.meta.dir, '..')
 const FOUND_ON_PAGE = { pieces: 2, unsurePieces: 1, words: 9, unsure: 3, certainty: 80 }
 /** What is no query: opening the store, the object store, errors and constants. */
 // `namesRecord` is a condition of a search: `documentsThatFit` asks with it
-const NO_QUERY = ['MOST_DECIDED', 'MOST_IN_RECHECK', 'RECHECK_OUTCOMES', 'RECHECK_RUN_STATES', 'WAITING_LISTS', 'NOT_REACHED', 'headOf', 'LAST_HERE_MS', 'MOST_RECORD_KINDS', 'namesRecord', 'BESIDE_RUNS', 'NOTHING_TAKEN', 'inRow', 'MAKING_FOLDER', 'MODEL_CALLS_DAYS', 'OUTSIDE_COMPUTERS_CHANNEL', 'asViewer', 'asRuntime', 'ownFiles', 'hiddenClasses', 'hiddenNow', 'hiding', 'VISITORS', 'visitorsPerson', 'publicIdOf', 'PUBLIC_DOORS', 'PUBLIC_COUNTS', 'PUBLIC_QUESTION_SAID', 'UNANSWERED_WHY', 'CAME_BY', 'CONFIRMED', 'statesOf', 'FIND_PLACES', 'FIND_STATES', 'PROVEN_HOW', 'IN_THEIR_NAME', 'MAY_OF', 'OVER_A2A', 'PROGRAM_MAY', 'KIND_JOB_STATES', 'KIND_PAUSES','CHANGE_RESULTS', 'changesWhere', 'isDone', 'MEMORY_CALLERS', 'MEMORY_COUNTED', 'MEMORY_DID', 'MEMORY_FINDINGS', 'OUT_OF_PAGE', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat', 'sourceColumns', 'toSource', 'LOOK_EVERY_MS', 'nearestFirst', 'A_DAY', 'settingsFrom', 'LEFT_OUTSIDE', 'deleteAreaRows']
+const NO_QUERY = ['MOST_DAYS_AWAY', 'MOST_DECIDED', 'MOST_IN_RECHECK', 'RECHECK_OUTCOMES', 'RECHECK_RUN_STATES', 'WAITING_LISTS', 'NOT_REACHED', 'headOf', 'LAST_HERE_MS', 'MOST_RECORD_KINDS', 'namesRecord', 'BESIDE_RUNS', 'NOTHING_TAKEN', 'inRow', 'MAKING_FOLDER', 'MODEL_CALLS_DAYS', 'OUTSIDE_COMPUTERS_CHANNEL', 'asViewer', 'asRuntime', 'ownFiles', 'hiddenClasses', 'hiddenNow', 'hiding', 'VISITORS', 'visitorsPerson', 'publicIdOf', 'PUBLIC_DOORS', 'PUBLIC_COUNTS', 'PUBLIC_QUESTION_SAID', 'UNANSWERED_WHY', 'CAME_BY', 'CONFIRMED', 'statesOf', 'FIND_PLACES', 'FIND_STATES', 'PROVEN_HOW', 'IN_THEIR_NAME', 'MAY_OF', 'OVER_A2A', 'PROGRAM_MAY', 'KIND_JOB_STATES', 'KIND_PAUSES','CHANGE_RESULTS', 'changesWhere', 'isDone', 'MEMORY_CALLERS', 'MEMORY_COUNTED', 'MEMORY_DID', 'MEMORY_FINDINGS', 'OUT_OF_PAGE', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat', 'sourceColumns', 'toSource', 'LOOK_EVERY_MS', 'nearestFirst', 'A_DAY', 'settingsFrom', 'LEFT_OUTSIDE', 'deleteAreaRows']
 
 /** A session that sales has open in a place outside of its network. */
 const OUTSIDE_SESSION = 'b6a51c1e-3f0c-4f5e-9d8a-2f6f4f0d7a10'
@@ -86,6 +86,10 @@ const OVER_ALL_AREAS: Record<string, string> = {
   findPersonOfToken: 'as putPerson: the sign-in service names in a token who a program speaks for',
   findPeople: 'an administrator gives a role to somebody who has none yet, by their address',
   rolesInAreas: 'the first page after the sign-in asks which areas there are',
+  absencesOf: 'as rolesInAreas: the page of a person says where they are away',
+  sayAwayEverywhere: 'whoever is on holiday is it in every area, and says it once',
+  endAbsenceEverywhere: 'as sayAwayEverywhere',
+  areasWithRolesOver: 'as areasWithStarts: where a role has to be taken whose last day is over',
   setGroupRoles: 'the sign-in service names groups, and the settings map them to roles in several areas',
   addSignIn: 'as putPerson',
   findSignIn: 'a request comes with a token and no area yet',
@@ -2478,7 +2482,14 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdLeaver: { call: (tx) => store.holdLeaver(tx, 'nobody'), answer: false },
   countRoles: { call: (tx) => store.countRoles(tx), answer: [] },
   rolesOfOthers: { call: (tx) => store.rolesOfOthers(tx, 'nobody'), answer: [] },
-  giveRole: { call: (tx) => store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at }), answer: true },
+  giveRole: { call: (tx) => store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at }), answer: 'new' },
+  listAbsent: { call: async (tx) => [...(await store.listAbsent(tx, at))], answer: [] },
+  listAbsences: { call: async (tx) => [...(await store.listAbsences(tx, [PERSON], at))], answer: [] },
+  sayAway: { call: (tx) => store.sayAway(tx, { personId: PERSON, firstDay: null, lastDay: '2030-01-01', by: 'p', at }), answer: false },
+  endAbsence: { call: (tx) => store.endAbsence(tx, PERSON, at), answer: false },
+  endAbsencesOver: { call: (tx) => store.endAbsencesOver(tx, new Date('2040-01-01')), answer: [] },
+  endRolesOver: { call: (tx) => store.endRolesOver(tx, new Date('2040-01-01')), answer: [] },
+  todayOf: { call: (tx) => store.todayOf(tx, at), answer: '2026-12-04' },
   takeRole: { call: (tx) => store.takeRole(tx, { personId: PERSON, role: 'operator' }), answer: 'not_there' },
   takeEveryRole: { call: (tx) => store.takeEveryRole(tx, PERSON), answer: 'last' },
   addAccessKey: { call: (tx) => store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'another hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') }), answer: undefined },
@@ -2696,7 +2707,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addressesOfLeft: { call: (tx) => store.addressesOfLeft(tx, ['lee@example.com']), answer: new Set() },
   deleteOldNotices: { call: (tx) => store.deleteOldNotices(tx, new Date('2030-01-01')), answer: 0 },
   // open-asked.ts
-  rolesMark: { call: (tx) => store.rolesMark(tx), answer: '' },
+  rolesMark: { call: (tx) => store.rolesMark(tx, at), answer: '' },
   listEverybody: { call: (tx) => store.listEverybody(tx), answer: [] },
   listOpenAsked: { call: (tx) => store.listOpenAsked(tx, 'try:tester'), answer: [] },
   whoHasNotHeard: { call: (tx) => store.whoHasNotHeard(tx, [{ ids: ['approval'], people: ['lee'] }], ['asked']), answer: [{ id: 'approval', person: 'lee' }] },
@@ -3260,7 +3271,8 @@ beforeAll(async () => {
     // the first one is being written, and the second one was stopped
     await store.takeWriting(tx, (await store.holdTurnOfRun(tx, runId))!, 'writer', at)
     await store.stopTurns(tx, TALK.id, { turn: 2, at })
-    await store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at })
+    await store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at, untilDay: '2029-12-31' })
+    await store.sayAway(tx, { personId: PERSON, firstDay: '2027-08-02', lastDay: '2027-08-13', by: 'p', at })
     await store.appendAreaEvent(tx, () => ({ at, type: 'role.taken', v: 1, actor: { kind: 'system' }, details: { person: GONE, role: 'operator' }, digest: 'f'.repeat(64) }))
     await store.addApproval(tx, approvalIn(runId, 'approval'))
     await store.addApproval(tx, approvalIn(runId, 'given'))
@@ -4067,8 +4079,8 @@ describe('no query is made from a text', () => {
   })
 
   test('every function takes the transaction of its area first', () => {
-    // `own-connections.ts` and `letters.ts` ask for no row: they run before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts`, `build-indexes.ts`, `count-tables.ts` and `letters.ts` belong to the migration. `delete-area.ts` has the login of the owner, and the command `areas` alone calls it. `knowledge-rows.ts`, `order.ts`, `titled.ts` and `vectors.ts` have parts of queries and no whole one, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'viewer.ts', 'own-connections.ts', 'letters.ts', 'vector-indexes.ts', 'build-indexes.ts', 'count-tables.ts', 'delete-area.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'whole-room.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'order.ts', 'titled.ts', 'vectors.ts', 'area-events.ts', 'program-grant.ts'].includes(name))) {
+    // `own-connections.ts` and `letters.ts` ask for no row: they run before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts`, `build-indexes.ts`, `count-tables.ts` and `letters.ts` belong to the migration. `delete-area.ts` has the login of the owner, and the command `areas` alone calls it. `knowledge-rows.ts`, `order.ts`, `titled.ts` and `vectors.ts` have parts of queries and no whole one, and `away.ts` has what `absences.ts` and `admin.ts` share, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'viewer.ts', 'own-connections.ts', 'letters.ts', 'vector-indexes.ts', 'build-indexes.ts', 'count-tables.ts', 'delete-area.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'whole-room.ts', 'away.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'order.ts', 'titled.ts', 'vectors.ts', 'area-events.ts', 'program-grant.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])

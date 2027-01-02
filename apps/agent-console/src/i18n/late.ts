@@ -34,6 +34,7 @@ export const LATE = [
   'areaFiles',
   'areaFiles.links',
   'asking',
+  'away',
   'bases',
   'bases.adding',
   'bases.age',

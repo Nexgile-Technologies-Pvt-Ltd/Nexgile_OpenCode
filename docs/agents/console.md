@@ -461,6 +461,8 @@ A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in ea
 
 The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The search and the filters stand in the address: a part of the case or of what a run is about, asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows), [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.
 
+**I am away…** above the list asks for the first and the last day. What waits goes to those who are here, and nothing is sent to the person until they are back ([when somebody is away](approvals.md#when-somebody-is-away)). Then the days stand there, with **Change the days** and **I am back**.
+
 An email links to `inbox/<id>`, an approval or a question.
 
 ### An approval
@@ -714,6 +716,10 @@ When somebody else signs in with the address of a person who was not here since 
 Both lists have 50 at a time. An area with more has a search above each: for people by a part of the name or the address, and by role; for keys by a part of the name or the beginning of the key, and those that still work alone.
 
 **Give a role, and take it back.** Administrators have **Give a role** at everybody in the list, and **Take back** at each role that was given by hand. Both ask for the reason. It stands beside the role and in the [record of the area](record.md), which nobody can change, so write what an auditor may read there and nothing private. Before the role is given, the page says for which approvals of the active packages people with it are asked. A role that comes from a group of the sign-in service or from an address in the settings has no such button: take the person out of the group, or change the [settings](runtime.md#who-may-do-what). When somebody has a role in both ways and it is taken back, the page says that they still have it, and why. The last administrator of an area keeps the role until somebody else has it.
+
+**A role for some days.** The dialog has a field for the last day, for somebody who stands in or who is here for a project. After that day the role is gone by itself, and the list of who had which role says "its last day was over". **Last day…** beside a role that was given by hand changes it, or takes it out. The last administrator who stays cannot get one.
+
+**Somebody is away.** **Is away…** at everybody but themselves is for somebody who is ill and cannot say it. It asks for the days and for no reason ([when somebody is away](approvals.md#when-somebody-is-away)). The line of the person says until when, and **Is back** ends it after a second look. For oneself it stands above the inbox.
 
 **Somebody without a role** is not in the list. An administrator writes the whole address with which they sign in, and gives the first role there. They must have signed in once, which shows them that they have no role here.
 

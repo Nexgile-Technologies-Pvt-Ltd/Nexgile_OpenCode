@@ -389,6 +389,14 @@ export interface MeAreasClasses {
 }
 
 /** Of `me.get`. */
+export interface MeAreasAbsence {
+  firstDay: string
+  lastDay: string
+  isNow: boolean
+  saidBy: 'self' | 'administrator' | (string & {})
+}
+
+/** Of `me.get`. */
 export interface MeAreas {
   id: string
   name: string
@@ -398,6 +406,7 @@ export interface MeAreas {
   classes?: Array<MeAreasClasses>
   isCheck?: unknown
   isForTests?: unknown
+  absence?: MeAreasAbsence
 }
 
 /** Of `me.get`. */

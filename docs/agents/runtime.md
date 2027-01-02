@@ -411,6 +411,10 @@ There are two ways to a role:
 - **Through the settings**, by a group of the sign-in service or an email address. It ends there too: when the person leaves the group while they are signed in, they lose the role within 15 minutes, and otherwise with their next sign-in.
 - **By hand**, by an administrator, for somebody who has signed in once: on the page [People and keys](console.md#people-and-keys), or with `POST /api/v1/areas/<area>/people/<person>/roles`. Both ask for a reason. The last administrator of an area cannot lose the role.
 
+**A role until a day.** Somebody who stands in for the holidays, or works here for a project, gets the role with its last day (`untilDay`). When that day is over by the time zone of the area, the role ends by itself, within 10 seconds, with a line in the record that says so. In the meantime it counts like any other. Giving the same role again with another day, or with none, changes only its end. An area always keeps an administrator whose role has no last day.
+
+**Who is [away](approvals.md#when-somebody-is-away)** keeps every role.
+
 Each role that is given and each that ends stands in the record of the area, also those of the settings, with the group that gave it. So the Console can say [who had which role on a past day](console.md#people-and-keys), and `GET /api/v1/areas/<area>/role-times` says it to a program of an auditor.
 
 ### When somebody leaves

@@ -879,6 +879,7 @@ message Question {
   // One of: working_days, working_hours.
   optional string clock = 30;
   repeated NotReached not_reached = 31;
+  bool passed_on = 32;
 
   message Detail {
     map<string, string> options = 1;
@@ -1186,6 +1187,7 @@ message Approval {
   // One of: working_days, working_hours.
   optional string clock = 60;
   repeated .nexgile.runtime.v1.Question.NotReached not_reached = 61;
+  bool passed_on = 62;
 
   message Limit {
     string name = 1;

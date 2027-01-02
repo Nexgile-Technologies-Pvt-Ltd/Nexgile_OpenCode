@@ -47,6 +47,7 @@ import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
+import { absenceRoutes } from './absences.ts'
 import { knowledgeBaseRoutes } from './knowledge-bases.ts'
 import { knowledgeGraphRoutes } from './knowledge-graph.ts'
 import { knowledgeIndexRoutes } from './knowledge-index.ts'
@@ -132,6 +133,7 @@ export const ROUTES: readonly Route[] = [
   apiFileRoute(() => ROUTES),
   ...signInRoutes,
   ...meRoutes,
+  ...absenceRoutes,
   ...connectionRoutes,
   ...connectionCallRoutes,
   ...connectionChoiceRoutes,

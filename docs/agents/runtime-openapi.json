@@ -921,6 +921,35 @@
                           "isForTests": {
                             "type": "boolean",
                             "const": true
+                          },
+                          "absence": {
+                            "type": "object",
+                            "properties": {
+                              "firstDay": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "lastDay": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "isNow": {
+                                "type": "boolean"
+                              },
+                              "saidBy": {
+                                "type": "string",
+                                "enum": [
+                                  "self",
+                                  "administrator"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "firstDay",
+                              "lastDay",
+                              "isNow",
+                              "saidBy"
+                            ]
                           }
                         },
                         "required": [
@@ -5557,6 +5586,459 @@
           "approver",
           "operator",
           "auditor",
+          "administrator"
+        ]
+      }
+    },
+    "/api/v1/me/absence": {
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.set_absence",
+        "summary": "You are away for some days, in every area in which you have a role: what waits goes to those who are here, and you hear of it when you are back. It takes the place of what was said before. Nobody is asked why.",
+        "description": "For everybody who is signed in, and for every access key.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "firstDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "lastDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "lastDay"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "firstDay": "2027-08-02",
+                "lastDay": "2027-08-13"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "areas": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    }
+                  },
+                  "required": [
+                    "areas"
+                  ]
+                },
+                "example": {
+                  "areas": [
+                    "finance"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "operationId": "me.end_absence",
+        "summary": "You are back, in every area, also when an administrator said that you are away. What still waits for you comes now.",
+        "description": "For everybody who is signed in, and for every access key.",
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/people/{person}/absence": {
+      "put": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "people.set_absence",
+        "summary": "Somebody is away for some days, such as somebody who is ill and cannot say it: what waits goes to those who are here. It gives nobody a right. They can end it themselves.",
+        "description": "Needs the role administrator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "firstDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  },
+                  "lastDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "lastDay"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "firstDay": "2027-08-02",
+                "lastDay": "2027-08-13"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "administrator"
+        ]
+      },
+      "delete": {
+        "tags": [
+          "people"
+        ],
+        "operationId": "people.end_absence",
+        "summary": "Somebody is here again in this area, or will not be away after all.",
+        "description": "Needs the role administrator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done"
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
           "administrator"
         ]
       }
@@ -31490,6 +31972,38 @@
                             ],
                             "format": "date-time"
                           },
+                          "absence": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "firstDay": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "lastDay": {
+                                "type": "string",
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "isNow": {
+                                "type": "boolean"
+                              },
+                              "saidBy": {
+                                "type": "string",
+                                "enum": [
+                                  "self",
+                                  "administrator"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "firstDay",
+                              "lastDay",
+                              "isNow",
+                              "saidBy"
+                            ]
+                          },
                           "roles": {
                             "type": "array",
                             "items": {
@@ -31502,6 +32016,13 @@
                                 "since": {
                                   "type": "string",
                                   "format": "date-time"
+                                },
+                                "untilDay": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                                 },
                                 "source": {
                                   "type": "string",
@@ -31547,6 +32068,7 @@
                               "required": [
                                 "role",
                                 "since",
+                                "untilDay",
                                 "source",
                                 "through",
                                 "givenBy",
@@ -31562,6 +32084,7 @@
                           "email",
                           "addressTakenAt",
                           "lastSeenAt",
+                          "absence",
                           "roles"
                         ]
                       }
@@ -31950,7 +32473,7 @@
           "people"
         ],
         "operationId": "people.give_role",
-        "summary": "Gives a person a role in the area by hand. The person has to have signed in once.",
+        "summary": "Gives a person a role in the area by hand, until somebody takes it. The person has to have signed in once.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -32197,7 +32720,7 @@
           "people"
         ],
         "operationId": "people.change_role",
-        "summary": "Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. The last administrator of an area stays.",
+        "summary": "Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. With `untilDay` the role ends by itself after that day; given again it has the other end, or none. The last administrator of an area stays.",
         "description": "Needs the role administrator in the area. Not with an access key.",
         "parameters": [
           {
@@ -32241,6 +32764,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "untilDay": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                   }
                 },
                 "required": [
@@ -32727,6 +33254,13 @@
                             ],
                             "format": "date-time"
                           },
+                          "untilDay": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
                           "end": {
                             "type": [
                               "string",
@@ -32738,6 +33272,7 @@
                               "settings",
                               "away",
                               "closed",
+                              "over",
                               null
                             ]
                           },
@@ -32778,6 +33313,7 @@
                           "givenBy",
                           "reason",
                           "until",
+                          "untilDay",
                           "end",
                           "takenBy",
                           "takenReason"
@@ -84264,6 +84800,8 @@
                               "role_given",
                               "role_taken",
                               "person_back",
+                              "person_away",
+                              "person_here_again",
                               "key_made",
                               "key_ended",
                               "secret_given",
@@ -243227,6 +243765,9 @@
                       ],
                       "format": "date-time"
                     },
+                    "passedOn": {
+                      "type": "boolean"
+                    },
                     "handedOverBy": {
                       "type": [
                         "string",
@@ -244427,6 +244968,7 @@
                     "isTheirsAlone",
                     "standIn",
                     "standInAskedAt",
+                    "passedOn",
                     "handedOverBy",
                     "notReached",
                     "askedAt",
@@ -246936,6 +247478,9 @@
                           ],
                           "format": "date-time"
                         },
+                        "passedOn": {
+                          "type": "boolean"
+                        },
                         "handedOverBy": {
                           "type": [
                             "string",
@@ -248136,6 +248681,7 @@
                         "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
+                        "passedOn",
                         "handedOverBy",
                         "notReached",
                         "askedAt",
@@ -249966,6 +250512,9 @@
                           ],
                           "format": "date-time"
                         },
+                        "passedOn": {
+                          "type": "boolean"
+                        },
                         "handedOverBy": {
                           "type": [
                             "string",
@@ -251166,6 +251715,7 @@
                         "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
+                        "passedOn",
                         "handedOverBy",
                         "notReached",
                         "askedAt",
@@ -252977,6 +253527,9 @@
                           ],
                           "format": "date-time"
                         },
+                        "passedOn": {
+                          "type": "boolean"
+                        },
                         "handedOverBy": {
                           "type": [
                             "string",
@@ -254177,6 +254730,7 @@
                         "isTheirsAlone",
                         "standIn",
                         "standInAskedAt",
+                        "passedOn",
                         "handedOverBy",
                         "notReached",
                         "askedAt",
@@ -255513,6 +256067,9 @@
                       ],
                       "format": "date-time"
                     },
+                    "passedOn": {
+                      "type": "boolean"
+                    },
                     "to": {
                       "type": "array",
                       "items": {
@@ -256352,6 +256909,7 @@
                     "standIn",
                     "notReached",
                     "standInAskedAt",
+                    "passedOn",
                     "to",
                     "outside",
                     "outsideRule",
@@ -256796,6 +257354,9 @@
                             "null"
                           ],
                           "format": "date-time"
+                        },
+                        "passedOn": {
+                          "type": "boolean"
                         },
                         "to": {
                           "type": "array",
@@ -257636,6 +258197,7 @@
                         "standIn",
                         "notReached",
                         "standInAskedAt",
+                        "passedOn",
                         "to",
                         "outside",
                         "outsideRule",

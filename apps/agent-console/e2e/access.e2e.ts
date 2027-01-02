@@ -166,7 +166,7 @@ test('who has left stands in a list of its own, and an administrator lets somebo
   await find.getByRole('button', { name: /Give .*Rosa/ }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('combobox').selectOption('auditor')
-  await dialog.getByRole('textbox').fill('Helps with the yearly accounts.')
+  await dialog.getByLabel('Why? It stands in the record').fill('Helps with the yearly accounts.')
   await dialog.getByRole('button', { name: 'Give the role' }).click()
   await expect(rosa).toContainText('Auditor')
   await expect(leavers(page).getByRole('listitem').filter({ hasText: 'Rosa who comes back' })).toHaveCount(0)
@@ -257,7 +257,7 @@ test('an administrator gives somebody their first role with a reason and takes i
   const last = page.getByRole('dialog')
   await last.getByLabel('Why? It stands in the record').fill('Somebody else does it.')
   await last.getByRole('button', { name: 'Take the role back' }).click()
-  await expect(last.getByRole('alert')).toContainText('This is the last administrator of the area. Give somebody else the role first.')
+  await expect(last.getByRole('alert')).toContainText('This is the last administrator of the area who stays. Give somebody else the role first, without a last day.')
   await expect(last.getByLabel('Why? It stands in the record')).toHaveValue('Somebody else does it.')
   await page.unroute('**/people/*/roles')
 

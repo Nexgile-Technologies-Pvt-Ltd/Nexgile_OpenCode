@@ -3,7 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from '
 import type { ApprovalRequest, QuestionRequest } from '../../contracts/index.ts'
 import { InboxClockwork, type Mail } from '../../people/index.ts'
 import { HOUR, MINUTE, reasonQuestion, refundRequest } from '../../people/__tests__/world.ts'
-import { deleteOldChannelRows, setAskingChannels, setChannels } from '../../store/index.ts'
+import { dayAfter } from '../../ledger/index.ts'
+import { deleteOldChannelRows, endAbsence, sayAway, setAskingChannels, setChannels, todayOf } from '../../store/index.ts'
 import type { AskCard, ChannelEvent, Message } from '../../chat/index.ts'
 import { CARDS_MS, MOST_CARDS } from '../cards.ts'
 import type { ChannelDesk } from '../desk.ts'
@@ -22,7 +23,7 @@ beforeAll(async () => {
 })
 afterAll(() => w?.drop())
 beforeEach(async () => {
-  for (const table of ['channel_cards', 'channel_messages', 'channel_events', 'channel_people', 'decisions', 'notices', 'questions', 'approvals', 'troubles']) await w.sql.unsafe(`delete from ${table}`)
+  for (const table of ['absences', 'channel_cards', 'channel_messages', 'channel_events', 'channel_people', 'decisions', 'notices', 'questions', 'approvals', 'troubles']) await w.sql.unsafe(`delete from ${table}`)
   for (const chat of [w.chat, w.other]) Object.assign(chat, { sent: [], delayMs: 0, takesCards: true }), chat.faults.splice(0), chat.without.clear()
   mails.splice(0)
   asks = new AsksOfWorld(w.t.store, w.approvals, w.questions)
@@ -174,6 +175,64 @@ describe('who gets a card', () => {
     await asked()
     await rounds()
     expect(at('ada').filter(({ message }) => message.card)).toHaveLength(length + 1)
+  })
+})
+
+describe('somebody is away', () => {
+  const says = (firstDay: string | null, lastDay: string) => w.t.store.inArea('finance', (tx) => sayAway(tx, { personId: 'ada', firstDay, lastDay, by: 'ada', at: w.clock.now() }))
+  const today = (): Promise<string> => w.t.store.inArea('finance', (tx) => todayOf(tx, w.clock.now()))
+
+  test('no card comes while they are away; on their return one for what still waits, and no email beside it', async () => {
+    await linked('ada')
+    await says(null, dayAfter(await today(), 2))
+    const [done, waits] = [await asked(), await asked()]
+    for (let hour = 0; hour < 3; hour++) {
+      await rounds()
+      await clockwork.round()
+      w.clock.forward(HOUR)
+    }
+    expect([at('ada'), mails.filter(({ to }) => to.startsWith('ada'))]).toEqual([[], []])
+    await w.approvals.decide({ areaId: 'finance', approvalId: done, person: 'ben', answer: 'yes', reason: null })
+    await w.t.store.inArea('finance', (tx) => endAbsence(tx, 'ada', w.clock.now()))
+    await clockwork.round()
+    await rounds()
+    await clockwork.round()
+    expect(at('ada').map(({ message }) => message.buttons?.at(-1))).toEqual([{ label: 'Open in the Console', link: `https://agents.acme.test/areas/finance/inbox/${waits}` }])
+    expect(mails.filter(({ to }) => to.startsWith('ada'))).toEqual([])
+    expect((await cards(done)).map(({ state }) => state)).toEqual(['closed'])
+    await press('ada', button(last('ada')))
+    await rounds()
+    expect(await state(waits)).toBe('given')
+  })
+
+  test('the last day ends by itself: the emails wait for the card, in whatever order the programs look', async () => {
+    await linked('ada')
+    await says(null, await today())
+    await asked()
+    await rounds()
+    expect(at('ada')).toEqual([])
+    w.clock.forward(24 * HOUR)
+    // nobody has looked yet who is here again: the chat program and the emails wait for that
+    await rounds()
+    expect(at('ada')).toEqual([])
+    await clockwork.round()
+    await rounds()
+    await clockwork.round()
+    expect([at('ada').length, mails.filter(({ to }) => to.startsWith('ada')).length]).toEqual([1, 0])
+  })
+
+  test('a card that is there already still says what has become of it, and its button works', async () => {
+    await linked('ada')
+    const [first, second] = [await asked(), await asked()]
+    await rounds()
+    expect(at('ada')).toHaveLength(2)
+    await says(null, dayAfter(await today(), 2))
+    await w.approvals.decide({ areaId: 'finance', approvalId: first, person: 'ben', answer: 'yes', reason: null })
+    await rounds()
+    expect(at('ada').map(({ message }) => cardOf(message).text).toSorted()).toEqual(['Ben said yes', undefined])
+    await press('ada', button(at('ada').find(({ message }) => choices(message).length > 0)!.message))
+    await rounds()
+    expect(await state(second)).toBe('given')
   })
 })
 

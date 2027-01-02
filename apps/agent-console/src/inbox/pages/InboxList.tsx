@@ -6,6 +6,7 @@ import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import type { Answer } from '../../api/client.ts'
 import { withLateTexts } from '../../i18n/index.ts'
+import { MyAbsence } from '../../people/pages/MyAbsence.tsx'
 import { beginsAtWork } from '../../pages/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -73,6 +74,7 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
             }))}
           />
         )}
+        <MyAbsence area={place.area.id} />
         <ListForm
           key={String(filter.isLater)}
           values={{ search: filter.search, who: filter.who, kind: filter.kind, within: filter.within }}

@@ -118,7 +118,7 @@ export async function listAreaChanges(tx: AreaTx, { from, to }: Span, { types, b
     )
     select f.number, f.at, f.type, f.actor_kind as kind, f.actor_id as id, f.details::text as details,
       case f.actor_kind when 'person' then (select nullif(shown_name(p), '') from people p where p.id = f.actor_id) when 'access_key' then (select k.name from access_keys k where k.area_id = ${tx.area} and k.id = f.actor_id) end as "actorName",
-      case when f.type like 'role.%' then (select nullif(shown_name(p), '') from people p where p.id = f.details ->> 'person') when f.type like 'key.%' then (select k.name from access_keys k where k.area_id = ${tx.area} and k.id = f.details ->> 'id') end as "aboutName"
+      case when f.type like 'role.%' or f.type like 'person.%' then (select nullif(shown_name(p), '') from people p where p.id = f.details ->> 'person') when f.type like 'key.%' then (select k.name from access_keys k where k.area_id = ${tx.area} and k.id = f.details ->> 'id') end as "aboutName"
     from found f order by f.at desc, f.number desc`)
   return rows.map(({ kind, id, details, ...row }) => ({ ...row, actor: { kind, id }, details: JSON.parse(details) as AreaChange['details'] }))
 }

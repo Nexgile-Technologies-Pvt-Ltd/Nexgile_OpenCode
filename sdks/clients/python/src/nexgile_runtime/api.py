@@ -398,11 +398,21 @@ class MeAreasClasses(TypedDict):
     name: str
 
 
+class MeAreasAbsence(TypedDict):
+    """Of `me.get`."""
+
+    firstDay: str
+    lastDay: str
+    isNow: bool
+    saidBy: Literal["self", "administrator"] | str
+
+
 class _MeAreas(TypedDict, total=False):
     features: list[Literal["a2a", "across", "alerts", "answer_sources", "app_sources", "budgets", "changes_overview", "channels", "chat", "computers", "connections", "event_addresses", "files", "flows", "hosted", "knowledge", "knowledge_facts", "mcp", "memory", "model_choice", "models", "organization_rules", "outside_index", "programs", "public_agents", "quality", "questions", "run_questions", "runs", "schedules", "sealed_box", "settings", "signs", "tours", "usage", "web", "workbench"] | str]
     classes: list[MeAreasClasses]
     isCheck: Any
     isForTests: Any
+    absence: MeAreasAbsence
 
 
 class MeAreas(_MeAreas):

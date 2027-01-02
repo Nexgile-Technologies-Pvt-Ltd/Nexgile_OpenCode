@@ -6,6 +6,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { StudioLinkMailDesign } from '@nexgile/agent-spec/studio-link'
 import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
+import { type Absence, cardsAnew, isGivenOn, putAbsence, type SaidAway, takeAbsences, todayIn } from './away.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
@@ -224,11 +225,38 @@ export async function keepTour(tx: AdminTx, { personId, tour, step, address, qui
     on conflict (person_id, tour) do update set step = excluded.step, address = excluded.address, quiet = person_tours.quiet or excluded.quiet, changed_at = excluded.changed_at`
 }
 
-/** What a person may do in every area: one of the five roles, or one that packages name. */
-export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array<{ area: string; areaName: string; role: string }>> {
+/** What a person may do in every area at this moment: one of the five roles, or one that packages name. One whose last day is over counts no more, also before it is taken. */
+export async function rolesInAreas(tx: AdminTx, personId: string, now: Date): Promise<Array<{ area: string; areaName: string; role: string }>> {
   return all(await sqlOf(tx)<{ area: string; areaName: string; role: string }>`
     select distinct r.area_id as area, a.name as "areaName", r.role from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
-    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null order by 1, 3`)
+    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null and ${isGivenOn(tx, now)} order by 1, 3`)
+}
+
+/** Where this person is away or will be, by area. */
+export async function absencesOf(tx: AdminTx, personId: string, now: Date): Promise<Map<string, Absence>> {
+  const rows = await sqlOf(tx)<Absence & { area: string }>`
+    select x.area_id as area, x.first_day::text as "firstDay", x.last_day::text as "lastDay", x.said_by as "saidBy", x.first_day <= ${todayIn(tx, now)} as "isNow" from absences x join areas a on a.id = x.area_id
+    where x.person_id = ${personId} and x.last_day >= ${todayIn(tx, now)}`
+  return new Map(rows.map(({ area, ...absence }) => [area, absence]))
+}
+
+/** The person says it themselves, for every area in which they have a role, in place of what was said before. The areas: in one where that day is over already, nothing is said. */
+export async function sayAwayEverywhere(tx: AdminTx, said: SaidAway): Promise<string[]> {
+  await sqlOf(tx)`delete from absences where person_id = ${said.personId}`
+  const areas = await putAbsence(tx, said)
+  await cardsAnew(tx, [said.personId], said.at)
+  return areas
+}
+
+/** And they are back. */
+export async function endAbsenceEverywhere(tx: AdminTx, personId: string, now: Date): Promise<string[]> {
+  return takeAbsences(tx, personId, now)
+}
+
+/** Where a role is still there whose last day is over. */
+export async function areasWithRolesOver(tx: AdminTx, now: Date): Promise<string[]> {
+  return (await sqlOf(tx)<{ area: string }>`
+    select distinct r.area_id as area from area_roles r join areas a on a.id = r.area_id where r.until_day is not null and r.until_day < ${todayIn(tx, now)} order by 1`).map(({ area }) => area)
 }
 
 /** A role that the settings give: through a group of the sign-in service (`group:<group>`), or an address (`email`). */

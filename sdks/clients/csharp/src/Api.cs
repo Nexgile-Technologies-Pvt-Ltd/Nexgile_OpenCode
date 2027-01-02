@@ -402,6 +402,16 @@ public sealed record MeAreasClasses
 }
 
 /// <summary>Of <c>me.get</c>.</summary>
+public sealed record MeAreasAbsence
+{
+    [JsonPropertyName("firstDay")] public string FirstDay { get; init; } = null!;
+    [JsonPropertyName("lastDay")] public string LastDay { get; init; } = null!;
+    [JsonPropertyName("isNow")] public bool IsNow { get; init; }
+    /// <summary>self, administrator</summary>
+    [JsonPropertyName("saidBy")] public string SaidBy { get; init; } = null!;
+}
+
+/// <summary>Of <c>me.get</c>.</summary>
 public sealed record MeAreas
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -413,6 +423,7 @@ public sealed record MeAreas
     [JsonPropertyName("classes")] public IReadOnlyList<MeAreasClasses>? Classes { get; init; }
     [JsonPropertyName("isCheck")] public JsonElement? IsCheck { get; init; }
     [JsonPropertyName("isForTests")] public JsonElement? IsForTests { get; init; }
+    [JsonPropertyName("absence")] public MeAreasAbsence? Absence { get; init; }
 }
 
 /// <summary>Of <c>me.get</c>.</summary>

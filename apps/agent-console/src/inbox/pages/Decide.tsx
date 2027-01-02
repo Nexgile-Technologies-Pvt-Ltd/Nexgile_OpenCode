@@ -227,6 +227,7 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
       </div>
       {you.why !== null && you.why !== 'closed' && <Notice>{t(`inbox.problem.${you.why}`)}</Notice>}
       {you.asStandIn && you.may && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
+      {view.passedOn && view.state === 'open' && view.standIn !== null && <p className="text-label break-words">{t('inbox.decide.passedOn', { role: roleName(texts, view.standIn) })}</p>}
       {view.peopleNeeded > 1 && <p className="text-label">{t('inbox.decide.people', { needed: view.peopleNeeded, have: yeses })}</p>}
       {you.may && view.ownAllowed && view.run.startedBy.id === place.me.id && <p className="text-label break-words">{t('inbox.decide.own', { reason: visible(view.ownAllowed) })}</p>}
       {you.may && whenField(false)}

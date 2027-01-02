@@ -41,6 +41,12 @@ export interface ApiRoutes {
         }>
         isCheck?: true
         isForTests?: true
+        absence?: {
+          firstDay: string
+          lastDay: string
+          isNow: boolean
+          saidBy: "self" | "administrator"
+        }
       }>
       version: string
       development: boolean
@@ -600,6 +606,48 @@ export interface ApiRoutes {
         hasStudio: boolean
       }
     }
+  }
+  /** You are away for some days, in every area in which you have a role: what waits goes to those who are here, and you hear of it when you are back. It takes the place of what was said before. Nobody is asked why. */
+  'me.set_absence': {
+    params: undefined
+    query: undefined
+    body: {
+      firstDay?: string
+      lastDay: string
+    }
+    answer: {
+      areas: Array<string>
+    }
+  }
+  /** You are back, in every area, also when an administrator said that you are away. What still waits for you comes now. */
+  'me.end_absence': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: null
+  }
+  /** Somebody is away for some days, such as somebody who is ill and cannot say it: what waits goes to those who are here. It gives nobody a right. They can end it themselves. */
+  'people.set_absence': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: {
+      firstDay?: string
+      lastDay: string
+    }
+    answer: null
+  }
+  /** Somebody is here again in this area, or will not be away after all. */
+  'people.end_absence': {
+    params: {
+      area: string
+      person: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
   'connections.list': {
@@ -3610,9 +3658,16 @@ export interface ApiRoutes {
         email: string | null
         addressTakenAt: string | null
         lastSeenAt: string | null
+        absence: {
+          firstDay: string
+          lastDay: string
+          isNow: boolean
+          saidBy: "self" | "administrator"
+        } | null
         roles: Array<{
           role: string
           since: string
+          untilDay: string | null
           source: "group" | "hand"
           through: string | null
           givenBy: {
@@ -3657,7 +3712,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Gives a person a role in the area by hand. The person has to have signed in once. */
+  /** Gives a person a role in the area by hand, until somebody takes it. The person has to have signed in once. */
   'people.give_role': {
     params: {
       area: string
@@ -3681,7 +3736,7 @@ export interface ApiRoutes {
       staysThroughSettings: boolean
     }
   }
-  /** Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. The last administrator of an area stays. */
+  /** Gives a person a role in the area by hand, or takes it back, with a reason that stands in the record. With `untilDay` the role ends by itself after that day; given again it has the other end, or none. The last administrator of an area stays. */
   'people.change_role': {
     params: {
       area: string
@@ -3692,6 +3747,7 @@ export interface ApiRoutes {
       role: string
       do: "give" | "take"
       reason: string
+      untilDay?: string
     }
     answer: {
       staysThroughSettings: boolean
@@ -3749,7 +3805,8 @@ export interface ApiRoutes {
         } | null
         reason: string | null
         until: string | null
-        end: "taken" | "left" | "settings" | "away" | "closed" | null
+        untilDay: string | null
+        end: "taken" | "left" | "settings" | "away" | "closed" | "over" | null
         takenBy: {
           id: string
           name: string | null
@@ -10505,7 +10562,7 @@ export interface ApiRoutes {
       changes: Array<{
         number: number
         at: string
-        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked"
+        kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "person_away" | "person_here_again" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked"
         by: {
           kind: "person" | "access_key" | "studio" | "server" | "program"
           name: string | null
@@ -31173,6 +31230,7 @@ export interface ApiRoutes {
       isTheirsAlone: boolean
       standIn: string | null
       standInAskedAt: string | null
+      passedOn: boolean
       handedOverBy: string | null
       notReached: Array<{
         name: string
@@ -31755,6 +31813,7 @@ export interface ApiRoutes {
         isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
+        passedOn: boolean
         handedOverBy: string | null
         notReached: Array<{
           name: string
@@ -32245,6 +32304,7 @@ export interface ApiRoutes {
         isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
+        passedOn: boolean
         handedOverBy: string | null
         notReached: Array<{
           name: string
@@ -32733,6 +32793,7 @@ export interface ApiRoutes {
         isTheirsAlone: boolean
         standIn: string | null
         standInAskedAt: string | null
+        passedOn: boolean
         handedOverBy: string | null
         notReached: Array<{
           name: string
@@ -33112,6 +33173,7 @@ export interface ApiRoutes {
         because: "refused" | "no_address" | "given_up"
       }>
       standInAskedAt: string | null
+      passedOn: boolean
       to: Array<string>
       outside: Array<{
         id: string
@@ -33303,6 +33365,7 @@ export interface ApiRoutes {
           because: "refused" | "no_address" | "given_up"
         }>
         standInAskedAt: string | null
+        passedOn: boolean
         to: Array<string>
         outside: Array<{
           id: string
@@ -36860,6 +36923,10 @@ export const API_ROUTES: { readonly [Id in RouteId]: ApiRoute } = readRoutes(`
 sign_in.end +0/sign-out -
 me.get 1api/v1/me -
 area.get 0~ bpoua
+me.set_absence =0/api/v1/me/absence -
+.end_absence !5 -
+people.set_absence =0~/people/{person}/absence a
+.end_absence !4 a
 connections.list 1connections boua
 .forms 1connection-forms a
 .get 1connections/{connection} oua

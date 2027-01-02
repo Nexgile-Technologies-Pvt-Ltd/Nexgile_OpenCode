@@ -47,7 +47,7 @@ async function whoSends(runtime: Runtime, request: Request, area: string): Promi
 }
 
 /** A key that was made for one example can speak for the person who made it, as long as they work here. */
-export async function askerWithKey(runtime: Pick<Runtime, 'store'>, key: KeyCaller): Promise<Asker> {
+export async function askerWithKey(runtime: Pick<Runtime, 'store' | 'clock'>, key: KeyCaller): Promise<Asker> {
   if (!isProgramKey(key) || !key.program.may.some((may) => IN_THEIR_NAME.includes(may))) return { key, person: null, until: null }
   const person = await personOf(runtime, key.madeBy)
   if (!person) throw new AskedError('NOT_ALLOWED', 'The person who has made this key does not work here any more. Somebody else makes a new one.')
@@ -78,16 +78,16 @@ async function askerWithToken(runtime: Runtime, token: string, area: string): Pr
 }
 
 /** A person without a session, as they are now. Null: they do not work here any more. */
-export async function personFrom({ store }: Pick<Runtime, 'store'>, { id, name, email, deactivatedAt }: PersonRow): Promise<PersonCaller | null> {
+export async function personFrom({ store, clock }: Pick<Runtime, 'store' | 'clock'>, { id, name, email, deactivatedAt }: PersonRow): Promise<PersonCaller | null> {
   if (deactivatedAt !== null) return null
-  const roles = await store.asAdministrator((tx) => rolesInAreas(tx, id), 'a2a.roles')
+  const roles = await store.asAdministrator((tx) => rolesInAreas(tx, id, clock.now()), 'a2a.roles')
   const areas = new Map([...Map.groupBy(roles, ({ area }) => area)].map(([area, those]) => [area, new Set(those.map(({ role }) => role))]))
   // the groups of a sign-in say what is kept about somebody, and nobody asks for that with a token
   return { kind: 'person', id, name, email, groups: [], signInId: 'token', signedInAt: new Date(0), areas }
 }
 
 /** The person of a task that began with a token, when nobody is here with one. */
-export async function personOf(runtime: Pick<Runtime, 'store'>, id: string): Promise<PersonCaller | null> {
+export async function personOf(runtime: Pick<Runtime, 'store' | 'clock'>, id: string): Promise<PersonCaller | null> {
   const row = await runtime.store.asAdministrator((tx) => getPerson(tx, id), 'a2a.person')
   return row && (await personFrom(runtime, row))
 }

@@ -157,6 +157,7 @@ const STANDS_IN_THE_ROW: Record<string, `${string}.${string}`> = {
 }
 /** A person arranges what only they see. */
 const THEIR_OWN: Record<string, string[]> = {
+  'when they are away: others see it while it holds, and afterwards nobody can count how often somebody was away. What it brought to the stand-in says so (`passed_on`)': ['me.set_absence', 'me.end_absence'],
   'their own conversation': ['conversations.stop', 'conversations.end', 'conversations.rename'],
   'how the lists look to them': ['run_look.choose', 'run_views.add', 'run_views.change', 'run_views.delete', 'my_tours.keep'],
   'what they asked about runs, and the tables that they had made': ['run_questions.forget', 'run_files.delete'],

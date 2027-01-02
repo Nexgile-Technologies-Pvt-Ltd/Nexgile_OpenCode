@@ -298,7 +298,7 @@ async function stillWaits({ classes, workTimes }: Pick<PeopleDeps, 'classes' | '
   const due = stepDue<ApprovalRow | QuestionRow>(row, now, timesIn({ ...(workTimes && { workTimes }) }, tx.area))
   if (due?.nextAt === null) return null
   const { standInAskedAt, endsAt, deadlineAt } = due?.row ?? row
-  const isUnreached = notice.kind === 'nobody' && (await isTooFewReached({ classes }, tx, row))
+  const isUnreached = notice.kind === 'nobody' && (await isTooFewReached({ classes }, tx, row, now))
   return { caseId: row.caseId, ...(isUnreached && { isUnreached }), until: isForOperators || standInAskedAt !== null ? endsAt : deadlineAt, request: row.request }
 }
 

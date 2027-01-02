@@ -16,7 +16,7 @@ export function Connect({ area, connection }: ConnectProps) {
     <Notice title={t('inbox.question.connect.why')}>
       <p>{t('inbox.question.connect.more')}</p>
       <ButtonLink look="main" className="mt-2" href={`${address.base}connect?${new URLSearchParams({ area, connection, to: address.here() })}`}>
-        {t('documents.connect')}
+        {t('inbox.question.connect.go')}
       </ButtonLink>
     </Notice>
   )

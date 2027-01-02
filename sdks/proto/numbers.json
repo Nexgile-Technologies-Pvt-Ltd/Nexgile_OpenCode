@@ -568,7 +568,8 @@
       "run": [28,".RunOfCase"],
       "you": [29,".Question.You"],
       "clock": [30,"string"],
-      "not_reached": [31,"list .Question.NotReached"]
+      "not_reached": [31,"list .Question.NotReached"],
+      "passed_on": [32,"bool"]
     },
     "Question.Detail": {
       "options": [1,"map string"],
@@ -813,7 +814,8 @@
       "is_theirs_alone": [58,"bool"],
       "real_system": [59,"string"],
       "clock": [60,"string"],
-      "not_reached": [61,"list .Question.NotReached"]
+      "not_reached": [61,"list .Question.NotReached"],
+      "passed_on": [62,"bool"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
