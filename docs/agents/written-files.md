@@ -363,7 +363,7 @@ Take the letter that you have already. A file that was saved as a template (`.do
 
 **A link** can have places in its address: `https://shop.example/orders/{{order}}`, or `{{page}}` alone. In a list, each entry has a link of its own. A value becomes a part of the address, whatever signs it has. At the beginning of an address it has to be one that begins with `https:`, `http:`, `mailto:` or `tel:`, or one as people write it, such as `www.shop.example` or `ada@shop.example`. With anything else, such as `javascript:` or a file of a computer, no file is written. Where the address is empty, the words stay and lead nowhere.
 
-**The title of the file** and its other properties, which stand under **File**, **Info**, can have places too. A value that is missing leaves them empty.
+**The title of the file** and its other properties, which Word shows under File, Info, can have places too. A value that is missing leaves them empty.
 
 **Of a chart**, its title and those of its axes can have places. Its numbers cannot, except in Excel, where they come from the cells.
 
