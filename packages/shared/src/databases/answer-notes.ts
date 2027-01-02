@@ -6,7 +6,8 @@
 import { lengthInWords, numberInWords } from './answer-words.ts';
 
 type Values = Record<string, string | number>;
-type Read = (found: readonly string[], language: string) => Values;
+type Translate = (key: string, values: Values) => string;
+type Read = (found: readonly string[], language: string, t: Translate) => Values;
 const number = (text: string, language: string): string => new Intl.NumberFormat(language).format(Number(text.replaceAll(',', '')));
 /** `USD, GBP and CHF` as the language writes it. */
 const listed = (text: string, language: string): string => new Intl.ListFormat(language).format(text.split(/, | and /));
@@ -30,6 +31,10 @@ const WHY: Readonly<Record<string, { one: string; some: string }>> = {
   'it is divided by something that is 0 there': { one: 'dataAnswer.says.noNumber.divided', some: 'dataAnswer.says.noNumberIn.divided' },
   'one of its sources has nothing of that time yet, and that is not 0': { one: 'dataAnswer.says.noNumber.notBegun', some: 'dataAnswer.says.noNumberIn.notBegun' },
 };
+
+/** `"Claim" in "Support" have no "Company" in "CRM"` of the rows that nobody counted, as `missing.ts` writes them. */
+const PAIR = /how many rows of "(.+?)" in "(.+?)" have no "(.+?)" in "(.+?)"(?=, | and how many |$)/g;
+const NOT_COUNTED: ReadonlyArray<readonly [RegExp, string]> = [[/may see only some rows/, 'rights'], [/too much would be read/, 'too_large'], [/counts here only together/, 'not_possible'], [/./, 'failed']];
 
 /** Each sentence that a program says, with its key of `en.json` and what stands in it. The places that write them: `answer-notes.test.ts`. */
 export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => string); is: RegExp; read: Read; /** It stands beside the number, and not below it: without it the number is taken for another one. */ isBeside?: true }> = [
@@ -129,6 +134,20 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.open', is: /^"(.+)" of (.+) stands in (".+"), and nobody has decided which of them counts\. This answer has the value of "(.+)"\.$/, read: ([, field, of, sources, taken], language) => ({ field: field!, of: of!, sources: quotedList(sources!, language), taken: taken! }) },
   { key: 'dataAnswer.says.elsewhere', is: /^"(.+)" of (.+) is the one of "(.+)" here\.$/, read: ([, field, of, source]) => ({ field: field!, of: of!, source: source! }) },
   { key: 'dataAnswer.says.rowsWith', is: /^The person who asks may see only some rows of "(.+)": those with (.+)\. This answer is about those rows alone\. Say so in a few words, so that nobody takes it for all of ".+"\.$/, read: ([, of, rule]) => ({ of: of!, rule: rule! }) },
+  // a card says it once, for all of its sources (`ownRows` of `answer.ts`)
+  { key: 'dataAnswer.ownRows', isBeside: true, is: /^(?:.{1,200}?: )?Only the rows that you may see: .+\. There can be others, and nothing here counts them\.$/, read: () => ({}) },
+  {
+    key: (found) => `dataAnswer.missing.${found[9] === undefined ? 'empty' : 'lost'}`,
+    is: /^([\d,]+) of ([\d,]+) rows of "(.+?)" in "(.+?)" \(([<>] )?([\d.]+) %\) (?:has|have) no "(.+?)" in "(.+?)", so (?:(it is|they are) not in this answer|what comes from there is empty for (?:it|them))\.$/,
+    read: ([, without, rows, of, where, sign, share, partner, partnerIn], language) => ({
+      count: Number(without!.replaceAll(',', '')), without: number(without!, language), rows: number(rows!, language), of: of!, in: where!, partner: partner!, partnerIn: partnerIn!,
+      share: `${sign ?? ''}${new Intl.NumberFormat(language, { style: 'unit', unit: 'percent', maximumFractionDigits: 3 }).format(Number(share))}`,
+    }),
+  },
+  {
+    key: (found) => `dataAnswer.notCounted.${NOT_COUNTED.find(([is]) => is.test(found[2]!))![1]}`, is: /^Nobody counted (how many rows of .+), because (.+)\. They would not be in this answer, or stand in it without what comes from there\.$/,
+    read: ([, pairs], language, t) => ({ pairs: new Intl.ListFormat(language).format([...pairs!.matchAll(PAIR)].map(([, of, where, partner, partnerIn]) => t('dataAnswer.notCounted.pair', { of: of!, in: where!, partner: partner!, partnerIn: partnerIn! }))) }),
+  },
   { key: 'dataAnswer.says.noMatch', is: /^The match "(.+?)" finds records that have no number in common with the others, and it gives no pairs now\. .*So these records are not in this answer, or stand in it without a partner\.$/, read: ([, match]) => ({ match: match! }) },
 ];
 
@@ -168,7 +187,12 @@ export const isOfEnd = (note: string): boolean => SAID.some(({ is, key }) => { c
 export function noteInWords(note: string, language: string, t: (key: string, values: Values) => string): string {
   for (const { key, is, read } of SAID) {
     const found = is.exec(note);
-    if (found) return t(typeof key === 'string' ? key : key(found), read(found, language));
+    if (found) return t(typeof key === 'string' ? key : key(found), read(found, language, t));
   }
   return note;
+}
+/** All of them, for a place that has nothing else beside a number: the ones that change what it means go first. */
+export function notesInWords(notes: readonly string[], language: string, t: Translate): string[] {
+  const all = notes.map((note) => note.replace(/\s+/g, ' ').trim().replace(FOR_AGENTS, '')).filter((note) => note !== '');
+  return [...new Set([...all.filter(isBesideNote), ...all.filter((note) => !isBesideNote(note))].map((note) => noteInWords(note, language, t)))];
 }
