@@ -19,7 +19,7 @@ export const threadsOn = (deps: Pick<AppDeps, 'flags'>, orgId: string, kind: Cha
 // anyone may call them: the signature is checked before anything is done
 const OPEN = {
   authz: async () => 'allow' as const,
-  rateLimit: { key: 'global', limit: 100, windowSeconds: 1 },
+  rateLimit: { key: 'global', limit: 100, windowSeconds: 1, eachAddress: 10 },
   audit: { none: 'threads/save.ts writes specs.knowledge.thread_saved in the transaction of the change, and a wrong signature is audited specs.knowledge.thread_refused by threads/receive.ts' },
 } as const
 const refusedAs = (what: string) => new ApiError('unauthenticated', `The ${what} is missing, too old or wrong.`)

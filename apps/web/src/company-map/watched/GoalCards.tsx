@@ -23,7 +23,7 @@ export function GoalCards({ place: { orgId, slug, client }, id, title, revision 
   const { value, error, reading, again } = useAnswer(`${orgId} ${id} ${revision}`, async (signal) => (await client.call('companyMapWatched.goals', { params: { orgId, numberId: id } }, { signal })).goals)
   usePeriodicRefresh(() => { if (!reading) again() }, QUIET_MS)
   if (value) return <>{value.map((goal) => <GoalCard key={goal.id} goal={goal} title={title} slug={slug} />)}</>
-  if (error === null) return null
+  if (error === null) return <div data-answer-waits="" />
   return <section aria-labelledby={headId} className={CARD} data-goal-card="failed"><h2 id={headId} className={SECTION_TITLE}>{t('companyMap.watched.goal.all')}</h2><NotRead error={error} reading={reading} onRetry={again} /></section>
 }
 

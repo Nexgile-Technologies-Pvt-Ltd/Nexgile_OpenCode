@@ -1,7 +1,7 @@
 /** An agent that plans its own work, in code: it writes a list of jobs, workers do them side by side, and it puts the results together (docs/agents/plans.md). */
 import { outputOfPlan, type JobState, type StopOfPlan } from '@nexgile/agent-spec/plans'
 import { toolNames, type AgentEntry } from './agent.ts'
-import { objectOf, type Duration, type Field, type Shape } from './data.ts'
+import { objectOf, type AnswerClock, type Duration, type Field, type Shape } from './data.ts'
 import { DescriptionError, inWords, isGroup, needs, only, said, type Compiler, type Ref, type Role } from './entry.ts'
 import { isExpr, passedOn, type BooleanExpr, type IntegerExpr, type ListExpr, type NamedExpr, type ObjectExpr, type TextExpr } from './expr.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
@@ -21,7 +21,7 @@ export interface Planning {
   /** What one worker has at most. What is not written is as the agent has it. */
   worker?: { model?: string; maxModelCalls?: number; timeout?: Duration; budget?: StepBudgetSpec }
   /** A person looks at the first plan before anybody begins, and can change it with their words. */
-  approval?: { to: Role; deadline: Duration; standIn?: Role; giveUp?: Duration }
+  approval?: { to: Role; deadline: Duration; standIn?: Role; giveUp?: Duration; clock?: AnswerClock }
   /** What the plans, all workers and the end may cost together. When it is used up, what is there goes on. */
   budget: StepBudgetSpec
   /** The longest time of all of it. The time in which it waits for people does not count. */
@@ -68,8 +68,8 @@ function workerOf(id: string, worker: unknown): object {
 
 function approvalOf(id: string, approval: unknown): object {
   if (!isGroup(approval)) throw new DescriptionError(`"approval" of the step "${id}" says who looks at the plan first: { to: role('sales-lead'), deadline: '4h' }. This is ${inWords(approval)}.`)
-  only(approval, `"approval" of the step "${id}"`, ['to', 'deadline', 'standIn', 'giveUp'])
+  only(approval, `"approval" of the step "${id}"`, ['to', 'deadline', 'standIn', 'giveUp', 'clock'])
   needs(approval, 'to', 'deadline')
-  const { to, deadline, standIn, giveUp } = approval
-  return said({ to, deadline, stand_in: standIn, give_up: giveUp })
+  const { to, deadline, standIn, giveUp, clock } = approval
+  return said({ to, deadline, stand_in: standIn, give_up: giveUp, clock })
 }

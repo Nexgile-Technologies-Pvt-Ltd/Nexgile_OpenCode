@@ -5,6 +5,7 @@
  * Whatever is not open is as if it were not there: an area that nobody has, a part that is off, an agent that is closed and a website that nobody has
  * named all get the same answer. A visitor is known by a secret that their browser has made, in the header `X-Visitor`. No cookie is set.
  */
+import { firstWords } from '@nexgile/agent-runtime/for-tests'
 import { isSiteOf, MOST_ASKS_IN_A_MINUTE, MOST_CONTACT, MOST_IN_A_MINUTE, MOST_LETTERS, networkOf, type NotTaken, type Visit, type VisitRefusal } from '@nexgile/agent-runtime/public-agents'
 import { asRuntime, type PublicDoor } from '@nexgile/agent-runtime/store'
 import { PUBLIC_LANGUAGES } from '@nexgile/agent-spec/public-agents'
@@ -65,6 +66,8 @@ const Face = z.object({
   takesTalk: z.boolean(),
   keepDays: z.int(),
   mostLetters: z.int(),
+  /** The area of the agent is there for tests, and its page says so. */
+  isForTests: z.literal(true).optional(),
 })
 const Taken = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('taken'), /** Its number for all other addresses here. */ talk: Id, turn: z.int(), /** False: the same message came before. */ isNew: z.boolean() }),
@@ -164,7 +167,7 @@ export const visitorRoutes = [
         throw nothingOpen()
       }
       const { face } = found
-      return visitorPages!.talk(request, { settings: { api: `api/v1/public/${addressIn(params)}`, door: ctx.query.door, site: ctx.query.door === 'window' ? visit.site : null, face }, language: face.language, title: face.name })
+      return visitorPages!.talk(request, { settings: { api: `api/v1/public/${addressIn(params)}`, door: ctx.query.door, site: ctx.query.door === 'window' ? visit.site : null, face }, language: face.language, title: firstWords(face.isForTests, face.name) })
     },
   }),
   route({

@@ -144,7 +144,8 @@ const afterATask = workflow(
         input: ({ output }) => ({ name: output.title }),
         // a task that is opened again and finished again is a case of its own
         caseKey: '${run.id}',
-        limit: { atOnce: 5, perHour: 200 },
+        about: '${input.name}',
+        limit: { atOnce: 5, perHour: 200, inARow: 10 },
         tryAgain: { times: 3 },
       },
       { id: 'by-hand', kind: 'manual' },

@@ -205,7 +205,7 @@ test('answers that take five seconds, a page that cannot be read, a reload in th
   await expect(rows(page)).toHaveCount(1, { timeout: 30_000 })
 })
 
-test('@speed with 1,000 entries in the map and 50 watches of 50 numbers, each of which tells three others, the page of all watches stands within a second, and the card comes with its number', async ({ page, org }) => {
+test('@speed with 1,000 entries in the map and 50 watches of 50 numbers, each of which tells three others, the page of all watches stands within a second, a number with its card, and an object', async ({ page, org }) => {
   test.setTimeout(600_000)
   const numbers = Array.from({ length: 1_000 }, (_, n) => `on-time-${String(n).padStart(4, '0')}`)
   for (let at = 0; at < numbers.length; at += 50) {
@@ -216,7 +216,7 @@ test('@speed with 1,000 entries in the map and 50 watches of 50 numbers, each of
   }
   const people = (await withPeople(page, org, 3)).map(({ userId }) => userId)
   for (const numberId of numbers.slice(0, NUMBER_WATCH_LIMITS.ofPerson)) await makeWatch(page, org, { numberId, people, rule: { is: 'under', limit: '0' } })
-  const times: Record<'all' | 'number' | 'card', number[]> = { all: [], number: [], card: [] }
+  const times: Record<'all' | 'number' | 'card' | 'object', number[]> = { all: [], number: [], card: [], object: [] }
   const stands = (selector: string, count: number) => page.evaluate(async ([what, many]) => {
     while (document.querySelectorAll(what).length < many) await new Promise(requestAnimationFrame)
     return Math.round(performance.now())
@@ -233,12 +233,18 @@ test('@speed with 1,000 entries in the map and 50 watches of 50 numbers, each of
     await page.goto(entriesPath(org, `entry=number/${n % 2 ? 'on-time' : numbers[n]!}`), { waitUntil: 'commit' })
     times.number.push(await stands('[data-entry-part]', 1))
     times.card.push(await stands('[data-watch-card]', 1))
+    await page.goto('about:blank')
+    await page.goto(entriesPath(org, 'entry=object/delivery'), { waitUntil: 'commit' })
+    times.object.push(await stands('[data-entry-part]', 1))
   }
   const p95 = Object.fromEntries(Object.entries(times).map(([kind, all]) => [kind, percentile(all, 0.95)])) as Record<keyof typeof times, number>
   test.info().annotations.push({ type: 'p95 in ms', description: JSON.stringify(p95) })
   console.log('p95 in ms', JSON.stringify(p95), JSON.stringify(times))
   if (!await budgetCounts(page)) return
   expect(p95.all).toBeLessThan(1_000)
-  // the entry itself has its own budget (company-map-leads-many.e2e.ts); the card comes with it, and is drawn after it and after the list beside it
-  expect(p95.card).toBeLessThan(1_250)
+  // a word has its budget in company-map-screens.e2e.ts, and a thing in company-map-leads-many.e2e.ts (#2516)
+  expect(p95.number).toBeLessThan(1_000)
+  expect(p95.object).toBeLessThan(1_000)
+  // the card comes with its number, and is drawn after it and after the list beside it
+  expect(p95.card).toBeLessThan(1_100)
 })

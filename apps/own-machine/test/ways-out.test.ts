@@ -155,7 +155,8 @@ describe.skipIf(!isWhole)('what leaves the machine for the account of the worksp
     const told = await pktmon('etl2txt', `${log}.etl`, '--out', `${log}.txt`)
     // in two bytes for each letter, or in one
     const text = existsSync(`${log}.txt`) ? readFileSync(`${log}.txt`, 'latin1').replaceAll('\0', '') : ''
-    const packets = text.split('\n').filter(isTo)
+    // it begins with the filter that was asked for, in which the address stands, too
+    const packets = text.split('\n').filter((line) => line.includes(` > ${at}`))
     const words = await run(powershell(`Get-WinEvent -FilterHashtable @{LogName='Security';Id=5156,5157;StartTime=[datetime]::Parse('${since}')} -ErrorAction SilentlyContinue | ForEach-Object {
       $v = ([xml]$_.ToXml()).Event.EventData.Data; $d = @{}; foreach ($one in $v) { $d[$one.Name] = $one.'#text' }
       if ($d.DestAddress -eq '${at}' -or $d.DestAddress -eq '::ffff:${at}') { "$(if ($_.Id -eq 5156) { 'let through' } else { 'held back' }) $($d.Application) $($d.ProcessID) protocol $($d.Protocol) to $($d.DestAddress):$($d.DestPort)" } } | Select-Object -Unique`))

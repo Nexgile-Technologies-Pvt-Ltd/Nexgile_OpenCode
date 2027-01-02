@@ -2884,6 +2884,13 @@ The base tables:
 - `0851_found_by_function.sql` (END-5, [an index that serves nobody](#writing-queries)) adds seven functions (`security definer`, fixed search path, only rows of `app.org_id`) that answer with ids
   found by an index that the request role cannot use: `comments_of_agent_chat`, `suggestions_of_agent_chat`, `links_of_pull_request`, `pages_titled`, `runtime_use_of_person`, `people_with_address`
   and `coding_agent_worked_on`. The question that calls one reads the rows themselves, under its policies. Expand only: functions.
+- `0852_review_lists_in_all_scripts.sql` (END-5, [what a form takes is kept](platform-api.md#what-a-form-takes-is-kept-and-read-again)) makes the checks of the lists in
+  `review_repositories` and `review_approval_rules` wider: branches, authors, paths and names of checks fit in every script, as many and as long as the forms take them.
+  Expand only: wider checks, added as not valid and validated after it.
+- `0854_audit_names_of_specs.sql` (#2522, [what an entry of the audit log is about](audit-log.md#what-an-entry-is-about)) adds `spec_project_id` to `audit_names` with the policies `area_limit` and
+  `private_area`, and the triggers `audit_name_keep_deleted` and `audit_name_keep_renamed` on the tables of Specs whose rows have a name: what something was called that is deleted or has another
+  name since. A new table of that kind gets them too. Expand only: a nullable column and triggers that write for the version before as well.
+- `0855_audit_names_project_index.sql` (#2522, `-- migrate: no-transaction`) builds `audit_names_spec_project_idx`, so that the names of a project go with it without a look through the table.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -3291,6 +3298,10 @@ Channels in use:
   sees what others have finished (`read committed`). So the administrator of the server may give the database the time zone of the company or
   a stricter order of transactions (`OWN_SETTINGS` in `packages/db/src/pool.ts`). Migrations say the same. A connection that you open yourself,
   with `psql` or a tool for reports, has the settings of the server.
+- `DATABASE_URL` and `DATABASE_SYSTEM_URL` have the address of the server itself, and not that of a pooler in front of it, such as PgBouncer
+  (often port 6432). The service has a pool of its own, and hears through its connections what other instances do. A pooler refuses the settings
+  above, and the service ends at its start with `database_behind_pooler`. Do not make the pooler ignore them
+  (`ignore_startup_parameters`): then they are lost without a word.
 - Two transactions that each wait for a row that the other holds: PostgreSQL ends one of them (SQLSTATE `40P01`), and that is
   `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
   with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The

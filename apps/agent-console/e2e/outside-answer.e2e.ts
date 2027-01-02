@@ -99,7 +99,8 @@ test('from the link to the answer on a phone: the link alone shows nothing of th
   // nobody can choose a file while the answer before is still on its way, and a test does not wait for that by itself
   await expect(page.locator('input[type=file]')).toBeEnabled()
   await page.locator('input[type=file]').setInputFiles({ name: 'letter.txt', mimeType: 'text/plain', buffer: Buffer.from('Dear all') })
-  await expect(page.getByText('letter.txt')).toBeVisible()
+  // the sentence is read out too, from a place of its own
+  await expect(page.getByRole('region').getByText('letter.txt')).toBeVisible()
   await press(page, 'Send the answer')
   await expect(heading(page, 'Thank you')).toBeFocused()
   await expect(page.getByRole('main')).toContainText('Your answer has arrived.')
@@ -175,10 +176,12 @@ test('a link that is not whole, one of another area and one that is gone each sa
     await expect(page.locator('body')).not.toContainText(/4711|Jonas/)
   }
   await expectAccessible(page)
-  // the full stop that a mail program takes into the link does no harm
-  await page.goto('about:blank')
-  await page.goto(`${asked.page}.`)
-  await expect(page.getByRole('button', { name: 'Send me the code' })).toBeVisible()
+  // the full stop that a mail program takes into the link does no harm, and neither does one that writes the address anew
+  for (const link of [`${asked.page}.`, asked.page.replace('#', '%23'), `${asked.page.replace('#', '%23')}%3E`]) {
+    await page.goto('about:blank')
+    await page.goto(link)
+    await expect(page.getByRole('button', { name: 'Send me the code' })).toBeVisible()
+  }
   await bench.tell('withdraw', { run: asked.run, area: 'envoy' })
   await page.reload()
   await expect(heading(page, 'No answer is needed any more')).toBeVisible()
@@ -363,6 +366,13 @@ test('a program that looks at emails opens the link, follows it and runs the pag
   for (let times = 0; times < 3; times++) {
     await page.goto(asked.page, { waitUntil: 'networkidle' })
     await expect(page.getByRole('button', { name: 'Send me the code' })).toBeVisible()
+  }
+  // some write the whole address in small letters first. That is another link, and however often they open it, the one of the person stays open
+  const [before, secret] = asked.page.split(/(?<=#.*\.)/) as [string, string]
+  for (let times = 0; times < 12; times++) {
+    await page.goto('about:blank')
+    await page.goto(before + secret.toLowerCase())
+    await expect(heading(page, 'This link does not work')).toBeVisible()
   }
   await page.close({ runBeforeUnload: true })
   expect(await bench.tell('outsideIs', { area: 'envoy', invitation: asked.invitation })).toMatchObject({ state: 'asked', link: 1, openedAt: null })

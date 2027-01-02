@@ -59,7 +59,7 @@ test.beforeEach(async ({ page, org }) => {
   await page.setViewportSize(WIDE)
   profile = createProfile()
   told = []
-  llm = await startFakeLlmServer({ reply: 'Hello from the model.', respond: mapAgent(told) })
+  llm = await startFakeLlmServer({ reply: 'Hello from the model.', respond: mapAgent(told, org.name) })
 })
 test.afterEach(async ({ page, org }) => {
   if (process.env.NEXGILE_DEV_STACK_TESTS !== '1') return

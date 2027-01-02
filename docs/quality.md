@@ -402,8 +402,32 @@ Conventions for web pages, on top of the desktop's above:
 - **No literal UI text** under `apps/web/src`: the `no-literal-ui-text` lint
   rule flags JSX text and literal `aria-label`, `title`, `placeholder`, `alt`
   and `label` values. Dates, numbers and money come from `apps/web/src/format.ts`.
-- **Text fields are 16 px below 768 px**, so phones do not zoom into them, and
-  every target is at least 24 × 24 px.
+- **Text fields are 16 px below 768 px** and on a telephone on its side, in the
+  Console wherever a finger works, so phones do not zoom into them, and every
+  target is at least 24 × 24 px.
+- **The keyboard on the screen of a telephone takes half of it, and the field,
+  the last words above it and the button that sends stay in sight.** Android makes
+  the window lower. An iPhone lays its keyboard over the window and only
+  `visualViewport` says so: `packages/ui/src/lib/above-keyboard.ts` then puts
+  `data-above-keyboard` on the root, with `--seen`, `--seen-top` and
+  `--seen-below`. Whatever stands at a place of the window takes its room from
+  them (`apps/web/src/above-keyboard.css`, `apps/agent-console/src/ui/habits.css`),
+  and a dialog counts in `var(--seen, 100dvh)`. What must go out of the way asks
+  for `data-keyboard`. In a browser test `withKeyboardOver(context)`,
+  `layKeyboard(page, height)` and `behindKeyboard(page)` of
+  `@nexgile/ui/phone-keyboard` lay one over the page and write in each field of
+  what is open; `specs-phone-windows.e2e.ts` asks every window of Specs.
+- **What the keyboard does by itself fits the field.** A field for a code, a
+  path, a key or an address says `spellCheck={false}`: then a phone begins it with
+  no capital letter and corrects nothing (`as-typed.ts`). A box where Enter sends
+  says `enterKeyHint`. `as-typed.test.ts` and `enter-key.test.ts` in
+  `apps/web/src/__tests__` find a field without them, in the Console too.
+- **A thumb that pulls a page down does not load it again while words stand in a
+  field** (`pulled-down.ts`), and a reason that somebody wrote in a dialog of the
+  Console is there again when they open it from the same button.
+- **A box that scrolls sideways keeps the push at its edge to itself**
+  (`overscroll-behavior-x: contain`), because two fingers on the trackpad of a Mac
+  would go to the page before (`sideways.test.ts`).
 - **Nothing is lost with wider spaces** between lines, letters and words (WCAG
   1.4.12), **or in a contrast theme of the system**: `every-page.e2e.ts` of
   Studio and `every-part.e2e.ts` of the Console ask each page both, at 1280 and
@@ -480,14 +504,19 @@ request over a budget fails with the table.
 | Locale chunk the shell loads at start (the shell's English strings), gzip, on its own line | 160 KB | ~147 KB (1 Jan) |
 | Shell initial CSS | 300 KB | ~294 KB (1 Jan) |
 | Workspace page: the shell plus the lazy `@/AppRoot` group and the app's locale chunk, gzip | 2,800 KB | ~2,600 KB (1 Jan) |
-| Four pages of the company map, what each brings beside the shell, gzip: Entries, Drafts, Quality, Sources | 125, 210, 225 and 170 KB | 101, 176, 191 and 137 KB (1 Jan) |
+| Four pages of the company map, what each brings beside the shell, gzip: Entries, Drafts, Quality, Sources | 125, 210, 225 and 170 KB | 103, 178, 194 and 141 KB (1 Jan) |
+| An open entry of the company map, its code without the form of a change, gzip | 760 KB | 687 KB (1 Jan) |
 
 The list of the map's entries has 151 KB of its own, and what an open entry needs
 has 1,900 KB more (the whole schema of an agent, each kind's form, the comparison
 of two versions). So the list comes first, and that code follows as soon as the
 browser has nothing else to do, or with the entry for whoever is faster
 (`apps/web/src/company-map/open-entry.ts`, `lateCode` of `shell/late-code.ts`). A
-part for an open entry is exported there. A page that only names an entry takes
+part for an open entry is exported there. The form of a change comes after the
+entry (`company-map/write/ChangeForm.tsx`). Whoever comes with a link to an entry
+waits for neither: what the page asks the server first is asked before its code is
+there (`company-map/entries-ahead.ts`), and `company-map/route-parts.ts`, which the
+build fills, says which schemas that takes. A page that only names an entry takes
 its name, kind, owner and source from `studio/ontology/entry-name.ts`: an import
 of `entry-words.ts` brings all of the rest along, and the budget says so.
 
@@ -534,13 +563,13 @@ hundreds of files of its own is better asked for from a file of its area.
 
 Each part of a page asks for its own answer, and one that comes late would push down what
 stands below it: the button that somebody is about to press would be somewhere else. In
-Studio, in Specs and in the Console, what comes together with a part that waits and stands below it
-is therefore not seen yet, for two seconds at the most and until the person does something
+Studio, in Specs, in the Console and on an open entry of the company map, what comes together with a part that
+waits and stands below it is therefore not seen yet, for two seconds at the most and until the person does something
 (`packages/ui/src/lib/from-above.ts`). `LoadingRows` and `LoadingStatus` say that they wait.
 A part that shows with a switch has nothing in its place before the switches have come: give
 that place `data-answer-waits` while `useFlagOffByDefault` says `wait`, and the same while nobody knows yet
-whether a line or a card comes there. `studio/jumps.e2e.ts`, `specs/specs-jumps.e2e.ts` and the
-Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
+whether a line or a card comes there. `studio/jumps.e2e.ts`, `specs/specs-jumps.e2e.ts`,
+`company-map-jumps.e2e.ts` and the Console's `jumps.e2e.ts` open pages whose answers come in another order, and Chromium measures
 that nothing moves. [What jumps](../apps/web/e2e/README.md#what-jumps) tells it for any other page.
 
 What opens over or beside a page with a press (the connections of a project, a work

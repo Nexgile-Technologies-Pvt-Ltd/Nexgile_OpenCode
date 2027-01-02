@@ -23,6 +23,7 @@ import { keptInAnswer } from '../files/in-answer.ts'
 import { isKeyAway } from '../keys/not-here.ts'
 import type { KeptPlace } from '../kept-values/index.ts'
 import { type AskedWords, askedWords } from '../people/asked-words.ts'
+import { timesOfAnswer } from '../work-time/index.ts'
 import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
@@ -864,17 +865,18 @@ export class WorkflowRun {
   }
 
   /** The email and the people outside of a question, as they are when it is asked. `page`: the question itself, for whoever has no words of their own. */
-  asking(step: AskStep, frame: Frame, page: string): Read<(deadline: Date) => AskedWords> {
+  asking(step: AskStep, frame: Frame, page: string): Read<(askedAt: Date) => AskedWords> {
     if (!step.mail) return { value: () => ({}), rests: [] }
     const { pkg, workflow } = this.checked
-    const filled = (deadline: Date) =>
-      askedWords({ asks: step, at: (path) => this.checked.partOf('template', step, path)!.checked, values: this.values(frame), deadline, timeZone: workflow.time_zone, page, from: pkg.manifest.title })
+    const times = timesOfAnswer(this.services.questions, this.scope.areaId, step.clock)
+    const filled = (askedAt: Date) =>
+      askedWords({ asks: step, at: (path) => this.checked.partOf('template', step, path)!.checked, values: this.values(frame), askedAt, times, timeZone: workflow.time_zone, page, from: pkg.manifest.title })
     // what is wrong with a value is wrong at every hour
     const now = filled(this.services.clock.now())
     if (!now.ok) return { problem: notReadable([now.path], now.problem) }
     return {
-      value: (deadline) => {
-        const later = filled(deadline)
+      value: (askedAt) => {
+        const later = filled(askedAt)
         if (!later.ok) throw notReadable([later.path], later.problem)
         return later.words
       },

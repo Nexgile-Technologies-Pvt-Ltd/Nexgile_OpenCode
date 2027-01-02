@@ -20,6 +20,7 @@ import {
   addKnownQuestion, addMeasured, addNotices, type AreaTx, type BaseRow, countWithoutVectors, type DraftingRow, endDrafting, endMeasurement, findKnownQuestion, forgetMeasurements, getArea, getBase, getBaseDocument, getKnownQuestion, hasDocument, holdMeasurement, isVersionMeasured, keepDraftOfQuestion, type KnownQuestionRow, letGoDrafting, letGoMeasurements, listMeasuredShort, listMeasurements, madeSaveable,
   keepBase, listToMeasure, listUnmeasured, measureAgain, type MeasuredRow, type MeasuredWay, type MeasurementRow, modelThatAnswers, notePartLooked, partToAsk, questionCounts, readDocumentParts, setMarks, type Store, takeDrafting, takeMeasurement,
 } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import { askBase, type AskParts, type BaseAnswer } from './ask.ts'
 import { type Drafts, NoDraft, type NotDrafted } from './drafts.ts'
 import type { GroupMeasurer } from './group/measurer.ts'
@@ -92,10 +93,12 @@ export class Measurer {
   /** Names this program among those that share the database. */
   private readonly holder = Bun.randomUUIDv7()
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   private readonly heldMs: number
 
   constructor(private readonly parts: MeasurerParts) {
     this.heldMs = parts.heldMs ?? HELD_MS
+    this.where = whereWaits(parts, 'measurer.where', ['measurements', 'groupMeasurements', 'draftings'])
   }
 
   ring(): void {
@@ -108,7 +111,7 @@ export class Measurer {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) {
+      for (const areaId of await this.where.among(areas())) {
         void works.run(`${areaId} measures`, () => this.measureAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
         if (this.parts.groups) void works.run(`${areaId} measures groups`, () => this.parts.groups!.measureAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))
         void works.run(`${areaId} drafts`, () => this.draftAll(areaId, signal).catch((err: unknown) => this.said(areaId, err, signal)))

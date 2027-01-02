@@ -3,12 +3,14 @@
  *
  * - Offered once, left in the middle and gone on with from Help in another browser, and never by itself again.
  * - Whoever may only read has no step about deciding. Where the switch is off there is no tour and nothing that could be asked about one.
+ * - Beside them in Help stands the guide of the page that is open.
  *
  * How a tour behaves beside dialogs, words that are not saved and a slow service is the same code as in Studio: `studio/tours.e2e.ts`. What is kept, and for whom:
  * `apps/platform-api/src/company-map/__tests__/tours.integration.ts`.
  */
 import type { Locator, Page } from '@playwright/test'
 import type { CompanyMapTourName } from '@nexgile/platform-client'
+import { MAP_TABS } from '../src/company-map/tabs.ts'
 import { MAP_TOURS } from '../src/company-map/tours/tours.ts'
 import { expectNoSeriousViolations } from './support/axe.ts'
 import { answersWith, ask, askable, counted, ended, pathOf, setCompanyMap, useModel } from './support/company-map-ask.ts'
@@ -178,4 +180,19 @@ test('the tour of Ask says first that nobody can ask yet, then leads through a q
   await expect(inHelp(page, 'map_graph')).toHaveText(en('companyMap.tours.help.graph'))
   await expect(inHelp(page, 'map_ask')).toBeVisible()
   await expect(card(page)).toHaveCount(0)
+})
+
+test('each page of the map has its guide under Help, which opens in a tab of its own', async ({ page, org }) => {
+  for (const { id, guide } of MAP_TABS) {
+    await page.goto(`/o/${org.slug}/map/${id}`)
+    await expect(page.locator(`[data-company-map="${id}"]`)).toBeVisible({ timeout: 60_000 })
+    await openHelp(page)
+    const entry = page.locator('[data-help-entry="map-guide"]')
+    await expect(entry).toHaveText(en('companyMap.help.guide'))
+    const [opened] = await Promise.all([page.context().waitForEvent('page'), entry.click()])
+    await expect(opened, id).toHaveURL(new RegExp(`/guides/${guide}$`))
+    await expect(opened.locator(`[data-guide="${guide}"] h1`), id).toBeVisible()
+    await opened.close()
+    await expect(page, 'the page of the map stays').toHaveURL(new RegExp(`/map/${id}$`))
+  }
 })

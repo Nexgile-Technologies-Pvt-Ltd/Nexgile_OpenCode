@@ -8,7 +8,7 @@
 export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
 export { type Actor, asHelper, asHelperOf, type AskedAsHelper, callersOf, type Problem, type RunScope, type SeenThrough, type ToolRef, type UsedTool } from './scope.ts'
 export type { Clock } from './clock.ts'
-export type { AppEntry, AppStartWanted, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
+export type { AppEntry, AppStartWanted, DoneThere, ThingHere, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
 export type { AccountNeed } from './accounts.ts'
 export { type ConnectionTest, notAsked, notTested, type OldOne, type Said, saidNo, saidYes, TEST_QUESTIONS, type TestAsked, type TestQuestion, TestSheet, type TestStep, withOldOne } from './connection-test.ts'
 export { type AskedBoxes, BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, BROWSER, CODE_REFUSALS, COMPUTER, type BoxCall, type Boxes, type BoxEnd, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxRefusal, type BoxState, type BoxTimes, type BoxTrial, type BoxTrialKind, type BoxWay, type CodeRefusal, type ServiceState, WORKBENCH } from './boxes.ts'
@@ -35,7 +35,7 @@ export { type AnsweredBack, ASK_REASONS, type AskedBack, type AskReason, ASKS_BA
 export type { AskedDatabase } from './questions.ts'
 export { ATTEMPT_STATES, CannotLookYet, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
-export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions, SaidOutside } from './approvals.ts'
+export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions, RunsTime, SaidOutside } from './approvals.ts'
 export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stops } from './stops.ts'
 export { type AskedObservation, MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {

@@ -284,7 +284,7 @@ export function PointView({ at, detail, me, isGuest = false, rights, members, pe
           </section>
         )}
         <AlikeSection at={at} alike={alike} busy={busy} onSame={undecided && rights.edit ? onSame : null} />
-        <div className={`${SPECS_SECTION} empty:hidden`}><TestsOfPoint tests={tests} at={at} /></div>
+        <div className={`${SPECS_SECTION} empty:hidden`}><TestsOfPoint tests={tests} more={detail.moreTests} at={at} /></div>
         <div className={`${SPECS_SECTION} empty:hidden`}>{resting}</div>
         <section aria-labelledby={`${id}-history`} className={SPECS_SECTION}>
           <h3 id={`${id}-history`} className="text-label font-semibold">{t('specs.openPoints.history.title')}</h3>

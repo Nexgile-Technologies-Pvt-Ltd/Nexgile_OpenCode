@@ -181,6 +181,17 @@ describe('what can be chosen', () => {
     answers['specs.specs.list'] = new Error('down')
     await expect(documentChoices(client, at, 'orders')).rejects.toThrow('down')
   })
+  test('a spec whose name fits behind the first thousand: the list says that there can be more', async () => {
+    const spec = (slug: string) => ({ slug, title: slug, documents: [{ id: slug, kind: 'requirements', title: slug }] })
+    /** So many pages of specs; only the last one has the name. */
+    const choices = (pages: number) => {
+      let page = 0
+      const client = { call: async (route: string) => (route !== 'specs.specs.list' ? { items: [], nextCursor: null } : ++page < pages ? { items: [spec(`orders-${page}`)], nextCursor: `${page}` } : { items: [spec('telemetry')], nextCursor: null }) }
+      return documentChoices(client as never, at, 'telemetry')
+    }
+    expect(await choices(3)).toMatchObject({ items: [{ id: 'telemetry' }], more: false })
+    expect(await choices(60)).toEqual({ items: [], more: true })
+  })
   test('comments by their words or author, the newest first, none that was deleted', () => {
     const threads = [
       thread({ comments: [comment({ body: 'Ten days is **the law**.', createdAt: '2026-12-01T10:00:00.000Z' }), comment({ body: 'Gone', deletedAt: '2026-12-02T10:00:00.000Z' })] }),

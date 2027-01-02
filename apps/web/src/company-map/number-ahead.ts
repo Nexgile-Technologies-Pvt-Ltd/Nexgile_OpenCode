@@ -20,7 +20,16 @@ function asksOnce<C extends object, T>(ask: (client: C, orgId: string, id: strin
   }
   return {
     // whoever takes it says what went wrong
-    ahead: (client: C, orgId: string, id: string, now: number): void => void begin(client, orgId, id, null, now).answer.catch(() => {}),
+    ahead: (client: C, orgId: string, id: string, now: number): void => {
+      const known = asked.get(client)?.get(`${orgId} ${id}`)
+      // the address asked for it already, before the page was there
+      if (known?.revision === null && now - known.at < AHEAD_MS) return
+      begin(client, orgId, id, null, now).answer.catch(() => {})
+    },
+    /** Something changed since it was asked, and no card has it yet. */
+    forget(client: C): void {
+      for (const [key, { revision }] of asked.get(client) ?? []) if (revision === null) asked.get(client)!.delete(key)
+    },
     /** `revision`: of the entry, so that a change is not answered with what was before it. */
     of(client: C, orgId: string, id: string, revision: number, now: number): Promise<T> {
       const key = `${orgId} ${id}`
@@ -44,6 +53,11 @@ export const offerOf = (client: NumbersClient, orgId: string, id: string, revisi
 /** The watches that this person has of it. */
 export const watchesOf = (client: WatchClient, orgId: string, id: string, revision: number, now = Date.now()): Promise<NumberWatch[]> => lists.of(client, orgId, id, revision, now)
 
+/** What was asked ahead and not taken yet is from before a change. */
+export function forgetNumberAhead(numbers: NumbersClient, watches: WatchClient): void {
+  offers.forget(numbers)
+  lists.forget(watches)
+}
 /** A page that reads an entry by its address knows that it is a number: what its cards say comes with it, and not after it. */
 export function readNumberAhead(numbers: NumbersClient, watches: WatchClient | undefined, orgId: string, id: string, now = Date.now()): void {
   offers.ahead(numbers, orgId, id, now)

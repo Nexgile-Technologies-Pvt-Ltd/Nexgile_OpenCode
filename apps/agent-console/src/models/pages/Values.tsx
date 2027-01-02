@@ -1,5 +1,6 @@
 /** With which values the models of a role work: temperature, top-p, how much they think, and how far an agent may go. */
 import { useId } from 'react'
+import { readTypedNumber } from '@nexgile/ui/typed-number'
 import { useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { type Connection, type Draft, type Range, type Role, type Values as ValuesOfRole, withValue } from '../draft.ts'
@@ -153,7 +154,7 @@ function RangeOfAgents({ name, most, value, usual, onChange }: { name: string; m
   )
 }
 
-/** What somebody writes is taken when it is a number that is allowed. Else the field has the last one again when they leave it. */
+/** What somebody writes is taken when it is a number that is allowed, `0,85` as well as `0.85`. Else the field has the last one again when they leave it. */
 export function NumberField({ label, value, least, most, step, digits, className = 'min-h-9 w-20 rounded-lg border border-control bg-paper px-2 py-1 text-label-sm pointer-coarse:min-h-11', onChange, ...rest }: {
   /** Left out: a `label` has its id. */
   label?: string
@@ -171,20 +172,27 @@ export function NumberField({ label, value, least, most, step, digits, className
   return (
     <input
       key={value}
-      type="number"
+      type="text"
+      inputMode={Number.isInteger(step) ? 'numeric' : 'decimal'}
+      autoComplete="off"
+      enterKeyHint="done"
       aria-label={label}
       defaultValue={shown}
-      min={least}
-      max={most}
-      step={step}
       onBlur={(event) => {
-        const written = event.target.valueAsNumber
-        if (Number.isFinite(written) && written >= least && written <= most) {
-          if (written !== value) onChange(written)
+        const written = readTypedNumber(event.target.value)
+        if (written.is === 'number' && written.value >= least && written.value <= most) {
+          if (written.value !== value) onChange(written.value)
+          else event.target.value = shown
         } else event.target.value = shown
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        event.preventDefault()
+        const written = readTypedNumber(event.currentTarget.value)
+        const next = (written.is === 'number' ? written.value : value) + (event.key === 'ArrowUp' ? step : -step)
+        const within = Math.min(most, Math.max(least, Number(next.toFixed(6))))
+        event.currentTarget.value = digits === undefined ? String(within) : within.toFixed(digits)
       }}
       className={className}
       {...rest}

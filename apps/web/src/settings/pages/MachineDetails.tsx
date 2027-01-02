@@ -23,10 +23,10 @@ import { SettingsTableSkeleton } from '../components/SettingsLoading'
 import { SettingsSwitch } from '../components/SettingsSwitch'
 import { useLoaded } from '../components/use-loaded'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
-import { formatDate } from '../format'
+import { formatDate, formatShortDateTime } from '../format'
 import type { SettingsProblem } from '../settings-errors'
 import { useToldApartInOrg } from '../told-apart-in-org'
-import { adviceOf, diskText, IDLE_REFRESH_MS, ISOLATION_KEYS, LOAD_KEYS, LOAD_PARTS, machineProblem, memoryText, SYSTEM_KEYS } from './machines-model'
+import { adviceOf, diskText, EMPTY_IN_MINUTES, IDLE_REFRESH_MS, ISOLATION_KEYS, LOAD_KEYS, LOAD_PARTS, machineProblem, memoryText, SYSTEM_KEYS } from './machines-model'
 import { LoadBar } from './MachineLoad'
 
 /** Run on the machine by its administrator: nobody else can take its disks off it. */
@@ -137,9 +137,9 @@ function TrustedPeople({ machineId, people: trusted, onChanged }: { machineId: s
   )
 }
 
-/** What becomes of a machine that is removed, and of what lies on it. */
-export function RemoveMachineDialog({ machine, onRemoved, onClose }: { machine: Machine; onRemoved(): void; onClose(): void }) {
-  const { t } = useTranslation()
+/** What becomes of a machine that is removed, and of what lies on it. Whoever works there is not told before, so a machine that somebody uses is better emptied first. */
+export function RemoveMachineDialog({ machine, onRemoved, onEmptyFirst, onClose }: { machine: Machine; onRemoved(): void; onEmptyFirst(): void; onClose(): void }) {
+  const { t, i18n } = useTranslation()
   const org = useCurrentOrg()
   return (
     <ConfirmByTyping
@@ -149,6 +149,12 @@ export function RemoveMachineDialog({ machine, onRemoved, onClose }: { machine: 
         <>
           <p>{t('web.settings.machines.remove.text')}</p>
           {machine.workspaces > 0 && <p className="font-medium text-destructive" data-machine-remove-workspaces={machine.workspaces}>{t('web.settings.machines.remove.workspaces', { count: machine.workspaces })}</p>}
+          {machine.emptiesAt ? <p data-machine-remove-until="">{t('web.settings.machines.remove.until', { when: formatShortDateTime(machine.emptiesAt, i18n.language || 'en') ?? '' })}</p> : machine.running > 0 && !machine.emptiedAt && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" data-machine-remove-first="">
+              <p className="min-w-0 flex-1 basis-60">{t('web.settings.machines.remove.first')}</p>
+              <SecondaryButton className={SMALL} onClick={onEmptyFirst} data-machine-empty-first="">{t('web.settings.machines.remove.emptyFirst')}</SecondaryButton>
+            </div>
+          )}
           <p>{t('web.settings.machines.remove.stays')} <code className="font-mono">{CLEAR_COMMAND}</code></p>
         </>
       }
@@ -166,17 +172,37 @@ export function RemoveMachineDialog({ machine, onRemoved, onClose }: { machine: 
   )
 }
 
-/** Before a machine is repaired or switched off. */
+/** Before a machine is repaired, switched off or removed. Whoever works there gets time to push, unless the administrator cannot wait. */
 export function EmptyMachineDialog({ machine, onEmptied, onClose }: { machine: Machine; onEmptied(machine: Machine): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const id = useId()
+  const isUsed = machine.running > 0
+  const [minutes, setMinutes] = useState<number>(isUsed ? EMPTY_IN_MINUTES[0] : 0)
   return (
     <ConfirmDialog
       name="empty-machine"
       title={t('web.settings.machines.empty.title', { name: machine.name })}
       description={
         <>
-          <p data-machine-empty-running={machine.running}>{machine.running > 0 ? t('web.settings.machines.empty.runs', { count: machine.running }) : t('web.settings.machines.empty.nothingRuns')}</p>
+          {isUsed && (
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <label htmlFor={`${id}-when`} className="font-semibold">{t('web.settings.machines.empty.when')}</label>
+              <select
+                id={`${id}-when`}
+                value={minutes}
+                aria-describedby={`${id}-when-text`}
+                className="min-h-9 w-full max-w-sm rounded-md border border-control bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent pointer-coarse:min-h-11"
+                onChange={(event) => setMinutes(Number(event.target.value))}
+                data-machine-empty-when=""
+              >
+                {EMPTY_IN_MINUTES.map((one) => <option key={one} value={one}>{one === 0 ? t('web.settings.machines.empty.now') : t('web.settings.machines.empty.minutes', { count: one })}</option>)}
+              </select>
+            </div>
+          )}
+          <p id={`${id}-when-text`} aria-live="polite" data-machine-empty-running={machine.running}>
+            {!isUsed ? t('web.settings.machines.empty.nothingRuns') : t(minutes === 0 ? 'web.settings.machines.empty.runs' : 'web.settings.machines.empty.later', { count: machine.running })}
+          </p>
           <p>{t('web.settings.machines.empty.text')}</p>
         </>
       }
@@ -184,7 +210,7 @@ export function EmptyMachineDialog({ machine, onEmptied, onClose }: { machine: M
       busyLabel={t('web.settings.machines.empty.busy')}
       describe={machineProblem}
       onClose={onClose}
-      onConfirm={async () => onEmptied((await platform.call('machines.empty', { params: { orgId: org.orgId, machineId: machine.id } })).machine)}
+      onConfirm={async () => onEmptied((await platform.call('machines.empty', { params: { orgId: org.orgId, machineId: machine.id }, body: { inMinutes: minutes } })).machine)}
     />
   )
 }

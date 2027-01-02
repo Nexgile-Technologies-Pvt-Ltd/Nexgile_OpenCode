@@ -1,3 +1,4 @@
+import type { DoneThere } from './app-starts.ts'
 import type { ConnectionTest, TestAsked } from './connection-test.ts'
 import type { ContentShape, PersonalFields } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
@@ -452,6 +453,8 @@ export type ToolOutcome = (
       placed?: PlacedFile
       /** From an action that took a file away over there: what the system called it by. */
       takenAway?: string
+      /** From an action: what it has worked on. With it a start sees that what begins a run is the answer to it. */
+      things?: readonly DoneThere[]
     }
   /** The system answered no, so nothing was changed. */
   | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)
@@ -515,7 +518,7 @@ export type DocumentOutcome =
 /** What a look for the work of one attempt shows. */
 export type FoundWrite =
   /** `times` above 1: the system did it more than once. The rest is as in the answer to the write. */
-  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string }
+  | { kind: 'found'; times: number; output: Json; notes: string[]; placed?: PlacedFile; takenAway?: string; things?: readonly DoneThere[] }
   /** The answer to the write came after nobody waited for it any more. As every answer, it still has to be shown by the check of the package. */
   | { kind: 'answered'; output: Json; notes: string[]; files?: CameAlong[]; exchange?: Exchange }
   /** The same, and the answer is a no: nothing was changed. */

@@ -3,13 +3,14 @@
  *
  * The log holds ids and never a name: nobody can change or delete what stands in it. So the names are read from the things themselves while somebody looks,
  * under row-level security as that person sees them: what somebody may not open has no name here either, only its number. What is deleted, and what a
- * thing was called before somebody gave it another name, comes from `audit_names` (migration 0848_audit_names.sql), which triggers write.
+ * thing was called before somebody gave it another name, comes from `audit_names` (migrations 0848_audit_names.sql and 0854_audit_names_of_specs.sql), which triggers write.
  *
- * Studio's things, the people, the groups and the units. Everything else keeps its number, as it was.
+ * Studio's things, the people, the groups and the units are here, and the things of Specs in `named-in-specs.ts`. Everything else keeps its number.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AuditNamed } from '@nexgile/platform-client'
 import { AUDIT_ACTIONS, isAuditAction } from './catalogue.ts'
+import { calledInSpecs, openProjects, untoldInSpecs } from './named-in-specs.ts'
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** An entry can count hundreds of projects in its details. The page names the first of them. */
@@ -41,10 +42,20 @@ interface Found {
   /** Null: what it is called now. */
   until: Date | null
   is_gone: boolean
+  /** Of a thing of Specs: what it is, and its project. */
+  kind: string | null
+  project_id: string | null
 }
 
-/** What people, groups, units and the things of Studio are called now: those with these ids, or all that the reader may see. */
-export const calledNow = (tx: OrgTx, ids: readonly string[] | null) => {
+/** The names of before, and of what is gone, that the reader may see: those of Specs belong to a project that they may open. */
+export const calledBefore = (tx: OrgTx) => tx.fragment`org_id = ${tx.orgId} and (spec_project_id is null or spec_project_id in (${openProjects(tx)}))`
+
+/** What people, groups, units and the things of Studio and Specs are called now: those with these ids, or all that the reader may see. What is in the bin is gone, and has its name. */
+export const calledNow = (tx: OrgTx, ids: readonly string[] | null) => tx.fragment`
+      select x.id, x.name, false as is_gone, null::uuid as project_id, null::text as kind from (${calledInStudio(tx, ids)}) x
+      union all ${calledInSpecs(tx, ids)}`
+
+const calledInStudio = (tx: OrgTx, ids: readonly string[] | null) => {
   const org = tx.orgId
   const these = ids === null ? tx.fragment`true` : tx.fragment`x.id = any(${`{${ids.join(',')}}`}::uuid[])`
   return tx.fragment`
@@ -76,15 +87,17 @@ export async function namesIn<Row extends NamedRow>(tx: OrgTx, rows: readonly Ro
   const all = [...new Set([...idsOf.values()].flat())]
   if (all.length === 0) return () => ({})
   const found = await tx.named('audit.names')<Found>`
-    select n.id::text as id, n.name, null::timestamptz as until, false as is_gone from (${calledNow(tx, all)}) n where n.name is not null
+    select n.id::text as id, n.name, null::timestamptz as until, n.is_gone, n.kind, n.project_id::text as project_id from (${calledNow(tx, all)}) n where btrim(n.name) <> ''
     union all
-    select id::text, name, until, is_gone from audit_names where org_id = ${tx.orgId} and id = any(${`{${all.join(',')}}`}::uuid[])
+    select id::text, name, until, is_gone, null, null from audit_names where ${calledBefore(tx)} and id = any(${`{${all.join(',')}}`}::uuid[])
     order by 1, 3 nulls last`
+  const untold = await untoldInSpecs(tx, found.map(({ id, kind, project_id }) => ({ id, kind, projectId: project_id })))
   const now = new Map<string, string>()
   const before = new Map<string, Array<{ name: string; until: Date }>>()
   const gone = new Map<string, string>()
   for (const one of found) {
-    if (one.until === null) now.set(one.id, one.name)
+    if (untold.has(one.id)) continue
+    if (one.until === null) (one.is_gone ? gone : now).set(one.id, one.name)
     else {
       before.set(one.id, [...(before.get(one.id) ?? []), { name: one.name, until: one.until }])
       if (one.is_gone) gone.set(one.id, one.name)

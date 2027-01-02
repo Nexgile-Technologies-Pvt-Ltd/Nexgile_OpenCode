@@ -95,7 +95,7 @@ export interface ExportPartContext {
   /** Whose data: the person (kind `personal`), or the person who asked (kind `org`). */
   userId: string
   db: Db
-  archive: Pick<ExportArchive, 'addJson' | 'addRedactedJson' | 'addText' | 'addStream'>
+  archive: Pick<ExportArchive, 'addBytes' | 'addJson' | 'addRedactedJson' | 'addText' | 'addStream'>
   /** Adds `n` to the manifest's count `name`. */
   count(name: string, n: number): void
   /** A line in the manifest's `notes` (what is missing, and why). */

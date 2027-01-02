@@ -554,7 +554,13 @@ export class WsRpcClient implements RpcClient {
 
     ws.onmessage = (event) => {
       if (this.ws !== ws) return // stale socket — ignore
-      this.onMessage(typeof event.data === 'string' ? event.data : event.data.toString())
+      try {
+        this.onMessage(typeof event.data === 'string' ? event.data : event.data.toString())
+      } catch (error) {
+        // Nobody catches what a listener of a socket throws: in a service that calls the servers of many it would end all of them
+        console.warn(`[WsRpc] A message could not be handled: ${error instanceof Error ? error.message : 'unknown'}`)
+        if (!this.connected) ws.close()
+      }
     }
 
     ws.onclose = (event) => {

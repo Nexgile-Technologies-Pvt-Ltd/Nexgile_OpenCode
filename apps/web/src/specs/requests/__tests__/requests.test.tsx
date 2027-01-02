@@ -216,6 +216,13 @@ describe('the lists', () => {
     expect(html.match(/aria-pressed="true"[^>]*data-request-side="(\w+)"/)?.[1]).toBe('received')
   })
 
+  test('the filter of the list of others waits for the line above it, which says that nobody can ask', () => {
+    const waiting = { status: 'loading', items: [], error: null, hasMore: false, loadingMore: false } as PagedListSnapshot<ProjectRequestSummary>
+    const waits = (side: 'asked' | 'received', list = waiting) => view({ head: null, view: { side, show: 'open' }, list }).html.split('data-answer-waits').length - 1
+    // the rows wait in any case
+    expect([waits('received'), waits('asked'), waits('received', ready([]))]).toEqual([2, 1, 0])
+  })
+
   test('an empty list says why, and a project that takes no requests says so on its own list only', () => {
     expect(view().text).toContain(en('specs.projectRequests.list.noneAsked'))
     expect(view({ view: { side: 'received', show: 'all' } }).text).toContain(en('specs.projectRequests.list.noneReceived'))

@@ -154,7 +154,7 @@ test('the commands for a person who asks: find names the cases, export copies on
   const bytes = new TextEncoder().encode('a paper')
   await store.objects.put(`finance/runs/${runId}/${sha256(bytes)}`, bytes)
   const at = new Date()
-  await store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@acme.test', name: 'Sam', at }))
+  await store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://sign-in.example.com', subject: 's-1', email: 'sam@acme.test', name: 'Sam', at }))
   await store.inArea('finance', async (tx) => {
     await addQuestion(tx, { askedAt: at, remindAt: at, deadlineAt: at, remindStandInAt: null, endsAt: at, lastStep: null, standInAskedAt: null, id: `question-${runId}`, runId, requestKey: 'ask', title: 'Which paper?', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
     await addQuestionFile(tx, { id: 'file-1', questionId: `question-${runId}`, personId: 'sam', field: 'paper', name: '../Eva.pdf', type: 'application/pdf', digest: sha256(bytes), size: bytes.length, addedAt: at })

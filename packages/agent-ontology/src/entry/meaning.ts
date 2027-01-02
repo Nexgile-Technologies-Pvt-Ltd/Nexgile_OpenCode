@@ -27,6 +27,27 @@ export function meaningText(kind: EntryKind, content: EntryContent): string {
   return contentText({ ...kept, id, ...(kind === 'object' && isGroup(fields) && { fields: Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, isGroup(field) ? without(field, OF_FIELD) : field])) }) } as EntryContent)
 }
 
+/** What lets people and agents see a field, and by which other words they find its table: who may ask can be another one, and the value is the same. */
+const OF_RIGHTS: ReadonlySet<string> = new Set([...OF_FIELD, 'agents_may', 'personal', 'ignore_changes'])
+const NAMES = /[\p{L}_][\p{L}\p{N}_]*/gu
+
+/**
+ * One text for what decides the value of a number: itself and the entries that it rests on. Of a table these are its place, its key, its rows and the fields that one of these texts names,
+ * wherever it stands in them. A table gets another field or opens one for a match every other day, and nobody who set a limit for turnover has to look at it again because of that.
+ */
+export function valueText(texts: readonly { kind: EntryKind; content: EntryContent }[]): string {
+  const read = texts.map(({ kind, content }) => {
+    const { fields, questions, ...rest } = JSON.parse(meaningText(kind, content)) as Record<string, unknown>
+    if (kind !== 'object' || !isGroup(fields)) return { kind, rest: { ...rest, ...(fields !== undefined && { fields }), ...(questions !== undefined && { questions }) }, fields: null }
+    return { kind, rest: { ...rest, ...(questions !== undefined && { questions: isGroup(questions) ? without(questions, new Set(['also'])) : questions }) }, fields }
+  })
+  const currencies = read.flatMap(({ fields }) => Object.values(fields ?? {}).map((field) => (isGroup(field) ? field.currency_field : undefined)))
+  const named = new Set(JSON.stringify([read.map(({ rest }) => rest), currencies]).match(NAMES))
+  return JSON.stringify(read.map(({ kind, rest, fields }) => [
+    kind, rest, fields && Object.entries(fields).flatMap(([name, field]) => (named.has(name) ? [[name, isGroup(field) ? without(field, OF_RIGHTS) : field]] : [])),
+  ]))
+}
+
 /** Whether an answer can be another one because of this change of a field. */
 export const altersAnswers = (kind: EntryKind, { path }: Pick<FieldChange, 'path'>): boolean =>
   !forPeople(kind).includes(path[0]!) && !(kind === 'object' && path[0] === 'fields' && path.length === 3 && OF_FIELD.has(path[2]!))

@@ -99,7 +99,7 @@ export function NameForm({ initial, label, hint, submitLabel, autoFocus = false,
       {asksArea && <WorkAreaField value={area} onChange={setArea} disabled={busy} />}
       <div className={asksArea ? 'flex flex-col' : 'flex items-center gap-3'}>
         <PrimaryButton type="submit" disabled={busy || value.trim() === initial.trim()}>{busy ? t('web.account.name.saving') : (submitLabel ?? t('web.account.name.save'))}</PrimaryButton>
-        {saved && <span role="status" className="text-label-sm text-foreground/70">{t('web.account.name.saved')}</span>}
+        {saved && <span role="status" data-press-result="" className="text-label-sm text-foreground/70">{t('web.account.name.saved')}</span>}
       </div>
     </form>
   )

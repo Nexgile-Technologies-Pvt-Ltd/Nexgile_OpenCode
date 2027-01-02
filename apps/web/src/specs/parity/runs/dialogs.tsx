@@ -11,6 +11,7 @@ import { formatBytes, formatNumber, typedNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { reasonOf } from '../../../shell/errors'
+import { FOUND_MORE } from '../../components/FoundMore'
 import { SkeletonRows, SpecsProblemNotice } from '../../components/parts'
 import { SPECS_FIELD } from '../../components/SpecsScreen'
 import { useEditVersion, withTheirs } from '../../edit-version'
@@ -226,8 +227,8 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
 function ItemField({ id, client, params, value, disabled, onChange }: { id: string; client: SpecsClient; params: RunsParams; value: RuleForm['item']; disabled: boolean; onChange(item: RuleForm['item']): void }) {
   const { t } = useTranslation()
   const [q, setQ] = useState('')
-  /** `isPart`: one of the two questions was not answered, so there can be more, or one after all. */
-  const [found, setFound] = useState<{ items: ReadonlyArray<{ id: string; name: string }>; isPart: boolean } | null>(null)
+  /** `isPart`: one of the two questions was not answered, so there can be more, or one after all. `isMore`: these are only the first. */
+  const [found, setFound] = useState<{ items: ReadonlyArray<{ id: string; name: string }>; isPart: boolean; isMore: boolean } | null>(null)
   const nameOf = (i: ParityItem) => {
     const lead = i.old ?? i.new[0]
     return lead ? [lead.name, lead.ref ?? lead.text?.slice(0, 80)].filter(Boolean).join(': ') : i.id
@@ -241,7 +242,7 @@ function ItemField({ id, client, params, value, disabled, onChange }: { id: stri
         (['feature', 'rule'] as const).map((level) => client.call('specs.parity.items', { params, query: { level, q: words, limit: 10 } }).catch(() => null)),
       )
       const items = lists.flatMap((l) => l?.items ?? [])
-      if (open) setFound({ items: items.map((i) => ({ id: i.id, name: nameOf(i).slice(0, 200) })), isPart: lists.includes(null) })
+      if (open) setFound({ items: items.map((i) => ({ id: i.id, name: nameOf(i).slice(0, 200) })), isPart: lists.includes(null), isMore: lists.some((l) => l !== null && l.nextCursor !== null) })
     }, 300)
     return () => {
       open = false
@@ -261,7 +262,7 @@ function ItemField({ id, client, params, value, disabled, onChange }: { id: stri
           <input id={id} type="search" className={SPECS_FIELD} value={q} maxLength={200} disabled={disabled} placeholder={t('specs.parityRuns.rule.itemSearch')} onChange={(event) => setQ(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} data-runs-item-search="" />
           <p role="status" className="empty:hidden text-label-sm text-foreground/70">
             {found && [
-              found.items.length > 0 ? t('specs.parityRuns.rule.itemFound', { count: found.items.length, formatted: formatNumber(found.items.length) }) : found.isPart ? null : t('specs.parityRuns.rule.itemNone'),
+              found.isMore ? t(FOUND_MORE, { count: found.items.length }) : found.items.length > 0 ? t('specs.parityRuns.rule.itemFound', { count: found.items.length, formatted: formatNumber(found.items.length) }) : found.isPart ? null : t('specs.parityRuns.rule.itemNone'),
               found.isPart ? t(found.items.length > 0 ? 'specs.project.notRead.searchPart' : 'specs.project.notRead.search') : null,
             ].filter(Boolean).join(' ')}
           </p>

@@ -79,7 +79,7 @@ export function TwoLines(props: TwoLinesProps) {
         </p>
       </div>
       {props.isOld && <p role="status" className="text-label-sm text-foreground/70" data-connect-old="">{t('specs.feedback.connect.heard.old')}</p>}
-      <p role="status" className="text-label-sm empty:hidden" data-connect-copied={props.copied ?? undefined}>
+      <p role="status" data-press-result="" className="text-label-sm empty:hidden" data-connect-copied={props.copied ?? undefined}>
         {props.copied === 'yes' ? t(hasNoAddress ? 'specs.feedback.connect.lines.copiedNoAddress' : 'specs.feedback.connect.lines.copied') : props.copied ? t('specs.feedback.connect.copy.byHand') : ''}
       </p>
       <FeedbackProblemNotice problem={props.problem} />

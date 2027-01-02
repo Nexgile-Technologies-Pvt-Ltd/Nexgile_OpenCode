@@ -9,8 +9,9 @@ import { ASKED_SYSTEMS, type AskedSystemName } from './asked-systems.ts'
 
 export interface ContentColumn {
   name: string
-  /** As the database writes it: `numeric(10,2)`. */
+  /** As the database writes it: `numeric(10,2)`. Of a type that the company made it is what such a type holds, `numeric(12,2)` or `enum('new', 'paid')`, and `named` says how the company calls it. */
   type: string
+  named?: string
   about: string | null
   /** The database makes its values out of others, by these words. An empty text: it does, and does not say how. */
   madeOf: string | null
@@ -86,6 +87,16 @@ interface Asks {
 const isYes = (value: unknown): boolean => value === true || value === 1 || value === 't' || value === 'true' || value === 'YES'
 const tableOf = (row: Row): TableName => ({ schema: String(row.schema), name: String(row.table) })
 const column = (row: Row, type: string): Told['columns'][number] => ({ table: tableOf(row), name: String(row.name), type, about: asText(row.about) ?? null, madeOf: isYes(row.is_made) ? (asText(row.made_of) ?? '') : null, isReadable: row.readable === undefined || isYes(row.readable) })
+/** So many letters of a type are kept (data-connections/catalogue.ts). */
+const MOST_OF_A_TYPE = 280
+/** `enum('new', 'it''s paid')`, as others write such a type. With too many of them it ends with `, …)`. */
+function fewWords(labels: readonly string[]): string {
+  const all = labels.map((label) => `'${label.replaceAll("'", "''")}'`)
+  const whole = `enum(${all.join(', ')})`
+  if (whole.length <= MOST_OF_A_TYPE) return whole
+  let length = 'enum(…)'.length
+  return `enum(${all.slice(0, all.findIndex((one) => (length += one.length + 2) > MOST_OF_A_TYPE)).map((one) => `${one}, `).join('')}…)`
+}
 const valuesOf = (tables: readonly TableName[]): string[] => tables.flatMap(({ schema, name }) => [schema, name])
 /** `(schema = ? and table = ?) or …`. `place` writes the place of a value, counted from 1. */
 const only = (tables: readonly TableName[], schema: string, table: string, place: (at: number) => string): string => tables.map((_, at) => `(${schema} = ${place(at * 2 + 1)} and ${table} = ${place(at * 2 + 2)})`).join(' or ')
@@ -130,10 +141,15 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
       const chosen = [JSON.stringify(tables.map(({ schema, name }) => ({ schema, name })))]
       const WANTED = 'from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name'
       const HEAD = 'n.nspname::text as schema, c.relname::text as "table"'
+      // "shop.euros" is a number: what stands in a column of a type with a check (a domain) is what the type below it holds. And "order_state" is one of a few words, which nobody but the database knows
+      const BEHIND = `cross join lateral (with recursive behind as (select t.oid, t.typtype, t.typbasetype, case when t.typtype = 'd' then t.typtypmod else a.atttypmod end as mod from pg_type t where t.oid = a.atttypid
+          union all select t.oid, t.typtype, t.typbasetype, case when t.typtype = 'd' then t.typtypmod else behind.mod end from behind join pg_type t on t.oid = behind.typbasetype where behind.typtype = 'd')
+          select behind.oid, mod, case when t.typcategory = 'A' then '[]' else '' end as many,
+            (select json_agg(l.enumlabel order by l.enumsortorder) from pg_enum l where l.enumtypid = case when t.typcategory = 'A' then t.typelem else t.oid end) as labels from behind join pg_type t on t.oid = behind.oid where behind.typtype <> 'd') b`
       const columns = await connection.query(
-        `select ${HEAD}, a.attname::text as name, format_type(a.atttypid, a.atttypmod) as type, col_description(c.oid, a.attnum) as about, has_column_privilege(c.oid, a.attnum, 'SELECT') as readable,
+        `select ${HEAD}, a.attname::text as name, format_type(b.oid, b.mod) as type, b.labels, b.many, format_type(a.atttypid, a.atttypmod) as named, col_description(c.oid, a.attnum) as about, has_column_privilege(c.oid, a.attnum, 'SELECT') as readable,
           a.attgenerated <> '' as is_made, case when a.attgenerated <> '' then pg_get_expr(d.adbin, d.adrelid) end as made_of
-        ${WANTED} join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped left join pg_attrdef d on d.adrelid = c.oid and d.adnum = a.attnum order by 1, 2, a.attnum`,
+        ${WANTED} join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped ${BEHIND} left join pg_attrdef d on d.adrelid = c.oid and d.adnum = a.attnum order by 1, 2, a.attnum`,
         chosen,
       )
       const views = await connection.query(
@@ -146,7 +162,11 @@ const ASKS: Readonly<Record<AskedSystemName, Asks>> = {
       )
       const parents = await connection.query(`select ${HEAD}, pn.nspname::text as to_schema, p.relname::text as to_name ${WANTED} join pg_inherits i on i.inhrelid = c.oid join pg_class p on p.oid = i.inhparent join pg_namespace pn on pn.oid = p.relnamespace`, chosen)
       return {
-        columns: columns.map((row) => column(row, String(row.type))),
+        columns: columns.map((row) => {
+          const labels = asList<string>(row.labels)
+          const type = labels.length === 0 ? String(row.type) : `${fewWords(labels)}${String(row.many)}`
+          return { ...column(row, type), ...(type !== String(row.named) && { named: String(row.named) }) }
+        }),
         definitions: definitionsIn(views),
         uses: new Map(views.map((row) => [tableKey(tableOf(row)), { tables: asList<[string, string]>(row.uses).map(([schema, name]) => ({ schema, name })), hasFunctions: isYes(row.has_functions) }])),
         parents: new Map([...Map.groupBy(parents, (row) => tableKey(tableOf(row)))].map(([key, rows]) => [key, rows.map((row) => ({ schema: String(row.to_schema), name: String(row.to_name) }))])),
@@ -335,7 +355,7 @@ export async function contentsOf(system: AskedSystemName, connection: SqlConnect
       if (readable.length === 0) continue
       tables.push({
         schema, name, kind, about: comment ?? null, rows: rows.count,
-        columns: readable.slice(0, mostColumns).map(({ name: called, type, about, madeOf }) => ({ name: called, type, about, madeOf })),
+        columns: readable.slice(0, mostColumns).map(({ name: called, type, named, about, madeOf }) => ({ name: called, type, ...(named !== undefined && { named }), about, madeOf })),
         others: [...own.filter(({ isReadable }) => !isReadable), ...readable.slice(mostColumns)].map(({ name: called }) => called),
         definition: definitions.get(key) ?? null,
         uses: uses?.get(key) ?? null,

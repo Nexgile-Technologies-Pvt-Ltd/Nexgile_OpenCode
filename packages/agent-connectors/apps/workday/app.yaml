@@ -466,6 +466,7 @@ starts:
     personal: &in_request { personName: name, startedByName: name }
     choices: { process: process }
     only: { person: person }
+    circle: { of: [{ request: request }] }
     ask: { every: 5m, code: started-requests, id: "{request}", time: startedAt, answer: { list: requests } }
 
   request-finished:
@@ -484,4 +485,5 @@ starts:
     personal: *in_request
     choices: { process: process }
     only: { person: person }
+    circle: { of: [{ request: request }] }
     ask: { every: 5m, code: finished-requests, id: "{request}/{finishedAt}", time: finishedAt, answer: { list: requests } }

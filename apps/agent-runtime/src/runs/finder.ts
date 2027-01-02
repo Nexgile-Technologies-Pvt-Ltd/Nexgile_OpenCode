@@ -72,7 +72,7 @@ export type Negatable = (typeof NEGATABLE)[number]
  * them (SEE-2): with a comma between two, and with the end of a line in a tag, a model and a cost centre, whose names can hold a comma.
  */
 export const FINDER = {
-  /** The beginning of the key of a case, a whole receipt, or the id of a run. */
+  /** The beginning of the key of a case, a whole number that another system shows, or the id of a run or an action. */
   search: Search.optional(),
   /** Only those that ended within so many hours, a week at most, and whose record is still there. */
   endedWithinHours: z.coerce.number().int().min(1).max(168).optional(),

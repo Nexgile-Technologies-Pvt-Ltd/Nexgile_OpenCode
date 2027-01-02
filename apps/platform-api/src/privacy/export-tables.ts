@@ -255,11 +255,11 @@ export const TABLE_FILES: Record<string, TableFile> = {
       where org_id = ${tx.orgId} and (${(after?.look as string | undefined) ?? null}::text is null or look > ${(after?.look as string | undefined) ?? null}::text)
       order by look limit ${limit}`,
   },
-  // END-5: what things of Studio were called that are deleted, or have another name since
+  // END-5, QAL (#2522): what things of Studio and of Specs were called that are deleted, or have another name since
   audit_names: {
-    columns: ['org_id', 'id', 'until', 'name', 'is_gone', 'project_id', 'unit_id'],
+    columns: ['org_id', 'id', 'until', 'name', 'is_gone', 'project_id', 'unit_id', 'spec_project_id'],
     page: (tx, after, limit) => tx.named('privacy.export_t_audit_names')<Row>`
-      select org_id, id, to_char(until at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as until, name, is_gone, project_id, unit_id from audit_names
+      select org_id, id, to_char(until at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as until, name, is_gone, project_id, unit_id, spec_project_id from audit_names
       where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or (id, until) > (${afterId(after)}::uuid, ${afterId(after, 'until')}::timestamptz))
       order by id, audit_names.until limit ${limit}`,
   },
@@ -361,9 +361,9 @@ export const TABLE_FILES: Record<string, TableFile> = {
   },
   // MCH-9: the machines that the organisation connected, the removed ones too: its workspaces say on which one they are
   own_machines: {
-    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'emptied_at', 'pool_id', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
+    columns: ['id', 'org_id', 'name', 'system', 'system_version', 'facts', 'labels', 'isolation', 'version', 'trusted_only', 'paired_by', 'paired_at', 'paused_at', 'paused_by', 'emptied_at', 'empties_at', 'pool_id', 'removed_at', 'removed_by', 'last_seen_at', 'created_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_own_machines')<Row>`
-      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, emptied_at, pool_id, removed_at, removed_by, last_seen_at, created_at
+      select id, org_id, name, system, system_version, facts, labels, isolation, version, trusted_only, paired_by, paired_at, paused_at, paused_by, emptied_at, empties_at, pool_id, removed_at, removed_by, last_seen_at, created_at
       from own_machines where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
       order by id limit ${limit}`,
   },

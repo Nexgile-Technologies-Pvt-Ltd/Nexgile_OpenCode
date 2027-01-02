@@ -77,7 +77,7 @@ let program: Program
 let people: Record<'person' | 'worker' | 'outside_agent' | 'memory' | 'anyone', TestCaller>
 beforeAll(async () => {
   // a database of this machine can be tried: the settings file allows it
-  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n'))
+  t = await createInstallation((text) => withPeopleInMemory(withFeatures(...PARTS_IN_FILE)(text)).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1]\n') + 'proxies: 1\n')
   program = await t.start({ connectionsIn: 'database', channels: madeUpChannels() })
   await workerConnection(program, 'finance')
   people = {
@@ -90,12 +90,16 @@ beforeAll(async () => {
 })
 afterAll(() => t?.drop())
 
-async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefined }, { method, file: whole, pieces }: Route, caller: TestCaller): Promise<{ status: number; text: string; ms: number }> {
+/** Whoever has no key comes from another network each time. Those of one network may ask so often in a minute, and behind that limit no route looks at what somebody sends. */
+let networks = 0
+const fromAnother = (): Record<string, string> => ({ 'x-forwarded-for': `10.${(++networks >> 16) & 255}.${(networks >> 8) & 255}.${networks & 255}` })
+
+async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefined }, { method, file: whole, pieces, who }: Route, caller: TestCaller): Promise<{ status: number; text: string; ms: number }> {
   const began = performance.now()
   const file = whole ?? pieces
   const type = raw !== undefined || (body !== undefined && !file) ? 'application/json' : [file?.type].flat()[0]
   const sent = raw ?? (body === undefined || body instanceof Blob ? body : body instanceof Uint8Array ? Uint8Array.from(body) : JSON.stringify(body))
-  const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(type === undefined || method === 'GET' ? {} : { 'content-type': type }), ...headers }, body: sent, redirect: 'manual' })
+  const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(type === undefined || method === 'GET' ? {} : { 'content-type': type }), ...headers, ...(who.kind === 'anyone' && fromAnother()) }, body: sent, redirect: 'manual' })
   return { status: response.status, text: await wordsOf(response), ms: performance.now() - began }
 }
 
@@ -149,6 +153,7 @@ describe('a wrong request', () => {
       for (let from = 0; from < requests.length; from += 8) {
         await Promise.all(requests.slice(from, from + 8).map(async (wrong) => {
           const { status, text, ms } = await send(wrong, route, caller)
+          if (status === 429 && route.who.kind === 'anyone') bad.push(`${wrong.what}: a limit, so nobody has looked at it`)
           if (status >= 500 || (status >= 400 && INSIDE.test(text)) || ms > (wrong.what === 'without ?wait' ? WAITS_MS : 5_000)) bad.push(`${wrong.what}: ${status} after ${Math.round(ms)} ms: ${text.slice(0, 200)}`)
           if ([400, 413, 415].includes(status)) refused.push(wrong)
         }))
@@ -194,5 +199,6 @@ describe('a wrong request', () => {
 })
 
 test('nothing in the log says that the program failed', () => {
-  expect(t.lines.filter(({ level }) => level === 'error')).toEqual([])
+  // a page that says of itself that it broke is heard, whatever it says
+  expect(t.lines.filter(({ level, event }) => level === 'error' && event !== 'page_broke')).toEqual([])
 })

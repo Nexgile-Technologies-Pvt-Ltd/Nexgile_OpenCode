@@ -13,6 +13,7 @@ import { LanguageChoice } from '../../shell/Frame.tsx'
 import { timesIn, type Times } from '../../runs/times.ts'
 import { InLanguage, useAnswer, useConnection, useConsole, useTexts } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { PagesForTests, useInTests } from '../../ui/ForTests.tsx'
 import { sizeOf } from '../../ui/size.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -45,7 +46,7 @@ function Behind({ area, link, onNone }: { area: string; link: AnswerLink; onNone
   const { invitation, wants, ...body } = link
   const params = { place: area, invitation }
   const door = useAnswer('outside_page.look', { params, body }, { every: EVERY_MS })
-  // each question with a wrong link counts as a try, so nobody asks a second time
+  // a link that is none stays one, so nobody asks a second time
   const isNone = door.error !== null && ['not_found', 'bad_request'].includes(door.error.code)
   useEffect(() => {
     if (isNone) onNone()
@@ -60,7 +61,9 @@ function Behind({ area, link, onNone }: { area: string; link: AnswerLink; onNone
   return (
     <InLanguage language={door.data.language}>
       <LookOfPage.Provider value={door.data.design}>
-        {door.data.isOpen || door.data.standing === 'open' ? <Asked params={params} link={body} wants={wants} door={door.data} at={door.at} look={goOn} /> : <Ending standing={door.data.standing} area={door.data.area.name} />}
+        <PagesForTests value={door.data.area.isForTests === true}>
+          {door.data.isOpen || door.data.standing === 'open' ? <Asked params={params} link={body} wants={wants} door={door.data} at={door.at} look={goOn} /> : <Ending standing={door.data.standing} area={door.data.area.name} />}
+        </PagesForTests>
       </LookOfPage.Provider>
     </InLanguage>
   )
@@ -271,6 +274,7 @@ function Alone({ of, main, children }: { of?: string | undefined; main?: RefObje
   const { t, language } = useTexts()
   const { saidSince } = useConnection()
   const design = useLook()
+  const isForTests = useInTests()
   return (
     <div className="min-h-dvh" style={inColours(design)}>
       {design && <Head design={design} />}
@@ -279,7 +283,10 @@ function Alone({ of, main, children }: { of?: string | undefined; main?: RefObje
       </Said>
       <div className="mx-auto max-w-2xl px-4 py-8 sm:py-14">
         {of && <p className="mb-6 border-b border-subtle pb-3 font-semibold break-words">{visible(of)}</p>}
-        <main ref={main}>{children}</main>
+        <main ref={main}>
+          {isForTests && <div className="mb-6"><Notice>{t('answer.test')}</Notice></div>}
+          {children}
+        </main>
         <footer className="mt-10">
           {design && <Foot design={design} />}
           <LanguageChoice />

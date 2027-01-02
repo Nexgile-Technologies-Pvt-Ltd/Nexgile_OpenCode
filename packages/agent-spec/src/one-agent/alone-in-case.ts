@@ -184,11 +184,19 @@ function freeName(name: string, taken: Readonly<Record<string, unknown>>): strin
   return id
 }
 
-/** Fields of a step that say how a program does it, and nothing about the work. */
-const OF_THE_PROGRAM = new Set(['retry', 'timeout', 'at_once', 'deadline', 'stand_in', 'give_up'])
+/** Fields of a step, and of what it asks a person, that say how a program does it, and nothing about the work. */
+const OF_THE_PROGRAM = new Set(['retry', 'timeout', 'at_once', 'deadline', 'clock', 'stand_in', 'give_up'])
+/** What a step gives on and gets has names of the package: a delivery can have a `deadline` of its own. */
+const NAMED_BY_THE_PACKAGE = new Set(['with', 'input', 'output', 'answer'])
+const aboutTheWork = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(aboutTheWork)
+    : typeof value === 'object' && value !== null
+      ? Object.fromEntries(Object.entries(value).flatMap(([field, inner]) => (OF_THE_PROGRAM.has(field) ? [] : [[field, NAMED_BY_THE_PACKAGE.has(field) ? inner : aboutTheWork(inner)]])))
+      : value
 
 function instructionsOf({ title, description, steps, output }: Workflow, work: Work, agents: readonly Agent[]): string {
-  const file = (value: object) => stringify(JSON.parse(JSON.stringify(value, (field, inner: unknown) => (OF_THE_PROGRAM.has(field) ? undefined : inner))), { lineWidth: 0 }).trimEnd()
+  const file = (value: object) => stringify(JSON.parse(JSON.stringify(aboutTheWork(value))), { lineWidth: 0 }).trimEnd()
   return `${[
     `Your work: ${title}.${description === undefined ? '' : ` ${description}`}`,
     `This is how it is done, step after step, from top to bottom:\n\n\`\`\`yaml\n${file({ steps, ...(output && { output }) })}\n\`\`\``,

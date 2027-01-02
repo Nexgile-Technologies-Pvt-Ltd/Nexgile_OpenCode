@@ -288,7 +288,8 @@ function inOtherWords(text: string): string[] {
 
 const NOT_FOUND = /^Failed to load resource: the server responded with a status of 404 \(Not Found\)$/
 const FORBIDDEN = /^Failed to load resource: the server responded with a status of 403 \(Forbidden\)$/
-const WORKSPACE_OF_ADDRESS = /\/workspaces\/([\w-]+)(?:[/?]|$)/
+/** The workspace that an address is about: in its path, or as a question (`?workspaceId=`). */
+const WORKSPACE_OF_ADDRESS = /(?:\/workspaces\/|[?&]workspaceId=)([\w-]+)(?:[/?&]|$)/
 /** The workspaces that a test takes away at its end. Its page is still open then, and asks about what it shows until it is closed. */
 const takenAway = new Set<string>()
 export const noteTakenAway = (workspaceId: string): void => { takenAway.add(workspaceId) }

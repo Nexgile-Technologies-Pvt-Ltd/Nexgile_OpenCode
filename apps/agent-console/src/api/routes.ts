@@ -40,6 +40,7 @@ export interface ApiRoutes {
           name: string
         }>
         isCheck?: true
+        isForTests?: true
       }>
       version: string
       development: boolean
@@ -56,6 +57,7 @@ export interface ApiRoutes {
       id: string
       name: string
       timeZone: string
+      isForTests?: true
       content: {
         fromStudio: boolean
         places: {
@@ -10700,6 +10702,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10776,6 +10783,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10852,6 +10864,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -10930,6 +10947,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -11007,6 +11029,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -11084,6 +11111,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -11161,6 +11193,11 @@ export interface ApiRoutes {
         heardAt: string | null
         refused: string | null
         clockBehindMs: number
+        areas: {
+          all: number
+          told: number
+          isThisOne: boolean
+        }
       } | null
       keys: Array<{
         id: string
@@ -22906,6 +22943,7 @@ export interface ApiRoutes {
         id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
         name: string
       }>
+      realSystems: Array<string>
     }
   }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. For an operator, a builder, and who has a role that the start is open to. With the header Idempotency-Key, the same request can be sent again. */
@@ -23142,6 +23180,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }>
       next: string | null
       count: number
@@ -23394,6 +23433,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
       ofPackage: {
         title: string | null
@@ -23735,6 +23775,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
     }
   }
@@ -23883,6 +23924,7 @@ export interface ApiRoutes {
           } | null
         } | null
         lastAt: string | null
+        realSystems: Array<string>
       }
       run: {
         runId: string
@@ -28237,6 +28279,40 @@ export interface ApiRoutes {
       alsoAt: string | null
     }
   }
+  /** When people of the area work: the hours of each day of the week, the public holidays, and the days on which the company is closed. It counts for an approval and a question whose package says that only working days or working hours count, and for what the Runtime asks by itself. */
+  'working_time.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      week: Record<string, string>
+      isUsual: boolean
+      holidays: {
+        en: string
+        de: string
+        place: string
+      } | null
+      closed: Array<string>
+      next: Array<{
+        en: string
+        de: string
+        day: string
+      }>
+      calendars: Array<{
+        en: string
+        de: string
+        id: string
+        regions: Array<{
+          en: string
+          de: string
+          id: string
+        }>
+      }>
+    }
+  }
   /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
   'my_tours.list': {
     params: {
@@ -28282,7 +28358,7 @@ export interface ApiRoutes {
       number: string
     }
   }
-  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
+  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole number that another system shows for an action, or the id of a run, an action or a read. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
       area: string
@@ -29730,6 +29806,56 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** The actions with a number that another system shows, the newest first: a key field of the action, a number in the answer of the system, the key against repeats that it got, or the receipt here. Whoever has only a role that a package names gets those of the runs in their name. */
+  'actions.find': {
+    params: {
+      area: string
+    }
+    query: {
+      number: string
+    }
+    body: undefined
+    answer: {
+      actions: Array<{
+        id: string
+        action: string
+        title: string | null
+        state: "claimed" | "sent" | "done" | "failed" | "unknown"
+        contradiction: "happened_after_all" | "did_not_happen" | "more_than_once" | null
+        at: string
+        isUndone: boolean
+        agent: {
+          id: string
+          title: string | null
+        } | null
+        forPerson: {
+          id: string
+          name: string | null
+        } | null
+        approvedBy: Array<{
+          id: string
+          name: string | null
+          at: string
+        }>
+        run: {
+          id: string
+          caseKey: string
+          subject: string | null
+          package: string
+          workflow: string
+          workflowTitle: string | null
+          isTest: boolean
+          createdAt: string
+          startedBy: {
+            kind: "person" | "api" | "schedule" | "event" | "workflow"
+            id: string
+            name: string | null
+          }
+        }
+      }>
+      hasMore: boolean
+    }
+  }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
   'actions.get': {
     params: {
@@ -30083,6 +30209,7 @@ export interface ApiRoutes {
         key: string
         title: string | null
       }
+      realSystem?: string
       takesBack: boolean
       effect: "reversible" | "compensated" | "final"
       amount: {
@@ -30341,6 +30468,7 @@ export interface ApiRoutes {
       askedAt: string
       until: string
       endsAt: string
+      clock: "working_days" | "working_hours" | null
       goesAt: string | null
       latest: string | null
       endedAt: string | null
@@ -30658,6 +30786,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -30916,6 +31045,7 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         endsAt: string
+        clock: "working_days" | "working_hours" | null
         goesAt: string | null
         latest: string | null
         endedAt: string | null
@@ -31141,6 +31271,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -31399,6 +31530,7 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         endsAt: string
+        clock: "working_days" | "working_hours" | null
         goesAt: string | null
         latest: string | null
         endedAt: string | null
@@ -31622,6 +31754,7 @@ export interface ApiRoutes {
           key: string
           title: string | null
         }
+        realSystem?: string
         takesBack: boolean
         effect: "reversible" | "compensated" | "final"
         amount: {
@@ -31880,6 +32013,7 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         endsAt: string
+        clock: "working_days" | "working_hours" | null
         goesAt: string | null
         latest: string | null
         endedAt: string | null
@@ -32355,6 +32489,7 @@ export interface ApiRoutes {
       askedAt: string
       until: string
       endsAt: string
+      clock: "working_days" | "working_hours" | null
       endedAt: string | null
       run: {
         id: string
@@ -32540,6 +32675,7 @@ export interface ApiRoutes {
         askedAt: string
         until: string
         endsAt: string
+        clock: "working_days" | "working_hours" | null
         endedAt: string | null
         run: {
           id: string
@@ -33015,6 +33151,7 @@ export interface ApiRoutes {
       area: {
         name: string
         timeZone: string
+        isForTests?: true
       }
       until: string | null
       design: {
@@ -33084,6 +33221,7 @@ export interface ApiRoutes {
       area: {
         name: string
         timeZone: string
+        isForTests?: true
       }
       until: string | null
       design: {
@@ -33186,6 +33324,7 @@ export interface ApiRoutes {
         area: {
           name: string
           timeZone: string
+          isForTests?: true
         }
         until: string | null
         design: {
@@ -35605,6 +35744,7 @@ export interface OtherRoutes {
         takesTalk: boolean
         keepDays: number
         mostLetters: number
+        isForTests?: true
       }
       talk: string | null
       handedOver: boolean
@@ -36513,6 +36653,7 @@ conversations.agents 1chat-agents
 .sheet_file 7file -
 .change_sheet +6 -
 work.get 1work
+working_time.get 1working-time
 my_tours.list 1my-tours
 .keep =2{tour}
 broken_pages.tell +0/api/v1/broken-pages -
@@ -36545,7 +36686,8 @@ runs.picture 1runs/{run}/*
 .step_input 3*
 .times 3*
 models.times 1models/* boua
-actions.get 1actions/{action} ou
+actions.find 1actions
+.get 2{action} ou
 .undo +3* o
 runs.decision_page 1runs/{run}/decision/page
 inbox.list 1inbox

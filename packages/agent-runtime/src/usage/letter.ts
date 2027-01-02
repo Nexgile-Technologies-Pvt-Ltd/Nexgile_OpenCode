@@ -3,6 +3,8 @@
  * at once; the lines are in its file. In the language that the settings name for this report.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { areaInWords, firstWords } from '../for-tests/index.ts'
+import { lastWords } from '../people/mail/reply.ts'
 import type { UseSums } from '../store/index.ts'
 import type { CsvLanguage } from './csv.ts'
 import type { PlannedReport } from './planned.ts'
@@ -11,6 +13,8 @@ export interface LetterAbout {
   language: CsvLanguage
   /** Of the area. */
   area: string
+  /** It is there for tests. */
+  isForTests?: boolean
   /** What the settings call the report. Null: nothing. */
   title: string | null
   what: Pick<PlannedReport['what'], 'by' | 'then'>
@@ -25,6 +29,8 @@ export interface LetterAbout {
   link: string
   /** Somebody has pressed "Send it to me now". */
   isTest: boolean
+  /** Who reads an answer to it. Null: nobody. */
+  replyTo: string | null
 }
 
 type By = PlannedReport['what']['by']
@@ -101,11 +107,13 @@ export function letterOf(about: LetterAbout): { subject: string; text: string } 
   const name = oneLine(title ?? nameOfReport(what, language))
   const inWords = daysInWords(days, language)
   const text = [
-    words.intro(oneLine(about.area), inWords),
+    words.intro(areaInWords(oneLine(about.area), about.isForTests, language), inWords),
     [...lines.flatMap((line) => (line === null ? [] : [`${line[0]}: ${line[1]}`])), ...(beside ? [words.beside(daysInWords(beside, language))] : [])].join('\n'),
     words[file],
     `${words.page}\n${link}`,
     isTest ? words.test : `${words[each](at)} ${words.why}`,
+    lastWords(about.replyTo, language),
   ].join('\n\n')
-  return { subject: startOf(`${name}: ${inWords}`, 250), text: `${text}\n` }
+  return { subject: startOf(firstWords(about.isForTests, `${name}: ${inWords}`), 250), text: `${text}
+` }
 }

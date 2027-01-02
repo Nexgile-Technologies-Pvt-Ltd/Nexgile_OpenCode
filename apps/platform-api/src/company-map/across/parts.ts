@@ -6,13 +6,14 @@
  * begins are values of a source: they go into the statement and not into the record.
  */
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { NotWritten, QUESTION_SQL, type QuestionTable, type WrittenQuestion, writeQuestion } from '@nexgile/agent-ontology/questions'
+import { CHECKED_SQL, NotWritten, type QuestionTable, sayWithoutZone, type WrittenQuestion, writeQuestion } from '@nexgile/agent-ontology/questions'
 import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { PlanPart, SeesSome } from '@nexgile/data-across/plan'
 import { type AmongKeys, ANY_CAPITALS, inPortions, portionsOf, type Source } from '@nexgile/data-across/run'
 import { DATA_ACROSS_LIMITS, DATA_LIMITS, type DataQuestionState, type DataReason, type DataRows } from '@nexgile/platform-client'
 import type { Asked, RowsPart } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
+import { clockOf } from '../../data-connections/place.ts'
 import type { ConnectionRow, QuestionRow } from '../../data-connections/store.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
 import type { PartRecord } from './asked.ts'
@@ -44,6 +45,8 @@ export class NoPart extends Error {
 
 /** So many keys go into one question to a source, or fewer when they are long. SQL Server takes no more than 2,100 values. */
 const MOST_KEYS = 2_000
+/** A part is asked as long as nobody has refused it. */
+const HEARD_OR_WAITS: ReadonlySet<PartRecord['state']> = new Set(['waiting', 'running', 'ok'])
 /** A portion of fewer rows is not worth a question. */
 const FEWEST_LINES = 20
 /** All portions of a part together have at most as many lines as so many answers of this source. */
@@ -61,10 +64,10 @@ const notWritten = (text: string, among: AmongKeys | null, isLater: boolean): st
 
 /** Throws `NotWritten`. */
 export function statementOf({ row, tables }: Place, part: PlanPart, asks: CheckedQuestion, person: PersonAsks, { among = null, portion = null }: { among?: AmongKeys | null; portion?: Parameters<Parameters<typeof inPortions>[2]>[1] } = {}): Statement {
-  const sql = QUESTION_SQL[row.system]
+  const sql = CHECKED_SQL[row.system]
   const used = new Map(everyTableOf(asks).map(({ as, id }): [string, QuestionTable] => {
     const { fields, zone } = part.tables.find((table) => table.id === id)!
-    return [as, { alias: as, fields, table: tables.get(id)!, clocks: { from: 'UTC', to: zone ?? 'UTC' }, seen: null }]
+    return [as, { alias: as, fields, table: tables.get(id)!, clocks: { from: clockOf(row) ?? 'UTC', to: zone ?? 'UTC' }, seen: null }]
   }))
   const write = (more: { among?: AmongKeys; behind?: ReadonlyArray<string | null> }): { text: string; written: WrittenQuestion } => {
     const written = writeQuestion(sql, asks, used, { today: asks.today, person, ...(more.among && { among: { ...more.among, engine: row.system } }), ...(portion && { portion: { lines: portion.lines, ...(more.behind && { behind: more.behind }) } }) })
@@ -72,6 +75,12 @@ export function statementOf({ row, tables }: Place, part: PlanPart, asks: Checke
   }
   const { text, written } = write({ ...(among && { among }), ...(portion?.behind && { behind: portion.behind }) })
   return { text, written, recorded: among || portion?.behind ? notWritten(write({}).text, among, portion?.behind !== undefined) : undefined }
+}
+
+/** That days were made of times whose clock nobody knows, as long as the connection does not say it. */
+function saysClock({ row }: Place, { asks, tables }: PlanPart, { withoutZone }: WrittenQuestion): string[] {
+  if (clockOf(row) !== null || withoutZone.length === 0) return []
+  return sayWithoutZone(withoutZone, new Map(everyTableOf(asks).map(({ as, id }) => [as, tables.find((table) => table.id === id)!])))
 }
 
 /** One part, as it is at this moment. */
@@ -144,6 +153,8 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
   const running = new Set<Promise<unknown>>()
   const notes: Notes = new Map()
   const ownRows = new Map<string, RowsPart>()
+  /** The parts of which whoever asks may see only some rows. The rules of a table can also give somebody all of them: then the question is about rows of theirs, and nothing is hidden from them. */
+  const seesLess = new Set<string>()
   let why: NoPart | null = null
   const fails = (part: PlanPart, no: NoPart, isStopped = false): NoPart => {
     Object.assign(records.get(part.id)!, { state: no.state, reason: no.reason, message: no.message })
@@ -155,7 +166,7 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
   const placeOf = ({ connection }: PlanPart): Place => places.get(connection)!
 
   /** One question. Throws `NoPart` where there is no answer. Null: its rows are too many for one answer, and fewer of them are asked for. */
-  async function one(part: PlanPart, statement: Pick<Statement, 'text' | 'recorded'>, signal: AbortSignal, mayBeLess: boolean, lines?: number): Promise<DataRows | null> {
+  async function one(part: PlanPart, statement: Statement, signal: AbortSignal, mayBeLess: boolean, lines?: number): Promise<DataRows | null> {
     const [record, { row }] = [records.get(part.id)!, placeOf(part)]
     if (record.questions >= DATA_ACROSS_LIMITS.questionsOfPart) {
       throw fails(part, new NoPart(part.id, 'over_limit', null, `"${part.title}" in "${row.name}" needs more than ${DATA_ACROSS_LIMITS.questionsOfPart} questions. ${LESS}`))
@@ -169,9 +180,10 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
       addTo(record, question)
       if (behind !== undefined) record.behind = behind === 'unknown' || record.behind === 'unknown' ? 'unknown' : Math.max(behind, record.behind ?? 0)
       if (answer !== null) {
+        if (own.length > 0) seesLess.add(part.id)
         const said = notes.get(part.id) ?? notes.set(part.id, new Set()).get(part.id)!
         if (!part.isExtra) {
-          for (const note of answer.notes) said.add(`${row.name}: ${note}`)
+          for (const note of [...answer.notes, ...saysClock(placeOf(part), part, statement.written)]) said.add(`${row.name}: ${note}`)
           for (const one of own) ownRows.set(JSON.stringify([row.id, one.table]), one)
         }
         return answer
@@ -201,13 +213,13 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
 
   return {
     mostKeys: () => MOST_KEYS,
-    seesAll: (part) => !records.get(part.id)!.ownRows,
+    seesAll: (part) => !seesLess.has(part.id),
     anyCapitals: (connection) => ANY_CAPITALS.has(places.get(connection)!.row.system),
     async *ask(part, among, signal) {
       const { row } = placeOf(part)
       const record = records.get(part.id)!
-      // it was looked at with all the others, and would not be asked
-      if (part.isExtra && record.state !== 'waiting') throw new NoPart(part.id, 'refused', record.reason, record.message ?? '')
+      // it was looked at with all the others, and would not be asked. With many keys it is asked several times, and has been heard already
+      if (part.isExtra && !HEARD_OR_WAITS.has(record.state)) throw new NoPart(part.id, 'refused', record.reason, record.message ?? '')
       if (among !== null) record.keys = (record.keys ?? 0) + among.keys.length
       let lines = linesAtOnce(row, env)
       const isHeard = (): void => { if (record.state === 'running') { record.state = 'ok'; onChange() } }
@@ -247,9 +259,9 @@ export function partsSource({ env, places, records, person, ask, onChange }: Par
     part: () => [...ownRows.values()],
     seesSome: (part, { place }) => {
       const own = [...ownRows].flatMap(([key, one]) => ((JSON.parse(key) as [string])[0] === placeOf(part).row.id ? [one.table.toLowerCase()] : []))
-      const [table, is] = [place.toLowerCase(), records.get(part.id)!.ownRows]
+      const table = place.toLowerCase()
       // the map can leave the name of the schema out, and some systems put one more name in front
-      return is && (part.tables.length === 1 || own.some((one) => one === table || one.endsWith(`.${table}`) || table.endsWith(`.${one}`)))
+      return seesLess.has(part.id) && (part.tables.length === 1 || own.some((one) => one === table || one.endsWith(`.${table}`) || table.endsWith(`.${one}`)))
     },
     async settled() { while (running.size > 0) await Promise.allSettled([...running]) },
     why: () => why,

@@ -16,7 +16,8 @@ import type { Runtime } from '../runtime.ts'
 import { Fields, fieldsOf, inOrder } from './fields.ts'
 import { RunOf, runOf } from './run-of.ts'
 
-const ContradictionKind = z.enum(['happened_after_all', 'did_not_happen', 'more_than_once'])
+export const ContradictionKind = z.enum(['happened_after_all', 'did_not_happen', 'more_than_once'])
+export type ContradictionKind = z.infer<typeof ContradictionKind>
 
 /** A line of the list. */
 export const UnknownLine = z.object({

@@ -124,7 +124,7 @@ export class AppEvents {
         if (isOwn === 'wait') return { kind: 'wait' }
         if (!isOwn) continue
         const said = entryInEvent(start, event)
-        const entry = said && entryFor(start, said, open.app.name)
+        const entry = said && entryFor(open.app, one.start, start, said, open.app.name)
         if (entry !== null) {
           if (isWanted(open, { start, name: one.start, chosen: one.chosen }, entry.output)) found.push({ trigger: one.trigger, entry })
           continue

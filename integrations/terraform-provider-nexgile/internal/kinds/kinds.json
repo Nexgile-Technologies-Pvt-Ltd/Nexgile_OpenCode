@@ -228,7 +228,6 @@
      "words": "The address of the person.",
      "type": "string",
      "maxLength": 254,
-     "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
      "required": true,
      "fixed": true,
      "more": "At most 254 characters. Another one makes a new one and deletes the old one."
@@ -1191,7 +1190,6 @@
        "words": "Its address, as the Git server knows it.",
        "type": "string",
        "maxLength": 254,
-       "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
        "required": true,
        "more": "At most 254 characters."
       }

@@ -14,7 +14,8 @@
  */
 
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, mkdirSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { createServer, type Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { extname, isAbsolute, join } from 'node:path'
@@ -236,7 +237,7 @@ export class OfficeBridge {
   private saveClients(): void {
     try {
       mkdirSync(this.opts.dataDir, { recursive: true })
-      writeFileSync(this.clientsPath(), JSON.stringify({ clients: [...this.clients.values()] }, null, 2), { mode: 0o600 })
+      saveFileSync(this.clientsPath(), JSON.stringify({ clients: [...this.clients.values()] }, null, 2), 0o600)
     } catch (error) {
       this.opts.log?.warn('[office] could not save paired add-ins', error)
     }

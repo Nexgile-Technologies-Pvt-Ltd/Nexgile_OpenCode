@@ -14,14 +14,18 @@ import { whyNoScreen } from '../../screen/own/server.ts'
 import type { PhoneDevice } from '../device.ts'
 import type { PhoneSimulator } from '../phones.ts'
 import { Iphone } from './iphone.ts'
-import { command, simctlIn, surroundings, SimctlError, type Simctl } from './simctl.ts'
+import { command, simctlIn, SimctlLate, surroundings, SimctlError, type Simctl } from './simctl.ts'
 
 const LOOK_AGAIN_MS = 20_000
+/** The first answer of a Mac that was just started, or whose Xcode is new, takes minutes. */
+const LOOK_LIMIT_MS = 180_000
 const BOOT_LIMIT_MS = 120_000
 /** A phone of its own takes about three, and the apps come to it. */
 const DISK_BYTES = 5 * 2 ** 30
 const GB = 2 ** 30
 
+/** Until Xcode says what it has. */
+export const NOT_YET = 'Xcode on this Mac has not answered yet. After a start of the Mac its first answer takes a few minutes. Then the phones are here by themselves.'
 export const NO_XCODE = 'This Mac has no Xcode with a simulator. Somebody who looks after it installs Xcode, opens it once and takes the part "iOS" under Settings, Components. After that the phones are here by themselves.'
 
 interface Device { udid: string; name: string; state: string; isAvailable?: boolean; deviceTypeIdentifier?: string }
@@ -45,7 +49,8 @@ export interface SimulatorsOptions {
 
 export class Simulators implements PhoneSimulator {
   /** Why there can be no phone now; null: there can. */
-  reason: string | null = NO_XCODE
+  reason: string | null = NOT_YET
+  private looking: Promise<void> | null = null
   private readonly ctl: Simctl
   private readonly phones = new Map<string, Device>()
   private hands: Promise<Hands> | null = null
@@ -73,9 +78,21 @@ export class Simulators implements PhoneSimulator {
     this.o.onReason()
   }
 
-  async look(): Promise<void> {
+  /** One look at a time: a second one while the first still waits would only take its turn away. */
+  look(): Promise<void> {
+    return (this.looking ??= this.lookNow().finally(() => { this.looking = null }))
+  }
+
+  private async lookNow(): Promise<void> {
     if (this.isOver) return
-    const runtime = await this.runtime().catch(() => null)
+    let runtime: Runtime | null = null
+    try {
+      runtime = await this.runtime(LOOK_LIMIT_MS * (this.o.timeScale ?? 1))
+    } catch (error) {
+      if (error instanceof SimctlLate) return this.isOver ? undefined : this.says(NOT_YET)
+    }
+    // the workspace ended while Xcode thought about it
+    if (this.isOver) return
     if (!runtime) return this.says(NO_XCODE)
     try {
       const { why = '' } = await (await this.use()).ask('why')
@@ -86,8 +103,8 @@ export class Simulators implements PhoneSimulator {
   }
 
   /** The newest iOS that this Xcode has. */
-  private async runtime(): Promise<Runtime | null> {
-    const { runtimes } = JSON.parse(await this.ctl(['list', '--json', 'runtimes'])) as { runtimes: Runtime[] }
+  private async runtime(limitMs?: number): Promise<Runtime | null> {
+    const { runtimes } = JSON.parse(await this.ctl(['list', '--json', 'runtimes'], { limitMs })) as { runtimes: Runtime[] }
     const age = ({ version }: Runtime) => version.split('.').reduce((sum, part, i) => sum + Number(part) * 1000 ** -i, 0)
     return runtimes.filter((one) => one.isAvailable !== false && (one.platform === 'iOS' || /\.iOS-/.test(one.identifier))).sort((a, b) => age(b) - age(a))[0] ?? null
   }

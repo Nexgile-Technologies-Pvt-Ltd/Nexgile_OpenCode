@@ -10,7 +10,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto'
 import { type AnsweredPair, asksAgain, bordersNow, type Learned, type Lessons, type MatchedPair, resorted, untaught } from '@nexgile/data-across/match'
-import type { OrgTx } from '@nexgile/db'
+import { isDbUnavailable, type OrgTx } from '@nexgile/db'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
@@ -138,7 +138,8 @@ export async function workOnMatch(env: MatchEnv, orgId: string, runId: string, s
   } catch (error) {
     // the program is being stopped, or the run is not ours any more: whoever finds it goes on
     if (signal.aborted) throw error
-    if (stop.signal.aborted) return 'waiting'
+    // the database of the platform is away for a moment: with the one that holds the match gone quiet, it is taken again like one whose program was stopped
+    if (stop.signal.aborted || isDbUnavailable(error)) return 'waiting'
     if (!(error instanceof NoMatch)) {
       env.log.error('A match of the company map failed', { event: MATCH_JOB, run_id: runId, err: error instanceof Error ? error : new Error(String(error)) })
       outcome = new NoMatch('broken', {})

@@ -89,7 +89,7 @@ export const filePageRoutes = [
       pages: z.array(FilePageSummary),
       /** How many pages the file has, also those with a text of their own. Null: no page of it can be shown, or nobody can open it. */
       count: z.int().nullable(),
-      /** The photos, scans and PDFs in an archive or on an email, in their order. Their pages have one row of numbers together. Empty for every other file. */
+      /** The photos, scans and PDFs in an archive, or on an email or a PDF, in their order, and that PDF itself before them. Their pages have one row of numbers together. Empty for every other file. */
       papers: z.array(PaperInFile),
       /** The program that prints a file of Word or PowerPoint, so that its pages can be shown, gives no answer now. Ask again in a moment. */
       isAway: z.boolean(),

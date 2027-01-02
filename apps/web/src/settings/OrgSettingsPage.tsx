@@ -28,7 +28,7 @@ import { addRouteParts } from '../shell/platform'
 import { ROUTE_PARTS } from '../shell/route-parts'
 import { nameProps } from '../shell/display'
 import { FlagGate } from '../shell/FlagGate'
-import { useFlag, useSetFlag, useSetFlags } from '../shell/flags'
+import { useFlag, useFlagsWait, useSetFlag, useSetFlags } from '../shell/flags'
 import { navigateShell } from '../shell/router'
 import { useKnownSession } from '../shell/session'
 import type { ShellPageProps } from '../shell/routes'
@@ -103,6 +103,9 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const navId = def?.under ?? pageId
   const activeLink = useRef<HTMLAnchorElement>(null)
   const area = useFillsFromAbove()
+  // The pages behind a switch come among the others with the answer: until then nobody reads a list in which the next press would hit another one
+  const list = useFillsFromAbove()
+  const isListWaiting = useFlagsWait(org.orgId)
   useEffect(() => {
     activeLink.current?.scrollIntoView({ block: 'nearest' })
   }, [navId, pages])
@@ -149,7 +152,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   return (
     <div className="flex min-h-full flex-col md:grid md:h-full md:grid-cols-[15rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)_auto] md:overflow-hidden" data-org-settings="">
       <aside className="hidden min-h-0 overflow-y-auto overscroll-y-contain border-r border-border bg-navigator px-3 py-5 md:block">
-        <nav aria-label={navLabel} className="flex flex-col gap-4">
+        <nav ref={list} aria-label={navLabel} className="flex flex-col gap-4">
           <div className="flex items-center gap-3 px-2">
             <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-solid text-label-lg font-semibold uppercase text-on-accent">
               {Array.from(name)[0]}
@@ -159,6 +162,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
               <span className="block text-caption text-tertiary">{navLabel}</span>
             </div>
           </div>
+          {isListWaiting && <div className="-mb-4" data-answer-waits="" />}
           {groups.map(group => (
             <div key={group.id} className="flex flex-col gap-1" data-settings-group={group.id}>
               <p id={`${id}-${group.id}`} className="px-3 text-label-sm font-medium text-tertiary">{t(group.titleKey)}</p>

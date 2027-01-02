@@ -5,7 +5,7 @@
  * silently means another entry than the day before: it stops to compile.
  */
 import { keyOf, type BusinessMap, type MapEntry } from '@nexgile/agent-ontology/entry'
-import { DataSchemaSchema, fieldNameProblem, isObjectLink, ObjectDataSchema, ObjectFieldSchema, whyNotInUse, type DataSchema, type Link, type ObjectData, type Validity } from '@nexgile/agent-spec/schema'
+import { DataSchemaSchema, fieldNameProblem, isObjectLink, ObjectDataSchema, ObjectFieldSchema, whyNotInUse, type DataSchema, type Link, type ObjectData, type Validity, type WrittenDay } from '@nexgile/agent-spec/schema'
 
 export interface TypedPart {
   name: string
@@ -144,11 +144,12 @@ function linksOf(map: BusinessMap, day: string): MapTypes['links'] {
 }
 
 /** What a field is, in one line for a comment. Empty when its name and its type say it all. */
-export function aboutField(name: string, shape: DataSchema & { column?: string }, links: readonly string[] = []): string {
+export function aboutField(name: string, shape: DataSchema & { column?: string; written?: WrittenDay }, links: readonly string[] = []): string {
   const parts = [shape.title, shape.description]
   if (shape.type === 'string' && shape.currency) parts.push(`Money in ${shape.currency}.`)
   if (shape.type === 'string' && shape.currency_field) parts.push(`Money in the currency that ${shape.currency_field} names.`)
   if (shape.column !== undefined && shape.column !== name) parts.push(`In the source: ${shape.column}.`)
+  if (shape.written !== undefined) parts.push(`The source writes this day as ${shape.written === 'yyyymmdd' ? '20261104' : '2026-11-04'}.`)
   for (const link of links) parts.push(`The same as ${link}.`)
   return parts.filter(Boolean).join(' ').replaceAll(/\s+/g, ' ')
 }

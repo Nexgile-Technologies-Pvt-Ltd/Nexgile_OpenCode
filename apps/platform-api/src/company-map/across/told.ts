@@ -5,7 +5,7 @@
  * It is what this person may ask about today, as `askAcross` has it (map.ts): a draft and a source that they may not ask are not there, and nothing says so. What was approved and gives no
  * answer now, because its source changed, is told with the reason (`away`), so that nobody works it out in another way. The notes are those of CMP-6 (notes/meanings.ts), of the sources whose tables are told. No value of a source is in it, apart from the ones that people wrote into the map.
  */
-import { type AskableTable, type ChosenWords, meantBy, type Meant, rulesFor, tellNamed, tellTables } from '@nexgile/agent-spec/asked'
+import { type Askable, type AskableTable, type ChosenWords, isDay, meantBy, type Meant, rulesFor, tellNamed, tellTables } from '@nexgile/agent-spec/asked'
 import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import { isInOtherLanguage } from '@nexgile/shared/databases/asked-in'
@@ -47,10 +47,11 @@ export interface ToldMap {
   sources: string[]
 }
 /** `words`: its name, its title and what else it is called. `parts`: of a thing, the tables that it brings together. */
-export interface TableNames { name: string; words: readonly string[]; parts: readonly string[] }
-const NOTHING_MEANT: Meant = { numbers: [], several: [], settled: [] }
+export interface TableNames { name: string; words: readonly string[]; parts: readonly string[]; /** The tables that a link leads to from here, such as the customer of an order. */ leadsTo?: readonly string[]; /** It has a column with days. */ hasDays?: true }
+const NOTHING_MEANT: Meant = { numbers: [], several: [], settled: [], clear: [] }
 
 const connectionsOf = ({ connection, thing }: AskableTable): string[] => [...new Set(thing ? thing.parts.map(({ table }) => table.connection) : [connection])]
+const ledTo = ({ links, tables }: Askable, from: string): string[] => { const ids = new Set(links.filter((link) => link.from.table === from).map(({ to }) => to.table)); return tables.filter(({ id }) => ids.has(id)).map(({ name }) => name) }
 const partsOf = (table: AskableTable): readonly AskableTable[] => table.thing?.parts.map((part) => part.table) ?? [table]
 
 /** Null: there is nothing for them to ask about. `mapAt`: with the map of that moment, as `askAcross` takes it. `chosen`: what words mean for this person (chosen.ts); a measurement goes without it. */
@@ -75,7 +76,7 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
     notes,
     away: [...whyEach(stopped), ...[...away].map(([why, all]) => ({ tables: all.map(({ table }) => table), why }))],
     meant,
-    names: askable.tables.map(({ name, title, also, thing }) => ({ name, words: [name.replaceAll('_', ' '), title, ...also], parts: thing?.parts.map(({ table }) => table.name) ?? [] })),
+    names: askable.tables.map(({ id, name, title, also, thing, fields }) => ({ name, words: [name.replaceAll('_', ' '), title, ...also], parts: thing?.parts.map(({ table }) => table.name) ?? [], leadsTo: ledTo(askable, id), ...(Object.values(fields).some(isDay) && { hasDays: true as const }) })),
     sources: [...places.values()].flatMap(({ row }) => row?.id ?? []),
   }
 }

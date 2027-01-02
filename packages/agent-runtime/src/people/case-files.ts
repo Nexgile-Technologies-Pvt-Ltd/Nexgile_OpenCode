@@ -246,7 +246,7 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     return papers.length === 0 ? toldOf(whole) : { ...(await this.recognised(file, papers, { read, ...(files && !scans && { files }) }, signal)), about }
   }
 
-  /** `papers`: the file itself, or those in an archive or on an email. `written`: what stands in the same file as a text. */
+  /** `papers`: the file itself, those in an archive, or on an email or a PDF. `written`: what stands in the same file as a text. */
   private async recognised({ id, bytes, owner, readBy, by }: { id: string; bytes: GivenBytes; owner: OwnerOfFile; readBy: ContentOf; by: Waiting | null }, papers: readonly Paper[], written: Written | null, signal?: AbortSignal): Promise<Told> {
     const { waits, mostPages } = this.deps.pictures!
     const most = mostPages?.(owner.areaId) ?? MOST_PICTURES

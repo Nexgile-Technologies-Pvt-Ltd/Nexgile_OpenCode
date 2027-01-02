@@ -111,7 +111,7 @@ any order, of the title, who asked, why and what, or a key (`CR-12`). When only 
 so, and **Show them** lists them. Below the list are the urgent fixes and the sums of each
 quarter: requests, accepted ones, their effort and cost by currency, and urgent fixes. **Export as CSV**, in the menu of
 the page (**⋯**) with the settings, writes everything as a CSV file, the oldest first, with times in UTC. Its columns
-stand apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet), and so do the decimals of effort and cost. A state is offered as a filter when some of the requests have it, and not all.
+stand apart [in your spreadsheet](work-item-views.md#a-table-in-your-spreadsheet), and so do the decimals of effort and cost. A file holds 10,000 rows: all requests, and then the newest urgent fixes. When older ones have no place in it, its first row says how many they are. A state is offered as a filter when some of the requests have it, and not all.
 
 ## Who may do what
 

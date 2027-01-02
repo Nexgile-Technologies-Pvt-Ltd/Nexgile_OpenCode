@@ -3,16 +3,17 @@
  * `tabs.ts`, what the whole page says of the map beside its name in `MapFacts`. Behind the switch `cloud.company_map`.
  */
 import { Bot, Plus } from 'lucide-react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows } from '@nexgile/platform-client'
+import { dataSettingsPath } from '../cloud/data/paths'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../pages/page-parts'
 import { useKeptPlaces } from '../shell/kept-place'
 import { LoadingScreen } from '../shell/LoadingScreen'
 import { LoadingRows } from '../shell/LoadingState'
 import NotFoundPage from '../shell/NotFoundPage'
 import { useCurrentOrg } from '../shell/OrgRoute'
-import { platform } from '../shell/platform'
+import { addRouteParts, platform } from '../shell/platform'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
@@ -20,14 +21,17 @@ import { ShellLink } from '../shell/ShellLink'
 import { type MapFacts, MapFactsOf } from './facts'
 import { HeadPlace } from './in-head'
 import { EXAMPLE, mapPath } from './paths'
+import { MAP_ROUTE_PARTS } from './route-parts'
 import { MapSources } from './sources'
 import { loadAhead, MAP_TABS, type MapTab } from './tabs'
 
+// before the first call of one
+addRouteParts(MAP_ROUTE_PARTS)
 if (typeof window !== 'undefined') void loadAhead(window.location.pathname)
 
 /** A made-up company, to try everything before anything is connected. */
 const ExamplePage = lazy(() => import('./example/ExamplePage'))
-/** One for the graph and one for Ask. They come after the page. */
+/** One for the graph and one for Ask, and the guide of the tab under Help. They come after the page. */
 const MapTours = lazy(() => import('./tours/MapTours'))
 
 const TAB = 'inline-flex min-h-9 items-center rounded-t-lg px-3.5 text-label outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11 aria-[current]:bg-background aria-[current]:font-semibold'
@@ -69,10 +73,14 @@ export function MapFrame({ tab, rest, tabs = MAP_TABS, hrefOf, name, mayAsk = fa
         <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
           <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('companyMap.title')}</h1>
           {name !== undefined && <span className={PILL} data-map-of="">{name}</span>}
-          {facts !== null && facts.entries > 0 && <span className={PILL} data-map-entries={facts.entries}>{t('companyMap.facts.entries', { count: facts.entries })}</span>}
-          {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
-            ? <ShellLink href={hrefOf('entries', 'state=open')} className={`${PILL} rounded-full! bg-info-tint! text-info hover:underline relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</ShellLink>
-            : <span className={`${PILL} bg-info-tint! text-info`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</span>)}
+          {(facts === null ? tab.saysFacts : facts.entries > 0 || facts.waiting) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-sm:order-last max-sm:min-h-6 max-sm:basis-full" data-map-facts="">
+              {facts !== null && facts.entries > 0 && <span className={PILL} data-map-entries={facts.entries}>{t('companyMap.facts.entries', { count: facts.entries })}</span>}
+              {facts !== null && (facts.waiting ?? 0) > 0 && (hasEntries
+                ? <ShellLink href={hrefOf('entries', 'state=open')} className={`${PILL} rounded-full! bg-info-tint! text-info hover:underline relative after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-['']`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</ShellLink>
+                : <span className={`${PILL} bg-info-tint! text-info`} data-map-waiting={facts.waiting}>{t('companyMap.facts.waiting', { count: facts.waiting! })}</span>)}
+            </div>
+          )}
           {facts?.mayWrite && hasEntries && !tab.hasButton && (
             <div className="ms-auto flex min-w-0 flex-wrap gap-2">
               {mayAsk && tabs.some(({ id }) => id === 'drafts') && <ShellLink href={hrefOf('drafts/new')} className={`${SECONDARY_BUTTON_CLASS} ${BUTTON}`} data-map-draft=""><Bot aria-hidden="true" className="size-4" /><span className="max-sm:sr-only">{t('companyMap.agent.start.do')}</span></ShellLink>}
@@ -105,12 +113,14 @@ export default function MapPage({ params }: ShellPageProps) {
   useEffect(() => {
     if (name === '') navigateShell(mapPath(slug, first.id), { replace: true })
   }, [name, slug, first.id])
+  const manages = memberAllows(org, 'data.manage')
+  const databasePath = useMemo(() => (manages ? (connectionId: string) => dataSettingsPath(slug, connectionId) : undefined), [manages, slug])
   if (isExample) return <Suspense fallback={<LoadingScreen />}><ExamplePage key={orgId} rest={rest.join('/')} /></Suspense>
   if (!tab && name !== '') return <NotFoundPage />
   return (
     <>
-      <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} mayAsk={memberAllows(org, 'data.ask')} /></MapSources>
-      <Suspense fallback={null}><MapTours /></Suspense>
+      <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')} databasePath={databasePath}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} mayAsk={memberAllows(org, 'data.ask')} /></MapSources>
+      <Suspense fallback={null}><MapTours guide={(tab ?? first).guide} /></Suspense>
     </>
   )
 }

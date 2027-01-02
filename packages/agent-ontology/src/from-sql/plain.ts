@@ -4,9 +4,10 @@
  * the same with the means of their own.
  */
 import { asNumber, orNull, SqlFailed, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
-import { columnOf, tableKey, type AccountReport, type ColumnDescription, type DatabaseEngine, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { columnOf, isAppEngine, tableKey, type AccountReport, type ColumnDescription, type AskedEngine, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 import { MASK_ROWS, withMasks } from './masks.ts'
+import { countDays, type DayQuestion } from './written-days.ts'
 
 /** What a query has to know about a column. */
 export type ColumnSort = Pick<ColumnDescription, 'kind' | 'type' | 'maxLength' | 'signs' | 'anyCase'>
@@ -102,7 +103,7 @@ export async function countsOf(connection: SqlConnection, sql: PlainSql, chosen:
   }
 }
 
-export function plainReader(connection: SqlConnection, name: string, engine: DatabaseEngine, sql: PlainSql, catalogue: Catalogue): DatabaseReader {
+export function plainReader(connection: SqlConnection, name: string, engine: AskedEngine, sql: PlainSql, catalogue: Catalogue): DatabaseReader {
   const known = new Map<string, TableDescription>()
   const about = async (one: TableName): Promise<TableDescription | undefined> => {
     if (!known.has(tableKey(one))) remember(await catalogue.describe([one]))
@@ -216,6 +217,11 @@ export function plainReader(connection: SqlConnection, name: string, engine: Dat
         return rows.length > limit ? null : rows.map((row) => shownAs(row.v, sort)!).sort()
       }, sql.whyOf)
     },
+
+    // the other apps have a type for a day, and what is asked there costs calls
+    ...((!isAppEngine(engine) || engine === 'sap') && {
+      writtenDays: (table: TableDescription, asked: readonly DayQuestion[]) => orNull(() => countDays(connection, engine, asked, (columns) => sql.part({ columns, table, where: null, rows: ROWS, large: largeOf(table) })), sql.whyOf),
+    }),
   }
 }
 

@@ -10,7 +10,8 @@
  *   When the account server is unreachable the saved license stays and the status says so.
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { saveFileSync } from '@nexgile/shared/utils/files'
 import { dirname, join } from 'node:path'
 import type { JWTPayload } from 'jose'
 import type {
@@ -165,7 +166,7 @@ export class NexgileAccountService {
       return
     }
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, JSON.stringify(this.saved, null, 2), { mode: 0o600 })
+    saveFileSync(path, JSON.stringify(this.saved, null, 2), 0o600)
   }
 
   /** Reads the saved sign-in. A sign-in made with another account server does not count. */

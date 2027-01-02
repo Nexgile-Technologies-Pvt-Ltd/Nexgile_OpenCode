@@ -25,6 +25,7 @@ import { memberNamed } from '../people.ts'
 import { sourceByKey } from '../sources/store.ts'
 import { waysTo } from '../sources/ways.ts'
 import { lockMap } from '../store.ts'
+import { unsaidClocks } from '../unsaid-clocks.ts'
 import { type DraftEnv, enqueueDraft } from './env.ts'
 import type { DraftNumbers } from './numbers/numbers.ts'
 import { viewsThatCount } from './numbers/places.ts'
@@ -369,7 +370,7 @@ export class DraftWork {
     this.count()
     await this.save('compared', (tx) => store.putWork(tx, this.run.id, 'comparison', this.comparison))
   }
-  private newPool(): void { this.pool = new Pool(this.sources, this.insides, this.comparison!.proposals, this.decisions, this.waiting, this.map) }
+  private newPool(): void { this.pool = new Pool(this.sources, this.insides, this.comparison!.proposals, this.decisions, this.waiting, this.map, this.run.about.language) }
   /** For the agent, which takes in tables that were left out. */
   async bringIn(connection: string): Promise<Pool> {
     const source = this.sources.find((one) => one.connection === connection)!
@@ -479,10 +480,17 @@ export class DraftWork {
     return points.slice(0, L.openPoints)
   }
 
+  /** PRV-8: of each source the tables in this draft that have times without a time zone, while nobody has said by which clock the source writes them. They come first: with one answer all of them are right. */
+  private async unsaidClocks(): Promise<CompanyMapDraftPoint[]> {
+    const tables = [...this.insides].flatMap(([source, { drafts }]) => drafts.tables.flatMap((table) => (this.pool.stateOf(refOf(source, placeOf(table))) === 'in_map' ? [{ source, table: placeOf(table) }] : [])))
+    const found = Map.groupBy(await this.read('clocks', (tx) => unsaidClocks(tx, tables)), ({ source }) => source)
+    return [...found].map(([source, all]) => ({ why: 'clock_unsaid', source, of: null, count: all.length, said: null }))
+  }
+
   private async end(): Promise<'asking' | 'done'> {
     const hasSources = this.sources.length > 0
     if (hasSources) this.count()
-    const [leftOut, openPoints] = [hasSources ? this.leftOut() : [], this.openPoints()]
+    const [leftOut, openPoints] = [hasSources ? this.leftOut() : [], [...(hasSources ? await this.unsaidClocks() : []), ...this.openPoints()].slice(0, L.openPoints)]
     this.step('rest', { isDone: true, points: openPoints.length })
     return this.save('end', async (tx) => {
       if (hasSources) await this.regroup(tx)

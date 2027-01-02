@@ -1,6 +1,7 @@
 /** How somebody finds an entry of the company map (CMP-4): words, the five counts that most people look for, and behind a button everything else. */
 import { useId, useState } from 'react'
 import { ListFilter, Search } from 'lucide-react'
+import { written } from '@nexgile/agent-spec/signs'
 import { COMPANY_MAP_KINDS, STUDIO_MAP_RISKS, type CompanyMapKind } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { useTypedSearch } from '../shell/use-typed-search'
@@ -43,6 +44,9 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
   const chip = (words: string, number: number | undefined, isOn: boolean, press: () => void, name: string) => (
     <button key={name} type="button" aria-pressed={isOn} onClick={press} className={CHIP} data-quick={name}>{words}{number !== undefined && <span className={isOn ? '' : 'text-secondary'}>{formatNumber(number)}</span>}</button>
   )
+  const owners = (facets?.owners ?? []).map(({ value, count: many, name }) => ({ value: value ?? 'none', label: count(name ? written(name) : ownerWord(t, value ?? undefined), many) }))
+  // from a link to the entries of somebody who has left since: they stand there together with the others who have, and nobody reads an id
+  if (facets && filters.owner?.startsWith('person:') && !owners.some(({ value }) => value === filters.owner)) owners.push({ value: filters.owner, label: ownerWord(t, filters.owner) })
   return (
     <div role="search" aria-label={t('companyMap.find.title')} className="flex min-w-0 flex-col gap-2 border-b border-border bg-sunken px-3 py-3 sm:px-4" data-map-filters="">
       <div className="flex min-w-0 items-center gap-2">
@@ -63,7 +67,7 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
           <Filter label={t('studio.map.filter.state')} none={count(t('studio.map.filter.states.all'), countOf('all'))} value={filters.state === 'all' ? null : filters.state} onChange={(state) => onFilters({ ...filters, state: state ?? 'all' })} options={MAP_STATES.filter((state) => state !== 'all').map((state) => ({ value: state, label: count(t(`studio.map.filter.states.${state}`), countOf(state)) }))} />
           <Filter label={t('studio.map.filter.kind')} none={t('studio.map.filter.any')} value={filters.kind} onChange={(kind) => onFilters({ ...filters, kind })} options={COMPANY_MAP_KINDS.map((kind) => ({ value: kind, label: count(kindWord(t, kind), ofKind(kind)) }))} />
           <Filter label={t('studio.map.filter.source')} none={t('studio.map.filter.any')} value={filters.source} onChange={(source) => onFilters({ ...filters, source })} options={(facets?.sources ?? []).map(({ value, count: many }) => ({ value, label: count(value.startsWith('database ') ? nameOf(value) : sourceWords(t, value), many) }))} />
-          <Filter label={t('studio.map.filter.owner')} none={t('studio.map.filter.any')} value={filters.owner} onChange={(owner) => onFilters({ ...filters, owner })} options={(facets?.owners ?? []).map(({ value, count: many }) => ({ value: value ?? 'none', label: count(ownerWord(t, value ?? undefined), many) }))} />
+          <Filter label={t('studio.map.filter.owner')} none={t('studio.map.filter.any')} value={filters.owner} onChange={(owner) => onFilters({ ...filters, owner })} options={owners} />
           <Filter label={t('companyMap.area')} none={t('studio.map.filter.any')} value={filters.area} onChange={(area) => onFilters({ ...filters, area })} options={(facets?.areas ?? []).map(({ value, count: many }) => ({ value: value ?? 'none', label: count(value ?? t('companyMap.noArea'), many) }))} />
           <Filter label={t('studio.map.filter.risk')} none={t('studio.map.filter.any')} value={filters.risk} onChange={(risk) => onFilters({ ...filters, risk })} options={STUDIO_MAP_RISKS.map((risk) => ({ value: risk, label: count(t(`studio.map.risk.${risk}`), facets && (facets.risks.find(({ value }) => value === risk)?.count ?? 0)) }))} />
         </div>

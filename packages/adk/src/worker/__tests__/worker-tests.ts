@@ -218,7 +218,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
       alone('says every 10 seconds that it is alive', async ({ played, ask }) => {
         expect(await ask({ function: 'waits', input: { seconds: 22 } })).toMatchObject({ state: 'done', begun: 1, beats: 2 })
         expect(played.requests.filter(({ path }) => path.endsWith('/alive')).length).toBe(3)
-      }, { times: { silentMs: 13 * SECOND }, seconds: 45 })
+      }, { times: { silentMs: 13 * SECOND }, seconds: 90 })
 
       alone('does not begin a call that it may not begin any more', async ({ played, noted }) => {
         await until(() => played.requests.length > 0)

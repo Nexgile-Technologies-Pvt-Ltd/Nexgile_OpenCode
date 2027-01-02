@@ -5,6 +5,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'fs';
+import { saveFileSync } from '../../utils/files.ts';
 import { join, dirname } from 'path';
 import { getBundledAssetsDir } from '../../utils/paths.ts';
 import { readJsonFileSync } from '../../utils/files.ts';
@@ -55,7 +56,7 @@ export function loadAppTheme(): ThemeOverrides | null {
  */
 export function saveAppTheme(theme: ThemeOverrides): void {
   ensureConfigDir();
-  writeFileSync(APP_THEME_FILE, JSON.stringify(theme, null, 2), 'utf-8');
+  saveFileSync(APP_THEME_FILE, JSON.stringify(theme, null, 2));
 }
 
 // ============================================

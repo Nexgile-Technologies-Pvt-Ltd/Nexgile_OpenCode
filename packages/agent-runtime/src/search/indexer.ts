@@ -11,6 +11,7 @@ import type { Clock } from '../contracts/index.ts'
 import {
   addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, missingIndexOf, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
 } from '../store/index.ts'
+import { type WhereWaits, whereWaits } from '../waiting/index.ts'
 import type { VectorModels } from './models.ts'
 import { passageVectors } from './passages.ts'
 import { type ShelvedDocument, Shelves } from './shelves.ts'
@@ -83,17 +84,21 @@ export class SearchIndexer {
   private readonly holder = Bun.randomUUIDv7()
   private readonly shelves: Shelves
   private bell = Promise.withResolvers<void>()
+  private readonly where: WhereWaits
   /** Areas whose model did not answer. */
   private readonly paused = new Map<string, Pause>()
   private readonly told = new Map<string, { words: string; at: number }>()
 
   constructor(private readonly parts: SearchIndexerParts) {
     this.shelves = new Shelves(parts)
+    this.where = whereWaits(parts, 'search.where', ['searchWork'])
   }
 
-  /** There is a new release, or there are other settings: look now. */
-  ring(): void {
-    this.paused.clear()
+  /** There is a new release, a new document, or there are other settings: look now, in this area or in all of them. No list says that a shelf is new. */
+  ring(areaId?: string): void {
+    if (areaId === undefined) this.paused.clear()
+    else this.paused.delete(areaId)
+    this.where.lookAgain(areaId)
     this.bell.resolve()
   }
 
@@ -121,7 +126,7 @@ export class SearchIndexer {
     const works = new Ones(signal)
     while (!signal.aborted) {
       this.bell = Promise.withResolvers()
-      for (const areaId of areas()) void looks.run(areaId, () => this.said(areaId, signal, () => this.look(areaId, signal))).then(() => works.run(areaId, () => this.said(areaId, signal, () => this.work(areaId, signal))))
+      for (const areaId of await this.where.among(areas(), (one) => this.paused.has(one))) void looks.run(areaId, () => this.said(areaId, signal, () => this.look(areaId, signal))).then(() => works.run(areaId, () => this.said(areaId, signal, () => this.work(areaId, signal))))
       const over = new AbortController()
       await Promise.race([this.bell.promise, pause(clock, LOOK_EVERY_MS, AbortSignal.any([signal, over.signal])).catch(() => {})])
       over.abort()
@@ -369,7 +374,7 @@ export class SearchIndexer {
     const { store, clock, models } = this.parts
     if (!models.of(areaId)) return false
     const until = clock.now().getTime() + mostMs
-    this.ring()
+    this.ring(areaId)
     for (;;) {
       const isReady = await store.inArea(areaId, async (tx) => {
         const shelf = await takeShelf(tx, 'release', digest)

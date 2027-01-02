@@ -23,7 +23,8 @@
  */
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from '../utils/guarded-fs.ts';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from '../utils/guarded-fs.ts';
+import { saveFileSync } from '../utils/files.ts';
 import { basename, dirname, join } from 'node:path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { appendOutputLog } from '../output-logs/store.ts';
@@ -102,21 +103,14 @@ export function writeHooksJson(scope: HookFileScope, filePath: string, content: 
   replaceProjectFile(filePath, content);
 }
 
-/** Write a file atomically: a temp file next to it, then a rename. */
+/** As `writeFileSync`: whoever reads the file has the old or the new one. */
 export function writeFileAtomic(filePath: string, content: string): void {
   if (writerOverride) {
     writerOverride(filePath, content);
     return;
   }
   mkdirSync(dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, content, 'utf-8');
-  try {
-    renameSync(tmp, filePath);
-  } catch (error) {
-    rmSync(tmp, { force: true });
-    throw error;
-  }
+  saveFileSync(filePath, content);
 }
 
 /** Where a scope's migrated hook files go: `hooks.migrated/` next to `hooks/`. */

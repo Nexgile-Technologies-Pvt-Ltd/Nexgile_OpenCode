@@ -125,6 +125,8 @@ test('what a reader has to know about where the rows come from', () => {
   const behind = operationOf({ ...TABLE, behind: '10m', order: [{ column: 'order_no', direction: 'up' }] })
   expect(notesAbout(table, { behindSeconds: null, more: false })).toEqual([])
   expect(notesAbout(table, { behindSeconds: null, more: true })).toEqual(['There are more rows than the 5 that are asked for. The read names no order, so these are any of them.'])
+  expect(notesAbout(table, { behindSeconds: null, more: false, hides: { rows: false, values: false } })).toEqual([])
+  expect(notesAbout(table, { behindSeconds: null, more: false, hides: { rows: true, values: true } })).toEqual([expect.stringMatching(/^The database has rules for rows,/), expect.stringMatching(/^The database hides a value from this connection \(a mask\)/)])
   expect(notesAbout(behind, { behindSeconds: null, more: true })).toEqual(['The database is a copy, and what stands in it can be 10 minutes old.'])
   expect(notesAbout(behind, { behindSeconds: 0, more: false })).toEqual(['The database is a copy and is not behind.'])
   expect(notesAbout(behind, { behindSeconds: 600, more: false })).toEqual(['The database is a copy and can be 10 minutes behind.'])

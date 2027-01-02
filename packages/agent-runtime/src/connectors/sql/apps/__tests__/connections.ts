@@ -39,9 +39,10 @@ const SALESFORCE = `${DEV_SALESFORCE.site}.my.salesforce.com`
 const SERVICENOW = 'fabrikam.service-now.com'
 const DIGITS = [22, 6] as const
 
-export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?: object) => Promise<AppConnection>>> = {
-  async salesforce({ apps }, more = {}) {
-    const tables = ticked(company(3, 320, salesforce.idOf))
+/** `own`: other rows and fields in place of the small company. Each of them has a name of it, because each system has a place for those. */
+export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?: object, own?: readonly MadeUpTable[]) => Promise<AppConnection>>> = {
+  async salesforce({ apps }, more = {}, own = company(3, 320, salesforce.idOf)) {
+    const tables = ticked(own)
     const world = apps.openWorld(salesforce.startOf(tables))
     await world.do('salesforce', 'program', { person: 'victor' })
     return {
@@ -49,16 +50,15 @@ export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?:
       command: (name, input) => world.do('salesforce', name, input), names: salesforce.NAMES, tables, ignoresCase: true, digits: DIGITS, mayWrite: () => world.do('salesforce', 'program', { person: 'adam' }).then(() => ({})), ...over({ [SALESFORCE]: world.at(SALESFORCE) }),
     }
   },
-  sap({ apps }, more = {}) {
-    const tables = sap.asInSap(company(3, 320), 2)
+  sap({ apps }, more = {}, own = company(3, 320)) {
+    const tables = sap.asInSap(own, 2)
     const world = apps.openWorld(sap.startOf(tables, 2))
     return Promise.resolve({
       settings: settingsOf({ system: 'sap', host: DEV_SAP.host, services: sap.ownPath(sap.SERVICE, 2), client: DEV_SAP.client, user: 'VICTOR', ...more }), password: deskToken('sap', 'victor'),
       command: (name, input) => world.do('sap', name, input), names: sap.NAMES, tables, ignoresCase: false, ...over({ [DEV_SAP.host]: world.at(DEV_SAP.host) }),
     })
   },
-  servicenow({ business }, more = {}) {
-    const tables = company(3, 320, serviceNow.idOf)
+  servicenow({ business }, more = {}, tables = company(3, 320, serviceNow.idOf)) {
     const world = business.openWorld({ servicely: serviceNow.startOf(tables) } as never)
     return Promise.resolve({
       mayWrite: () => Promise.resolve({ settings: settingsOf({ system: 'servicenow', host: SERVICENOW, sign_in: 'password', user: 'olivia.owner', ...more }), password: 'made-up-servicely-olivia-password' }),
@@ -66,8 +66,8 @@ export const CONNECTIONS: Readonly<Record<AppSystem, (opened: OpenedApps, more?:
       names: serviceNow.NAMES, tables, ignoresCase: true, digits: DIGITS, ...over({ [SERVICENOW]: world.urls.servicely }),
     })
   },
-  async dynamics({ apps }, more = {}) {
-    const tables = dynamics.asInDynamics(company(3, 320, dynamics.idOf))
+  async dynamics({ apps }, more = {}, own = company(3, 320, dynamics.idOf)) {
+    const tables = dynamics.asInDynamics(own)
     const world = apps.openWorld(dynamics.startOf(tables))
     await world.do('dynamics', 'role', { person: 'app', writes: false })
     return {

@@ -398,36 +398,39 @@ describe('the parts of the page', () => {
     expect(askedName(' Budget 2026 ')).toBe('Budget 2026')
     expect(askedName('"Tariffs 2026.xlsx"')).toBe('Tariffs 2026.xlsx')
     expect(askedName('x'.repeat(256))).toBe('')
-    expect(render(<NamedFiles files={[]} />)).toBe('')
-    const html = render(<NamedFiles files={[{ id: 'f1', name: 'Budget 2026.xlsx' }, { id: 'f2', name: '<b>.txt' }]} hrefOf={(id) => `/text/${id}`} />)
+    expect(render(<NamedFiles files={[]} isMore={false} />)).toBe('')
+    const html = render(<NamedFiles files={[{ id: 'f1', name: 'Budget 2026.xlsx' }, { id: 'f2', name: '<b>.txt' }]} isMore={false} hrefOf={(id) => `/text/${id}`} />)
     expect(textOf(html)).toContain('Files with these words in their name')
     expect(html).toContain('href="/text/f1"')
     expect(html).toContain('&lt;b&gt;.txt')
+    expect(html).not.toContain('data-found-more')
+    // the files are the first of those with the name: the list says so
+    expect(textOf(render(<NamedFiles files={[{ id: 'f1', name: 'Budget 2026.xlsx' }, { id: 'f2', name: 'Budget 2027.xlsx' }]} isMore />))).toContain('The first 2 are shown. Type more words to find others.')
   })
 
   test('names that could not be read are no "nothing": why is kept beside the passages; a place that is not theirs has nothing to miss', async () => {
     const file = { id: 'f1', name: 'Budget 2026.xlsx' }
-    expect(await askNames(async () => [file], '"Budget"')).toEqual({ files: [file], problem: null })
+    for (const isMore of [false, true]) expect(await askNames(async () => ({ files: [file], isMore }), '"Budget"')).toEqual({ files: [file], isMore, problem: null })
     const fails = (status: number, code: string) => async () => Promise.reject(new PlatformApiError({ status, code: code as never, message: 'x' }))
     expect(await askNames(fails(500, 'internal'), 'Budget')).toMatchObject({ files: [], problem: { key: 'specs.project.notRead.fileNames' } })
-    expect(await askNames(fails(403, 'forbidden'), 'Budget')).toEqual({ files: [], problem: null })
+    expect(await askNames(fails(403, 'forbidden'), 'Budget')).toEqual({ files: [], isMore: false, problem: null })
     // too long for a name: nobody is asked
-    expect(await askNames(fails(500, 'internal'), 'x'.repeat(256))).toEqual({ files: [], problem: null })
+    expect(await askNames(fails(500, 'internal'), 'x'.repeat(256))).toEqual({ files: [], isMore: false, problem: null })
   })
 
   test('a search without the names says "nothing matches" only once they are read', () => {
     const where = { headingRef: null } as unknown as KnowledgeWhere
     const page = (named: NamedAnswer, hits: KnowledgeHit[] = []) => render(<KnowledgeSearchPage where={where} text="ladder" search={{ state: 'done', query: 'ladder', hits, named, notChecked: [] }} hrefOf={() => null} onAgain={() => {}} onClear={() => {}} />)
     const problem = { key: 'specs.project.notRead.fileNames', retryable: true } as unknown as NamedAnswer['problem']
-    const nothing = page({ files: [], problem: null })
+    const nothing = page({ files: [], isMore: false, problem: null })
     expect(nothing).toContain('data-nothing-found')
     expect(nothing).not.toContain('could not be read')
-    const without = page({ files: [], problem })
+    const without = page({ files: [], isMore: false, problem })
     expect(without).toContain('Which files have these words in their name could not be read.')
     expect(without).toContain('0 passages found')
     expect(without).not.toContain('data-nothing-found')
     const hit: KnowledgeHit = { fileId: FILE, name: 'Prices.md', version: 1, projectId: PROJECT, folderPath: [], headingPath: [], snippet: 'A ladder costs four euros', score: 0.5 }
-    expect(page({ files: [], problem }, [hit])).toContain('A ladder costs four euros')
+    expect(page({ files: [], isMore: false, problem }, [hit])).toContain('A ladder costs four euros')
   })
 
   test('a hit shows the words of its passage, without the marks of Markdown; a plain text file is shown as it is', () => {
@@ -491,7 +494,7 @@ describe('the parts of the page', () => {
 
   test('DRD-11: attached files that are not here are counted, with their names in the list', () => {
     const report: KnowledgeReadingNote[] = [{ code: 'attachments_left_out', count: 2, places: ['song.mp3', 'the 3rd file'] }]
-    expect(textOf(render(<ReadingNoteLine name="Offer.eml" report={report} />))).toContain('Files attached to this email are not here (2).')
+    expect(textOf(render(<ReadingNoteLine name="Offer.eml" report={report} />))).toContain('Files attached to this one are not here (2).')
     expect(textOf(render(<ReadingNoteList id="notes" name="Offer.eml" report={report} />))).toContain('Where: song.mp3, the 3rd file.')
   })
 

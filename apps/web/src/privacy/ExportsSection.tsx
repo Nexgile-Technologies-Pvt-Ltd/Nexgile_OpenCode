@@ -4,6 +4,8 @@
  * the organisation's page, who asked; a ready export the person asked for has Download, which opens a fresh link.
  */
 import { LoadingRows } from '../shell/LoadingState'
+import { LINK } from '../cloud/looks'
+import { guidePath } from '../guides/guides'
 import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, CalendarClock, Clock3, Database, Download, History, LoaderCircle, ShieldCheck } from 'lucide-react'
@@ -71,6 +73,9 @@ function OrgExportHeader({ action }: { action: ReactNode }) {
       <p className="text-label-sm text-tertiary">{t('web.privacy.org.exportDescription')}</p>
       <p className="mt-2 text-label-sm text-tertiary" data-export-left-out="">
         {t('web.privacy.org.leftOut')}
+      </p>
+      <p className="mt-2 text-label-sm">
+        <a href={guidePath('leaving')} target="_blank" rel="noreferrer noopener" className={LINK} data-export-guide="">{t('web.privacy.org.guide')}</a>
       </p>
     </SettingsCard>
   )

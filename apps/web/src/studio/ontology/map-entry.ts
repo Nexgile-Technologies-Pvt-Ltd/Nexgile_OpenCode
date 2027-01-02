@@ -34,7 +34,7 @@ export interface MapEntry extends MapItem, Same, Partial<OfProjectEntry>, Partia
 type Facets = StudioMapList['facets']
 export interface MapEntries extends Omit<StudioMapList, 'version' | 'entries' | 'facets' | 'settings' | 'mayDecide' | 'approvedByYou'> {
   entries: MapItem[]
-  facets: Omit<Facets, 'kinds'> & { kinds: { value: MapKind; count: number }[]; areas?: CompanyMapList['facets']['areas'] }
+  facets: Omit<Facets, 'kinds' | 'owners'> & { kinds: { value: MapKind; count: number }[]; owners: CompanyMapList['facets']['owners']; areas?: CompanyMapList['facets']['areas'] }
   settings: StudioMapList['settings'] & { alone?: boolean }
   mayDecide?: boolean
   may?: CompanyMapList['may']

@@ -345,6 +345,11 @@ export async function urgentFixesBeside(tx: OrgTx, projectId: string, limit: num
   return rows.map((r) => ({ ...r, recordedAt: iso(r.recordedAt)! }))
 }
 
+export async function countUrgentFixes(tx: OrgTx, projectId: string): Promise<number> {
+  const [row] = await tx.named('specs.change_requests.urgent_fixes_count')<{ fixes: number }>`select count(*)::int as fixes from urgent_fixes where org_id = ${tx.orgId} and project_id = ${projectId}`
+  return row!.fixes
+}
+
 // ---- settings and frozen versions ----
 
 /** The project's settings, with the default for each one it did not change (or that no longer fits). */

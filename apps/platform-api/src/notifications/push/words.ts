@@ -68,8 +68,8 @@ const nameOf = (item: PushItem): string | null => {
 }
 
 /** `items`: what the group has to say now, the newest last; at least one. */
-export function pushWords(group: string, items: readonly PushItem[], shows: PushShows, given: Omit<RenderContext, 'preferencesPath' | 'unsubscribeUrl' | 'unsubscribeAllUrl'>, wait: ThreadWait | null = null): PushWords {
-  const ctx = inSpaceWording({ ...given, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null })
+export function pushWords(group: string, items: readonly PushItem[], shows: PushShows, given: Omit<RenderContext, 'replyTo' | 'preferencesPath' | 'unsubscribeUrl' | 'unsubscribeAllUrl'>, wait: ThreadWait | null = null): PushWords {
+  const ctx = inSpaceWording({ ...given, replyTo: null, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null })
   const say = (key: string, params: Record<string, unknown> = {}) => sentence(ctx, { key: `${P}.${key}`, params })
   const last = items[items.length - 1]!
   const count = items.length

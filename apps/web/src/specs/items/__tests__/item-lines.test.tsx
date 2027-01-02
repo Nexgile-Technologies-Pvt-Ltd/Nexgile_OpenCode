@@ -126,7 +126,7 @@ describe('the lines of an item', () => {
   const tick = { criterion: null, text: 'Every item is there', by: { id: ME, name: 'Dana Owner' }, at: '2026-12-01T09:00:00.000Z' }
   const item = (more: Partial<WorkItemDetail> = {}) => workItem({ description: { purpose: '', acceptance: ['Every item is there', 'The higher number wins'], outOfScope: '' }, criteria: [{ id: '1.2', text: 'WHEN a user signs in' }, { id: '1.9', text: null }] as never, ticks: [], ...more })
   const state = (all: LineTests[], more: Partial<LineTestsState> = {}): LineTestsState => ({ status: 'ready', all, of: (line) => all.find((one) => one.criterion === line.criterion && (one.criterion !== null || one.text === line.text)) ?? null, runs: true, mayWrite: true, retry: () => {}, change: async () => null, ...more })
-  const lines = (more: Partial<ItemLinesProps> = {}) => render(<ItemLines item={item()} orgSlug="acme-dev" projectKey="NEX" withOwn tests={{ state: null, onDraft: null, find: async () => [] }} onTick={async () => {}} now={NOW} locale="en" {...more} />)
+  const lines = (more: Partial<ItemLinesProps> = {}) => render(<ItemLines item={item()} orgSlug="acme-dev" projectKey="NEX" withOwn tests={{ state: null, onDraft: null, find: async () => ({ items: [], isMore: false }) }} onTick={async () => {}} now={NOW} locale="en" {...more} />)
   const with3 = state([aLine('passed', { counts: { ...none, active: 1, passed: 1 }, tests: [aTest(1)] }), aLine('failed', { text: 'The higher number wins', counts: { ...none, active: 2, failed: 1, passed: 1 } }), aLine('none', { criterion: '1.2', text: 'WHEN a user signs in' })])
 
   test('stand alone while tests are off: no chip, no gap, and a person can tick them all the same', () => {
@@ -140,19 +140,19 @@ describe('the lines of an item', () => {
 
   test('say what a run found, with the way to it: the tick is offered where it held', () => {
     const all = state([aLine('none', { tried: aTry('holds') }), aLine('none', { text: 'The higher number wins', tried: aTry('does_not_hold') }), aLine('none', { criterion: '1.2', text: 'WHEN a user signs in' })])
-    const html = lines({ tests: { state: all, onDraft: null, find: async () => [] } })
+    const html = lines({ tests: { state: all, onDraft: null, find: async () => ({ items: [], isMore: false }) } })
     expect([...html.matchAll(/data-item-tried="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['holds', 'does_not_hold'])
     expect(html.match(/href="\/o\/acme-dev\/specs\/NEX\/items\/NEX-\d+\/runs\/run-1"/g)).toHaveLength(2)
     expect(html.split(en('specs.workItems.lines.tickNow'))).toHaveLength(2)
     expect(html).not.toContain('data-item-passed')
     // Somebody who may not tick reads it too
-    expect(textOf(lines({ onTick: null, tests: { state: all, onDraft: null, find: async () => [] } }))).toContain('Held when Cowork tried it in the app, 2 hours ago')
-    expect(lines({ onTick: null, tests: { state: all, onDraft: null, find: async () => [] } })).not.toContain(en('specs.workItems.lines.tickNow'))
+    expect(textOf(lines({ onTick: null, tests: { state: all, onDraft: null, find: async () => ({ items: [], isMore: false }) } }))).toContain('Held when Cowork tried it in the app, 2 hours ago')
+    expect(lines({ onTick: null, tests: { state: all, onDraft: null, find: async () => ({ items: [], isMore: false }) } })).not.toContain(en('specs.workItems.lines.tickNow'))
   })
 
   test('of an item that is done: what held has its check mark and asks for nothing; what did not, and what nobody checked, keeps its circle', () => {
     const all = state([aLine('none', { tried: aTry('holds') }), aLine('none', { text: 'The higher number wins', tried: aTry('does_not_hold') }), aLine('passed', { criterion: '1.2', text: 'WHEN a user signs in', counts: { ...none, active: 1, passed: 1 } })])
-    const of = (status: WorkItemDetail['status']) => lines({ item: item({ status }), tests: { state: all, onDraft: null, find: async () => [] } })
+    const of = (status: WorkItemDetail['status']) => lines({ item: item({ status }), tests: { state: all, onDraft: null, find: async () => ({ items: [], isMore: false }) } })
     const count = (html: string) => [html.match(/data-item-held/g)?.length ?? 0, html.match(/role="checkbox"/g)?.length ?? 0, html.split(en('specs.workItems.lines.tickNow')).length - 1]
     expect(count(of('in_review'))).toEqual([0, 3, 2])
     // the third is a criterion that is gone from its document
@@ -161,20 +161,20 @@ describe('the lines of an item', () => {
   })
 
   test('have their chips, and a passed one offers the tick', () => {
-    const html = lines({ tests: { state: with3, onDraft: null, find: async () => [] } })
+    const html = lines({ tests: { state: with3, onDraft: null, find: async () => ({ items: [], isMore: false }) } })
     expect([...html.matchAll(/data-line-tests="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['passed', 'failed', 'none'])
     expect(html.match(/data-item-passed/g)).toHaveLength(1)
     expect(textOf(html)).toContain('Test passed today')
     expect(textOf(html)).toContain(en('specs.workItems.lines.tickNow'))
     // Ticked: nothing is offered any more, and it says who did it
-    const ticked = lines({ item: item({ ticks: [tick] }), tests: { state: with3, onDraft: null, find: async () => [] } })
+    const ticked = lines({ item: item({ ticks: [tick] }), tests: { state: with3, onDraft: null, find: async () => ({ items: [], isMore: false }) } })
     expect(ticked).not.toContain('data-item-passed')
     expect(ticked).toContain('aria-checked="true"')
     expect(textOf(ticked)).toContain('Ticked by Dana Owner')
   })
 
   test('a Viewer sees the chips and the ticks and has nothing to press but the chips', () => {
-    const html = lines({ item: item({ ticks: [{ ...tick, by: null }] }), onTick: null, tests: { state: { ...with3, mayWrite: false }, onDraft: null, find: async () => [] } })
+    const html = lines({ item: item({ ticks: [{ ...tick, by: null }] }), onTick: null, tests: { state: { ...with3, mayWrite: false }, onDraft: null, find: async () => ({ items: [], isMore: false }) } })
     expect(html).not.toContain('role="checkbox"')
     expect(html).not.toContain(en('specs.workItems.lines.tickNow'))
     expect(html.match(/<button/g)).toHaveLength(3)
@@ -183,9 +183,9 @@ describe('the lines of an item', () => {
   })
 
   test('while they are read a place is kept for each chip; when they cannot be read one sentence says so', () => {
-    const reading = lines({ tests: { state: state([], { status: 'loading' }), onDraft: null, find: async () => [] } })
+    const reading = lines({ tests: { state: state([], { status: 'loading' }), onDraft: null, find: async () => ({ items: [], isMore: false }) } })
     expect(reading.match(/<button[^>]*data-waiting=""[^>]*aria-busy="true"[^>]*aria-expanded="false"/g)).toHaveLength(4)
-    const failed = lines({ tests: { state: state([], { status: 'error' }), onDraft: null, find: async () => [] } })
+    const failed = lines({ tests: { state: state([], { status: 'error' }), onDraft: null, find: async () => ({ items: [], isMore: false }) } })
     expect(failed).not.toContain('item-chip')
     expect(failed.match(/data-item-tests-failed/g)).toHaveLength(1)
   })

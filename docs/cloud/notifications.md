@@ -53,6 +53,7 @@ an agent said or a credential.
 | `thread.coordinator_posted` | agents | PLT-15 | the same | on | off | The coordinator posted in a project's chat. |
 | `thread.reminder` | agents | PLT-15 | the workspace's owner and editors | on | on | Once for each wait, also when the workspace starts again. Not its viewers. |
 | `workspace.failed` | agents | PLT-07 | the workspace's owner, and owners and admins | on | on | |
+| `workspace.machine_ending` | agents | MCH-11 | everybody who may change files in the workspace, without whoever did it | on | on | An administrator empties the [machine](own-machines.md) on which it runs, and when. Another time takes the place of the message before. Not for the workspaces of agents. |
 | `workspace.asked_for` | agents | TIM-4 | whoever's work has the workspace: a workspace's owner, or the person who asked the agent | on | off | All workspaces are busy, somebody waits for one and asks whether this one can be stopped ([who is busy](workspaces-and-runners.md#who-is-busy)). It says who asks, and stops nothing. Once an hour for each person who asks and workspace. |
 | `chat.shared` | agents | SHW-4 | the person with whom somebody shared a chat | on | on | Who shared it, what it is called, and whether they may write in it ([share one chat](share-a-chat.md)). Not for the people of a group, nor when it is changed or ends. |
 | `workspace.task_full` | agents | AUT-5 | the workspace's owner | on | on | A [limit of a scheduled task](task-limits.md) skipped starts: which limit, how many, and when there is room again. Once a day for each task, a minute after the first one. |
@@ -323,6 +324,8 @@ translates with `tHtml`, which escapes every value (`& < > " '`), the text part 
   the button is the cell of a table (`inMailWidth` and `mailButton` in `packages/agent-spec/src/mails/form.ts`; the
   emails of the Runtime and the designs of Studio use the same two). Every other program gets a width that fits a
   telephone. Before the heading stands the first sentence, hidden: lists of emails show it beside the subject.
+- People press Reply under "Anna asks you ...", and think that Anna gets it. So the first line of every footer says who gets
+  a reply: nobody, or the mailbox of `PLATFORM_EMAIL_REPLY_TO`, and never the people whom the email names.
 - `Auto-Submitted` and `X-Auto-Response-Suppress` say that a program wrote the email, so nobody's holiday reply comes back.
 - A name or a title leads nowhere. A mail program makes a link of everything that looks like an address, so an
   organisation called "Claim at shop.example" could send strangers there with an invitation. `asRead` in `layout.ts`
@@ -345,7 +348,7 @@ writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample
 
 ### Digests
 
-A batched type (`member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
+A batched type (`company_map.watch_stopped`, `member.joined`, `join_request.made`, `role_request.made`, `thread.finished`, `thread.turn_finished`, `specs.comment.replied`,
 `specs.suggestion.decided`, `specs.suggestion.proposed`, `specs.work_item.assigned`, `specs.open_point.assigned`, `specs.test_case.assigned`,
 `specs.test_bug.assigned`, `studio.agents.nobody`, `studio.answer.not_right`, `studio.finding.given`, `studio.library.decided`, `studio.note.named`, `studio.promotion.decided`, `studio.proposal.decided`, `studio.release.decided`, `studio.rules.decided`,
 `studio.unit.no_administrator`) waits 10 minutes in the outbox. When the

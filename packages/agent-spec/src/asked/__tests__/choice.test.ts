@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { columnsIn } from '../../meanings/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { type Askable, askableOf, checkQuestion, COUNTED_MORE, everyTableOf, type CheckedQuestion } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, COUNTED_MORE, everyTableOf, tellTables, type CheckedQuestion } from '../index.ts'
 
 const COMPANY = fixture('one-customer')
 const IDS = Object.keys(COMPANY.objects).filter((id) => !Object.hasOwn(COMPANY.things, id))
@@ -52,6 +52,29 @@ describe('rows of another table that choose', () => {
     for (const way of ways) expect([way, short(good(`${CUSTOMERS} ${way}`))]).toEqual([way, ['with t1 invoice (t1.customer_no=t0.account_no) where t1.net_amount']])
     for (const way of [`not ${ways[0]!}`, ways[2]!.replace(' in ', ' not in '), `not ${ways[2]!}`]) expect([way, short(good(`${CUSTOMERS} ${way}`))]).toEqual([way, ['without t1 invoice (t1.customer_no=t0.account_no) where t1.net_amount']])
   })
+  test('"names none, or one that we do not have": an empty column finds nothing in the other table either, so the OR before NOT EXISTS goes', () => {
+    const NONE = 'not exists (select 1 from plant p where p.werks = c.delivering_plant)'
+    for (const way of [`c.delivering_plant is null or ${NONE}`, `${NONE} or is_missing(c.delivering_plant)`, `delivering_plant is null or c.delivering_plant = '' or ${NONE}`, 'c.delivering_plant is null or c.delivering_plant not in (select p.werks from plant p)'])
+      expect([way, short(good(`${CUSTOMERS} c.country = 'DE' and (${way})`))]).toEqual([way, ['without t1 plant (t1.werks=t0.delivering_plant)']])
+    // another column, another condition, and rows that are there say something else, and are refused as before
+    for (const way of [`c.country is null or ${NONE}`, `c.credit_limit > 5 or ${NONE}`, `c.delivering_plant is not null or ${NONE}`, `c.delivering_plant is null or ${NONE.replace('not ', '')}`, `c.delivering_plant is null or ${NONE} or ${NONE}`])
+      expect([way, refused(`${CUSTOMERS} ${way}`).code]).toEqual([way, 'not_allowed'])
+  })
+  test('whoever looks for the one row that a column names hears nothing of the rows that the numbers of the company leave out: one that is closed is there all the same', () => {
+    const askable: Askable = { ...LEAD, numbers: [0, 1].map((at) => ({ ...LEAD.numbers[0]!, id: `made-${at}`, name: `made_${at}`, table: 'plant', written: { ...LEAD.numbers[0]!.written, where: 'country != "XX"' } })) }
+    const notes = (way: string) => good(`${CUSTOMERS} ${way}`, askable).notes.filter((note) => note.startsWith(COUNTED_MORE)).length
+    expect(notes('not exists (select 1 from plant p where p.werks = c.delivering_plant)')).toBe(0)
+    expect(notes('c.delivering_plant not in (select p.werks from plant p)')).toBe(0)
+    expect(notes('exists (select 1 from plant p where p.werks = c.delivering_plant)')).toBe(1)
+    expect(notes("not exists (select 1 from plant p where p.werks = c.delivering_plant and p.werks <> '1')")).toBe(1)
+  })
+  test('a number is written as it stands, and not made alike by hand: the link does that, and says so', () => {
+    for (const made of ["right('000' || c.delivering_plant, 4)", "replace(c.delivering_plant, '-', '')", "lpad(c.delivering_plant, 4, '0')"])
+      expect(refused(`${CUSTOMERS} exists (select 1 from plant p where p.werks = ${made})`).message).toContain('write the two as they stand, such as ticket.customer = customer.number: the link of the map says how the two are made alike')
+    expect(tellTables(LEAD, ['customers'], 100_000, 20).text).toContain('Links, the only ways to JOIN. The link makes its two sides alike')
+    // and where no link has rules for keys, nothing is said of them
+    expect(tellTables({ ...LEAD, links: LEAD.links.map(({ keys: _keys, ...link }) => link) }, ['customers'], 100_000, 20).text).toContain('Links, the only ways to JOIN:\n')
+  })
   test('several of them, and tables inside that are brought together by JOIN, whichever stands first', () => {
     expect(short(good(`${CUSTOMERS} exists (${INVOICE}) and not exists (select 1 from plant p where p.werks = c.delivering_plant)`))).toEqual(['with t1 invoice (t1.customer_no=t0.account_no)', 'without t2 plant (t2.werks=t0.delivering_plant)'])
     const plants = 'with t1 plant (t1.werks=t0.delivering_plant) t2 parcel (t2.depot=t1.werks) where t2.country'
@@ -91,7 +114,8 @@ describe('what is refused, with what to write', () => {
     ['with GROUP BY', `${CUSTOMERS} exists (select 1 from invoice i where i.customer_no = c.account_no group by i.country)`, 'not_allowed', 'has only FROM, JOIN and WHERE. Here stands "group". To choose by a count or an average of other rows, bring their table in with JOIN'],
     ['with LIMIT', `${CUSTOMERS} c.account_no in (select i.customer_no from invoice i limit 5)`, 'not_allowed', 'has only FROM, JOIN and WHERE'],
     ['without an end', `${CUSTOMERS} exists (select 1 from invoice i`, 'unfinished', 'has no end'],
-    ['a condition about both', `${CUSTOMERS} exists (${INVOICE} and i.net_amount > c.credit_limit)`, 'not_allowed', 'Put the one with "c.credit_limit" outside.'],
+    ['a condition about both', `${CUSTOMERS} exists (${INVOICE} and i.net_amount > c.credit_limit)`, 'not_allowed', 'Leave EXISTS out: JOIN invoice i ON this link, and put the condition into WHERE of the query itself. When a row has several of invoice, count(DISTINCT …) counts it once.'],
+    ['a span of days between the two', `${CUSTOMERS} exists (select 1 from invoice where invoice.customer_no = c.account_no and days_between(day, c.credit_limit) < 14)`, 'not_allowed', 'Leave EXISTS out: JOIN invoice ON this link'],
     ['a condition about the one outside', `${CUSTOMERS} exists (${INVOICE} and c.country = 'DE')`, 'not_allowed', 'Put the one with "c.country" outside.'],
     ['the same name twice', `select i.country from invoice i join customer c on c.account_no = i.customer_no where exists (select 1 from parcel i)`, 'two_meanings', '"i" is a table of the query outside already'],
     ['two columns behind IN', `${CUSTOMERS} c.account_no in (select i.customer_no, i.country from invoice i)`, 'wrong_arguments', 'SELECT with one column'],
@@ -103,6 +127,21 @@ describe('what is refused, with what to write', () => {
     const found = refused(sql)
     expect(found.code).toBe(code as typeof found.code)
     expect(found.message).toContain(words)
+  })
+  test('rows of a table that belong to nothing of the thing that it is a part of: what it says to write is understood', () => {
+    expect(refused('select count(*) from client where not exists (select 1 from customer c where c.name = client.name)').message).toContain('customer is made of client and other tables, so a row of customer has the columns of client already. Leave client out, and take its columns from customer. To look for rows of client that belong to no customer, write NOT EXISTS with c.account_no = client.ref.')
+    good('select count(*) from client where not exists (select 1 from customer c where c.account_no = client.ref)')
+  })
+  test('rows of one table beside others of the same: the name of the table is the one around EXISTS when the inner one has another, and both begin with what they lead to', () => {
+    const { message } = refused('select count(*) from invoice where during(invoice.day, \'2026\') and not exists (select 1 from invoice a where a.customer_no = invoice.customer_no and a.day < \'2026-01-01\')')
+    expect(message).toContain('Both are rows of invoice, and no link leads from one of them to another. Begin with what both lead to: FROM customer, with one EXISTS for each of them: EXISTS (SELECT 1 FROM invoice a WHERE a.customer_no = customer.account_no AND …).')
+    // and what it says to write is understood
+    good("select count(*) from customer where exists (select 1 from invoice where invoice.customer_no = customer.account_no and during(invoice.day, '2026')) and not exists (select 1 from invoice where invoice.customer_no = customer.account_no and invoice.day < '2026-01-01')")
+  })
+  test('a name that stands inside of EXISTS and is used outside of it, with the way to count these rows', () => {
+    const { message, at } = refused(`select c.country from customer c where exists (select 1 from invoice i where i.customer_no = c.account_no) group by c.country having avg(i.net_amount) < 3`)
+    expect([message, at]).toEqual(['"i" stands inside of EXISTS alone, where its rows only choose, and nothing outside can name it. For a count, a sum or an average of them, as in HAVING avg(i.…) < 3, bring invoice in with JOIN and leave the EXISTS out.', 'i.net_amount'])
+    expect(refused(`select nobody.name from customer c where exists (${INVOICE})`).message).toContain('"nobody" is no table of this query.')
   })
   test('of a table of which the person sees nothing', () => {
     const closed = askableOf({ ...COMPANY, objects: { ...COMPANY.objects, invoice: { ...COMPANY.objects.invoice!, questions: { ...COMPANY.objects.invoice!.questions!, rows: [{ who: 'role:nobody', all: true }] } } } }, IDS, () => true, ['finance-lead'], ACROSS)

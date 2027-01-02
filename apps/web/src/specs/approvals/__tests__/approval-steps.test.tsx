@@ -5,7 +5,7 @@
  * Approvals tab of a project's settings.
  */
 import { describe, expect, test } from 'bun:test'
-import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy, type ApprovalStep, type ApprovalTemplate, type SpecApprovalStepStatus, type SpecPhaseApproval, type SpecPhaseStatus, VersionCompare } from '@nexgile/platform-client'
+import { APPROVAL_LIMITS, DEFAULT_APPROVAL_POLICY, SpecApprovals, type ApprovalPolicy, type ApprovalStep, type ApprovalTemplate, type SpecApprovalStepStatus, type SpecPhaseApproval, type SpecPhaseStatus, VersionCompare } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { ApprovalsSettingsView, templateProblem } from '../ApprovalsSettings'
@@ -303,6 +303,12 @@ describe('the Approvals panel with steps', () => {
     expect(text).toContain('The approval of Lena Legal on Requirements was withdrawn: a step sent the file back')
     expect(text).not.toContain('withdrew their approval')
     expect(text).not.toContain('requirements.md')
+  })
+
+  test('a history that is as long as one answer says that older ones are in the audit log', () => {
+    const of = (count: number) => textOf(render(<ApprovalsHistory approvals={view({}, { history: { approvals: Array.from({ length: count }, (_, i) => approval(i + 1)), reopens: [], reviewRequests: [] } })} now={NOW} />))
+    expect(of(APPROVAL_LIMITS.historyListed - 1)).not.toContain('Older ones')
+    expect(of(APPROVAL_LIMITS.historyListed)).toContain('The newest 200 approvals, reopenings and returns are listed here. Older ones are kept in the audit log.')
   })
 
   test('IMP-1: an approval says how many entries of its impact report nobody had looked at, with a way to the report', () => {

@@ -18,6 +18,7 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 | Option | What it does |
 | --- | --- |
 | `--way tables`, `--way notes` or `--way map` | What the agent knows beside the tables: nothing, the notes that people write at tables and words, or the right map of the company, over which one question goes to several sources. Without it, all three with a real model |
+| `--way draft` | The agent drafts the map first, with the papers of the company, and somebody approves all of it without reading it. Then the same questions are asked. So it is the least that a draft is worth. Needs a real model, and is not one of the three |
 | `--runs 3` | How often. With a real model three times, if you say nothing |
 | `--people all` | Asks also as the two people who may not see everything. The programs are always measured with all three |
 | `--only open-claims,stars-2026` | Only these questions, while you repair something. Such a run is not written down |
@@ -96,7 +97,7 @@ bun run map:drafts --papers --model deepseek-flash --key DEEPSEEK_API_KEY   # it
 
 `--show` says each entry that is not right, `--language de` lets it write in German, `--most 5` is the most that one draft may cost, and `--number` and `--write` are those of `map:measure`.
 
-- **Right before a person looks:** the entry is true, and belongs in the map. The names and the sentences of a model are read by a person, and not counted: **Named** says how many tables got a name and a sentence.
+- **Right before a person looks:** the entry is true, and belongs in the map. The names and the sentences of a model are read by a person, and not counted: **Named** says how many tables got a name and a sentence in the language of the draft.
 - **Numbers** are counted in the runs that read the papers of the company too. The draft and the right map have to give the same value for November, for the third quarter and for all there is, however the formula is written. **By another day** counts the same rows on another day. **Wrong** has the name of a number of the right map and gives something else. Numbers that nobody in the right map has are not counted.
 - **Minutes of a person** are a guess from before the first run, as in the [comparison of ways to draft](compare-drafts.md#what-is-counted): to read each entry, to take out a wrong one, to write a missing one, one minute for each question and half a minute for each open point. **By hand** is the same guess for somebody who writes these entries from nothing. Numbers and words are not in it.
 
@@ -162,7 +163,7 @@ bun run map:wrong                                                 # the programs
 bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real model for what the programs do not find, three runs
 ```
 
-`--said number` writes only the right number, `--said words` only a sentence without a number, and without it somebody writes both. `--only letters-for-claims` takes some of the mistakes of `scripts/company-map/mistakes.yaml`. `--runs 3`, `--most 2` and `--write` are those of `map:measure`. Whoever asks the questions makes no mistake here, so that whatever is wrong is a mistake of the map.
+`--said number` writes only the right number, `--said words` only a sentence without a number, and without it somebody writes both. With `--language de` somebody asks and says it in German (also `fr`, `hi`, `ja` and `ar`), over the same English map. `--only letters-for-claims` takes some of the mistakes of `scripts/company-map/mistakes.yaml`. `--runs 3`, `--most 2` and `--write` are those of `map:measure`. Whoever asks the questions makes no mistake here, so that whatever is wrong is a mistake of the map.
 
 - **Found and repaired:** after the change was approved, the same question gets the right answer. At least 8 of 10 are wanted.
 - **By a program alone:** nobody asked a model for it, because one small change of the entry gave the right number and made no known answer wrong.
@@ -172,6 +173,11 @@ bun run map:wrong --model deepseek-flash --key DEEPSEEK_API_KEY   # with a real 
 
 | Day | Commit | Model | Somebody says | Run | Found and repaired | By a program alone | Known answers right before | After | Worse in silence | Calls of the model | US$ | The longest, s | Not repaired |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in Arabic | 1 | 10 of 10 | 0 | 50 of 100 | 94 | 0 | 43 | 0.026 | 27.6 | none |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in Hindi | 1 | 9 of 10 | 0 | 50 of 100 | 80 | 0 | 36 | 0.0348 | 21.7 | cancelled-orders (nothing) |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in Japanese | 1 | 10 of 10 | 0 | 50 of 100 | 94 | 0 | 40 | 0.039 | 24 | none |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in French | 1 | 10 of 10 | 0 | 50 of 100 | 94 | 0 | 38 | 0.0469 | 14.4 | none |
+| 2027-01-01 | `546237fa5` | `deepseek-flash` | why, without a number, in German | 1 | 10 of 10 | 0 | 50 of 100 | 94 | 0 | 42 | 0.0477 | 13.9 | none |
 | 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 3 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 42 | 0.0334 | 33.9 | none |
 | 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 2 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 38 | 0.0305 | 45 | none |
 | 2027-01-01 | `66433908a+` | `deepseek-flash` | why, without a number | 1 | 10 of 10 | 0 | 49 of 100 | 91 | 0 | 44 | 0.0566 | 42 | none |
@@ -372,6 +378,20 @@ Of the newest measurement of each model and way.
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-01, "This is wrong" said in other languages (#2477).** What somebody says about a wrong number can be in German, French, Hindi, Japanese and Arabic too (`bun run map:wrong --language ja`). One run each with `deepseek-flash` at `546237fa5`, in words and without a number:
+
+| Said in | Found and repaired | Known answers before and after | Worse in silence | Calls | US$ |
+| --- | --- | --- | --- | --- | --- |
+| German | 10 of 10 | 50 and 94 of 100 | 0 | 42 | 0.048 |
+| French | 10 of 10 | 50 and 94 | 0 | 38 | 0.047 |
+| Japanese | 10 of 10 | 50 and 94 | 0 | 40 | 0.039 |
+| Hindi | 9 of 10 | 50 and 80 | 0 | 36 | 0.035 |
+| Arabic | 10 of 10 | 50 and 94 | 0 | 43 | 0.026 |
+
+- **The explanation is in the language of whoever said it.** In the first Japanese run three of ten were in English. A sentence in another language is asked for again, at most twice. In these runs all that came are in the right one.
+- **One explanation is missing**, in German. The page shows that change without a sentence.
+- **The one that was not found** is the turnover with the cancelled orders, in Hindi: the agent read in the words of the map that they do not count, and did not see that the formula counts them. In the run before this one it found it.
 
 **2027-01-01, the same questions in other languages (#2477).** People ask in their own language over a map that the company wrote in English. All 120 questions have their German words now, and 40 of them (30 and 10, over all kinds) have French, Hindi, Japanese and Arabic ones. `--language` asks them. With `deepseek-flash` at `2d312cdb8`:
 

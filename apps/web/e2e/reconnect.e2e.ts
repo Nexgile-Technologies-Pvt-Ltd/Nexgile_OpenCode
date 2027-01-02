@@ -388,7 +388,8 @@ test.describe('offline and other tabs', () => {
     await other.goto('/account')
     const signedOutAt = Date.now()
     await platformClient(other.request).call('auth.signOut', {})
-    await page.waitForURL(url => url.pathname === '/sign-in', { timeout: 5_000 })
+    // The closed socket and the next request can both lead there, and the second ends the first on its way: `waitForURL` takes that for a failure
+    await expect(page).toHaveURL(url => url.pathname === '/sign-in', { timeout: 5_000 })
     expect(Date.now() - signedOutAt).toBeLessThan(5_000)
   })
 

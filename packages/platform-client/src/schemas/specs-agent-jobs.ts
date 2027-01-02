@@ -787,8 +787,8 @@ export const ListAgentJobsQuery = z.strictObject({
   documentId: Id.optional(),
   /** `active` is queued, dispatched and running; `final` the others. */
   status: z.enum([...AGENT_JOB_STATUSES, 'active', 'final']).optional(),
-  /** One kind's jobs (`group_feedback`: the inbox's newest Suggest themes run, SAG-05). */
-  kind: z.string().regex(/^[a-z][a-z_]{0,39}$/).optional(),
+  /** One kind's jobs (`group_feedback`: the inbox's newest Suggest themes run, SAG-05), or those of a few, with a comma between them. */
+  kind: z.string().regex(/^[a-z][a-z_]{0,39}(?:,[a-z][a-z_]{0,39}){0,9}$/).optional(),
   limit: z.coerce.number().int().min(1).max(AGENT_JOB_LIMITS.listMax).default(20),
   cursor: z.string().min(1).max(512).optional(),
 })

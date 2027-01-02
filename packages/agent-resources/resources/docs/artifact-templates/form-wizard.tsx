@@ -15,6 +15,9 @@ interface Answers {
   updates: boolean
 }
 
+/** `1,000` is a thousand, and `2,50` is no number: a box of type "number" would make 250 of it. */
+const amountOf = (text: string): number => Number(text.replace(/,(?=\d{3}\b)/g, ''))
+
 const EMPTY: Answers = { name: '', email: '', company: '', size: '', service: 'workshop', start: '', budget: '', goals: '', updates: true }
 
 const SIZES = [
@@ -50,7 +53,7 @@ const STEPS: { title: string; check: (answers: Answers) => Errors }[] = [
   {
     title: 'Service',
     check: answers => {
-      const budget = Number(answers.budget)
+      const budget = amountOf(answers.budget)
       return {
         ...(answers.start ? {} : { start: 'Pick a date to start.' }),
         ...(answers.budget === '' || (Number.isFinite(budget) && budget >= 0) ? {} : { budget: 'Write a number, or leave it empty.' }),
@@ -92,7 +95,7 @@ export default function App() {
     { question: 'Team size', answer: labelOf(SIZES, answers.size) },
     { question: 'Service', answer: labelOf(SERVICES, answers.service) },
     { question: 'Start', answer: answers.start },
-    { question: 'Budget', answer: answers.budget ? `$${Number(answers.budget).toLocaleString('en-US')}` : 'Not given' },
+    { question: 'Budget', answer: answers.budget ? `$${amountOf(answers.budget).toLocaleString('en-US')}` : 'Not given' },
     { question: 'Goals', answer: answers.goals.trim() || 'Not given' },
     { question: 'Updates by email', answer: answers.updates ? 'Yes' : 'No' },
   ]
@@ -199,7 +202,7 @@ export default function App() {
                     <Input type="date" value={answers.start} onChange={event => set('start', event.currentTarget.value)} />
                   </Field>
                   <Field label="Budget" hint="Optional." error={errors.budget}>
-                    <Input type="number" inputMode="decimal" prefix="$" value={answers.budget} onChange={event => set('budget', event.currentTarget.value)} />
+                    <Input className="ui-num" inputMode="decimal" prefix="$" value={answers.budget} onChange={event => set('budget', event.currentTarget.value)} />
                   </Field>
                 </Grid>
                 <Field label="What should the team be able to do afterwards?" hint="Optional.">

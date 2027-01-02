@@ -57,7 +57,7 @@ test('what became of a press is read out after the heading of the page that it l
 /** Each list in which people look for something: its area and page, the roles, the name of its field, and what stands there when nothing fits. */
 const LISTS: Record<string, { at: string; roles: string[]; field: string; nothing: string }> = {
   agents: { at: 'echo/agents?search=xyz', roles: ['operator'], field: 'Name, package or person', nothing: 'No agent fits.' },
-  runs: { at: 'finance/runs?search=xyz', roles: ['operator'], field: 'Case, receipt or number of a run', nothing: 'No run fits.' },
+  runs: { at: 'finance/runs?search=xyz', roles: ['operator'], field: 'Case or a number', nothing: 'No run fits.' },
   inbox: { at: 'finance/inbox?search=xyz', roles: ['approver'], field: 'Case or number of a run', nothing: 'Nothing that waits for you fits.' },
   people: { at: 'finance/access?person=xyz', roles: ['administrator'], field: 'Name or address', nothing: 'Nobody fits.' },
   keys: { at: 'finance/access?key=xyz', roles: ['administrator'], field: 'Name, or the beginning of the key', nothing: 'No key fits.' },

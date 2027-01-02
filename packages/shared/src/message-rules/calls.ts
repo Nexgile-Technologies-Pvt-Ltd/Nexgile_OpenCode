@@ -162,7 +162,7 @@ async function withValues(rules: MessageRulesInForce, tool: string, input: Input
 async function pathWithValues(rules: MessageRulesInForce, path: string, cwd: string): Promise<string> {
   if (signsOf(path).length === 0 || existsSync(resolve(cwd, path))) return path
   const { root } = parse(path)
-  let done = root
+  let [done, isFound] = [root, false]
   for (const part of path.slice(root.length).split(sep === '/' ? '/' : /[\\/]/)) {
     let name = part
     if (signsOf(part).length > 0) {
@@ -172,9 +172,11 @@ async function pathWithValues(rules: MessageRulesInForce, path: string, cwd: str
         // no such folder: the tool says so
       }
     }
+    isFound ||= name !== part
     done = done === '' ? name : join(done, name)
   }
-  return done
+  // as it was given: on Windows `join` writes it with other slashes
+  return isFound ? done : path
 }
 
 function textOfFile(path: string): string {

@@ -1,9 +1,9 @@
 /** Ten mistakes in the map of Lumina Lamps, and what "This is wrong" made of them (DRF-5, #2450), without a database and without a model. */
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'bun:test'
-import { readQuestions } from '../../../infra/dev/company/questions.ts'
+import { OTHER_LANGUAGES, type OtherLanguage, readQuestions } from '../../../infra/dev/company/questions.ts'
 import { mapEntries } from '../world.ts'
-import { guideWithWrong, knownOf, readMistakes, readWrongRuns, tableOf, withMistakes, WRONG_RUNS, type WrongRun } from '../wrong.ts'
+import { guideWithWrong, inLanguage, knownOf, readMistakes, readWrongRuns, tableOf, withMistakes, WRONG_RUNS, type WrongRun } from '../wrong.ts'
 
 const MISTAKES = readMistakes()
 
@@ -14,6 +14,14 @@ test('there are ten mistakes, each in another entry and each in a question of it
   for (const { question } of MISTAKES) expect([question, questions.has(question)]).toEqual([question, true])
 })
 
+test('each of them is asked and said in every other language, and no right number is told there either', () => {
+  for (const language of Object.keys(OTHER_LANGUAGES) as OtherLanguage[]) {
+    const words = inLanguage(MISTAKES, language)
+    expect([language, words.size, new Set([...words.values()].flatMap(({ question, said }) => [question, said])).size]).toEqual([language, 10, 20])
+    // the days of "within 5 days", and how a Japanese sentence says "one" and "none"
+    for (const [id, { said }] of words) expect([language, id, said.match(/\p{Nd}{2,}/gu)]).toEqual([language, id, null])
+  }
+})
 test('a mistake changes its entry and no other one, and the right map stays as it is', () => {
   const right = mapEntries()
   const before = JSON.stringify(right)
@@ -43,6 +51,7 @@ const RUN: WrongRun = {
 test('the table says how many were repaired, what was not and why, and what became worse without a word', () => {
   const last = (run: WrongRun) => tableOf([run]).split('\n').at(-1)!.split(' | ')
   expect(last(RUN).slice(5)).toEqual(['2 of 4', '1', '75 of 100', '97', '0', '3', '0.01', '12', 'c (nothing), d (another change) |'])
+  expect([last(RUN)[3], last({ ...RUN, said: 'words', language: 'ja' })[3]]).toEqual(['the number and why', 'why, without a number, in Japanese'])
   // one that was told at the change before somebody approved it is not in silence
   expect(last({ ...RUN, worse: ['x', 'y'], mistakes: [became('a', { told: 1 })] })[9]).toBe('1')
 })

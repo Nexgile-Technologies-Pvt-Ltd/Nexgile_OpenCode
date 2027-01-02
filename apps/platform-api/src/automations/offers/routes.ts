@@ -79,6 +79,7 @@ export function automationOfferHandlers(deps: AppDeps): Handlers<typeof SPECS_AU
 
     'specs.automations.closeOffer': {
       ...press,
+      audit: { none: 'puts away the result of a try that somebody has read; the try itself is recorded as automations.run_requested, and what they say to the offer as specs.automation.offer_answered' },
       async handle(ctx, { params }) {
         traceProject(ctx, params.projectId)
         await closeOffer(orgScope(ctx).tx, envOf(ctx), personOf(ctx), params.projectId, params.offer)

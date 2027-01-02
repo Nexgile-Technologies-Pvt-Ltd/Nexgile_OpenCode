@@ -1,8 +1,8 @@
 # Ask: one line for everybody
 
 Somebody who wants a number types a question and gets an answer with what it rests on, without a workspace and without knowing where the number stands. This is the part
-**Ask** of the company map (#2424). It is behind the switch `cloud.company_map`
-([kill switches](../runbooks/kill-switches.md#cloudcompany_map)), and it asks the databases of the organisation, so it needs `cloud.data_agent` too.
+**Ask** of the company map. It is there when the switch `cloud.company_map` is on. It asks the databases of the organisation, so it needs `cloud.data_agent` too
+([the switches](company-map-run.md#the-switches)).
 
 ![An answer out of two sources: the number, which entries counted, when each source was asked, and how many rows found no partner](assets/company-map-ask.webp)
 
@@ -65,7 +65,11 @@ ERP and Support, and gets one number out of both.
   program makes the plan and asks the sources, as [One question over several sources](questions-over-several-sources.md) says: all or nothing, in the name of this person, with one line in the
   record for the whole question.
 - **How many things fit** ("how many customers were sent more than 50,000 euros?") is how many rows such a question gives, one for each of them. The program counts them, and takes no more than
-  1,000: when there are more, or when the question has a `LIMIT` or a `CASE`, there is no number, and the model has to ask in another way.
+  1,000: when there are more, or when the question has a `LIMIT` or makes up its lines with a `CASE`, there is no number, and the model has to ask in another way. Nobody reads these lines, so they may be
+  grouped by a column that is only shown, such as the number of a customer. A question without `GROUP BY` that gives numbers alone is no list of lines: its number is the answer.
+- **The second way never takes a right number away by a mistake of its own.** When only the second way is not understood, the model hears that, and that its question is fine. When it is wrong once more, it is left out, and the card says that
+  the number was counted in one way. Two ways that give different numbers give none, as before.
+- **A number that was counted, and only asked about, is not lost.** When the rounds end with a mistake in something newer, this number is given with what there is to say of it.
 - **A card shows one number, or the numbers of one row.** Several whole-company numbers of one unit ("how many letters in December, and how many in November?") stand on the card one below the other, each with
   its name. Of two numbers for each region ("how much did each region buy, and how many complaints did they have?") the card shows one, and says beside it which one it is and what has to be asked by
   itself. The time on the card is the one of what it shows: when one of the numbers that stand there has no day it says none, also when the question is about December.
@@ -114,13 +118,27 @@ one of its other words. The model hears the same of every other question. When i
 | --- | --- |
 | `SELECT turnover FROM customer HAVING …`, without groups, for "the customers with …". It is the turnover of everybody, or nothing | It is refused, and the sentence says how rows and groups are chosen |
 | A time only inside of `EXISTS`: the customers of 2026, and what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it: "Counted over all days" |
+| A time only behind a number in `ORDER BY` or `HAVING`: the largest customers of 2025, each beside what they bought in all years | The model is told once. Who stays with it gets the number with a sentence beside it, and no time of its own |
 | Rows that are only looked for, such as "customers with an order", with the cancelled ones among them, which most numbers of the company leave out | The model is told once. Who stays with it gets the number with the sentence below it |
+| Something that a person names and the model never looks at: new customers "who sent a claim", without the claims | The model is told once. A table that each row leads to is not missing, such as the customer of a claim |
+| Customers whom a number of the company names, such as "our active customers", where the model counts for everybody | The model is told once which condition takes only them: the one by which the number knows them |
+| One time of two: "the turnover of the fourth quarter with customers who sent a claim in 2026", with the claims of all years | The model is told once. It is not told when one time is named, or when each of them stands somewhere |
+| Two things that only belong to the same customer, such as "orders that came out of a call" in a map where no link leads from one to the other | The model is told once that the map does not say which of them belong together, and that it can say so |
+| `EXISTS` for the one customer of an order, where most of the customers that fit are not known to the source of the orders | There is no number, and the model is told once that `JOIN` counts the same: then only orders without their customer are missing. When these are too many as well, the person reads why there is no number |
+| A code, a long number or a span of time that a person names and the model never uses: the whole stock for "L-20: pieces in stock?", all claims for "within 14 days" | The model is told once. Nothing is said where it has worked out the days, or where the sentence of the company's number has them |
+| Customers who have left, taken out though nobody asked for it | The card says below the number which rows are not counted here. So two answers that differ say why |
+| The number of claims, where the model itself says that customers are counted | The model is told once that a customer can have several. The unit on the card is that of what was counted |
+| A sum of its own, where the number of the company leaves rows out that are in it | The model is told once which rows these are. Nothing is said where both count the same |
+| `state <> 'done'`, where most numbers of the company leave out the cancelled ones | It leaves something out, and not the same, so the model is told once |
 | 0 for a time before the first row of its source, whether the question says `during('2022')`, `year(ordered_on) = 2022` or the two days, and also when it is counted with a statement of one source | There is no number, and the person reads of which day the first row is. A page does not keep such a 0 either |
 | Customers counted by a number that one of them can have twice: the customer number of the orders, where the map says that an old number names the new one (`moved_to`, `first_by`) | The model is told once how each counts once. Who stays with it gets the number with a sentence beside it |
 | A name beside the number, or a number for each region, though one number was asked for: `SELECT region, turnover …` | The model is told once that there is a row for each name and no total. A list stays where the question asks for one: "by", "each", "which" |
 | A single day, for a number whose sentence says "in the 90 days that end with the day" | The model is told once to ask for the 90 days |
 | `sum(net_amount) … WHERE currency = 'EUR'`, for amounts of which each row names its currency | The model is told once which number of the company has all of them, changed into one currency. Who stays with it gets the number with a sentence beside it: what is in another currency is left out |
 | A list by a name of one system ("Nord", "Süd"), where a link of the map leads to it from a column of another system that has names of its own for the same ones ("North", "South") | The model is told once which column has the other names, and takes the ones of the question. Who stays with the first ones gets the list with a sentence beside it: whose names these are, and where the others are. Only when the map lists the values of that column (`enum`), and never about a system that is not for the person |
+| A count or a sum over a table with a code that nobody explained: a status `AK`, a mark for rows that are gone, a customer group `X`, the day on which a machine left | The model is told once which columns these are, looks at their values, and leaves out what certainly does not belong to the question. Otherwise the number stands there with a sentence beside it: nobody has explained them, and every row counts. It is silent about a column that the question or its number looks at, that has a description, or whose values speak for themselves ("open", "cancelled"). Explain it under **Map**, in the description of the column, and the sentence is gone |
+| A word of the question that stands in a column at which nobody looked: "How many repairs?", counted over all jobs, where "Kind" says which job is a repair | The source itself is asked what stands in such a column (`ask/what-stands-there.ts`), with the rights of whoever asks, for three columns at most, and once for an answer. The model is told once which value it is. When it counts all rows all the same, the answer says that "Kind" can be "repair" and that all the others count here too. What the map says of the values itself is not asked for. When no value is a word of the question, as with "Reparatur", the model is told the values once, and the answer says nothing |
+| Amounts of several currencies that are added up as they stand, because the map has no currency for them: whole cents, and the lines of an invoice | The source is asked which currencies there are. With one, nothing is said. With several, the model is told once which these are, and that it can change each amount with its rate. Otherwise the number stands there with a sentence beside it |
 | A number for each sales office, though the question wants one by the person in charge | The model is told once that nothing in its question to the sources is called so, and that it can say that nobody has decided it |
 | A number that says how things are today, for a question about a year that is over | The model is told once that nobody kept it, and that it can say so. Who stays with it gets the number with a sentence beside it: it is not of that time |
 | A number that leaves out who has gone, for a time that is over: "How many customers ordered in 2025?" with a number that counts only customers who have not left | The model is told once how to count everybody of that time. Who stays with it gets the number with a sentence beside it: rows in which "Left on" has been filled in since are missing |
@@ -141,6 +159,9 @@ colour of the chart, because each row has it once. Of two different numbers a ca
 A count of 0 is looked at once more. When a condition has a word that nobody saw in the source ("USA", where it writes "US"), the model is told to look at the different values of that
 column first. With the map the source itself is asked whether any row has the word (`ask/never-there.ts`), for three words at most. When none has it, such as "L-20" where the name is "Lamp L-20", the
 model hears it, and who stays with 0 gets the reason beside it. After that 0 is an answer like any other.
+
+A 0 for today can also mean that last night nobody filled the table. Then the card says beside it [up to when the table goes](questions-over-several-sources.md#what-stands-with-each-answer). Without a
+map this is asked of the source only after a 0, and only when the statement is one SELECT that names its days, such as `sold_on >= '2027-01-02'`.
 
 When five customers are listed and four lines come, because the fifth has sent no claim, the card says for whom nothing was found. It says so where a column shows others of the same list and no line was
 cut off.

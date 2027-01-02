@@ -18,7 +18,9 @@
  *
  * - A picture that is not a mere icon is marked and counted (`pictures.ts`).
  *
- * Runs in the converter's child process only. Charts are not read.
+ * **A chart** is its title and the table of its numbers (`office-charts.ts`).
+ *
+ * Runs in the converter's child process only.
  */
 import { type FileBytes } from './bytes.ts'
 import { DrawingReader } from './drawing-shapes.ts'
@@ -26,6 +28,7 @@ import { flowMarkdown, labelLine } from './flow.ts'
 import { htmlToMarkdown } from './html-markdown.ts'
 import { renderMarks, withoutMarks } from './marks.ts'
 import { READING_PLACES_MAX, type ReadingNote } from './notes.ts'
+import { chartHtml } from './office-charts.ts'
 import { byId, openPackage, partText, readPart, relationshipId, relationships, statusLine, type Parts, type Relationship } from './office-package.ts'
 import { EMU_PER_PIXEL, pictureBytes, Pictures, type Converted } from './pictures.ts'
 import { commentsOf } from './pptx-comments.ts'
@@ -109,6 +112,7 @@ class Deck {
     return this.#pages.get(path)!
   }
 
+  chart = (drawing: XmlElement, related: ReadonlyMap<string, Relationship>) => chartHtml(drawing, related, (path, max) => readPart(this.bytes, path, max))
   picture = (path: string) => pictureBytes((max) => readPart(this.bytes, path, max))
 
   readonly #themes = new Map<string, Map<string, Colour>>()
@@ -190,6 +194,7 @@ class PageReader {
       if (table) return tableHtml(table, this.#context(null, shape))
       const data = smartArt && this.#links.get(relationshipId(smartArt, 'dm'))
       if (data) return smartArtHtml(this.deck.page(data.target))
+      return this.deck.chart(shape, this.#links)
     }
     if (shape.localName !== 'pic') return ''
     const words = [escapeHtml(describedAs(shape)), this.#pictureMark(shape)].filter((part) => part !== '').join(' ')

@@ -283,7 +283,7 @@ export class Systems {
       if (!isAway(err)) throw err
       return { kind: 'not_sent', code: SETTINGS_AWAY, message: `The settings of the connection "${tool.connection.name}" cannot be read at the moment.` }
     })
-    if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome), notes: wordsFrom(outcome.notes) }
+    if (outcome.kind === 'done') return { saw: isWholeProof ? 'happened' : 'said_done', output: await this.answerOf(asking, tool, outcome), notes: wordsFrom(outcome.notes), ...(outcome.things && { things: outcome.things }) }
     if (outcome.kind === 'not_known' && outcome.waitsFor !== undefined) return atWork(outcome.waitsFor, outcome.waitsUntil)
     if (!('isOurs' in outcome && outcome.isOurs)) this.noteAnswer(asking, tool, outcome)
     // nobody hears this question again when it gets lost here
@@ -321,7 +321,7 @@ export class Systems {
     const kept = found.kind === 'answered' && found.files ? await this.withFiles(asking, tool, found, way.call) : found
     if (found.kind === 'found') await this.tellPlace(asking, tool, way.call, found)
     const seen = { output: await this.answerOf(asking, tool, { output: kept.output ?? null }), notes: wordsFrom(kept.notes) }
-    return found.kind === 'found' ? { saw: 'happened', times: found.times, ...seen } : { saw: 'said_done', ...seen }
+    return found.kind === 'found' ? { saw: 'happened', times: found.times, ...seen, ...(found.things && { things: found.things }) } : { saw: 'said_done', ...seen }
   }
 
   /**

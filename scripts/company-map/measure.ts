@@ -5,6 +5,7 @@
  *   bun run map:measure                                          the programs, with a scripted model that makes no mistake. Costs nothing, for every push
  *   bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   the agent, with a real model. `--key` is the name of the variable, never the key
  *
+ *   --way draft           the agent drafts the map first, and everything is approved as it is
  *   --way tables|notes|map what the agent knows beside the tables, and with `map` the right map of the company. Without it: all with a real model, `tables` with the scripted one
  *   --runs 3               how often. Every run is written down, never the best one alone
  *   --people all|one       also the two people who may not see everything (all, and with a real model one)
@@ -29,6 +30,8 @@ import { scriptedAgent, type Plants } from './agent.ts'
 import { propose } from './proposals.ts'
 import { countUp, kindOf, resultOf, type Expected, type Result } from './count.ts'
 import { addRuns, mistakesIn, saidOf, type Run } from './runs.ts'
+import { valuesOfRightMap, whoKnows } from './drafts.ts'
+import { papersOfLumina } from './papers.ts'
 import { NAMES, openMeasuredWorld, readOneSource, readOverTheMap, WAYS, type Came, type MeasuredWorld, type RealModel, type Way } from './world.ts'
 
 const AT_ONCE = { scripted: 6, real: 4 } as const
@@ -99,11 +102,17 @@ export async function measure({ way, model, runs, people, only, language, seed =
   const [allQuestions, allUnanswerable] = [readQuestions(), readUnanswerable()]
   const [questions, unanswerable] = [allQuestions.filter(isWanted), allUnanswerable.filter(isWanted)]
   for (const id of only ?? []) if (![...questions, ...unanswerable].some((one) => one.id === id)) throw new Error(`There is no question “${id}” ${language ? `in ${OTHER_LANGUAGES[language]} in infra/dev/company/other-languages.yaml` : 'in infra/dev/company/questions.yaml and unanswerable.yaml'}`)
+  const rightOnes = way === 'draft' ? await valuesOfRightMap(seed, say) : []
   const world = await openMeasuredWorld({ way, model, seed, say })
   const made: Run[] = []
   const names = language && englishByGerman(world.company)
   try {
     if (world.scripted) world.scripted.says = scriptedAgent({ questions: allQuestions, unanswerable: allUnanswerable, oneSource: readOneSource(), ...(way === 'map' && { overTheMap: readOverTheMap() }), ...(plants && { plants }) })
+    if (way === 'draft') {
+      const { run } = await world.draft({ withModel: model !== null, mostUsd: 2, language: language ?? 'en', papers: papersOfLumina(), answer: whoKnows(rightOnes) })
+      const { approved, left } = await world.approveDrafts()
+      say(`The agent drafted the map (${run.state}, US$${run.usd ?? 0}), and ${approved} entries were approved as they are${left.length === 0 ? '' : `. ${left.length} could not be:\n${left.join('\n')}`}`)
+    }
     const whole = ASKERS[0]
     const asking = people === 'all' ? ASKERS : [whole]
     // the pairs that the matches of the map find for this person: how good they are is measured by `infra/dev/company/__tests__/matches.test.ts`, and here an answer is right when it follows them
@@ -167,7 +176,7 @@ if (import.meta.main) {
   if (values.model && !values.key) wrongUse('--model needs --key with the name of the variable that holds its key')
   const apiKey = values.key ? process.env[values.key] : undefined
   if (values.key && !apiKey) wrongUse(`The variable ${values.key} is empty, so only the programs can be measured: leave --model and --key out`)
-  const ways = values.way === undefined ? (values.model ? WAYS : (['tables'] as const)) : (WAYS as readonly string[]).includes(values.way) ? [values.way as Way] : wrongUse(`--way is one of ${WAYS.join(', ')}`)
+  const ways = values.way === undefined ? (values.model ? WAYS : (['tables'] as const)) : [...WAYS, 'draft'].includes(values.way) ? [values.way as Way] : wrongUse(`--way is one of ${[...WAYS, 'draft'].join(', ')}`)
   const people = values.people ?? (values.model ? 'one' : 'all')
   if (people !== 'all' && people !== 'one') wrongUse('--people is all or one')
   const isLanguage = (text: string): text is OtherLanguage => Object.keys(OTHER_LANGUAGES).includes(text)

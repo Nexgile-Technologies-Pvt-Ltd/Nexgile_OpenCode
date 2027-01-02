@@ -160,6 +160,7 @@ const BESIDE_NO_MATCH: readonly string[] = [...KEY_RULE_FIELDS, 'join', 'by_fiel
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
     const ofOthers = [...(value.format === 'file' ? [] : ['types', 'max_bytes', 'reading']), ...(value.format === 'sql' ? [] : ['database'])]
+    if (value.format !== 'date') ofOthers.push('written')
     if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofOthers]
     return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofOthers]
   }

@@ -30,6 +30,7 @@ import {
   type ThemeStatus,
   type WorkItemLabel,
 } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
@@ -79,6 +80,8 @@ export interface ThemesViewProps {
   orgSlug: string
   projectKey: string
   themes: readonly Theme[] | null
+  /** So many more match than are listed. */
+  more?: number
   status: ThemeStatus | null
   /** The order: by number (the default), most quotes or most items first, or by one of FB-2's fields. */
   sort?: ThemeSort
@@ -95,7 +98,7 @@ export interface ThemesViewProps {
   onRetry(): void
 }
 
-export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number', problem, created, newTheme, filters, choices, labels = [], onFilters, onStatus, onSort, onRetry }: ThemesViewProps) {
+export function ThemesView({ orgSlug, projectKey, themes, more = 0, status, sort = 'number', problem, created, newTheme, filters, choices, labels = [], onFilters, onStatus, onSort, onRetry }: ThemesViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const f: ThemeFilters = { ...(filters ?? NO_THEME_FILTERS), status, sort }
@@ -162,6 +165,7 @@ export function ThemesView({ orgSlug, projectKey, themes, status, sort = 'number
         <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current="themes" />
       </FilterFold>
       <ThemeChoicesNotRead choices={choices} />
+      {themes !== null && more > 0 && <p className="text-label-sm text-foreground/70" data-themes-more={more}>{t('specs.feedback.themes.more', { count: more, number: formatNumber(more) })}</p>}
       {themes === null ? (
         problem ? <FeedbackProblemNotice problem={problem} onRetry={onRetry} /> : <SkeletonRows rows={3} label={t('specs.feedback.themes.loading')} />
       ) : themes.length === 0 ? (
@@ -267,6 +271,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
   const [filters, setFilters] = useInAddress(themeFiltersOfSearch, searchOfThemeFilters)
   const { status, sort } = filters
   const [themes, setThemes] = useState<readonly Theme[] | null>(null)
+  const [more, setMore] = useState(0)
   const [labels, setLabels] = useState<readonly WorkItemLabel[]>([])
   const choices = useThemeChoices(client, org.orgId, project.id)
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
@@ -284,6 +289,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
       const answer = await client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: themesQueryOf(filters) })
       if (n !== read.current) return
       setThemes(answer.items)
+      setMore(answer.more ?? 0)
       setLabels(answer.labels)
       setProblem(null)
     } catch (error) {
@@ -326,6 +332,7 @@ function ThemesController({ org, project, client }: { org: CurrentOrg; project: 
         orgSlug={org.slug}
         projectKey={project.key}
         themes={themes}
+        more={more}
         status={status}
         sort={sort}
         problem={problem}

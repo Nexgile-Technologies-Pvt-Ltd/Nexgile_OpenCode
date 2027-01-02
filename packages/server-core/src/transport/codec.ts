@@ -115,7 +115,7 @@ function decodeWireValue(value: unknown): unknown {
 
 function isWireError(value: unknown): boolean {
   return isRecord(value)
-    && value.code != null
+    && (typeof value.code === 'string' || typeof value.code === 'number')
     && typeof value.message === 'string'
 }
 
@@ -125,6 +125,9 @@ export function validateEnvelopeShape(value: unknown): value is MessageEnvelope 
   if (typeof value.type !== 'string' || !MESSAGE_TYPES.has(value.type)) return false
 
   if (value.type === 'handshake_ack' && (typeof value.clientId !== 'string' || value.clientId.length === 0)) {
+    return false
+  }
+  if (value.type === 'handshake_ack' && value.registeredChannels != null && !Array.isArray(value.registeredChannels)) {
     return false
   }
 

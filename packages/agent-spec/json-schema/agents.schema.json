@@ -424,6 +424,14 @@
                   "type": "string",
                   "pattern": "^([1-9][0-9]{0,6})([smhd])$",
                   "description": "After this time the agent goes on without the package. Twice the deadline when nothing is written."
+                },
+                "clock": {
+                  "type": "string",
+                  "enum": [
+                    "working_days",
+                    "working_hours"
+                  ],
+                  "description": "Which part of the time counts for the times here: \"working_days\" leaves out the days on which nobody works in the area, and \"working_hours\" the nights too, so \"16h\" are two days of eight hours. Without it all of the time counts, also nights and weekends."
                 }
               },
               "required": [

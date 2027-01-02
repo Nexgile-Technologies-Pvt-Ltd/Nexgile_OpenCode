@@ -4,7 +4,7 @@
  * why there is none.
  */
 import { createHash } from 'node:crypto'
-import { type CheckedColumn, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, GONE_SINCE, inWords, LOOKED_IN_MORE, ONE_CURRENCY, OWN_NAMES, parseQuery, queryName } from '@nexgile/agent-spec/asked'
+import { type CheckedColumn, type ChosenWords, COUNTED_ALWAYS, COUNTED_MORE, COUNTED_NUMBERS, COUNTS_FEWER, GONE_SINCE, inWords, LOOKED_IN_MORE, ONE_CURRENCY, OWN_NAMES, OWN_NUMBER, parseQuery, queryName, UNEXPLAINED } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
@@ -24,7 +24,8 @@ import { type MapAt, markOfTried } from '../tried.ts'
 import type { AcrossRow } from '../across/asked.ts'
 import { type Asker, notesMark, type Source } from './sources.ts'
 import { isOfSomeTime, isOneAtTimes } from './its-time.ts'
-import { neverThere, withoutLine } from './never-there.ts'
+import { neverLeft, neverThere, withoutLine } from './never-there.ts'
+import { type SeenThere, type StandsThere, whatStandsThere } from './what-stands-there.ts'
 import { type Counted, firstDayOfAll, lastDayOf, notKnownBefore } from './since.ts'
 import { HOW_MANY } from './store.ts'
 
@@ -65,13 +66,17 @@ export interface MapQuestion {
   isCount?: boolean | undefined
   /** What was said of the numbers of before is not said of these. */
   isAgain: boolean
+  /** A second way that is not understood is left out, and the card says that it was counted in one way: whoever wrote it has tried twice, and the number itself is there. */
+  leavesOutCheck?: boolean
   /** The ids of both questions, when whoever asks has written them down before. */
   ids?: { asked: string; checked: string } | undefined
+  /** What was seen of the columns of the sources for this answer already. */
+  seen?: SeenThere | undefined
 }
 /** `part`: of which sources only a part was counted. `numbers`: what of the map was used as it is, by its names in a question. `tell`: a model can put it right. */
 export type MapAnswered =
-  | { card: DataAnswerCard; part: RowsPart[]; numbers: string[]; days: string; /** The numbers on the card are of the time that the query names, and not only another one beside them. */ isTimed: boolean; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[]; /** That it counts numbers of a source, of which one customer can have two. */ isTwice: string | null; /** That amounts of one currency are in it, and those of another one are not. */ isOne: string | null; /** That a number in it leaves out what has come to an end since the time of the query. */ isGone: string | null; /** What it lists has other names in another system. */ isElsewhere: string | null; /** Why it counts to 0: texts of the query that stand in no row. */ never: string[] }
-  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** Which source that was. */ broken?: string; /** It was counted in these days, and there was nothing yet. */ days?: string }
+  | { card: DataAnswerCard; part: RowsPart[]; /** The second way was not understood and is left out. It is not tried again when the same is counted once more. */ hasNoCheck: boolean; /** The tables of the map that the query and its numbers read. */ reads: string[]; numbers: string[]; days: string; /** The numbers on the card are of the time that the query names, and not only another one beside them. */ isTimed: boolean; /** As it stands in the record. */ question: AcrossRow; /** What most numbers of the company leave out of the rows that were counted here, or looked for. */ isMore: string | null; /** That a time stands only where rows are looked for. */ isAlways: string | null; /** The query names these columns beside its numbers, and nobody said that a row for each of them was wanted. */ isEach: string[]; /** That it counts numbers of a source, of which one customer can have two. */ isTwice: string | null; /** That amounts of one currency are in it, and those of another one are not. */ isOne: string | null; /** That the company has what the query works out by itself, and leaves rows out that are in here. */ ownNumber: string | null; /** That a number in it leaves out what has come to an end since the time of the query. */ isGone: string | null; /** What it lists has other names in another system. */ isElsewhere: string | null; /** Which codes nobody has explained, of each table that is counted. */ isUnclear: string[]; /** Why it counts to 0: texts of the query that stand in no row. */ never: string[]; /** What stands in the columns at which the query did not look. */ stands: StandsThere; /** The same of what it leaves out, for any other number. */ leftIn: string[] }
+  | { no: DataNoAnswer; isForModel: boolean; isTooMuch?: true; /** The question itself was understood, and the second way was not. */ isOfCheck?: true; hasChanged?: true; /** Why a source gave nothing. */ reason?: DataReason | null; /** Which source that was. */ broken?: string; /** Too many rows of one source are not in another one. */ isWithoutPartner?: true; /** It was counted in these days, and there was nothing yet. */ days?: string }
 
 const wayTitle = (title: string): string => `${title.slice(0, DATA_LIMITS.titleChars - 14)} (second way)`
 const TOO_MANY = `More than ${DATA_LIMITS.rowsMax.toLocaleString('en')} rows come back, or the query has a LIMIT or a CASE, so how many come back says nothing. Let the query give one row for each thing that fits, or count them with count(*).`
@@ -82,22 +87,32 @@ export const lookInMap = (env: DataEnv, { orgId, userId, readers, mapAt, isProgr
   askAcross(env, { orgId, id, userId, isForOthers, workspaceId: null, sessionId: null, title: title.slice(0, DATA_LIMITS.titleChars), question: query, mapAt, isProgram, ...(isCount && { isForCount: true }), ...(readers && { readers }) }, signal)
 
 /** Throws `forbidden` when they may not ask any more. */
-export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain, ids }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
-  const { query, isCount } = countedIn(said, isOfRows)
-  const other = checkQuery === null ? null : countedIn(checkQuery, isOfRows)
+export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, query: said, checkQuery, look, noteIds, isCount: isOfRows = false, isAgain, leavesOutCheck = false, ids, seen = new Map() }: MapQuestion, signal: AbortSignal): Promise<MapAnswered> {
+  const own = countedIn(said, isOfRows)
+  const { query } = own
+  const second = checkQuery === null ? null : countedIn(checkQuery, isOfRows)
   // both end before anything is thrown: a question that goes on alone would be waited for by nobody
-  const [first, second] = await Promise.allSettled([lookInMap(env, asking, { title, query, isCount, id: ids?.asked }, signal), other && lookInMap(env, asking, { title: wayTitle(title), ...other, id: ids?.checked }, signal)])
-  if (first.status === 'rejected') throw first.reason
-  if (second.status === 'rejected') throw second.reason
-  const asked = first.value
+  const [once, twice] = await Promise.allSettled([lookInMap(env, asking, { title, ...own, id: ids?.asked }, signal), second && lookInMap(env, asking, { title: wayTitle(title), ...second, id: ids?.checked }, signal)])
+  if (once.status === 'rejected') throw once.reason
+  if (twice.status === 'rejected') throw twice.reason
+  const first = once.value
+  const isCount = own.isCount && !isOneLine(first)
+  const other = second && { ...second, isCount: second.isCount && !(twice.value && isOneLine(twice.value)) }
   // what people approved is used as it is: what a model counts beside it says nothing about it, and can only take a right number away
-  const checked = asked.answer !== null && !isCount && isApproved(asked.answer, query, look) ? null : second.value
-  for (const one of [asked, checked]) if (one && one.question.state !== 'ok') return noNumber(one)
-  if (asked.answer === null || (checked && checked.answer === null)) return { no: { why: 'away', message: LOST }, isForModel: false }
-
+  const isNeedless = first.answer !== null && !isCount && isApproved(first.answer, query, look)
   // as many rows as the query itself lets through, or as it makes up, are counted by nobody
-  const areRows = [...(isCount ? [asked] : []), ...(checked && other?.isCount ? [checked] : [])]
-  if (areRows.some((one) => one.answer!.isCut || isWhole(one) || /\bcase\b/i.test(one.question.question))) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
+  const isNoCount = (answered: AskedAcross, isOfLines: boolean | undefined): boolean => isOfLines === true && answered.answer !== null && (answered.answer.isCut || isWhole(answered) || makesUpRows(answered.question.question))
+  const isWrong = twice.value !== null && (twice.value.question.state === 'ok' ? isNoCount(twice.value, other?.isCount) : noNumber(twice.value).isForModel)
+  const hasNoCheck = leavesOutCheck && isWrong
+  const checked = isNeedless || hasNoCheck ? null : twice.value
+  for (const one of [first, checked]) if (one && one.question.state !== 'ok') return { ...noNumber(one), ...(one === checked && { isOfCheck: true as const }) }
+  if (first.answer === null || (checked && checked.answer === null)) return { no: { why: 'away', message: LOST }, isForModel: false }
+
+  if (isNoCount(first, isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
+  if (checked && isNoCount(checked, other?.isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true, isOfCheck: true }
+  const stands = await whatStandsThere(env, asking, { query: first.question.question, asking: look.question, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
+  // all of them are in one currency: nobody has to hear of it
+  const asked = { ...first, answer: { ...first.answer, notes: first.answer.notes.filter((note) => !stands.needless.includes(note)) } }
   const beside = isCount ? null : numbersBeside(asked.answer, look, query, isAgain)
   const byName = withNames(look, asked, checked)
   const named = { ...(isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const } : byName), checkColumn: checked && (other?.isCount ? HOW_MANY : byName.checkColumn) }
@@ -123,7 +138,8 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   }
   const over = isOfSomeTime(query) ? null : yearOverIn(look.question, new Date(env.now()).toISOString())
   const never = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : []
-  const says = [...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...withoutLine(query, asked.answer)]
+  const leftIn = isZero ? [] : await neverLeft(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal))
+  const says = [...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...stands.named.map((one) => one.says)]
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
   const card = { ...(isCount || beside !== null ? made.card : withTheRest(made.card, columns, source.rows.rows)), ...(says.length > 0 && { says: [...says, ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   // a page that asks again finds the same row, and puts its numbers below each other again
@@ -131,7 +147,8 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const names = numbers.map(queryName)
   const isEach = isCount || asked.answer.rows.length < 2 || (look.labelColumn !== null && look.row !== 'last') ? [] : eachIn(query, names, look.row === 'last')
   const isTimed = beside === null ? isOfSomeTime(query, at < 0 ? null : at) : beside.every((one) => isOfSomeTime(query, one))
-  return { card, part, numbers: names, days, isTimed, question: asked.question, isMore: noted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isEach, isTwice: noted(asked, COUNTED_NUMBERS), isOne: noted(asked, ONE_CURRENCY), isGone: asked.answer.notes.find((note) => note.endsWith(GONE_SINCE)) ?? null, isElsewhere: asked.answer.notes.find((note) => note.includes(OWN_NAMES)) ?? null, never }
+  const reads = asked.question.uses.flatMap(({ kind, id }) => (kind === 'object' || kind === 'thing' ? [queryName(id)] : []))
+  return { card, part, hasNoCheck, reads, numbers: names, days, isTimed, question: asked.question, isMore: allNoted(asked, COUNTED_MORE, LOOKED_IN_MORE), isAlways: noted(asked, COUNTED_ALWAYS), isEach, isTwice: noted(asked, COUNTED_NUMBERS), isOne: noted(asked, ONE_CURRENCY), ownNumber: fewerThan(asked.answer.notes), isGone: asked.answer.notes.find((note) => note.endsWith(GONE_SINCE)) ?? null, isElsewhere: asked.answer.notes.find((note) => note.includes(OWN_NAMES)) ?? null, isUnclear: asked.answer.notes.filter((note) => note.startsWith(UNEXPLAINED)), never, stands, leftIn }
 }
 
 /** Nothing in 2025 is no 0 when the first row is of 2026. Null: it can be a 0. */
@@ -153,10 +170,10 @@ export function countedIn(query: string, isOfRows: boolean): { query: string; is
 }
 
 /** Why there is no number, in the words of Ask. What a model wrote wrongly is for the model; what stands in the way of everybody ends the question. */
-function noNumber({ question: { state, reason, message, parts }, instead }: AskedAcross): MapAnswered {
+function noNumber({ question: { state, reason, message, parts }, instead }: AskedAcross): Extract<MapAnswered, { no: unknown }> {
   const no = (why: DataNoAnswer['why']): DataNoAnswer => ({ why, message: message ?? '', ...(instead && { instead: instead as DataNoAnswer['instead'] }) })
   // CMP-8: it was asked for by its right name, and gives no answer now. The person reads why, and no model looks for another way
-  if (message?.endsWith(SAY_SO)) return { no: { ...no('stopped'), message: message.slice(0, -SAY_SO.length) }, isForModel: false }
+  if (message?.endsWith(SAY_SO)) return { no: { ...no('stopped'), message: message.slice(0, -SAY_SO.length) }, isForModel: false, ...(reason === 'no_partner' && { isWithoutPartner: true as const }) }
   switch (reason) {
     case 'not_understood': case 'not_possible': return { no: no('other'), isForModel: true }
     case 'too_much': return { no: no('limit'), isForModel: true, isTooMuch: true }
@@ -173,6 +190,20 @@ function noNumber({ question: { state, reason, message, parts }, instead }: Aske
     default: return { no: no('away'), isForModel: false }
   }
 }
+
+/** The number of the company that leaves rows out which the query has. Null: there is none, or another one counts the same as the query. */
+function fewerThan(notes: readonly string[]): string | null {
+  const own = notes.filter((note) => note.startsWith(OWN_NUMBER))
+  return own.every((note) => note.includes(COUNTS_FEWER)) ? (own[0] ?? null) : null
+}
+/** A line for each text of a CASE: how many there are says what the query wrote, and no source. A CASE inside of a sum makes up none. What nobody can read may make up some. */
+function makesUpRows(query: string): boolean {
+  if (!/\bcase\b/i.test(query)) return false
+  const parsed = parseQuery(query, { mayChoose: true })
+  return !parsed.ok || [...parsed.query.items.map(({ expr }) => expr), ...parsed.query.groupBy].some(({ kind }) => kind === 'case')
+}
+/** One line with numbers of everything, as a query without GROUP BY gives it. It is the answer itself, also when somebody said that its lines are to be counted: there is always one. */
+const isOneLine = ({ question: { question }, answer }: AskedAcross): boolean => answer !== null && !/\bgroup\s+by\b/i.test(question) && answer.columns.every(({ from }) => !('key' in from))
 
 /** "The five largest": whoever asks for five gets all that they asked for, also when there are more. */
 const isWhole = ({ question: { question }, answer }: AskedAcross): boolean => answer!.rows.length >= Number(/\blimit\s+(\d{1,6})\s*;?\s*$/i.exec(question)?.[1] ?? Infinity)
@@ -232,7 +263,7 @@ function spoken({ title, number }: CheckedColumn, columns: readonly CheckedColum
   const own = number === null || columns.some((other) => other.title !== title && other.number === number) ? undefined : uses.find(({ kind, id }) => kind === 'number' && id === number)
   return own?.title ?? (title.replace(/_+/g, ' ').trim() || title)
 }
-const keyOf = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
+const keyOf = (name: string): string => name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, '')
 /**
  * The name that a column has in the answer, for what a model calls it: `sales_office` for "Sales office", a number by its id, and `group` of the query for "Product group". What nobody knows stays, so
  * that somebody is told.
@@ -245,6 +276,8 @@ function nameIn({ columns }: Pick<AcrossAnswer, 'columns'>, said: string | null,
 }
 /** What an answer says of itself, that begins with one of these. */
 const noted = ({ answer }: AskedAcross, ...begins: string[]): string | null => answer?.notes.find((note) => begins.some((begin) => note.startsWith(begin))) ?? null
+/** One for each table. Whoever hears of the first one alone leaves the second as it is. */
+const allNoted = ({ answer }: AskedAcross, ...begins: string[]): string | null => answer?.notes.filter((note) => begins.some((begin) => note.startsWith(begin))).join(' ') || null
 /** The columns beside the numbers of a query that says nothing of GROUP BY, or that asks for one number all the same. Rows in an order are wanted as they are. */
 function eachIn(query: string, numbers: readonly string[], isOfOne: boolean): string[] {
   const parsed = parseQuery(query, { mayChoose: true })

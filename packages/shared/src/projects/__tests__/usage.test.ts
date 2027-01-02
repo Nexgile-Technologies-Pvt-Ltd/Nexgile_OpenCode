@@ -218,7 +218,7 @@ describe('the cost limit setting', () => {
     expect(parseTypedDollars('1,000')).toBe(1000)
     expect(parseTypedDollars('1,250,000.75')).toBe(1250000.75)
     // "12,50" is twelve and a half in much of Europe: never 1250
-    for (const text of ['12,50', '0,13', '1,00', '1,2345', ',5', '1,000,00', '', '   ', 'abc']) expect(Number.isNaN(parseTypedDollars(text))).toBe(true)
+    for (const text of ['1.000', '$25.000', '12,50', '0,13', '1,00', '1,2345', ',5', '1,000,00', '', '   ', 'abc']) expect(Number.isNaN(parseTypedDollars(text))).toBe(true)
     expect(costLimitProblem(parseTypedDollars('12,50'))).toBe('not-a-number')
   })
 

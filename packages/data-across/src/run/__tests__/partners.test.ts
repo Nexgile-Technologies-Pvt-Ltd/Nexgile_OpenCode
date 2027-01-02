@@ -1,7 +1,7 @@
 /** How many rows find no partner in another source (#2461): worked out by hand, held against one database by chance, and what becomes of it when a source is away, or when somebody may see only a part. */
 import { describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion } from '@nexgile/agent-spec/asked'
-import { dice, inOneDatabase, pairedMap, THREE_ACROSS, THREE_MAP, THREE_OBJECTS, THREE_TODAY, threeSources } from '../../../bench/index.ts'
+import { dice, inOneDatabase, pairedMap, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_OBJECTS, THREE_TODAY, threeSources } from '../../../bench/index.ts'
 import { putTogether, type Row } from '../../join/index.ts'
 import { type Plan, type PlanPart, planQuestion, tellPlan, type ToPlan } from '../../plan/index.ts'
 import { type AmongKeys, type PartnersFound, type RunResult, runPlan, type Source } from '../index.ts'
@@ -48,7 +48,7 @@ const COMPANY: Given = {
 }
 const ask = async (sql: string, more: Partial<ToPlan> = {}, given = COMPANY, askable = BOSS) => {
   const plan = planOf(sql, more, askable)
-  const sources = await sourcesWith(given)
+  const sources = await sourcesWith(given, askable)
   const result = good(await runPlan(plan, sources.source(), { asker }))
   return { plan, lines: result.answer.rows, partners: result.partners.map(said), found: result.partners, sources }
 }
@@ -178,6 +178,18 @@ describe('whose rows find no partner', () => {
       const ONE = 'lost Customer in crm without Customer in erp: 1 of 10, 1 keys, beside'
       expect(await of('')).toEqual([[['900']], [ONE]])
       expect(await of('not')).toEqual([[['3000']], [ONE]])
+    })
+    test('who was chosen is known only here where numbers changed: then these are counted, and not all customers that there are', async () => {
+      // four of the North in the CRM, of whom two are not in the ERP, and thirty-six others. Of two accounts with one number the first one counts, and it is of the North
+      const moved = askableOf(THREE_MOVED_MAP, THREE_OBJECTS, () => true, ['boss'], THREE_ACROSS)
+      const account = (n: number, region: string, more: Record<string, string> = {}) => ({ id: `A${n}`, number: `C-${n}`, region, entered: '2026-01-01 08:00:00', ...more })
+      const sold: Given = {
+        debtor: ten.map((n) => ({ kunnr: no(n), country: 'DE', name: `No. ${n}` })), invoice: ten.map((n) => ({ company: '10', no: String(n), kunnr: no(n), amount: '100' })),
+        account: [...Array.from({ length: 40 }, (_, at) => account(at + 1, [3, 4, 11, 12].includes(at + 1) ? 'North' : 'South')), { ...account(3, 'South'), id: 'A3b', entered: '2026-02-01 08:00:00' }],
+      }
+      const { lines, partners } = await ask("select sum(i.amount) from invoice i where exists (select 1 from customer c where c.kunnr = i.kunnr and c.region = 'North')", { rowsOf: (id) => (id === 'account' ? 100_000 : 10) }, sold, moved)
+      expect(lines).toEqual([['200']])
+      expect(partners).toContain('lost Customer in crm without Customer in erp: 2 of 4, 2 keys, below')
     })
     test('"not in the North, or nobody knows" shows the customers of whom nobody knows it, so they are counted', async () => {
       const { lines, partners } = await ask("select c.region, count(*) from customer c where c.region is null or c.region <> 'North' group by 1 order by 1", {}, COMPANY)

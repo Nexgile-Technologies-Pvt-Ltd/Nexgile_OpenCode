@@ -16,7 +16,7 @@
  * database pools close, then the process exits 0. A second signal exits 1.
  */
 import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageState } from './modules/storage/index.ts'
-import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
+import { checkAddresses, DatabaseAddressError, DbUnavailableError, isBehindPooler, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { takeAwayLeft } from '@nexgile/file-readers/folders'
 import { HEALTH_ROUTES, PERSONAL_SECRETS_FLAG, ROUTES, type FlagKey, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -358,7 +358,7 @@ import { registerEndingJobs } from './endings/tell.ts'
 import { registerConnectionCareJobs } from './knowledge/connections/care.ts'
 import { registerMeetingJobs } from './knowledge/meetings/look.ts'
 import { registerRelayJobs } from './relay/jobs.ts'
-import { registerMachinesWatch } from './modules/own-machines/watch.ts'
+import { registerMachinesEmpty, registerMachinesWatch } from './modules/own-machines/watch.ts'
 import { registerReadersJobs } from './knowledge/readers/daily.ts'
 import { registerLabelContentsJob } from './knowledge/labels/contents.ts'
 import { registerLetGoJob } from './knowledge/source-originals.ts'
@@ -511,7 +511,7 @@ import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { handleTheUnhandled } from './observability/unhandled.ts'
-import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
+import { defaultWebSocketRoutes, ListenerError, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
 import { egressHostsOf, registerRunnerEgressHosts, registerWorkspaceEgressHosts } from './modules/runners/env.ts'
 import { registerSearchHosts } from './modules/runners/search-workspace.ts'
@@ -574,13 +574,15 @@ export interface StartOptions {
 
 /** Open the database of `config` after the staging and production role check. */
 async function openDatabase(config: PlatformConfig, logger: Logger, metrics: ReturnType<typeof createHttpMetrics>): Promise<Db> {
-  if (config.env === 'staging' || config.env === 'production') await checkDatabaseRole(config.database.url)
+  const isLax = config.env === 'development' || config.env === 'test'
+  await checkAddresses({ url: config.database.url, systemUrl: config.database.systemUrl, isLax })
+  if (!isLax) await checkDatabaseRole(config.database.url)
   return connectDatabase(config, createDbObserver(createDbMetrics(metrics.registry), logger))
 }
 
 /**
  * Start the service with an already validated configuration. Used by `main()` and by tests that run in-process.
- * Rejects with UnsafeDatabaseRoleError, DbUnavailableError or MigrationsMissingError before any port opens.
+ * Rejects with DatabaseAddressError, UnsafeDatabaseRoleError, DbUnavailableError or MigrationsMissingError before any port opens.
  */
 export async function startPlatform(config: PlatformConfig, logger: Logger, options: StartOptions = {}): Promise<StartedPlatform> {
   const metrics = options.deps?.metrics ?? createHttpMetrics()
@@ -1463,6 +1465,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRelayJobs(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.relays.enabled(orgId) })
     // MCH-10: a machine of an organisation that is away, whose disk fills up or whose program is too old
     registerMachinesWatch(registry, { notifier: deps.notifier, logger, now: deps.now, enabled: (orgId) => deps.ownMachines.isOn(orgId) })
+    // MCH-11: one whose people had time to push stops now
+    registerMachinesEmpty(registry, { service: deps.ownMachines.service, logger, now: deps.now })
     // DRD-11: the files attached to a saved email become files beside it
     registerAttachmentsJob(registry, { ...knowledgeDeps, refuses: knowledgeRefuses, audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }), onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }) }, knowledgePlaces)
     // SRC-5: knowledge_sync_late_seconds every minute
@@ -2043,12 +2047,26 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
 
 /** The fatal line for a startup failure: what went wrong, never a connection string. */
 function startupFailure(err: unknown): { msg: string; fields: Record<string, unknown> } {
+  if (err instanceof DatabaseAddressError) {
+    const code = (err.cause as { code?: unknown } | undefined)?.code
+    return {
+      msg: `${err.message} (see docs/cloud/database.md)`,
+      fields: { event: err.event, setting: err.setting, ...(err.event === 'database_unavailable' && { reason: 'connection' }), ...(typeof code === 'string' && { code }) },
+    }
+  }
+  if (err instanceof ListenerError) return { msg: err.message, fields: { event: 'listener_unusable', setting: err.setting } }
   if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
   if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
   if (err instanceof KeyProviderProbeError) return { msg: err.message, fields: { event: 'key_provider_unusable', key_provider: err.provider, kek_id: err.kekId, reason: err.reason } }
   if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
   if (err instanceof DockerEgressWiringError) return { msg: err.message, fields: { event: 'runner_docker_egress_unavailable' } }
+  if (isBehindPooler(err)) {
+    return {
+      msg: 'DATABASE_URL or DATABASE_SYSTEM_URL leads to a pooler, such as PgBouncer. Give the address of the PostgreSQL server itself: the service has a pool of its own (see docs/cloud/database.md)',
+      fields: { event: 'database_behind_pooler' },
+    }
+  }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {

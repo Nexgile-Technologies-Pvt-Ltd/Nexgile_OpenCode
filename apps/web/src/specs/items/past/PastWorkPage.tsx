@@ -27,6 +27,7 @@ import { readChoices, useInAddress, writeChoices } from '../../hooks/useInAddres
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/WithProject'
 import { workItemsPath } from '../../paths'
+import { someOf } from '../../some-of'
 import { KindsNav } from '../../views/KindsNav'
 import { DivideDialog, FeatureDialog, JoinDialog, JoinPhasesDialog, MakeItemsDialog, MoveDialog, RenameDialog, StartDialog, TakeBackDialog } from './dialogs'
 import { isAtWork, ITEM_SHEET, LEFT_OUT_SHEET, mayCorrect, mayStartFirst, PAST_SHOWS, pastWorkProblem, seenOf, SHOW_KEYS, toTakeOver, type PastProblem, type PastShow } from './model'
@@ -306,7 +307,7 @@ function PastWorkView({ org, project, client }: ViewProps) {
         <MakeItemsDialog {...closing} onStale={readLeft} client={client} params={params} left={left.state.data} onMade={(keys) => {
           setOpen(null)
           readLeft()
-          say(t('specs.pastWork.said.made', { count: keys.length, keys: formatList(keys.slice(0, 5), { locale }) }))
+          say(t('specs.pastWork.said.made', { count: keys.length, keys: someOf(keys, t) }))
         }} />
       )}
     </ProjectFrame>

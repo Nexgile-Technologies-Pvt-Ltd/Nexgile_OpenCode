@@ -159,6 +159,8 @@ export const CONDITIONS = [
   'day == 2026-12-29', 'day >= 2027-01-11', 'day < 2027-01-11', 'day > today()', 'day <= today()', 'day != 2026-12-29', 'not day > 2027-01-11', 'day == booked', 'day <= booked', 'booked == 2027-01-01', 'booked < 2027-03-31', 'today() > 2027-01-01', 'not today() > 2027-01-01',
   'placed == 2027-03-31', 'placed == 2027-01-01', 'placed == 2027-01-02', 'placed >= 2027-03-28', 'placed > 2027-01-01', 'placed <= 2027-01-01', 'placed < 2027-01-02', 'placed != 2027-01-01', 'placed == sent', 'placed < sent', 'is_missing(placed)',
   'sent == 2027-03-31', 'sent == 2027-03-30', 'sent >= 2027-01-02', 'sent < 2016-01-01', 'sent == day', 'sent >= day',
+  // "without an end", and no database knows the day behind it
+  ...['day', 'booked', 'placed', 'sent'].flatMap((name) => [`${name} == 9999-12-31`, `${name} <= 9999-12-31`, `${name} > 9999-12-31`, `${name} != 9999-12-31`, `not ${name} < 9999-12-31`]),
   'days_between(day, today()) <= 30', 'days_between(placed, sent) > 0', 'days_between(day, booked) == 0', 'days_between(today(), day) < 0', 'not days_between(placed, sent) > 0', 'days_between(2027-01-01, sent) >= 1', 'minutes_between(placed, sent) > 0', 'minutes_between(sent, placed) / 60 >= 24', 'minutes_between(placed, sent) == 60', 'minutes_between(placed, placed) == 0', 'not minutes_between(placed, sent) < -1440',
   '(region == "DE" and state != "cancelled") or net > 10000', 'not (region == "DE" and state == "open")', 'not (region == "DE" or paid)', '(region == "DE" or region == "AT") and not (paid and qty > 1)',
 ]

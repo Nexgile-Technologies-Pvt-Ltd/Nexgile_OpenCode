@@ -18,23 +18,26 @@ import { onlyInDanger, wordsForHarms } from '../content-checks/harm/held.ts'
 import { saysBroken, saysToWriter } from '../content-checks/judged/words.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { type Chooser, chooserOf, choicesOfStart, choicesToSee, choose, type Chosen, isSameChoice, keysOf, type NamedChoices, type RunConnections, saysWrong } from '../connection-choices/index.ts'
-import { type AppEntry, CONTENT_MEANINGS, type HarmFinding, type Json, type JsonObject } from '../contracts/index.ts'
+import { type AppEntry, CONTENT_MEANINGS, type HarmFinding, type Json, type JsonObject, type ThingHere } from '../contracts/index.ts'
 import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, sameFile, withFilesBeside } from '../files/index.ts'
 import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
+import { thingNames } from '../ledger/things.ts'
 import { tellOfRefused, tellOfRun } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
+import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, startOfRun, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
 import { fieldCode, type FieldCode } from './field-code.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn, type WrongHeader } from './passed-on.ts'
-import { areaPartOf, hasLimit, isOpenToOne, nameInFile, scheduleOf } from './rows.ts'
+import { AUTOMATIC_IN_A_ROW, type Row, rowOf, timeBefore, USUAL_IN_A_ROW, whyHeld } from './rounds.ts'
+import { areaPartOf, hasLimit, inARowOf, isOpenToOne, nameInFile, scheduleOf } from './rows.ts'
 import type { AppStart, EventStart, ScheduleStart, StartForm, StartNow, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
@@ -62,6 +65,8 @@ interface Asked {
   entry?: JsonObject
   /** `AppEntry.personal`: the input may hold these words in any of its fields. */
   personalWords?: AppEntry['personal']
+  /** What has happened there is about these things, and when it happened. */
+  happened?: { things: readonly ThingHere[]; at: Date | undefined; /** The system says that a program has written it. */ isAutomatic: boolean }
   /** Gets what the operators have to read. Without it, that is written down at once. */
   tells?: (trouble: NewTrouble) => void
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
@@ -120,16 +125,28 @@ interface Opened {
   pkg: AgentPackage
 }
 
+/** How a run stands in a row of runs, each of which began because of the work of the one before (`rounds.ts`). */
+interface Standing extends Row {
+  /** What its start says that it is about, as it stands in the database. */
+  about: string | null
+  /** Why it waits for a person before its first step. Null: it does not. */
+  held: string | null
+}
+const KEEPER = { kind: 'server', name: 'rounds' } as const
+export const IN_CIRCLES = 'start.in_circles'
+
 export class Starts {
   /** How many callers wait for their answer now. */
   openAnswers = 0
 
   private readonly same: SameInput
   private readonly nameDigests: ReturnType<typeof keyedDigests>
+  private readonly nameOfThing: (name: string) => string
 
   constructor(private readonly options: StartsOptions) {
     this.same = sameInput(options.keys)
     this.nameDigests = keyedDigests(options.keys, 'names of starts: digest')
+    this.nameOfThing = thingNames(options.keys)
   }
 
   /** For a person who presses a button and for a program that calls the API. */
@@ -216,7 +233,7 @@ export class Starts {
   async startByApp({ areaId, trigger, entry }: AppStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
     const troubles: NewTrouble[] = []
     const result = await this.untilDone({
-      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
+      areaId, find: { id: trigger }, kind: 'app', by: { kind: 'event', id: trigger }, ...NOBODY, input: null, entry: entry.output, happened: { things: entry.things ?? [], at: entry.at, isAutomatic: entry.output.isAutomatic === true }, ...(entry.personal && { personalWords: entry.personal }), leavesOut: true, name: this.nameOf(entry.name, entry.name), tells: (one) => void troubles.push(one),
     })
     const trouble = troubles.at(-1) ?? null
     if (result.kind !== 'refused' || !isRefusedForGood(result.reason)) return { result, trouble }
@@ -414,6 +431,7 @@ export class Starts {
       return checked.refusal
     }
     const kept = checked && (await store.keep(areaId, `runs/${runId}`, checked.input))
+    const standing = checked && (await this.standing(asked, { row, trigger }, { input, run, at }))
     const { budgets } = this.options
     const budgetsNow = await budgets?.ready(areaId)
     const other = await budgets?.othersOf(areaId, pkg, row.workflow)
@@ -440,6 +458,7 @@ export class Starts {
         if (!checked || taken.caseId !== caseId) throw new Again()
         await this.write(tx, asked, { row, start, run, caseId, at, connections, input: kept!, whole: checked.input, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
         if (checked.danger) await tellOfRun(tx, { runId, caseId, harms: checked.danger, tells: (this.options.harm ?? harmDesk()).tells(areaId), at })
+        if (standing) await this.keepStanding(tx, row, { runId, at }, standing)
         await asked.alsoWrite?.(tx, runId)
         // another start was faster with one of them, or its time was over just now
         if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
@@ -478,6 +497,33 @@ export class Starts {
     if (waits) this.options.onWaits()
     else this.options.onReady(runStart({ areaId, runId, caseId, workflow: row.workflow, releaseDigest: row.releaseDigest, startedBy: asked.by, forPerson: asked.forPerson, input: checked!.input, content: checked!.content, createdAt: at, passOn: asked.passOn, connections }))
     return result
+  }
+
+  /** Null: nothing says what the run is about, or whoever started it has done that by hand. */
+  private async standing({ areaId, happened, isTrial }: Asked, { row, trigger }: Pick<Opened, 'row' | 'trigger'>, { input, run, at }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date }): Promise<Standing | null> {
+    if (isTrial) return null
+    const said = trigger.about && evaluate(trigger.about, { input, run })
+    const text = said?.ok ? nameOfCase(said.value) : ''
+    // the workflows of one package mean the same with the number of an order, whichever of them hears of it
+    const about = text === '' ? null : this.nameOfThing(JSON.stringify(['about', row.package, text]))
+    const things = new Map<string, Pick<ThingHere, 'isItself'>>((happened?.things ?? []).map(({ name, isItself }) => [this.nameOfThing(name), { isItself }]))
+    if (things.size === 0 && about === null) return null
+    const then = happened?.at ?? at
+    const done = await this.options.store.inArea(areaId, async (tx) => [
+      ...(things.size > 0 ? await findDoneThings(tx, [...things.keys()], timeBefore(then)) : []), ...(about === null ? [] : await findDoneAbout(tx, about, timeBefore(then))),
+    ], 'starts.rounds')
+    const inRow = rowOf(things, done, then)
+    return { about, ...inRow, held: whyHeld(inRow, inARowOf(row) ?? (happened?.isAutomatic ? AUTOMATIC_IN_A_ROW : USUAL_IN_A_ROW)) }
+  }
+
+  /** In the transaction that writes the run. One that has to wait for a person is there, so nothing is lost, and waits before its first step. */
+  private async keepStanding(tx: AreaTx, row: ReadyTrigger, { runId, at }: { runId: string; at: Date }, { about, rounds, levels, held }: Standing): Promise<void> {
+    if (about === null && rounds === 0 && levels === 0) return
+    // what it does after a person has let it go on begins a new row
+    await addStartRounds(tx, { runId, about, rounds: held === null ? rounds : 0, levels: held === null ? levels : 0, letGo: held !== null, at })
+    if (held === null) return
+    await setStopIn(tx, this.options.clock, { covers: 'run', id: runId, form: 'pause', reason: held }, KEEPER)
+    await addTrouble(tx, { code: IN_CIRCLES, about: { trigger: row.id }, message: `The run ${runId} of "${row.id}" waits for you. ${held}`, at })
   }
 
   private async write(

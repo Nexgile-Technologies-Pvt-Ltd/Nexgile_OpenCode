@@ -1,5 +1,5 @@
 /** Whether a number has months (#2462): each sum in it has a day, and all of them begin by the same clock. */
-import { dayMoved, unitAround, type PeriodUnit } from '../../asked/periods.ts'
+import { dayMoved, daysUpTo, unitAround, type PeriodUnit } from '../../asked/periods.ts'
 import { parseDay } from '../../expr/dates.ts'
 import type { PackageNumber } from '../../schema/numbers.ts'
 import { LENGTH_OF_TIME } from '../../schema/values.ts'
@@ -34,16 +34,11 @@ type LooksBack = Pick<NumberPart, 'looksBack'>
 /** Each line is a question of its own to the source: a year of months. */
 export const MOST_LINES_BACK = 12
 
-/** `90 days` up to this one, which is the last of them. A month up to the 28th of February is that February, and a year up to it begins on the first of March also where the 29th is still to come. */
+/** `90 days` up to this one, which is the last of them. */
 export function backFrom(length: string, to: string): DaySpan {
   const [, count, unit] = LENGTH_OF_TIME.exec(length)!
-  const before = (day: string | null): string | null => day && dayMoved(day, unit as PeriodUnit, -Number(count))
-  // months are not all as long: the two ways to count differ at their ends, and the shorter one has no day twice
-  const [whole, same] = [before(dayMoved(to, 'day', 1)), before(to)]
   // no calendar goes so far
-  if (whole === null || same === null) return { from: '0001-01-01', to }
-  const next = dayMoved(same, 'day', 1)!
-  return { from: whole > next ? whole : next, to }
+  return daysUpTo(to, unit as PeriodUnit, Number(count)) ?? { from: '0001-01-01', to }
 }
 /** Of a time that is not over yet nobody knows the last day, so it ends today. */
 const endOf = ({ from, to }: DaySpan, today: string): string => (from <= today && today < to ? today : to)

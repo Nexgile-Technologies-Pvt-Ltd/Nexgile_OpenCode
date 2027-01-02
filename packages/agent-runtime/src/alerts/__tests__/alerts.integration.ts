@@ -6,7 +6,7 @@ import { isSigned } from '../../programs/testing/index.ts'
 import { addAreaEvent } from '../../record/index.ts'
 import { tellSecretsToRenew } from '../../secrets/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, putPerson, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
+import { type EndedRole, giveRole, listAlertMessages, listAreaEvents, listLastAlerts, listToldAlerts, listTroubles, putAlertSecret, putArea, putPerson, takeAlertMessages, takeEveryRole, takeRole } from '../../store/index.ts'
 import { ALERT_TIMES, type AlertDesk, alertsOfBudgets, type AlertWay, NOT_SENT, wayKey, writeAlert } from '../index.ts'
 import { AlertsWorld, DAY, HOUR, KEYS, MINUTE, SECOND, SECRET } from './world.ts'
 
@@ -624,6 +624,21 @@ describe('an email', () => {
 })
 
 describe('a test', () => {
+  test('of an area that is there for tests names the area so, by every way', async () => {
+    const area = { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', at: w.clock.now() }
+    await w.t.store.asAdministrator((tx) => putArea(tx, { ...area, settings: { forTests: true } }))
+    try {
+      await away({ tell: [hook(), { by: 'teams', name: 'Finance agents' }, { by: 'slack', name: '#on-call' }, mail('finance-lead')] })
+      await desk.test('finance', 'away', w.rules.away!.tell as AlertWay[], { secrets: {}, by: w.person('ann') })
+      expect(w.mails.map(({ subject }) => subject)).toEqual(['[Finance (test area)] Test: This is a test, and nothing is wrong'])
+      expect(w.mails[0]!.text).toContain('\nArea: Finance (test area)\n')
+      for (const { body } of w.receiver.got) expect(JSON.stringify(body)).toContain('Finance (test area)')
+      expect(w.receiver.got).toHaveLength(3)
+    } finally {
+      await w.t.store.asAdministrator((tx) => putArea(tx, area))
+    }
+  })
+
   test('goes by every way, by email only to whoever presses, and leaves an entry in the record', async () => {
     const tell = (await (async () => {
       await away({ tell: [hook(), { by: 'teams', name: 'Finance agents' }, { by: 'slack', name: '#on-call' }, mail('finance-lead')] })

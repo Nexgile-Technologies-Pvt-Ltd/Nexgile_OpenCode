@@ -169,7 +169,8 @@ async function removeFile(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor,
 
 async function changeRule(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, ruleId: string, body: UpdateStandardRuleBody): Promise<void> {
   await lockStandards(tx)
-  const [rule] = await tx.named('standards.rule_lock')<{ standardId: string; kinds: string[] }>`select standard_id as "standardId", kinds from design_standard_rules where org_id = ${tx.orgId} and id = ${ruleId} and retired_at is null for update`
+  const [rule] = await tx.named('standards.rule_lock')<{ standardId: string; fileId: string; kinds: string[] }>`
+    select standard_id as "standardId", kinds, (select s.file_id from design_standards s where s.org_id = ${tx.orgId} and s.id = standard_id) as "fileId" from design_standard_rules where org_id = ${tx.orgId} and id = ${ruleId} and retired_at is null for update`
   if (!rule) throw new ApiError('not_found')
   if (body.kinds) requireUnchanged(body.expected, { kinds: rule.kinds })
   if (body.ownerId) await requireMember(tx, body.ownerId)
@@ -186,6 +187,7 @@ async function changeRule(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor,
     where org_id = ${tx.orgId} and id = ${ruleId}`
   await audit(tx, env, actor, 'specs.standards.rule_changed', rule.standardId, {
     standardId: rule.standardId,
+    fileId: rule.fileId,
     ruleId,
     ...(body.level ? { level: body.level } : {}),
     ...(body.kinds ? { kinds: body.kinds.length } : {}),

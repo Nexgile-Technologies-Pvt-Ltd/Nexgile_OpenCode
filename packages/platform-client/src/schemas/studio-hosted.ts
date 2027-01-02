@@ -142,7 +142,12 @@ export const StudioHosted = z.strictObject({
   redirectAddress: z.string().max(600),
   key: z.strictObject({ kind: z.enum(['ours', 'own']), provider: z.enum(STUDIO_HOSTED_KEY_PROVIDERS).nullable(), id: z.string().max(500).nullable(), renewedAt: Timestamp }),
   /** Null: nobody said it yet. */
-  signIn: z.strictObject({ issuer: z.string().max(500), clientId: z.string().max(200), hasSecret: z.boolean(), groupsClaim: z.string().max(200) }).nullable(),
+  signIn: z.strictObject({ issuer: z.string().max(500), clientId: z.string().max(200), hasSecret: z.boolean(), groupsClaim: z.string().max(200),
+    /** An address counts although the service does not say that it is verified. */
+    trustAddresses: z.boolean(),
+    /** The services of before whose people are still found by their address, and the last day of it. */
+    formerly: z.array(z.strictObject({ issuer: z.string().max(500), until: z.iso.date() })).max(10),
+  }).nullable(),
   /** From where it calls out, for the firewall of the customer. */
   goesOutFrom: z.array(z.string().max(100)).max(100),
   /** What it may reach because the customer said so. */
@@ -213,6 +218,10 @@ export type StudioHostedOrder = z.infer<typeof StudioHostedOrder>
 /** `clientSecret`: null for a client without one. Left out: the one of before stays. */
 export const StudioHostedSignIn = z.strictObject({
   was: Count, issuer: Issuer, clientId: line(200), clientSecret: z.string().min(1).max(L.secretValue).nullable().optional(), groupsClaim: line(200).default('groups'),
+  /** Only for a service in which nobody can choose their own address. Without it somebody whose service does not say that their address is verified, as Microsoft Entra ID does not, has none here. */
+  trustAddresses: z.boolean().default(false),
+  /** Whether those who come through this service are the people of the one before. It is asked for when another service worked already. `same`: who comes is found once more by their address. */
+  people: z.enum(['same', 'others']).optional(),
 })
 export type StudioHostedSignIn = z.infer<typeof StudioHostedSignIn>
 

@@ -59,10 +59,14 @@ export abstract class Pool<S> {
     if (!kept) this.open++
     let session: S | null = kept?.session ?? null
     let isGood = false
-    const stop = (): void => {
-      if (session !== null) this.end(session)
+    let isEnded = false
+    /** Once: whoever gave up has ended it already when the question comes back, and the line itself says so only later. */
+    const end = (): void => {
+      if (session === null || isEnded) return
+      isEnded = true
+      this.end(session)
     }
-    signal.addEventListener('abort', stop, { once: true })
+    signal.addEventListener('abort', end, { once: true })
     try {
       session ??= await this.make(signal)
       const result = await within(work(session), signal)
@@ -74,11 +78,11 @@ export abstract class Pool<S> {
       const isCut = !isGood && !(error instanceof IndexAway) && !signal.aborted && session !== null && !this.stands(session)
       throw isCut ? cutOff(title) : error
     } finally {
-      signal.removeEventListener('abort', stop)
+      signal.removeEventListener('abort', end)
       if (isGood && !this.isClosed && session !== null) this.free.push({ session, since: performance.now() })
       else {
         this.open--
-        if (session !== null) this.end(session)
+        end()
       }
       this.waiting.shift()?.()
     }

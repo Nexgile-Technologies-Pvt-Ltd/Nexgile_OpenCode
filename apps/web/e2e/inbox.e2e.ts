@@ -245,6 +245,29 @@ test('a notice gives way to what the keyboard is on, and who goes back from it t
   await expect(last).toBeInViewport()
 })
 
+test('three notices under a pointer that rests close for whoever goes on through the page with Tab, and open again when it moves (#2215)', async ({ page, org }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await gotoReady(page, '/orgs/new', () => expect(page.locator('h1').first()).toBeVisible())
+  await page.getByLabel(en('web.orgs.create.slug'), { exact: true }).focus()
+  for (const label of ['First', 'Second', 'Third']) {
+    await devNotify(org, org.owner.email, 'git.token_expiring', { label })
+    await expect(toasts(page).filter({ hasText: label })).toBeVisible()
+  }
+  const isOpen = () => page.locator('[data-sonner-toaster] [data-expanded="true"]').count().then((count) => count > 0)
+  const box = (await toasts(page).filter({ hasText: 'Third' }).boundingBox())!
+  await page.mouse.move(box.x + 40, box.y + box.height / 2, { steps: 3 })
+  await expect.poll(isOpen).toBe(true)
+
+  await page.keyboard.press('Shift+Tab')
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-sonner-toaster]') ?? null)).toBeNull()
+  await expect.poll(isOpen).toBe(false)
+  // and they stay so for as long as it rests
+  await page.keyboard.press('Shift+Tab')
+  await holds(isOpen, false, 700, 'the open notices')
+  await page.mouse.move(box.x + 60, box.y + box.height / 2, { steps: 3 })
+  await expect.poll(isOpen).toBe(true)
+})
+
 test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the title, the count is read out; HTML in a title stays text', async ({ page, org, fakeGithub }) => {
   noDialogs(page)
   const workspace = await ownWorkspace(org, fakeGithub)

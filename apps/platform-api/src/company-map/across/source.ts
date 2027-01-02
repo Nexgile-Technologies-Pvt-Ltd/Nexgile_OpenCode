@@ -10,13 +10,14 @@
  */
 import type { Source } from '@nexgile/agent-ontology/across'
 import { commonKeyQuestions, type CommonKeyQuestions } from '@nexgile/agent-ontology/checks'
-import { ConnectionLost, type DatabaseReader, placeOf, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, writtenType } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, type DatabaseReader, placeOf, SqlFailed, storedReader, tableKey, type SqlConnection, type TableDescription, type TableName, type WhyOf, wordsOfType, writtenType } from '@nexgile/agent-ontology/from-sql'
 import { DATA_LIMITS, type DataReason } from '@nexgile/platform-client'
 import { ask, type Asking } from '../../data-connections/ask.ts'
 import { isCutShort } from '../../data-connections/catalogue.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import { isAskedState } from '../../data-connections/seen.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
+import { NEVER_IN_A_NAME } from '../../data-connections/statement/check.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
 import { asksForRoutines, ROUTINES_SAID, routinesIn, type StoredRoutine } from '../../data-connections/routines.ts'
 import * as store from '../../data-connections/store.ts'
@@ -145,9 +146,10 @@ export function describeTable({ schema, name, kind, about, rows, columns, hidden
   return {
     schema, name, kind, ...(about ? { comment: about } : {}),
     columns: shown.map((column) => {
-      const { kind: holds } = writtenType(column.type, system)
-      const length = holds === 'text' ? /\((\d{1,9})\)/.exec(column.type)?.[1] : undefined
-      return { name: column.name, type: column.type, kind: holds, nullable: !primaryKey?.includes(column.name), ...(length === undefined ? {} : { maxLength: Number(length) }), ...(column.about ? { comment: column.about } : {}) }
+      const { kind: holds, items } = writtenType(column.type, system)
+      const choices = wordsOfType(column.type)
+      const length = holds === 'text' && !choices ? /\((\d{1,9})\)/.exec(column.type)?.[1] : undefined
+      return { name: column.name, type: column.type, kind: holds, nullable: !primaryKey?.includes(column.name), ...(length === undefined ? {} : { maxLength: Number(length) }), ...(items && { items }), ...(choices && { choices }), ...(NEVER_IN_A_NAME.test(column.name) && { notAsked: true as const }), ...(column.about ? { comment: column.about } : {}) }
     }),
     primaryKey: primaryKey !== null && primaryKey.length > 0 && primaryKey.every((column) => has.has(column)) ? primaryKey : null,
     uniqueKeys: [],

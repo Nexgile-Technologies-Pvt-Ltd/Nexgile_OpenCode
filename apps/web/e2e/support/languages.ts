@@ -108,9 +108,12 @@ function isLeft(code: string): (shown: string) => boolean {
   return once
 }
 
+/** What a notice says about another organisation of the same person, whose test runs beside this one: names alone. */
+const isBesideThis = (text: string): boolean => / · E2E \d+ [0-9a-f]{8}$/.test(text)
+
 /** The texts that somebody sees or hears on the page now. `except`: places with what people, agents and programs wrote. */
-const textsOn = (page: Page, except: string): Promise<string[]> =>
-  page.evaluate(({ except }) => {
+const textsOn = async (page: Page, except: string): Promise<string[]> =>
+  (await page.evaluate(({ except }) => {
     // `translate="no"`: a name that is the same in every language (a mode, a server of the directory)
     const skip = `script, style, noscript, code, pre, [lang="en"], [translate="no"], [data-user-text], .monaco-editor, .xterm${except ? `, ${except}` : ''}`
     const found = new Set<string>()
@@ -127,7 +130,7 @@ const textsOn = (page: Page, except: string): Promise<string[]> =>
       for (const name of ['aria-label', 'placeholder', 'title', 'alt']) add(element.getAttribute(name))
     }
     return [...found]
-  }, { except })
+  }, { except })).filter((text) => !isBesideThis(text))
 
 /** Those of them that are still in English. */
 export const englishLeft = async (page: Page, code: string, except = ''): Promise<string[]> => (await textsOn(page, except)).filter(isLeft(code))

@@ -10,8 +10,10 @@ import type { ToolResult } from '../types.ts';
 import { successResponse, errorResponse } from '../response.ts';
 import { loadTemplate, validateTemplateData } from '../templates/loader.ts';
 import { renderMustache } from '../templates/mustache.ts';
-import { join } from 'node:path';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { existsSync, writeFileSync } from 'node:fs';
+import { isPathWithinDirectory, isPlainName } from '../runtime/path-security.ts';
+import { ownFolder } from '../runtime/sandbox-env.ts';
 
 export interface RenderTemplateArgs {
   source: string;
@@ -36,6 +38,10 @@ export async function handleRenderTemplate(
     return errorResponse('render_template requires dataPath in context.');
   }
 
+  // Both are names: a path would read a page of another chat, and write the result beside the data folder
+  for (const [what, name] of [['source', args.source], ['template', args.template]] as const) {
+    if (!isPlainName(name)) return errorResponse(`Invalid ${what}: ${JSON.stringify(String(name).slice(0, 80))}`);
+  }
   const sourcePath = join(ctx.workspacePath, 'sources', args.source);
 
   // Validate source exists
@@ -46,7 +52,8 @@ export async function handleRenderTemplate(
   }
 
   // Load template
-  const template = loadTemplate(sourcePath, args.template);
+  const isItsOwn = isPathWithinDirectory(join(sourcePath, 'templates', `${args.template}.html`), sourcePath);
+  const template = isItsOwn ? loadTemplate(sourcePath, args.template) : null;
   if (!template) {
     return errorResponse(
       `Template "${args.template}" not found for source "${args.source}".\n\nExpected file: ${join(sourcePath, 'templates', `${args.template}.html`)}`
@@ -66,10 +73,7 @@ export async function handleRenderTemplate(
   }
 
   // Write output to session data folder
-  const dataDir = ctx.dataPath;
-  if (!existsSync(dataDir)) {
-    mkdirSync(dataDir, { recursive: true });
-  }
+  const dataDir = ownFolder(dirname(ctx.dataPath), basename(ctx.dataPath));
 
   const outputFileName = `${args.source}-${args.template}-${Date.now()}.html`;
   const outputPath = join(dataDir, outputFileName);

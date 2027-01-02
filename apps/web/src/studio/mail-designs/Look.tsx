@@ -4,8 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { bytesOfBase64, type CleanHtml, MAIL_DESIGN_LIMITS as L, type MailDesign, NEEDED_PLACES } from '@nexgile/agent-spec/mail-designs'
 import { MAIL_LANGUAGES, type MailLanguage } from '@nexgile/agent-spec/schema'
 import { STUDIO_MAIL_DESIGN_LIMITS } from '@nexgile/platform-client'
+import { UNREADABLE } from '@nexgile/ui/typed-number'
 import { formatLanguageName, formatNumber } from '../../format'
 import { SecondaryButton, TextField } from '../../pages/page-parts'
+import { NumberField } from '../../shell/NumberInput'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK, SaidHere } from '../changes/parts'
 import { Card } from '../content-rules/parts'
@@ -148,7 +150,7 @@ function OnePicture({ name, label, design, set, problem }: { name: string; label
       {picture && (
         <div className="grid min-w-0 grid-cols-[1fr_6rem] gap-3">
           <TextField id={`${id}-alt`} label={t('studio.mailDesigns.picture.alt')} value={picture.alt} maxLength={L.header} autoComplete="off" disabled={!set} onChange={(event) => put({ ...picture, alt: event.target.value })} />
-          <TextField id={`${id}-width`} type="number" min={16} max={600} label={t('studio.mailDesigns.picture.width')} value={String(picture.width)} disabled={!set} onChange={(event) => put({ ...picture, width: Number(event.target.value) })} />
+          <NumberField id={`${id}-width`} isWhole least={16} most={600} label={t('studio.mailDesigns.picture.width')} value={picture.width} disabled={!set} onChange={(width) => put({ ...picture, width: width ?? UNREADABLE })} />
         </div>
       )}
     </div>

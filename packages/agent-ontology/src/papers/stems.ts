@@ -1,10 +1,16 @@
 /** Whether two names mean the same word: "Active customers" and "active customer", "Kunde" and "Kunden". Good enough to propose something, never to decide. */
-const SMALL = new Set('the a an of in on for to and or our we is are der die das des dem den ein eine von im in und oder für unser unsere'.split(' '))
+import { placeOfWords, plainForm, writtenWords } from '@nexgile/agent-spec/writing'
+
+const SMALL = new Set([
+  'the a an of in on for to and or our we is are der die das des dem den ein eine von im in und oder für unser unsere',
+  'le la les du et pour dans une el los las del para il gli della delle dei di da dos das em uma',
+  'の は が を に で と も や か へ です ます た だ る 的 了 是 在 和 与 之',
+].join(' ').split(' '))
 const LEAST = 5
 
 /** The words of a name without their endings, each once. */
 export function stemsOf(name: string): string[] {
-  const words = name.normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  const words = writtenWords(plainForm(name))
   const large = words.filter((word) => !SMALL.has(word))
   return [...new Set((large.length > 0 ? large : words).map(stem))]
 }
@@ -16,18 +22,9 @@ function stem(word: string): string {
 /** The same for every name of one thing. */
 export const nameKey = (name: string): string => stemsOf(name).sort().join(' ')
 
-const WORD = /[\p{L}\p{M}\p{N}]/u
 const flat = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim()
 /** Whether these words stand in a text as whole words. */
-export function standsIn(text: string, words: string): boolean {
-  const [all, wanted] = [flat(text), flat(words)]
-  if (wanted === '') return false
-  for (let at = all.indexOf(wanted); at !== -1; at = all.indexOf(wanted, at + 1)) {
-    const [before, after] = [all[at - 1] ?? ' ', all[at + wanted.length] ?? ' ']
-    if (!(WORD.test(wanted[0]!) && WORD.test(before)) && !(WORD.test(wanted.at(-1)!) && WORD.test(after))) return true
-  }
-  return false
-}
+export const standsIn = (text: string, words: string): boolean => placeOfWords(flat(text), flat(words)) !== -1
 /** Whether a name is made of words of this text, in whatever form: "Orders on time" of "An order is on time". */
 export const isMadeOf = (name: string, text: string): boolean => {
   const own = new Set(stemsOf(text))

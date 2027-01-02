@@ -10,6 +10,8 @@
  * What stands on top of a page comes into its text where it belongs (`pdf-on-top.ts`): the answers of a form, and what people have typed, drawn or
  * noted there later.
  *
+ * Files can be attached to a PDF (`pdf-attached.ts`). Their text is not part of its own: the notes name them, and say which of them the caller reads.
+ *
  * DRD-5: for a file with scanned pages (`pdf-scans.ts`) the answer says where each page starts in the text and which
  * pages are scans, so that text recognition can add what they say in its place.
  */
@@ -18,11 +20,13 @@ import { createRequire } from 'node:module'
 import { FileLocked } from './locked.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import { type ComesIn, linesOf, type PdfWords } from './pdf-lines.ts'
+import { namesAttached } from './pdf-attached.ts'
 import { codeOf, type OnTop } from './pdf-on-top.ts'
 import { listed, placedOn } from './pdf-placed.ts'
 import { ScanFinder } from './pdf-scans.ts'
 import { linesDrawn, struckThrough, times, type Matrix, type PdfLine } from './pdf-struck.ts'
-import type { ReadingNote } from './notes.ts'
+import type { AttachmentRules } from './message-parts.ts'
+import { READING_PLACES_MAX, type ReadingNote } from './notes.ts'
 import type { OpenFile, ReadPart } from './parts.ts'
 import { MIN_SIDE, pictureKey, Pictures } from './pictures.ts'
 import { encodePng, type Pixels } from './png.ts'
@@ -132,6 +136,13 @@ function notesOf(things: readonly OnTop[], hidden: number): ReadingNote[] {
   return [...counts].map(([code, total]) => ({ code, count: total, places: [] }))
 }
 
+/** Which of the attached files the caller reads, and which not. Nobody can open a file with a password once more for them. */
+function notesOfAttached(names: readonly string[], rules: AttachmentRules, isLocked: boolean): ReadingNote[] {
+  const read = new Set(isLocked ? [] : names.filter((name) => rules.typeOf(name) !== null).slice(0, rules.max))
+  const lists = { files_attached: [...read], attachments_left_out: names.filter((name) => !read.has(name)) } as const
+  return (['files_attached', 'attachments_left_out'] as const).flatMap((code) => (lists[code].length > 0 ? [{ code, count: lists[code].length, places: lists[code].slice(0, READING_PLACES_MAX) }] : []))
+}
+
 export interface PdfPicture {
   data: Pixels
   /** Shown, in points. */
@@ -211,12 +222,15 @@ export async function openDocument(bytes: Uint8Array, password: string | null = 
   }
 }
 
+const NONE_READ: AttachmentRules = { typeOf: () => null, max: 0 }
+
 /**
  * The file page by page: each page's text after an empty line, with a mark for each picture on it. `isMine`: nobody else needs
  * the bytes, so they go as soon as pdf.js has its copy of them, and a large file is in memory once less.
  */
-export async function openPdf(bytes: Uint8Array, password: string | null = null, { isMine = false } = {}): Promise<OpenFile> {
+export async function openPdf(bytes: Uint8Array, password: string | null = null, { isMine = false, attachments = NONE_READ }: { isMine?: boolean; attachments?: AttachmentRules } = {}): Promise<OpenFile> {
   const document = await openDocument(bytes, password)
+  const attached = await namesAttached(bytes, password)
   const { OPS } = pdfJs()
   const held = picturesIn(bytes)
   const total = document.numPages
@@ -225,6 +239,8 @@ export async function openPdf(bytes: Uint8Array, password: string | null = null,
   async function* parts(from: number): AsyncGenerator<ReadPart | null> {
     const scans = new ScanFinder(() => document.getData(), password)
     let time = 0
+    // said with the first page that can be read
+    const ofFile = from === 1 ? notesOfAttached(attached.map(({ name }) => name), attachments, password !== null) : []
     try {
       for (let number = from; number <= total; number++) {
         if ((number - from) % LOOK_PAGES === 0) time = held === 'too_large' ? 0 : LOOK_MS
@@ -241,6 +257,8 @@ export async function openPdf(bytes: Uint8Array, password: string | null = null,
         const characters = withoutMarks(own).match(/[\p{L}\p{N}]/gu)?.length ?? 0
         const scanned = await scans.isScan(number, characters)
         const { things, hidden } = page && (await page.getAnnotations().catch(() => [])).some(({ subtype }) => !SAY_NOTHING.includes(subtype)) ? await scans.onTopOf(number) : NOTHING_ON_TOP
+        const names = attached.filter((file) => file.page === number)
+        for (const thing of things) if (thing.kind === 'file') thing.text = names.shift()?.name ?? thing.text
         const text = things.length === 0 ? own : await withOnTop(own, page!, drawn, things, scanned)
         const struck = text.split(STRUCK_START).length - 1 - (text.match(GOES_ON_STRUCK)?.length ?? 0)
         const pictures = new Pictures()
@@ -252,7 +270,7 @@ export async function openPdf(bytes: Uint8Array, password: string | null = null,
         }
         page?.cleanup()
         const { notes, ...placed } = pictures.place(`\n\n${[renderMarks(text), ...marks].filter((part) => part !== '').join('\n\n')}`)
-        yield { ...placed, notes: [...(struck > 0 ? [{ code: 'struck_text' as const, count: struck, places: [] }] : []), ...notesOf(things, hidden), ...notes], characters, scanned }
+        yield { ...placed, notes: [...(struck > 0 ? [{ code: 'struck_text' as const, count: struck, places: [] }] : []), ...notesOf(things, hidden), ...notes, ...ofFile.splice(0)], characters, scanned }
       }
     } finally {
       await scans.close()

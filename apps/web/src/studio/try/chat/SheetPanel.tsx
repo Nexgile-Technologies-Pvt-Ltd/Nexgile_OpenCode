@@ -92,7 +92,7 @@ function Over({ id, isUnder, onClose, children }: { id: string; isUnder: boolean
     <dialog
       ref={dialog} aria-labelledby={id} data-chat-sheet="over"
       onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); event.stopPropagation(); onClose() }}
-      className={`${DIALOG_SURFACE} overflow-hidden ${isUnder ? 'mt-auto mb-0 h-[calc(100dvh-3rem)] w-full max-w-none rounded-b-none' : 'h-[calc(100dvh-3rem)] max-w-6xl'}`}
+      className={`${DIALOG_SURFACE} overflow-hidden ${isUnder ? 'mt-auto mb-0 h-[calc(var(--seen,100dvh)-3rem)] w-full max-w-none rounded-b-none' : 'h-[calc(var(--seen,100dvh)-3rem)] max-w-6xl'}`}
     >
       <div className="flex h-full min-h-0 flex-col text-label print:h-auto">{children}</div>
     </dialog>,

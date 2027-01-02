@@ -1,6 +1,7 @@
 /** One entry of the company map from a draft to a text that counts, and back (CMP-1): what it says, who decides, what is refused, and what the audit log has of it. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { BIDI_CONTROLS_MESSAGE, CompanyMapDecidedMany, CompanyMapEntry, CompanyMapHistory, CompanyMapTried, type CompanyMapDecide } from '@nexgile/platform-client'
+import { BIDI_CONTROLS_MESSAGE, COMPANY_MAP_OWNER_GONE, CompanyMapDecidedMany, CompanyMapEntry, CompanyMapHistory, CompanyMapTried, type CompanyMapDecide } from '@nexgile/platform-client'
+import { uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
 import { companyWorld, from, type CompanyWorld } from './company-world.ts'
 
 let m: CompanyWorld
@@ -366,12 +367,57 @@ describe('the list', () => {
     for (const { value, count } of all.facets.kinds) expect([value, (await m.list(`?state=all&kind=${value}`)).total]).toEqual([value, count])
     expect((await m.w.call(m.admin, 'GET', m.url('?after=nonsense'))).status).toBe(400)
   })
+  test('the filter calls whoever is responsible by their name; all who are not here any more are one, and their entries are found together', async () => {
+    const people = await Promise.all(['filter-anna', 'filter-ben', 'filter-cleo', 'filter-dora'].map((name) => m.w.signIn(uniqueEmail(name))))
+    const [anna, ben, cleo, dora] = people as [Person, Person, Person, Person]
+    for (const one of people) await m.w.t.admin`insert into memberships (org_id, user_id, role) values (${m.c.orgA.id}, ${one.userId}, 'editor')`
+    const called = (who: Person, name: string | null) => m.w.t.admin`update users set display_name = ${name} where id = ${who.userId}`
+    await called(anna, 'Anna Example')
+    await called(ben, null)
+    const of = { anna: 'number/filter-of-anna', ben: 'number/filter-of-ben', cleo: 'number/filter-of-cleo', dora: 'number/filter-of-dora' }
+    for (const [key, who] of [[of.anna, anna], [of.ben, ben], [of.cleo, cleo], [of.dora, dora]] as const) await m.add(key, { owner: `person:${who.userId}` })
+    const whoIn = async (query: string) => {
+      const { facets, entries, total } = await m.list(query)
+      return { found: entries.map(({ kind, id }) => `${kind}/${id}`).sort(), total, owners: facets.owners.filter(({ value }) => value?.startsWith('person:')), people: entries.map(({ ownerPerson }) => ownerPerson?.name ?? null) }
+    }
+    const mine = (owners: ReadonlyArray<{ value: string | null }>) => owners.filter(({ value }) => people.some(({ userId }) => value === `person:${userId}`) || value === COMPANY_MAP_OWNER_GONE)
+    expect(mine((await whoIn('')).owners).some(({ value }) => value === COMPANY_MAP_OWNER_GONE)).toBe(false)
+
+    // one left the organisation, and the account of another one is deleted
+    await m.w.t.admin`delete from memberships where org_id = ${m.c.orgA.id} and user_id = ${cleo.userId}`
+    await m.w.t.admin`delete from memberships where user_id = ${dora.userId}`
+    await m.w.t.admin`delete from users where id = ${dora.userId}`
+    expect(mine((await whoIn('')).owners)).toEqual([
+      { value: COMPANY_MAP_OWNER_GONE, count: 2 },
+      // whoever has given no name has an address, and is here all the same
+      ...[{ value: `person:${anna.userId}`, count: 1, name: 'Anna Example' }, { value: `person:${ben.userId}`, count: 1, name: ben.email }].sort((a, b) => (a.value < b.value ? -1 : 1)),
+    ] as never)
+    expect(await whoIn(`?owner=${COMPANY_MAP_OWNER_GONE}`)).toMatchObject({ found: [of.cleo, of.dora], total: 2, people: [null, null] })
+    expect(await whoIn(`?owner=person:${ben.userId}`)).toMatchObject({ found: [of.ben], total: 1, people: [ben.email] })
+    expect((await m.entry(of.ben)).ownerPerson).toEqual({ id: ben.userId, name: ben.email })
+    // from a link that was made before they left
+    expect(await whoIn(`?owner=person:${cleo.userId}`)).toMatchObject({ found: [of.cleo], total: 1 })
+    // with nothing in this state the name of whoever is looked for is still there
+    const none = await whoIn(`?state=outdated&owner=person:${anna.userId}`)
+    expect([none.found, mine(none.owners)]).toEqual([[], [{ value: `person:${anna.userId}`, count: 0, name: 'Anna Example' }] as never])
+  })
+
   test('a word is found in the name, the id, the description and the other words, in any writing', async () => {
     const found = async (search: string) => (await m.list(`?state=all&search=${encodeURIComponent(search)}`)).entries.map(({ id }) => id)
     expect(await found('REVENUE')).toEqual(['net-sales'])
     expect(await found('sent  back net')).toEqual(['net-sales'])
     expect(await found('100%')).toEqual([])
     expect(await found('_')).toEqual([])
+  })
+  test('a word is found however it is typed, in any language', async () => {
+    const names: Array<[id: string, title: string, also: string[], typed: string[]]> = [
+      ['facture-impayee', 'Facture impayée', ['Créance échue'], ['facture impayee', 'IMPAYÉE', 'creance']], ['grosskunde', 'Großkunde', [], ['grosskunde', 'GROSSKUNDE', 'großk']], ['receivables', '未払請求書', ['ｳﾘｶｹｷﾝ'], ['請求書', 'ウリカケキン', '未払']],
+      ['sleeping-customer', '휴면 고객', [], ['휴면', '고객']], ['inactive', '沉默客户', ['休眠客户'], ['客户', '休眠']],
+    ]
+    for (const [id, title, also] of names) await m.add(`word/${id}`, { title, also, description: 'Somebody explained it.', stands_for: { number: 'net-sales' } })
+    for (const [id, , , typed] of names) for (const search of typed) expect([search, (await m.list(`?state=all&search=${encodeURIComponent(search)}`)).entries.map((one) => one.id)]).toEqual([search, expect.arrayContaining([id])])
+    // what is called so stands before what only speaks of it, also without its accents
+    expect((await m.list(`?state=all&search=${encodeURIComponent('facture impayee')}`)).entries[0]?.id).toBe('facture-impayee')
   })
   test('whoever searches for a name gets what is called so first, and then the riskiest of what speaks of it, over the pages too', async () => {
     for (const [id, title, description] of [['lamps', 'Lamps', 'They light a room.'], ['lamps-of-shops', 'Worth of the lamps in all shops', 'In euros.'], ['profit', 'Profit', 'What is left of the money for lamps, in euros.'], ['lamps-lit', 'How many lamps are lit', 'Counted at noon.']] as const) await m.add(`word/${id}`, { title, description, stands_for: undefined })

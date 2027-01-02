@@ -129,7 +129,7 @@ const WORK = ({ c }: Filled): Record<string, AskedSpecs> => {
     'specs.themes.list': {
       fits: {
         status: own('status', ['open', 'planned', 'shipped', 'archived']), type: { values: () => ['bug', 'feature_request', 'enhancement', 'other'], fits: ({ type }, value) => type === value },
-        priority: own('priority', ['urgent', 'high', 'medium', 'low', 'none']), assignee: byId(({ assignee }) => assignee?.userId, { me }),
+        priority: own('priority', ['urgent', 'high', 'medium', 'low', 'none']), assignee: byId(({ assignee }) => assignee?.userId, { me }), key: own('key'),
       },
       not: { sort: 'an order', feature: '`feedback/__tests__`', label: 'the same' },
     },

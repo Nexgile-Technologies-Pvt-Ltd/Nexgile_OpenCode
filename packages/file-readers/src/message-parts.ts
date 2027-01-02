@@ -1,12 +1,13 @@
 /** Opens saved emails: who wrote to whom and when, the text and the page as they were written, and the files attached to it. `message.ts` makes the text of it. */
 import PostalMime, { type Address } from 'postal-mime'
+import { AttachedNames } from './attached-names.ts'
 import { type FileBytes, partOf, wholeOf } from './bytes.ts'
+import { type Meeting, type Time, timeInWords } from './calendar.ts'
 import { decodeText } from './encoding.ts'
-import { withoutAddresses } from './email-addresses.ts'
 import { hasStream } from './file-kind.ts'
 import type { MessageContentType } from './file-types.ts'
 import { withoutLargeFiles } from './large-email.ts'
-import { FILE_NAME_MAX_CHARS, numberedName } from './names.ts'
+import { opened } from './message-opened.ts'
 
 /** A file attached to a message; `Type`: the types that its reader reads. */
 export interface AttachedFile<Type extends string = string> {
@@ -28,7 +29,16 @@ export interface Person {
   address?: string | undefined
 }
 
-interface Message {
+export interface MessagePart {
+  name: string
+  /** Of the message's own, when it names one. */
+  contentType: string | null
+  /** A picture that stands in the text, such as the logo of a signature: nobody has attached it. */
+  isInText?: boolean
+  bytes: () => Uint8Array
+}
+
+export interface Message {
   subject: string
   date: Date | null
   from: Person[]
@@ -36,7 +46,16 @@ interface Message {
   cc: Person[]
   html: string | null
   text: string | null
-  attachments: Array<{ name: string; /** Of the message's own, when it names one. */ contentType: string | null; bytes: () => Uint8Array }>
+  attachments: MessagePart[]
+  /** What it invites to. */
+  meeting: Meeting | null
+  /** What it says is there for nobody but those to whom it was sent. */
+  isEncrypted: boolean
+}
+
+interface ReadingOptions {
+  /** `.eml` only: what an email forwards as a whole is a part of its text, where nobody asks for a file of it. */
+  isForwardedInText?: boolean
 }
 
 // ── .eml ────────────────────────────────────────────────────────────────────
@@ -54,15 +73,20 @@ function fromFirstHeader(file: FileBytes): FileBytes {
   return before === 0 ? file : partOf(file, before, file.length)
 }
 
-async function readEml(given: FileBytes, isLight = true): Promise<Message> {
+function readEml(given: FileBytes, options: ReadingOptions): Promise<Message> {
   const file = fromFirstHeader(given)
   // Without a header it is some other text, which would read as a message without a sender
   const head = new TextDecoder('latin1').decode(file.subarray(0, 65_536))
   if (!/^(?:from|to|subject|date|received|message-id|mime-version|return-path):/im.test(head.split(/\r?\n\r?\n/)[0]!)) throw new Error('no message')
+  return readEntity(file, options)
+}
+
+/** A message, or what was signed of one: that begins with the type of its text. */
+async function readEntity(file: FileBytes, options: ReadingOptions, isLight = true): Promise<Message> {
   const light = isLight ? withoutLargeFiles(file) : null
-  const mail = await PostalMime.parse(light?.bytes ?? wholeOf(file), { forceRfc822Attachments: true, attachmentEncoding: 'arraybuffer', maxNestingDepth: 50 })
+  const mail = await PostalMime.parse(light?.bytes ?? wholeOf(file), { forceRfc822Attachments: !options.isForwardedInText, attachmentEncoding: 'arraybuffer', maxNestingDepth: 50 })
   // the text of the message itself was as long
-  if (light?.isIn(mail.html) || light?.isIn(mail.text)) return readEml(file, false)
+  if (light?.isIn(mail.html) || light?.isIn(mail.text)) return readEntity(file, options, false)
   const own = (content: Uint8Array): Uint8Array => light?.restored(content) ?? content
   const date = mail.date ? new Date(mail.date) : null
   return {
@@ -73,13 +97,14 @@ async function readEml(given: FileBytes, isLight = true): Promise<Message> {
     cc: peopleOf(mail.cc),
     html: mail.html ?? null,
     text: mail.text ?? null,
-    attachments: mail.attachments
-      .filter((a) => !(a.disposition !== 'attachment' && a.contentId && a.mimeType.startsWith('image/')))
-      .map((a) => ({
-        name: a.filename ?? '',
-        contentType: a.mimeType,
-        bytes: () => own(typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)),
-      })),
+    attachments: mail.attachments.map((a) => ({
+      name: a.filename ?? '',
+      contentType: a.mimeType,
+      isInText: a.disposition !== 'attachment' && Boolean(a.contentId) && a.mimeType.startsWith('image/'),
+      bytes: () => own(typeof a.content === 'string' ? new TextEncoder().encode(a.content) : new Uint8Array(a.content)),
+    })),
+    meeting: null,
+    isEncrypted: false,
   }
 }
 
@@ -103,7 +128,8 @@ function pageText(bytes: Uint8Array, page: string | null): string {
   return guessed && page ? new TextDecoder(page as ConstructorParameters<typeof TextDecoder>[0]).decode(bytes) : text
 }
 
-async function readMsg(file: FileBytes): Promise<Message> {
+/** `hasOwnText`: a signed one has its text beside the package. */
+async function readMsg(file: FileBytes): Promise<Message & { hasOwnText: boolean }> {
   const bytes = wholeOf(file)
   // the reader gives an empty message for any other OLE file
   if (!hasStream(bytes, ['__properties_version1.0'])) throw new Error('no message')
@@ -122,6 +148,8 @@ async function readMsg(file: FileBytes): Promise<Message> {
   const recipients = (kind: 'to' | 'cc') => (mail.recipients ?? []).filter((r) => (r.recipType ?? 'to') === kind).map((r): Person => ({ name: r.name, address: r.smtpAddress ?? r.email }))
   const when = mail.clientSubmitTime ?? mail.messageDeliveryTime ?? mail.creationTime
   const date = when ? new Date(when) : null
+  const kind = mail.messageClass ?? ''
+  const start = /^ipm\.(?:schedule\.meeting|appointment)/i.test(kind) ? timeOf(mail.apptStartWhole) : null
   return {
     subject: mail.subject ?? '',
     date: date && !Number.isNaN(date.getTime()) ? date : null,
@@ -131,31 +159,36 @@ async function readMsg(file: FileBytes): Promise<Message> {
     html: mail.bodyHtml ?? (mail.html ? pageText(mail.html, page) : null),
     text: mail.body ?? null,
     attachments: (mail.attachments ?? [])
-      .filter((a) => !a.attachmentHidden && !(a.pidContentId && !a.innerMsgContent && /\.(?:png|jpe?g|gif|bmp|webp|svg)$/i.test(a.fileName ?? a.fileNameShort ?? '')))
+      .filter((a) => !a.attachmentHidden)
       .map((a) => ({
         name: a.innerMsgContent ? `${a.name ?? a.fileName ?? ''}.msg` : (a.fileName ?? a.fileNameShort ?? a.name ?? ''),
         contentType: a.innerMsgContent ? 'application/vnd.ms-outlook' : (a.attachMimeTag ?? null),
+        isInText: Boolean(a.pidContentId) && !a.innerMsgContent && /\.(?:png|jpe?g|gif|bmp|webp|svg)$/i.test(a.fileName ?? a.fileNameShort ?? ''),
         bytes: () => reader.getAttachment(a).content,
       })),
+    meeting: start ? { title: '', when: timeInWords(start, timeOf(mail.apptEndWhole)), where: mail.apptLocation ?? '', about: '', isCancelled: /\.canceled$/i.test(kind) } : null,
+    isEncrypted: false,
+    hasOwnText: /^ipm\.note\.(?:secure|smime)/i.test(kind),
   }
 }
 
-export const readMessage = (bytes: FileBytes, contentType: MessageContentType): Promise<Message> => (contentType === 'message/rfc822' ? readEml(bytes) : readMsg(bytes))
+/** A day and a time of a meeting, which Outlook keeps in UTC. */
+function timeOf(given: string | undefined): Time | null {
+  const date = given ? new Date(given) : null
+  if (!date || Number.isNaN(date.getTime())) return null
+  const [day, time] = date.toISOString().split('T')
+  return { day: day!, time: time!.slice(0, 5), zone: 'UTC' }
+}
+
+/** The message as a person sees it who opens it in a mail program. */
+export async function readMessage(bytes: FileBytes, contentType: MessageContentType, options: ReadingOptions = {}): Promise<Message> {
+  const readers = { entity: (part: Uint8Array) => readEntity(part, options), textIn: (part: Uint8Array, page: number) => pageText(part, codePage(page)) }
+  if (contentType === 'message/rfc822') return opened(await readEml(bytes, options), readers)
+  const { hasOwnText, ...message } = await readMsg(bytes)
+  return opened(message, readers, { hasOwnText })
+}
 
 // ── its files ───────────────────────────────────────────────────────────────
-
-/** An attachment's name as a file here may have it. */
-function nameOf(given: string, contentType: string | null, number: number): string {
-  const name = given
-    .toWellFormed()
-    .replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, ' ')
-    .replace(/[/\\]/g, '-')
-    .replace(/\s+/g, ' ')
-    .trim()
-  const known = withoutAddresses(name)
-  if (known && known === known.trim() && known.length <= FILE_NAME_MAX_CHARS && known !== '.' && known !== '..') return known
-  return contentType === 'message/rfc822' ? `Message ${number}.eml` : `Attachment ${number}`
-}
 
 interface Attachments<Type extends string> {
   /** All of them, as the text names them. */
@@ -166,10 +199,10 @@ interface Attachments<Type extends string> {
 
 export function attachmentsOf<Type extends string>(message: Message, rules: AttachmentRules<Type>): Attachments<Type> {
   const out: Attachments<Type> = { names: [], read: [], leftOut: [] }
-  for (const [i, a] of message.attachments.entries()) {
-    const given = nameOf(a.name, a.contentType, i + 1)
-    let name = given
-    for (let n = 2; out.names.includes(name); n++) name = numberedName(given, n)
+  const names = new AttachedNames()
+  for (const a of message.attachments) {
+    if (a.isInText) continue
+    const name = names.next(a.name, a.contentType)
     const contentType = rules.typeOf(name)
     out.names.push(name)
     const bytes = contentType && out.read.length < rules.max ? a.bytes() : null

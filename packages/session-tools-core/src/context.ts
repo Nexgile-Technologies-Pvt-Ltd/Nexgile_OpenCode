@@ -2152,7 +2152,8 @@ export interface OfficeToolCallbacks {
 
 /** What `runSlashCommand` gave: the command's expanded instructions, or why it refused. */
 export type RunSlashCommandResult =
-  | { ok: true; name: string; prompt: string; mode?: string }
+  /** `mode`: the chat switched to it. `wantsMode`: the command names it, and a person decides about the switch (`switch_mode`). */
+  | { ok: true; name: string; prompt: string; mode?: string; wantsMode?: string }
   | { ok: false; error: string };
 
 /** What `startBatchWorkers` gave: the workers it started (and units that failed), or why none started. */

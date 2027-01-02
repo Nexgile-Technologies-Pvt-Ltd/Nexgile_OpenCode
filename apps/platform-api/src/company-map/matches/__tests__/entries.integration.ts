@@ -84,6 +84,18 @@ describe('a match of the map', () => {
     }
   })
 
+  test('with gaps, as somebody has just begun to write it, says so, and the same for an object that it names', async () => {
+    for (const [ofObject, ofMatch, entry] of [
+      [{}, { compare: undefined }, 'Clients of Support with Customer'], [{}, { compare: [{ as: 'city', from: ['f_town'], to: ['f_town'] }] }, 'Clients of Support with Customer'],
+      [{}, { compare: undefined, title: ' ' }, 'clients'], [{ key: undefined }, {}, 'Client of Support'],
+    ] as Array<[object, object, string]>) {
+      begin()
+      put('object', { ...object('client', 'sales.clients', 'support'), ...ofObject })
+      put('match', match(ofMatch), 'now')
+      expect(await why(find('now'))).toEqual(['not_complete', { entry }])
+    }
+  })
+
   test('has no source for somebody who may not see it, and for another organisation', async () => {
     begin()
     const { x, crmDb } = w

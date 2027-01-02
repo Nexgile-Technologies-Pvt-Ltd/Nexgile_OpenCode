@@ -113,6 +113,10 @@ export function policyProblems(routes: readonly RouteLimits[], counted: readonly
         problems.push(`${route.id}: ${bound.text}; its rules: ${rules.length > 0 ? rules.map(describeRule).join(', ') : route.exempt !== undefined ? `none (exempt: ${route.exempt})` : 'none'}`)
       }
     }
+    // What anyone may call without a sign-in: a few computers that send nonsense must not use up what all senders share
+    if ((route.auth === 'webhook' || route.auth === 'public') && route.rules.some((r) => r.key === 'global' && !r.eachAddress) && !route.rules.some((r) => r.key === 'ip')) {
+      problems.push(`${route.id}: anyone may call it, so beside the limit of all together each address needs one of its own (key "ip"), or room of its own (eachAddress)`)
+    }
     // Webhooks (PLT-06, JSY-2, DSI-5): a limit per installation exists, and over it a delivery is answered as received and dropped.
     if (route.auth === 'webhook' && !exempt(route.id, 'webhook')) {
       const perInstallation = counted.filter((c) => c.route === route.id && c.action === 'webhook_deliveries' && c.key === 'installation')

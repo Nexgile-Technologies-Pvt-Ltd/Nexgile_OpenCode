@@ -44,6 +44,23 @@ function findingsIn(map: BusinessMap): string[] {
   return checkPackage(files, { only: 'error' }).findings.map(({ code, file, message }) => `${code} ${file} ${message}`)
 }
 
+describe('a thing that one system alone has', () => {
+  test('is called as a model called its table in the language of the map, and keeps its id', async () => {
+    const objects = draft().finds.filter(({ kind }) => kind === 'object')
+    const called = async (method: 'model' | 'key', language?: string) => {
+      const named = objects.map((find) => ({ ...find, content: { ...find.content, ...(find.content.id === 'order' && { title: 'Auftrag' }), source: { ...[find.content.source].flat()[0] as object, found_by: method === 'model' ? { method, model: 'm', prompt: 'drafting/3' } : { method } } } }))
+      const { map } = await mergeDrafts(EMPTY_MAP, named as never, program, AT)
+      const { finds } = draftsAcross(proposals, { sources, map, at: AT, ...(language && { language }) })
+      const { content, open } = finds.find(({ kind, content: { in: parts } }) => kind === 'thing' && Object.keys(parts as object).join() === 'erp')!
+      return [content.id, content.title, open![0]!.text, finds.some(({ kind, content: link }) => kind === 'link' && String(link.title).endsWith(`→ ${String(content.title)}`))]
+    }
+    const inGerman = await called('model', 'de')
+    expect(inGerman).toEqual([inGerman[0], 'Auftrag', 'Is "Auftrag" a thing that other systems name too?', true])
+    // the program knows the English word, and what it calls a table by itself is no better in another language
+    for (const other of [await called('model'), await called('model', 'en-GB'), await called('key', 'de')]) expect(other).toEqual([inGerman[0], 'Order', 'Is "Order" a thing that other systems name too?', true])
+  })
+})
+
 describe('proposals become drafts', () => {
   const drafts = draft()
 

@@ -24,10 +24,11 @@ export async function lookSoon({ queue, now }: Pick<HomeEnv, 'queue' | 'now'>, t
   return true
 }
 
-export async function orderLooks(env: HomeEnv): Promise<number> {
+export async function orderLooks(env: HomeEnv, most = IN_A_LOOK): Promise<number> {
   const at = new Date(env.now())
-  const due = await env.db.system('company_map.home_due', (tx) => homesDue(tx, { at, mapSince: new Date(at.getTime() - MAP_SETTLES_MS), most: IN_A_LOOK }), { name: HOME_DUE_JOB })
-  const on = due.filter(env.isOn)
+  const due = await env.db.system('company_map.home_due', (tx) => homesDue(tx, { at, mapSince: new Date(at.getTime() - MAP_SETTLES_MS) }), { name: HOME_DUE_JOB })
+  // first who has the map, then how many: a home whose organisation has the map switched off stays due, and would stand before the others for good
+  const on = due.filter(env.isOn).slice(0, most)
   for (const orgId of on) await env.db.withOrg(orgId, (tx) => env.queue.enqueue({ kind: HOME_JOB, orgId, payload: {}, dedupeKey: `${HOME_JOB}:${orgId}:due:${Math.floor(at.getTime() / 1000 / EVERY_SECONDS)}` }, tx), { name: 'company_map_home.order' })
   return on.length
 }

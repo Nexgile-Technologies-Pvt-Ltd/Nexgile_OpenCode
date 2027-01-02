@@ -28,7 +28,9 @@
 import { createHash, randomUUID } from 'crypto';
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, renameSync, rmSync, writeFileSync, type Dirent } from '../utils/guarded-fs.ts';
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path';
-import { copyProjectFile } from '../agent/core/project-files.ts';
+import { isClosedInCloud } from '../agent/core/cloud-path-guard.ts';
+import { copyProjectFile, type IsClosed } from '../agent/core/project-files.ts';
+import { realPlace } from '../utils/file-place.ts';
 import { atomicWriteFileSync, getMimeType, readJsonFileSync } from '../utils/files.ts';
 import { ensureProjectAssetsDir, getProjectAssetsPath, getProjectPath, projectExists } from './storage.ts';
 import {
@@ -348,6 +350,7 @@ function addVersion(
   item: LibraryItem,
   source: string,
   meta: NewVersion,
+  isClosed?: IsClosed,
 ): { added: boolean } {
   const copy = join(dir, item.name);
   const versions = versionsOf(item, copy);
@@ -359,7 +362,7 @@ function addVersion(
   }
   const size = lstatSync(source).size;
   const temporary = join(dir, `.replacing-${randomUUID()}`);
-  copyProjectFile(source, temporary);
+  copyProjectFile(source, temporary, isClosed);
   try {
     if (last && existsSync(copy)) {
       const kept = versionFile(workspaceRootPath, projectSlug, item, last.n);
@@ -1038,6 +1041,8 @@ export interface ThreadDeliveriesInput {
   files: readonly string[];
   /** THR-14: the folders the files may lie in (default: `where` alone). */
   roots?: readonly string[];
+  /** One of `roots` that holds what the thread's own browser kept. In a cloud workspace it lies among what the app keeps to itself, and no command writes there. */
+  browser?: string;
   /** THR-14: the files it takes (others are skipped), and why one is not taken. */
   accept?: { pattern: RegExp; reason: string };
   /** The thread's session: what it already saved to the Library (`project_library_save`) is not copied again. */
@@ -1090,6 +1095,8 @@ export function saveThreadDeliveriesToLibrary(
   const kept: { file: string; item: LibraryItem }[] = [];
   const skipped: { file: string; reason: string }[] = [];
   if (files.length === 0) return { copied, files: kept, skipped };
+  const browser = input.browser && realPlace(resolve(input.browser));
+  const isClosed: IsClosed = (place) => !(browser && inside(browser, place)) && isClosedInCloud(place);
   const { dir, library } = settled(workspaceRootPath, projectSlug);
   for (const file of files) {
     const there = library.items.find((item) => item.kind === 'file' && join(dir, item.name) === file);
@@ -1139,7 +1146,7 @@ export function saveThreadDeliveriesToLibrary(
         copiedAt: Date.now(),
       };
       item.threadTitle = input.threadTitle;
-      addVersion(workspaceRootPath, projectSlug, dir, item, file, { threadId: input.threadId });
+      addVersion(workspaceRootPath, projectSlug, dir, item, file, { threadId: input.threadId }, isClosed);
       if (!earlier) library.items.push(item);
       copied.push(item);
       kept.push({ file, item });

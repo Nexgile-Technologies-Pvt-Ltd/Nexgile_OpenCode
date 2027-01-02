@@ -10,7 +10,7 @@ import type { TableName } from './random-questions.ts'
 /** What the fields of the small company are called there. Each table has a key with its own name. */
 export const NAMES = {
   Account: 'new_customer', Person: 'new_seller', Opportunity: 'new_deal', Id: 'new_number', Name: 'new_name', Region__c: 'new_region', Revenue: 'new_revenue', IsActive: 'new_isactive', CreatedDate: 'new_madeat', ParentId: 'new_parent', City: 'new_city', AccountId: 'new_account',
-  StageName: 'new_stage', Amount: 'new_amount', CloseDate: 'new_closes', IsWon: 'new_iswon', OwnerId: 'new_seller_of', Seats: 'new_seats', Notes: 'new_notes', Chance: 'new_chance',
+  StageName: 'new_stage', Amount: 'new_amount', CloseDate: 'new_closes', IsWon: 'new_iswon', OwnerId: 'new_seller_of', Seats: 'new_seats', Notes: 'new_notes', Chance: 'new_chance', Level: 'new_level', Invoice: 'new_invoice', Moved: 'new_moved', Entered: 'new_entered',
 } as const
 const named = (name: string): string => NAMES[name as keyof typeof NAMES]
 export const idOf = (table: TableName, at: number): string => uuidOf(`small company/${table}/${at}`)

@@ -1,5 +1,5 @@
 /** The people of the company map (CMP-1): who decides, who is responsible for an entry, and how many there are. */
-import type { OrgTx } from '@nexgile/db'
+import type { OrgTx, SqlFragment } from '@nexgile/db'
 import type { Approved } from '@nexgile/agent-ontology/entry'
 import type { StudioPerson } from '@nexgile/platform-client'
 import { memberMay } from '../authz/own-roles.ts'
@@ -44,11 +44,14 @@ const OF_PERSON = /^person:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i
 /** The id in `person:<id>`, or null for an address, a role or anything else. */
 export const personIdIn = (name: unknown): string | null => (typeof name === 'string' ? (OF_PERSON.exec(name)?.[1]?.toLowerCase() ?? null) : null)
 
+/** How the members of the organisation are called for each other (`u`: users). Whoever has not given a name yet is called by their address, and not "somebody who is no longer here". */
+export const memberName = (tx: OrgTx): SqlFragment => tx.fragment`coalesce(nullif(btrim(u.display_name), ''), u.primary_email::text)`
+
 /** A member of the organisation, by `person:` and their id or their address. Null: nobody is. */
 export async function memberNamed(tx: OrgTx, owner: string): Promise<StudioPerson | null> {
   const name = owner.slice('person:'.length)
   const [row] = await tx.named('company_map.member')<{ id: string; name: string | null }>`
-    select u.id, u.display_name as name from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and (lower(u.primary_email::text) = lower(${name}) or u.id::text = lower(${name}))`
+    select u.id, ${memberName(tx)} as name from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and (lower(u.primary_email::text) = lower(${name}) or u.id::text = lower(${name}))`
   return row ? person(row.id, row.name) : null
 }
 

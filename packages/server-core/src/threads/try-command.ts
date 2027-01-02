@@ -6,7 +6,7 @@
  * desktop) nothing runs.
  */
 import { spawn } from 'node:child_process'
-import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
+import { getCommandLauncher, hostHasSandbox, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
 import { outputTail } from '@nexgile/shared/threads/worktrees'
 
 export const TRY_COMMAND_MS = 2 * 60_000
@@ -19,11 +19,11 @@ export interface TriedCommand {
   timedOut: boolean
 }
 
-export const tryCommandsHere = (): boolean => getCommandLauncher() !== null
+export const tryCommandsHere = (): boolean => hostHasSandbox()
 
 export async function runTryCommand(input: { sessionId: string; command: string; cwd: string; readable: readonly string[]; timeoutMs?: number; signal?: AbortSignal }): Promise<TriedCommand> {
   const launcher = getCommandLauncher()
-  if (!launcher) throw new Error('Commands cannot be tried here.')
+  if (!launcher || !hostHasSandbox()) throw new Error('Commands cannot be tried here.')
   const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
   const plan = await launcher({
     command: input.command, shell: true, cwd: input.cwd, env, purpose: 'script', sessionId: input.sessionId,

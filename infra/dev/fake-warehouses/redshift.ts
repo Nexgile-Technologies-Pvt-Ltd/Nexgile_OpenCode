@@ -524,10 +524,14 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
   }
 
   /** A line of a plan in its own form: `XN Seq Scan on orders  (cost=0.00..87.98 rows=8798 width=17)`. */
+  /** Tables with rules for their rows. */
+  const ruled = new Set<string>()
   const stepOf = (text: string, stated: ReadonlyMap<string, number>): string =>
     text.replace(/^(\s*(?:->\s+)?)(.*?\(cost=\S+ rows=)(\d+)( width=)(\d+)/, (_, before: string, step: string, rows: string, between: string, width: string) => {
-      const bytes = stated.get(/ on "?([^" ]+)/.exec(step)?.[1] ?? '')
-      return `${before}XN ${step}${bytes === undefined ? rows : Math.ceil(bytes / Math.max(1, Number(width)))}${between}${width}`
+      const table = / on "?([^" ]+)/.exec(step)?.[1] ?? ''
+      const bytes = stated.get(table)
+      // it says that something is added for a table with rules, and not what
+      return `${before}XN ${ruled.has(table) ? step.replace(/^Seq Scan on/, 'RLS SecureScan') : step}${bytes === undefined ? rows : Math.ceil(bytes / Math.max(1, Number(width)))}${between}${width}`
     })
 
   /** The client is away. A question goes on until it is over. */
@@ -730,6 +734,7 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
     return kind === undefined && own === 'public' ? { sql: 'public', name: 'public' } : { sql: quotedName(store.roleOf(own)), name: own }
   }
   const RIGHTS_OF_POSTGRES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'REFERENCES', 'TRUNCATE']
+  const policies = new Map<string, string>()
   const LINES: Array<[RegExp, (found: string[]) => Promise<unknown>]> = [
     [new RegExp(`^create user (${NAME}) (?:with )?password (?:'([^']+)'|(disable))( createuser)?(?: in group (${NAME}))?$`, 'i'), async ([, name, password, , isSuper, group]) => {
       await makeAccount({ name: called(name!), password: password === undefined ? null : goodPassword(password.replace(/^sha256\|/, '')), isDigest: password?.startsWith('sha256|'), isSuper: isSuper !== undefined, lent: new Map() })
@@ -767,6 +772,10 @@ export async function startRedshift({ url, database = 'world', port = 0, apiPort
     }],
     [new RegExp(`^alter table ${PATH} owner to (${NAME})$`, 'i'), ([, path, name]) => store.query(`alter table ${pathOf(path!)} owner to ${quotedName(store.roleOf(called(name!)))}`)],
     [new RegExp(`^comment on (table|column) ${PATH} is '((?:[^']|'')*)'$`, 'i'), ([, what, path, text]) => store.query(`comment on ${what} ${pathOf(path!)} is '${text}'`)],
+    // https://docs.aws.amazon.com/redshift/latest/dg/t_rls.html. The columns of a policy are those of the table that it is attached to
+    [new RegExp(`^create rls policy (${NAME}) with \\([^)]*(?:\\(\\d+\\)[^)]*)*\\) using \\((.+)\\)$`, 'i'), async ([, name, using]) => { policies.set(plain(name!), using!) }],
+    [new RegExp(`^attach rls policy (${NAME}) on ${PATH} to public$`, 'i'), ([, name, path]) => store.query(`create policy ${quotedName(plain(name!))} on ${pathOf(path!)} using (${policies.get(plain(name!))!})`)],
+    [new RegExp(`^alter table ${PATH} row level security on$`, 'i'), async ([, path]) => { ruled.add(partsOf(path!).at(-1)!); await store.query(`alter table ${pathOf(path!)} enable row level security`) }],
     // somebody has counted the rows
     [new RegExp(`^analyze ${PATH}$`, 'i'), ([, path]) => store.query(`analyze ${pathOf(path!)}`)],
   ]

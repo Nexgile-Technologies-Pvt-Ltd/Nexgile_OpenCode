@@ -41,7 +41,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Email, Id, noBidiControls, Timestamp } from './common.ts'
 import { OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 import { openQuestionKey } from './specs-open-points.ts'
 import { SUGGESTION_STATUSES } from './specs-suggestions.ts'
@@ -152,11 +152,11 @@ export const ProposedQuestionSet = z.strictObject({
 })
 
 /** Who is asked: a member of the organisation, or somebody outside it by their address. */
-export const AskedInput = z.union([z.strictObject({ userId: Id }), z.strictObject({ email: z.email().max(320) })])
+export const AskedInput = z.union([z.strictObject({ userId: Id }), z.strictObject({ email: Email })])
 export type AskedInput = z.infer<typeof AskedInput>
 /** `questionIds`: of the set, the ones they are asked; all of them without it. */
 const some = { questionIds: z.array(Id).min(1).max(L.questions).optional() } as const
-export const AskPersonBody = z.union([z.strictObject({ userId: Id, ...some }), z.strictObject({ email: z.email().max(320), ...some })])
+export const AskPersonBody = z.union([z.strictObject({ userId: Id, ...some }), z.strictObject({ email: Email, ...some })])
 export type AskPersonBody = z.infer<typeof AskPersonBody>
 const askedKey = (p: AskedInput) => ('userId' in p ? p.userId : p.email.trim().toLowerCase())
 

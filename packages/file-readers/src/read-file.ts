@@ -25,7 +25,7 @@ export const isReadable = (contentType: string): contentType is ReadableContentT
 const isText = (contentType: string): boolean => contentType.startsWith('text/') || isTranscriptType(contentType)
 
 export interface ReadingOptions {
-  /** Which files attached to an email the caller reads as well: the email names the others as left out. */
+  /** Which files attached to an email or a PDF the caller reads as well: the notes name the others as left out. */
   attachments: AttachmentRules
   /** The text may have so many characters. An Excel and a CSV file say where they stopped. */
   maxChars?: number
@@ -75,7 +75,7 @@ export async function openFile(bytes: FileBytes, contentType: string, options: R
 
 async function opened(bytes: FileBytes, contentType: string, { attachments, maxChars = Infinity, password = null, isMine = false }: ReadingOptions): Promise<OpenFile> {
   const size = Math.min(PART_CHARS, maxChars)
-  if (contentType === 'application/pdf') return (await import('./pdf.ts')).openPdf(wholeOf(bytes), password, { isMine })
+  if (contentType === 'application/pdf') return (await import('./pdf.ts')).openPdf(wholeOf(bytes), password, { isMine, attachments })
   if (contentType === DOCX) return (await import('./docx.ts')).openDocx(bytes, size)
   const converted = await convert(bytes, contentType, maxChars, attachments)
   if (contentType !== 'text/plain' && contentType !== 'text/markdown') return filed(contentType, [converted])

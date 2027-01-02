@@ -12,6 +12,7 @@ import { useMapText } from '../../studio/ontology/map-text'
 import { type NumbersClient, offerOf, watchesOf } from '../number-ahead'
 import { mapPath } from '../paths'
 import { keepWatch, keptWatch } from './kept'
+import { useFocusAfter } from './use-focus-after'
 import { WatchForm } from './WatchForm'
 import { WatchRow, type WatchPlace } from './WatchRow'
 import { watchProblem } from './words'
@@ -24,6 +25,7 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
   const t = useMapText()
   const headId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
+  const toHeading = useFocusAfter(heading)
   const { orgId, slug, client } = place
   const read = useAnswer(`${orgId} ${id} ${revision}`, async () => {
     const [watches, offer] = await Promise.all([watchesOf(client, orgId, id, revision), offerOf(client as typeof client & NumbersClient, orgId, id, revision)])
@@ -38,7 +40,7 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
   const [fresh, setFresh] = useState<{ id: string; turn: number } | null>(null)
   usePeriodicRefresh(() => { if (!reading) again() }, value?.watches.some(({ last, paused }) => paused === null && last?.state === 'waiting') ? MOVING_MS : QUIET_MS)
   // whoever may not ask for it reads the rest of the page as before
-  if (!value) return read.error === null ? null : <section aria-labelledby={headId} className={CARD} data-watch-card="failed"><h2 id={headId} className={SECTION_TITLE}>{t('companyMap.watched.title')}</h2><NotRead error={read.error} reading={reading} onRetry={again} describe={watchProblem} /></section>
+  if (!value) return read.error === null ? <div data-answer-waits="" /> : <section aria-labelledby={headId} className={CARD} data-watch-card="failed"><h2 id={headId} className={SECTION_TITLE}>{t('companyMap.watched.title')}</h2><NotRead error={read.error} reading={reading} onRetry={again} describe={watchProblem} /></section>
   const { watches, offer } = value
   if (offer === null && watches.length === 0) return null
   const change = (next: NumberWatch) => { setLost(false); put({ ...value, watches: watches.some((one) => one.id === next.id) ? watches.map((one) => (one.id === next.id ? next : one)) : [next, ...watches] }); setFresh((last) => ({ id: next.id, turn: (last?.turn ?? 0) + 1 })) }
@@ -56,7 +58,7 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
           {watches.map((watch) => (
             <WatchRow
               key={watch.id} place={place} watch={watch} isNamed={false} turn={fresh?.id === watch.id ? fresh.turn : 0} onChanged={change} onOld={old}
-              onGone={() => { put({ ...value, watches: watches.filter((one) => one.id !== watch.id) }); requestAnimationFrame(() => heading.current?.focus()) }}
+              onGone={() => { put({ ...value, watches: watches.filter((one) => one.id !== watch.id) }); toHeading() }}
             />
           ))}
         </ul>
@@ -64,7 +66,7 @@ export function WatchCard({ place, id, hasRows, revision }: { place: WatchPlace;
       {isForm && (
         <WatchForm
           key={watches.length} place={place} number={{ id, title: offer.title, unit: offer.unit, noDays: offer.noDays, hasRows }} before={null} onOld={old}
-          onSaved={(watch) => { setAdding(false); change(watch) }} onCancel={watches.length > 0 ? () => { setAdding(false); requestAnimationFrame(() => heading.current?.focus()) } : null}
+          onSaved={(watch) => { setAdding(false); change(watch) }} onCancel={watches.length > 0 ? () => { setAdding(false); toHeading() } : null}
         />
       )}
       <p><ShellLink href={mapPath(slug, 'watched')} className={`${LINK} max-sm:inline-flex max-sm:min-h-11 max-sm:items-center`} data-watch-all="">{t('companyMap.watched.all')}</ShellLink></p>

@@ -309,12 +309,12 @@ In an area with `files` among its `features`, an agent gets the text of every fi
 
 | File | What the agent gets |
 | --- | --- |
-| Excel (`.xlsx`, `.xlsm`) | Every sheet by its name, with the number of each row. Values as a person sees them: dates, amounts, percentages. The value of a formula with the formula beside it, joined cells in each of their places, comments, and the text of drawings |
-| PowerPoint (`.pptx`) | Every slide in its order, with its title, its tables, its comments and the notes of the speaker |
-| Word (`.docx`) | Headings with their numbers, tables, headers, footnotes, comments, and what somebody deleted or inserted and nobody accepted yet |
+| Excel (`.xlsx`, `.xlsm`) | Every sheet by its name, with the number of each row. Values as a person sees them: dates, amounts, percentages. The value of a formula with the formula beside it, and `(not calculated)` where a program wrote the file without calculating; joined cells in each of their places, comments, the text of drawings, and for each chart its title and which cells it shows |
+| PowerPoint (`.pptx`) | Every slide in its order, with its title, its tables, its comments and the notes of the speaker. Each chart as its title and a table of its numbers, up to 500 points |
+| Word (`.docx`) | Headings with their numbers, tables, headers, footnotes, comments, and what somebody deleted or inserted and nobody accepted yet. Boxes of a form, ticked `☒` or not `☐`, and the chosen entry of a list. What a program filled into a template, and a page or a document that a report program put into the text. Each chart as its title and a table of its numbers |
 | Emails (`.eml`, `.msg`) | Who wrote to whom, when and about what, the text, and then each attached file, as one in an archive |
 | Archives (`.zip`) | Each file in it, by its way in the archive, such as `photos/receipt 1.jpg`, read as if it had come alone. See [below](#archives-and-emails-with-files) |
-| PDF | Its pages with their numbers. Arabic and Hebrew stand in the order in which a person reads them, and a word that a line breaks is whole again, with the stroke that belongs to it. Letters that stand apart, as in many headings, are words again. [A form that is filled in, and notes on a page](#forms-notes-and-signatures-in-a-pdf), stand at their places. Pages that are pictures are [recognised](#scans-and-photos) |
+| PDF | Its pages with their numbers. Arabic and Hebrew stand in the order in which a person reads them, and a word that a line breaks is whole again, with the stroke that belongs to it. Letters that stand apart, as in many headings, are words again. [A form that is filled in, and notes on a page](#forms-notes-and-signatures-in-a-pdf), stand at their places. [Files that are attached to it](#files-attached-to-a-pdf) follow behind its text. Pages that are pictures are [recognised](#scans-and-photos) |
 | Web pages, Markdown, CSV, text, drawings of processes (`.vsdx`, `.drawio`), transcripts (`.vtt`, `.srt`) | Their text. Of a drawing, its boxes and arrows |
 | Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where the installation has the [service that opens them](#files-of-old-office-programs). Without it, the agent hears that somebody has to save the file in a new format |
 
@@ -360,9 +360,27 @@ What somebody fills in, draws or writes on a PDF is no part of its own text. An 
 - **A person who looks at the page** in the Console sees the answers, the ticks and the stamps on it.
 - **Not read:** forms that only programs of Adobe show (XFA). Their page says "Please wait...". Somebody has to print them as a PDF first.
 
+### Files attached to a PDF
+
+A PDF can have files with it, such as the data of an electronic invoice (`factur-x.xml`), the tables of a tender, or a whole folder that somebody has saved as one PDF. An agent reads the PDF first and then each file, as those of [an email](#archives-and-emails-with-files), and hears it: `Attached to this PDF are 3 files.`
+
+- **Where a file is attached to a place on a page,** with a pin or a paper clip, stands `[attached file: prices.csv]` in the text of that page.
+- **The text of a file has the file's name in front,** such as `[factur-x.xml, Line 1]`, and the pages of the PDF stay `[Page 1]`.
+- **What is not read is named:** a file of a kind that nothing here reads, such as a drawing of a building, one with a password, one that is only a link to a place on somebody's computer, and one that becomes too large when it is unpacked. The text of the PDF and the other files are read all the same.
+- **Photos, scans and PDFs among them** are [recognised](#scans-and-photos). In the Console, a person chooses in the tab Files whether they look at the PDF itself or at one of these.
+- **A file that the page does not show,** because its sign is hidden, is counted as hidden text and not read.
+- **In an area without `files` among its `features`,** the agent hears only the names.
+
 ### Archives, and emails with files
 
 An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it. A picture in a signature is no file.
+
+What a mail program packs around an email is opened:
+
+- **A digital signature** (S/MIME or PGP). Many companies sign each email, and then a file `smime.p7m` can hold all of it. The agent gets the text and the files. Nobody checks here whether the signature is right.
+- **`winmail.dat`**, in which Outlook sends files to other programs. The agent gets the files that are in it.
+- **An invitation.** The agent hears the day, the time with its time zone, and the place.
+- **An encrypted email** cannot be opened here. The agent hears that it is encrypted.
 
 - **Photos and scans in it** are [recognised](#scans-and-photos) like others, and shown to a model that can see, where the area says so. In the Console a person chooses in the tab Files which file of the archive they look at, and corrects a word there.
 - **One file that cannot be read** is named with its reason, and all others are read: one with a password, one that is damaged, one of a kind that nothing here reads. A file that brings its reader down does not end the reading of the others.
@@ -385,7 +403,7 @@ The same readers work for the documents of a [knowledge base](knowledge-bases.md
 
 ### Files of old Office programs
 
-LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took. The same service makes the PDFs of [files that a workflow writes](written-files.md#pdf).
+LibreOffice opens them and turns them into today's format, which is then read like any other file. It is a large program, and a file can be made to take such a program over. So it is not in the image of the Runtime, but in a service of its own, from the image `agent-office` ([ADR 0024](../adr/0024-old-office-files.md)). The service has the key that the Runtime sends and no other secret, no right and no way out of its machine. It gets the bytes of a file and gives back its text. It keeps neither, and its log has the kind of a file, its size and how long it took. An XML file in the form of Excel or Word 2003 goes the same way: many programs write their tables so and call them `.xls`. The same service makes the PDFs of [files that a workflow writes](written-files.md#pdf).
 
 **In a cluster**, the [chart of the Runtime](install.md) brings it:
 

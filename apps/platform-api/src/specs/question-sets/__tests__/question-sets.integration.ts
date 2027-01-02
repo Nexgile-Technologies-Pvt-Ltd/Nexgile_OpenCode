@@ -283,6 +283,8 @@ describe('sending', () => {
     expect(await bad({ questions: [{ ...free, documentId: crypto.randomUUID() }] })).toEqual([400, 'validation_failed'])
     expect(await bad({ questions: [{ ...free, openPoint: 999 }] })).toEqual([400, 'validation_failed'])
     expect(await bad({ people: [{ userId: P.outsider.userId }] })).toEqual([400, 'validation_failed'])
+    // no mail goes to an address with more than 64 letters before the @
+    expect(await bad({ people: [{ email: `${'m'.repeat(65)}@partner.test` }] })).toEqual([400, 'validation_failed'])
     expect(await bad({ title: 'a‮b' })).toEqual([400, 'validation_failed'])
     expect(await bad({ dueOn: dayFrom(-1) })).toEqual([400, 'validation_failed'])
     expect(await bad({ dueOn: dayFrom(400) })).toEqual([400, 'validation_failed'])
@@ -927,6 +929,8 @@ describe('the last day', () => {
       const [late, notYet] = [asks.find((a) => a.email === dana.email)!, asks.find((a) => a.email === never.email)!]
       for (const { id } of [late, notYet]) ok(await call(P.lead, 'POST', setsUrl(p, `/${set.id}/people/${id}/reminders`)))
       expect(errorOf(await call(P.lead, 'POST', setsUrl(p, `/${set.id}/people/${late.id}/reminders`)))).toEqual({ status: 409, code: 'conflict', reason: 'reminded_today' })
+      // whoever does it by hand stands in the log with it; those that go out by themselves are nobody's
+      expect(await audits(p, 'specs.question_set.reminded')).toEqual([{ project_id: p.id, outside: true }, { project_id: p.id, outside: true }])
       const byHand = await mail()
       await daily()
       expect(await reminders()).toEqual([0, 0, 2])

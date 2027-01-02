@@ -453,3 +453,26 @@ describe('saying it', () => {
     expect([seen.length, new Set(seen).size]).toEqual([MAP_WRONG_LIMITS.ofPerson + 1, MAP_WRONG_LIMITS.ofPerson + 1])
   }, 60_000)
 })
+
+// the last one: its answers move the clock of the scene on, and a token wants somebody who signed in a short while ago
+describe('the language', () => {
+  test('the sentence is in the language of the question, and one in the language of the map is written again', async () => {
+    const english = 'This counts each claim once, and you mean the letters about them.'
+    const german = 'Hier zählt jede Reklamation nur einmal, und gemeint sind die Briefe dazu.'
+    for (const [question, sentences, sentence, times] of [
+      ['Wie viele Reklamationen haben wir insgesamt bekommen?', [english, german], german, 2],
+      // it is told twice, and then the sentence is better than none
+      ['Wie viele Reklamationen haben uns die Kunden geschickt?', [english, english, english, german], english, 3],
+      ['How many claims did our customers send us?', [english, german], english, 1],
+    ] as const) {
+      const left = [...sentences]
+      const heard: string[] = []
+      w.answers({ [question]: [withMap('SELECT all_claims FROM claim_letter')] }, (got) => { heard.push(got.talk.join('\n')); return calls(['finish', { verdict: 'right', sentence: left.shift()! }]) })
+      const { id } = await w.ask(question)
+      await w.said(id, { right: '987654', said: 'Ich meine jeden Brief.' })
+      expect(await w.work()).toEqual(['right'])
+      expect([(await w.saids())[0]!.sentence, heard.length]).toEqual([sentence, times])
+      expect(heard.at(-1)!.includes('it is in another language')).toBe(times > 1)
+    }
+  })
+})

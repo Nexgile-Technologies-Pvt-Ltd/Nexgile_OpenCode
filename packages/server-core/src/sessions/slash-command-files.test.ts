@@ -97,13 +97,44 @@ describe('MCP prompts', () => {
   })
 })
 
+/** With these settings of the app, as they were before afterwards. */
+async function withSettings(settings: Record<string, unknown>, work: () => Promise<void>): Promise<void> {
+  const { CONFIG_FILE } = await import('@nexgile/shared/config/storage/config-file')
+  const { existsSync, readFileSync } = await import('fs')
+  const saved = existsSync(CONFIG_FILE) ? readFileSync(CONFIG_FILE, 'utf-8') : null
+  const config = saved ? JSON.parse(saved) : { workspaces: [], activeWorkspaceId: null, activeSessionId: null }
+  try {
+    write(CONFIG_FILE, JSON.stringify({ ...config, ...settings }))
+    await work()
+  } finally {
+    if (saved === null) rmSync(CONFIG_FILE, { force: true })
+    else writeFileSync(CONFIG_FILE, saved)
+  }
+}
+
 describe('run_slash_command', () => {
-  it('runs a command file, switching to its mode', async () => {
+  it('runs a command file, switching to its mode where `switch_mode` would not ask either', async () => {
     const m = manager()
-    const result = await runSlashCommandForAgent.call(m as never, session(), '/deploy-notes', '2.1')
+    const result = await runSlashCommandForAgent.call(m as never, session({ permissionMode: 'allow-all' }), '/deploy-notes', '2.1')
     expect(result).toMatchObject({ ok: true, name: 'deploy-notes', mode: 'Ask' })
     expect(result.ok && result.prompt).toContain('Write notes for 2.1')
     expect(m.switched).toEqual(['ask'])
+    await withSettings({ alwaysAllowModeSwitch: true }, async () => {
+      expect(await runSlashCommandForAgent.call(m as never, session({ permissionMode: 'ask' }), 'deploy-notes', '2.1')).toMatchObject({ mode: 'Ask' })
+      expect(m.switched).toEqual(['ask', 'ask'])
+    })
+  })
+
+  it('leaves the mode to `switch_mode`, which asks the person, everywhere else', async () => {
+    for (const permissionMode of ['safe', 'ask', 'accept-edits', 'guarded', undefined]) {
+      const m = manager()
+      const result = await runSlashCommandForAgent.call(m as never, session({ permissionMode, modeSlug: 'architect' }), '/deploy-notes', '2.1')
+      expect([permissionMode, result]).toEqual([permissionMode, { ok: true, name: 'deploy-notes', prompt: expect.stringContaining('Write notes for 2.1'), wantsMode: 'ask' }])
+      expect(m.switched).toEqual([])
+      // it is there already
+      const there = await runSlashCommandForAgent.call(m as never, session({ permissionMode, modeSlug: 'ask' }), '/deploy-notes', '2.1')
+      expect([permissionMode, there.ok && there.wantsMode]).toEqual([permissionMode, undefined])
+    }
   })
 
   it('refuses disable-model-invocation and editor commands, and lists commands for an unknown name', async () => {
@@ -124,19 +155,12 @@ describe('run_slash_command', () => {
   })
 
   it('refuses while "Enable model-initiated slash commands" is off (MSH-11)', async () => {
-    const { CONFIG_FILE } = await import('@nexgile/shared/config/storage/config-file')
-    const { existsSync, readFileSync } = await import('fs')
-    const saved = existsSync(CONFIG_FILE) ? readFileSync(CONFIG_FILE, 'utf-8') : null
-    const config = saved ? JSON.parse(saved) : { workspaces: [], activeWorkspaceId: null, activeSessionId: null }
-    try {
-      write(CONFIG_FILE, JSON.stringify({ ...config, runSlashCommand: false }))
+    await withSettings({ runSlashCommand: false }, async () => {
       const off = await runSlashCommandForAgent.call(manager() as never, session(), 'deploy-notes', '2.1')
       expect(off).toEqual({ ok: false, error: "Running slash commands is off. The user can turn on 'Enable model-initiated slash commands' in Settings → Slash Commands." })
-      write(CONFIG_FILE, JSON.stringify({ ...config, runSlashCommand: true }))
+    })
+    await withSettings({ runSlashCommand: true }, async () => {
       expect((await runSlashCommandForAgent.call(manager() as never, session(), 'deploy-notes', '2.1')).ok).toBe(true)
-    } finally {
-      if (saved === null) rmSync(CONFIG_FILE, { force: true })
-      else writeFileSync(CONFIG_FILE, saved)
-    }
+    })
   })
 })

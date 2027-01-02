@@ -30,6 +30,8 @@ interface PanelProps {
   changeId: string
   /** What else changed on this page and waits. */
   others: readonly ValueChangeSummary[]
+  /** So many more wait and are not among them. */
+  more: number
   /** The place whose words are not in the text any more. */
   missed: string | null
   onPick(changeId: string): void
@@ -39,13 +41,13 @@ interface PanelProps {
   onGo(place: ValueChangePlace): void
 }
 
-export function ValueChangePanel({ client, ctx, at, changeId, others, missed, onPick, onActed, onUse, onGo }: PanelProps) {
+export function ValueChangePanel({ client, ctx, at, changeId, others, more, missed, onPick, onActed, onUse, onGo }: PanelProps) {
   const { t } = useTranslation()
   const open = useValueChange(client, ctx, changeId, onActed)
   const { state } = open
   return (
     <section className="value-change" aria-labelledby={VALUE_TITLE_ID} data-value-change={changeId}>
-      {others.length > 0 && <Others others={others} onPick={onPick} />}
+      {others.length > 0 && <Others others={others} more={more} onPick={onPick} />}
       {state.status === 'ready' ? (
         <Change open={open} change={state.change} ctx={ctx} at={at} missed={missed} onUse={onUse} onGo={onGo} />
       ) : (
@@ -59,7 +61,7 @@ export function ValueChangePanel({ client, ctx, at, changeId, others, missed, on
 }
 
 /** More than one thing changed on this page. */
-function Others({ others, onPick }: { others: readonly ValueChangeSummary[]; onPick(id: string): void }) {
+function Others({ others, more, onPick }: { others: readonly ValueChangeSummary[]; more: number; onPick(id: string): void }) {
   const { t } = useTranslation()
   return (
     <nav aria-label={t('specs.valueChange.others')} className="value-change-others">
@@ -80,6 +82,7 @@ function Others({ others, onPick }: { others: readonly ValueChangeSummary[]; onP
           </li>
         ))}
       </ul>
+      {more > 0 && <p data-value-changes-more={more}>{t('specs.valueChange.othersMore', { count: more, number: formatNumber(more) })}</p>}
     </nav>
   )
 }

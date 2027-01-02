@@ -82,7 +82,7 @@ export const StudioLinkSourceTable = z.object({
   about: text(L.aboutChars).nullable(),
   /** As the database believes. */
   rows: Count.nullable(),
-  columns: z.array(z.object({ name: Name, type: text(L.nameChars), about: text(L.aboutChars).nullable() })).max(L.columns),
+  columns: z.array(z.object({ name: Name, type: text(L.nameChars), /** How the company calls a type of its own. */ named: text(L.nameChars).optional(), about: text(L.aboutChars).nullable() })).max(L.columns),
   /** Null: the database does not say its keys to this account. */
   primaryKey: z.array(Name).max(L.key).nullable(),
   references: z.array(z.object({ columns: Columns, to: z.object({ schema: Name, name: Name }), toColumns: z.array(Name).max(L.key) })).max(L.references).nullable(),

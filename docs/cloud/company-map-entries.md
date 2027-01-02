@@ -12,6 +12,8 @@ Type a word into **Find a thing, a number or a word**, such as "turnover", or "t
 
 Below the field are the filters that most people need, with how many each of them finds: what waits for a decision, things, links, numbers and words. One of which there is nothing is left out. **Filter** has the rest: the state, the kind, the source, who is responsible, the area and the risk. They work together, and they stand in the address, so a link shows somebody else the same list.
 
+When somebody has left the organisation or has no account any more, their entries go on as they are. Under **Who is responsible** all of these people are one line, *Somebody who is no longer here*: choose it, and give what it finds to somebody else. Until then whoever approved an entry last hears when its source changes, or else everybody who may approve.
+
 What can do the most harm comes first: numbers of money and guesses before the names of tables. Press **To decide** to see only what waits for a decision.
 
 You only find what you may see: what was approved, over the sources that you may ask. Whoever may write or approve sees the drafts too.
@@ -68,6 +70,7 @@ Nobody has to write all of it: **Let the agent draft** has the agent read the so
 | Example | Turnover of a year | a question and what was asked to get the right answer |
 
 - Type a few letters wherever the form asks for a table, a column or another entry, and take one that it proposes.
+- **A source that keeps a day as `20261104`** tells nobody that it is a day. Open **Other words and examples** of the column and choose under **Days in this column** how it stands there. Then questions can ask for a month or a year ([days that are kept as digits](../agents/questions.md#days-that-are-kept-as-digits)). A draft of the agent finds such columns by itself.
 - **What it says now** stands below the form and changes while you type: the sentence that everybody will read, what is still missing, and what the checks say. Of a mistake in a formula it also says at which place. Nothing is saved for that.
 - **Save as a draft** works too when something is missing. It can be approved when nothing is.
 - **Write all of it as text** shows the same as a file. You never need it.
@@ -109,5 +112,5 @@ How it is counted and compared stands in the guides for [who counts](../agents/w
 - Writing and deciding needs a person in front of the page: a token can send drafts and nothing else ([who may do what](company-map.md#who-may-do-what)).
 - Each step stands in the audit log as `company_map.entry_…`, with the name of the entry and its digest, and without its text.
 - The form asks a source for the names of its tables and columns, never for a row. Those names are the ones that Cowork read last ([what is in a source](company-map-sources.md#for-who-looks-after-it)).
-- With 1,000 entries the list stands within a second. A page of the list has up to 100 entries, and a map up to 20,000. The part of the page for an open entry is loaded after the list; when it does not arrive, the page says so beside the list and offers to load the page again.
-- The tests are `apps/web/e2e/company-map.e2e.ts` (each kind, decisions, rights), `company-map-typed.e2e.ts` (what was typed, the audit log, the switch) and `company-map-screens.e2e.ts` (phones, the dark, longer texts, 1,000 entries).
+- With 1,000 entries the list stands within a second, and so does an entry that somebody opens by a link. A page of the list has up to 100 entries, and a map up to 20,000. The part of the page for an open entry is loaded after the list; when it does not arrive, the page says so beside the list and offers to load the page again. An open entry fills from the top down: what stands below a part that waits for its answer is not seen before it, for two seconds at the most, so nothing moves away from under a press.
+- The tests are `apps/web/e2e/company-map.e2e.ts` (each kind, decisions, rights), `company-map-typed.e2e.ts` (what was typed, the audit log, the switch), `company-map-screens.e2e.ts` (phones, the dark, longer texts, 1,000 entries), `company-map-entries-ahead.e2e.ts` (an entry opened by a link) and `company-map-jumps.e2e.ts` (nothing moves while an entry fills).

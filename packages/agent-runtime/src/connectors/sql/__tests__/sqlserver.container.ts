@@ -10,13 +10,15 @@ import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.t
 import { randomFrom } from '../../../testing/random.ts'
 import { createSqlConnector, type DatabaseLook, SqlSettingsSchema } from '../index.ts'
 import { comparedBy } from '../sqlserver.ts'
-import { askedReadTests } from './asked-read-tests.ts'
+import { acrossByChance, besidePostgres } from './across-by-chance.ts'
+import { type AskedShop, askedReadTests } from './asked-read-tests.ts'
 import { ATTACKS } from './attacks.ts'
 import { contentsFor, contentsTests, describedFor } from './contents-tests.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
+import { reachTests } from './reach-tests.ts'
 import { sourceChangesTests } from './source-changes-tests.ts'
 import { estimateOf, expectOwnLine, withSession } from './own-line-tests.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
@@ -37,7 +39,7 @@ beforeAll(async () => {
 }, 150_000)
 afterAll(() => server?.stop(), 30_000)
 
-askedReadTests('sqlserver', async () => {
+const openAsked = async (): Promise<AskedShop> => {
   const shop = await openSqlServerShop(server)
   const q = (name: string) => `[${name}]`
   const t = (table: string) => table.split('.').map(q).join('.')
@@ -45,7 +47,11 @@ askedReadTests('sqlserver', async () => {
     system: 'sqlserver', connector: shop.connector, connections: shop.connections, q, t, run: (statement) => shop.run(statement), grant: (table) => shop.run(`grant select on ${t(table)} to ${shop.reader}`),
     rename: (table, name) => `exec sp_rename '${table}', '${name}'`, close: () => shop.close(),
   }
-})
+}
+askedReadTests('sqlserver', openAsked)
+reachTests('sqlserver', openAsked)
+acrossByChance('sqlserver and a PostgreSQL', besidePostgres(openAsked))
+acrossByChance('sqlserver and a PostgreSQL, with customers who have an old and a new number', besidePostgres(openAsked), { kind: 'moved' })
 
 contentsTests('sqlserver', async () => {
   const shop = await openSqlServerShop(server)

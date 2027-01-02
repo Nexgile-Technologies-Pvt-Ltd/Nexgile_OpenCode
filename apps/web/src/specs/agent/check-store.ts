@@ -15,9 +15,9 @@
  * Nothing here changes a work item: only an accepted proposal does, on the server, as the person.
  */
 import { createIdempotencyKey, type AgentJob, type PlatformClient, type WorkItemStatusProposal } from '@nexgile/platform-client'
-import { checkProblem, newestOfKind } from './checks-model'
+import { checkProblem } from './checks-model'
 import { isActive, type AgentProblem } from './model'
-import { KINDS_LOOKBACK, POLL_MAX_MS, POLL_MS } from './store'
+import { POLL_MAX_MS, POLL_MS } from './store'
 
 export type ProposalDecision = 'accept' | 'reject' | 'acceptAll'
 
@@ -166,9 +166,9 @@ export function createCheckStore(o: CheckStoreOptions): CheckStore {
       set({ specId, job: specId ? undefined : null, proposals: [], problem: null, acceptedAll: null, deciding: null })
       if (!specId) return
       try {
-        const page = await o.client.call('specs.agentJobs.list', { params: { orgId: o.orgId, projectId: o.projectId }, query: { specId, limit: KINDS_LOOKBACK } })
+        const page = await o.client.call('specs.agentJobs.list', { params: { orgId: o.orgId, projectId: o.projectId }, query: { specId, kind: 'check_against_code', limit: 1 } })
         if (stopped || gen !== generation) return
-        const newest = newestOfKind(page.jobs, 'check_against_code')
+        const [newest] = page.jobs
         const job = newest ? (await o.client.call('specs.agentJobs.get', { params: { orgId: o.orgId, jobId: newest.id } })).job : null
         if (stopped || gen !== generation) return
         set({ job })

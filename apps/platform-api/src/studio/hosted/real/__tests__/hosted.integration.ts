@@ -213,20 +213,20 @@ describe('changes', () => {
   test('the sign-in service: its own hosts are allowed, its secret goes to no other one, and the page says when it does not answer', async () => {
     const id = await all.ready()
     const told = () => all.volumes.get(id)!.told.at(-1)!
-    expect(told().signIn).toEqual({ issuer: ISSUER, clientId: 'agents', clientSecret: 'a-made-up-secret', groupsClaim: 'groups', scopes: ['openid', 'groups'] })
+    expect(told().signIn).toEqual({ issuer: ISSUER, clientId: 'agents', clientSecret: 'a-made-up-secret', groupsClaim: 'groups', scopes: ['openid', 'groups'], trustAddresses: false, formerly: null })
     const set = (body: object) => all.ok('PUT', '/sign-in', body, all.c.members.A.admin)
     // left out, the secret of before stays
     let { hosted } = await set({ was: 1, issuer: ISSUER, clientId: 'agents', groupsClaim: 'roles' })
-    expect(hosted!.signIn).toEqual({ issuer: ISSUER, clientId: 'agents', hasSecret: true, groupsClaim: 'roles' })
+    expect(hosted!.signIn).toEqual({ issuer: ISSUER, clientId: 'agents', hasSecret: true, groupsClaim: 'roles', trustAddresses: false, formerly: [] })
     await all.settle(id)
     expect(told().signIn).toMatchObject({ clientSecret: 'a-made-up-secret', groupsClaim: 'roles' })
     // another service never sees it
     all.signIn.answers = false
-    hosted = (await set({ was: hosted!.edits, issuer: 'https://other.acme.test', clientId: 'agents' })).hosted
-    expect(hosted!.signIn!.hasSecret).toBe(false)
+    hosted = (await set({ was: hosted!.edits, issuer: 'https://other.acme.test', clientId: 'agents', trustAddresses: true, people: 'others' })).hosted
+    expect(hosted!.signIn).toMatchObject({ hasSecret: false, trustAddresses: true })
     expect(hosted!.steps.find(({ step }) => step === 'sign_in')!.doneAt).toBeNull()
     await all.settle(id)
-    expect(told().signIn).toEqual({ issuer: 'https://other.acme.test', clientId: 'agents', clientSecret: null, groupsClaim: 'groups', scopes: ['openid', 'profile', 'email'] })
+    expect(told().signIn).toEqual({ issuer: 'https://other.acme.test', clientId: 'agents', clientSecret: null, groupsClaim: 'groups', scopes: ['openid', 'profile', 'email'], trustAddresses: true, formerly: [] })
     await all.run(id, '', all.env, async () => (await rowOf(id)).told_problem_at !== null)
     expect((await all.look()).hosted).toMatchObject({ problem: 'sign_in', ownAddresses: [{ why: 'studio' }, { why: 'files' }, { address: 'other.acme.test', why: 'sign_in' }] })
     all.signIn.answers = true
@@ -235,6 +235,44 @@ describe('changes', () => {
     expect(told().signIn!.scopes).toEqual(['openid', 'groups'])
     expect((await all.look()).hosted!.ownAddresses.map(({ address }) => address)).toEqual(expect.arrayContaining(['other.acme.test', 'keys.acme.test']))
     for (const issuer of ['http://login.acme.test', 'https://u:p@login.acme.test', 'https://login.acme.test/?a=1', 'login']) expect((await all.call('PUT', '/sign-in', { was: hosted!.edits, issuer, clientId: 'x' })).status).toBe(400)
+  }, 60_000)
+
+  test('another sign-in service: the customer says whether its people are the same, and only then somebody is found by their address', async () => {
+    const id = await all.ready()
+    const told = () => all.volumes.get(id)!.told.at(-1)!.signIn!.formerly
+    const day = (days: number) => new Date(all.env.now() + days * 86_400_000).toISOString().slice(0, 10)
+    const put = async (issuer: string, people?: string) => all.call('PUT', '/sign-in', { was: (await all.look()).hosted!.edits, issuer, clientId: 'agents', ...(people && { people }) }, all.c.members.A.admin)
+    const answers = async () => { await all.run(id, '', all.env, async () => (await rowOf(id)).sign_in_at !== null); await all.settle(id) }
+    // the same one, with a slash or another client, is no other service
+    expect((await put(`${ISSUER}/`)).status).toBe(200)
+    await answers()
+    expect(told()).toBeNull()
+    expect((await put(ISSUER)).status).toBe(200)
+    await answers()
+    // another one: nothing is changed before they say it
+    const asked = await put('https://new.acme.test')
+    expect([asked.status, asked.body.error.details]).toEqual([400, [{ path: 'people', message: 'says whether the people of this service are the same as those of the one before: "same" or "others"' }]])
+    expect((await put('https://new.acme.test', 'perhaps')).status).toBe(400)
+    expect((await all.look()).hosted!.signIn!.issuer).toBe(ISSUER)
+    const first = (await put('https://new.acme.test', 'same')).body.hosted!
+    expect(first.signIn!.formerly).toEqual([{ issuer: ISSUER, until: day(90) }])
+    // it was written wrong, and never answered: nobody came through it, so nothing is asked again and what was said holds on
+    const second = (await put('https://newer.acme.test')).body.hosted!
+    expect(second.signIn!.formerly).toEqual(first.signIn!.formerly)
+    await answers()
+    expect(told()).toEqual([{ issuer: ISSUER, until: day(90) }])
+    // and once more another one: those of both before are found
+    expect((await put('https://third.acme.test', 'same')).body.hosted!.signIn!.formerly).toEqual([{ issuer: 'https://newer.acme.test', until: day(90) }, { issuer: ISSUER, until: day(90) }])
+    await answers()
+    // back to the first one: it is none of before any more
+    expect((await put(ISSUER, 'same')).body.hosted!.signIn!.formerly.map(({ issuer }: { issuer: string }) => issuer)).toEqual(['https://third.acme.test', 'https://newer.acme.test'])
+    await answers()
+    // other people: nobody is found, and the machine hears that it was said
+    expect((await put('https://sold.acme.test', 'others')).body.hosted!.signIn!.formerly).toEqual([])
+    await answers()
+    expect(told()).toEqual([])
+    const said = (await all.w.t.admin`select details from audit_events where target_id = ${id} and action = 'studio.hosted.sign_in_changed' order by occurred_at desc, id desc limit 2`) as { details: unknown }[]
+    expect(said.map(({ details }) => details)).toEqual([{ host: 'sold.acme.test', people: 'others' }, { host: new URL(ISSUER).host, people: 'same' }])
   }, 60_000)
 
   test('a new key: the ones of before stay, and there is an end to it', async () => {

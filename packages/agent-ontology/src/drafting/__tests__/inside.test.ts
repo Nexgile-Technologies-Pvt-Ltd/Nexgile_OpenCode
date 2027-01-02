@@ -54,6 +54,19 @@ describe('what the programs find in one source', () => {
     // nobody asked about the values of a table that was left out
     for (const { about, method } of source.asked) if (method !== 'list' && method !== 'find') expect(about).not.toMatch(/UMSATZ_MONAT|BERECHTIGUNG|ETL_RUNS/)
   })
+  test('the repairs of a workshop are called "jobs", and so is the queue of its program: the first ones come in with their links, and the second one stays out', async () => {
+    const machines = Array.from({ length: 60 }, (_, at): Row => ({ machine_no: `M-${1000 + at}`, model: `Lift ${at % 7}` }))
+    const source = sourceOf([
+      table('service.machines', { machine_no: 'text(10)', model: 'text(40)' }, { data: machines, primaryKey: ['machine_no'] }),
+      table('service.jobs', { job_no: 'integer', machine_no: 'text(10)', done_on: 'date', cost: 'decimal' }, { data: Array.from({ length: 300 }, (_, at): Row => ({ job_no: String(at + 1), machine_no: machines[(at * 7) % 60]!.machine_no!, done_on: '2026-11-03', cost: `${at}.50` })), primaryKey: ['job_no'] }),
+      table('app.jobs', { id: 'integer', queue: 'text(40)', payload: 'text', attempts: 'integer' }, { data: Array.from({ length: 300 }, (_, at): Row => ({ id: String(at + 1), queue: 'mail', payload: '{}', attempts: '0' })), primaryKey: ['id'] }),
+    ], 'WORKSHOP')
+    const inside = await look(source)
+    expect(inside.leftOut).toEqual([{ table: 'app.jobs', why: 'by_itself' }])
+    expect(inside.drafts.links.map(({ from, to }) => `${from.schema}.${from.name}.${from.columns} → ${to.name}.${to.columns}`)).toEqual(['service.jobs.machine_no → machines.machine_no'])
+    const { objects } = findsInside(inside.drafts, { connection: 'workshop', map: EMPTY_MAP, at: AT })
+    expect(objects.map(({ find }) => (find.content as { table?: string }).table).sort()).toEqual(['service.jobs', 'service.machines'])
+  })
   test('"our five largest customers": a text that agents may show gives a line for each value too, an amount and what is closed do not', async () => {
     const source = sourceOf([...erp(), table('dbo.PLANTS', { PLANT: 'text(10)', TITLE: 'text(80)', EMAIL: 'text(120)', REMARKS: 'text(900)', AREA: 'decimal' }, { data: [], primaryKey: ['PLANT'] })])
     const { drafts } = await look(source, { also: new Set(['dbo.PLANTS']) })

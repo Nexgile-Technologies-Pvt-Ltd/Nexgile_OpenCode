@@ -70,10 +70,15 @@ describe.skipIf(!hasOwnBenches)('workbenches after the database came back from a
     await bringBack()
     await copy.signsIn(olga)
 
+    await until('an operator is asked about each of them', async () => {
+      const { entries } = (await call(program, olga, 'GET', '/api/v1/areas/finance/inbox')).body
+      return [a, b, c].every((run) => entries.some((one: any) => one.kind === 'question' && one.run === run))
+    }, 60_000)
+    expect([sentOf('few-a').length, sentOf('few-b').length, sentOf('few-c').length]).toEqual([4, 4, 4])
     const asked = await answers(a!, 'it_happened', 'All four stand in the list of the site.')
     expect(asked).toMatchObject({ title: 'Was "Repair the files: commands that can send something" done before the restore?', text: expect.stringContaining('files.example.test') })
     await answers(b!, 'leave_it', 'They have it from a letter.')
-    expect([sentOf('few-a').length, sentOf('few-b').length, sentOf('few-c').length]).toEqual([4, 4, 4])
+    expect(sentOf('few-c')).toHaveLength(4)
     await answers(c!, 'do_it', 'The site has lost it, too.')
     for (const run of [a, b, c]) expect((await runs.ended(run!)).state).toBe('done')
 

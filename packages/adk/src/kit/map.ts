@@ -1,7 +1,7 @@
 /** The business map in code: objects, links, numbers, examples, reads, rules and actions (`ontology/` of a package). */
 import { FIELDS_OF_FILE, type FileField } from '@nexgile/agent-spec/expr'
-import type { GitAction, GitRead } from '@nexgile/agent-spec/schema'
-import { dataOf, list, objectOf, optional, text, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
+import type { GitAction, GitRead, WrittenDay } from '@nexgile/agent-spec/schema'
+import { dataOf, list, objectOf, optional, text, type AnswerClock, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { approvedOf, CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, sourceOf, titleOf, type Compiler, type CopyFields, type Entry, type EntryFields, type Money, type Person, type Ref, type Role, type Sha256, type SourceSpec } from './entry.ts'
 import { missingOf, readingOf, shapeOfThing, THING_FIELDS, type KeyReading, type MissingPartners, type ThingEntry } from './things.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
@@ -13,7 +13,7 @@ const COPY_FIELDS = ['companyMap', ...ENTRY_FIELDS] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'rates', 'questions', ...COPY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'written', 'rates', 'questions', ...COPY_FIELDS],
   ratesOfObject: ['currency', 'since', 'rate', 'into', 'where'],
   questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
   asked: ['agentsMay', 'also', 'examples', 'valueWords'],
@@ -44,7 +44,7 @@ export const MAP_FIELDS = {
   sumLimit: ['sumOf', 'max', 'per', 'for'],
   countLimit: ['countOf', 'max', 'per', 'for'],
   noLimit: ['max', 'reason'],
-  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together', 'mail', 'outside'],
+  approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'clock', 'own', 'together', 'mail', 'outside'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'as', 'body', 'xml', 'soap', 'answer', 'isError'],
@@ -153,6 +153,8 @@ export interface ObjectSpec<F extends Shape> extends EntryFields, CopyFields {
   personal?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
   /** The fields that change all the time and decide nothing, such as the time of the last look: a list, or for each field true or false. */
   ignoreChanges?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
+  /** For a day that the source does not keep as one, how it stands there: "yyyymmdd" for 20261104, as a text or as a whole number, "yyyy-mm-dd" for a text such as 2026-11-04. What is no day there is empty. */
+  written?: { readonly [Name in keyof F]?: WrittenDay }
   /** This is a table of rates. A number that adds up amounts of several currencies names it, and each amount is changed with the rate of its day. */
   rates?: RatesSpec<F>
   /** Agents may answer questions in plain language out of its table: whose rows, which columns, and what people call them. */
@@ -201,6 +203,7 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
       Array.isArray(given) ? given.map((name: string) => [name, true]) : Object.entries(given ?? {}).filter((mark): mark is [string, boolean] => mark[1] !== undefined)
     for (const [name, mark] of marks(spec.personal)) known(name, 'personal').personal = mark
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
+    for (const [name, way] of Object.entries(spec.written ?? {})) if (way !== undefined) known(name, 'written').written = way
     const { rates } = spec
     if (rates) { only(rates, '"rates"', MAP_FIELDS.ratesOfObject); needs(rates, 'currency', 'since', 'rate', 'into') }
     const changing = rates && said({ currency: rates.currency, since: rates.since, rate: rates.rate, into: rates.into, where: rates.where === undefined ? undefined : ofRow(rates.where, spec.fields, `the object "${id}"`, 'rates.where') })
@@ -1329,6 +1332,8 @@ export interface NeededApproval<I extends Shape> {
   standIn: Role
   /** After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. */
   giveUp?: Duration
+  /** Which part of the time counts for these times: only working days, or only working hours. All of it when nothing is written. */
+  clock?: AnswerClock
   /** A person may approve what they started themselves, for this reason. With `only`, nobody else is asked about it, or reads it, before the deadline. It does not go together with two people. */
   own?: { reason: string; only?: true }
   /** Several equal ones up to this amount may be decided together. */
@@ -1494,6 +1499,7 @@ function approvalOf(approval: unknown, known: () => object): unknown {
     deadline: approval.deadline,
     stand_in: approval.standIn,
     give_up: approval.giveUp,
+    clock: approval.clock,
     own: approval.own,
     together: together && said({ max_amount: together.maxAmount && { ...together.maxAmount }, reason: together.reason }),
     ...askingOf(approval, false, known),

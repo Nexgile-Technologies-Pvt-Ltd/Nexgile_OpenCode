@@ -4,8 +4,8 @@
  */
 import { tablesOf, type TableAt } from '@nexgile/agent-ontology/checks'
 import { ConnectionLost, SqlFailed, type DatabaseReader, type TableDescription } from '@nexgile/agent-ontology/from-sql'
-import { hiddenIn, NotWritten, pipelineText, QUESTION_SQL, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
-import { everyTableOf } from '@nexgile/agent-spec/asked'
+import { hiddenIn, type KnownReaches, NotWritten, pipelineText, QUESTION_SQL, reachesOf, saidOfReach, sayWithoutZone, writePipeline, writeQuestion, type KeyEngine, type QuestionTable, type WrittenPipeline } from '@nexgile/agent-ontology/questions'
+import { type CheckedQuestion, everyTableOf } from '@nexgile/agent-spec/asked'
 import type { AskedDatabase, JsonObject } from '../../contracts/index.ts'
 import { questionAnswer } from '../question-answer.ts'
 import type { PipelineQuestion, Question, RawAnswer } from './driver.ts'
@@ -90,6 +90,17 @@ export function hidingIn(asked: AskedOperation, described: ReadonlyMap<string, T
   return notes
 }
 
+/** What the answer has to say about tables that end before the days of the question: one note for each. `isFile`: no job fills them. It never rejects. */
+export async function endingIn({ asks, tables, asker, person }: Pick<AskedOperation, 'asks' | 'tables' | 'asker' | 'person'>, known: KnownReaches, ask: (small: CheckedQuestion) => Promise<Array<Array<string | null>>>, isFile = false): Promise<string[]> {
+  const reaches = reachesOf(asks).map((reach) => {
+    const { place, fields, zone, seen, given } = tables.find(({ id }) => id === reach.id)!
+    // the rules about rows can name the person, those of the map and those of the database
+    const isPartly = seen.where !== null || person !== undefined
+    return { ...reach, fields, zone: zone ?? 'UTC', key: [place, given, ...(isPartly ? [seen.where, asker] : [])], isPartly }
+  })
+  return (await known.missingOf(reaches, asks.today, ask)).map(({ of, missing }) => saidOfReach(of, missing, { isPartly: of.isPartly, isFile }))
+}
+
 /** Of a question to documents a database has no text, so it goes there in a form of its own. */
 type Made = { question: Extract<Question, { kind: 'query' }>; pipeline?: never; allowed: Allowed | null } | { question?: never; pipeline: PipelineQuestion; allowed: { mostBytes: number } }
 export type MadeQuestion = Made & {
@@ -99,6 +110,8 @@ export type MadeQuestion = Made & {
   lines(rows: ReadonlyArray<ReadonlyArray<string | null>>): Array<Array<string | null>>
   /** How many lines the answer has at the most. */
   limit: number
+  /** What it takes for granted, for whoever reads the answer. */
+  takesForGranted: string[]
   /** It can be written in a plainer way too, for when this one does not get through or not to the end. */
   early?: WrittenPipeline['early'] | undefined
 }
@@ -130,17 +143,19 @@ export function madeFor(asked: AskedOperation, described: ReadonlyMap<string, Ta
         allowed: { mostBytes: mostBytes! },
         lines: (rows) => (rows.length === 0 ? [nothing()] : rows.map((cells) => read(cells))).filter((line) => line !== null),
         limit,
+        takesForGranted: [],
         early,
       }
     }
     const sql = QUESTION_SQL[settings.system]
-    const { parts, values, read, shown = { parts, values }, early } = writeQuestion(sql, { ...asks, limit }, byAlias, asking, { isPlain })
+    const { parts, values, read, shown = { parts, values }, early, withoutZone } = writeQuestion(sql, { ...asks, limit }, byAlias, asking, { isPlain })
     return {
       question: { kind: 'query', parts: parts.map((part) => (typeof part === 'number' ? { parameter: String(part) } : part)), values: new Map(values.map((value, at) => [String(at), value])) },
       asked: { system: settings.system, sql: shown.parts.map((part) => (typeof part === 'number' ? sql.place(part + 1) : part)).join(''), values: shown.values, mostBytes },
       allowed: mostBytes === null ? null : { mostBytes, tables: new Map([...byAlias].map(([as, { table }]) => [as, { schema: table.schema, name: table.name }])) },
       lines: (rows) => (early?.isOne && rows.length === 0 ? [[null]] : rows).map((cells) => read(cells)),
       limit,
+      takesForGranted: settings.time_zone === undefined ? sayWithoutZone(withoutZone, new Map([...byAlias].map(([as, { fields }]) => [as, { title: everyTableOf(asks).find((one) => one.as === as)!.id, fields }]))) : [],
       early: early && { isWholeTo: early.isWhole ? null : 0 },
     }
   } catch (error) {

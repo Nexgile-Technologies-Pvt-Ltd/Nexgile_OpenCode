@@ -9,6 +9,7 @@ import type { ColumnRight, ColumnType } from '@nexgile/agent-spec/schema'
 import { isMasked, type ColumnDescription, type TableDescription } from './describe.ts'
 import { wordsOf } from './names.ts'
 import { FREE_TEXT, looksPersonal } from './personal.ts'
+import { holdsDay } from './written-days.ts'
 
 /** They hold a number of each row whose sum says nothing: the price of one piece, a share, a rate. */
 const NOT_ADDED = new Set(['price', 'preis', 'rate', 'satz', 'kurs', 'percent', 'percentage', 'prozent', 'share', 'anteil', 'ratio', 'quote', 'factor', 'faktor', 'score', 'rating', 'average', 'avg', 'latitude', 'longitude', 'version', 'level', 'rank', 'limit'])
@@ -31,10 +32,11 @@ export type ProposedRight = 'never' | ColumnRight[]
 export function proposedRight(table: Pick<TableDescription, 'name'>, column: ColumnDescription, joins: boolean): ProposedRight | null {
   // somebody has decided already that this account does not see it
   if (looksPersonal(table, column) || isMasked(column)) return 'never'
-  if (joins) return ['show', 'join']
+  // by month, also where a table of the days stands beside it
+  if (joins) return holdsDay(column) ? ['show', 'group', 'join'] : ['show', 'join']
   const words = wordsOf(column.name)
   const has = (list: ReadonlySet<string>): boolean => words.some((word) => list.has(word))
-  switch (column.kind) {
+  switch (holdsDay(column) ? 'date' : column.kind) {
     case 'text':
       if (has(FREE_TEXT)) return null
       return column.choices !== undefined || has(GROUPED) || (column.maxLength !== undefined && column.maxLength <= CODE_LENGTH) ? ['show', 'group'] : ['show']

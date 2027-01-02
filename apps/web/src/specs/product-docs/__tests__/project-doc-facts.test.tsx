@@ -56,6 +56,14 @@ describe('what is not decided yet', () => {
     expect(pointsFact(null, place, en)).toBeNull()
     expect(pointsFact({ items: [], counts: { open: 0 } } as unknown as OpenPointList, place, en)).toBeNull()
   })
+  test('one page of them is listed, and the others are counted with the way to all', () => {
+    const list = (shown: number, all: number) => ({ items: Array.from({ length: shown }, (_, n) => ({ number: n + 1, title: `Point ${n + 1}` })), counts: { open: all } }) as unknown as OpenPointList
+    const markup = open(pointsFact(list(50, 1262), place, en)!)
+    expect(markup.match(/<li/g)).toHaveLength(51)
+    expect(markup).toContain('href="/o/shop/specs/SHOP/open-points"')
+    expect(textOf(markup)).toContain('and 1,212 more')
+    expect(open(pointsFact(list(3, 3), place, en)!)).not.toContain('data-points-more')
+  })
 })
 
 describe('who looks after a page', () => {

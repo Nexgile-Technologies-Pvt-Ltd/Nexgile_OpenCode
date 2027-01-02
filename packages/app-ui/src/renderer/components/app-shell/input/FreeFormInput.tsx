@@ -2352,6 +2352,7 @@ export function FreeFormInput({
           onChange={handleInputChange}
           onInput={handleRichInput}
           onKeyDown={handleKeyDown}
+          enterKeyHint={sendMessageKey === 'enter' ? 'send' : 'enter'}
           onPaste={handlePaste}
           onLongTextPaste={handleLongTextPaste}
           onTextPaste={handleTextPaste}

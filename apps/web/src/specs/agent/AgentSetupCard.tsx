@@ -27,6 +27,7 @@ import { Plug2, Settings2 } from 'lucide-react'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { LAST_ERROR_KEYS } from '../../settings/ai-last-error'
 import { useSession } from '../../shell/session'
+import { FirstChoices } from '../components/FoundMore'
 import { ShellLink } from '../components/parts'
 import { OFFERED_CONNECTIONS, useConnectAi, type SetupClient, type UsableConnection } from './connect-ai'
 import { useSetupWanted } from './setup-wanted'
@@ -77,7 +78,7 @@ export function setupCardOf(readiness: AgentReadiness): {
 export function AgentSetupCardView({ readiness, settingsHref, busy, problem, usable, onSetUp, onUse, card: cardRef, isWanted = false, onLeave }: AgentSetupCardViewProps) {
   const { t } = useTranslation()
   const card = setupCardOf(readiness)
-  const offered = card.kind === 'setUp' ? (usable ?? []).slice(0, OFFERED_CONNECTIONS) : []
+  const offered = card.kind === 'setUp' ? (usable ?? []) : []
   // the Agent tab and Ask the agent may both hold a card
   const headingId = useId()
   // the error's own sentence, from the AI settings page's words
@@ -102,11 +103,11 @@ export function AgentSetupCardView({ readiness, settingsHref, busy, problem, usa
       {problem && <Notice>{t(problem)}</Notice>}
       {card.kind !== 'off' && (card.kind === 'setUp' || settingsHref !== null) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {offered.map(connection => (
+          <FirstChoices items={offered} most={OFFERED_CONNECTIONS} disabled={busy}>{connection => (
             <PrimaryButton key={connection.slug} className="min-h-9 !px-3 text-label-sm wrap-anywhere" disabled={busy} onClick={() => onUse?.(connection.slug)} data-agent-setup-use={connection.slug}>
               {t('specs.agent.setup.use', { name: connection.name })}
             </PrimaryButton>
-          ))}
+          )}</FirstChoices>
           {card.kind === 'setUp' && offered.length > 0 && (
             <button type="button" className={`${SECONDARY_BUTTON_CLASS} min-h-9 !px-3 text-label-sm`} disabled={busy} onClick={event => onSetUp(event.currentTarget)} data-agent-setup-start="">
               {busy ? t('specs.agent.setup.saving') : t('specs.agent.setup.addAnother')}

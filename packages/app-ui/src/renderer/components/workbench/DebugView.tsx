@@ -409,13 +409,14 @@ function DebugConsole({ debugKey, canEvaluate }: { debugKey: string; canEvaluate
         }}
       >
         <input
+          spellCheck={false}
           type="text"
           value={expression}
           onChange={(e) => setExpression(e.target.value)}
           disabled={!canEvaluate}
           aria-label={t('debug.evaluate')}
           placeholder={canEvaluate ? t('debug.evaluatePlaceholder') : t('debug.evaluateUnavailable')}
-          className="h-7 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 font-mono text-[0.75rem] text-foreground outline-none placeholder:text-tertiary focus-visible:border-focus disabled:opacity-60"
+          className="h-7 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 font-mono text-[0.75rem] text-foreground placeholder:text-tertiary focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus disabled:opacity-60"
         />
       </form>
     </Section>

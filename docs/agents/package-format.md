@@ -346,6 +346,7 @@ timeout: 5m
 | `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `workbench.ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `write_files` |  | fields | The agent may write files into the case: a letter, a table, slides, a PDF. A program makes them out of what it says, or fills a template of the package. A file with the name of an earlier one of the case is its next version. The area has to work with files. |
 | `write_files.kinds` |  | list: `docx`, `xlsx`, `pptx`, `pdf`, `md`, `txt`, `csv`, `html`, `picture` | The kinds of files that it writes in its own words, with the tool "write-file": a text as docx, pdf, pptx, md, txt or html, a table as xlsx or csv. "picture" adds the tool "make-picture", where the area has a model for the role "picture". |
 | `write_files.templates` |  | list: fields | The templates that it fills, each with a tool of its own. |
@@ -719,9 +720,16 @@ Every start has `kind` and these fields:
 | `id` | yes | text | The name of this start. |
 | `title` |  | text | A short name for people, in any language. |
 | `case_key` |  | text | The key of the case for this start, when it is another one than in "case". |
-| `limit` |  | fields | Above it, starts wait in line. |
 | `limit.at_once` |  | whole number | The most runs at the same time. |
 | `limit.per_hour` |  | whole number | The most starts in an hour. |
+
+For `api`, `event`, `app`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line, or for a person. |
+| `limit.in_a_row` |  | whole number | The most runs in a row about the same thing, when each begins soon after the work of the one before. The next one waits until a person has looked. 20 when nothing is written. |
+| `about` |  | text | What a start is about, when something begins it again and again: the number of the order, "${input.order}". With it the Runtime sees when a run begins because of the work of the run before. A ready connection says it by itself. |
 
 For `event`, `app`, `schedule`:
 
@@ -739,6 +747,7 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line. |
 | `open_to` |  | list: text | Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others. |
 
 **`kind: api`** has no other fields.
@@ -763,6 +772,7 @@ For `event`, `app`, `schedule`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `limit` |  | fields | Above it, starts wait in line. |
 | `cron` | yes | text | Minute, hour, day of the month, month, day of the week: "0 6 * * 1-5". |
 | `time_zone` |  | text | The time zone of the schedule, when it is another one than that of the workflow. |
 | `when_missed` |  | `once`, `never` | When the program was off at that time: do it once, or never late. "once" when nothing is written. |
@@ -875,6 +885,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `mail` |  | fields | The email that says it waits, in your own words. Without it, the email says only that something waits, and where. |
 | `mail.texts` | yes | fields | The subject and the text in each language. People of the area get the first one. |
 | `mail.texts.en` |  | fields | In English. |
@@ -1112,6 +1123,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `approval.deadline` | yes | text | After this time the stand-in is asked too. |
 | `approval.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `approval.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `approval.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the plans, all workers and the result may cost together. A part of it is kept for the result: when the rest is used up, nobody else begins, and what is there is put together. |
 | `timeout` |  | text | The longest time of the whole step, without the time it waits for a person. When it is up, nobody else begins, and what is there is put together. |
 
@@ -1136,6 +1148,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `ask.give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. |
+| `ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the work may cost. It ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
@@ -1173,6 +1186,7 @@ For `classify`, `rank`, `improve`, `plan`, `computer`, `workbench`:
 | `workbench.ask.deadline` | yes | text | After this time the stand-in is asked too. |
 | `workbench.ask.stand_in` |  | text | Who is asked when nobody answered before the deadline. |
 | `workbench.ask.give_up` |  | text | After this time the agent goes on without the package. Twice the deadline when nothing is written. |
+| `workbench.ask.clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `budget` | yes | fields | What the calls of the model may cost. The work ends before the call that would pass it. |
 | `timeout` | yes | text | The longest time of the work, without the time it waits for a person. |
 
@@ -1401,7 +1415,8 @@ valid: { from: 2027-01-01, until: null }
 <!-- end -->
 
 A field has a [shape](#shapes-of-data), and may also say `column` (its name in the source), `personal: true` (it says
-something about a person) and `ignore_changes: true` (it changes all the time and decides nothing).
+something about a person) and `ignore_changes: true` (it changes all the time and decides nothing). A day that its source keeps
+as digits says with `written: yyyymmdd` or `written: yyyy-mm-dd` [how it stands there](questions.md#days-that-are-kept-as-digits).
 
 An object with `questions` is a table that agents may be asked about. Then each field says with `agents_may` what a question may do
 with it, and may name other words for itself (`also`) and for its values (`value_words`). What nobody has said is not allowed: a field
@@ -2084,6 +2099,7 @@ reason: The rule decides, and the amount is below 500 euros.
 | `deadline` | yes | text | After this time the stand-in is asked too. |
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
+| `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |

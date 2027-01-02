@@ -1,5 +1,6 @@
 /** The measurements of how well the pages of an area are read (BLD-4). They go on in the background, those of each area for themselves, also after a restart. */
 import { ReadingTests, type ReadingTestsParts } from '@nexgile/agent-runtime/recognition'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import { errorWords, type Log } from '../log.ts'
 import { lookingPart, type Part } from '../parts.ts'
 import type { Settings } from '../settings.ts'
@@ -18,6 +19,7 @@ export function createReadingTests({ settings, readers, log, ...parts }: Reading
   const tests = new ReadingTests(parts)
   const stopped = new AbortController()
   const going = new Map<string, Promise<void>>()
+  const where = whereWaits(parts, 'reading_tests.where', ['readingTests'])
   const goOn = async (area: string): Promise<void> => {
     try {
       await tests.goOn(area, stopped.signal)
@@ -34,7 +36,7 @@ export function createReadingTests({ settings, readers, log, ...parts }: Reading
     going.set(area, next)
   }
   const part = lookingPart('page_reading_tests', async () => {
-    for (const { id } of settings.areas) if (!going.has(id)) begin(id)
+    for (const id of await where.among(settings.areas.map(({ id }) => id))) if (!going.has(id)) begin(id)
   }, everyMs, () => stopped.abort(new Error('The Runtime stops.')))
   return { part: { ...part, stop: async (deadline) => void (await Promise.all([part.stop(deadline), ...going.values()])) }, tests, ring: begin }
 }

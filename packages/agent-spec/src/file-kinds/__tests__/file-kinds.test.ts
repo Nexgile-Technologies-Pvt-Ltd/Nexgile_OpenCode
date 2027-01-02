@@ -45,6 +45,23 @@ describe('the kind of a file', () => {
     expect(await typeOf(joined('Dear all, hello\nsee you\n'))).toBe(TYPES.text)
   })
 
+  test('an Office file whose folders are written with another sign, and a macro in it', async () => {
+    const parts = { '[Content_Types].xml': '<Types/>', 'xl\\workbook.xml': '<a/>' }
+    expect(await typeOf(zipOf(parts))).toBe(TYPES.xlsx)
+    expect(await typeOf(zipOf({ ...parts, 'xl\\vbaProject.bin': 'macro' }))).toBe(TYPES.xlsm)
+  })
+
+  test('a table or a text that Office of 2003 saved as one XML', async () => {
+    const SHEET = 'urn:schemas-microsoft-com:office:spreadsheet'
+    const head = '<?xml version="1.0"?>\n<?mso-application progid="Excel.Sheet"?>\n'
+    expect(await kindOfBytes(joined(`${head}<Workbook xmlns="${SHEET}" xmlns:ss="${SHEET}"><Worksheet/></Workbook>`), 'prices.xls')).toMatchObject({ type: TYPES.xls })
+    expect(await typeOf(joined(`<?xml version="1.0"?><!-- made on Monday --><ss:Workbook\n xmlns:ss="${SHEET}"/>`))).toBe(TYPES.xls)
+    expect(await typeOf(joined('<?xml version="1.0"?><Workbook xmlns="urn:hill.test:books"/>'))).toBe(TYPES.xml)
+    const word = (more: string) => joined(`<?xml version="1.0"?><w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml"${more}><w:body/></w:wordDocument>`)
+    expect(await typeOf(word(' w:macrosPresent="no"'))).toBe(TYPES.doc)
+    expect(await typeOf(word(' w:macrosPresent="yes"'))).toBe(TYPES.docm)
+  })
+
   test('nothing, one byte and broken ends make no trouble', async () => {
     expect(await typeOf(new Uint8Array())).toBe(TYPES.text)
     for (const { bytes } of MADE_UP) {

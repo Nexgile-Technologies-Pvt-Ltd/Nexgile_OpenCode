@@ -56,7 +56,8 @@ export async function entriesOf(file: Readable, tail: Uint8Array): Promise<ZipEn
   for (let at = 0; at + 46 <= list.length && isAt(list, at, 1, 2); ) {
     const [nameBytes, moreBytes, remarkBytes] = [data.getUint16(at + 28, true), data.getUint16(at + 30, true), data.getUint16(at + 32, true)]
     entries.push({
-      name: new TextDecoder().decode(list.subarray(at + 46, at + 46 + nameBytes)), packed: data.getUint32(at + 20, true), size: data.getUint32(at + 24, true), hasPassword: (data.getUint16(at + 8, true) & 1) === 1,
+      // some programs write `\\` between the folders, and readers of Office files take it
+      name: new TextDecoder().decode(list.subarray(at + 46, at + 46 + nameBytes)).replaceAll('\\', '/'), packed: data.getUint32(at + 20, true), size: data.getUint32(at + 24, true), hasPassword: (data.getUint16(at + 8, true) & 1) === 1,
     })
     at += 46 + nameBytes + moreBytes + remarkBytes
   }

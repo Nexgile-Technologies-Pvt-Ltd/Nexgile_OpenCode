@@ -11,7 +11,7 @@ import type { MadeUpTable } from './made-up-app.ts'
 /** What the fields of the small company are called there. */
 export const NAMES = {
   Account: 'Kunden', Person: 'Mitarbeiter', Opportunity: 'Auftraege', Id: 'Nummer', Name: 'Bezeichnung', Region__c: 'Region', Revenue: 'Umsatz', IsActive: 'Aktiv', CreatedDate: 'AngelegtAm', ParentId: 'Konzern', City: 'Ort', AccountId: 'Kunde', StageName: 'Status',
-  Amount: 'Netwr', CloseDate: 'Liefertermin', IsWon: 'Gewonnen', OwnerId: 'Verkaeufer', Seats: 'Plaetze', Notes: 'Notiz', Chance: 'Wahrsch',
+  Amount: 'Netwr', CloseDate: 'Liefertermin', IsWon: 'Gewonnen', OwnerId: 'Verkaeufer', Seats: 'Plaetze', Notes: 'Notiz', Chance: 'Wahrsch', Level: 'Stufe', Invoice: 'Rechnung', Moved: 'NeueNummer', Entered: 'ErfasstAm',
 } as const
 const LABELS: Readonly<Record<string, string>> = { Netwr: 'Nettowert', Kunde: 'Auftraggeber', Wahrsch: 'Wahrscheinlichkeit in %', AngelegtAm: 'Angelegt am' }
 export const SERVICE = 'Z_VERTRIEB_SRV'

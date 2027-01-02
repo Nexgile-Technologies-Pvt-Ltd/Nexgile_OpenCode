@@ -19,7 +19,7 @@ import { Said } from '../ui/Voice.tsx'
 import type { ConsolePageProps } from './index.ts'
 
 /** Loaded when somebody opens it: the inbox itself shows only the way there. */
-const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'inbox.field', 'inbox.no', 'inbox.problem', 'inbox.unknown', 'inbox.values', 'runs.asker', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values')).UnknownPages }
+const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'files', 'inbox.field', 'inbox.files', 'inbox.no', 'inbox.problem', 'inbox.unknown', 'inbox.values', 'runs.asker', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values')).UnknownPages }
 
 const CLASSES = { path: 'inbox/classes', load: async () => (await withLateTexts(import('../classes/ClassQuestions.tsx'), 'classes', 'shell.nobodyElse')).ClassQuestions }
 

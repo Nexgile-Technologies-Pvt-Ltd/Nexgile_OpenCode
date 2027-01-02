@@ -5,12 +5,16 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { openPointKey, OPEN_POINT_LIMITS, type OpenPointList } from '@nexgile/platform-client'
+import { useTranslation } from 'react-i18next'
+import { formatNumber } from '../../format'
 import { useFlag } from '../../shell/flags'
 import { ShellLink } from '../components/parts'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
-import { openPointPath } from '../paths'
+import { openPointPath, openPointsPath } from '../paths'
 
-export function PointsList({ points, orgSlug, projectKey }: { points: readonly Pick<OpenPointList['items'][number], 'number' | 'title'>[]; orgSlug: string; projectKey: string }) {
+/** `more`: so many are open beside these. */
+export function PointsList({ points, more = 0, orgSlug, projectKey }: { points: readonly Pick<OpenPointList['items'][number], 'number' | 'title'>[]; more?: number; orgSlug: string; projectKey: string }) {
+  const { t } = useTranslation()
   return (
     <ul className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto">
       {points.map((point) => (
@@ -20,6 +24,7 @@ export function PointsList({ points, orgSlug, projectKey }: { points: readonly P
           </ShellLink>
         </li>
       ))}
+      {more > 0 && <li><ShellLink href={openPointsPath(orgSlug, projectKey)} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-points-more={more}>{t('common.andMore', { count: more, formatted: formatNumber(more) })}</ShellLink></li>}
     </ul>
   )
 }

@@ -375,6 +375,9 @@ const TABLES: Record<string, string> = {
   schedule_calls: 'x.run_id = $run',
   run_series: 'x.id = $run or x.run_id = $run',
   run_tries: 'x.run_id = $run',
+  things_done: 'x.run_id = $run',
+  start_rounds: 'x.run_id = $run',
+  action_numbers: 'x.run_id = $run',
   agent_memory_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
   agent_memory_proposals: 'x.run_id = $run',
@@ -594,6 +597,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'approvals.role': 'of the installation',
   'approvals.stand_in_role': 'of the installation',
   'approvals.state': 'a word of ours',
+  'approvals.clock': 'a word of ours',
   'approvals.rule': 'of the package',
   'approvals.effect': 'a word of ours',
   'approvals.amount': 'how much was decided, for the record of the decision',
@@ -608,6 +612,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'questions.role': 'of the installation',
   'questions.stand_in_role': 'of the installation',
   'questions.same_as': 'a digest of the versions of two documents and the names of fields, and of nothing that the case says',
+  'questions.clock': 'a word of ours',
   'questions.state': 'a word of ours',
   'questions.asked_by': 'who did something',
   'questions.to_people': 'employees who were asked',
@@ -652,6 +657,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'budget_rests.*': 'names of a step and of a budget, and how much of it was used: it goes a day after its time',
   'run_news.*': 'that a run has an event of this type, and when. What stands in it is read from the record',
   'run_news_unnumbered.*': 'as run_news, with the digest that the event has in the record and how it ended',
+  'things_done.*': 'a digest with a key of the installation of what an action has worked on in another system, numbers and times: it goes after a day',
+  'start_rounds.*': 'as things_done, of what the start is about',
   'run_releases.*': 'which releases of other packages the run uses, and in our words why there is none',
   'run_webhooks.*': 'the address of the program that wants to hear of the run',
   'webhook_calls.*': 'which event a program was told of, and what its server answered: a number or a word of ours',
@@ -747,7 +754,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'page_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['event_messages', 'hidden_values', 'question_files', 'files', 'a2a_talks', 'a2a_tasks', 'a2a_call_backs', 'a2a_waits', 'connection_waits', 'page_waits', 'read_pages', 'page_pieces', 'worker_calls', 'computers', 'workbenches', 'workbench_parts', 'workbench_repositories', 'workbench_changes', 'leaving_results', 'file_links', 'agent_memory_entries', 'agent_memory_proposals', 'kept_changes', 'run_tags', 'knowledge_from_runs', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'quality_pieces', 'quality_piece_scores', 'quality_round_works', 'quality_round_scores', 'run_marks', 'answers_not_right', 'conversation_summaries', 'conversation_sheets', 'case_tests', 'action_numbers'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>

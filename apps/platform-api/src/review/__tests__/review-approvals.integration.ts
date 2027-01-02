@@ -703,6 +703,13 @@ describe('the routes', () => {
     expect((await call(people().admin, 'GET', '/records?cursor=nothing')).status).toBe(400)
   })
 
+  test('takes as many names as its form, each as long as it may be, in Chinese too (#2215)', async () => {
+    const names = (count: number, chars = 200) => Array.from({ length: count }, (_, at) => `${'审'.repeat(chars - 3)}${String(at).padStart(3, '0')}`)
+    const most = { paths: names(50), authors: names(100), checks: names(50, 300) }
+    const made = await call(people().admin, 'POST', '/rules', { repositoryId: world.repoId[REPO], ...RULE, ...most })
+    expect([made.status, made.body]).toEqual([201, expect.objectContaining(most)])
+  })
+
   test('two at once: the second one is told', async () => {
     const same = await Promise.all([1, 2].map(() => call(people().admin, 'POST', '/rules', { repositoryId: world.repoId[REPO], ...RULE })))
     expect(same.map((r) => r.status).sort()).toEqual([201, 409])

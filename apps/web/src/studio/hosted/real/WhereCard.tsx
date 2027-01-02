@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Settings2 } from 'lucide-react'
 import { STUDIO_HOSTED_PEOPLE, type StudioHosted, type StudioHostedLook } from '@nexgile/platform-client'
-import { formatDate, formatList, formatNumber } from '../../../format'
+import { formatDate, formatDay, formatList, formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { SaidHere } from '../../changes/parts'
 import { CARD, SECTION_TITLE, SUMMARY } from '../../layout'
@@ -110,6 +110,13 @@ export interface WhereCardProps {
   onAddress(address: string): void
 }
 
+/** The name of a sign-in service, with what follows it where another one has the same name, as two tenants of one provider have. */
+function issuerShown(issuer: string, others: ReadonlyArray<{ issuer: string }>): string {
+  const url = URL.parse(issuer)
+  if (!url) return issuer
+  return others.some((other) => URL.parse(other.issuer)?.host === url.host) ? `${url.host}${url.pathname.replace(/\/$/, '')}` : url.host
+}
+
 export function WhereCard({ hosted, offer, may, onOpen, onAddress }: WhereCardProps) {
   const { t } = useTranslation()
   const id = useId()
@@ -144,7 +151,8 @@ export function WhereCard({ hosted, offer, may, onOpen, onAddress }: WhereCardPr
         </Row>
         <Row name="signIn" label={t('studio.hosted.row.signIn')} action={mayManage && <Small action="changeSignIn" of={t('studio.hosted.row.signIn')} onClick={() => onOpen('signIn')}>{t(signIn ? 'studio.hosted.change' : 'studio.hosted.signIn.setShort')}</Small>}>
           <span>{t(signIn ? 'studio.hosted.signIn.only' : 'studio.hosted.signIn.nobody')}</span>
-          {signIn && <span className="basis-full text-label-sm text-secondary wrap-anywhere">{URL.parse(signIn.issuer)?.host ?? signIn.issuer}</span>}
+          {signIn && <span className="basis-full text-label-sm text-secondary wrap-anywhere">{issuerShown(signIn.issuer, signIn.formerly)}</span>}
+          {signIn?.formerly.map(({ issuer, until }) => <span key={issuer} className="basis-full text-label-sm text-secondary wrap-anywhere" data-hosted-formerly={until}>{t('studio.hosted.signIn.before', { host: issuerShown(issuer, [signIn]), date: formatDay(until) })}</span>)}
         </Row>
         <Row name="goesOutFrom" label={t('studio.hosted.row.goesOutFrom')}>
           <span>{goesOutFrom.length > 0 ? formatList(goesOutFrom) : t('studio.hosted.goesOutFrom.changes')}</span>

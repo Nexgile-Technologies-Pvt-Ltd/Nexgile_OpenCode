@@ -9,6 +9,7 @@ import { formatDateTime, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { LoadingRows } from '../../shell/LoadingState'
+import { NumberInput } from '../../shell/NumberInput'
 import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { SUMMARY } from '../layout'
@@ -95,7 +96,7 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
           {mayMark && <SecondaryButton onClick={() => setIsDeleting(true)} disabled={busy !== null} className="me-auto" data-delete-answer="">{t('studio.judges.mark.delete')}</SecondaryButton>}
           <SecondaryButton onClick={() => onClose(isChanged)} disabled={busy !== null}>{t('common.close')}</SecondaryButton>
           {mayMark && isWaiting && <SecondaryButton onClick={() => onNext(nextOf[0]!)} disabled={busy !== null} data-skip-answer="">{t('studio.judges.mark.skip')}</SecondaryButton>}
-          {mayMark && <PrimaryButton type="submit" disabled={busy !== null || chosen === null || (chosen === mark && !isWaiting)} data-save-mark="">{t(busy === 'mark' ? 'studio.judges.saving' : isWaiting ? 'studio.judges.mark.saveNext' : 'studio.judges.mark.save')}</PrimaryButton>}
+          {mayMark && <PrimaryButton type="submit" disabled={busy !== null || chosen === null || chosen < least || chosen > most || (chosen === mark && !isWaiting)} data-save-mark="">{t(busy === 'mark' ? 'studio.judges.saving' : isWaiting ? 'studio.judges.mark.saveNext' : 'studio.judges.mark.save')}</PrimaryButton>}
         </>
       )}
     >
@@ -141,13 +142,13 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
 }
 
 /** The scale to mark on: a choice for each result, and a number for percent. */
-function Marks({ scale, value, onChange, least, most, disabled, question }: { scale: JudgeScale; value: number | null; onChange(result: number): void; least: number; most: number; disabled: boolean; question: string }) {
+function Marks({ scale, value, onChange, least, most, disabled, question }: { scale: JudgeScale; value: number | null; onChange(result: number | null): void; least: number; most: number; disabled: boolean; question: string }) {
   const { t } = useTranslation()
   const id = useId()
   if (scale === 'percent') {
     return (
       <Labelled id={id} label={question} hint={t('studio.judges.mark.percentHint')}>
-        <input id={id} aria-describedby={`${id}-hint`} type="number" inputMode="numeric" min={0} max={100} step={1} value={value ?? ''} disabled={disabled} onChange={(event) => { if (event.target.value !== '') onChange(Math.min(100, Math.max(0, Math.trunc(event.target.valueAsNumber)))) }} className={`${FIELD} h-9 w-32`} data-mark-percent="" />
+        <NumberInput id={id} aria-describedby={`${id}-hint`} isWhole least={least} most={most} value={value} disabled={disabled} onChange={(result) => onChange(result ?? null)} className={`${FIELD} h-9 w-32`} data-mark-percent="" />
       </Labelled>
     )
   }

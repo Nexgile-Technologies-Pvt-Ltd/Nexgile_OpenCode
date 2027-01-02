@@ -7,6 +7,7 @@ import { written } from '@nexgile/agent-spec/signs'
 import { formatNumber } from '../../../format'
 import { CARD, SECTION_TITLE } from '../../../studio/layout'
 import { useSourceName } from '../../sources'
+import { ToDatabase } from '../../ToDatabase'
 import { pointWords } from './run-words'
 
 export function LeftOver({ run: { leftOut, openPoints } }: { run: Pick<CompanyMapDraftRun, 'leftOut' | 'openPoints'> }) {
@@ -18,7 +19,7 @@ export function LeftOver({ run: { leftOut, openPoints } }: { run: Pick<CompanyMa
       {openPoints.length > 0 && (
         <section aria-labelledby={`${id}-points`} className={CARD} data-open-points={openPoints.length}>
           <h2 id={`${id}-points`} className={SECTION_TITLE}>{t('companyMap.agent.point.title')}</h2>
-          <ul className="flex min-w-0 list-disc flex-col gap-1.5 ps-5 text-label-sm">{openPoints.map((point, at) => <li key={at} className="wrap-anywhere" data-point={point.why}>{pointWords(t, point, nameOf)}</li>)}</ul>
+          <ul className="flex min-w-0 list-disc flex-col gap-1.5 ps-5 text-label-sm">{openPoints.map((point, at) => <li key={at} className="wrap-anywhere" data-point={point.why}>{pointWords(t, point, nameOf)}{point.why === 'clock_unsaid' && point.source !== null && <>{' '}<ToDatabase source={point.source} /></>}</li>)}</ul>
         </section>
       )}
       {leftOut.length > 0 && (

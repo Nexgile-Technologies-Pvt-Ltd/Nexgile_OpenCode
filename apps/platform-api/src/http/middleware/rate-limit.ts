@@ -30,7 +30,14 @@ export interface RateLimitRule {
    * work for a person with the token of one answer. `apps`: everybody else.
    */
   callers?: 'session' | 'agents' | 'apps'
+  /**
+   * With `global`, on a route that anyone may call, such as a webhook: so many requests of each address have room of their own, apart from what all share. Without it
+   * a few computers that send nonsense use up what the messages of every customer share. All such room together is at most `OWN_ROOM_TIMES` the limit.
+   */
+  eachAddress?: number
 }
+
+const OWN_ROOM_TIMES = 10
 
 export interface RateLimitResult {
   allowed: boolean
@@ -239,6 +246,13 @@ interface Counted {
   result: RateLimitResult
 }
 
+/** The room that an address still has for itself (`eachAddress`); null: what comes now counts for all together. */
+async function ownRoom(route: string, rule: RateLimitRule, limit: number, { store, clientIp }: { store: RateLimitStore; clientIp: string }): Promise<RateLimitResult | null> {
+  const key = `rl|${route}|address|${rule.windowSeconds}`
+  const own = await store.hit(`${key}|${networkOf(clientIp, 3)}`, limit, rule.windowSeconds)
+  return own.allowed && (await store.hit(key, rule.limit * OWN_ROOM_TIMES, rule.windowSeconds)).allowed ? own : null
+}
+
 /** Counts a request for every rule of a route. The rule that has the least left; a rule that has nothing left throws 429 `rate_limited`. */
 export async function countRequest(
   route: Pick<AnyRouteDef, 'id'>,
@@ -251,11 +265,12 @@ export async function countRequest(
     if (rule.callers && !isCaller(rule.callers, principal)) continue
     // a rule for some callers counts apart from one for every caller with the same key and window
     const key = `rl|${route.id}|${rule.key}${rule.callers ? `.${rule.callers}` : ''}|${rule.windowSeconds}|${rateLimitSubject(rule, principal, clientIp)}`
-    const result = await store.hit(key, rule.limit, rule.windowSeconds)
+    const own = rule.eachAddress === undefined ? null : await ownRoom(route.id, rule, rule.eachAddress, { store, clientIp })
+    const result = own ?? (await store.hit(key, rule.limit, rule.windowSeconds))
     if (!result.allowed) {
       if (!refused || result.resetAt > refused.result.resetAt) refused = { rule, result }
     } else if (!tightest || result.remaining < tightest.result.remaining) {
-      tightest = { rule, result }
+      tightest = { rule: own ? { ...rule, limit: rule.eachAddress! } : rule, result }
     }
   }
   if (!refused) return tightest

@@ -7,13 +7,13 @@ import { SPECS_LINK_WRAP } from '../components/specs-styles'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenPointTest } from '@nexgile/platform-client'
-import { formatDate } from '../../format'
+import { formatDate, formatNumber } from '../../format'
 import { ShellLink } from '../components/parts'
 import { testRunPath } from '../paths'
 import { ResultBadge } from '../tests/parts'
 import type { Place } from './parts'
 
-export function TestsOfPoint({ tests, at }: { tests: readonly OpenPointTest[]; at: Pick<Place, 'orgSlug' | 'projectKey'> }) {
+export function TestsOfPoint({ tests, more = 0, at }: { tests: readonly OpenPointTest[]; /** So many older ones are not among them. */ more?: number; at: Pick<Place, 'orgSlug' | 'projectKey'> }) {
   const { t } = useTranslation()
   const id = useId()
   if (tests.length === 0) return null
@@ -41,6 +41,7 @@ export function TestsOfPoint({ tests, at }: { tests: readonly OpenPointTest[]; a
           </li>
         ))}
       </ul>
+      {more > 0 && <p className="text-label-sm text-foreground/70" data-point-tests-more={more}>{t('specs.openPoints.tests.more', { count: more, number: formatNumber(more) })}</p>}
     </section>
   )
 }

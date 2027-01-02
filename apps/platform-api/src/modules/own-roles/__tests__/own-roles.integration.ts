@@ -212,6 +212,26 @@ describe('what a right opens', () => {
     await give(await make('People', ['people.manage']), [person(ctx.members.A.editor)])
     expect(((await app.call(ctx.members.A.editor, 'GET', `/api/v1/orgs/${A()}/members?limit=100`)).body.items as Array<{ email?: string }>).every((m) => typeof m.email === 'string')).toBe(true)
   })
+
+  test('the list of members is there in a moment, with as many roles as an organisation may have and one for each person', async () => {
+    const role = await make('Reviewer', ['usage.read'])
+    // what the database knows of the table is from before: it takes this organisation for one of many with one role
+    await w.t.admin`with made as (insert into organizations (id, name, slug) select gen_random_uuid(), 'Of many ' || n, 'of-many-' || n from generate_series(1, 60) as n returning id)
+      insert into org_roles (org_id, id, name, rights, known) select made.id, gen_random_uuid(), 'Reviewer', r.rights, r.known from made, org_roles r where r.id = ${role.id}`
+    await w.t.admin`analyze org_roles`
+    await w.t.admin`insert into org_roles (org_id, id, name, rights, known) select org_id, gen_random_uuid(), 'Role ' || n, rights, known from org_roles, generate_series(2, ${OWN_ROLE_LIMITS.roles}) as n where id = ${role.id}`
+    await w.t.admin`with made as (insert into users (id, primary_email, email_verified, display_name) select gen_random_uuid(), 'quick' || n || '@many.test', true, 'Quick ' || n from generate_series(1, 120) as n returning id)
+      insert into memberships (org_id, user_id, role) select ${A()}, id, 'viewer' from made`
+    await w.t.admin`insert into org_role_grants (org_id, id, role_id, user_id) select ${A()}, gen_random_uuid(), ${role.id}, u.id from users u where u.primary_email like 'quick%@many.test'`
+    const began = performance.now()
+    const answer = await app.call(ctx.members.A.admin, 'GET', `/api/v1/orgs/${A()}/members?limit=100&q=quick`)
+    const took = performance.now() - began
+    expect((answer.body.items as Array<{ ownRoles?: string[] }>).map((m) => m.ownRoles)).toEqual(Array.from({ length: 100 }, () => ['Reviewer']))
+    // each role was asked for each person: a second alone, two and a half beside others. Now 20 milliseconds
+    expect(took).toBeLessThan(500)
+    await w.t.admin`delete from users where primary_email like 'quick%@many.test'`
+    await w.t.admin`delete from organizations where slug like 'of-many-%'`
+  })
 })
 
 describe('who may make roles and give them', () => {

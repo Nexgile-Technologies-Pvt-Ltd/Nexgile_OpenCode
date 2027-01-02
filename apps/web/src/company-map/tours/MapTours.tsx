@@ -1,6 +1,8 @@
-/** The short tours of the company map (PRV-5, docs/agents/tours.md): one for the graph and one for Ask. Each comes once by itself, can be closed, and stays under Help. */
+/** The short tours of the company map (PRV-5, docs/agents/tours.md): one for the graph and one for Ask. Each comes once by itself, can be closed, and stays under Help. There is the guide of the tab that is open too. */
 import { type COMPANY_MAP_TOUR_ROUTES, type CompanyMapTourName, memberAllows, type PlatformClient } from '@nexgile/platform-client'
 import { useMemo } from 'react'
+import { type GuideId, guidePath } from '../../guides/guides'
+import { useAddHelpEntry } from '../../shell/help-entry'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { type InHelp, ShellTours, type ToursKept } from '../../studio/tours/ShellTours'
@@ -10,7 +12,9 @@ const IN_HELP = {
   map_graph: { take: 'companyMap.tours.help.graph', goOn: 'companyMap.tours.help.graphGoOn' }, map_ask: { take: 'companyMap.tours.help.ask', goOn: 'companyMap.tours.help.askGoOn' },
 } as const satisfies InHelp<CompanyMapTourName>
 
-export default function MapTours({ client = platform }: { client?: Pick<PlatformClient<typeof COMPANY_MAP_TOUR_ROUTES>, 'call'> }) {
+export default function MapTours({ guide, client = platform }: { guide: GuideId; client?: Pick<PlatformClient<typeof COMPANY_MAP_TOUR_ROUTES>, 'call'> }) {
+  // in a tab of its own: what stands on the page stays as it is
+  useAddHelpEntry('map-guide', 'companyMap.help.guide', () => void window.open(guidePath(guide), '_blank', 'noopener,noreferrer'), 'guide')
   const org = useCurrentOrg()
   const { orgId } = org
   const has = (Object.entries({

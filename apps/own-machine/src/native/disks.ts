@@ -5,6 +5,7 @@
  * A disk here has no limit of size: the machine's own disk is the limit, as with Docker.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import { z } from 'zod'
@@ -61,6 +62,30 @@ export async function copyFolder(from: string, to: string, as: AccountFacts): Pr
   if (wrong.length === 0 || other !== undefined || (isWindows && r.code > 15)) throw new Error(`the files could not be copied: ${(other ?? wrong[0] ?? r.err.split('\n').at(-1))?.slice(0, 300) || `exit ${r.code}`}`)
   if (readdirSync(from).length > 0 && readdirSync(to).length === 0) throw new Error('the files could not be copied: nothing in the folder may be read')
   return new Set(wrong).size
+}
+
+/** Windows opens a longer name only for whoever asks in a way of its own. */
+const LONGEST = 240
+
+/**
+ * Whether each folder of `from` is a folder in `to` as well, and not a link. `robocopy` says that all went well when a program of an agent put a link in the place of a folder
+ * meanwhile that leads to where the account may not write: what belongs into that folder is missing then. It looks at names alone, and behind no link.
+ */
+export async function hasEachFolder(from: string, to: string): Promise<boolean> {
+  const left = ['']
+  while (left.length > 0) {
+    const each = await Promise.all(left.splice(0, 32).map(async (path) => {
+      const at = join(to, path)
+      if (at.length > LONGEST) return []
+      if (!(await lstat(at).catch(() => null))?.isDirectory()) return null
+      return (await readdir(join(from, path), { withFileTypes: true })).filter((one) => one.isDirectory()).map((one) => join(path, one.name))
+    }))
+    for (const more of each) {
+      if (more === null) return false
+      left.push(...more)
+    }
+  }
+  return true
 }
 
 /** Out of everybody's reach at once; the rest may take its time, and is done again at the next start when it broke off. */
@@ -150,6 +175,7 @@ export class Disks {
       try {
         // what is in a snapshot the account could read once: one that lacks files now would pass for whole
         if ((await copyFolder(files, beside, this.account.facts())) > 0) throw new Error('not every file of the snapshot could be copied')
+        if (process.platform === 'win32' && !(await hasEachFolder(files, beside))) throw new Error('something took the place of a folder of the snapshot while it was copied')
       } catch (err) {
         takeAway(this.folder, beside)
         throw err

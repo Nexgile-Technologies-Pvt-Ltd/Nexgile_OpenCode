@@ -5,8 +5,11 @@
  * whose filter was gone without a word.
  *
  * `main.tsx` mends the address before anything reads it (`mend-address.ts`) so a mended address is all that the app ever sees. Only addresses of an
- * organisation and of what is shared with a guest are mended, and only at their end, where the app itself writes none of these signs: what a
- * person typed (a search, a label) stays as it is.
+ * organisation, of what is shared with a guest and of the pages behind the links of our emails are mended, and only at their end, where the app itself
+ * writes none of these signs: what a person typed (a search, a label) stays as it is.
+ *
+ * The links that hold a secret after `#` (`/invite#token=…`) go through the same programs, and some of these write the whole address anew. A secret is
+ * made of letters, digits, `-`, `_` and `.` between them, so what stands behind it is never a part of it.
  *
  * A project's key in small letters is another matter: whoever types an address by hand writes `/specs/shop`. The page is looked for as it
  * was asked for first, and in capitals only once it is not there (`inCapitals`, `NotFoundPage`).
@@ -25,7 +28,9 @@ const CHOSEN = /^(?:[a-z0-9_:,-]|%2C|%3A)+$/i
 /** Added by programs that count who comes from where; no page of the app reads them. */
 const COUNTED = /^(?:utm_[a-z_]+|fbclid|gclid|msclkid|mc_[ce]id|_hs(?:enc|mi)|mkt_tok|igshid)$/
 
-const MENDED = /^\/(?:o|shared)\//
+const MENDED = /^\/(?:o|shared|answer|f|p|previews)\//
+/** The pages behind the links with a secret, and the other pages of the emails that stand for themselves. */
+const MENDED_ALONE = /^\/(?:sign-in|invite|guest-invite|setup-step|way-back|unsubscribe|legal\/[a-z-]+(?:\/[a-z-]+)?|account(?:\/[a-z-]+)*)\/?(?![\w/-])/
 /** Where the query holds nothing but choices, apart from `TYPED`. A new chat of Cowork can have its first words in the address. */
 const QUERY_MENDED = /^\/(?:o\/[^/]+\/specs|shared)(?:\/|$)/
 
@@ -53,7 +58,7 @@ export const MENDED_MAX = 4_000
 
 /** The address that was meant, or null when nothing has to be mended. */
 export function mendedAddress(at: Address): string | null {
-  if (!MENDED.test(at.pathname) || at.pathname.length + at.search.length + at.hash.length > MENDED_MAX) return null
+  if (!(MENDED.test(at.pathname) || MENDED_ALONE.test(at.pathname)) || at.pathname.length + at.search.length + at.hash.length > MENDED_MAX) return null
   let path = at.pathname
   let search = at.search.slice(1)
   let hash = at.hash.slice(1)
@@ -68,6 +73,9 @@ export function mendedAddress(at: Address): string | null {
   }
   search = search.replace(HTML_AT_THE_END, '').replace(/&amp;/gi, '&')
   if (search !== '' && !search.includes('=')) search = search.replace(/%3D/gi, '=').replace(/%26/g, '&')
+
+  // the name and the secret of a link (`#token=…`), of which the sign between them was coded
+  if (!hash.includes('=')) hash = hash.replace(/^([a-z]+)%3D/i, '$1=')
 
   // Only the last part of an address can have something behind it
   if (hash !== '') hash = withoutEnd(hash.replace(HTML_AT_THE_END, '').replace(/\/+$/, ''))

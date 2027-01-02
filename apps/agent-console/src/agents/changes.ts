@@ -5,7 +5,7 @@
 import { moneyIn } from '@nexgile/agent-spec/values'
 import type { Answer } from '../api/client.ts'
 import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
 import { visible } from '../ui/outside.ts'
 import { durationText } from './duration.ts'
 import { limitText } from './one-agent.ts'

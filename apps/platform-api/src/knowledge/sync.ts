@@ -67,12 +67,13 @@ import type { JobContext, JobPlaces, JobRegistry } from '../jobs/registry.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../notifications/email-data.ts'
 import type { Notifier } from '../notifications/notify.ts'
 import type { Counter } from '../observability/metrics.ts'
+import { hasAttached } from './attached-files.ts'
+import { reportOf } from './attachments.ts'
 import type { KnowledgeConfig } from './config.ts'
 import { ConnectorError, ITEM_ERRORS, type ConnectorErrorCode, type ConnectorRegistry, type SourceReader } from './connectors/connector.ts'
 import type { ReadersFound } from './connectors/readers.ts'
 import { insertVersion, lockKnowledge, lockKnowledgeOf, nextVersion, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
 import { anyMeetingDue } from './meetings/store.ts'
-import { isMessageType } from '@nexgile/file-readers/file-types'
 import { conversionPlaces, type ConversionPlaces } from './ingest.ts'
 import { ownerRefOf } from './object-ref.ts'
 import { AT_SOURCE, MEMORY_FILE_BYTES, type Originals } from './originals.ts'
@@ -1164,8 +1165,8 @@ export function createSyncHandlers(deps: SyncDeps | (() => SyncDeps), options: S
             if (row && isOriginalOf(row, now, got.sha256)) {
               const at = { fileId: row.id, version: row.currentVersion }
               await storeOriginal(tx, at, { objectId: object.id, sizeBytes: got.sizeBytes, sha256: got.sha256 })
-              // what is attached to an email is stored with it
-              if (isMessageType(now.contentType)) await enqueueAttachments(tx, at)
+              // what is attached to an email or a PDF is stored with it
+              if (hasAttached(now.contentType, await reportOf(tx, at))) await enqueueAttachments(tx, at)
               await follow(tx, tctx, step, row, now)
               await storeReaders(tx, step, { fileId: row.id, externalId, attachedTo: now.attachedTo ?? null }, who, ctx.now())
               state = 'updated'

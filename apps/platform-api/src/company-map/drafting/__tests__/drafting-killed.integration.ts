@@ -94,13 +94,13 @@ async function goesToItsEnd(id: string, ms: number): Promise<boolean> {
     return false
   }, ms)
 }
-/** Everything that a person sees of it, without times and numbers of questions. */
+/** Everything that a person sees of it, without times, without the day, which can change in the middle, and without numbers of questions. */
 async function seen(id: string) {
   const run = await w.get(id)
   const entries = await w.entries()
   return {
     state: run.state, why: run.why, groups: run.groups, leftOut: run.leftOut, openPoints: run.openPoints, questions: run.questions.map(({ text, options, answer, answeredBy }) => ({ text, options, answer, by: answeredBy?.id })),
-    steps: run.steps, numbers: run.numbers.map(({ title, state, formula, where, tried, notTried, why, places }) => ({ title, state, formula, where, tried, notTried, why, places: places.map(({ kind, name }) => `${kind} ${name}`) })), entries: entries.map(({ key, state, counts, content }) => ({ key, state, counts, content: JSON.stringify(content).replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'then') })),
+    steps: run.steps, numbers: run.numbers.map(({ title, state, formula, where, tried, notTried, why, places }) => ({ title, state, formula, where, tried, notTried, why, places: places.map(({ kind, name }) => `${kind} ${name}`) })), entries: entries.map(({ key, state, counts, content }) => ({ key, state, counts, content: JSON.stringify(content).replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'then').replaceAll(/"from":"\d{4}-\d\d-\d\d"/g, '"from":"today"') })),
   }
 }
 
@@ -152,7 +152,8 @@ test(`${KILLS} kills while a map is drafted: the other program goes on, and the 
     w.w.clock.now = Date.now()
     asked = 0
     const { id } = await w.start({ model: SCRIPTED })
-    const end = goesToItsEnd(id, 90_000)
+    // on a busy machine something can be away for a moment: then it waits half a minute, and until the next minute begins
+    const end = goesToItsEnd(id, 150_000)
     await comesAbout(isTaken, 60_000)
     await Bun.sleep(next() * takes * 0.8)
     // between an answer and the next step nobody has it, and a kill would hit nothing

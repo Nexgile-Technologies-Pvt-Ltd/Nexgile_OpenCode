@@ -3,7 +3,7 @@ import { parseDay } from '../expr/dates.ts'
 import type { AskedExpr } from './parse.ts'
 import { unitOf } from './parse.ts'
 import { QueryError } from './problem.ts'
-import { dayMoved, unitAround, type PeriodUnit } from './periods.ts'
+import { dayMoved, periodOf, unitAround, type PeriodUnit } from './periods.ts'
 
 export const TODAY = new Set(['today', 'now', 'current_date', 'current_timestamp', 'getdate', 'getutcdate', 'sysdatetime', 'curdate', 'localtime', 'current_datetime'])
 const ZERO_TIME = /^\d{4}-\d\d-\d\d(?:[ T]00:00(?::00(?:\.0+)?)?Z?)?$/
@@ -11,6 +11,9 @@ const ZERO_TIME = /^\d{4}-\d\d-\d\d(?:[ T]00:00(?::00(?:\.0+)?)?Z?)?$/
 export const wholeOf = (expr: AskedExpr | undefined): number | null => (expr?.kind === 'number' && /^-?\d{1,6}$/.test(expr.value) ? Number(expr.value) : null)
 /** The word of a unit, as a name, a text, or the first part of a function. */
 export const unitIn = (expr: AskedExpr | undefined): PeriodUnit | null => (expr?.kind === 'text' ? (unitOf(expr.value) as PeriodUnit | null) : expr?.kind === 'name' && expr.table === null ? (unitOf(expr.name) as PeriodUnit | null) : null)
+
+/** `'today'` and `'yesterday'`. Null: no day, or several. */
+const dayOfWords = (words: string, today: string): string | null => { const days = periodOf(words, today); return days !== null && days.from === days.to ? days.from : null }
 
 /** `isWanted`: a text can only be a day here, because it stands beside one. Null: this names no day. */
 export function dayIn(expr: AskedExpr, today: string, isWanted: boolean): string | null {
@@ -22,6 +25,8 @@ export function dayIn(expr: AskedExpr, today: string, isWanted: boolean): string
     case 'day': {
       if (expr.kind === 'text' && !isWanted) return null
       const text = expr.value.trim()
+      const named = expr.kind === 'text' ? dayOfWords(text, today) : null
+      if (named !== null) return named
       if (!/^\d{4}-/.test(text)) return wrong(`This is no day. Write 2026-03-31, or days in words: during(column, 'last month').`)
       if (!ZERO_TIME.test(text)) return wrong('A day is written 2026-03-31. Columns with a time count by their day, so nobody asks for an hour.')
       return parseDay(text.slice(0, 10)) === null ? wrong(`There is no day ${text.slice(0, 10)}.`) : text.slice(0, 10)
@@ -40,6 +45,8 @@ export function dayIn(expr: AskedExpr, today: string, isWanted: boolean): string
     case 'call': {
       const { name, args } = expr
       if (TODAY.has(name)) return today
+      // `begins_on <= during('today')`: the words of days where a day stands
+      if (name === 'during' && args.length === 1 && args[0]!.kind === 'text') return dayOfWords(args[0]!.value, today) ?? wrong(`These are no day, or several of them. Write the one that is meant: today(), or '${today}'.`)
       const [first, second, third] = args
       if (name === 'date' && args.length === 1) return inside(first)
       if ((name === 'date' || name === 'make_date' || name === 'datefromparts' || name === 'date_from_parts') && args.length === 3) {

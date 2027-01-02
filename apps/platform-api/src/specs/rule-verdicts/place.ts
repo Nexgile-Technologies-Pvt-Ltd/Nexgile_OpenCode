@@ -212,7 +212,7 @@ async function asSuggestions(env: RuleVerdictsEnv, p: PlaceFor, documentId: stri
       else out.push(id === null ? waits(row, 'not_placed', written.error ?? 'in_the_way') : placed(row, { suggestionId: id }))
     })
   }
-  await inOrg('placed', async (tx) => writeVerdicts(tx, await stillToPlace(tx, out, takenAt), new Date(env.now())))
+  await inOrg('placed', async (tx) => writeVerdicts(tx, await stillToPlace(tx, out, takenAt, { hold: true }), new Date(env.now())))
 }
 
 /** The suggestion that these words of a rule become, the same one each time they are tried. */

@@ -2,6 +2,8 @@
 import { spawn } from 'node:child_process'
 
 export class SimctlError extends Error {}
+/** It said nothing within the time that it had. */
+export class SimctlLate extends SimctlError {}
 
 export interface SimctlOptions {
   input?: string | Buffer
@@ -31,7 +33,7 @@ export async function command(file: string, args: readonly string[], { input, li
     child.once('close', (exit, signal) => resolve(exit ?? signal ?? 'ended'))
   })
   clearTimeout(timer)
-  if (isLate) throw new SimctlError('Xcode\'s simulator did not answer in time.')
+  if (isLate) throw new SimctlLate('Xcode\'s simulator did not answer in time.')
   if (code !== 0) throw new SimctlError(whyNot(Buffer.concat(err).toString('utf8')) || `Xcode's simulator refused it (${code}).`)
   return Buffer.concat(out).toString('utf8')
 }

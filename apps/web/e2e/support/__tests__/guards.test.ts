@@ -38,6 +38,8 @@ describe('ConsoleGuard', () => {
     p.emit('console', message('error', NOT_FOUND, at('ws-1')))
     noteTakenAway('ws-1')
     for (const rest of ['/shared-chats/270101-calm-river', '', '?with=all']) p.emit('console', message('error', NOT_FOUND, at('ws-1', rest)))
+    const asked = (id: string) => `http://localhost:5180/api/v1/orgs/o/budgets/mine/chat?workspaceId=${id}&threadId=thr_1`
+    p.emit('console', message('error', NOT_FOUND, asked('ws-1')))
     const BROKEN = 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)'
     for (const [text, url] of [[NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]] as const) p.emit('console', message('error', text, url))
     expect(guard.problems().map(({ text, where }) => [text, where])).toEqual([[NOT_FOUND, at('ws-1')], [NOT_FOUND, at('ws-12')], [BROKEN, at('ws-1')]])

@@ -92,12 +92,12 @@ export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar;
     <div className="frame-page-bar">
       <PageBar {...bar} {...(own ? { state: own.state, fact: own.fact } : {})} {...(writes ? { state: writes } : {})} isHeading={false} chip={chip} marks={marks} waits={areCasesToCome} people={people} actions={[buttons[0], buttons[1]]} menu={menuGroups(entries, (group) => t(GROUP_KEYS[group]), (id) => { const key = alsoCalled(id); return key && t(key) })} />
       {said ? (
-        <p role={said.isFailure ? 'alert' : 'status'} className="frame-said" {...(said.isFailure ? { 'data-action-failure': '' } : { 'data-action-said': '' })}>
+        <p role={said.isFailure ? 'alert' : 'status'} data-press-result="" className="frame-said" {...(said.isFailure ? { 'data-action-failure': '' } : { 'data-action-said': '' })}>
           <span>{said.words}</span>
           <button type="button" aria-label={t('specs.frame.closeMessage')} title={t('specs.frame.closeMessage')} onClick={clear}><X aria-hidden="true" /></button>
         </p>
       ) : waiting !== undefined && (
-        <p role="status" className="frame-said" data-action-waits=""><LoaderCircle aria-hidden="true" /><span>{t('specs.frame.waits', { action: waiting })}</span></p>
+        <p role="status" data-press-result="" className="frame-said" data-action-waits=""><LoaderCircle aria-hidden="true" /><span>{t('specs.frame.waits', { action: waiting })}</span></p>
       )}
     </div>
   )

@@ -102,6 +102,8 @@ export default function AccountLayout({ params }: ShellPageProps) {
     [TERMINAL_PROGRAM_FLAG]: useFlagInAny(TERMINAL_PROGRAM_FLAG, spaces),
   }
   const isOn = (flag: TabFlag) => flags[flag] === 'on'
+  // One more tab can give the row a second line: what stands below it waits for that
+  const isWaiting = Object.values(flags).includes('wait')
   const tabs = visibleAccountTabs(ACCOUNT_TABS, isOn)
   const active = accountTabOf(params.tab, ACCOUNT_TABS, isOn)
   // Its address, opened before the platform said whether the switch is on
@@ -144,7 +146,7 @@ export default function AccountLayout({ params }: ShellPageProps) {
     <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:gap-5 sm:px-8 sm:pt-6 sm:pb-10">
       <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold tracking-tight outline-none sm:text-3xl">{t('web.account.title')}</h1>
 
-      <div role="tablist" aria-label={t('web.account.tabs.label')} className="hidden flex-wrap gap-1 rounded-xl border border-border bg-sunken p-1 md:flex" data-account-tabs="">
+      <div role="tablist" aria-label={t('web.account.tabs.label')} className="hidden flex-wrap gap-1 rounded-xl border border-border bg-sunken p-1 md:flex" data-account-tabs="" data-answer-waits={isWaiting ? '' : undefined}>
         {tabs.map((tab, index) => {
           const selected = tab.id === active.id
           const Icon = tab.icon

@@ -10,6 +10,7 @@ import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { type MadeForSending, type PlannedReport, type PlannedReports, ReportSender, useCsv, USUAL_USE_COLUMNS } from '@nexgile/agent-runtime/usage'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import { hostsInside } from '../alert-problems.ts'
 import type { AreaSettingsNow } from '../area-settings/kinds.ts'
 import { hasFeature } from '../features.ts'
@@ -102,12 +103,18 @@ export function createSending({ settings, areaSettings, store, useReports, secre
       await pause(clock, everyMs, signal).catch(() => {})
     }
   }
+  const where = whereWaits({ store, clock }, 'reports.where', ['useReports'])
+  /** The reports of an area as the last round has planned them. */
+  const planned = new Map<string, string>()
   const work = workWhereOn({
     areas: settings.areas, isOn, areaSettings,
     work: (area, signal) => Promise.all([
       loop(area, signal, roundMs, 'round', async () => {
-        // what waits is sent also when the last report was taken away: it is left out then
+        // the settings say what is not planned yet, and the tables what is due. What waits is sent also when the last report was taken away: it is left out then
+        const line = JSON.stringify(areaSettings.of(area, 'reports'))
+        if (line === planned.get(area) && !(await where.isIn(area))) return
         await reportSender.round(area)
+        planned.set(area, line)
         while (!signal.aborted && (await reportSender.send(area, signal)) > 0);
       }),
       loop(area, signal, cleanMs, 'clean', () => reportSender.clean(area)),

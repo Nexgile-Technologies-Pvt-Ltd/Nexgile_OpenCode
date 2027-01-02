@@ -18,12 +18,16 @@ import { pathOf, row, sourcesOf } from './support/company-sources.ts'
 import { expect, signedInRequestContext, signInAs, test, type TestOrg } from './support/fixtures.ts'
 import { said as inLanguage, setLanguages } from './support/languages.ts'
 import { layoutProblems } from './support/layout.ts'
+import { freshOwner } from './support/notifications.ts'
 import { STAGING_DIR } from './support/people.ts'
 import { budgetCounts, percentile } from './support/perf.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { expectFocusInSight, expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+// The language is the person's: one that other tests sign in with too would read German in the middle of them
+test.use({ orgOwner: freshOwner('map-changes') })
 
 let erp: Erp | undefined
 test.beforeEach(async ({ page, org }) => {

@@ -974,6 +974,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'a2a.delete_call_back': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/tasks/none/pushNotificationConfigs/one') },
   'a2a.long_card': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/extendedAgentCard') },
   'a2a.file': { who: 'anyone', status: 404, request: at('/a2a/finance/nobody/files/none') },
+  'working_time.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/working-time') },
   'work.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/work') },
   'conversations.agents': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/chat-agents') },
   // which roles talk with an agent stands in its file
@@ -1536,6 +1537,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the list of its tools; an agent whose package the area does not have gets the tools of the door alone
   'door.mcp': { who: 'outside_agent', status: 200, request: async () => ({ path: '/api/v1/door/mcp', body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { accept: 'application/json, text/event-stream' } }) },
   'workers.list': { who: ['operator', 'administrator', 'auditor', 'builder'], status: 200, request: at('/api/v1/areas/finance/workers') },
+  'actions.find': { who: 'any_role', status: 200, request: async () => ({ path: '/api/v1/areas/finance/actions?number=R-A-1' }) },
   'actions.get': { who: ['operator', 'auditor'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/actions/${await unknownResult(program)}` }) },
   // the release of this one is not there, so nobody can ask the system
   'actions.look': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/actions/${await unknownResult(program)}/look` }) },

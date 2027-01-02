@@ -265,7 +265,7 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
           </CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col gap-4 pt-3">
             <Field label={t('projectGoal.form.measuredBy')} hint={t('projectGoal.form.measuredByHint')} said={say('measuredBy')}>
-              {props => <Textarea {...props} rows={2} className="font-mono" value={draft.measuredBy} placeholder="ci/**" onChange={event => change({ measuredBy: event.target.value })} data-testid="goal-form-measured-by" />}
+              {props => <Textarea spellCheck={false} {...props} rows={2} className="font-mono" value={draft.measuredBy} placeholder="ci/**" onChange={event => change({ measuredBy: event.target.value })} data-testid="goal-form-measured-by" />}
             </Field>
             <Zone value={draft.timeZone} onChange={timeZone => change({ timeZone })} />
           </CollapsibleContent>
@@ -378,13 +378,13 @@ function MeasureFields({ draft, at, say, sources, find, mayCommand, onChange }: 
               : <Input id={id} {...props} value={draft.source} onChange={event => onChange({ source: event.target.value })} />}
           </Field>
           <Field label={t('projectGoal.form.toolLabel')} hint={t('projectGoal.form.toolHint')} said={say(`${at}tool`)}>
-            {props => <Input {...props} className="font-mono" value={draft.tool} onChange={event => onChange({ tool: event.target.value })} data-testid={`goal-form-${at}tool`} />}
+            {props => <Input spellCheck={false} {...props} className="font-mono" value={draft.tool} onChange={event => onChange({ tool: event.target.value })} data-testid={`goal-form-${at}tool`} />}
           </Field>
           <Field label={t('projectGoal.form.inputLabel')} hint={t('projectGoal.form.inputHint')} said={say(`${at}input`)}>
             {props => <Textarea {...props} rows={1} className="min-h-9 font-mono" spellCheck={false} value={draft.input} placeholder={'{"query": "errors"}'} onChange={event => onChange({ input: event.target.value })} />}
           </Field>
           <Field label={t('projectGoal.form.pathLabel')} hint={t('projectGoal.form.pathHint')} said={say(`${at}path`)}>
-            {props => <Input {...props} className="font-mono" value={draft.path} placeholder="data.0.value" onChange={event => onChange({ path: event.target.value })} />}
+            {props => <Input spellCheck={false} {...props} className="font-mono" value={draft.path} placeholder="data.0.value" onChange={event => onChange({ path: event.target.value })} />}
           </Field>
         </>
       )}

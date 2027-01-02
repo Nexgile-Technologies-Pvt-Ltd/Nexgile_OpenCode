@@ -76,7 +76,7 @@ const plainText = (s: string): string =>
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 /** The prompt of a `group_feedback` job. The job needs no repository and no file: everything is in the prompt. */
-export function buildGroupFeedbackPrompt(opts: { items: FeedbackGroupingItem[]; themes: FeedbackGroupingTheme[] }): string {
+export function buildGroupFeedbackPrompt(opts: { items: FeedbackGroupingItem[]; themes: FeedbackGroupingTheme[]; /** Open themes that are not among `themes`. */ otherThemes?: number }): string {
   const items = opts.items.slice(0, FEEDBACK_GROUPING_MAX_ITEMS);
   const themes = opts.themes.slice(0, FEEDBACK_GROUPING_MAX_THEMES);
   const lines: string[] = [
@@ -104,6 +104,7 @@ export function buildGroupFeedbackPrompt(opts: { items: FeedbackGroupingItem[]; 
     '',
   ];
   if (themes.length === 0) lines.push('The project has no open themes yet.', '');
+  if (opts.otherThemes) lines.push(`The project has ${opts.otherThemes} more open themes that share fewer words with these items. They are not listed: leave out an item that may belong to one of them, rather than propose a new theme for it.`, '');
   for (const t of themes) {
     lines.push(`<untrusted_feedback_theme key="${untrustedAttr(t.key)}" title="${untrustedAttr(oneLine(t.title))}">`);
     const description = plainText(t.description ?? '');

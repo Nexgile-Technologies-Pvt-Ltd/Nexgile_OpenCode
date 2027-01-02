@@ -216,11 +216,11 @@ function OneConnection({ connectionId, slug, onOff }: PartProps & { connectionId
       {manages && state === 'choose' && catalogue && <Notice tone="info">{t('web.data.one.chooseNow')}</Notice>}
       <SettingsCard id="data-facts" title={t('web.data.one.title')} icon={Database}><Facts connection={connection} /></SettingsCard>
       {manages && <CheckCard connection={connection} onCheck={async () => read.put((await platform.call('data.check', { params })).connection)} onConfirm={() => change({ confirmsReading: true })} />}
-      <SeenCard connection={connection} onSave={change} onOld={read.again} />
+      <SeenCard connection={connection} isReading={read.reading} onSave={change} onOld={read.again} />
       {connection.rows.by === 'own_account' && <OwnAccountCard connection={connection} onChanged={read.put} />}
       {manages && ((isMapOn && !personal) || hasRule(connection)) && (
         <>
-          <RowsCard connection={connection} onSave={change} onOld={read.again} />
+          <RowsCard connection={connection} isReading={read.reading} onSave={change} onOld={read.again} />
           {list.value && <TryCard connection={connection} connections={list.value.items} />}
         </>
       )}

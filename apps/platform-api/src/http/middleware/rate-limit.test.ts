@@ -62,6 +62,29 @@ describe('rate limits', () => {
     expect((await t.request('/api/v1/limited', { socketIp: '4.4.4.4' })).status).toBe(429)
   })
 
+  test('a computer that uses up what everyone shares takes nothing from what each address has for itself', async () => {
+    const t = app({ rules: [{ key: 'global', limit: 10, windowSeconds: 60, eachAddress: 2 }] })
+    const send = async (socketIp: string, times: number) => {
+      const answers: number[] = []
+      for (let i = 0; i < times; i++) answers.push((await t.request('/api/v1/limited', { socketIp })).status)
+      return [answers.filter((status) => status === 200).length, answers.filter((status) => status === 429).length]
+    }
+    expect((await t.request('/api/v1/limited', { socketIp: '1.1.1.1' })).headers.get('ratelimit-limit')).toBe('2')
+    expect(await send('1.1.1.1', 30)).toEqual([1 + 10, 19])
+    expect(await send('2.2.2.2', 3)).toEqual([2, 1])
+    // all networks of whoever rents one computer are one address, another company's are not
+    expect(await send('2001:db8:1:1::1', 2)).toEqual([2, 0])
+    expect(await send('2001:db8:1:2::1', 2)).toEqual([0, 2])
+    expect(await send('2001:db8:2:1::1', 2)).toEqual([2, 0])
+  })
+
+  test('the room of all addresses together has an end: ten times what everyone shares', async () => {
+    const t = app({ rules: [{ key: 'global', limit: 3, windowSeconds: 60, eachAddress: 1 }] })
+    const answers: number[] = []
+    for (let i = 0; i < 40; i++) answers.push((await t.request('/api/v1/limited', { socketIp: `10.0.0.${i}` })).status)
+    expect(answers.filter((status) => status === 200)).toHaveLength(30 + 3)
+  })
+
   test("a rule for people in the app (callers: 'session') does not count another caller", async () => {
     const t = app({ rules: [{ key: 'ip', limit: 3, windowSeconds: 60 }, { key: 'ip', limit: 1, windowSeconds: 60, callers: 'session' }] })
     for (let i = 1; i <= 3; i++) {

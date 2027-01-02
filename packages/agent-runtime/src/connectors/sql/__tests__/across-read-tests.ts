@@ -72,6 +72,10 @@ const QUERIES = [
   "select c.name, count(*) from complaint k join order o on k.about_no = o.order_no join customer c on o.customer = c.customer_no where k.about = 'order' and k.reason = 'late' group by c.name",
   "select p.group, c.segment, sum(l.pieces), max(l.line_amount) from order_line l join order o on l.order_no = o.order_no join product p on l.product = p.product_no join customer c on o.customer = c.customer_no where c.city = 'Zürich' group by 1, 2",
   "select date_trunc('month', o.order_day) as month, count(distinct c.customer_no) from order o join customer c on o.customer = c.customer_no where during(o.order_day, 'this year') group by 1 order by 1",
+  // one source has all of it, and gives the first rows by an index. There are fewer than somebody wants, so it is asked once more, without the index
+  "select order_day, order_no, state from order where state = 'cancelled' order by order_day desc limit 900",
+  'select o.order_no, p.name, o.promised_day from order o join order_line l on l.order_no = o.order_no join product p on l.product = p.product_no where l.pieces > 3 order by o.promised_day desc limit 990',
+  'select name, city from customer order by name limit 900', 'select max(shipped_day) from order',
   `select c.name, o.net_amount from customer c join order o on o.customer = c.customer_no where c.customer_no = '${MARK.replaceAll("'", "''")}'`,
 ]
 const ACROSS = { things: [], connections: ['warehouse', 'crm'] }

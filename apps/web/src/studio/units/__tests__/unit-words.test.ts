@@ -79,7 +79,9 @@ describe('amounts', () => {
   })
   test('what somebody types, and what is none', () => {
     expect(['4000', ' 4,000 ', '4000.50', '4,000.5', '0', '007', '１２'].map(amountOf)).toEqual(['4000', '4000', '4000.50', '4000.5', '0', '7', '12'])
-    for (const none of ['', '-5', '1e3', '4000.505', '12345678', 'a lot', '4.000.000', '.5', '5.', '٤٠٠x', 'Infinity']) expect(amountOf(none), none).toBeNull()
+    // the cents of whoever writes them with a comma, which were thousands before: 250
+    expect(['2,50', '0,5', '12,5', '4,0'].map(amountOf)).toEqual(['2.50', '0.5', '12.5', '4.0'])
+    for (const none of ['4.000', '4,00,5', '4,00.5', '', '-5', '1e3', '4000.505', '12345678', 'a lot', '4.000.000', '.5', '5.', '٤٠٠x', 'Infinity']) expect(amountOf(none), none).toBeNull()
   })
 })
 

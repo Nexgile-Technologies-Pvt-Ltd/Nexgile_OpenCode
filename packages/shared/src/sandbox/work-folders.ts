@@ -3,7 +3,7 @@
  * what an agent's process loads at its start. All chats share the machine, and an agent's file tools are not in a sandbox. So these folders lie in one place that is
  * closed to every file tool (`agent/core/cloud-path-guard.ts`), with one folder for each chat or shell in it. The commands have a `/tmp` of their own, without it.
  */
-import { mkdirSync } from 'node:fs';
+import { lstatSync, mkdirSync } from 'node:fs';
 import { posix } from 'node:path';
 import { sessionGitName } from './session-git.ts';
 
@@ -19,9 +19,13 @@ export function workFoldersOf(user: number | undefined): string {
 }
 export const WORK_FOLDERS = workFoldersOf(process.getuid?.());
 
-/** The one of a chat or a shell, which is there when this answers. */
-export function workFolder(id: string): string {
-  const folder = posix.join(WORK_FOLDERS, sessionGitName(id));
+/** The one of a chat or a shell, which is there when this answers. `top`: for tests. */
+export function workFolder(id: string, top: string = WORK_FOLDERS): string {
+  const folder = posix.join(top, sessionGitName(id));
   mkdirSync(folder, { recursive: true, mode: 0o700 });
+  // Everybody on a machine may make a folder in `/tmp`, also one with this name, and whoever owns it swaps what lies in it: an agent's process loads programs from there
+  const made = lstatSync(top);
+  const isOwn = made.isDirectory() && (process.getuid === undefined || made.uid === process.getuid());
+  if (!isOwn) throw new Error(`${top} belongs to somebody else on this machine. Nothing starts until it is taken away: sudo rm -r ${top}`);
   return folder;
 }

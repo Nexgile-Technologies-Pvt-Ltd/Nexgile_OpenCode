@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto'
 import { AREA_FACT_IDS, type AreaFactId, hasExceptions, PROOF_IDS } from '@nexgile/agent-spec/content-rules'
 import { Zip, ZipDeflate } from 'fflate'
 import { dayAfter, startOfDay } from '../ledger/index.ts'
-import { type AreaTx, changedAt, countProofDays, listAccessKeys, listAreaChanges, listExceptions, listProofDays, listRequestsOfTime, listRoleTimes, type RoleTime, type Span, type Store } from '../store/index.ts'
+import { areaInWords, isForTests } from '../for-tests/index.ts'
+import { type AreaRow, type AreaTx, changedAt, countProofDays, listAccessKeys, listAreaChanges, listExceptions, listProofDays, listRequestsOfTime, listRoleTimes, type RoleTime, type Span, type Store } from '../store/index.ts'
 import { type CsvLanguage, csvRow, type CsvSeparator } from '../usage/csv.ts'
 import { CHANGE_GROUPS, shownChange } from './changes.ts'
 import { WORDS } from './words.ts'
@@ -17,7 +18,7 @@ const PAGE = 1_000
 type Cell = string | number
 
 export interface EvidenceQuestion {
-  area: { id: string; name: string; timeZone: string }
+  area: Pick<AreaRow, 'id' | 'name' | 'timeZone' | 'settings'>
   /** Both days are in it. */
   from: string
   to: string
@@ -178,7 +179,7 @@ export async function* evidenceArchive(store: Store, question: EvidenceQuestion)
       }
     })())
   }
-  const readme = WORDS[language].readme({ area: area.name, id: area.id, from, to, timeZone: area.timeZone, at: at.toISOString(), by, cut, most: mostLines, check: `bun run apps/agent-runtime/src/main.ts record check --area ${area.id}` })
+  const readme = WORDS[language].readme({ area: areaInWords(area.name, isForTests(area), language), id: area.id, from, to, timeZone: area.timeZone, at: at.toISOString(), by, cut, most: mostLines, check: `bun run apps/agent-runtime/src/main.ts record check --area ${area.id}` })
   yield* add('README.txt', [`${readme.join('\r\n')}\r\n`])
   yield* add('SHA256SUMS', [digests.map(([name, digest]) => `${digest}  ${name}\n`).join('')], false)
   zip.end()

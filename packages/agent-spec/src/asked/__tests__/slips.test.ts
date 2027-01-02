@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { company, link, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, LOOKED_IN_MORE, ONE_CURRENCY, OWN_NAMES } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, COUNTED_ALWAYS, COUNTED_NUMBERS, GONE_SINCE, LEFT_OUT, LOOKED_IN_MORE, ONE_CURRENCY, OWN_NAMES } from '../index.ts'
 import { asked, ASKABLE, said } from './world.ts'
 
 const COMPANY = company()
@@ -46,13 +46,20 @@ describe('a time that stands only where rows are looked for', () => {
     expect(always(`SELECT c.region, turnover, claims FROM customer c WHERE c.region <> 'North' AND NOT ${inside} GROUP BY c.region`)).toEqual(says('"Turnover" and "Claims" have'))
     expect(always(`SELECT claims_per_thousand FROM customer c WHERE ${inside}`)).toEqual(says('"Claims for each 1,000 orders" has'))
     expect(always("SELECT turnover FROM customer c WHERE c.account_no IN (SELECT l.client_ref FROM letter l WHERE during(l.written_at, '2025'))")).toEqual(says('"Turnover" has'))
+    // the same time without its word
+    expect(always(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND l.written_at >= '2025-01-01')`)).toEqual(says('"Turnover" has'))
+    expect(always(`SELECT turnover FROM customer c WHERE NOT EXISTS (${LETTER} AND l.written_at BETWEEN '2025-01-01' AND '2025-12-31') AND EXISTS (${LETTER})`)).toEqual(says('"Turnover" has'))
   })
   test('and not when the number has a time too, of whatever kind', () => {
     const inside = `EXISTS (${LETTER} AND during(l.written_at, '2025'))`
     for (const query of [
       `SELECT turnover FROM customer c WHERE during('2026') AND ${inside}`, `SELECT turnover FILTER (WHERE during('2026')) AS now, turnover AS ever FROM customer c WHERE ${inside}`,
-      `SELECT date_trunc('month'), turnover FROM customer c WHERE ${inside} GROUP BY 1`, `SELECT turnover FROM customer c WHERE c.since > '2024-01-01' AND ${inside}`, `SELECT year(c.since), turnover FROM customer c WHERE ${inside} GROUP BY 1`,
+      `SELECT date_trunc('month'), turnover FROM customer c WHERE ${inside} GROUP BY 1`, `SELECT turnover FROM customer c WHERE c.since > '2024-01-01' AND ${inside}`, `SELECT turnover FROM customer c WHERE during('2026') AND EXISTS (${LETTER} AND l.written_at >= '2025-01-01')`, `SELECT year(c.since), turnover FROM customer c WHERE ${inside} GROUP BY 1`,
     ]) expect([query, always(query)]).toEqual([query, []])
+    // whether a day stands there at all chooses who has gone, and no time
+    const gone = over({ ...COMPANY, objects: { ...COMPANY.objects, account: object('account', 'crm', ['account_no'], { ...COMPANY.objects['account']!.fields, since: { type: 'string', format: 'date', nullable: true, agents_may: ['show', 'group'] } }) } } as MapForNumbers)
+    for (const query of [`SELECT turnover FROM customer c WHERE c.since IS NOT NULL AND ${inside}`, `SELECT turnover FROM customer c WHERE is_missing(c.since) AND ${inside}`]) expect([query, always(query, gone).length]).toEqual([query, 1])
+    expect(always(`SELECT turnover FROM customer c WHERE c.since IS NOT NULL AND c.since < '2024-01-01' AND ${inside}`, gone)).toEqual([])
     // no time anywhere, or nothing that is counted by a number of the company
     expect(always(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER})`)).toEqual([])
     expect(always(`SELECT c.region FROM customer c WHERE ${inside}`)).toEqual([])
@@ -68,6 +75,55 @@ describe('a time that stands only where rows are looked for', () => {
   })
 })
 
+describe('a time that only puts the lines in order, or chooses them', () => {
+  const always = starting(COUNTED_ALWAYS)
+  const then = "turnover FILTER (WHERE during('2025'))"
+  const only = (what: string, numbers = '"Turnover" has') => [`Counted over all days: the time in this query chooses only ${what}, and ${numbers} none here.`]
+  test('is said, because the number beside them is of all days', () => {
+    expect(always(`SELECT c.region, turnover FROM customer c GROUP BY c.region ORDER BY ${then} DESC LIMIT 3`)).toEqual(only('the order of the lines'))
+    expect(always(`SELECT c.region, turnover, claims FROM customer c GROUP BY c.region HAVING ${then} > 50`)).toEqual(only('which lines there are', '"Turnover" and "Claims" have'))
+    expect(always(`SELECT c.region, claims FROM customer c GROUP BY c.region HAVING ${then} > 50 ORDER BY ${then} DESC`)).toEqual(only('the order of the lines and which lines there are', '"Claims" has'))
+    const one = `SELECT c.name, turnover FROM invoice i JOIN customer c ON i.customer_no = c.account_no GROUP BY c.name ORDER BY ${then} DESC`
+    expect(always(one, ONE)).toEqual(only('the order of the lines'))
+  })
+  test('and not when the number that is shown has a time too, or none is anywhere', () => {
+    for (const query of [
+      `SELECT c.region, ${then} AS before FROM customer c GROUP BY c.region ORDER BY before DESC`, `SELECT c.region, ${then} FROM customer c GROUP BY c.region ORDER BY ${then} DESC`, `SELECT c.region, turnover, ${then} AS before FROM customer c GROUP BY c.region ORDER BY before DESC`,
+      `SELECT c.region, turnover FROM customer c WHERE during('2025') GROUP BY c.region ORDER BY ${then} DESC`, 'SELECT c.region, turnover FROM customer c GROUP BY c.region HAVING claims > 2 ORDER BY turnover DESC', `SELECT c.region FROM customer c GROUP BY c.region ORDER BY ${then} DESC`,
+    ]) expect([query, always(query)]).toEqual([query, []])
+  })
+})
+
+describe('rows that the query leaves out by something that they have', () => {
+  const left = starting(LEFT_OUT)
+  const account = COMPANY.objects['account']!
+  type Fields = Parameters<typeof object>[3]
+  const field = (more: object) => ({ nullable: true, agents_may: ['show', 'group'], ...more }) as Fields[string]
+  const fields: Fields = { ...account.fields, left_on: field({ type: 'string', format: 'date', title: 'Left us on' }), merged_into: field({ type: 'string' }), is_closed: field({ type: 'boolean', title: 'Closed, or not' }), is_test: field({ type: 'boolean', title: 'Test' }) }
+  const MORE = over({ ...COMPANY, objects: { ...COMPANY.objects, account: object('account', 'crm', ['account_no'], fields) } })
+  const title = MORE.tables.find(({ id }) => id === 'customer')!.title
+  test('are named: without them another number comes out, and whoever reads it cannot see why', () => {
+    for (const where of ['c.left_on IS NULL', 'is_missing(c.left_on)', "c.left_on IS NULL AND c.region = 'North'", "(c.region = 'North' AND (c.left_on IS NULL))"]) {
+      expect([where, left(`SELECT count(*) FROM customer c WHERE ${where}`, MORE)]).toEqual([where, [`Not counted here: rows of "${title}" that have "Left us on".`]])
+    }
+    for (const where of ['NOT c.is_closed', 'c.is_closed = false']) expect([where, left(`SELECT turnover FROM customer c WHERE ${where}`, MORE)]).toEqual([where, [`Not counted here: rows of "${title}" where "Closed, or not" is yes.`]])
+    expect(left('SELECT count(*) FROM customer c WHERE c.left_on IS NULL AND c.merged_into IS NULL AND NOT c.is_closed AND NOT c.is_test', MORE)).toEqual([
+      `Not counted here: rows of "${title}" that have "Left us on" or "merged_into".`, `Not counted here: rows of "${title}" where "Closed, or not" or "Test" is yes.`,
+    ])
+  })
+  test('and not when most numbers of the company leave them out too', () => {
+    const usual: Askable = { ...MORE, numbers: ['one', 'two'].map((id) => ({ ...ONE.numbers[0]!, id, name: id, table: 'customer', written: { ...ONE.numbers[0]!.written, where: 'not is_test and left_on == null' } })) }
+    expect(left('SELECT count(*) FROM customer c WHERE NOT c.is_test AND c.left_on IS NULL', usual)).toEqual([])
+    expect(left('SELECT count(*) FROM customer c WHERE NOT c.is_test AND NOT c.is_closed', usual)).toEqual([`Not counted here: rows of "${title}" where "Closed, or not" is yes.`])
+  })
+  test('and not where the condition is another one, or looks for what has no partner', () => {
+    for (const query of [
+      'SELECT count(*) FROM customer c WHERE c.left_on IS NOT NULL', 'SELECT count(*) FROM customer c WHERE c.is_closed', "SELECT count(*) FROM customer c WHERE c.left_on IS NULL OR c.region = 'North'", "SELECT count(*) FROM customer c WHERE NOT (c.left_on IS NULL)",
+      'SELECT count(*) FROM customer c LEFT JOIN letter l ON l.client_ref = c.account_no WHERE l.client_ref IS NULL', `SELECT count(*) FROM customer c WHERE NOT EXISTS (${LETTER})`, 'SELECT count(*) FILTER (WHERE c.left_on IS NULL) AS here, count(*) AS every FROM customer c',
+    ]) expect([query, left(query, MORE)]).toEqual([query, []])
+  })
+})
+
 describe('rows that are looked for beside a number of the company', () => {
   const among = starting(LOOKED_IN_MORE)
   const lettersWith = (where: string): Askable => ({ ...ALL, numbers: [0, 1].map((at) => ({ ...(ALL.numbers[0] ?? { formula: null, also: [], description: null }), id: `made-${at}`, name: `made_${at}`, title: `Made ${at}`, table: 'letter', written: { formula: 'count()', where } })) as unknown as Askable['numbers'] })
@@ -76,7 +132,16 @@ describe('rows that are looked for beside a number of the company', () => {
     expect(among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER})`, askable)).toEqual(["Looked for among all rows of letter: most numbers of the company take only those with reason != 'test', and this question says nothing about that."])
     expect(among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND l.reason <> 'test')`, askable)).toEqual([])
     expect(among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND l.reason = 'late')`, askable)).toEqual([])
+    // it leaves something out, and not what the company leaves out
+    for (const other of ["l.reason <> 'late'", "l.reason NOT IN ('late', 'broken')", "l.reason != 'late' AND l.reason != 'broken'"]) expect([other, among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND ${other})`, askable).length]).toEqual([other, 1])
+    for (const both of ["l.reason NOT IN ('late', 'test')", "l.reason <> 'late' AND l.reason IN ('a', 'b')"]) expect([both, among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER} AND ${both})`, askable)]).toEqual([both, []])
     expect(among('SELECT turnover FROM customer c', askable)).toEqual([])
+  })
+  test('what most of them say of the thing around belongs there, and nobody is told to write it inside', () => {
+    const askable = lettersWith('reason != "test" and customer.region != "North"')
+    expect(among(`SELECT turnover FROM customer c WHERE EXISTS (${LETTER})`, askable)).toEqual(["Looked for among all rows of letter: most numbers of the company take only those with reason != 'test', and this question says nothing about that."])
+    // the customer of the letter stands nowhere in this one
+    expect(among('SELECT turnover FROM order o WHERE EXISTS (SELECT 1 FROM letter l WHERE l.order_ref = o.order_no)', askable)).toEqual(["Looked for among all rows of letter: most numbers of the company take only those with reason != 'test' and customer.region != 'North', and this question says nothing about that."])
   })
 })
 
@@ -94,6 +159,8 @@ describe('numbers of a source in place of customers', () => {
   })
   test('and not where each of them is there once, or nothing is counted by them', () => {
     for (const query of ['SELECT count(DISTINCT c.account_no) FROM order o JOIN customer c ON c.buyer_no = o.buyer_no', 'SELECT count(DISTINCT c.buyer_no) FROM customer c', 'SELECT o.buyer_no, o.state FROM order o', 'SELECT count(DISTINCT o.channel) FROM order o', 'SELECT count(DISTINCT l.client_ref) FROM letter l', "SELECT count(DISTINCT o.channel) FILTER (WHERE o.buyer_no = '7') FROM order o"]) expect([query, twice(query, moved)]).toEqual([query, []])
+    // a claim is a thing of several letters, and it leads to one order: two orders are two
+    for (const query of ['SELECT count(DISTINCT o.order_no) FROM order o', 'SELECT o.channel, count(DISTINCT o.order_no) FROM order o JOIN claim l ON l.order_ref = o.order_no GROUP BY o.channel']) expect([query, twice(query, moved)]).toEqual([query, []])
     // without a rule for two numbers nobody has two
     expect(twice('SELECT count(DISTINCT o.buyer_no) FROM order o')).toEqual([])
   })

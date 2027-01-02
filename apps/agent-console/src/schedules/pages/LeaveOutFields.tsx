@@ -1,5 +1,6 @@
-/** The days on which a schedule does not start: the public holidays of a place, and days that somebody names. */
+/** The days on which a schedule does not start, or on which nobody works: the public holidays of a place, and days that somebody names. */
 import { type ReactNode, useRef, useState } from 'react'
+import type { TextKey } from '../../i18n/index.ts'
 import { useNow, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { Switch } from '../../ui/Switch.tsx'
@@ -15,10 +16,18 @@ interface LeaveOutFieldsProps {
   error: ReactNode
   daysError: ReactNode
   set(at: 'leaveOut' | 'days', part: Partial<Out>): void
+  words?: OutWords
 }
+/** What the switches are called, and the field for a day. */
+interface OutWords {
+  holidays: TextKey
+  ownDays: TextKey
+  day: TextKey
+}
+const OF_SCHEDULE: OutWords = { holidays: 'schedules.form.holidays', ownDays: 'schedules.form.ownDays', day: 'schedules.form.ownDays.day' }
 const SMALL = 'min-h-9 pointer-coarse:min-h-11 min-w-0 max-w-full rounded-lg border border-control bg-paper px-3 py-1.5 text-label-sm'
 
-export function LeaveOutFields({ draft: { isHolidays, place, isDays, days }, calendars, timeZone, error, daysError, set }: LeaveOutFieldsProps) {
+export function LeaveOutFields({ draft: { isHolidays, place, isDays, days }, calendars, timeZone, error, daysError, set, words = OF_SCHEDULE }: LeaveOutFieldsProps) {
   const { t, language } = useTexts()
   const byName = <T extends Record<typeof language, string>>(all: readonly T[]): T[] => all.toSorted((a, b) => a[language].localeCompare(b[language], language))
   const isKnown = calendars.some(({ id, regions }) => id === place || regions.some((region) => region.id === place))
@@ -28,7 +37,7 @@ export function LeaveOutFields({ draft: { isHolidays, place, isDays, days }, cal
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-label">
           <label className="flex min-h-8 items-center gap-3 pointer-coarse:min-h-11">
             <Switch isOn={isHolidays} onTurn={(on) => set('leaveOut', { isHolidays: on })} />
-            <span className="min-w-0">{t('schedules.form.holidays')}</span>
+            <span className="min-w-0">{t(words.holidays)}</span>
           </label>
           {isHolidays && (
             <select value={place} aria-label={t('schedules.form.place')} aria-invalid={error !== null} aria-describedby={error ? 'place-error' : undefined} onChange={(event) => set('leaveOut', { place: event.target.value })} className={SMALL}>
@@ -58,12 +67,12 @@ export function LeaveOutFields({ draft: { isHolidays, place, isDays, days }, cal
           </p>
         )}
       </div>
-      <OwnDays isOn={isDays} days={days} timeZone={timeZone} error={daysError} set={(part) => set('days', part)} />
+      <OwnDays isOn={isDays} days={days} timeZone={timeZone} error={daysError} set={(part) => set('days', part)} words={words} />
     </>
   )
 }
 
-function OwnDays({ isOn, days, timeZone, error, set }: { isOn: boolean; days: readonly string[]; timeZone: string; error: ReactNode; set(part: Partial<Out>): void }) {
+function OwnDays({ isOn, days, timeZone, error, set, words }: { isOn: boolean; days: readonly string[]; timeZone: string; error: ReactNode; set(part: Partial<Out>): void; words: OutWords }) {
   const { t, language } = useTexts()
   const today = dayOf(useNow(60_000), timeZone)
   const [day, setDay] = useState('')
@@ -83,13 +92,13 @@ function OwnDays({ isOn, days, timeZone, error, set }: { isOn: boolean; days: re
     <div data-field="days">
       <label className="flex min-h-8 items-center gap-3 text-label pointer-coarse:min-h-11">
         <Switch isOn={isOn} onTurn={(on) => set({ isDays: on })} />
-        <span className="min-w-0">{t('schedules.form.ownDays')}</span>
+        <span className="min-w-0">{t(words.ownDays)}</span>
       </label>
       {isOn && (
         <div className="mt-1 space-y-2 sm:ps-12">
           <div className="flex flex-wrap items-center gap-2 text-label">
             <label className="flex items-center gap-2">
-              <span className="sr-only">{t('schedules.form.ownDays.day')}</span>
+              <span className="sr-only">{t(words.day)}</span>
               <input
                 ref={field}
                 type="date"
@@ -118,7 +127,7 @@ function OwnDays({ isOn, days, timeZone, error, set }: { isOn: boolean; days: re
           {/* below, and with room for the first ones, so that nothing moves away under the finger of whoever adds one or goes on */}
           <div className="min-h-8 pointer-coarse:min-h-12">
             {days.length > 0 && (
-              <ul aria-label={t('schedules.form.ownDays')} className="flex flex-wrap gap-2 text-label">
+              <ul aria-label={t(words.ownDays)} className="flex flex-wrap gap-2 text-label">
                 {days.map((one) => (
                   <li key={one} className={`inline-flex items-center gap-1 rounded-full border border-subtle ps-3 pe-1 ${one < today ? 'text-secondary' : ''}`}>
                     <time dateTime={one}>{dayIn(language, one)}</time>

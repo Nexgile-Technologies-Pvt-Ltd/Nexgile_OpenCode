@@ -619,7 +619,7 @@ export function AddBuiltinSkillDialog({ orgId, projectId, client, onClose, onAdd
           ))}
         </ul>
       )}
-      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-builtin-added="">{t('specs.skills.page.addBuiltinAdded', { title: added })}</p>}
+      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-press-result="" data-builtin-added="">{t('specs.skills.page.addBuiltinAdded', { title: added })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
@@ -855,7 +855,7 @@ export function AddLibrarySkillDialog({ orgId, projectId, client, libraryHref, o
           ))}
         </ul>
       )}
-      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-library-added="">{t('specs.skills.page.addLibraryAdded', { name: added })}</p>}
+      {added !== null && <p className="text-label-sm text-foreground/70" role="status" data-press-result="" data-library-added="">{t('specs.skills.page.addLibraryAdded', { name: added })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

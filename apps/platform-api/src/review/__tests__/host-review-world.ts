@@ -112,6 +112,8 @@ export interface ReviewHostDriver {
   close(n: number, comment: number, closed: boolean): void
   /** A person takes a comment away; null: this host keeps comments that have answers. */
   remove(n: number, comment: number): void
+  /** The comment says something else from now on, and nobody is told. */
+  rewrite(n: number, comment: number, body: string): void
   /** Sets the webhook up. From then on `tell` and `tellComment` send what the host sends. */
   hook(): Promise<void>
   tell(n: number, what: Told, before?: string): Promise<void>
@@ -304,7 +306,7 @@ export class HostReviewWorld extends ReviewWorld {
     const tellNote = async (n: number, id: number) => {
       const talk = mr(n).discussions.find((d) => d.notes.some((x) => x.id === id))!
       const note = talk.notes.find((x) => x.id === id)!
-      await send?.('Note Hook', { object_kind: 'note', event_type: 'note', project, object_attributes: { id: note.id, note: note.body, noteable_type: 'MergeRequest', discussion_id: talk.id, action: 'create' }, merge_request: { iid: n, state: mr(n).state } })
+      await send?.('Note Hook', { object_kind: 'note', event_type: 'note', project, object_attributes: { id: note.id, note: note.body, noteable_type: 'MergeRequest', discussion_id: talk.id, author_id: Number(OTTO.id), action: 'create' }, merge_request: { iid: n, state: mr(n).state } })
     }
     const project = { id, path_with_namespace: `acme/${path}`, visibility_level: o.visibility === 'public' ? 20 : 0 }
     return this.connected({
@@ -389,6 +391,7 @@ export class HostReviewWorld extends ReviewWorld {
       accountOf: (who = OTTO) => who.id,
       close: (n, c, closed) => gitlab.resolveNote(id, n, c, closed ? { id: Number(OTTO.id), username: OTTO.name } : null),
       remove: (n, c) => void (mr(n).discussions = mr(n).discussions.filter((d) => d.notes[0]!.id !== c)),
+      rewrite: (n, c, body) => void (mr(n).discussions.flatMap((d) => d.notes).find((x) => x.id === c)!.body = body),
       hook: async () => {
         const signing = newSigningToken()
         const res = await this.app.call(owner, 'POST', `/api/v1/orgs/${this.A}/git/connections/${installationId}/webhook`, { signingToken: signing.text })
@@ -522,6 +525,10 @@ export class HostReviewWorld extends ReviewWorld {
         const { thread, comment } = at(n, c)
         thread.comments.find((x) => x.id === comment)!.deleted = true
       },
+      rewrite: (n, c, body) => {
+        const { thread, comment } = at(n, c)
+        thread.comments.find((x) => x.id === comment)!.content = body
+      },
       hook: async () => void (send = await az.hook(this.app, owner, this.A, r.installationId)),
       tell: (n, what) => told(azurePullRequestEvent(what === 'opened' ? 'created' : 'updated', repository, pr(n))),
       tellComment: async (n, _c, answer) => {
@@ -638,6 +645,7 @@ export class HostReviewWorld extends ReviewWorld {
       accountOf: (who = OTTO) => personOf(who).uuid,
       close: (n, c, closed) => void Object.assign(at(n, c), { resolved: closed, resolvedBy: closed ? personOf(OTTO) : undefined }),
       remove: (n, c) => void (at(n, c).deleted = true),
+      rewrite: (n, c, body) => void (at(n, c).body = body),
       hook: async () => void (send = await bb.hook(this.app, owner, this.A, r.installationId)),
       tell: (n, what) => told({ opened: 'pullrequest:created', changed: 'pullrequest:updated', draft: 'pullrequest:updated', ready: 'pullrequest:updated', merged: 'pullrequest:fulfilled', closed: 'pullrequest:rejected' }[what], repository.event({ pullRequest: n })),
       tellComment: async (n, c, answer) => told('pullrequest:comment_created', { ...repository.event({ pullRequest: n }), comment: { id: answer, parent: { id: c }, content: { raw: at(n, answer).body } } }),
@@ -746,6 +754,7 @@ export class HostReviewWorld extends ReviewWorld {
         comment.version += 1
       },
       remove: (n, c) => void pr(n).comments.splice(pr(n).comments.indexOf(at(n, c)), 1),
+      rewrite: (n, c, body) => void (at(n, c).text = body),
       hook: async () => void (send = await bb.hook(this.app, owner, this.A, r.installationId)),
       tell: async (n, what) => {
         const key = { opened: 'pr:opened', changed: 'pr:from_ref_updated', draft: 'pr:modified', ready: 'pr:modified', merged: 'pr:merged', closed: 'pr:declined' }[what]
@@ -847,6 +856,7 @@ export class HostReviewWorld extends ReviewWorld {
         const list = this.comments(n, repo)
         list.splice(list.findIndex((x) => x.id === c), 1)
       },
+      rewrite: (n, c, body) => void ([...this.comments(n, repo), ...this.pull(n, repo).comments].find((x) => x.id === c)!.body = body),
       hook: async () => {},
       tell: async (n, what) => {
         if (what === 'draft' || what === 'ready' || what === 'closed') await post(`${n}/${{ draft: 'draft', ready: 'ready', closed: 'close' }[what]}`)

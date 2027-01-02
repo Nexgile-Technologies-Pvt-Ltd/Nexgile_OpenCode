@@ -31,7 +31,7 @@ export async function computer(run: WorkflowRun, work: Work<ComputerStep>): Prom
   const first = step.browser.start === undefined ? null : run.text(step, frame, 'browser', 'start')
   const ofStep = agents.budgetOf(step.budget)
   const reads = mode === 'read'
-  const ask = step.ask && { to: step.ask.to, ...(step.ask.stand_in !== undefined && { stand_in: step.ask.stand_in }), deadlineMs: lengthOf(step.ask.deadline), endMs: step.ask.give_up === undefined ? 2 * lengthOf(step.ask.deadline) : lengthOf(step.ask.give_up) }
+  const ask = step.ask && { to: step.ask.to, ...(step.ask.stand_in !== undefined && { stand_in: step.ask.stand_in }), deadlineMs: lengthOf(step.ask.deadline), endMs: step.ask.give_up === undefined ? 2 * lengthOf(step.ask.deadline) : lengthOf(step.ask.give_up), ...(step.ask.clock !== undefined && { clock: step.ask.clock }) }
   const about: WorkOfPackage = { stepId: step.id, workflowId: start.workflow, agentId: step.agent, browser: step.browser, files: step.files === true, ask: ask ?? null, reads }
 
   /** The computer is there for this attempt, or nobody begins. */

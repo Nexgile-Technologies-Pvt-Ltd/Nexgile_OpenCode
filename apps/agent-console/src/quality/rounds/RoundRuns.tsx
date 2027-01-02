@@ -17,7 +17,7 @@ import { momentIn } from '../../ui/time.ts'
 import { useHeard } from '../../ui/Voice.tsx'
 import { Reason, Words } from '../pages/LowRuns.tsx'
 import { ToPlace } from '../pages/ToPlace.tsx'
-import { HIGHEST, isLowResult, problemText, resultText, scoreIn, worstFirst } from '../words.ts'
+import { HIGHEST, isLowResult, problemText, resultText, scoreIn, worstFirst } from '../results.ts'
 import type { Round } from './words.ts'
 
 type JudgedInRound = Answer<'quality_rounds.runs'>['runs'][number]

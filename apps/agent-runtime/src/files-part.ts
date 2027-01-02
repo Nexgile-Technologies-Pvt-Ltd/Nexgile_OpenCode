@@ -61,7 +61,7 @@ export type FileDesk = Files & {
   shower: PageShower
   /** The service that opens files of old Office programs, for whoever makes a reader of files. Null: there is none. */
   office: RemoteOffice | null
-  /** The photos, scans and PDFs in a file, also in an archive and on an email. */
+  /** The photos, scans and PDFs in a file, also in an archive, or on an email or a PDF. */
   papers: PapersOfFiles
   documents: Pick<DocumentReader, 'begin' | 'lines'>
   /** The runs that wait until the pages of a long scan are read (STP-7). */

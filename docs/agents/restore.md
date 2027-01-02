@@ -42,6 +42,8 @@ PGOPTIONS='-c agent_runtime.area_id=*' pg_dump --enable-row-security --format cu
 
 PostgreSQL shows a login only the rows of the area that it names ([Areas](database.md#areas)), and `*` names all. Without `--enable-row-security`, `pg_dump` stops with an error. **Without `PGOPTIONS`, it ends well, and the copy lacks every case.** Only a superuser, or a login that may `bypassrls`, needs neither of the two. The administrator of Amazon RDS is no such login, and cannot make one.
 
+Take both programs in the version of the **new** server, which may be newer than the old one, and never older. `pg_dump --version` and `pg_restore --version` say which you have. An older `pg_dump` refuses a newer server. The other way round, `pg_restore` of PostgreSQL 17 or later stops at a server with 16: `unrecognized configuration parameter "transaction_timeout"`.
+
 It is brought back into a new, empty database that belongs to the same login:
 
 ```sh

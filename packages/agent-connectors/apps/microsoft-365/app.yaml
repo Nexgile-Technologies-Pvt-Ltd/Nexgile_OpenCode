@@ -5697,6 +5697,7 @@ starts:
         link: { type: string, title: Its page }
       required: [file, name, changedAt]
     personal: { changedBy: name }
+    circle: { of: [{ file: file }] }
     ask:
       every: 1m
       code: workbook-changed
@@ -5741,6 +5742,7 @@ starts:
         value: { type: string, title: 'What stands in the column that tells the rows apart, when "column" names one' }
         cells: *row_cells
       required: [entry, at, file, name, table, sheet, row, cells]
+    circle: { of: [{ file: file, table: table }], by: [add-rows] }
     ask:
       every: 1m
       remembers: true
@@ -5789,6 +5791,7 @@ starts:
         link: { type: string, title: Its page, nullable: true }
       required: [entry, at, isNew, file, name, changedAt]
     personal: { changedBy: name }
+    circle: { of: [{ file: file }] }
     ask:
       every: 1m
       remembers: true
@@ -5837,6 +5840,7 @@ starts:
           items: { type: object, properties: { field: { type: string, title: Its field }, name: { type: string, title: Name of the column }, value: { type: string, title: What stands there } }, required: [field, name, value] }
       required: [entry, at, isNew, list, item, madeAt, changedAt, fields]
     personal: { madeBy: name, changedBy: name }
+    circle: { of: [{ list: list, item: item }] }
     ask:
       every: 1m
       remembers: true
@@ -5846,7 +5850,7 @@ starts:
       time: at
 
   mail-came:
-    version: "1"
+    version: "2"
     part: mail
     title: { en: A mail came, de: Eine E-Mail ist gekommen }
     about:
@@ -5871,6 +5875,7 @@ starts:
       properties:
         <<: *mail_fields
         text: *mail_text
+        isAutomatic: { type: boolean, title: "A program has written it, such as an answer from somebody who is away, a receipt or a mail to many. Do not answer it" }
         files: { type: array, title: Names of its files, items: { type: string } }
       required: [mail, conversation, from, subject, at, text]
     event:
@@ -5881,6 +5886,7 @@ starts:
       tells_only: true
       # it lasts for some days, and Microsoft says before that when the sign-in behind it ends: https://learn.microsoft.com/en-us/graph/change-notifications-lifecycle-events
       renew: { every: 1h, code: tell-of-mails, when: lifecycleEvent }
+    circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail, forward-mail] }
     ask:
       every: 1m
       code: mail-came
@@ -5929,6 +5935,7 @@ starts:
         link: { type: string, title: Link, nullable: true }
       required: [message, channel, talk, isBot, writtenAt, text]
     personal: { writtenBy: name }
+    circle: { of: [{ channel: channel, message: message }, { channel: channel, message: talk }, { channel: channel, answerTo: talk }] }
     ask:
       every: 1m
       code: message-came
@@ -6071,3 +6078,49 @@ older:
         required: [message, chat, writtenAt]
       bounds: { chat: { of: values }, person: { of: mail_domains } }
       code: write-in-chat
+
+older_starts:
+  # it did not say whether a program has written the mail
+  mail-came:
+    - version: "1"
+      part: mail
+      title: { en: A mail came, de: Eine E-Mail ist gekommen }
+      about:
+        en: "It counts when the mail came into the mailbox. One that somebody moves into the folder later starts nothing."
+        de: "Es zählt, wann die E-Mail im Postfach angekommen ist. Eine, die jemand später in den Ordner verschiebt, startet nichts."
+      words:
+        en: [new email, on a new mail, when somebody writes, mail from this sender, mail with a file, new mail in a shared mailbox]
+        de: [neue E-Mail, bei einer neuen E-Mail, wenn jemand schreibt, E-Mail von diesem Absender, E-Mail mit einer Datei, neue E-Mail in einem freigegebenen Postfach]
+      docs: https://learn.microsoft.com/en-us/graph/outlook-change-notifications-overview
+      right: *mail_read
+      right_with: *mail_read_shared
+      input:
+        type: object
+        properties:
+          folder: { type: string, title: 'Only in this folder, such as "Invoices/2026". Without it, the inbox', maxLength: 500 }
+          from: { type: string, title: "Only from this address, or from everybody of a domain such as acme.test", maxLength: 320 }
+          subject: { type: string, title: Only with these words in the subject, maxLength: 255 }
+          hasFile: { type: boolean, title: With files only }
+          mailbox: *mailbox
+      output:
+        type: object
+        properties:
+          <<: *mail_fields
+          text: *mail_text
+          files: { type: array, title: Names of its files, items: { type: string } }
+        required: [mail, conversation, from, subject, at, text]
+      event:
+        # nothing is signed: https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks#processing-the-change-notification
+        secret_in: clientState
+        question: validationToken
+        list: value
+        tells_only: true
+        # it lasts for some days, and Microsoft says before that when the sign-in behind it ends: https://learn.microsoft.com/en-us/graph/change-notifications-lifecycle-events
+        renew: { every: 1h, code: tell-of-mails, when: lifecycleEvent }
+      circle: { of: [{ conversation: conversation }], by: [send-mail, answer-mail, forward-mail] }
+      ask:
+        every: 1m
+        code: mail-came
+        answer: { list: mails }
+        id: "{mail}"
+        time: at

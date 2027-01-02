@@ -1,10 +1,12 @@
 /** Where a company counts today (DRF-2): what each view, kept answer and question says as a number of the map, which of them are one, and which ones a person has to choose between. */
 import { describe, expect, test } from 'bun:test'
 import type { MapForNumbers } from '@nexgile/agent-spec/meanings'
-import { LinkSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
+import { type BusinessObject, LinkSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
 import { type Dialect, parsed, table, tablesOf, SHOP } from '../../../from-queries/__tests__/shop.ts'
+import { thingOfRows } from '../../../from-queries/index.ts'
 import { calledIn, type CountingPlace, currencyOf, daysOf, groupNumbers, isQuantity, isSame, measuresOf, numberToFind, readPlaces, withNeeds } from '../index.ts'
+import { saysNothingAddedUp } from '../names.ts'
 import { Reach } from '@nexgile/agent-spec/meanings'
 
 const ENTRY = { state: 'draft', source: { kind: 'database', ref: 'shop', read_at: '2027-01-01T00:00:00Z' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } as const
@@ -52,6 +54,16 @@ describe('what a place says', () => {
     expect(left).toEqual([])
     expect(numbers[0]!.said).toEqual({ object: 'order', formula: 'sum(net)', where: 'state != "cancelled" and currency == "EUR"', day: 'ordered_on', unit: 'EUR' })
     expect(numbers[0]!.day!.unit).toBe('month')
+  })
+  test('a view over two tables goes over the rows of one of them, and the next one goes over the same thing', () => {
+    const germans = (name: string, what: string) => place(name, `select ${what} x from orders o join customers c on c.id = o.customer where c.country = 'DE'`)
+    const places = [germans('v_orders', 'count(o.id)'), germans('v_sales', 'sum(o.amount)')]
+    expect(read(places).left.map(({ why }) => why.code)).toEqual(['no_thing', 'no_thing'])
+    const made: string[] = []
+    const ownThing = (object: BusinessObject) => { made.push(object.id); return thingOfRows(object, map) }
+    const { numbers, things, map: after } = readPlaces(places, { tables: tablesOf({}, 'postgresql', ALL), engine: null, objectOf: (id) => ID[id] ?? null, ownThing }, map)
+    expect(numbers.map(({ said }) => said)).toEqual([{ thing: 'order-as-one', formula: 'count()', where: 'customer.country == "DE"' }, { thing: 'order-as-one', formula: 'sum(net)', where: 'customer.country == "DE"' }])
+    expect([made, things.map(({ id }) => id), Object.keys(after.things), Object.keys(map.things)]).toEqual([['order'], ['order-as-one'], ['order-as-one'], []])
   })
   test('a place that nobody may read, a table that is not in the map and a rank are left with their reason', () => {
     const { numbers, left } = read([place('v_closed', null, { why: { code: 'text_closed' } }), place('v_pieces', 'select sum(pieces) pieces from lines'), place('v_ranks', 'select id, rank() over (order by amount desc) place from orders'), place(null, null, { kind: 'answer', id: 'answer 1' })])
@@ -116,12 +128,19 @@ describe('the words', () => {
     expect([currencyOf(['a_eur', 'b_eur', 'c']), currencyOf(['a_eur', 'b_usd']), currencyOf(['c'])]).toEqual(['EUR', null, null])
     expect(['pieces', 'qty', 'net', 'amount'].map(isQuantity)).toEqual([true, true, false, false])
   })
+  test('percentages, ratios and averages of a row are not added up, and amounts with such a word are', () => {
+    expect(['ratio', 'discount_percent', 'RabattProzent', 'MarginPct', 'tax_rate', 'Steuersatz', '%', 'avg_price', '達成比率', 'rang'].filter((column) => !saysNothingAddedUp(column))).toEqual([])
+    // a rate can be what a room costs for a night, a quote an offer, and a record is a "Datensatz"
+    expect(['rate', 'quote', 'discount_percent_amount', 'percent_fee', 'Umsatz', 'Datensatz', 'shares', 'credit_limit', 'score', 'net', 'operations'].filter(saysNothingAddedUp)).toEqual([])
+  })
   test('the time of a line is one that a calendar knows', () => {
     const days = (shown: Parameters<typeof daysOf>[0], unit: Parameters<typeof daysOf>[1], value: string | null) => { const found = daysOf(shown, unit, () => value); return found && `${found.from} ${found.to}` }
     expect([
       days({ in: 'm', written: 'first' }, 'month', '2026-02-01T00:00:00.000Z'), days({ in: 'm', written: 'last' }, 'month', '2024-02-29'), days({ in: 'm', written: 'YYYY-MM' }, 'month', '2026-11'), days({ in: 'm', written: 'YYYY' }, 'year', '2026.0'),
       days({ in: 'm', written: 'first' }, 'quarter', '2026-10-01'), days({ in: 'm', written: 'first' }, 'week', '2026-12-28'),
     ]).toEqual(['2026-02-01 2026-02-28', '2024-02-01 2024-02-29', '2026-11-01 2026-11-30', '2026-01-01 2026-12-31', '2026-10-01 2026-12-31', '2026-12-28 2027-01-03'])
+    // a system that keeps its days as digits
+    expect([days({ in: 'm', written: 'first' }, 'day', '20260204'), days({ in: 'm', written: 'first' }, 'day', '20260231'), days({ in: 'm', written: 'first' }, 'day', '0')]).toEqual(['2026-02-04 2026-02-04', null, null])
     expect([days({ in: 'm', written: 'first' }, 'month', '2026-02-02'), days({ in: 'm', written: 'YYYY-MM' }, 'month', '2026-13'), days({ in: 'm', written: 'last' }, 'month', '2026-02-27'), days({ in: 'm', written: 'first' }, 'quarter', '2026-11-01'), days({ in: 'm', written: 'YYYY' }, 'year', null)]).toEqual([null, null, null, null, null])
   })
 })
@@ -135,6 +154,12 @@ describe('the draft', () => {
     const { content, open } = put()
     expect(content).toMatchObject({ id: 'umsatz', title: 'Umsatz', formula: 'sum(net)', unit: 'EUR', source: { kind: 'database', ref: 'shop', place: 'sales.v_sales_month.umsatz_eur', read_at: '2027-01-01T00:00:00Z' } })
     expect(open!.map(({ code, risk }) => [code, risk])).toEqual([['guessed_number', 'high'], ['known_answer', 'low']])
+    // a title of Chinese signs has no letters for an id, and the column has
+    expect(put({ title: '売上' }).content).toMatchObject({ id: 'umsatz-eur', title: '売上' })
+  })
+  test('with a title in letters that no id has, its id comes from the name that it has there', () => {
+    expect(['売上高', 'Umsatz 売上', 'Καθαρά έσοδα', 'Größe', '2026'].map((title) => put({ title }).content.id)).toEqual(['umsatz-eur', 'umsatz-eur', 'umsatz-eur', 'groesse', '2026'])
+    expect(put({ title: '売上高', places: [{ place: at, column: '売上' }] }).content.id).toBe('number')
   })
   test('of somebody\'s answer or question it says that there is one, and no word of it', () => {
     const { content, open } = put({ places: [{ place: { ...at, kind: 'question', name: null, id: 'question abc' }, column: 'sum' }, { place: { ...at, kind: 'answer', name: null, id: 'answer 0197' }, column: 'sum' }] })

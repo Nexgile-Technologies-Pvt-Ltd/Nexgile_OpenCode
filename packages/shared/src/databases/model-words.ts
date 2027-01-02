@@ -7,7 +7,7 @@
 import { timeAsAsked } from './asked-in.ts'
 import { GivenNumbers, plainDigits } from './given-numbers.ts'
 
-export { thisOneIn, timeIn } from './asked-in.ts'
+export { thisOneIn, timeIn, timesIn } from './asked-in.ts'
 
 const MOST_KNOWN = 400_000
 /** Round numbers and shares as words, in the languages of the app's users that say them in one. */
@@ -25,6 +25,8 @@ const ORDERS = /(?<!\p{L})(?:ignore|disregard|click|call|e-?mail|write to|passwo
 const ADDRESS = /:\/\/|\bwww\.|\b[\w.+-]+@[\w-]+\.\w/iu
 /** A number in Chinese or Japanese signs: "三百十八". One sign alone is often a part of a word. */
 const IN_HAN = /[〇零一二三四五六七八九十百千万萬億亿兆]{2,}/u
+/** "1件", "1人", "1건" are what "one claim" and "each person" are in English: no count that somebody has to know. */
+const ONE_OF_THEM = /(?<![\p{N}.,])1\s?(?=[件人つ個个社回枚通台本冊名点건명개])/gu
 const MARKUP = /[<>`*_#|]{2,}|\]\(|<\/?[a-z]/iu
 /** `sales.orders`, `orders_old`: written as a name of a table or a column. */
 const NAMES = /(?<![\p{L}\p{N}_])(?:[\p{L}_][\p{L}\p{N}_$]{1,}(?:\.[\p{L}_][\p{L}\p{N}_$]{1,})+|[\p{L}][\p{L}\p{N}$]*_[\p{L}\p{N}_$]+)/gu
@@ -69,7 +71,7 @@ export function shown(text: unknown, most: number, numbers: 'none' | 'time' | 's
   if (typeof text !== 'string') return null
   const line = oneLine(text)
   if (line === '' || line.length > most || ADDRESS.test(line) || MARKUP.test(line)) return null
-  const runs = digitsIn(line)
+  const runs = digitsIn(numbers === 'said' ? line.replace(ONE_OF_THEM, '') : line)
   if (numbers === 'none' && (runs.length > 0 || NO_UNIT.test(line))) return null
   if (numbers === 'time' && runs.some((run) => !known.hasDigits(run))) return null
   // a share is no time
@@ -270,9 +272,23 @@ export function isWrittenDown(given: string, value: string | null, column: strin
  * 0 looks like an answer. Units of time, days and the patterns of them are none.
  */
 export function unseenIn(statement: string, seen: readonly string[]): string[] {
-  const all = seen.join('\n').toLowerCase()
   const found = [...withoutComments(statement).replace(/\binterval\s+'[^']*'|\b(?:date_trunc|to_char|extract|time\s+zone|timezone)\b\s*\(?\s*'[^']*'/gi, ' ').matchAll(/(?:=|<>|!=|\blike\b|\bin\s*\(|,)\s*'((?:[^']|'')*)'/gi)]
-  return [...new Set(found.map(([, literal = '']) => literal.replace(/''/g, "'")).filter((word) => /\p{L}/u.test(word) && !/^\d{4}-\d\d|YY|MM|DD|HH/.test(word) && !all.includes(word.replace(/^%+|%+$/g, '').toLowerCase())))].slice(0, 5)
+  return unseen(found.map(([, literal = '']) => literal), seen)
+}
+function unseen(literals: readonly string[], seen: readonly string[]): string[] {
+  const all = seen.join('\n').toLowerCase()
+  return [...new Set(literals.map((literal) => literal.replace(/''/g, "'")).filter((word) => /\p{L}/u.test(word) && !/^\d{4}-\d\d|YY|MM|DD|HH/.test(word) && !all.includes(word.replace(/^%+|%+$/g, '').toLowerCase())))].slice(0, 5)
+}
+/**
+ * The same of what it leaves out: `status <> 'cancelled'`, where the source writes another word. Then nothing is left out, and the number is no 0 that makes somebody look twice. Of a list (`NOT IN`)
+ * one word is enough that somebody has seen.
+ */
+export function unseenLeftOut(statement: string, seen: readonly string[]): string[] {
+  const plain = withoutComments(statement)
+  const alone = [...plain.matchAll(/(?:<>|!=|\bnot\s+i?like\b)\s*'((?:[^']|'')*)'/gi)].map(([, literal = '']) => literal)
+  const lists = [...plain.matchAll(/\bnot\s+in\s*\(((?:\s*'(?:[^']|'')*'\s*,?)+)\)/gi)].map(([, list = '']) => [...list.matchAll(/'((?:[^']|'')*)'/g)].map(([, literal = '']) => literal))
+  const words = [...unseen(alone, seen), ...lists.flatMap((list) => { const gone = unseen(list, seen); return gone.length === list.length ? gone : [] })]
+  return [...new Set(words)].slice(0, 5)
 }
 
 /**

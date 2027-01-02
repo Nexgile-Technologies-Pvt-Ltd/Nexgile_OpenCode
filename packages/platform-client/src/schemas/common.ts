@@ -52,8 +52,8 @@ export const Timestamp = z.iso.datetime({ offset: false })
 /** Lower-case letters, digits and inner dashes, 3 to 40 characters: organisation and project slugs. */
 export const Slug = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/)
 
-/** An email address as people type it (at most 254 characters, RFC 5321). */
-export const Email = z.email().max(254)
+/** An email address as people type it (at most 254 characters, and 64 before the @, RFC 5321). No mail goes to a longer one. */
+export const Email = z.email().max(254).regex(/^.{1,64}@/, 'has at most 64 characters before the @')
 
 /** A BCP 47 language tag such as `en`, `en-GB` or `zh-Hant-TW`. */
 export const Locale = z.string().regex(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/).max(35)

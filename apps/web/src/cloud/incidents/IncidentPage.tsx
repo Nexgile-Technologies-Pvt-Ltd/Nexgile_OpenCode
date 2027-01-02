@@ -64,13 +64,13 @@ function WriteToThread({ client, orgId, incident, onChanged }: { client: Inciden
       {incident.question && <p className="px-1 text-label wrap-anywhere" data-question=""><strong className="font-semibold">{t('web.incidents.write.asks')}</strong> <bdi>{written(incident.question)}</bdi></p>}
       <div className="flex min-w-0 items-end gap-2">
         <label htmlFor={id} className="sr-only">{t('web.incidents.write.label')}</label>
-        <textarea id={id} value={text} rows={Math.min(6, text.split('\n').length)} maxLength={INCIDENT_LIMITS.message} readOnly={busy} placeholder={t('web.incidents.write.label')} dir="auto"
+        <textarea id={id} value={text} enterKeyHint="send" rows={Math.min(6, text.split('\n').length)} maxLength={INCIDENT_LIMITS.message} readOnly={busy} placeholder={t('web.incidents.write.label')} dir="auto"
           onChange={({ target }) => { setText(target.value); setSent(false); clear() }}
           onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send() } }}
           className={`${FIELD} min-h-10 w-full resize-none px-3 py-2`} data-message="" />
         <button type="submit" disabled={busy || text.trim() === ''} aria-label={t('web.incidents.write.send')} title={t('web.incidents.write.send')} className="grid size-10 shrink-0 place-items-center rounded-md text-accent outline-none hover:bg-fill-hover focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40 pointer-coarse:size-11" data-send=""><Send aria-hidden="true" className="size-4" /></button>
       </div>
-      <p role="status" className="px-1 text-label-sm text-secondary" data-message-sent={isSent}>{isSent ? t('web.incidents.write.sent') : ''}</p>
+      <p role="status" data-press-result="" className="px-1 text-label-sm text-secondary" data-message-sent={isSent}>{isSent ? t('web.incidents.write.sent') : ''}</p>
       <Refused error={error} />
     </form>
   )

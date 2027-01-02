@@ -3,7 +3,7 @@
  * and the input of a schedule are a setting of the area, `schedules.<name>`: `settings.set` changes them. docs/agents/schedules.md is the page.
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { CALL_METHODS, holidayCalendars, isOwnSchedule, nameOfPlace, type AreaSchedule, problemsOfKey, SCHEDULE_KEY, scheduleSchema, TIME_VALUES, USUAL_FAILED, USUAL_WITHIN, valuesOfTime, whyNoCall } from '@nexgile/agent-runtime/schedules'
+import { CALL_METHODS, changes, holidayCalendars, isOwnSchedule, nameOfPlace, type AreaSchedule, problemsOfKey, SCHEDULE_KEY, scheduleSchema, TIME_VALUES, USUAL_FAILED, USUAL_WITHIN, valuesOfTime, whyNoCall } from '@nexgile/agent-runtime/schedules'
 import type { ScheduleActor, ScheduleChange, ScheduleToSee } from '@nexgile/agent-runtime/triggers'
 import { getArea, getSettingProposal, pageOf, ROLES, type ScheduleStartToSee } from '@nexgile/agent-runtime/store'
 import { lookedFor } from '@nexgile/agent-spec/signs'
@@ -13,6 +13,7 @@ import { actorOf, type Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { BudgetStop, byName, Cursor, cursorOf, Id, NamePlace, placeOfName, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { realSystems } from '../real-systems.ts'
 import { rolesOf } from '../runs/may-see.ts'
 import type { Runtime } from '../runtime.ts'
 import { readValue } from '../settings.ts'
@@ -106,6 +107,8 @@ const Schedule = z.object({
   last: Start.extend({ series: Series.nullable() }).nullable(),
   /** When the clock last started a run. */
   lastAt: Time.nullable(),
+  /** Of an area for tests: the connections through which its runs can change something outside, and that the settings do not call ones for tests. Empty: there are none, or the area is one for real work. */
+  realSystems: z.array(z.string()),
 })
 
 const Planned = z.object({ at: Time, /** Null: it starts. */ leftOut: z.object({ /** Null: a day that the schedule names itself. */ holiday: Holiday.nullable() }).nullable() })
@@ -136,9 +139,13 @@ async function lastTries(runtime: Runtime, area: string, all: readonly ScheduleT
   const series = await runtime.schedules.triesOf(area, all.flatMap(({ last }) => last?.runId ?? []))
   return new Map((await seriesToSee(runtime, area, series)).map((one) => [one.id, one]))
 }
-function toSee({ pausedAt, pausedBy, last, leaveOut, call, atOnce: _, ofPackage: __, ...schedule }: ScheduleToSee, who: Awaited<ReturnType<typeof whoOf>>, tries: ReadonlyMap<string, SeriesSeen>): z.input<typeof Schedule> {
-  return { ...schedule, call: call && callToSee(call), leaveOut: leaveOut && { ...(leaveOut.holidays !== undefined && { holidays: leaveOut.holidays, place: nameOfPlace(leaveOut.holidays) }), ...(leaveOut.days && { days: [...leaveOut.days] }) }, paused: pausedAt && { at: pausedAt, by: who(pausedBy ?? '') }, last: last && { ...startToSee(last, who), series: tries.get(last.runId ?? '') ?? null } }
+function toSee({ pausedAt, pausedBy, last, leaveOut, call, atOnce: _, ofPackage: __, ...schedule }: ScheduleToSee, who: Awaited<ReturnType<typeof whoOf>>, tries: ReadonlyMap<string, SeriesSeen>, realSystems: string[]): z.input<typeof Schedule> {
+  return { ...schedule, realSystems, call: call && callToSee(call), leaveOut: leaveOut && { ...(leaveOut.holidays !== undefined && { holidays: leaveOut.holidays, place: nameOfPlace(leaveOut.holidays) }), ...(leaveOut.days && { days: [...leaveOut.days] }) }, paused: pausedAt && { at: pausedAt, by: who(pausedBy ?? '') }, last: last && { ...startToSee(last, who), series: tries.get(last.runId ?? '') ?? null } }
 }
+
+/** Of each, in the same order. */
+const realOnes = (runtime: Runtime, area: string, all: readonly ScheduleToSee[]): Promise<string[][]> =>
+  realSystems(runtime, area, all.map(({ call, connections, ...one }) => (!call ? { ...one, chosen: connections } : { connection: changes(call.calls.method) ? call.calls.connection : null })))
 
 const peopleIn = (all: readonly ScheduleToSee[]): Array<string | null> => all.flatMap(({ pausedBy, last }) => [pausedBy, last?.by ?? null])
 const notThere = (): HttpError => new HttpError('not_found', 'There is no such schedule in this area.')
@@ -160,7 +167,7 @@ const nameToSort = ({ title, workflowTitle, workflow }: ScheduleToSee): string =
 async function changed(runtime: Runtime, area: string, change: ScheduleChange): Promise<z.input<typeof Schedule>> {
   if (change.kind === 'not_there') throw notThere()
   if (change.kind === 'gone') throw new HttpError('conflict', 'No active release has the workflow of this schedule any more, so the clock does not start it.', { reason: 'gone' })
-  return toSee(change.schedule, await whoOf(runtime, area, peopleIn([change.schedule])), await lastTries(runtime, area, [change.schedule]))
+  return toSee(change.schedule, await whoOf(runtime, area, peopleIn([change.schedule])), await lastTries(runtime, area, [change.schedule]), (await realOnes(runtime, area, [change.schedule]))[0]!)
 }
 
 const params = z.object({ area: z.string(), /** As `schedules.list` has it. */ schedule: Id })
@@ -199,10 +206,10 @@ export const scheduleRoutes = [
       const all = await runtime.schedules.list(area)
       // it goes on behind the place of the last one that somebody has seen, also when that one is paused, is called something else or is gone since then
       const { page, last } = pageOf(byName(all, nameToSort, after).filter((one) => (state === undefined || one.state === state) && (search === undefined || fits(one, search))), limit)
-      const [who, tries] = await Promise.all([whoOf(runtime, area, peopleIn(page)), lastTries(runtime, area, page)])
+      const [who, tries, real] = await Promise.all([whoOf(runtime, area, peopleIn(page)), lastTries(runtime, area, page), realOnes(runtime, area, page)])
       const roles = rolesOf(caller, area)
       return {
-        timeZone: await zoneOf(runtime, area), schedules: page.map((one) => toSee(one, who, tries)), next: last ? placeOfName(last, nameToSort(last)) : null, count: all.length, paused: all.filter((one) => one.state === 'paused').length,
+        timeZone: await zoneOf(runtime, area), schedules: page.map((one, at) => toSee(one, who, tries, real[at]!)), next: last ? placeOfName(last, nameToSort(last)) : null, count: all.length, paused: all.filter((one) => one.state === 'paused').length,
         mayChange: mayChange(runtime, area, caller), mayAct: ACTS.roles.some((role) => roles.has(role)),
       }
     },
@@ -312,7 +319,7 @@ export const scheduleRoutes = [
       const who = await whoOf(runtime, area, [...peopleIn([schedule]), waits?.by ?? null])
       const isForThem = hasFeature(settings, area, 'settings') && roles.has('administrator')
       return {
-        timeZone: await zoneOf(runtime, area), schedule: toSee(schedule, who, await lastTries(runtime, area, [schedule])), ofPackage: schedule.ofPackage,
+        timeZone: await zoneOf(runtime, area), schedule: toSee(schedule, who, await lastTries(runtime, area, [schedule]), (await realOnes(runtime, area, [schedule]))[0]!), ofPackage: schedule.ofPackage,
         setting: isForThem ? (await settingsToSee(runtime, area, [settingsDesk.one(area, name)]))[0]! : null, waits: waits && { by: who(waits.by), at: waits.at, reason: waits.reason },
         mayChange: mayChange(runtime, area, caller), mayAct: ACTS.roles.some((role) => roles.has(role)),
       }

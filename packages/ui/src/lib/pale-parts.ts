@@ -121,6 +121,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
       return [...active.querySelectorAll('*')].filter((at) => { const box = at.getBoundingClientRect(); return [box.left - left, box.top - top, box.width - width, box.height - height].every((by) => Math.abs(by) <= 2) })
     }
     for (const one of named ? [active, named] : [active]) {
+      // the mouse pressed here, which draws no line, and the keyboard did not go on in the page: after the last stop Firefox goes to its own bars
+      if (one === active && !one.matches(':focus-visible, [role="option"], [role^="menuitem"]')) continue
       // the caret, and the part of a date that is written, say it themselves. A menu that has just opened has no entry yet on which one stands.
       // On a heading that a page gives the focus as it arrives, or that stands in for what is gone (`focus-when-gone.ts`), nothing can be pressed
       if (one.matches('[contenteditable="true"], [role="menu"], [role="dialog"]:has([role^="menuitem"]), [role="listbox"], [data-stand-in], :is(h1, h2, h3)[tabindex="-1"], input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"])') || !isSeen(one)) continue
@@ -227,7 +229,8 @@ function lookForPale({ of, least }: { of: 'page' | 'focus' | 'chosen'; least: nu
   for (const one of document.querySelectorAll('input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"], [type="button"]), textarea, select, [role="textbox"], [role="combobox"]')) {
     if (isOff(one) || !isSeen(one) || one.closest('.cm-editor, .monaco-editor, .xterm, .spec-editor-content')) continue
     // a list to choose from shows what is chosen, and people find it by these words
-    if (one.matches('select, button, [role="combobox"]:not(input)') && (one as HTMLElement).innerText?.trim()) continue
+    // (Firefox says of a list itself that it has no words)
+    if (one.matches('select') ? (one as HTMLSelectElement).selectedOptions[0]?.text.trim() : one.matches('button, [role="combobox"]:not(input)') && (one as HTMLElement).innerText?.trim()) continue
     // so does the cell of a table that can be changed where it stands: it has an edge while the mouse or the keyboard is on it. A field for a day
     // without a day has words too: the browser writes how a day is typed
     if (one.matches('[data-cell-edit]') && ((one as HTMLInputElement).value || one.matches('[type="date"]'))) continue

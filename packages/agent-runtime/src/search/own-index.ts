@@ -52,6 +52,8 @@ export interface OwnIndexPlaces {
   of(areaId: string, base: string): OwnIndexPlace | null
   /** All of an area, by the base. */
   all(areaId: string): ReadonlyMap<string, OwnIndexPlace>
+  /** Whether an area has one. */
+  isIn(areaId: string): boolean
 }
 
 export interface OwnSearchParts {

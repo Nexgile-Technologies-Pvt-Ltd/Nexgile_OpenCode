@@ -524,4 +524,5 @@ starts:
       properties: *post_fields
       required: [post, text, writtenAt, person, link]
     personal: { name: name }
+    circle: { of: [{ post: post }, { post: answerTo }] }
     ask: { every: 5m, id: "{post}", time: writtenAt, code: new-mentions, answer: { list: found } }

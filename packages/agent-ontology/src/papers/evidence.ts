@@ -90,11 +90,12 @@ export function wordFind(all: readonly FromPaper[], papers: readonly PaperOrigin
   return { kind: 'word', content: { id: idFrom(title, 'word'), title, ...(description !== undefined && { description }), ...(others.length > 0 && { also: others }), source: sources } as Find['content'], open: [...open] }
 }
 
-/** Fewer signs are a name, and no part of a sentence that somebody would know again. */
+/** Fewer signs are a name, and no part of a sentence that somebody would know again. One of Chinese, Japanese or Korean says as much as two or three letters. */
 const LEAST_OF_A_SENTENCE = 20
+const lengthOf = (words: string): number => words.trim().length + 1.5 * (words.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0)
 /** Whether words of an entry hold a sentence of a paper: then they are words of the paper, and only who may open it reads them. */
 export function holdsSentence(words: string, quotes: readonly string[]): boolean {
-  return quotes.some((quote) => standsIn(words, quote) || standsIn(words, quote.replace(/[.!?:;…。！？]["'”“’»)\]]*$/u, '')) || (words.trim().length >= LEAST_OF_A_SENTENCE && standsIn(quote, words)))
+  return quotes.some((quote) => standsIn(words, quote) || standsIn(words, quote.replace(/[.!?:;…。！？]["'”“’»)\]]*$/u, '')) || (lengthOf(words) >= LEAST_OF_A_SENTENCE && standsIn(quote, words)))
 }
 /** The same for an entry as a whole. */
 export const sentencesOf = ({ source }: EntryContent, isFrom: (ref: string) => boolean): string[] => (Array.isArray(source) ? source : source ? [source] : []).flatMap(({ kind, ref, quote }) => (kind === 'document' && quote !== undefined && isFrom(ref) ? [quote] : []))

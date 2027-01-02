@@ -61,7 +61,7 @@ export function agentScriptEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS
 }
 
 /** A folder in the data folder, made when it is missing. Scripts write there too: a link that one of them left in its place would lead what is written next somewhere else. */
-function ownFolder(dataDir: string, name: string): string {
+export function ownFolder(dataDir: string, name: string): string {
   const path = join(resolve(dataDir), name);
   if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory() === false) rmSync(path, { force: true });
   mkdirSync(path, { recursive: true });

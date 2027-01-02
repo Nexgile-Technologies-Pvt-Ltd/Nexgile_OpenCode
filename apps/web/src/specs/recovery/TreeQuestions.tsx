@@ -83,7 +83,7 @@ export function TreeQuestions({ questions, mayAnswer, isAsked, onAnswer, onRead,
         {shown && questions.length > 1 && <p className="text-label-sm text-secondary">{t('specs.recovery.tree.question.at', { number: formatNumber(questions.indexOf(shown) + 1), count: questions.length })}</p>}
       </div>
       <div className={canUndo ? 'flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1' : 'contents'}>
-        <p role="status" className={said && !isPast ? 'min-w-0 text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{isPast ? '' : said}</p>
+        <p role="status" data-press-result="" className={said && !isPast ? 'min-w-0 text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{isPast ? '' : said}</p>
         {canUndo && (
           <button
             type="button"
@@ -230,6 +230,7 @@ function Question({ question: q, isAsked, begun, onBegin, onTake, onPass, onRead
           ref={field}
           dir="auto"
           rows={1}
+          enterKeyHint="send"
           aria-label={t('specs.recovery.tree.question.own')}
           placeholder={t('specs.recovery.tree.question.own')}
           className={`${SPECS_FIELD} field-sizing-content max-h-48 min-h-11 py-2.5 ${pick === 'own' ? 'border-accent' : ''}`}

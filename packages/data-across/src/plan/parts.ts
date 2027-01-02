@@ -178,11 +178,7 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
   const parts = new Map(groups.map((group) => [group.id, new Part(group, group === sums ? 'sums' : (isSame || group.choice !== null) && !group.tables.some(isAlone) ? 'different' : 'rows', showsTime)]))
   const partAt = (path: string): Part => parts.get(groupOf.get(tableOf(path))!.id)!
   const column = (path: string): string => partAt(path).column(path)
-  const inLast = (expr: Expr): Expr => renamed(expr, column, (one) => {
-    if (one.name !== 'minutes_between') return null
-    const [from, to] = one.args.map((arg) => { const path = columnOf(arg)!; return ref(partAt(path).minuteOf(path)) })
-    return math('-', to!, from!)
-  })
+  const inLast = (expr: Expr): Expr => overParts(expr, partAt)
   /** The one part that has all of these columns, and gives no single rows. */
   const oneOf = (paths: readonly string[]): Part | null => {
     const [first, ...others] = [...new Set(paths.map(partAt))]
@@ -235,6 +231,13 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
     },
   }
 }
+
+/** A condition of the question over what the parts give. */
+export const overParts = (expr: Expr, partAt: (path: string) => Part): Expr => renamed(expr, (path) => partAt(path).column(path), (one) => {
+  if (one.name !== 'minutes_between') return null
+  const [from, to] = one.args.map((arg) => { const path = columnOf(arg)!; return ref(partAt(path).minuteOf(path)) })
+  return math('-', to!, from!)
+})
 
 /** What is the same in both parts: paths of the first one, and of the other. */
 export const pairsIn = (mine: Part, as: string, theirs: Part, on: NonNullable<UsedTable['on']>): Array<readonly [own: string, other: string]> =>

@@ -9,6 +9,7 @@ import { SPEC_MAP_WORD_LIMITS, type SpecMapTargets } from '@nexgile/platform-cli
 import { mapTermId, termsOfMap } from '@nexgile/spec-model/map-words'
 import { type MapRead, type ReadTarget, readMapIn } from '@nexgile/spec-model/map-reads'
 import type { Term } from '@nexgile/spec-model/terms'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { EVERYTHING, type Viewer } from '../../company-map/access.ts'
 import { keyOfName, nameOf } from '../../company-map/needs.ts'
 import { standingOfTerms } from '../../company-map/notes/store.ts'
@@ -29,7 +30,7 @@ const NOT_READ = ['skill', 'knowledge']
 interface DocumentToRead { id: string; projectId: string; kind: string; revision: string; markdown: string; stamp: string }
 
 /** The organisations that have a map in which something counts, or once did. */
-export const organisationsWithMap = async (tx: Tx): Promise<string[]> => (await tx.named('spec_map_reads.orgs')<{ id: string }>`select org_id as id from company_maps where version > 0 order by org_id`).map(({ id }) => id)
+export const organisationsWithMap = async (tx: Tx): Promise<string[]> => (await tx.named('spec_map_reads.orgs')<{ id: string }>`select m.org_id as id from company_maps m where m.version > 0 and ${isOpenOrg(tx, tx.fragment`m.org_id`)} order by m.org_id`).map(({ id }) => id)
 
 /** By what the documents of each project are read now. */
 const stampsNow = (tx: OrgTx, version: number) => tx.fragment`(

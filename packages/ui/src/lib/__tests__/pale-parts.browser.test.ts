@@ -55,6 +55,12 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
     expect(await found(body)).toEqual([said].flat())
   })
 
+  test('a list to choose from is found by what is chosen; one where nothing is chosen yet needs its edge', async () => {
+    const list = (chosen: string) => `<select class="pale" aria-label="Status"><option value="">${chosen}</option><option>Done</option></select>`
+    expect(await found(list('Any'))).toEqual([])
+    expect(await found(list(''))).toEqual([expect.stringContaining('select "Status" (.pale)')])
+  })
+
   test('a cell that can be changed where it stands is found by what is in it; an empty one is not', async () => {
     const cell = (value: string) => `<input style="border-color: transparent" aria-label="Labels" data-cell-edit="labels" value="${value}">`
     expect(await found(cell('checkout'))).toEqual([])
@@ -124,6 +130,14 @@ describe.skipIf(typeof browser === 'string')('what is too pale without words', (
 
   test('the line of the focus is told when somebody comes to it with Tab', async () => {
     expect(await found('<button>One</button><button class="faint">Two</button>', 3)).toEqual(['the line of the focus is too pale (1.2 on #ffffff): button "Two" (.faint)'])
+  })
+
+  test('a button that was pressed with the mouse has no line, also when the next stop of Tab is in the bars of the browser', async () => {
+    // as in Firefox after the last stop of a page: the page hears nothing of the key
+    await found('<button class="faint">Checks</button>')
+    await page!.click('button')
+    expect(await palePartsOf({ evaluate: page!.evaluate.bind(page), keyboard: { press: async () => {} } }, { stops: 2 })).toEqual([])
+    await page!.mouse.move(0, 0)
   })
 
   test('the name of a page that has just arrived, and the box of a menu that has just opened, need no line: nothing there can be pressed', async () => {

@@ -4,6 +4,7 @@
  */
 import { SQL } from 'bun'
 import { createTestDatabase, type TestDatabase, type TestDatabaseOptions } from '@nexgile/db/src/testing.ts'
+import { OWN_SETTINGS } from '@nexgile/db/src/pool.ts'
 import { databasePassword } from '@nexgile/db/src/url.ts'
 import { expect } from 'bun:test'
 import { baseEnv, spawnPlatform, type PlatformProcess } from './process.ts'
@@ -17,7 +18,8 @@ export interface PlatformTestDb extends TestDatabase {
 
 export async function platformTestDb(options: TestDatabaseOptions = {}): Promise<PlatformTestDb> {
   const t = await createTestDatabase({ report: false, ...options })
-  const admin = new SQL(t.url, { max: 2 })
+  // as the service itself, so that a server whose administrator has set it up in another way fails only where the service does
+  const admin = new SQL(t.url, { max: 2, connection: OWN_SETTINGS })
   return {
     ...t,
     admin,

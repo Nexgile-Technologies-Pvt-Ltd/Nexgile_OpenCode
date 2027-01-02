@@ -17,7 +17,7 @@ import { fromDocuments } from '../documents.ts'
 import { count, difference } from '../text.ts'
 
 const MOST_WORDS = 80
-const STEPS: Record<DraftStep, string> = { describe: 'Reading the tables', examples: 'Reading example values', keys: 'Looking for keys', matches: 'Comparing values', search: 'Looking for values in other tables', model: 'Asking the model' }
+const STEPS: Record<DraftStep, string> = { describe: 'Reading the tables', examples: 'Reading example values', days: 'Looking for days that are kept as digits', keys: 'Looking for keys', matches: 'Comparing values', search: 'Looking for values in other tables', model: 'Asking the model' }
 
 /** `sales.*`, `GET *`: a star stands for any letters. A pattern that fits nothing is a mistake. */
 function chosen<T>(list: readonly T[], patterns: readonly string[], placeIn: (item: T) => string): T[] {

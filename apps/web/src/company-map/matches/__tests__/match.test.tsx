@@ -140,7 +140,7 @@ describe('beside it', () => {
 
 describe('words', () => {
   test('every reason is a sentence, with what it is about', () => {
-    const details = { list: 'Customer', source: 'CRM', object: 'customer', field: 'phone', column: 'phone_no', table: 'crm.customers', rows: 1_200_000, most: 200_000, questions: 900, bytes: 5_000_000, left: 1_000, said: 'It said no.' }
+    const details = { entry: 'Clients with Customer', list: 'Customer', source: 'CRM', object: 'customer', field: 'phone', column: 'phone_no', table: 'crm.customers', rows: 1_200_000, most: 200_000, questions: 900, bytes: 5_000_000, left: 1_000, said: 'It said no.' }
     for (const reason of MAP_MATCH_REASONS) {
       const words = whyWords(t, { reason, details })
       expect([reason, RAW.exec(words)?.[0] ?? null, /[.]$/.test(words)]).toEqual([reason, null, true])

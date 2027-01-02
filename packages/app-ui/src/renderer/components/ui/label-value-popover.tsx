@@ -23,6 +23,8 @@ import { parseDate } from 'chrono-node'
 import { format, parse } from 'date-fns'
 import { shownDay, shownLocale } from '@nexgile/shared/i18n/shown-locale'
 import type { LabelConfig } from '@nexgile/shared/labels'
+import { readTypedNumber } from '@nexgile/ui/typed-number'
+import { typedNumberWords } from '@/lib/typed-number-words'
 
 export interface LabelValuePopoverProps {
   /** Label configuration (color, name, valueType) */
@@ -106,16 +108,24 @@ export function LabelValuePopover({
   }, [sessionId])
 
   /** Commit the current draft value */
+  const numberProblem = label.valueType === 'number' ? typedNumberWords(t, draft) : null
   const commitValue = React.useCallback(() => {
+    if (label.valueType === 'number' && draft.trim()) {
+      const read = readTypedNumber(draft)
+      // what cannot be read leaves the value as it is, and says so at the field
+      if (read.is === 'number') onValueChange?.(read.text)
+      return
+    }
     const trimmed = draft.trim()
     // Empty string means remove value (label becomes boolean-only)
     onValueChange?.(trimmed || undefined)
-  }, [draft, onValueChange])
+  }, [draft, label.valueType, onValueChange])
 
   /** Handle keyboard in the value input */
   const handleKeyDown = React.useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      if (numberProblem) return
       commitValue()
       onOpenChange(false)
     } else if (e.key === 'Escape') {
@@ -123,7 +133,7 @@ export function LabelValuePopover({
       setDraft(value ?? '')
       onOpenChange(false)
     }
-  }, [commitValue, onOpenChange, value])
+  }, [commitValue, numberProblem, onOpenChange, value])
 
   /**
    * For date labels: parse the draft text with chrono-node to get a resolved Date.
@@ -282,8 +292,10 @@ export function LabelValuePopover({
           <div className="px-1.5 py-1.5 border-b border-subtle">
             <input
               ref={inputRef}
-              type={label.valueType === 'number' ? 'number' : 'text'}
-              step={label.valueType === 'number' ? 'any' : undefined}
+              type="text"
+              inputMode={label.valueType === 'number' ? 'decimal' : undefined}
+              aria-invalid={numberProblem !== null || undefined}
+              aria-describedby={numberProblem ? 'label-number-problem' : undefined}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               enterKeyHint="done"
@@ -296,6 +308,7 @@ export function LabelValuePopover({
                 'outline-none'
               )}
             />
+            {numberProblem && <p id="label-number-problem" role="alert" className="px-2 pt-1 text-caption text-destructive">{numberProblem}</p>}
           </div>
         )}
 

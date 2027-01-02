@@ -294,7 +294,7 @@ static class Host
 
     // The firewall of Windows does not look at what stays on the machine, so the account still reaches the gateway of its workspace. It knows a connection by the
     // process that made it, and some are made by Windows itself for whoever asks: the kernel opens the folders that other computers share, on any port that somebody
-    // names, and services print, open folders of the web and read how to find a proxy. So these get rules of their own, for everybody on this machine; `others` are the addresses that they
+    // names, it sends the question of `ping`, with room for words in it, and services print, open folders of the web and read how to find a proxy. So these get rules of their own, for everybody on this machine; `others` are the addresses that they
     // are kept from. Null: all rules go.
     static void Network(string name, string others)
     {
@@ -311,6 +311,12 @@ static class Host
             wanted.Add(first, delegate(dynamic rule) { rule.LocalUserAuthorizedList = "O:LSD:(A;;CC;;;" + sid + ")"; });
             wanted.Add(first + ", shared folders", delegate(dynamic rule) { rule.ApplicationName = "System"; rule.Protocol = 6; rule.RemoteAddresses = others; });
             wanted.Add(first + ", shared folders (QUIC)", delegate(dynamic rule) { rule.ApplicationName = "System"; rule.Protocol = 17; rule.RemoteAddresses = others; });
+            // a rule for one of the two kinds of ping takes addresses of that kind alone
+            string[] every = others.Split(',');
+            string four = string.Join(",", Array.FindAll(every, delegate(string range) { return range.IndexOf(':') < 0; }));
+            string six = string.Join(",", Array.FindAll(every, delegate(string range) { return range == "*" || range.IndexOf(':') >= 0; }));
+            wanted.Add(first + ", ping", delegate(dynamic rule) { rule.Protocol = 1; rule.IcmpTypesAndCodes = "8:*"; rule.RemoteAddresses = four; });
+            wanted.Add(first + ", ping (IPv6)", delegate(dynamic rule) { rule.Protocol = 58; rule.IcmpTypesAndCodes = "128:*"; rule.RemoteAddresses = six; });
             wanted.Add(first + ", printers", delegate(dynamic rule) { rule.ApplicationName = Path.Combine(system, "spoolsv.exe"); rule.RemoteAddresses = others; });
             // a service asks for the file that says which proxy to take, wherever a program says that it is; Windows Server comes without the one for folders of the web
             foreach (string[] one in new string[][] { new string[] { "WebClient", "web folders" }, new string[] { "WinHttpAutoProxySvc", "proxy files" } })

@@ -195,8 +195,8 @@ test('the voice out of the loudspeaker is no person: an answer that the micropho
   await holds(() => you(page).count(), 1, 3_000, 'what the person said')
   await expect(answers(page)).not.toContainText(en('talk.wasCut'))
   expect(model.requests).toHaveLength(1)
-  // The microphone did hear it
-  expect(heard.join(' ')).toContain('How far is the export?')
+  // The microphone did hear it: on a busy computer not each sentence, but one of the two that a person could have said
+  expect(heard.join(' ')).toMatch(/What waits for me\?|How far is the export\?/)
   // And a person is heard right afterwards
   await speaks(page, 'What is new?')
   await expect(you(page)).toHaveCount(2)

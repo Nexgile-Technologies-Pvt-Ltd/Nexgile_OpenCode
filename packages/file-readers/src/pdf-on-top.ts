@@ -35,9 +35,11 @@ export type OnTop = { box: Box } & (
   | { kind: 'struck'; marks: Box[] }
   /** Words that somebody wants to have there. */
   | { kind: 'insert'; text: string }
+  /** A file that is attached at this place. `text`: its name. */
+  | { kind: 'file'; text: string }
 )
 
-/** What a note calls it. Null: an empty field needs none, and a line through words is counted with those that the page itself draws. */
+/** What a note calls it. Null: an empty field needs none, a line through words is counted with those that the page itself draws, and an attached file with those of the whole file. */
 export function codeOf(thing: OnTop): 'form_answers' | 'signatures' | 'comments' | 'open_changes' | 'put_on_top' | null {
   switch (thing.kind) {
     case 'answer': return thing.text === '' ? null : 'form_answers'
@@ -45,7 +47,8 @@ export function codeOf(thing: OnTop): 'form_answers' | 'signatures' | 'comments'
     case 'signature': return thing.isSigned ? 'signatures' : null
     case 'comment': return 'comments'
     case 'insert': return 'open_changes'
-    case 'struck': return null
+    case 'struck':
+    case 'file': return null
     default: return 'put_on_top'
   }
 }
@@ -68,6 +71,8 @@ export interface PdfiumOnTop {
   _FPDFAnnot_GetLinkedAnnot(annotation: number, key: number): number
   _FPDFAnnot_CountAttachmentPoints(annotation: number): number
   _FPDFAnnot_GetAttachmentPoints(annotation: number, index: number, points: number): number
+  _FPDFAnnot_GetFileAttachment(annotation: number): number
+  _FPDFAttachment_GetName(file: number, into: number, length: number): number
   _FPDFAnnot_GetFormFieldType(form: number, annotation: number): number
   _FPDFAnnot_GetFormFieldName(form: number, annotation: number, into: number, length: number): number
   _FPDFAnnot_GetFormFieldAlternateName(form: number, annotation: number, into: number, length: number): number
@@ -91,9 +96,10 @@ const STRUCK_OUT = 12
 const STAMP = 13
 const CARET = 14
 const INK = 15
+const FILE = 17
 const FIELD = 20
 /** A note, a shape or a mark: what somebody has written to it counts, and the drawing says nothing. */
-const WITH_A_NOTE = [1, 4, 5, 6, 7, 8, 9, 10, 11, STRUCK_OUT, INK, 17, 28]
+const WITH_A_NOTE = [1, 4, 5, 6, 7, 8, 9, 10, 11, STRUCK_OUT, INK, FILE, 28]
 /** Invisible, hidden, not shown on a screen. */
 const HIDDEN = 2 | 32
 /** `FPDF_FORMFIELD_…` of `fpdf_formfill.h`. */
@@ -109,6 +115,7 @@ const LEAST_SIDE = 1
 /** A piece of PDFium's memory, for as long as `use` takes. */
 export function within<T>(pdfium: Pick<PdfiumOnTop, 'wasmExports'>, size: number, use: (at: number) => T): T {
   const at = pdfium.wasmExports.malloc(size)
+  if (at === 0) throw new RangeError('PDFium has no more memory')
   try {
     return use(at)
   } finally {
@@ -151,6 +158,24 @@ function nameOf(forPeople: string, name: string): string {
   return inOneLine(forPeople || own.replaceAll('_', ' ')).slice(0, 200)
 }
 
+/** `does`: with each thing on a page and its number there. */
+export function onAnnotations(pdfium: PdfiumOnTop, page: number, does: (annotation: number, at: number) => void): void {
+  const count = Math.min(pdfium._FPDFPage_GetAnnotCount(page), MOST_ON_A_PAGE)
+  for (let at = 0; at < count; at++) {
+    const annotation = pdfium._FPDFPage_GetAnnot(page, at)
+    if (annotation === 0) continue
+    try {
+      does(annotation, at)
+    } finally {
+      pdfium._FPDFPage_CloseAnnot(annotation)
+    }
+  }
+}
+
+/** The file that is attached at this place, for who opens the page and sees it. 0: there is none. */
+export const fileOn = (pdfium: PdfiumOnTop, annotation: number): number =>
+  pdfium._FPDFAnnot_GetSubtype(annotation) === FILE && (pdfium._FPDFAnnot_GetFlags(annotation) & HIDDEN) === 0 ? pdfium._FPDFAnnot_GetFileAttachment(annotation) : 0
+
 /** `form`: what PDFium needs to know of the document for its fields (`FPDFDOC_InitFormFillEnvironment`). `index`: the number of the page from 0. */
 export interface PageOnTop {
   page: number
@@ -161,8 +186,6 @@ export interface PageOnTop {
 
 /** All of a page, in the order of the file. `hidden`: how many have words, or an answer, that nobody sees. */
 export function onTopOf(pdfium: PdfiumOnTop, { page, form, document, index }: PageOnTop): { things: OnTop[]; hidden: number } {
-  const count = Math.min(pdfium._FPDFPage_GetAnnotCount(page), MOST_ON_A_PAGE)
-  if (count <= 0) return { things: [], hidden: 0 }
   const turns = pdfium._FPDFPage_GetRotation(page)
   const things: OnTop[] = []
   /** What is said to another one, by the number of that one. */
@@ -171,65 +194,66 @@ export function onTopOf(pdfium: PdfiumOnTop, { page, form, document, index }: Pa
   const unnamed: (OnTop & { kind: 'signature' | 'stamp' | 'added' })[] = []
   let hidden = 0
 
-  for (let at = 0; at < count; at++) {
-    const annotation = pdfium._FPDFPage_GetAnnot(page, at)
-    if (annotation === 0) continue
-    try {
-      const type = pdfium._FPDFAnnot_GetSubtype(annotation)
-      const value = (key: string): string => named(pdfium, key, (name) => textBy(pdfium, (into, length) => pdfium._FPDFAnnot_GetStringValue(annotation, name, into, length)))
-      const box = boxOf(pdfium, annotation, turns)
-      const isHidden = (pdfium._FPDFAnnot_GetFlags(annotation) & HIDDEN) !== 0
-      if (type === FIELD) {
-        const field = fieldOf(pdfium, form, annotation, box)
-        if (!field) continue
-        const isSmall = box.right - box.left < LEAST_SIDE || box.top - box.bottom < LEAST_SIDE
-        // a signature without a place is one all the same, and nobody puts an order to a model there
-        if (isHidden || (isSmall && field.kind !== 'signature')) hidden += Number(field.kind === 'answer' && field.text !== '')
-        else if (field.kind !== 'signature') things.push(field)
-        else if (field.isSigned || !isSmall) {
-          things.push(field)
-          if (isSmall) field.text = 'the page does not show it'
-          else if (field.isSigned) unnamed.push(field)
-        }
-        continue
+  onAnnotations(pdfium, page, (annotation, at) => {
+    const type = pdfium._FPDFAnnot_GetSubtype(annotation)
+    const value = (key: string): string => named(pdfium, key, (name) => textBy(pdfium, (into, length) => pdfium._FPDFAnnot_GetStringValue(annotation, name, into, length)))
+    const box = boxOf(pdfium, annotation, turns)
+    const isHidden = (pdfium._FPDFAnnot_GetFlags(annotation) & HIDDEN) !== 0
+    if (type === FIELD) {
+      const field = fieldOf(pdfium, form, annotation, box)
+      if (!field) return
+      const isSmall = box.right - box.left < LEAST_SIDE || box.top - box.bottom < LEAST_SIDE
+      // a signature without a place is one all the same, and nobody puts an order to a model there
+      if (isHidden || (isSmall && field.kind !== 'signature')) hidden += Number(field.kind === 'answer' && field.text !== '')
+      else if (field.kind !== 'signature') things.push(field)
+      else if (field.isSigned || !isSmall) {
+        things.push(field)
+        if (isSmall) field.text = 'the page does not show it'
+        else if (field.isSigned) unnamed.push(field)
       }
-      const text = value('Contents')
-      if (isHidden) {
-        hidden += Number(text.trim() !== '')
-        continue
-      }
-      if (type === TYPED || type === STAMP) {
-        const thing = type === TYPED ? { kind: 'added' as const, text: inLines(text), box } : { kind: 'stamp' as const, text: '', box }
-        things.push(thing)
-        if (thing.text === '') unnamed.push(thing)
-        // what stands on a stamp is in its drawing, and what it is called says the same where that is a picture
-        if (thing.kind === 'stamp') thing.text = inOneLine(text) || STAMPS[value('Name').replace(/^(?:SB|SH)/, '')] || ''
-        continue
-      }
-      const marks = marksOf(pdfium, annotation, turns)
-      if (type === STRUCK_OUT) things.push({ kind: 'struck', marks, box })
-      if (type === INK) things.push({ kind: 'drawn', box })
-      const other = named(pdfium, 'IRT', (key) => pdfium._FPDFAnnot_GetLinkedAnnot(annotation, key))
-      if (other !== 0) {
-        const to = pdfium._FPDFPage_GetAnnotIndex(page, other)
-        pdfium._FPDFPage_CloseAnnot(other)
-        if (to >= 0 && to !== at) {
-          said.set(to, [...(said.get(to) ?? []), { text: inOneLine(text), state: value('State') }])
-          // whoever puts other words in the place of some has both in one: the line through the old ones, and the new ones
-          if (type !== CARET) continue
-        }
-      }
-      if (inOneLine(text) === '') continue
-      if (type === CARET) things.push({ kind: 'insert', text: inOneLine(text), box })
-      else if (WITH_A_NOTE.includes(type)) {
-        const comment: OnTop & { kind: 'comment' } = { kind: 'comment', text: inOneLine(text), replies: [], marks, box }
-        comments.set(at, comment)
-        things.push(comment)
-      }
-    } finally {
-      pdfium._FPDFPage_CloseAnnot(annotation)
+      return
     }
-  }
+    const text = value('Contents')
+    const attached = fileOn(pdfium, annotation)
+    if (attached !== 0) {
+      const name = textBy(pdfium, (into, length) => pdfium._FPDFAttachment_GetName(attached, into, length))
+      things.push({ kind: 'file', text: name, box })
+      // most programs write only its name there once more
+      if (isNameOf(inOneLine(text), name)) return
+    }
+    if (isHidden) {
+      hidden += Number(text.trim() !== '' || type === FILE)
+      return
+    }
+    if (type === TYPED || type === STAMP) {
+      const thing = type === TYPED ? { kind: 'added' as const, text: inLines(text), box } : { kind: 'stamp' as const, text: '', box }
+      things.push(thing)
+      if (thing.text === '') unnamed.push(thing)
+      // what stands on a stamp is in its drawing, and what it is called says the same where that is a picture
+      if (thing.kind === 'stamp') thing.text = inOneLine(text) || STAMPS[value('Name').replace(/^(?:SB|SH)/, '')] || ''
+      return
+    }
+    const marks = marksOf(pdfium, annotation, turns)
+    if (type === STRUCK_OUT) things.push({ kind: 'struck', marks, box })
+    if (type === INK) things.push({ kind: 'drawn', box })
+    const other = named(pdfium, 'IRT', (key) => pdfium._FPDFAnnot_GetLinkedAnnot(annotation, key))
+    if (other !== 0) {
+      const to = pdfium._FPDFPage_GetAnnotIndex(page, other)
+      pdfium._FPDFPage_CloseAnnot(other)
+      if (to >= 0 && to !== at) {
+        said.set(to, [...(said.get(to) ?? []), { text: inOneLine(text), state: value('State') }])
+        // whoever puts other words in the place of some has both in one: the line through the old ones, and the new ones
+        if (type !== CARET) return
+      }
+    }
+    if (inOneLine(text) === '') return
+    if (type === CARET) things.push({ kind: 'insert', text: inOneLine(text), box })
+    else if (WITH_A_NOTE.includes(type)) {
+      const comment: OnTop & { kind: 'comment' } = { kind: 'comment', text: inOneLine(text), replies: [], marks, box }
+      comments.set(at, comment)
+      things.push(comment)
+    }
+  })
   for (const [to, answers] of said) {
     comments.get(to)?.replies.push(...answers.flatMap(({ text, state }) => (STATES[state] ? [STATES[state]] : text === '' || state !== '' ? [] : [text])))
   }
@@ -239,6 +263,8 @@ export function onTopOf(pdfium: PdfiumOnTop, { page, form, document, index }: Pa
   }
   return { things: things.filter((thing) => thing.kind !== 'added' || thing.text !== ''), hidden }
 }
+
+const isNameOf = (words: string, file: string): boolean => words === '' || words === inOneLine(file) || words === inOneLine(file.replace(/\.[^.]{1,10}$/, ''))
 
 /** What the programs for PDFs call the stamps that they bring along (ISO 32000, 12.5.6.12), for people. */
 const STAMPS: Readonly<Record<string, string>> = {

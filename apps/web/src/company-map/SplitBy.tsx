@@ -25,8 +25,6 @@ export function groupsOf(splits: CompanyMapNumberOffer['splits']): { groups: Arr
 export function SplitBy({ id, revision, orgId, client }: { id: string; revision: number; orgId: string; client: NumbersClient }) {
   const t = useMapText()
   const read = useAnswer(`${orgId} ${id} ${revision}`, async () => ({ offer: await offerOf(client, orgId, id, revision) }))
-  // whoever may not ask it reads the rest of the page as before
-  const offer = read.isOther ? null : read.value?.offer
   if (read.error !== null && !isGone(read.error)) {
     return (
       <div className="flex min-w-0 flex-col items-start gap-2 text-label-sm" data-number-splits="failed">
@@ -35,6 +33,10 @@ export function SplitBy({ id, revision, orgId, client }: { id: string; revision:
       </div>
     )
   }
+  // what stands below it is not seen before it, so nothing moves away from under a press
+  if (read.error === null && (read.value === null || read.isOther)) return <div data-answer-waits="" />
+  const offer = read.value?.offer
+  // whoever may not ask it reads the rest of the page as before
   if (!offer) return null
   const { groups, single } = groupsOf(offer.splits)
   return (

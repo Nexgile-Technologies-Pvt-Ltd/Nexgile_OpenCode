@@ -37,6 +37,7 @@ export interface Thing {
   turn: number
   standInHalf: number | null
   end: number
+  clock: Shape['clock']
   reminded: boolean
   standInAsked: boolean
   standInReminded: boolean
@@ -65,6 +66,8 @@ export interface Shape {
   role: string
   standIn: string | null
   hours: number
+  /** Which part of the time counts. Undefined: every hour. */
+  clock: 'working_days' | 'working_hours' | undefined
   needs: number
   startedBy: string[]
   ownAllowed: boolean
@@ -75,7 +78,37 @@ export interface PlainMail {
   lines: Array<{ id: string; word: Word; until: number | null }>
 }
 
-const middle = (from: number, to: number): number => from + Math.floor((to - from) / 2)
+/** People work from Monday to Friday, from 9 to 17, by the clock of UTC. An hour of theirs is one of ours from its beginning to its end. */
+const counts = (at: number, clock: Shape['clock']): boolean => {
+  const [day, hour] = [new Date(at).getUTCDay(), new Date(at).getUTCHours()]
+  return clock === undefined || (day >= 1 && day <= 5 && (clock === 'working_days' || (hour >= 9 && hour < 17)))
+}
+const nextHour = (at: number): number => (Math.floor(at / HOUR) + 1) * HOUR
+/** Hour after hour, as somebody counts on a calendar. */
+export const later = (from: number, ms: number, clock: Shape['clock']): number => {
+  let [at, left] = [from, ms]
+  while (left > 0) {
+    const end = counts(at, clock) ? Math.min(nextHour(at), at + left) : nextHour(at)
+    if (counts(at, clock)) left -= end - at
+    at = end
+  }
+  return at
+}
+const between = (from: number, to: number, clock: Shape['clock']): number => {
+  let [at, sum] = [from, 0]
+  while (at < to) {
+    const end = Math.min(nextHour(at), to)
+    if (counts(at, clock)) sum += end - at
+    at = end
+  }
+  return sum
+}
+/** When half of it is over. A reminder that would go out as everybody goes home comes when they are back. */
+const middle = (from: number, to: number, clock: Shape['clock']): number => {
+  let at = later(from, Math.floor(between(from, to, clock) / 2), clock)
+  while (!counts(at, clock)) at = nextHour(at)
+  return Math.min(at, Math.max(from, to))
+}
 
 export class PlainInbox {
   now = 0
@@ -184,8 +217,8 @@ export class PlainInbox {
         thing.standInAsked = true
         // asked so late that less than half of their time is left: they have the whole time from now on
         if (this.now >= thing.standInHalf!) {
-          thing.end = this.now + (thing.end - thing.turn)
-          thing.standInHalf = middle(this.now, thing.end)
+          thing.end = later(this.now, between(thing.turn, thing.end, thing.clock), thing.clock)
+          thing.standInHalf = middle(this.now, thing.end, thing.clock)
         }
         this.askStandIn(thing)
       } else if (this.now >= thing.half && !thing.reminded) {
@@ -224,6 +257,8 @@ export class PlainInbox {
     for (const thing of [...this.things]) this.look(thing)
     for (const thing of this.things) this.tellRun(thing)
     for (const thing of this.things) this.tellWhoCan(thing)
+    // what somebody was told is kept for 30 days, and while it waits
+    this.notices = this.notices.filter(({ about, endedAt }) => endedAt === null || endedAt >= this.now - 30 * 24 * HOUR || this.thing(about).state === 'open')
   }
 
   // ---- what runs and people do. Each gives what they hear
@@ -253,7 +288,7 @@ export class PlainInbox {
     return `open ${thing.id}`
   }
 
-  askQuestion(asked: { run: string; key: string } & Pick<Shape, 'role' | 'standIn' | 'hours'>, newId: string): string {
+  askQuestion(asked: { run: string; key: string } & Pick<Shape, 'role' | 'standIn' | 'hours' | 'clock'>, newId: string): string {
     const known = this.things.find((one) => one.kind === 'question' && one.run === asked.run && one.key === asked.key)
     if (known) return `${known.state} ${known.id}`
     const thing = this.newThing('question', newId, { ...asked, digest: '', retries: 0 }, { ...asked, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
@@ -267,10 +302,11 @@ export class PlainInbox {
     // the real one had this already, and that is no new one: then the two do not agree
     const id = this.things.some((one) => one.id === newId) ? `${newId}, asked anew` : newId
     const { isOver } = this.runs[run]!
-    const turn = this.now + hours * HOUR
-    const end = shape.standIn === null ? turn : turn + hours * HOUR
+    const { clock } = shape
+    const turn = later(this.now, hours * HOUR, clock)
+    const end = shape.standIn === null ? turn : later(this.now, 2 * hours * HOUR, clock)
     const thing: Thing = {
-      kind, id, run, key, digest, retries, ...shape, startedBy, people: [], about: null, half: middle(this.now, turn), turn, standInHalf: shape.standIn === null ? null : middle(turn, end), end,
+      kind, id, run, key, digest, retries, ...shape, startedBy, people: [], about: null, half: middle(this.now, turn, clock), turn, standInHalf: shape.standIn === null ? null : middle(turn, end, clock), end,
       reminded: false, standInAsked: false, standInReminded: false, state: isOver ? 'withdrawn' : 'open', reason: isOver ? 'The run is over.' : null, yes: [], usedBy: null, runWaits: false,
     }
     this.things.push(thing)
@@ -314,7 +350,7 @@ export class PlainInbox {
     if (thing.state !== 'open') return 'late'
     if (thing.standIn === null) return 'no_stand_in'
     if (thing.standInAsked) return 'taken'
-    Object.assign(thing, { turn: this.now, standInHalf: middle(this.now, thing.end), standInAsked: true })
+    Object.assign(thing, { turn: this.now, standInHalf: middle(this.now, thing.end, thing.clock), standInAsked: true })
     this.askStandIn(thing)
     return 'taken'
   }
@@ -330,8 +366,8 @@ export class PlainInbox {
     else if (this.things.filter((one) => one.about?.approval === id).length >= 20) heard = 'too_many_questions'
     else {
       const people = thing.startedBy.filter((one) => one !== person && this.isHere(one))
-      const back = this.newThing('question', newId, { run: thing.run, key: `about ${thing.id}`, digest: '', retries: 0 }, { role: '', standIn: null, hours: 0, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
-      Object.assign(back, { about: { approval: thing.id, person }, people, role: people.length > 0 ? null : 'operator', state: 'open', reason: null, half: middle(this.now, thing.end), turn: thing.end, end: thing.end })
+      const back = this.newThing('question', newId, { run: thing.run, key: `about ${thing.id}`, digest: '', retries: 0 }, { role: '', standIn: null, hours: 0, clock: thing.clock, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
+      Object.assign(back, { about: { approval: thing.id, person }, people, role: people.length > 0 ? null : 'operator', state: 'open', reason: null, half: middle(this.now, thing.end, thing.clock), turn: thing.end, end: thing.end })
       this.askFirst(back)
     }
     this.tellRun(thing)

@@ -7,6 +7,8 @@ import type { MailDesigns } from '@nexgile/agent-runtime/mail-designs'
 import { PlanDesk } from '@nexgile/agent-runtime/plans'
 import { type AzureParts, azureLogin, localSecrets } from '@nexgile/agent-runtime/secrets'
 import { hasSignedInSince, readWhereabouts, type Store } from '@nexgile/agent-runtime/store'
+import { NOTHING_SAID, workTimes } from '@nexgile/agent-runtime/work-time'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import type { FileDesk } from './files-part.ts'
 import { errorWords, type Log } from './log.ts'
@@ -70,11 +72,16 @@ function onlyToTesters(mailer: Mailer, store: Store): Mailer {
 }
 
 /** `isInTests`: the tests of a package, in which nobody gets an email and every address may stand there. */
-export function createInbox(base: { settings: Settings; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; classes: ClassDesk; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; signsInWith: Omit<SignsInWith, 'folder'>; log: Log; clock: Clock }): Inbox {
-  const { settings, store, record, engine, content, classes, harm, files, designs, isInTests, signsInWith, log, clock } = base
+export function createInbox(base: { settings: Settings; areaSettings: Pick<AreaSettingsNow, 'of'>; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; classes: ClassDesk; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; signsInWith: Omit<SignsInWith, 'folder'>; log: Log; clock: Clock }): Inbox {
+  const { settings, areaSettings, store, record, engine, content, classes, harm, files, designs, isInTests, signsInWith, log, clock } = base
   const looksIntoFiles: PeopleDeps['looksIntoFiles'] = (areaId) => (files.isOn(areaId) || classes.isOn(areaId) ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null)
   const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, designs, ...(isInTests && { isInTests }) }
-  const deps = { store, record, engine, content, classes, ...(harm && { harm }), clock, log, looksIntoFiles, outside: parts }
+  const zones = new Map(settings.areas.map(({ id, timeZone }) => [id, timeZone]))
+  const deps = {
+    store, record, engine, content, classes, ...(harm && { harm }), clock, log, looksIntoFiles, outside: parts,
+    // a test of a package gives the same result in every area, so the usual week counts there
+    workTimes: workTimes((area) => ({ said: isInTests ? NOTHING_SAID : areaSettings.of(area, 'workingTime'), timeZone: zones.get(area) ?? 'UTC' })),
+  }
   const [approvals, questions] = [new PostgresApprovals(deps), new PostgresQuestions(deps)]
   // one for everything, so that a mail server sees one program
   let mailer: Mailer | null = null

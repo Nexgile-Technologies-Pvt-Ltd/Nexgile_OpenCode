@@ -1,9 +1,9 @@
 /**
- * The files of which somebody can see the pages: a photo, a scan, a PDF, alone or in an archive or on an email (FIL-3). In the file that was handed
+ * The files of which somebody can see the pages: a photo, a scan, a PDF, alone, in an archive, or on an email or another PDF (FIL-3). In the file that was handed
  * in, all their pages have numbers of their own, one paper after the other, so what was read on a page and what a person says about it has one place.
  */
 export interface Paper {
-  /** Its way in the archive or the email. Empty: it is the file itself. */
+  /** Its way in the archive, the email or the PDF. Empty: it is the file itself. */
   name: string
   /** How it is opened. Null: it is the file itself. */
   inside: InsideOf | null

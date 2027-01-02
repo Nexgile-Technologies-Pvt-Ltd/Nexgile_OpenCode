@@ -294,7 +294,7 @@ export interface GatewayParts {
   policy: PolicyDecider
   content: ContentChecks
   observations: Observations
-  approvals: Pick<Approvals, 'ask' | 'get' | 'use'> & {
+  approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
     /**
      * People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it.
      * `byAnother`: it was done, but for another request that had asked for the same. That stands beside the approval, and nobody has to hear it.

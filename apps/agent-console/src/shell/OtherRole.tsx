@@ -1,5 +1,5 @@
 /** A page that is there, for somebody whose roles do not show it: they have its address from a colleague, or had another role when they kept it. */
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
 import type { AreaOfMe, ConsolePage } from '../pages/index.ts'
 import { useTexts } from '../state/console.tsx'
 import { visible } from '../ui/outside.ts'

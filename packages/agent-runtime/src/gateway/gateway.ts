@@ -49,11 +49,13 @@ import { awayWords, CheckAway } from '../content-checks/check-away.ts'
 import { rulesBehind } from '../content-checks/judged/words.ts'
 import { askedRole } from '../content-checks/note.ts'
 import { notPutBack } from '../content-checks/signs.ts'
+import { KeptReleases } from '../kept-releases/index.ts'
 import { approvalsIn, isStillApproved, notesFor, operationFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, keyPart, type LedgerAttempt, isWithOther, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { Eyes, Later, questionOf } from '../observations/index.ts'
 import { askableGiven, withGiven } from '../own-tables/index.ts'
 import { approvalDigest, askedWords, type AskedWords, digestOf, OPERATOR_ROLE } from '../people/index.ts'
+import { answerUntil, timesOfAnswer } from '../work-time/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { isAloneAction } from '../tries/draft.ts'
 import { mapOf, type RecordSource, recordsOfCall } from '../document-records/index.ts'
@@ -86,8 +88,6 @@ export interface GatewayOptions {
   closing?: AbortSignal
 }
 
-/** Releases whose packages are kept ready. */
-const MOST_RELEASES = 100
 const LONGEST_REQUEST_KEY = 500
 const NAMED_CHANGES = 20
 /** How many documents are looked at in the same moment, right before an action. */
@@ -201,7 +201,7 @@ interface CheckedInput {
 }
 
 export class Gateway implements ActionGateway {
-  private readonly releases = new Map<string, Promise<PreparedRelease | null>>()
+  private readonly releases: KeptReleases<PreparedRelease | null>
   private readonly systems: Systems
   private readonly closing: AbortSignal
   private readonly working = new Set<Promise<unknown>>()
@@ -211,6 +211,7 @@ export class Gateway implements ActionGateway {
     options: GatewayOptions = {},
   ) {
     this.systems = new Systems(parts)
+    this.releases = new KeptReleases({ weigh: (release) => release?.bytes ?? 0, clock: parts.clock })
     this.closing = options.closing ?? new AbortController().signal
   }
 
@@ -1179,8 +1180,7 @@ export class Gateway implements ActionGateway {
       if (!isShownAnew && !isMissed) return { approvalId: given.approvalId, digest, isWaiting: this.waits(given) }
     }
     const asks = tool.approval?.asks
-    const now = this.parts.clock.now().getTime()
-    const at = (ms: number) => new Date(now + ms).toISOString()
+    const now = this.parts.clock.now()
     const deadlineMs = asks ? durationMs(asks.deadline)! : CONTENT_APPROVAL.deadlineMs
     // the owner of the action can say whether documents that nobody approved are good enough for it. What the content check found is for an operator
     // whoever is outside, or asks for themselves, is asked for what the package says, and never for what a check of ours has found. A page that the agent has
@@ -1199,9 +1199,9 @@ export class Gateway implements ActionGateway {
       together: isAsked && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: (isForGood ? null : asks?.own?.reason) ?? null, twoPeople: asks?.people === 2,
-      people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
+      people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, ...answerUntil(this.parts.approvals, request.scope.areaId, now, { deadlineMs, endMs: asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs, ...(asks?.clock !== undefined && { clock: asks.clock }) }), ...(!asks && { ours: true }) },
     }
-    const approval = await this.parts.approvals.ask({ ...asking, ...(isOwn && this.words(p, tool, input.shown, new Date(now + deadlineMs), timeZone)) })
+    const approval = await this.parts.approvals.ask({ ...asking, ...(isOwn && this.words(p, tool, input.shown, now, timeZone)) })
     const isOpen = this.waits(approval)
     // A run uses an approval only with its number: then it has heard the decision. A person just asks for the undo again
     return { approvalId: approval.approvalId, digest, isWaiting: isOpen || p.undoes === null }
@@ -1249,9 +1249,10 @@ export class Gateway implements ActionGateway {
   }
 
   /** The email in the words of the package, and whom it asks outside. When a value of them cannot be read, people of the area are asked as always. */
-  private words(p: Passage, { id, approval }: PreparedAction, input: JsonObject, deadline: Date, timeZone: string): AskedWords {
+  private words(p: Passage, { id, approval }: PreparedAction, input: JsonObject, askedAt: Date, timeZone: string): AskedWords {
     const { asks, words } = approval!
-    const filled = askedWords({ asks, at: (path) => words.get(path)!, values: { input, run: runOf(p.request, p.run, timeZone, p.worksFor) }, deadline, timeZone, page: null, from: p.release.title })
+    const times = timesOfAnswer(this.parts.approvals, p.request.scope.areaId, asks.clock)
+    const filled = askedWords({ asks, at: (path) => words.get(path)!, values: { input, run: runOf(p.request, p.run, timeZone, p.worksFor) }, askedAt, times, timeZone, page: null, from: p.release.title })
     if (filled.ok) return filled.words
     this.parts.log.warn('approval_words_failed', { action: id, at: filled.path, problem: filled.problem.code })
     return {}
@@ -1686,19 +1687,12 @@ export class Gateway implements ActionGateway {
   private release(areaId: string, digest: string): Promise<PreparedRelease | null> {
     const key = `${areaId}/${digest}`
     const known = this.releases.get(key)
-    if (known) {
-      // the one that was used last stays longest
-      this.releases.delete(key)
-      this.releases.set(key, known)
-      return known
-    }
-    const made = this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null, this.parts.classes ?? null))
-    this.releases.set(key, made)
+    if (known) return known
+    const made = this.releases.set(key, this.parts.packages.load(areaId, digest).then((pkg) => pkg && new PreparedRelease(pkg, this.parts.documents ? { index: this.parts.documents, release: digest } : null, this.parts.caseFiles ?? null, this.parts.classes ?? null)))
     made.then(
       (release) => release || this.releases.delete(key),
       () => this.releases.delete(key),
     )
-    if (this.releases.size > MOST_RELEASES) this.releases.delete(this.releases.keys().next().value!)
     return made
   }
 

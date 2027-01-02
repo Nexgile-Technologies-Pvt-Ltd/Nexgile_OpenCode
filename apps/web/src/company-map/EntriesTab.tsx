@@ -5,7 +5,7 @@
 import { Map as MapIcon } from 'lucide-react'
 import { isLoadFailure, lazyPart, PartNotLoaded } from '@nexgile/ui/lazy-part'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { memberAllows } from '@nexgile/platform-client'
+import { COMPANY_MAP_OWNER_GONE, memberAllows } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { PrimaryButton } from '../pages/page-parts'
 import { keptCount, useKeepPlace } from '../shell/kept-place'
@@ -15,6 +15,7 @@ import type { CurrentOrg } from '../shell/OrgRoute'
 import { navigateShell, useShellSearch, useWayFromHere } from '../shell/router'
 import { sessionStore } from '../shell/session'
 import { ShellLink } from '../shell/ShellLink'
+import { useFillsFromAbove } from '../shell/use-fills-from-above'
 import { whenIdle } from '../shell/when-idle'
 import { EmptyState } from '../studio/EmptyState'
 import type { StudioClient } from '../studio/home-store'
@@ -45,6 +46,7 @@ import { useUses, type VersionsClient } from './versions/use-versions'
 import type { ValuesSeen } from './versions/Values'
 import { THUMB, versionsQuery } from './versions/place'
 import { COMPANY_WORDS, READER_WORDS } from './words'
+import { formCode } from './write/ChangeForm'
 import type { Writing } from './write/EntryForm'
 
 /** The list is there without the code of what an entry holds, which is twelve times as much. That comes as soon as the browser has nothing else to do, and with the entry for whoever is faster. */
@@ -140,7 +142,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   })
   const isReady = about !== null
   const mayWrite = about?.may?.write === true
-  useEffect(() => (isReady ? whenIdle([() => void openCode.ask().catch(() => {}), () => { if (mayWrite) newCode().catch(() => {}) }]) : undefined), [isReady, mayWrite])
+  useEffect(() => (isReady ? whenIdle([() => void openCode.ask().catch(() => {}), () => { if (mayWrite) formCode.ask().then(newCode).catch(() => {}) }]) : undefined), [isReady, mayWrite])
   // whoever comes with a link to an entry, or to the next one, sees its place in the list too
   const listing = useRef<HTMLDivElement>(null)
   const isListed = openKey !== null && entries.some((item) => sameKey(openKey, item))
@@ -162,10 +164,14 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
 
   // asked beside the entry and not after it: whoever comes with a link waits once. Nothing more is asked of one that turns out to be taken out
-  const asksAbout = openText !== null && !(isShown && shown.entry!.state === 'removed') && shown.error === null ? openText : null
-  const used = useUses(versions ?? null, org.orgId, asksAbout === null ? [] : [asksAbout])
+  const isThere = openText !== null && shown.error === null
+  const asksAbout = isThere && !(isShown && shown.entry!.state === 'removed') ? openText : null
+  // also of one that was taken out: what still names it has to be looked at
+  const used = useUses(versions ?? null, org.orgId, isThere ? [openText] : [])
   const usedAgain = useRef(used.again)
   usedAgain.current = used.again
+  /** Each part of an entry has an answer of its own, and it fills from the top down. */
+  const pane = useFillsFromAbove()
   const noted = useNotesOf(notes ?? null, org.orgId, asksAbout)
   const notesAgain = useRef(noted.again)
   notesAgain.current = noted.again
@@ -179,6 +185,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
   /** What can be asked. A document is a source too, and nobody asks it. */
   const sources = useMemo(() => [...new Set((about?.facets.sources ?? []).flatMap(({ value }) => (value.startsWith('document ') || value.startsWith('person ') ? [] : sourceKey(value))))], [about])
   const waiting = about ? waitingOf(about) : 0
+  const gone = about?.facets.owners.find(({ value }) => value === COMPANY_MAP_OWNER_GONE)?.count ?? 0
   useSayFacts(about && { entries: entriesOf(about), waiting: about.may?.write || about.may?.approve ? waiting : null, mayWrite: about.may?.write === true })
   /** Somebody came for a group of a draft, and nothing of it waits any more. */
   const isDraftDecided = filters.draft !== null && filters.state === 'open' && filters.search === ''
@@ -214,7 +221,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
           />
         </MapWords.Provider>
       </div>
-      <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
+      <div ref={pane} className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
         <div role="status" data-press-result="" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
@@ -233,7 +240,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
             card={(ref) => {
               const card = (chip: ReactNode = null, below: ReactNode = null) => (
                 <code.EntryCard
-                  entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} chip={chip} usedBy={used.value && !used.isOther ? t('companyMap.uses.places', { count: code.placesIn(used.value), number: formatNumber(code.placesIn(used.value)) }) : undefined}
+                  entry={shown.entry!} calls={calls} heading={ref} hrefOf={hrefOf} chip={chip} usedBy={used.value && !used.isOther ? t('companyMap.uses.places', { count: code.placesIn(used.value), number: formatNumber(code.placesIn(used.value)) }) : versions && used.error === null ? <><span aria-hidden="true">…</span><span className="sr-only">{t('companyMap.uses.loading')}</span></> : undefined}
                   area={<code.AreaFact key={openText} area={shown.entry!.area} areas={areas} busy={shown.sending !== null} onSay={may.write && shown.entry!.state !== 'removed' ? (area) => void decide(shown.entry!, { decision: 'area', revision: shown.entry!.revision, area }) : null} />}
                   {...(may.write && shown.entry!.state !== 'removed' && { onAnswer: (field) => decisions.current?.change(field) })}
                 >{below}</code.EntryCard>
@@ -264,7 +271,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
                   if (!isCompanyKind(entry.kind)) return null
                   const both = props.isOlder && before?.whole && before.from && before.text === null ? code.bothOf(before.from, entry.content, before.whole) : null
                   return (
-                    <code.EntryForm
+                    <code.ChangeForm
                       {...props} kind={entry.kind} id={entry.id} was={entry.content} names={entry.names} sources={sources} source={entry.sources.flatMap((one) => (one.startsWith('database ') ? [sourceKey(one)] : []))[0] ?? ''} onSource={null} calls={calls} tryIt={calls.tryIt} about={wanted} mayApprove={isAlone && may.approve}
                       first={before ? { content: both?.content ?? { ...(before.whole ?? entry.content) }, text: before.text } : null} meanwhile={both}
                       onWrite={(writing: Writing | null) => onWrite?.(writing && { whole: writing.content, values: [], text: writing.text, from: entry.content })}
@@ -311,6 +318,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
             <h2 ref={finished} tabIndex={-1} className="text-label-lg font-semibold outline-none">{done ? done.words : t('companyMap.start.title')}</h2>
             <p className="max-w-md text-label text-secondary">{waiting === 0 ? t('studio.map.start.nothing') : isFinished && isDraftDecided ? t('companyMap.agent.only.rest', { count: waiting, number: formatNumber(waiting) }) : t(may.approve ? 'companyMap.start.waiting' : 'companyMap.start.waitingView', { count: waiting, number: formatNumber(waiting) })}</p>
             {!done && <p className="max-w-md text-label-sm text-secondary">{t('companyMap.start.about')}</p>}
+            {!done && may.write && gone > 0 && filters.state === 'all' && filters.owner === null && <p className="max-w-md text-label-sm"><ShellLink href={path({ filters: { ...ALL, owner: COMPANY_MAP_OWNER_GONE } })} className={LINK} data-map-gone={gone}>{t('companyMap.start.gone', { count: gone, number: formatNumber(gone) })}</ShellLink></p>}
             {first && <PrimaryButton onClick={() => { go.current(); navigateShell(hrefOf(first)) }} data-map-begin="">{t(may.approve && waiting > 0 ? 'studio.map.start.begin' : 'studio.map.start.look')}</PrimaryButton>}
             {isFinished && filters.draft !== null && <p><ShellLink href={mapPath(org.slug, `drafts/run/${filters.draft}`)} className={`${LINK} ${THUMB}`} data-to-draft="">{t('companyMap.agent.toDraft')}</ShellLink></p>}
             {isFinished && <p className="min-[50rem]:hidden">{back}</p>}

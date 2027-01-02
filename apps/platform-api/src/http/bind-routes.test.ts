@@ -105,7 +105,7 @@ describe('startup refusals', () => {
   })
 
   test('bad rate limit rules', () => {
-    for (const rule of [[], { key: 'planet', limit: 1, windowSeconds: 1 }, { key: 'ip', limit: 0, windowSeconds: 60 }, { key: 'ip', limit: 1.5, windowSeconds: 60 }, { key: 'ip', limit: 1, windowSeconds: 0 }, { key: 'ip', limit: 1, windowSeconds: 90_000 }]) {
+    for (const rule of [[], { key: 'planet', limit: 1, windowSeconds: 1 }, { key: 'ip', limit: 0, windowSeconds: 60 }, { key: 'ip', limit: 1.5, windowSeconds: 60 }, { key: 'ip', limit: 1, windowSeconds: 0 }, { key: 'ip', limit: 9, windowSeconds: 1, eachAddress: 2 }, { key: 'global', limit: 9, windowSeconds: 1, eachAddress: 9 }, { key: 'ip', limit: 1, windowSeconds: 90_000 }]) {
       expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ rateLimit: rule as never }) }).message).toContain('things.make')
     }
   })

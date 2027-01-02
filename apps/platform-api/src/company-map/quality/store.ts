@@ -3,6 +3,7 @@ import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { MapKnownAnswer, MapVerdictWhy } from '@nexgile/platform-client'
 import { isOpenOrg } from '../../authz/halted.ts'
 import { textList } from '../../studio/lists.ts'
+import { textArray } from '../../text-search/like-words.ts'
 import { isVisibleHere, type OpenSources } from '../access.ts'
 import type { Plan } from '../ask/store.ts'
 import type { Judged } from './judge.ts'
@@ -257,9 +258,11 @@ export async function countedQuestions(tx: OrgTx, open: OpenSources, limit: numb
 
 // ── for the clock ───────────────────────────────────────────────────────────
 
-export const waitingMeasures = async (tx: Tx, at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> =>
+export const organisationsWithMeasures = async (tx: Tx): Promise<string[]> =>
+  (await tx.named('map_quality.organisations')<{ id: string }>`select distinct m.org_id as id from company_map_measures m where m.state = 'waiting' and ${isOpenOrg(tx, tx.fragment`m.org_id`)}`).map(({ id }) => id)
+export const waitingMeasures = async (tx: Tx, orgIds: readonly string[], at: Date, limit: number): Promise<Array<{ orgId: string; id: string }>> =>
   [...(await tx.named('map_quality.waiting')<{ orgId: string; id: string }>`
-    select m.org_id as "orgId", m.id from company_map_measures m where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) and ${isOpenOrg(tx, tx.fragment`m.org_id`)} order by next_try_at limit ${limit}`)]
+    select org_id as "orgId", id from company_map_measures where state = 'waiting' and next_try_at <= ${at} and (held_until is null or held_until < ${at}) and org_id = any(${textArray(orgIds)}::uuid[]) order by next_try_at limit ${limit}`)]
 const notDecides = (tx: Tx) => tx.fragment`not exists (select 1 from company_map_gates g where g.org_id = m.org_id and g.measure_id = m.measure_id)`
 /** Old measurements go, but the newest result of each question stays as long as the question, and the one that says why a new version does not count as long as that is so (gate.ts). */
 export async function dropOldMeasured(tx: Tx, before: Date, limit: number): Promise<number> {

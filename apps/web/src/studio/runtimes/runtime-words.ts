@@ -123,6 +123,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'secret.unreadable': 'studio.runtimes.trouble.secret.unreadable',
   'settings.ends_soon': 'studio.runtimes.trouble.settings.ends_soon',
   'start.changed': 'studio.runtimes.trouble.start.changed',
+  'start.in_circles': 'studio.runtimes.trouble.start.in_circles',
   'start.not_asked': 'studio.runtimes.trouble.start.not_asked',
   'start.not_told': 'studio.runtimes.trouble.start.not_told',
   'start.refused': 'studio.runtimes.trouble.start.refused',

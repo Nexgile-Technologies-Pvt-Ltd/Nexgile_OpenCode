@@ -80,7 +80,7 @@ export function TalkToTry({ client, org, projectId, unsaved }: { client: StudioC
         <Segments<(typeof BY)[number]> name="try-by" label={t('studio.contentRules.talk.who')} value={by} options={BY.map((one) => [one, t(`studio.contentRules.talk.by.${one}`)] as const)} onChange={(next) => { setBy(next); field.current?.focus() }} />
         <label htmlFor={`${id}-text`} className="sr-only">{t('studio.contentRules.talk.text')}</label>
         <textarea
-          ref={field} id={`${id}-text`} rows={2} dir="auto" value={text} maxLength={by === 'agent' ? L.beforeChars : L.chars} placeholder={t(by === 'agent' ? 'studio.map.content.asAgent' : 'studio.map.content.asPerson')}
+          ref={field} id={`${id}-text`} rows={2} dir="auto" enterKeyHint="send" value={text} maxLength={by === 'agent' ? L.beforeChars : L.chars} placeholder={t(by === 'agent' ? 'studio.map.content.asAgent' : 'studio.map.content.asPerson')}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return

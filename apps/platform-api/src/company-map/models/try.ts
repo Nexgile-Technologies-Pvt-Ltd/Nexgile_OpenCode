@@ -15,6 +15,7 @@ import { memberAllows } from '../../authz/policy.ts'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
 import { ask } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
+import { clockOf } from '../../data-connections/place.ts'
 import { connectionFor, tablesCalled, type ConnectionRow } from '../../data-connections/store.ts'
 import { askerOf, openSources } from '../access.ts'
 import { lookAt, recordResults } from '../checks.ts'
@@ -119,7 +120,7 @@ async function workOut(env: DataEnv, orgId: string, act: Decider, ready: Ready, 
     const [row] = answer.rows
     return { row: row && Object.fromEntries(answer.columns.map(({ name }, at) => [name, row[at]])) }
   }
-  const { results, numbers } = await checkNumberEntry(content, { object, personal, table, zone: 'UTC', rows: numberThrough(connection.system, once) as Parameters<typeof checkNumberEntry>[1]['rows'] }, new Date(env.now()).toISOString().slice(0, 10), false)
+  const { results, numbers } = await checkNumberEntry(content, { object, personal, table, zone: clockOf(connection) ?? 'UTC', rows: numberThrough(connection.system, once) as Parameters<typeof checkNumberEntry>[1]['rows'] }, new Date(env.now()).toISOString().slice(0, 10), false)
   const [formula] = results
   if (formula!.outcome !== 'passed') return { why: 'cannot', note: formula!.note ?? null, value: null, ownRows, results }
   // a sum over the rows of a few people says something about them

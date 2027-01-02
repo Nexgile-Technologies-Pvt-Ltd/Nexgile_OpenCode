@@ -4,6 +4,7 @@
  */
 import { createECDH, createHash, createPrivateKey, hkdfSync, type KeyObject, sign } from 'node:crypto'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
+import { firstWords, testSentence } from '@nexgile/agent-runtime/for-tests'
 import type { RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { CARD_PATH, signedTexts } from '@nexgile/agent-spec/a2a'
 import { languageOf } from '@nexgile/agent-spec/judges'
@@ -40,6 +41,8 @@ export interface CardPlace {
   /** A key that somebody made for one example speaks for them, so with it a program reaches also what only people start (TLK-3). */
   hasKeysOfPeople: boolean
   canCallBack: boolean
+  /** The same agent often stands in an area for real work too, and the list of another program shows both. */
+  isForTests: boolean
 }
 
 type FieldWords = { name: string; is: string; needed: boolean; description: string | null }
@@ -97,11 +100,12 @@ export function fieldForText(input: ObjectData): string | null {
 }
 
 /** The card without its signature. `isLong`: for whoever may ask. */
-export function cardOf({ url, area, signIns, hasKeysOfPeople, canCallBack }: CardPlace, offered: Offered, { isLong }: { isLong: boolean }): JsonObject {
+export function cardOf({ url, area, signIns, hasKeysOfPeople, canCallBack, isForTests }: CardPlace, offered: Offered, { isLong }: { isLong: boolean }): JsonObject {
   const { pkg, id } = offered
   const isAgent = offered.kind === 'agent'
   const { title, description } = isAgent ? pkg.agents[id]! : pkg.workflows[id]!
-  const words = description ?? pkg.manifest.description
+  const name = firstWords(isForTests, title)
+  const words = [...testSentence(isForTests, 'en', 'agent'), description ?? pkg.manifest.description].join(' ')
   const modes = isAgent ? ['text/plain'] : inputModes(pkg.workflows[id]!.input)
   const examples = isAgent ? (pkg.agents[id]!.chat?.examples ?? []) : [JSON.stringify(sampleInput(pkg.workflows[id]!.input))]
   const schemes: JsonObject = {}
@@ -122,7 +126,7 @@ export function cardOf({ url, area, signIns, hasKeysOfPeople, canCallBack }: Car
     requirements.push({ schemes: { person: { list: signIns.program ? [...signIns.program.scopes] : ['openid'] } } })
   }
   return {
-    name: title,
+    name,
     description: isAgent ? words : `${words} ${inputWords(pkg.workflows[id]!.input, isLong)}`,
     supportedInterfaces: [{ url, protocolBinding: 'JSONRPC', protocolVersion: VERSION }, { url, protocolBinding: 'HTTP+JSON', protocolVersion: VERSION }],
     version: pkg.manifest.version,
@@ -134,7 +138,7 @@ export function cardOf({ url, area, signIns, hasKeysOfPeople, canCallBack }: Car
     securityRequirements: requirements,
     defaultInputModes: modes,
     defaultOutputModes: isAgent ? ['text/plain'] : outputModes(pkg.workflows[id]!),
-    skills: [{ id, name: title, description: words, tags: [...new Set([area, pkg.manifest.name])], ...(examples.length > 0 && { examples }) }],
+    skills: [{ id, name, description: words, tags: [...new Set([area, pkg.manifest.name])], ...(examples.length > 0 && { examples }) }],
   }
 }
 

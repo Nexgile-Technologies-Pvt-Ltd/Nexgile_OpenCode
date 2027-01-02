@@ -12,6 +12,7 @@ import { init, Parser } from '@guanmingchiu/sqlparser-ts'
 import type { CountingPlace } from '@nexgile/agent-ontology/drafting/numbers'
 import type { DraftSource } from '@nexgile/agent-ontology/drafting'
 import { isTangled, placeOf, SqlFailed, tableKey, type TableDescription } from '@nexgile/agent-ontology/from-sql'
+import type { WrittenDay } from '@nexgile/agent-spec/schema'
 import { countedIn, numbersIn, type Query, queryIn, type QueryTable, type Tables } from '@nexgile/agent-ontology/from-queries'
 import type { OrgTx } from '@nexgile/db'
 import { type SystemKind, WRITING } from '../../../data-connections/statement/systems.ts'
@@ -50,9 +51,10 @@ function treeOf(system: SystemKind, text: string): unknown {
 /** The views of a source, and what stands behind a name in one of its queries, for this person. Each text is read once. */
 export interface ReadViews {
   views: { table: TableDescription; place: CountingPlace }[]
-  /** `keysOf`: columns that make the rows of a table different, as the map says it. */
-  tables(keysOf?: (place: string) => readonly string[] | null): Tables
+  tables(inMap?: (place: string) => TableInMap | null): Tables
 }
+/** What the map says of a table: the columns that make its rows different, and those with days that the system keeps as digits. */
+export interface TableInMap { keys: readonly string[] | null; days: ReadonlyMap<string, WrittenDay> }
 /** After so many of them others get their turn: a data warehouse has thousands of views. */
 const IN_ONE_GO = 20
 export async function readViews({ tables, connection, counts }: SourceOfNumbers): Promise<ReadViews> {
@@ -67,19 +69,20 @@ export async function readViews({ tables, connection, counts }: SourceOfNumbers)
     queries.set(tableKey(table), query)
     views.push({ table, place: { id: `view ${placeOf(table)}`, kind: 'view', connection, name: placeOf(table), query, ...(query === null && { why: { code: definition === null ? 'text_closed' : 'not_readable' } }) } })
   }
-  return { views, tables: (keysOf = () => null) => tablesIn(tables, counts.schema, queries, keysOf) }
+  return { views, tables: (inMap = () => null) => tablesIn(tables, counts.schema, queries, inMap) }
 }
 
-function tablesIn(tables: readonly TableDescription[], usual: string | null, queries: ReadonlyMap<string, Query | null>, keysOf: (place: string) => readonly string[] | null): Tables {
+function tablesIn(tables: readonly TableDescription[], usual: string | null, queries: ReadonlyMap<string, Query | null>, inMap: (place: string) => TableInMap | null): Tables {
   const named = (text: string, isExact: boolean) => (other: string): boolean => (isExact ? other === text : other.toLowerCase() === text.toLowerCase())
   const described = new Map<string, QueryTable>()
   const describedAs = (table: TableDescription): QueryTable => {
     const key = tableKey(table)
     const before = described.get(key)
     if (before) return before
+    const known = inMap(placeOf(table))
     const now: QueryTable = {
-      id: placeOf(table), keys: [keysOf(placeOf(table)) ?? table.primaryKey ?? [], ...table.uniqueKeys].filter((one) => one.length > 0),
-      columns: new Map(table.columns.map(({ name, kind, nullable }) => [name, { kind, canBeMissing: nullable }])),
+      id: placeOf(table), keys: [known?.keys ?? table.primaryKey ?? [], ...table.uniqueKeys].filter((one) => one.length > 0),
+      columns: new Map(table.columns.map(({ name, kind, nullable }) => { const written = known?.days.get(name); return [name, { kind, canBeMissing: nullable, ...(written && { written }) }] })),
     }
     described.set(key, now)
     return now

@@ -27,6 +27,7 @@ approval:
   deadline: 4h
   stand_in: role:shop-head
   give_up: 24h
+  clock: working_days
   own: { reason: There are only two people. }
   together: { max_amount: { amount: "50.00", currency: EUR }, reason: They are many and small. }
 depends_on: [open, customer.country]

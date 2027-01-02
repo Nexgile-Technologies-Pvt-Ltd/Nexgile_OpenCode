@@ -18,7 +18,7 @@ import { type ContentNote, noteEvent, saysSomething } from '../content-checks/no
 import { markOf } from '../content-checks/opened.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import {
-  type Actor, type Approvals, type AskedPeople, type BenchAnswer, type BenchCall, type Benches, type BenchLook, type BenchNet, type ContentChecks, type ContentShape, type DurableEngine, isHiddenFromAgents, type Json, type JsonObject, KINDS_FOR_AGENTS, type Observations, type PackageSource, type Problem, type RunEvent, type RunScope, type Stop, type StopPlace, type Stops, type WorkbenchDoes, type WorkbenchEnd, type WhyNotTo,
+  type Actor, type Approvals, type AskedPeople, type BenchAnswer, type BenchCall, type Benches, type BenchLook, type BenchNet, type ContentChecks, type ContentShape, type DurableEngine, isHiddenFromAgents, type Json, type JsonObject, KINDS_FOR_AGENTS, type Observations, type PackageSource, type Problem, type RunEvent, type RunScope, type RunsTime, type Stop, type StopPlace, type Stops, type WorkbenchDoes, type WorkbenchEnd, type WhyNotTo,
 } from '../contracts/index.ts'
 import { fileName, type Files, MOST_OF_A_MADE_FILE } from '../files/index.ts'
 import { startersOf } from '../gateway/facts.ts'
@@ -31,6 +31,7 @@ import { canonicalJson } from '../ledger/key.ts'
 import { askedOf } from '../people/change.ts'
 import { approvalDigest, mayDecide, mayDecideNow, type RecordInTx, sightOfApproval, whoOf, whyNotGiven } from '../people/index.ts'
 import { personIn } from '../people/testers.ts'
+import { answerUntil } from '../work-time/index.ts'
 import { digestOf } from '../record/digest.ts'
 import { CannotDecrypt, decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import type { Recoveries } from '../recovery/index.ts'
@@ -772,7 +773,7 @@ export class StoredWorkbenches {
     if (work.ask === null) return refuse('In this step nobody can be asked. Go on without it.')
     const excluded = await store.inArea(areaId, async (tx) => [...new Set([...(await startersOf(tx, runId)), ...(row.forPerson === null ? [] : [row.forPerson])])], 'workbenches.starters')
     const asked = await approvals.ask({
-      scope, requestKey: key, digest, actionId, input, title: titleOfAsked(row.title, from, name), amount: null, effect: 'final', observationIds: [], askedBy: actionId, excluded, twoPeople: false, people: peopleOf(work.ask, clock.now()),
+      scope, requestKey: key, digest, actionId, input, title: titleOfAsked(row.title, from, name), amount: null, effect: 'final', observationIds: [], askedBy: actionId, excluded, twoPeople: false, people: peopleOf(work.ask, approvals, areaId, clock.now()),
       workbench: { step: at.step, from, name, why },
     })
     await this.finish(doing, { act, on, with: why, end: 'asks', says: null, isKept: false, approvalId: asked.approvalId, waitsFor: asked.approvalId })
@@ -1595,8 +1596,8 @@ const workOf = ({ work }: Pick<WorkbenchRow, 'work'>): WorkOnBench => work as un
 const sends = ({ sites, packages }: BenchRules): boolean => sites.length > 0 || packages.some(({ only }) => only === null)
 const mbOf = ({ memory_mb, disk_mb }: Workbench): { memory: number; disk: number } => ({ memory: memory_mb ?? USUAL_WORKBENCH.memory_mb, disk: disk_mb ?? USUAL_WORKBENCH.disk_mb })
 const idOf = ({ areaId, runId, step }: BenchPlace, restore: string | null): string => digestOf(new TextEncoder().encode(canonicalJson(['workbench', areaId, runId, step, restore])))
-const peopleOf = ({ to, stand_in, deadlineMs, endMs }: NonNullable<WorkOnBench['ask']>, now: Date): AskedPeople => ({
-  role: to, standInRole: stand_in ?? null, deadline: new Date(now.getTime() + deadlineMs).toISOString(), end: new Date(now.getTime() + endMs).toISOString(),
+const peopleOf = ({ to, stand_in, ...lengths }: NonNullable<WorkOnBench['ask']>, asks: RunsTime, areaId: string, now: Date): AskedPeople => ({
+  role: to, standInRole: stand_in ?? null, ...answerUntil(asks, areaId, now, lengths),
 })
 /** Two files with the same name lie beside each other. */
 function ownName(name: string, taken: Set<string>): string {

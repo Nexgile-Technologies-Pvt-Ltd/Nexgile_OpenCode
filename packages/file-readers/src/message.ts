@@ -21,14 +21,27 @@ const time = (date: Date): string => `${date.toISOString().slice(0, 16).replace(
 const words = (text: string): number => text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
+const ENCRYPTED = 'This email is encrypted. What it says can be read only in the mail program of a person to whom it was sent.'
+
+/** PGP in the text itself: a signature is no words, and an encrypted text is none that anybody can read. */
+const withoutArmour = (text: string): string =>
+  text
+    .replace(/-----BEGIN PGP MESSAGE-----[\s\S]*?(?:-----END PGP MESSAGE-----|$)/g, ENCRYPTED)
+    .replace(/-----BEGIN PGP SIGNED MESSAGE-----\n(?:[A-Za-z-]+: .*\n)*\n?/g, '')
+    .replace(/\n?-----BEGIN PGP SIGNATURE-----[\s\S]*?(?:-----END PGP SIGNATURE-----|$)/g, '')
+    .trim()
+
 /** The message as Markdown. */
 export async function convertMessage(bytes: FileBytes, contentType: MessageContentType, rules: AttachmentRules): Promise<Required<Omit<Converted, 'pictures'>>> {
   const message = await readMessage(bytes, contentType)
   const page = message.html ? convertHtml(message.html, { mail: true }) : null
-  const plain = message.text?.replace(/\r\n?/g, '\n').trim() ?? ''
+  const plain = withoutArmour(message.text?.replace(/\r\n?/g, '\n').trim() ?? '')
   // the page has the tables; a page that says less than the plain text beside it is a cover for programs that show no pages
   const own = page !== null && words(page.markdown) * 2 >= words(plain) ? page : { markdown: plain, notes: [] }
-  const text = withoutRepeatedQuotes([own.markdown])[0]!
+  const said = withoutRepeatedQuotes([own.markdown])[0]!
+  const { meeting } = message
+  // the text of an invitation is in the invitation when there is no other
+  const text = [message.isEncrypted ? ENCRYPTED : '', words(said) > 0 ? said : (meeting?.about ?? '')].filter((part) => part !== '').join('\n\n')
   const { names, leftOut } = attachmentsOf(message, rules)
   const people = (list: readonly Person[], write: (person: Person) => string | null) => list.map(write).filter((p) => p !== null && p !== '').join('; ')
   const written = (write: (person: Person) => string | null) => {
@@ -37,6 +50,8 @@ export async function convertMessage(bytes: FileBytes, contentType: MessageConte
       ['To', people(message.to, write)],
       ['Cc', people(message.cc, write)],
       ['Date', message.date ? time(message.date) : ''],
+      [meeting?.isCancelled ? 'Meeting, called off' : 'Meeting', meeting ? [message.subject.includes(meeting.title) ? '' : meeting.title, meeting.when].filter((part) => part !== '').join(', ') : ''],
+      ['Where', meeting?.where ?? ''],
       ['Attached', names.join('; ')],
     ]
     const facts = lines.filter(([, value]) => value !== '').map(([label, value]) => `- ${label}: ${oneLine(value)}`)

@@ -69,25 +69,46 @@ function spanOf(line: string): [Day, Day] | null {
   const first = Number.isNaN(begins.day.y) ? { ...begins.day, y: ends.day.y } : begins.day;
   return (first.d === null) === (ends.day.d === null) && Date.UTC(first.y, first.m, first.d ?? 1) < Date.UTC(ends.day.y, ends.day.m, ends.day.d ?? 1) ? [first, ends.day] : null;
 }
+/** "As of 31 December 2026" is that day. */
+const AS_OF = /^(?:as of|as at|per|by|stand|am|zum|au|le|al|el|op|on|a partir de)(?=\s+\d)\s+/iu;
+const AND = /^\s*(?:(?:,\s*)?(?:and|und|et|y|e|en|और|と|vs\.?|versus|against|compared (?:to|with)|gegen|gegenüber|im vergleich (?:zu|mit)|verglichen mit|par rapport à|comparé à|frente a|की तुलना में|مقارنة ب|مقابل)(?![\p{L}\p{M}])|[,、،&+/]|و)\s*/iu;
+/** "November 2026 and October 2026", "October and November 2026": up to four of them, in the order in which they stand there. */
+function someOf(line: string): Day[] | null {
+  const days: Day[] = [];
+  let rest = line;
+  for (;;) {
+    const alone = MONTH_ALONE.exec(rest);
+    const month = alone && MONTH_OF.get(alone[1]!.toLowerCase());
+    const one = month && AND.test(rest.slice(alone[0].length)) ? { day: { y: Number.NaN, m: month.at, d: null, languages: month.languages }, rest: rest.slice(alone[0].length) } : dayAt(rest);
+    if (!one || days.length === 4) return null;
+    days.push(one.day);
+    if (one.rest === '') break;
+    if (!AND.test(one.rest)) return null;
+    rest = one.rest.replace(AND, '');
+  }
+  // a month without a year has the one behind it
+  return days.map((day, at) => (Number.isNaN(day.y) ? { ...day, y: days.slice(at).find(({ y }) => !Number.isNaN(y))!.y } : day));
+}
 /** What says that a number is about now. The card says when it was asked, so it needs no word more, least of all one of another language. */
 const NOW = /^(?:as of |stand )?(?:now|today|currently|current|right now|at the moment|jetzt|heute|aktuell|zurzeit|zur zeit|derzeit|momentan|aujourd['’]hui|maintenant|actuellement|ahora|hoy|actualmente|adesso|oggi|attualmente|agora|hoje|atualmente|nu|vandaag|現在|今|今日|本日|目前|现在|今天|当前|지금|현재|오늘|अभी|आज|वर्तमान|الآن|اليوم|حاليا|حاليًا)$/iu;
 
 /**
- * The time that a model says, in the language of the question: a month, a day, or from one to another. Null: it only says that it is about now. Everything else stays as it is, such as "last
+ * The time that a model says, in the language of the question: a month, a day, some of them, or from one to another. Null: it only says that it is about now. Everything else stays as it is, such as "last
  * week" and "Q4 2026". A small model writes "Dezember 2026" below an English question, because the papers of the company are German, and "2026-12-31" below each.
  */
 export function timeAsAsked(line: string, question: string): string | null {
   if (NOW.test(line)) return null;
-  const plain = plainDigits(line);
-  const one = dayAt(plain);
-  const days = one && one.rest === '' ? [one.day] : spanOf(plain);
+  const plain = plainDigits(line).replace(AS_OF, '');
+  const span = spanOf(plain);
+  const days = span ?? someOf(plain);
   if (!days) return line;
   const language = languageOf(question) ?? monthIn(question, days[0]!);
   if (language === null || days.every(({ languages }) => languages?.includes(language))) return line;
-  const form = written(language, question, { year: 'numeric', month: 'long', ...(days[0]!.d !== null && { day: 'numeric' }) });
-  const [from, to] = days.map(({ y, m, d }) => new Date(Date.UTC(y, m, d ?? 15)));
+  const formOf = ({ d }: Day) => written(language, question, { year: 'numeric', month: 'long', ...(d !== null && { day: 'numeric' }) });
+  const dates = days.map(({ y, m, d }) => new Date(Date.UTC(y, m, d ?? 15)));
+  const each = dates.map((date, at) => formOf(days[at]!).format(date));
   // Japanese has no range with the month as a word
-  const said = !to ? form.format(from!) : language === 'ja' ? `${form.format(from!)}～${form.format(to)}` : form.formatRange(from!, to);
+  const said = !span ? new Intl.ListFormat(language, { type: 'conjunction' }).format(each) : language === 'ja' ? each.join('～') : formOf(span[0]).formatRange(dates[0]!, dates[1]!);
   return `${said[0]!.toUpperCase()}${said.slice(1)}`;
 }
 /** Of a question that is too short to say its language: the language of the month that it names, when it is this one. */
@@ -129,5 +150,7 @@ const A_TIME = new RegExp(any(
   word(`(?:पिछल[ेीा]|बीते|इस) ${N}(?:दिन|दिनों|सप्ताह|हफ़्ते|हफ्ते|महीने|महीनों|तिमाही|साल|वर्ष|सालों)`),
   word('(?:العام|السنة|الشهر|الأسبوع|الربع) (?:الماضي|الماضية|السابق|السابقة|الحالي|الحالية)'), word(`آخر ${N}(?:يوم|يومًا|أيام|أسابيع|أشهر|شهر|شهرًا|سنوات)`), word('هذا (?:الأسبوع|الربع)'), word('أمس'),
 ), 'iu');
-/** The time that somebody names in a question: a year, "last quarter". Null: none that can be told from other words. */
-export const timeIn = (question: string): string | null => A_TIME.exec(plainDigits(question).replace(/\s+/g, ' '))?.[0] ?? null;
+/** The times that somebody names in a question, one after the other: years, "last quarter". */
+export const timesIn = (question: string): string[] => plainDigits(question).replace(/\s+/g, ' ').match(new RegExp(A_TIME, 'giu')) ?? [];
+/** The first one. Null: none that can be told from other words. */
+export const timeIn = (question: string): string | null => timesIn(question)[0] ?? null;

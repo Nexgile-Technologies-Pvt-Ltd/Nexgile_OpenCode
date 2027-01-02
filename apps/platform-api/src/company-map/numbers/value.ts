@@ -9,7 +9,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { withoutPapers } from '@nexgile/agent-ontology/checks'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
-import { NotWritten, QUESTION_SQL, written, writeNumber, type NumberQuery } from '@nexgile/agent-ontology/questions'
+import { CHECKED_SQL, NotWritten, written, writeNumber, type NumberQuery } from '@nexgile/agent-ontology/questions'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { checkNumber, type CheckedNumber } from '@nexgile/agent-spec/meanings'
 import { NumberSchema, ObjectSchema, type PackageNumber } from '@nexgile/agent-spec/schema'
@@ -18,6 +18,7 @@ import type { z } from 'zod'
 import { whyNoAnswer } from '../../data-connections/answers.ts'
 import { ask } from '../../data-connections/ask.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
+import { clockOf } from '../../data-connections/place.ts'
 import { seesWhole } from '../../data-connections/rows-of-person.ts'
 import { withValues } from '../../data-connections/statement/values.ts'
 import { connectionFor, type ConnectionRow } from '../../data-connections/store.ts'
@@ -91,7 +92,7 @@ export function readNumber({ number: content, object: table }: NumberTexts): Rea
 
 /** Where its rows lie, as this person may ask for them. */
 export interface NumberPlace {
-  connection: Pick<ConnectionRow, 'id' | 'system' | 'name'>
+  connection: Pick<ConnectionRow, 'id' | 'system' | 'name' | 'settings'>
   table: TableDescription
   /** The source shows this person only some of the rows, so what comes out is theirs and not that of the company. */
   isOwnRows: boolean
@@ -122,9 +123,9 @@ export interface WrittenNumber extends Pick<NumberQuery, 'read'> {
 /** `today`: for a condition such as "older than 30 days", by the clock of the object. */
 export function numberStatement({ number, object, checked, timeZone }: ReadNumber, { connection, table }: NumberPlace, days: NumberDays | null, today: string): WrittenNumber {
   const { system } = connection
-  const over = { alias: 'f', fields: object.fields, table, clocks: { from: 'UTC', to: timeZone } }
+  const over = { alias: 'f', fields: object.fields, table, clocks: { from: clockOf(connection) ?? 'UTC', to: timeZone } }
   try {
-    const { text, values, read } = writeNumber(QUESTION_SQL[system], over, checked, { today }, days === null ? {} : { days: { of: number.day!, ...days } })
+    const { text, values, read } = writeNumber(CHECKED_SQL[system], over, checked, { today }, days === null ? {} : { days: { of: number.day!, ...days } })
     return { connection, statement: withValues(system, text, values), read }
   } catch (error) {
     if (error instanceof NotWritten) throw new NoNumber('not_complete', error.message)

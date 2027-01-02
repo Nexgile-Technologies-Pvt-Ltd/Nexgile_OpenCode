@@ -166,11 +166,11 @@ export async function lookView(env: MatchEnv, viewer: Viewer, entryId: string, {
   }, { name: 'company_map.match_look' })
   return lookAt(env, viewer, kept, next, signal)
 }
-export async function answerPair(env: MatchEnv, tx: OrgTx, viewer: Viewer, entryId: string, { answer, instead, ...pair }: Pair & { answer: 'same' | 'other' | 'later'; instead: string | null }, audit: Audit): Promise<MapMatchAnswered> {
+export async function answerPair(env: MatchEnv, tx: OrgTx, viewer: Viewer, entryId: string, { answer, instead, waits, ...pair }: Pair & { answer: 'same' | 'other' | 'later'; instead: string | null; waits: readonly Pair[] }, audit: Audit): Promise<MapMatchAnswered> {
   const kept = await keptFor(env, tx, viewer, entryId, { lock: true })
   const place = placeIn(kept.match, pair)
   if (!place) throw conflict('gone', 'This pair is not there any more: the lists have another key now.')
-  return decidePair(env, tx, kept, viewer.reader.userId, { ...place, answer, instead }, audit)
+  return decidePair(env, tx, kept, viewer.reader.userId, { ...place, answer, instead, waits: waits.flatMap((one) => placeIn(kept.match, one) ?? []) }, audit)
 }
 export async function takeAnswerBack(env: MatchEnv, tx: OrgTx, viewer: Viewer, entryId: string, id: string, audit: Audit): Promise<MapMatchAnswered> {
   return takeBack(env, tx, await keptFor(env, tx, viewer, entryId, { lock: true }), viewer.reader.userId, id, audit)

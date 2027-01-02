@@ -5,7 +5,7 @@ import { OpenPage } from '../shell/OpenPage.tsx'
 import { type Chosen, type FormChoices, missingIn, said, usualOf } from './chosen.ts'
 
 /** Loaded for an agent that has something to choose: most have nothing. */
-const CHOOSE = { path: 'choices/talk', load: async () => (await withLateTexts(import('./pages/ChooseForTalk.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseForTalk }
+const CHOOSE = { path: 'choices/talk', load: async () => (await withLateTexts(import('./pages/ChooseForTalk.tsx'), 'choices', 'chosen', 'connect.kind', 'starts.form')).ChooseForTalk }
 
 export interface ChoiceOfTalk {
   /** Null: there is nothing to choose. */

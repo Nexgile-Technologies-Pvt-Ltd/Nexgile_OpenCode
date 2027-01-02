@@ -18,13 +18,30 @@ export function useTargetWord(): (type: string) => string {
   return type => auditTargetName(type, auditTextIfAny(t, i18n))
 }
 
+/** The words before a number in the details that say where something is: not who did it, for whom, or where it was before. */
+const PLACE =
+  /^(?:spec|document|file|folder|(?:work_?)?item|case|bug|theme|release|program|list|set|table|standard|automation|(?:git_)?repository|template|phase|(?:parity_|cutover_)?plan|label|(?:library_)?skill|connection|change|urgent_?fix|rehearsal|run|runtime|way|branch|text)_?id$/i
+const PROJECT = /^project_?id$/i
+
+/**
+ * Where it happened, as far as the details say it by name: a comment, a source or an approval has no name of its own, and belongs to a document. Of what has one,
+ * it is the project.
+ */
+export function placeOf(event: AuditEventSummary): AuditNamed | undefined {
+  const { target } = event
+  const others = namesInDetails(event).filter(({ id }) => id.toLowerCase() !== target?.id.toLowerCase())
+  const project = others.find(({ key }) => PROJECT.test(key))
+  return (target && nameFor(event, target.id) ? project : (others.find(({ key }) => PLACE.test(key)) ?? project))?.named
+}
+
 /** The name that the thing had when it happened, and what became of it. */
-function Named({ named, kind }: { named: AuditNamed; kind?: string }) {
+function Named({ named, kind, place }: { named: AuditNamed; kind?: string; place?: AuditNamed }) {
   const { t } = useTranslation()
   const since = [
     ...(kind ? [kind] : []),
     ...(named.was ? [t(named.isGone ? 'web.settings.audit.lastCalled' : 'web.settings.audit.nowCalled', { name: named.name })] : []),
     ...(named.isGone ? [t('web.settings.audit.deleted')] : []),
+    ...(place ? [t('web.settings.audit.in', { name: place.was ?? place.name })] : []),
   ]
   return (
     <>
@@ -34,17 +51,23 @@ function Named({ named, kind }: { named: AuditNamed; kind?: string }) {
   )
 }
 
-/** The target of an event in the list: its name and what it is; where there is no name, its number. */
+/** The target of an event in the list: its name, what it is and where; what has no name has its place, and else its number. */
 export function AuditTarget({ event }: { event: AuditEventSummary }) {
+  const { t } = useTranslation()
   const word = useTargetWord()
   const { target } = event
   if (!target) return <span className="text-foreground/65">—</span>
   const named = nameFor(event, target.id)
-  if (named) return <Named named={named} kind={word(target.type)} />
+  const place = placeOf(event)
+  if (named) return <Named named={named} kind={word(target.type)} place={place} />
+  const isTheOne = ONE_OF_A_KIND.has(target.type)
+  const name = place && (place.was ?? place.name)
   return (
     <>
       <span className="[overflow-wrap:anywhere]">{word(target.type)}</span>
-      {!ONE_OF_A_KIND.has(target.type) && <span className="block break-all font-mono text-secondary" data-audit-target-number="">{target.id}</span>}
+      {/* There is one organisation, and a change of it names what was changed in it */}
+      {name && <span className="block text-caption text-secondary [overflow-wrap:anywhere]" data-audit-named-since="">{isTheOne ? name : t('web.settings.audit.in', { name })}</span>}
+      {!place && !isTheOne && <span className="block break-all font-mono text-secondary" data-audit-target-number="">{target.id}</span>}
     </>
   )
 }
@@ -57,7 +80,7 @@ export function AuditTargetInFull({ event }: { event: AuditEventSummary }) {
   const named = nameFor(event, target.id)
   return (
     <>
-      {named ? <Named named={named} kind={word(target.type)} /> : <span className="block font-medium">{word(target.type)}</span>}
+      {named ? <Named named={named} kind={word(target.type)} place={placeOf(event)} /> : <span className="block font-medium">{word(target.type)}</span>}
       <code className="mt-0.5 block font-mono text-caption text-secondary">{`${target.type}:${target.id}`}</code>
     </>
   )
@@ -70,7 +93,7 @@ export function AuditThingOption({ thing }: { thing: AuditThing }) {
   return <Named named={thing.named} kind={`${word(thing.type)}, ${t('web.settings.audit.filters.thingLast', { date: formatShortDateTime(thing.lastAt, i18n.language) })}`} />
 }
 
-/** What an action means. What stands between backticks is a name of the record. */
+/** What an action means, as the platform's list of actions says it: in English (`docs/cloud/audit-log.md`), so what it stands in says `lang="en"`. What stands between backticks is a name of the record. */
 export function AuditMeans({ means }: { means: string }): ReactNode {
   return means.split('`').map((part, at) => (at % 2 === 0 ? <Fragment key={at}>{part}</Fragment> : <code key={at} className="font-mono text-caption">{part}</code>))
 }

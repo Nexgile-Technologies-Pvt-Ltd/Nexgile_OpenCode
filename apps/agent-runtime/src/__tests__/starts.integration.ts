@@ -167,7 +167,7 @@ test('the form of a start: what its workflow wants to know, for whoever may star
   expect([status, body]).toEqual([200, {
     id: 'orders.returns.by-hand', kind: 'manual', title: null, package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
     input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
-    needsPerson: null, isInYourName: false, connections: [],
+    needsPerson: null, isInYourName: false, connections: [], realSystems: [],
     // the area takes no files, and only a Runtime for a trial shows the tests of a package as examples
     classes: [], ...(ALL_ON ? { examples: [{ id: 'comes-back', title: 'An order comes back', input: { order: 'A-1' } }], files: { most: 26_214_400, ofArea: 52_428_800, together: null, lookedBy: null, links: [] } } : { examples: [], files: null }),
   }])

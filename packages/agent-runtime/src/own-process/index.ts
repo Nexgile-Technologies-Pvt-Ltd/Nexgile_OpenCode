@@ -17,6 +17,7 @@ export { NoRoomOnDisk } from './disk.ts'
 export { roomInContainer } from './memory.ts'
 export { tidiesInTime, type TidyOptions } from './tidy.ts'
 export { talkingProcess, type Talk, type TalkAnswer, type TalkingProcess, type TalkOptions } from './talk.ts'
+export { placesFor } from './watch.ts'
 
 export interface OwnProcessOptions {
   /** The program. It gets the bytes over its standard input, and answers over its standard output. */
@@ -47,7 +48,7 @@ export const isAskedFor = (bytes: GivenBytes): bytes is Readable => !(bytes inst
 export interface FromAway extends Readable {
   isAway: true
 }
-const isFromAway = (bytes: GivenBytes): bytes is FromAway => 'isAway' in bytes && bytes.isAway === true
+export const isFromAway = (bytes: GivenBytes): bytes is FromAway => 'isAway' in bytes && bytes.isAway === true
 /** All of it, for whoever cannot do with less. */
 export const allOf = async (bytes: GivenBytes): Promise<Uint8Array> => (isAskedFor(bytes) ? bytes.read(0, bytes.size) : bytes)
 /** Something that stands before a file, and the file behind it, as one. */

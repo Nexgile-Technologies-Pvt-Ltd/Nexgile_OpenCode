@@ -361,6 +361,8 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
 
 test.describe('with cloud.desktop_screen off', () => {
   test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  // With phones the panel has a choice of views of its own
+  test.use({ partsOff: ['cloud.phone_emulator'] })
   test.afterEach(async ({ org }) => {
     await deleteWorkspaces(org)
   })

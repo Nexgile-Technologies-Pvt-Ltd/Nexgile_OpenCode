@@ -23,8 +23,20 @@ test('the first of January, the last day of a long month, and the 29th of Februa
   ] as const) expect([today, words, days(words, today)]).toEqual([today, words, wanted])
 })
 
+test('so many days, weeks or months of which today is the last', () => {
+  for (const [today, words, days] of [
+    ['2026-12-31', 'last 90 days to date', '2026-10-03 2026-12-31'], ['2026-12-31', 'last 1 day to date', '2026-12-31 2026-12-31'], ['2026-12-31', 'last 2 weeks to date', '2026-12-18 2026-12-31'],
+    // a month up to the last day of a short one is that month, and the 31st of May has no day twice
+    ['2027-02-28', 'last 1 month to date', '2027-02-01 2027-02-28'], ['2027-05-31', 'last 3 months to date', '2027-03-01 2027-05-31'], ['2027-02-28', 'past 1 year to date', '2026-03-01 2027-02-28'],
+    ['2026-12-31', 'last 90 days to date, a year before', '2025-10-03 2025-12-31'],
+  ] as const) expect([today, words, Object.values(periodOf(words, today) ?? {}).join(' ')]).toEqual([today, words, days])
+  // without it they end before today, as ever
+  expect(periodOf('last 90 days', '2026-12-31')).toEqual({ from: '2026-10-02', to: '2026-12-30' })
+  expect(periodOf('last 9999 years to date', '2026-12-31')).toBeNull()
+})
+
 test('words that name no days', () => {
-  for (const words of ['', 'soon', 'last', 'last 0 months', 'this 2 months', 'next year to date', 'last 2 years to date', '2026-13', '2026-02-30', '2026-Q5', '2026-W00', '2027-W53', '0000', '0000-01-01', '26', '2026-03 to 2026-01', '2026 to', 'a year before', 'last month, 2000 years before', 'last 9999 years', "last month' or 1=1", '31.12.2026', 'Q3 2026']) expect([words, days(words)]).toEqual([words, null])
+  for (const words of ['', 'soon', 'last', 'last 0 months', 'this 2 months', 'next year to date', 'next 2 years to date', 'this 2 years to date', 'last 0 days to date', '2026-13', '2026-02-30', '2026-Q5', '2026-W00', '2027-W53', '0000', '0000-01-01', '26', '2026-03 to 2026-01', '2026 to', 'a year before', 'last month, 2000 years before', 'last 9999 years', "last month' or 1=1", '31.12.2026', 'Q3 2026']) expect([words, days(words)]).toEqual([words, null])
 })
 
 test('a day so much later, and the unit around a day', () => {

@@ -7,6 +7,7 @@
  */
 import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestOutcome, type RecoveryPause, type SetupHandoverStepName } from '@nexgile/platform-client'
 import { changeOf, exactInWords, heldInWords, mapChangesInWords, numberInWords, olderInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { restsInWords } from '@nexgile/shared/databases/missing'
 import { sayableName } from '@nexgile/spec-model/feedback-live'
 import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
@@ -893,6 +894,16 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
         { key: `${P}.workspace.transferred.yours` },
       ],
       action: { label: { key: `${P}.workspace.transferred.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
+  'workspace.machine_ending': (data, ctx) => {
+    const subject: Msg = { key: `${P}.workspace.machine_ending.subject`, params: { workspaceName: data.workspaceName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.workspace.machine_ending.body`, params: { when: longTime(data.endsAt) } }, { key: `${P}.workspace.machine_ending.after` }],
+      action: { label: { key: `${P}.workspace.machine_ending.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
       reason: reason(ctx),
     }
   },
@@ -2238,7 +2249,7 @@ function numberToldEmail(data: NotificationPayload<'company_map.number_told'>, c
     subject, heading: subject,
     paragraphs: [
       { key: `${base}.${is}.body`, params },
-      ...restsInWords({ missing: data.missing ?? [] }, readerLocale(), (key, values) => String(ctx.t(key, values))).beside.map((text): Msg => ({ key: `${P}.data.answer.line`, params: { text } })),
+      ...restsInWords({ missing: data.missing, says: data.says }, readerLocale('en-GB'), (key, values) => String(ctx.t(key, values))).beside.map((text): Msg => ({ key: `${P}.data.answer.line`, params: { text } })),
       ...(data.from !== null && data.to !== null ? [data.from === data.to ? { key: `${base}.day`, params: { day: dayWords(data.from) } } : { key: `${base}.days`, params: { from: dayWords(data.from), to: dayWords(data.to) } }] : []),
       ...(data.before !== null && is !== 'changes' ? [{ key: `${base}.before`, params }] : []),
       { key: data.sources.length > 0 ? `${base}.asked` : `${base}.askedAt`, params: { time, sources: data.sources.join(', ') } },
@@ -2255,7 +2266,7 @@ function watchStoppedEmail({ numberId, title, why, message }: NotificationPayloa
   return {
     subject, heading: subject,
     // what a source says of itself can name a table
-    paragraphs: [{ key: `${base}.${why}` }, ...(message !== null && isNamed ? [{ key: `${P}.data.answer.line`, params: { text: message } }] : [])],
+    paragraphs: [{ key: `${base}.${why}` }, ...(message !== null && isNamed ? [{ key: `${P}.data.answer.line`, params: { text: noteInWords(message, readerLocale('en-GB'), (key, values) => String(ctx.t(key, values))) } }] : [])],
     action: { label: { key: `${base}.action` }, href: `${orgPath(ctx)}${numberId === null ? '/map/watched' : pathOfEntry({ kind: 'number', id: numberId })}` }, reason: reason(ctx),
   }
 }

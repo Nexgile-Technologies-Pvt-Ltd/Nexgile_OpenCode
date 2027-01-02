@@ -67,6 +67,8 @@ Kubernetes ends all processes of a container together when they have more than `
 
 A container with 1 GiB, whose Runtime has 350 MB, leaves about 580 MB for them. If people hear that a document is too large which they have to use, or that the Runtime has too little memory for a package, give the container more memory: 1.5 GiB are enough for the largest package. This works on Linux, where the system tells how much memory a container has.
 
+**A package that comes anew every night** stays in memory for a while with what it brought: a price list of 19 MB takes about as much there, and a package can have 20 MB. Each program keeps the last 100 releases that somebody needed. Of those that nobody has asked for in ten minutes it keeps only as many as fit into 64 MB, in each of the three places that need them, and reads an older one again when a case comes back to it. So a program does not grow with the weeks. Only releases in use at the same time add up: with five agents that have 15 MB each, count 75 MB.
+
 ## Reads that bring very much
 
 A read may bring up to 10 MB, and a run holds what it has read until it ends. So the runs of one program [hold 150 MB together](engine.md#runs-that-hold-much), only three large answers are looked at, at the same time, and what does not fit waits.
@@ -107,7 +109,7 @@ An agent that asks [several systems for one question](questions-across.md) needs
 The first two columns are the company with 60,000 orders.
 
 - **One answer costs about half a second of a processor.** So two processors give at most 250 answers in a minute, and then everybody waits. Plan with half of it. Somebody at work reads an answer and asks the next one after a minute or two, so two processors carry about 125 people who have such a conversation at the same moment.
-- **Give the Runtime 3 GiB of memory** in place of the 1 GiB of the chart (`resources.limits.memory`) when its area has the part `across`: the closed processes count with it. At most 8 of them work at the same time, and each may take [1 GB](questions-across.md#limits-of-one-question) for a question over millions of rows. Whoever asks such questions all day needs 10 GiB. When the memory is used up, a closed process is ended first, and its question says so.
+- **Give the Runtime 3 GiB of memory** in place of the 1 GiB of the chart (`resources.limits.memory`) when its area has the part `across`: the closed processes count with it. At most 8 of them work at the same time, or 10 when questions go to [Salesforce, SAP, ServiceNow or Dynamics](app-sources.md), and each may take [1 GB](questions-across.md#limits-of-one-question) for a question over millions of rows. Whoever asks such questions all day needs 10 GiB. When the memory is used up, a closed process is ended first, and its question says so.
 - **A large system costs more on both sides.** With 1,200,000 orders one answer took the Runtime nearly a second of a processor, and a question for the turnover of a year reads all orders of the year in the ERP. Take a copy of the database for the questions where you have one.
 - **Rules about rows need memory in the database.** A rule such as `region in (select …)` is quick in PostgreSQL as long as the list of the rule fits into `work_mem`, and without that it is read again for each row. 64 MB were enough here, the 4 MB that it comes with were not.
 - **The same in Nexgile Cloud** was measured with the platform around it: [limits under load](../cloud/limits-under-load.md#the-company-map).
@@ -185,6 +187,36 @@ The large files of that run had 50 MB each. **[Files of 100 MB](files.md#how-lar
 <!-- end -->
 
 The memory is what the program has for itself after ten minutes at rest. The start is the middle of ten, half of them on an empty database. The questions are those of one hour in which nobody did anything (`pg_stat_statements`). "Allowed" is what a change may not exceed: 150 MiB and 2 seconds more than without new parts, three times the questions, and a page within a second for 95 of 100. [How to measure it](#measure-it-yourself). A second machine, one Runtime after the other, said the same: 19 MB more, no longer start, and twice the questions ([What the parts cost](new-parts.md#what-the-parts-cost)).
+
+## With very many areas
+
+An area is a department, a country or a customer of its own. One Runtime can have hundreds of them. This is what they cost while nobody does anything, each with [every new part](new-parts.md) on and with a signed release of its own, and what people and cases notice of it. The program had one processor, PostgreSQL 16 stood on the same machine:
+
+<!-- areas -->
+| Measured on 1 and 2 January 2027 | 1 area | 20 areas | 100 areas | 300 areas |
+| --- | --- | --- | --- | --- |
+| A first start, with an empty database | 7.6 s | 7.6 s | 8.7 s | 9.3 s |
+| Each later start | 5.0 s | 5.2 s | 6.6 s | 7.4 s |
+| Questions to the database in an hour in which nobody works | 168,491 | 453,914 | 1,237,342 | 2,149,410 |
+| Of that hour, the database works for | 4 s | 8 s | 19 s | 29 s |
+| Of one processor, the program needs then | 2 % | 4 % | 9 % | 14 % |
+| Connections to the database, at the most | 20 | 21 | 21 | 20 |
+| Memory | 374 MiB | 405 MiB | 432 MiB | 607 MiB |
+| Who somebody with a role in all of them is (`/me`), the middle and 95 of 100 | 2 ms, 4 ms | 5 ms, 8 ms | 10 ms, 28 ms | 11 ms, 89 ms |
+| A page of one area, the middle and 95 of 100 | 3 ms, 5 ms | 3 ms, 4 ms | 4 ms, 12 ms | 5 ms, 11 ms |
+| One case alone, from the request to its end | 3.5 s | 3.4 s | 3.5 s | 3.5 s |
+| One case in each area at the same moment, the middle and the last one | - | 4.8 s, 4.8 s | 9.1 s, 9.6 s | 15.6 s, 28.8 s |
+| Of these, sent away for five seconds because too much came at once | - | 0 | 0 | 149 |
+| Until a second program says a changed setting, the middle and the longest | 0.02 s, 0.08 s | 0.04 s, 0.45 s | 0.09 s, 0.95 s | 0.09 s, 2.76 s |
+| Until it says new rules of the organisation, the middle and the longest | 0.02 s, 0.04 s | 0.05 s, 0.10 s | 0.25 s, 0.35 s | 0.56 s, 0.76 s |
+<!-- end -->
+
+- **What works in the background asks once for all areas** where something waits, and then works there alone (`packages/agent-runtime/src/waiting`). From time to time it looks into each area without that question, with up to 60 areas once a minute and with more of them no more than one in a second, so a mistake in the question leaves nothing undone for ever. Until the end of 2026 each part asked in each area every few seconds: 20 areas made 2.8 million questions in a quiet hour.
+- **What an area asks by itself** is four times a minute where it has an [alert](alerts.md), because each alert is asked of the runs, budgets and approvals of its own area.
+- **A start** takes six areas at a time: it puts what the settings say into the database, and looks at what each area had open.
+- **When a program starts something in every area at the same moment**, all of it asks for the same 20 connections to the database. Nothing is lost: a start that waits for one longer than five seconds is answered with 503 and `Retry-After`, and [our libraries](program-libraries.md) come again by themselves with the same key. With 300 areas on one processor this was every second one. A [larger size](#choose-a-size) makes it shorter.
+- **A changed setting** holds at once on a page of every program, because a page looks it up. What works in the background looks every two seconds.
+- **People** who have a role in more than twelve areas find one [by its name](console.md#what-it-does-by-itself). Studio hears of the first 200 areas of a Runtime ([what it says about it](connect-studio.md)).
 
 ## What takes the time
 
@@ -294,6 +326,8 @@ TEST_DATABASE_URL=$AGENTS_LOAD_DATABASE_URL COMPANY_MAP_PROCESSORS=0-1 bun infra
 bun run load:run --scenario A8 --env local --scale 0.2 --duration 2h
 # What all new parts cost together: an hour and twenty minutes. It needs `shared_preload_libraries = 'pg_stat_statements'`
 bun infra/load/agents/parts-cost.ts --out=cost.json
+# One Runtime with very many areas: half an hour. It needs the same of PostgreSQL
+bun infra/load/agents/many-areas.ts --areas=1,20,100,300 --out=areas.json
 ```
 
 What each scenario does, and how to give PostgreSQL a processor of its own, is in [infra/load/README.md](../../infra/load/README.md#the-agent-runtime).

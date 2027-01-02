@@ -5,14 +5,14 @@
  * of another system, which knows nothing of that mark.
  */
 import { namesInText, Reach, type MapForNumbers } from '@nexgile/agent-spec/meanings'
-import { leadingPart, type BusinessObject } from '@nexgile/agent-spec/schema'
+import type { BusinessObject } from '@nexgile/agent-spec/schema'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { overThings } from './homes.ts'
 import { stemsOf } from '../../papers/stems.ts'
 import { columnIn, conditionsIn, parsed } from './parts.ts'
 import type { ModelNumber } from './said.ts'
 import { measureIn } from './same.ts'
-import { fieldNamed, isPartOf, shownNames, type At, type Home, type ShownNames } from './shown.ts'
+import { fieldNamed, homeIn, isPartOf, shownNames, type At, type Home, type ShownNames } from './shown.ts'
 
 /** What some numbers leave out and others do not say, or leave out without a word of their own for it. */
 export interface OpenRows {
@@ -31,7 +31,7 @@ export interface OpenRows {
 }
 type Counted = Pick<ModelNumber, 'id' | 'title' | 'said' | 'objects'> & { tables?: readonly string[] }
 
-/** So many numbers have to leave it out: what only one of them does is what it is about, such as the opportunities that are open. */
+/** So many numbers have to leave it out: what only one of them does is what it is about, such as the opportunities that are open. For a mark that the papers explain as a word of their own, one is enough: a model that thought of the test accounts at one number and at none of the others has overlooked them there. */
 const LEAVE_IT_OUT = 2
 /** Words of a table that are longer are no state. */
 const STATE = 40
@@ -56,7 +56,7 @@ export function openRows(numbers: readonly ModelNumber[], others: readonly Omit<
   const own = new Set(numbers.filter(({ limit }) => limit === null).map(({ id }) => id))
   // of one column the values that most of them leave out
   const columns = new Set<string>()
-  return [...found.values()].filter(({ times }) => times >= LEAVE_IT_OUT).toSorted((a, b) => b.times - a.times).flatMap(({ times, isBeside: _none, ...rows }): OpenRows[] => {
+  return [...found.values()].filter(({ times, ...rows }) => times >= LEAVE_IT_OUT || (rows.values === null && sentences.some((text) => marksIn(wordOf(text), rows, map).length > 0))).toSorted((a, b) => b.times - a.times).flatMap(({ times, isBeside: _none, ...rows }): OpenRows[] => {
     const column = `${rows.object}.${rows.field}`
     if (columns.has(column)) return []
     columns.add(column)
@@ -112,13 +112,17 @@ export function withAllRows<Of extends Counted>({ said, objects }: Of, { object,
 
 /** The words "flag" and "mark" tell nothing of what is marked. */
 const OF_MARKS: ReadonlySet<string> = new Set(['is', 'has', 'flag', 'mark', 'marker', 'indicator', 'kennzeichen', 'markierung'])
+const wordsOfMark = ({ object, field }: Pick<Rows, 'object' | 'field'>, { objects }: Pick<MapForNumbers, 'objects'>): string[][] =>
+  [field.replaceAll('_', ' '), objects[object]!.fields[field]?.title ?? ''].map((name) => stemsOf(name).filter((one) => !OF_MARKS.has(one))).filter((all) => all.length > 0)
+/** What a sentence explains: "Test account" of "Test account. It counts nowhere." */
+const wordOf = (text: string): string => text.split('. ', 1)[0]!
+/** The names of this mark that stand in a sentence, in stems. */
+const marksIn = (text: string, rows: Pick<Rows, 'object' | 'field'>, map: Pick<MapForNumbers, 'objects'>): string[][] => { const said = new Set(stemsOf(text)); return wordsOfMark(rows, map).filter((all) => all.every((one) => said.has(one))) }
 /** "Without the orders of our test accounts" speaks of this mark and of these rows. */
-function speaksOf(text: string, { object, field }: Rows, table: BusinessObject, { objects, things }: Pick<MapForNumbers, 'objects' | 'things'>): boolean {
+function speaksOf(text: string, rows: Rows, table: BusinessObject, { objects, things }: Pick<MapForNumbers, 'objects' | 'things'>): boolean {
   const said = new Set(stemsOf(text))
-  const marked = objects[object]!
-  const ofMark = [field.replaceAll('_', ' '), marked.fields[field]?.title ?? ''].map((name) => stemsOf(name).filter((one) => !OF_MARKS.has(one))).filter((all) => all.length > 0)
-  const own = new Set([...ofMark.flat(), ...stemsOf(marked.title)])
-  return ofMark.some((all) => all.every((one) => said.has(one))) && stemsOf([table, ...Object.values(things).filter((one) => isPartOf(one, table))].map(({ title }) => title).join(' ')).some((one) => !own.has(one) && said.has(one))
+  const own = new Set([...wordsOfMark(rows, { objects }).flat(), ...stemsOf(objects[rows.object]!.title)])
+  return marksIn(text, rows, { objects }).length > 0 && stemsOf([table, ...Object.values(things).filter((one) => isPartOf(one, table))].map(({ title }) => title).join(' ')).some((one) => !own.has(one) && said.has(one))
 }
 
 /** The question to a person, with the numbers by their titles. */
@@ -129,12 +133,6 @@ export function sayRows({ object: id, field, values, like }: Omit<OpenRows, 'key
   return `"${like}" leaves out what ${which} in "${object?.title ?? id}". Does it count in ${listed(titles.map((one) => `"${one}"`), 'and')}?`
 }
 const listed = (all: readonly string[], joined: string): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} ${joined} ${all.at(-1)!}`)
-
-function homeIn({ thing: thingId, object: objectId }: SaidNumber, map: MapForNumbers): Home | null {
-  const thing = thingId === undefined ? null : map.things[thingId] ?? null
-  const object = map.objects[thing ? thing.in[leadingPart(thing)]!.object : objectId ?? '']
-  return object ? { thing, object } : null
-}
 
 /** Each value that no row may have, and each mark that none may carry, as all rows of the number have to fulfil it. */
 function leavesOut({ where }: SaidNumber, home: Home, map: MapForNumbers, names: ShownNames): Rows[] {

@@ -141,7 +141,7 @@ export function PersonalComposer({ workspace, org, slug, userId, draft, canAddRe
             {!error.gone && <button type="submit" className="min-h-8 rounded-lg px-2 font-medium text-accent hover:bg-accent-tint">{t('common.retry')}</button>}
           </div>
         )}
-        <div className="flex items-end gap-3 rounded-2xl border border-[color:var(--border-control)] bg-background py-2 pl-4 pr-2 shadow-elev-1 focus-within:border-focus">
+        <div className="flex items-end gap-3 rounded-2xl border border-[color:var(--border-control)] bg-background py-2 pl-4 pr-2 shadow-elev-1 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:-outline-offset-1 has-[textarea:focus-visible]:outline-focus">
           <textarea
             ref={input => {
               draft.input = input
@@ -152,6 +152,7 @@ export function PersonalComposer({ workspace, org, slug, userId, draft, canAddRe
             }}
             autoFocus
             rows={1}
+            enterKeyHint="send"
             dir="auto"
             className="min-h-9 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-copy text-foreground outline-none placeholder:text-tertiary [field-sizing:content] max-h-[25dvh]"
             aria-label={t('cloud.cowork.prompt')}

@@ -128,6 +128,26 @@ describe.skipIf(fixture.isMissing)('where a notice is least in the way', () => {
     expect(await placeOn(page, `<button>First</button><div tabindex="0" style="height: 2000px">A drawing</div>`, { then: tab(2) }), 'on a whole page').toBe('lower')
   }), 60_000)
 
+  test('on a phone three notices with long texts give way to what the keyboard is on, also to a place with many other buttons', () => fixture.open(async (page) => {
+    await page.setViewportSize({ width: 390, height: 700 })
+    const notice = (height: number, isSpread: boolean) => `<li data-sonner-toast data-removed="false" data-expanded="${isSpread}" style="height: ${height}px"></li>`
+    /** They lie outside the window, so that only their height counts. */
+    const notices = (isSpread: boolean, ...heights: number[]) => `<ol data-sonner-toaster style="position: fixed; top: 2000px">${heights.map((one) => notice(one, isSpread)).join('')}</ol>`
+    const many = Array.from({ length: 20 }, (_, at) => `<a href="#${at}" style="display: inline-block; width: 90px; height: 30px">Way ${at}</a>`).join('')
+    const ways = box('left: 0; right: 0; bottom: 0; padding: 12px 15px', SAVE.repeat(4))
+    /** So many pixels above a link lie the many others. */
+    const pageWith = (above: number) => `<div style="height: ${above}px; overflow: hidden">${many}</div><a href="#all" style="display: block; height: 26px; width: 140px">All simulated users</a><p style="height: 2000px">Words</p>${ways}`
+    const onAll = () => page.evaluate(() => document.querySelector<HTMLElement>('[href="#all"]')!.focus({ preventScroll: true, focusVisible: true } as FocusOptions))
+    const on = { count: 3, then: onAll }
+    expect(await placeOn(page, `${pageWith(330)}${notices(true, 110, 58, 110)}`, { count: 3 }), 'nobody is on it').toBe(64)
+    expect(await placeOn(page, `${pageWith(330)}${notices(true, 58, 58, 58)}`, on), 'three short ones have room below it').toBe(64)
+    expect(await placeOn(page, `${pageWith(330)}${notices(true, 110, 58, 110)}`, on), 'three long ones only over the ways at the foot').toBe('lower')
+    expect(await placeOn(page, `${pageWith(330)}${notices(true, 100, 100)}`, on), 'the third only comes now').toBe('lower')
+    expect(await placeOn(page, `${pageWith(330)}${notices(false, 110, 110, 110)}`, on), 'behind each other they have room').toBe(64)
+    expect(await placeOn(page, `${pageWith(450)}${notices(true, 58, 58, 58)}`, on), 'further down, where the top is the only place').toBe('upper 112')
+    expect(await placeOn(page, `${pageWith(450)}${notices(false, 250)}`, { ...on, count: 1 }), 'one as high as a list of errors').toBe('upper 112')
+  }), 60_000)
+
   test('it is never over the words that somebody writes', () => fixture.open(async (page) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     // the page can be scrolled, so the field alone is no reason; that somebody writes in it is one

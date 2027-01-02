@@ -97,7 +97,7 @@ test('an email with files is read with them, and one without stays as it was', a
   const found = await read(mail([{ name: 'order.csv', bytes: 'Part,Came\nPump,10' }, { name: 'claim.zip', bytes: zipFile([{ name: 'photo.heic', bytes: photo }, { name: 'note.txt', bytes: 'Two are missing.' }]) }, { name: 'empty.txt', bytes: '' }]), 'message/rfc822')
   expect(texts(found)).toEqual([['Claim 4711', expect.stringContaining('Please see the table.') as never], ['order.csv', '| Row | Part | Came |\n| --- | --- | --- |\n| 2 | Pump | 10 |'], ['claim.zip/note.txt, Line 1', 'Two are missing.']])
   expect(found).toMatchObject({ files: [{ name: '', parts: 1 }, { name: 'order.csv', parts: 1 }, { name: 'claim.zip/photo.heic', parts: 0 }, { name: 'claim.zip/note.txt', parts: 1 }], papers: [{ name: 'claim.zip/photo.heic', first: 1, count: 1 }] })
-  expect(found.kind === 'text' && found.notes).toEqual(['With the email came 3 files. The place of each part begins with the name of the file in which it stands.', '1 file attached to the message was not read: "empty.txt".'])
+  expect(found.kind === 'text' && found.notes).toEqual(['With the email came 3 files. The place of each part begins with the name of the file in which it stands.', '1 file attached to it was not read: "empty.txt".'])
   const alone = await read(mail([]), 'message/rfc822')
   expect([alone.files, alone.papers, alone.about]).toEqual([undefined, undefined, { holds: { files: 0 }, noticed: [] }])
 })

@@ -309,6 +309,23 @@ describe('three models', () => {
     expect(answer.text).not.toContain('S1')
   })
 
+  test('with more files than are measured, the one that the search finds is there wherever it stands in the alphabet, and the others are counted', async () => {
+    const p = await newProject()
+    const words = (n: number) => `How the warehouse counts its shelves, part ${n}.`
+    for (let n = 0; n < 1_050; n += 1) await addKnowledgeFile(w.t.admin, { orgId: A, projectId: p.id, name: `a-${String(n).padStart(4, '0')}.md`, createdBy: P.owner.userId, chunks: [{ path: [], text: words(n) }] })
+    await addKnowledgeFile(w.t.admin, { orgId: A, projectId: p.id, name: 'zz-vouchers.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'A voucher is paid out as a refund only when the shop closes.' }] })
+    // a file without a word is none that was left out
+    await addKnowledgeFile(w.t.admin, { orgId: A, projectId: p.id, name: 'empty.md', createdBy: P.owner.userId, chunks: [] })
+    const { detail } = await whole(p)
+    const [{ prompt }] = asked('answer') as [SpecAgentJobRequest]
+    expect(prompt).toContain('only when the shop closes')
+    expect(prompt).toContain(HANDBOOK)
+    expect(detail.sources).toContain('zz-vouchers.md')
+    // the page, the handbook and the one that was found are there; 1,050 files are not
+    expect(detail.sourcesLeftOut).toBe(1_050)
+    expect(prompt).toContain("1050 more of the project's documents did not fit here")
+  })
+
   test('the next answer of the chat knows what the models said, and the risks', async () => {
     const p = await newProject()
     const { chatId } = await whole(p)

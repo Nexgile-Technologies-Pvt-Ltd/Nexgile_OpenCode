@@ -1,0 +1,65 @@
+import { describe, expect, test } from 'bun:test'
+import { notWritten } from '../not-written.ts'
+
+const TODAY = '2026-12-31'
+const said = (question: string, query = 'SELECT claims FROM claim', lines: string[] = []): string | null => notWritten(question, query, lines, TODAY)?.said ?? null
+
+describe('what the question says in digits, and the query does not', () => {
+  test('is the code of one thing', () => {
+    for (const [question, code] of [
+      ['L-20: pieces in stock?', 'L-20'], ['How many pieces of lamp L-20 do we have?', 'L-20'], ['Stock of sku4711', 'sku4711'], ['What is open on INV-2026-001?', 'INV-2026-001'], ['Bestand der Lampe L-20', 'L-20'], ['L_20, please', 'L_20'],
+    ] as const) expect([question, said(question, "SELECT stock FROM stock WHERE during('2026')")]).toEqual([question, code])
+    for (const query of ["WHERE name = 'L-20'", "WHERE name LIKE '%L-20%'", "WHERE no = '000000000000000020'", "WHERE no = '20'", "WHERE name = 'L 020'"]) expect([query, said('Stock of L-20?', `SELECT stock FROM stock ${query}`)]).toEqual([query, null])
+    expect(said('Stock of L-20?', "SELECT stock FROM stock WHERE during('2026')")).toBe('L-20')
+  })
+  test('is a long number, however it is written', () => {
+    for (const [question, number] of [
+      ['Orders above 10,000 euros', '10,000'], ['Aufträge über 10.000 Euro', '10.000'], ['Commandes de plus de 10 000 euros', '10 000'], ['Turnover of customer 104233', '104233'], ['Orders above ١٠٬٠٠٠ euros', '10,000'],
+    ] as const) {
+      expect([question, said(question)]).toEqual([question, number])
+      expect([question, said(question, 'SELECT count(*) FROM order WHERE amount > 10000.00 OR no = 104233')]).toEqual([question, null])
+    }
+  })
+  test('and is called what it is, so that the model hears how such a thing is written', () => {
+    const is = (question: string) => notWritten(question, 'SELECT claims FROM claim', [], TODAY)?.is
+    expect(['Stock of L-20', 'above 10,000', 'within 14 days', 'within two weeks'].map(is)).toEqual(['code', 'number', 'span', 'span'])
+  })
+  test('is a span of time, in the words of six languages', () => {
+    for (const [question, span] of [
+      ['How many claims came within 14 days after the order?', '14 days'], ['How many claims came within two weeks?', 'two weeks'], ['Reklamationen innerhalb von 14 Tagen', '14 Tagen'], ['Reklamationen binnen zwei Wochen', 'zwei Wochen'],
+      ['Réclamations dans les 14 jours', '14 jours'], ['Reclamaciones en 14 días', '14 días'], ['Reclami entro due settimane', 'due settimane'], ['Reclamações em duas semanas', 'duas semanas'], ['A 14-day trial', '14-day'], ['Customers for more than 2 years', '2 years'],
+    ] as const) expect([question, said(question)]).toEqual([question, span])
+    expect(said('Claims within two weeks', 'SELECT count(*) FROM claim WHERE days_between(sent_on, written_at) <= 14')).toBeNull()
+    expect(said('Claims within 14 days', 'SELECT count(*) FROM claim WHERE days_between(sent_on, written_at) <= 14')).toBeNull()
+  })
+})
+
+describe('nothing is missing', () => {
+  test('where a number of the company says it in its own line', () => {
+    const line = '- lost_parcels: Lost parcels. Parcels that left us more than 30 days ago and have not arrived.'
+    expect(said('How many parcels left us more than 30 days ago?', 'SELECT lost_parcels FROM parcel')).toBe('30 days')
+    expect(said('How many parcels left us more than 30 days ago?', 'SELECT lost_parcels FROM parcel', [line])).toBeNull()
+    expect(said('Claims for every 1.000 orders', 'SELECT claims_per_thousand FROM order', ['- claims_per_thousand: Claims for each 1,000 orders.'])).toBeNull()
+  })
+  test('where the days are worked out already', () => {
+    const during = (days: string) => `SELECT count(*) FROM customer c WHERE NOT EXISTS (SELECT 1 FROM order o WHERE o.no = c.no AND during(o.ordered_on, '${days}'))`
+    expect(said('ordered nothing in the last 180 days of 2026', during('2026-07-05 to 2026-12-31'))).toBeNull()
+    expect(said('ordered nothing in the last 180 days of 2026', during('2026'))).toBe('180 days')
+    expect(said('nobody has called them in 90 days', "SELECT count(*) FROM customer WHERE called_on < '2026-10-02'")).toBeNull()
+    for (const days of ['last 6 months', '2026-07-01 to 2026-12-31', '2026-06-30 to 2026-12-31']) expect([days, said('nothing ordered for 6 months', during(days))]).toEqual([days, null])
+    for (const query of ["during('last 24 months')", "ordered_on >= '2024-12-31'", "during('2025 to 2026')"]) expect([query, said('nothing ordered for two years', query)]).toEqual([query, null])
+    expect(said('bought in each of the last three years', "during('2024') AND during('2025') AND during('2026')")).toBeNull()
+    expect(said('bought in each of the last three years', "during('2026')")).toBe('three years')
+  })
+  test('for a day, a year, a quarter, a place in a row and what is no code', () => {
+    for (const question of [
+      'Turnover on 31 December 2026', 'Turnover 11/2026', 'Turnover 2026-12-31', 'Turnover of 31.12.2026', 'Turnover Q3 2026', 'Umsatz im 3. Quartal 2026', 'Turnover H2 2026', 'Umsatz KW 12', 'Umsatz KW12', 'Turnover FY26', 'Turnover FY2026', 'the 5 largest customers', 'the top 10',
+      'Turnover of 2025 and 2026', 'the 1st order', 'How many days late are we?', 'one day', 'Turnover by month', 'Sales in the 2nd week', '', 'L-', 'two sites', 'Turnover with B2B customers', 'Sheets of A4',
+    ]) expect([question, said(question)]).toEqual([question, null])
+  })
+  test('and a long text is read in no time', () => {
+    const begin = performance.now()
+    for (const text of ['a'.repeat(20_000), '1'.repeat(20_000), '1,'.repeat(10_000), 'L-1-'.repeat(5_000), '10 '.repeat(7_000), `L${'-1'.repeat(10_000)}x`]) said(text, text)
+    expect(performance.now() - begin).toBeLessThan(1_000)
+  })
+})

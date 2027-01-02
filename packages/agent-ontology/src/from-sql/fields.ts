@@ -1,6 +1,7 @@
 /** From the columns of a table to the fields of a business object. */
-import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema } from '@nexgile/agent-spec/schema'
+import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema, type WrittenDay } from '@nexgile/agent-spec/schema'
 import { withoutStrange } from '@nexgile/agent-spec/signs'
+import { inLatin } from '@nexgile/agent-spec/writing'
 import type { ColumnDescription, TableDescription } from './describe.ts'
 import { speaksToModel } from '../orders.ts'
 import type { ProposedRight } from './meanings.ts'
@@ -8,7 +9,7 @@ import { looksPersonal } from './personal.ts'
 
 /** A field of an object as a draft has it: the shape, with where it lies. */
 export type FieldDraft = DataSchema & {
-  column?: string; personal?: boolean; ignore_changes?: boolean
+  column?: string; written?: WrittenDay; personal?: boolean; ignore_changes?: boolean
   // for questions in plain language (meanings.ts)
   agents_may?: ProposedRight; also?: string[]; examples?: (string | number)[]; value_words?: { word: string; values: (string | number)[] }[]
 }
@@ -21,9 +22,11 @@ export interface FieldsOfTable {
 }
 
 /** The shape of a column. Null when a package has no shape for it. */
-export function shapeOf(column: ColumnDescription): DataSchema | null {
+export function shapeOf(column: ColumnDescription): (DataSchema & { written?: WrittenDay }) | null {
   const nullable = column.nullable ? { nullable: true } : {}
   const text = (more: object = {}): DataSchema => ({ type: 'string', ...more, ...nullable })
+  // 0 and what is no day of the calendar are an empty field, also where the column itself always holds something
+  if (column.written) return { type: 'string', format: 'date', written: column.written.as, nullable: true }
   switch (column.kind) {
     case 'text': {
       const all = column.choices && [...new Set(column.choices)]
@@ -63,7 +66,7 @@ export function fieldNameOf(column: string, taken: ReadonlySet<string>): string 
   let name = column
   if (fieldNameProblem(name) !== null) {
     const letters: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue' }
-    name = column
+    name = inLatin(column)
       .normalize('NFC')
       .replace(/[äöüßÄÖÜ]/g, (letter) => letters[letter]!)
       .normalize('NFKD')

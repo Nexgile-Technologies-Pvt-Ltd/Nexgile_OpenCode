@@ -319,6 +319,47 @@ describe('what the answers teach', () => {
     expect(next.borders).toEqual(now.borders)
   }, 90_000)
 
+  test('a lesson takes no pair away from somebody who has it before them, or has decided it a moment before', async () => {
+    const keysOf = (lefts: Map<string, string>, left: string) => ({ from: [left], to: [lefts.get(left)!] })
+    /** The same wrong answers each time: of this kind of pairs no one is the same, so the program sorts others of the kind out. */
+    const teach = async (waits: ReturnType<typeof keysOf>[]): Promise<Map<string, string>> => {
+      const open = await pairs('look')
+      const wrong = [...open.keys()].slice(0, TEACHES_EVERY)
+      for (const [no, left] of wrong.entries()) {
+        const { taught } = await answer(keysOf(open, left), 'other', no === TEACHES_EVERY - 1 ? { waits } : {})
+        expect(taught).toBe(no === TEACHES_EVERY - 1)
+      }
+      for (const left of wrong) open.delete(left)
+      const now = [await pairs('look'), await pairs('same')]
+      for (const of of now) for (const left of of.keys()) open.delete(left)
+      return open
+    }
+    const gone = await teach([])
+    expect(gone.size).toBeGreaterThan(3)
+    const [first] = gone.keys()
+    const refused = await say(keysOf(gone, first!), 'same')
+    expect([refused.status, (refused.body as { error: { details: { reason: string } } }).error.details.reason]).toEqual([409, 'gone'])
+
+    // the same once more from the beginning, and three of them stand on the page of this person
+    await w.ok(call(admin, 'PUT', '/kept', { keep: false }))
+    await w.ok(call(admin, 'PUT', '/kept', { keep: true }))
+    await work()
+    w.x.w.clock.now += 120_000
+    const three = [...gone.keys()].slice(0, 3)
+    const now = await teach([...three.map((left) => keysOf(gone, left)), { from: ['nobody'], to: ['nothing'] }])
+    expect([...now.keys()].sort()).toEqual([...gone.keys()].filter((left) => !three.includes(left)).sort())
+    const { same, look: left, none } = (await match()).kept!.numbers!
+    expect(same + left + none).toBe(1_200)
+    expect([(await pairs('same')).size, (await pairs('look')).size]).toEqual([same, left])
+    const [one, two, later] = three.map((key) => keysOf(gone, key))
+    expect((await answer(one!, 'same')).same).toBe(same + 1)
+    expect((await answer(two!, 'other')).none).toBe(none + 1)
+    expect(await answer(later!, 'later')).toMatchObject({ id: null, look: left - 2 })
+    expect((await answers()).answers.filter(({ from }) => three.includes(from[0]!)).map(({ said }) => said).sort()).toEqual(['other', 'same'])
+    // more than a page can have before it is no answer
+    expect((await say(one!, 'same', { waits: Array.from({ length: 61 }, () => one) })).status).toBe(400)
+  }, 90_000)
+
   test('a border that somebody wrote into the match and another one approved stays', async () => {
     await w.x.w.t.admin`update company_match_keeps set lessons = ${{ sure: 0.8, says: { all: 3 } }}::jsonb, taught_at = now()`
     expect((await match()).borders).toEqual({ sure: 0.8, look: 0.6 })

@@ -367,12 +367,17 @@ export class BigQuery implements Warehouse {
     }
   }
 
-  /** Whether rules for rows or masks had a part in an answer. The answer itself does not say so, and its job does, once it has ended. */
+  /** Whether rules for rows or masks had a part in an answer. The answer itself does not say so, and its job does, once it has ended. Undefined: nobody knows. The answer is there, and stays good. */
   private async hidden(jobId: string, signal: AbortSignal): Promise<Answer['hides']> {
-    const said = await this.caller.call({ method: 'GET', path: `${this.path}/jobs/${jobId}`, query: { location: this.settings.location, fields: 'statistics(rowLevelSecurityStatistics,dataMaskingStatistics)' } }, signal, true)
-    if (said.status !== 200) return undefined
-    const { rowLevelSecurityStatistics: rows, dataMaskingStatistics: values } = (said.body as Job).statistics ?? {}
-    return { rows: rows?.rowLevelSecurityApplied === true, values: values?.dataMaskingApplied === true }
+    try {
+      const said = await this.caller.call({ method: 'GET', path: `${this.path}/jobs/${jobId}`, query: { location: this.settings.location, fields: 'statistics(rowLevelSecurityStatistics,dataMaskingStatistics)' } }, signal, true)
+      if (said.status !== 200) return undefined
+      const { rowLevelSecurityStatistics: rows, dataMaskingStatistics: values } = (said.body as Job).statistics ?? {}
+      return { rows: rows?.rowLevelSecurityApplied === true, values: values?.dataMaskingApplied === true }
+    } catch (error) {
+      if (signal.aborted) throw error
+      return undefined
+    }
   }
 
   private async end(jobId: string, signal: AbortSignal): Promise<void> {

@@ -17,7 +17,7 @@ const WINDOWS = [
   {
     window: 'on a phone',
     size: PHONE,
-    pages: (home: string, project: string, feedback: string): string[] => [home, `${home}/skills-library`, `${project}/demands`, `${project}/items/roadmap`, `${project}/knowledge`, `${project}/requests`, `${project}/new`, `${project}/feedback/${feedback}`],
+    pages: (home: string, project: string, feedback: string): string[] => [home, `${home}/skills-library`, `${project}/demands`, `${project}/features`, `${project}/items/roadmap`, `${project}/knowledge`, `${project}/requests`, `${project}/new`, `${project}/feedback/${feedback}`],
   },
   {
     // beside the text stands what needs the person, above the chat with the agent
@@ -63,6 +63,23 @@ test('the buttons at the end of a bar, and what stands in a line above a list, d
   // on a phone the time of the count goes into the menu, which comes with it
   await page.setViewportSize(PHONE)
   await test.step('results', async () => found.push(...(await moves(page, `${project}/results`, 8, { asideIn: 'main' }))))
+  expect(found).toEqual([])
+})
+
+test('a part of the map that opens by its address takes its room at once, and a line above the filter of a list comes before the filter', async ({ browserName, bigProject }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium measures what moves')
+  test.setTimeout(300_000)
+  const shop = await bigProject()
+  const { page } = shop.team.owner
+  const project = specsPaths.project(shop.team.orgSlug, shop.project.key)
+  await page.setViewportSize(COMPUTER)
+  await page.goto(`${project}/design?view=list`)
+  const sheet = new URL((await page.locator('a[href*="sheet=box"]').first().getAttribute('href'))!, page.url()).searchParams.get('sheet')!
+  const found: string[] = []
+  for (const order of [2, 3, 7]) {
+    await test.step(`the part of the map, order ${order}`, async () => found.push(...(await moves(page, `${project}/design?sheet=${encodeURIComponent(sheet)}`, order, { asideIn: 'main', part: '[data-box-sheet]' }))))
+    await test.step(`the requests, order ${order}`, async () => found.push(...(await moves(page, `${project}/requests?side=received`, order, { part: '[data-request-closed]' }))))
+  }
   expect(found).toEqual([])
 })
 

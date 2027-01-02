@@ -7,6 +7,7 @@ import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import { Conversations, type ConversationsOptions, LiveTalks, type TalksElsewhere, talksOf } from '@nexgile/agent-runtime/conversations'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store, WholeRoom } from '@nexgile/agent-runtime/store'
+import { whereWaits } from '@nexgile/agent-runtime/waiting'
 import { choicesNow } from './area-settings/connection-choices.ts'
 import type { DaysOfArea } from './closed-areas.ts'
 import { type ConnectionsNow, headersPassedOn } from './connectors-part.ts'
@@ -71,7 +72,7 @@ export function createConversations({ settings, closedAreas, areaSettings, conne
     },
     isTest: settings.development !== null,
   })
-  return { conversations, part: conversationsPart(() => settings.areas.flatMap(({ id }) => (hasFeature(settings, id, 'chat') ? [id] : [])), (hear) => onParts(areaSettings, hear), conversations, live, clock, log) }
+  return { conversations, part: conversationsPart(() => settings.areas.flatMap(({ id }) => (hasFeature(settings, id, 'chat') ? [id] : [])), (hear) => onParts(areaSettings, hear), { store, conversations, live, clock, log }) }
 }
 
 /** How often the runs of answers are looked for that somebody has stopped and that nobody ends, because their program is gone. */
@@ -80,16 +81,19 @@ const LOOK_MS = 10_000
 const FOLD_EVERY = 6
 
 /** `areas`: those in which people talk with agents now. Until there is one, nothing of this works at all. */
-function conversationsPart(areas: () => readonly string[], onChange: (hear: () => void) => () => void, conversations: Conversations, live: LiveTalks, clock: Clock, log: Log): Part {
+function conversationsPart(areas: () => readonly string[], onChange: (hear: () => void) => () => void, { store, conversations, live, clock, log }: { store: Store; conversations: Conversations; live: LiveTalks; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   const { signal } = stopped
   let work = Promise.resolve()
+  const where = whereWaits({ store, clock }, 'conversations.where', ['stoppedAnswers'])
 
   const run = async (): Promise<void> => {
     for (let round = 1; !signal.aborted; round++) {
-      for (const area of areas()) {
+      const all = areas()
+      const waits = new Set(await where.among(all))
+      for (const area of all) {
         try {
-          await conversations.endStopped(area)
+          if (waits.has(area)) await conversations.endStopped(area)
           if (round % FOLD_EVERY === 0) while (!signal.aborted && (await conversations.foldEvents(area)) > 0);
         } catch (error) {
           log.warn('conversations_not_looked_at', { area, ...errorWords(error) })

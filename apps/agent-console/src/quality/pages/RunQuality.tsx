@@ -19,7 +19,8 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { SeverityMark } from '../../ui/SeverityMark.tsx'
 import { type Wrong, WrongChoice } from '../../ui/WrongChoice.tsx'
-import { hiddenText, isLowResult, type JudgedRun, problemText, resultText, scoreIn, worstFirst } from '../words.ts'
+import { isLowResult, problemText, resultText, scoreIn, worstFirst } from '../results.ts'
+import { hiddenText, type JudgedRun } from '../words.ts'
 import { WholeTalk } from './AtItsPlace.tsx'
 import { ToPlace } from './ToPlace.tsx'
 
@@ -104,7 +105,7 @@ function Judged({ area, one, isAlone }: { area: string; one: JudgedRun; isAlone:
         {score === null ? (
           <span>{state === 'waits' ? t('quality.runs.waits') : `${t('quality.runs.notJudged')} ${problem === null ? '' : problemText(texts, problem)}`}</span>
         ) : (
-          <span className="font-semibold">{t('quality.score', { score: scoreIn(language, score) })}</span>
+          <span className="font-semibold">{t('quality.result.score', { score: scoreIn(language, score) })}</span>
         )}
         {why !== 'sample' && <span className="text-secondary"> · {t(`quality.runs.because.${why}`)}</span>}
       </p>

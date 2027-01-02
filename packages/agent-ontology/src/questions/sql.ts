@@ -8,6 +8,7 @@ import type { ColumnSort } from '../from-sql/plain.ts'
 import type { AskedEngine } from '../from-sql/describe.ts'
 import { dayOfOldCalendar, type DayRead } from './clock.ts'
 import { APP_SQL } from './duckdb.ts'
+import { bigqueryDay, databricksDay, type DayOfWritten, mysqlDay, oracleDay, postgresDay, redshiftDay, snowflakeDay, sqlserverDay } from './written-day.ts'
 
 /** By which clock a column writes its times. `instant`: it knows its zone. `local`: it has the time of a wall clock. `day`: it holds days alone. */
 export type TimeSort = 'instant' | 'local' | 'day'
@@ -68,6 +69,10 @@ export interface QuestionSql {
   timeSort(sort: ColumnSort): TimeSort
   /** `infinity`, days after the year 9999 and days before the year 1 can stand in its columns. They count as the last day and the first one there is, and nobody can subtract or write them. */
   isEndless?: true
+  /** The day of a column that keeps it in digits, such as 20270331. No value where they are no day of the calendar. */
+  writtenDay: DayOfWritten
+  /** A text in such a column is neither smaller nor larger than another one. */
+  hasNoOrder?(type: string): boolean
   /** `2027-03-31` as a day. */
   fixedDay(day: string): string
   /** `2027-03-31 22:00:00` as a time that is compared with this column. Of an `instant` it is the time in UTC. */
@@ -146,7 +151,8 @@ const postgres: QuestionSql = {
     return sort.type.startsWith('numeric(') ? `${name} <> 'NaN'` : sort.type.startsWith('numeric') ? within(name, '-1e131071', '1e131071') : within(name, "'-Infinity'", "'Infinity'")
   },
   holdsNone: ({ type }) => (type.startsWith('numeric(') ? 'beside the empty' : /^(?:real|double precision|numeric)/.test(type) ? 'at both ends' : null),
-  same: (name, sort, text) => `${postgres.text(name, sort)} = ${text()}`,
+  // whoever gave a column this type said that capitals do not count in it, and each report of the company counts it so
+  same: (name, sort, text) => (CITEXT.test(sort.type) ? `lower(${postgres.text(name, sort)}) = lower(${text()})` : `${postgres.text(name, sort)} = ${text()}`),
   ownType: ({ kind, type }, text, place) => (kind === 'integer' ? wholeIn(text) : kind === 'uuid' ? uuidIn(text, 'uuid') : /^character\(/.test(type) ? `${place()}::text::bpchar` : CITEXT.test(type) ? `${place()}::text::${type}` : null),
   // a question looks for nothing outside of the schemas that it names, and the equal sign of this type lives in the schema of the type
   isOne: (name, { type }, values) => {
@@ -171,6 +177,7 @@ const postgres: QuestionSql = {
   divided: (left, right) => `(${left})::numeric / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => postgresDay(postgres.text)(name, sort, written),
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (postgres.timeSort(sort) === 'instant' ? `timestamptz '${time}+00'` : `timestamp '${time}'`),
   inUtc: (name) => `(${name} at time zone 'UTC')`,
@@ -233,6 +240,7 @@ const mysql: QuestionSql = {
   divided: (left, right) => `cast(${left} as decimal(65, 20)) / nullif(${right}, 0)`,
   yes: (name) => `${name} <> 0`,
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp/i.test(type) ? 'instant' : 'local'),
+  writtenDay: mysqlDay,
   fixedDay: (day) => `date '${day}'`,
   // the session has the clock of UTC
   fixedTime: (time) => `timestamp '${time}'`,
@@ -281,6 +289,8 @@ const sqlserver: QuestionSql = {
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
   yes: (name) => `${name} = 1`,
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^datetimeoffset/i.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => sqlserverDay(sqlserver.text)(name, sort, written),
+  hasNoOrder: isLongText,
   fixedDay: (day) => `cast('${day}' as date)`,
   fixedTime: (time, sort) => (sqlserver.timeSort(sort) === 'instant' ? `cast('${time.replace(' ', 'T')}+00:00' as datetimeoffset(0))` : `cast('${time.replace(' ', 'T')}' as datetime2(0))`),
   inUtc: (name) => `cast(switchoffset(${name}, 0) as datetime2)`,
@@ -320,6 +330,8 @@ const oracle: QuestionSql = {
   yes: (name, { type }) => (/^BOOLEAN/i.test(type) ? name : `${name} <> 0`),
   // `DATE` has a time there
   timeSort: ({ type }) => (/ZONE/i.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => oracleDay(oracle.text)(name, sort, written),
+  hasNoOrder: isClob,
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (oracle.timeSort(sort) === 'instant' ? `timestamp '${time} +00:00'` : /^DATE/i.test(sort.type) ? `to_date('${time}', 'YYYY-MM-DD HH24:MI:SS')` : `timestamp '${time}'`),
   inUtc: (name) => `sys_extract_utc(${name})`,
@@ -353,6 +365,7 @@ const snowflake: QuestionSql = {
   divided: (left, right) => `cast(${left} as number(38, 12)) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp_l?tz/i.test(type) ? 'instant' : 'local'),
+  writtenDay: snowflakeDay,
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (snowflake.timeSort(sort) === 'instant' ? `cast('${time} +00:00' as timestamp_tz)` : `cast('${time}' as timestamp_ntz)`),
   inUtc: (name) => `cast(convert_timezone('UTC', ${name}) as timestamp_ntz)`,
@@ -386,6 +399,7 @@ const databricks: QuestionSql = {
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp(?!_ntz)/i.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => databricksDay(databricks.text)(name, sort, written),
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (databricks.timeSort(sort) === 'instant' ? `cast('${time}Z' as timestamp)` : `cast('${time}' as timestamp_ntz)`),
   inUtc: (name) => `convert_timezone('UTC', ${name})`,
@@ -419,6 +433,7 @@ const bigquery: QuestionSql = {
   divided: (left, right) => `cast(${left} as bignumeric) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^TIMESTAMP/i.test(type) ? 'instant' : 'local'),
+  writtenDay: bigqueryDay,
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (bigquery.timeSort(sort) === 'instant' ? `timestamp '${time}+00:00'` : `datetime '${time}'`),
   inUtc: (name) => `datetime(${name}, 'UTC')`,
@@ -453,6 +468,7 @@ const redshift: QuestionSql = {
   divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
   yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
   timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/i.test(type) ? 'instant' : 'local'),
+  writtenDay: (name, sort, written) => redshiftDay(redshift.text)(name, sort, written),
   fixedDay: (day) => `cast('${day}' as date)`,
   fixedTime: (time, sort) => (redshift.timeSort(sort) === 'instant' ? `cast('${time}+00' as timestamptz)` : `cast('${time}' as timestamp)`),
   inUtc: (name) => `(${name} at time zone 'UTC')`,
@@ -467,3 +483,10 @@ const redshift: QuestionSql = {
 }
 
 export const QUESTION_SQL: Readonly<Record<AskedEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift, ...APP_SQL }
+
+const { isOne: _, ...withoutOwnSign } = postgres
+/**
+ * For a program that reads each statement before it sends it, and lets nothing through that can have a function of the company behind it, as an equal sign of a schema can. A value without a type takes
+ * the one of the column beside it, so PostgreSQL finds the sign of such a type by itself where its schema is in the path of the account. Where it is not, both are compared as texts.
+ */
+export const CHECKED_SQL: typeof QUESTION_SQL = { ...QUESTION_SQL, postgresql: { ...withoutOwnSign, ownType: (sort, text, place) => (CITEXT.test(sort.type) ? place() : postgres.ownType!(sort, text, place)) } }

@@ -112,7 +112,7 @@ test('a change of a number is seen before it counts, stands in the versions, and
   await expect(page.locator('[data-versions]')).toHaveAttribute('data-versions', '4')
   await expect(page.locator('[data-version="4"] [data-is-now]')).toBeVisible()
   await expect(comparison(page)).toHaveAttribute('data-comparison', '3-4')
-  await expect(comparison(page).locator('[data-changed="number/turnover"]')).toContainText('It now counts only the rows where state is “paid”.')
+  await expect(comparison(page).locator('[data-changed="number/turnover"]')).toContainText('It now counts only the rows where State is “paid”.')
   expect(sameAs(await values(page))).toEqual(wanted)
   // the word rests on it
   await expect(page.locator('[data-who-uses] [data-use="map"]')).toContainText('Takings')

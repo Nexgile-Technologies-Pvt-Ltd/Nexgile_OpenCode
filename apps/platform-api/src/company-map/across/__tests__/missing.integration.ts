@@ -68,6 +68,28 @@ describe('an answer over two sources', () => {
     }
     expect(await ofOpen()).toEqual({ rows: [[openTurnover()]], partners: { missing: [], notCounted: [] }, extra: [['ERP', 'ok']] })
   }, 30_000)
+  test('counts them also where there are more than fit into one question to a source, so that it is asked several times', async () => {
+    const [from, many] = [700_000, 2_100]
+    const each = `from generate_series(${from + 1}, ${from + many}) n`
+    await a.crmShop.admin.query(`insert into sales.accounts select 'C-' || n, 'Made up ' || n, 'North', n || '@buyers.test' ${each}`)
+    await a.crmShop.admin.query(`insert into sales.complaints select n, 'C-' || n, 'open' ${each}`)
+    await a.erpShop.admin.query(`insert into sales.debtors select lpad(n::text, 10, '0'), 1000 ${each}`)
+    // a list that is known to be large is asked for its numbers, and not for all of its rows
+    const known = (rows: number) => a.sql`update data_tables set row_count = ${rows} where connection_id = ${a.erp.id} and name = 'debtors'`
+    await known(1_000_000)
+    try {
+      expect(await ofOpen()).toEqual({ rows: [[openTurnover()]], partners: { missing: [], notCounted: [] }, extra: [['ERP', 'ok']] })
+      await a.erpShop.admin.query(`delete from sales.debtors where customer_no::bigint > ${from + 2_000}`)
+      const { partners } = await ofOpen()
+      expect(partners.notCounted).toEqual([])
+      expect(partners.missing).toContainEqual(expect.objectContaining({ in: 'CRM', partner: 'Customer', partnerIn: 'ERP', without: 100 }))
+    } finally {
+      await known(CUSTOMERS)
+      await a.crmShop.admin.query(`delete from sales.complaints where id > ${from}`)
+      await a.crmShop.admin.query(`delete from sales.accounts where account_no = any(select 'C-' || n ${each})`)
+      await a.erpShop.admin.query(`delete from sales.debtors where customer_no::bigint > ${from}`)
+    }
+  }, 60_000)
   test('gives the number all the same where only the count of them fails, and says that nobody counted', async () => {
     await a.erpShop.admin.query(`revoke select on sales.debtors from ${a.erpShop.reader}`)
     try {
@@ -128,6 +150,13 @@ describe('whoever may see only some of the partners', () => {
     expect((await a.sent(question.id)).map(({ name }) => name).sort()).toEqual(['CRM', 'ERP'])
     // neither is the border a way to hear of it
     await withStrangers(900, async () => expect((await a.ask(BY_REGION)).answer!.partners.notCounted).toHaveLength(1))
+  }, 60_000)
+  test('and who looks after the connection, and gets every row of a table for which nobody has said yet who sees which, is told', async () => {
+    await a.set(a.crm, { rows: { by: 'column', tables: [{ schema: 'sales', name: 'complaints', sees: 'all', column: null, is: null, field: null }] } })
+    expect((await a.ask(BY_REGION)).question).toMatchObject({ state: 'refused', reason: 'part' })
+    const { answer } = await a.ask(BY_REGION, { who: a.admin })
+    expect(answer!.partners).toMatchObject({ missing: [{ ...INVOICE, without: STRANGERS, keys: 2, level: 'below' }], notCounted: [] })
+    expect(answer!.notes.join(' ')).not.toContain('may see only some rows there')
   }, 60_000)
   const notSeen = (of: string, partner: string): string => `Where a row of "${of}" has no "${partner}" here, there can be one that the person who asks may not see: they see only some rows of "${partner}".`
   const saysOf = async (question: string): Promise<[rows: unknown, says: string[]]> => { const { answer } = await a.ask(question); return [answer!.rows, answer!.notes.filter((note) => note.startsWith('Where a row'))] }

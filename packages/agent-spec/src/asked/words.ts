@@ -1,8 +1,9 @@
 /** The words of a question, and what they fit: a table, a column, or an example of a right answer. No language of its own, only letters and endings. */
 import type { ObjectField } from '../schema/objects.ts'
+import { isArabic, isArabicFormOf, isDense, plainForm, writtenWords } from '../writing/index.ts'
 
-export const fold = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss').trim()
-export const wordsOf = (text: string): string[] => fold(text).match(/[\p{L}\p{N}]+/gu) ?? []
+export const fold = (text: string): string => plainForm(text).trim()
+export const wordsOf = (text: string): string[] => writtenWords(fold(text))
 /** `words` of a column of an answer: the word of each value that has one for itself. Of several the first one that somebody wrote counts. */
 export function wordsFor(field: ObjectField): { words?: Record<string, string> } {
   const own = ('value_words' in field ? (field.value_words ?? []) : []).flatMap(({ word, values }) => (values.length === 1 ? [[String(values[0]), word] as const] : []))
@@ -31,13 +32,19 @@ export const sayWords = (columns: ReadonlyArray<{ title: string; words?: Readonl
 export function isWordFor(a: string, b: string): boolean {
   if (a === b) return true
   const [short, long] = a.length <= b.length ? [a, b] : [b, a]
-  return isFormOf(a, b) || (short.length >= 5 && (long.startsWith(short) || (long.endsWith(short) && long.length - short.length > 2)))
+  return isFormOf(a, b) || ((short.length >= 5 || isHangul(short)) && (long.startsWith(short) || (long.endsWith(short) && (long.length - short.length > 2 || isHangul(short)))))
 }
-/** With no more than another ending. */
-function isFormOf(a: string, b: string): boolean {
+/** Two signs of Korean are a word, and it writes its words together as German does. */
+const isHangul = (word: string): boolean => /^\p{Script=Hangul}{2,}$/u.test(word)
+/** With no more than another ending: "order" and "orders", Italian "fattura" and "fatture", Portuguese "devolução" and "devoluções". */
+export function isFormOf(a: string, b: string): boolean {
+  if (isArabicFormOf(a, b)) return true
   const [short, long] = a.length <= b.length ? [a, b] : [b, a]
-  return a === b || (short.length >= 3 && long.length - short.length <= 2 && long.startsWith(short))
+  if (short.length < 3 || long.length - short.length > 2 || isHangul(short)) return false
+  return long.startsWith(short) || (short.length >= 5 && ((long.length === short.length && VOWEL_AT_END.test(a) && VOWEL_AT_END.test(b) && a.slice(0, -1) === b.slice(0, -1)) || (short.endsWith('ao') && /(?:oes|aes|aos)$/.test(long) && short.slice(0, -2) === long.slice(0, -3))))
 }
+const VOWEL_AT_END = /[aeio]$/
+const beginOf = (word: string): string => (isArabic(word) ? '' : word.slice(0, 3))
 
 export interface Term {
   words: string[]
@@ -45,18 +52,23 @@ export interface Term {
 }
 export class Question {
   private readonly words: ReadonlySet<string>
-  private readonly text: string
+  /** All words in their order, and where those stand that begin with the same three letters: a form of a word does, but not in Arabic. */
+  private readonly all: readonly string[]
+  private readonly at = new Map<string, number[]>()
 
   constructor(said: readonly string[]) {
     // "DE" is a value and "in" is none
-    this.words = new Set(said.flatMap((text) => text.match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => word.length > 2 || /^[\p{Lu}\p{N}]{2}$/u.test(word)).map(fold))
-    this.text = ` ${said.flatMap(wordsOf).join(' ')} `
+    this.words = new Set(said.flatMap(writtenWords).filter((word) => word.length > 2 || /^[\p{Lu}\p{N}]{2}$/u.test(word) || isDense(word)).map(fold))
+    this.all = said.flatMap(wordsOf)
+    for (const [at, word] of this.all.entries()) { const begin = beginOf(word); const places = this.at.get(begin); if (places) places.push(at); else this.at.set(begin, [at]) }
   }
 
-  /** The word itself, and not one that is only made with it. */
+  /** The word itself, and not one that is only made with it. Of several words each may have another ending: "active customers", "clients actifs". */
   has(word: string): boolean {
     const parts = wordsOf(word)
-    return parts.length === 1 ? [...this.words].some((one) => isFormOf(one, parts[0]!)) : this.text.includes(` ${parts.join(' ')} `)
+    if (parts.length === 0) return false
+    if (parts.length === 1) return [...this.words].some((one) => isFormOf(one, parts[0]!))
+    return (this.at.get(beginOf(parts[0]!)) ?? []).some((from) => parts.every((part, at) => { const said = this.all[from + at]; return said !== undefined && isFormOf(said, part) }))
   }
 
   /** Of one word that is made of several, the last one: "Jahresumsatz" is an "Umsatz", and "Umsatzsteuer" is none. */

@@ -7151,6 +7151,7 @@ starts:
         labels: [UNREAD, IMPORTANT, CATEGORY_PERSONAL, INBOX]
         text: Two more, please.
         files: []
+        isAutomatic: false
   document-changed:
     - input: {folder: "1cUq4xm153dbHE2yUNeMey1IlcyqmmeLb"}
       ask:

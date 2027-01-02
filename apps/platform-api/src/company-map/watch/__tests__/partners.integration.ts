@@ -213,6 +213,8 @@ describe('what is no change', () => {
   test('a source that is away is asked again three times, and then in the next night', async () => {
     const at = await w.customers()
     await at.minute()
+    // from noon on: the four hours of this test do not reach the night, whenever it runs
+    await w.pass(DAY - ((w.x.w.clock.now + DAY / 2) % DAY))
     await w.change(at.made.crm.id, { isPaused: true })
     expect(await at.night()).toEqual({ [at.name]: 'away' })
     for (const tries of [2, 3]) {

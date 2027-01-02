@@ -541,7 +541,10 @@ test('a long list pages with Load more, names that look like markup stay text, a
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('person-1@example.test')
   await role.selectOption('')
+  // 'person' finds 50 on the first page too: the list without a search comes a moment later, and would begin anew under "Load more"
+  const everybody = page.waitForResponse((one) => /\/members\?/.test(one.url()) && !/[?&](q|role)=/.test(one.url()))
   await search.clear()
+  await everybody
   await expect(rows).toHaveCount(50)
   const more = page.getByRole('button', { name: en('web.settings.table.loadMore') })
   // Load more with the keyboard: the new rows push the button out of sight, so the first of them has the focus

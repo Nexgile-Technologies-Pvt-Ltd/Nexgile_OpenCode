@@ -144,6 +144,26 @@ describe('a query about a number over several sources', () => {
       const { overThings: _, ...alone } = over
       expect(refused('SELECT kilos, letters FROM order', alone)).toContain('"letters" is worked out from letter, which is not in this query.')
     })
+    test('whose table is not in the query hear of what is wrong, and not of this table: it is not missing', () => {
+      const says = (query: string): string => refused(query, over)
+      for (const [query, real] of [
+        ['SELECT regin, kilos FROM customer GROUP BY regin', 'Did you mean region?'],
+        ["SELECT kilos FROM customer WHERE EXISTS (SELECT 1 FROM letter l WHERE l.reason = 'late')", 'bring'],
+        ["SELECT region, letters FROM customer WHERE regoin = 'North' GROUP BY region", 'Did you mean region?'],
+      ] as const) expect([query, says(query).includes(real), says(query).includes('is worked out from')]).toEqual([query, true, false])
+    })
+    test('with EXISTS behind them hear of what is wrong in it, and not that it may not stand there', () => {
+      const said = refused("SELECT channel, letters FILTER (WHERE EXISTS (SELECT 1 FROM order o WHERE o.order_no = letter.order_ref AND o.chanel = 'web')) / letters AS share FROM letter GROUP BY reason", over)
+      expect([said.includes('"chanel"'), said.includes('stand in WHERE')]).toEqual([true, false])
+    })
+    test('that count the rows of a table are named to whoever counts them beside another number', () => {
+      expect(refused('SELECT region, kilos, letters, count(*) FROM customer c JOIN letter l ON l.client_ref = c.account_no GROUP BY region', over)).toContain('The rows of letter are counted by letters: write that in place of count(*).')
+      expect(refused('SELECT channel, orders, count(*) FROM order GROUP BY channel')).toContain('The rows of order are counted by orders: write that in place of count(*).')
+      // nobody has a number for these
+      expect(refused('SELECT region, orders, count(*) FROM customer GROUP BY region')).not.toContain('are counted by')
+      // that is a number of the company, and it takes the condition in its FILTER
+      expect(asked('SELECT count(*) FILTER (WHERE EXISTS (SELECT 1 FROM order o WHERE o.order_no = claim.order_ref)) FROM claim').used.numbers).toEqual(['claims'])
+    })
     test('say what is wrong', () => {
       expect(refused('SELECT regin, kilos, letters FROM customer GROUP BY regin', over)).toContain('Did you mean region?')
       expect(refused('SELECT kilos, letters, sum(pieces) FROM order_line', over)).toContain('"sum" goes through the rows of a table')
@@ -231,6 +251,8 @@ describe('refused, with the reason', () => {
     'a split that counts an order once for each of its lines': ['SELECT p."group", turnover FROM product p GROUP BY 1', 'counted_twice: "Turnover" cannot be split by "group". One row of "Orders" can have several of "Order lines", so it would count once for each of them.'],
 'rows that are chosen in OR': ["SELECT turnover FROM customer c WHERE c.region = 'North' OR EXISTS (SELECT 1 FROM letter l WHERE l.client_ref = c.account_no)", 'never inside of OR'],
     'rows that are chosen without a link of the map': ['SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM letter l WHERE l.reason = c.region)', 'No link of the map brings l together with c'],
+    'two columns that both name an order, and no link between them': ['SELECT turnover FROM customer c WHERE EXISTS (SELECT 1 FROM letter l JOIN order_line p ON l.order_ref = p.order_no WHERE l.client_ref = c.account_no)', 'Both lead to order. Bring it in between: JOIN order ON order.order_no = l.order_ref, and then order.order_no = p.order_no in place of l.order_ref = p.order_no.'],
+    'the same where the order is there already': ['SELECT count(*) FROM letter l JOIN order o ON o.order_no = l.order_ref JOIN order_line p ON l.order_ref = p.order_no', 'Both lead to order. Write o.order_no = l.order_ref and o.order_no = p.order_no in place of l.order_ref = p.order_no.'],
     'rows that are chosen by a thing to which the number does not lead': ['SELECT claims FROM product p WHERE EXISTS (SELECT 1 FROM order_line l WHERE l.product_no = p.product_no)', 'The rows of "Claims" cannot be chosen by "Products".'],
     'a condition to which one of the sums does not lead': ["SELECT claims_per_thousand FROM order_line l WHERE l.product_no = 'A'", 'counted_twice: The rows of "Claims" cannot be chosen by "product_no".'],
     'a table that says nothing': ['SELECT turnover FROM customer JOIN claim', 'unknown_link: "Claims" takes no part in "Turnover".'],
@@ -239,8 +261,9 @@ describe('refused, with the reason', () => {
     'two spans of time in one line': ["SELECT date_trunc('year'), date_trunc('month'), orders GROUP BY 1, 2", 'One line stands for one span of time here.'],
     'the same month of several years': ['SELECT month(o.ordered_on), orders FROM order o GROUP BY 1', 'The same month of several years cannot be brought together here.'],
     'times that exclude each other': ["SELECT orders FROM order WHERE during('2025') AND during('2026')", 'never_equal: No day lies in all of these times.'],
-    'days inside of OR': ["SELECT orders FROM order WHERE during('2025') OR channel = 'web'", 'during without a column is about the own day of each number.'],
+    'days inside of OR': ["SELECT orders FROM order WHERE during('2025') OR channel = 'web'", "For a number at two times give each of them its own FILTER: turnover FILTER (WHERE during('2026-12')) AS now"],
     'a sum of its own beside it': ['SELECT sum(shipping), orders FROM order', 'not_allowed: "sum" goes through the rows of a table, and "Orders" has brought its own rows'],
+    'the highest value of a column beside it': ['SELECT orders FROM order GROUP BY region HAVING orders > max(shipping)', 'To hold it against shipping, add up its rows yourself: orders is count() of the rows with'],
     'a sum of a number': ['SELECT avg(claims_per_thousand) FROM customer', '"avg" goes through the rows of a table'],
     'a column beside it that is in no group': ['SELECT region, country, orders FROM customer GROUP BY region', 'Put it into GROUP BY, or take it out.'],
     'a column that may not be a group': ['SELECT order_no, orders FROM order GROUP BY order_no', 'Nothing may be grouped by "order_no"'],
@@ -405,6 +428,16 @@ describe('what a model is told', () => {
     // what most of them have in common is said once
     expect(all).toContain('Numbers of the company that are made of several systems. Split by the columns of order and customer, and by months and days.')
     expect(all).toContain('- turnover (in EUR): Turnover. It is sum(net_amount) of the rows with state != "cancelled".')
+  })
+
+  test('a number of a thing that no question can name, because nobody may join by its key, stands below the tables', () => {
+    const map = company()
+    map.things!['purchase'] = { ...map.things!['customer']!, id: 'purchase', title: 'Purchase', leading: 'erp', in: { erp: { object: 'target', key: 'month' } } } as never
+    map.objects['target']!.fields['month'] = { ...map.objects['target']!.fields['month']!, agents_may: ['show', 'group'] }
+    map.numbers['planned'] = number('planned', { title: 'Planned', thing: 'purchase', formula: 'sum(target.euros)' })
+    const over = askable(map)
+    expect([over.tables.some(({ id }) => id === 'purchase'), over.overThings!.numbers.find(({ id }) => id === 'planned')?.table]).toEqual([false, null])
+    expect(lines(over, 'What is planned?').some((line) => line.startsWith('- planned'))).toBe(true)
   })
 
   test('each number that it reads of is one that it can ask, split by what stands there', () => {

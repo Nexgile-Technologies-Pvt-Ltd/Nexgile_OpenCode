@@ -126,7 +126,7 @@ export function snowflakeReader(connection: SqlConnection, name: string): Databa
         const comment = asText(head.comment)
         const keys = isView(head) ? { primary: null, unique: [], links: [] } : await keysOf(one)
         // it names the policy of a column, and not what the policy does for this account. Of rules for rows it tells an ordinary account nothing
-        const masked = new Set((await orNothing(() => connection.query(`describe ${isView(head) ? 'view' : 'table'} ${tableIn({ quoted }, one)}`, []))).filter((row) => asText(row['policy name'])).map((row) => String(row.name)))
+        const masked = new Set((await orNothing(() => connection.query(`describe table ${tableIn({ quoted }, one)}`, []))).filter((row) => asText(row['policy name'])).map((row) => String(row.name)))
         described.push({
           ...one,
           kind: isView(head) ? 'view' : 'table',

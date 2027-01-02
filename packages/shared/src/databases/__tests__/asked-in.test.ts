@@ -21,10 +21,13 @@ describe('the time of an answer is in the language of the question', () => {
     ['Dezember 2026', ja, '2026年12月'], ['December 2026', hi, 'दिसंबर 2026'], ['December 2026', ar, 'ديسمبر 2026'], ['December 2026', arDigits, 'ديسمبر ٢٠٢٦'], ['December 2026', de, 'Dezember 2026'],
     ['2026-12-31', ja, '2026年12月31日'], ['2026-09-30', de, '30. September 2026'], ['31 December 2026', hi, '31 दिसंबर 2026'], ['December 31, 2026', fr, '31 décembre 2026'], ['2026-12', en, 'December 2026'],
     ['Oktober bis November 2026', ja, '2026年10月～2026年11月'], ['October 2026 to November 2026', fr, 'Octobre – novembre 2026'], ['2026-10-01 – 2026-12-31', de, '1. Oktober – 31. Dezember 2026'],
+    // some of them, in the order in which they stand there, and the day behind "as of"
+    ['October 2026 and November 2026', hi, 'अक्टूबर 2026 और नवंबर 2026'], ['November 2026 gegenüber Oktober 2026', ja, '2026年11月、2026年10月'], ['October and November 2026', arDigits, 'أكتوبر ٢٠٢٦ ونوفمبر ٢٠٢٦'],
+    ['2026-12-31 und 2025-12-31', en, '31 December 2026 and 31 December 2025'], ['as of 2026-12-31', ja, '2026年12月31日'], ['November 2026 compared to October 2026', de, 'November 2026 und Oktober 2026'],
   ])('%s, asked as %s', (period, question, said) => { expect(timeAsAsked(period, question)?.replace(/[\s\u2009]+/gu, ' ')).toBe(said) })
   test.each([
     // it is in the language already, it is no day, or something else stands beside it
-    ['Dezember 2026', de], ['31 December 2026', en], ['December 31, 2026', en], ['April 2026', de], ['2026年12月', ja], ['2026', ja], ['Q4 2026', hi], ['2026年', ja], ['last week', ja], ['November 2026 gegenüber Oktober 2026', ja],
+    ['Dezember 2026', de], ['31 December 2026', en], ['December 31, 2026', en], ['April 2026', de], ['2026年12月', ja], ['2026', ja], ['Q4 2026', hi], ['2026年', ja], ['last week', ja], ['Q3 und Q4 2026', ja], ['November 2026 ohne Oktober 2026', ja],
     ['Smarch 2026', ja], ['2026-13-01', ja], ['November 2026 to October 2026', ja], ['31.12.2026 und 31.12.2025', de], ['Dezember 2026', 'Umsatz?'],
   ])('%s stays as it is', (period, question) => { expect(timeAsAsked(period, question)).toBe(period) })
   test.each(['now', 'Today', 'jetzt', 'aujourd’hui', '現在', 'आज', 'اليوم'])('“%s” is no time: the card says when it was asked', (period) => { expect(timeAsAsked(period, ja)).toBeNull() })

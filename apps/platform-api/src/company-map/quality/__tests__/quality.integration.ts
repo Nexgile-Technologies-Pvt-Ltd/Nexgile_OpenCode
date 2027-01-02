@@ -5,7 +5,8 @@ import { whileShut } from '../../../../test/helpers/shut-organisation.ts'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { from, WORDS } from '../../__tests__/company-world.ts'
 import { askTheMap } from '../../ask/answer.ts'
-import { workOnMeasure } from '../work.ts'
+import { MEASURE_JOB } from '../order.ts'
+import { lookForMeasures, workOnMeasure } from '../work.ts'
 import { count, type QualityWorld, qualityWorld } from './quality-world.ts'
 
 let q: QualityWorld
@@ -227,7 +228,9 @@ describe('measuring', () => {
     expect((await q.quality()).counts).toMatchObject({ answers: { right: 0, of: 1 }, wrong: 1 })
     // and the person's own question goes on from their own answer
     expect((await q.ask(CUSTOMERS)).answer!.card!.value).toBe('200')
-    expect((await q.list()).items).toHaveLength(2)
+    // both are kept, the same words stand once in the list, and what was measured is in neither
+    expect(await q.table('company_map_asked')).toHaveLength(2)
+    expect((await q.list()).items).toHaveLength(1)
   })
 
   test('a question can have several right answers, in another order, with other spaces, in cents', async () => {
@@ -477,6 +480,23 @@ describe('when something fails', () => {
     expect(await q.clock()).toMatchObject({ again: 1 })
     expect(await q.work()).toEqual(['done'])
     expect(q.w.model.asked).toHaveLength(1)
+  })
+  test('what waits in an organisation without the map does not stand before the others, however long it waits', async () => {
+    const [sql, B] = [q.w.w.t.admin, q.w.x.c.orgB.id]
+    await q.add(CUSTOMERS, number('200'))
+    const { id } = await q.order()
+    const other = Bun.randomUUIDv7()
+    const long = { org_id: B, id: other, next_try_at: new Date(q.w.w.clock.now - 30 * 86_400_000) }
+    await sql`insert into company_map_measures select (jsonb_populate_record(null::company_map_measures, to_jsonb(m) || ${JSON.stringify(long)}::text::jsonb)).* from company_map_measures m where id = ${id}`
+    await sql`update company_map_measures set next_try_at = ${new Date(q.w.w.clock.now)} where id = ${id}`
+    const ordered = async (isOn: (orgId: string) => boolean) => {
+      await sql`delete from jobs where kind = ${MEASURE_JOB}`
+      await lookForMeasures(q.env({ isOn, mapOn: isOn }), 1)
+      return ((await sql`select payload->>'measureId' as id from jobs where kind = ${MEASURE_JOB}`) as unknown as Array<{ id: string }>).map((job) => job.id)
+    }
+    expect(await ordered(() => true)).toEqual([other])
+    expect(await ordered((orgId) => orgId !== B)).toEqual([id])
+    await sql`delete from company_map_measures where org_id = ${B}`
   })
   test('databases that are switched off in the middle stop it, and it goes on with what is left when they are on again', async () => {
     for (let n = 1; n <= 6; n++) await q.add(`Question ${n}?`, number('200'))

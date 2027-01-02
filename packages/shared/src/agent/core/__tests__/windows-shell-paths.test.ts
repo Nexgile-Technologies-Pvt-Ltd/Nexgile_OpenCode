@@ -173,6 +173,19 @@ describe('commands that write nothing their words name (found in the app, Auto m
     expect(getFolderScopeViolation('Bash', { command }, context)).toBeNull();
   });
 
+  // A thread on a real Windows computer waited for somebody: "Writes outside the connected folders (D:\d, D:\c)"
+  it('a switch of a Windows program is no folder, and what the program is given still counts', () => {
+    const of = (command: string, platform: NodeJS.Platform = 'win32') => shellPaths(command, String.raw`D:\p`, platform).map(({ path }) => path)
+    for (const quiet of ['cmd.exe //d //c "total.cmd 3"', 'cmd /d /s /c dir', 'cmd //d/e:on/c dir', 'tasklist //NH //FI "IMAGENAME eq node.exe"', 'C:/Windows/System32/cmd.exe //c ver']) expect([quiet, of(quiet)]).toEqual([quiet, []])
+    expect(of('cmd //c type C:/secret/a.txt')).toContain(String.raw`C:\secret\a.txt`)
+    expect(of('xcopy //E //I src /c/out')).toEqual([String.raw`C:\out`])
+    expect(of('cmd //c "echo x" > /c/out.txt')).toEqual([String.raw`C:\out.txt`])
+    // Of any other program it is the folder that the program gets, and elsewhere there is no such program
+    expect(of('node write.js //data')).toHaveLength(1)
+    expect(of('icacls /c')).toEqual(['C:\\'])
+    expect(of('cmd /c dir', 'linux')).toEqual(['/c'])
+  });
+
   it('still counts the words of commands that can write them', () => {
     expect(shellPaths('sort -o /c/out.txt in.txt', String.raw`C:\p`, 'win32')).toContainEqual({ path: 'C:\\out.txt', access: 'write' });
     expect(shellPaths('uniq in.txt /c/out.txt', String.raw`C:\p`, 'win32')).toContainEqual({ path: 'C:\\out.txt', access: 'write' });

@@ -59,6 +59,7 @@
 .connections-map {
   max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .connections-canvas { position: relative; margin-inline: auto; }

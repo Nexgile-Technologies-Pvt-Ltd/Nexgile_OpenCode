@@ -611,6 +611,13 @@ export function fallbackReport(thread: Pick<ThreadRecord, 'task'> & Partial<Pick
   )
 }
 
+/** What a thread's tools made, outside the folder it works in. Of its own browser alone: what other chats' browsers kept lies beside it. */
+function madeFor(root: string, { sessionId }: Pick<ThreadRecord, 'sessionId'>): { roots: string[]; browser?: string } {
+  if (!sessionId) return { roots: [] }
+  const browser = join(CONFIG_DIR, 'browser', 'artifacts', sessionId)
+  return { roots: [sessionFolderOf(root, sessionId), browser], browser }
+}
+
 /** A report that was sent back for screenshots and stays as it was: why there are none is what the thread said last. */
 function withoutScreenshots(report: ThreadReport, said: string | undefined): ThreadReport {
   const why = said?.trim()
@@ -2409,6 +2416,23 @@ export class ThreadRunner {
     }
   }
 
+  /**
+   * Whether a thread that goes on by itself finds a place among those that may work at once. What is Queued goes first: somebody asked for it a moment ago, and this
+   * one waited already. One whose turn still runs has its place.
+   */
+  hasPlaceFor(workspaceId: string, projectIdOrSlug: string, threadId: string): boolean {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const all = readThreadsIndex(root, config.slug).threads
+    const threads = this.here(all)
+    const thread = threads.find(th => th.id === threadId)
+    if (!thread || thread.running || thread.resolvedAt || this.isPaused(project)) return true
+    if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= projectThreadsAtOnce(config, this.host.settings().maxAtOnce)) return false
+    // at the project's limit for money nothing Queued starts
+    if (this.costLimitSaid.has(config.id)) return true
+    return !threads.some(th => threadState(th) === 'queued' && !th.machine && !th.heldBack && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, all) && !waitsForStack(th, all))
+  }
+
   // ─── Sets of rules (CTL-6) ────────────────────────────────────────────────
 
   /** What a thread comes from, for the sets of rules that hold for it: its record, and the people behind its chat now. */
@@ -3600,11 +3624,12 @@ export class ThreadRunner {
     const { workspaceRootPath: root, config } = project
     try {
       const thread = this.threadOf(project, threadId)
-      const roots = [this.appPlace(project, thread), thread.sessionId ? sessionFolderOf(root, thread.sessionId) : undefined, join(CONFIG_DIR, 'browser', 'artifacts')].filter((f): f is string => !!f)
+      const made = madeFor(root, thread)
+      const roots = [this.appPlace(project, thread), ...made.roots].filter((f): f is string => !!f)
       const where = roots[0] ?? root
       const out: ThreadReport = { ...report }
       if (report.screenshots?.length) {
-        const { copied, skipped } = saveThreadScreenshotsToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, roots, files: report.screenshots, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) })
+        const { copied, skipped } = saveThreadScreenshotsToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, roots, browser: made.browser, files: report.screenshots, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) })
         for (const s of skipped) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} screenshot ${s.file} not kept: ${s.reason}`)
         // Two screenshots with the same picture are one copy, shown once
         out.screenshots = [...new Set(report.screenshots.map(file => copied.find(c => c.file === file)?.copy ?? file))]
@@ -5904,8 +5929,8 @@ export class ThreadRunner {
         ? (thread.workDir ?? thread.worktree)
         : expandPath((thread.folder || config.workingDirectory || '').trim())
       if (!where || where === 'none') return []
-      const made = thread.sessionId ? [sessionFolderOf(root, thread.sessionId), join(CONFIG_DIR, 'browser', 'artifacts', thread.sessionId)] : []
-      const { copied, files: kept, skipped } = saveThreadDeliveriesToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, roots: [where, ...made], files, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) })
+      const made = madeFor(root, thread)
+      const { copied, files: kept, skipped } = saveThreadDeliveriesToLibrary(root, config.slug, { threadId, threadTitle: thread.title, where, roots: [where, ...made.roots], browser: made.browser, files, ...(thread.sessionId ? { sessionId: thread.sessionId } : {}) })
       for (const s of skipped) this.host.log?.warn(`[threads] ${config.slug}: thread ${threadId} delivered ${s.file}, not copied into the Library: ${s.reason}`)
       if (copied.length) this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} delivered ${copied.length} file(s) into the Library`)
       // Each copy by the delivered path it came from, as the report wrote it (a file the thread had

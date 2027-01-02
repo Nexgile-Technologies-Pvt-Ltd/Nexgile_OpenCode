@@ -303,6 +303,7 @@ function WrongForm({ rule, draft, onDraft, onCancel, onSend }: FormProps & { rul
           id={`${id}-right`}
           rows={3}
           dir="auto"
+          enterKeyHint="done"
           value={draft.right}
           aria-invalid={problem ? true : undefined}
           aria-describedby={problem ? `${id}-problem ${id}-hint` : `${id}-hint`}

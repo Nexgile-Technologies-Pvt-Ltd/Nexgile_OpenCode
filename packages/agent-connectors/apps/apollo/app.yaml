@@ -1153,6 +1153,7 @@ starts:
     input: { type: object, properties: { stage: { type: string, title: "Only in this stage, by its name or number", maxLength: 200 } } }
     output: { type: object, properties: { contact: *contact, <<: *saved_person }, required: *saved_person_there }
     personal: *personal_contact
+    circle: { of: [{ contact: contact }] }
     ask: { every: 5m, id: "{contact}", time: madeAt, code: new-contacts, answer: { list: found } }
 
   deal-changed:
@@ -1170,4 +1171,5 @@ starts:
     input: { type: object, properties: { stage: { type: string, title: "Only when it is in this stage, by its name or number", maxLength: 200 } } }
     output: { type: object, properties: { deal: *deal, <<: *deal_fields }, required: *deal_there }
     personal: *personal_deal
+    circle: { of: [{ deal: deal }] }
     ask: { every: 5m, id: "{deal}/{changedAt}", time: changedAt, code: changed-deals, answer: { list: found } }

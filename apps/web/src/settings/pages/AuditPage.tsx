@@ -59,7 +59,7 @@ import type { SettingsProblem } from '../settings-errors'
 import { ACTOR_TYPE_KEYS } from './activity-model'
 import { AuditFollowDialog } from './AuditFollowDialog'
 import { AuditOverview, OverviewBar } from './audit-overview/AuditOverview'
-import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails } from './audit-names'
+import { AuditDetailNames, AuditMeans, AuditTarget, AuditTargetInFull, AuditThingOption, isAboutOneThing, namesInDetails, placeOf } from './audit-names'
 import { outcomeKey } from './audit-words'
 import { mayGiveRights } from './members-model'
 
@@ -228,18 +228,20 @@ export default function AuditPage() {
     {
       key: 'actor',
       header: t('web.settings.audit.column.actor'),
+      // a long name may break anywhere, so without this the other columns leave it a few letters a line
+      className: 'lg:min-w-40',
       cell: e => (
         <div className="flex min-w-0 flex-col">
           <span className="[overflow-wrap:anywhere] font-medium" data-audit-actor="">{actorOf(e)}</span>
           <code className="[overflow-wrap:anywhere] font-mono text-caption text-secondary lg:hidden" data-audit-action-narrow="">{e.action}</code>
-          {e.target && e.names?.[e.target.id] && <span className="mt-1 text-label-sm lg:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
+          {e.target && (e.names?.[e.target.id] || placeOf(e)) && <span className="mt-1 text-label-sm lg:hidden" data-audit-target-narrow=""><AuditTarget event={e} /></span>}
         </div>
       ),
     },
     { key: 'action', header: t('web.settings.audit.column.action'), wideOnly: 'lg', cell: e => (
       <>
         <code className="[overflow-wrap:anywhere] font-mono text-caption text-accent" data-audit-action="">{e.action}</code>
-        {e.means && <span className="mt-0.5 line-clamp-2 text-caption text-secondary" data-audit-means=""><AuditMeans means={e.means} /></span>}
+        {e.means && <span className="mt-0.5 line-clamp-2 text-caption text-secondary" lang="en" dir="ltr" data-audit-means=""><AuditMeans means={e.means} /></span>}
       </>
     ) },
     {
@@ -528,7 +530,7 @@ function AuditDetails({ event, actor, hasOverview, onClose, onShowAll }: { event
       <dl className="mb-4 flex flex-col gap-3 text-label-sm" data-audit-detail-list="">
         <DetailRow icon={Zap} label={t('web.settings.audit.column.action')}>
           <code className="font-mono font-medium text-accent">{event.action}</code>
-          {event.means && <p className="mt-1 text-foreground/80" data-audit-detail-means=""><AuditMeans means={event.means} /></p>}
+          {event.means && <p className="mt-1 text-foreground/80" lang="en" dir="ltr" data-audit-detail-means=""><AuditMeans means={event.means} /></p>}
         </DetailRow>
         <DetailRow icon={Clock3} label={t('web.settings.audit.column.when')}>
           <time dateTime={event.occurredAt}>{formatShortDateTime(event.occurredAt, locale) ?? event.occurredAt}</time>

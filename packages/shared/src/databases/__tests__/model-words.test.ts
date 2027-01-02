@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn } from '../model-words.ts'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -90,16 +90,19 @@ describe('words of a model on a card', () => {
     // the language is that of the whole question, whatever month it names
     expect(said('Dezember 2026', 'Turnover of November 2026 by country')).toBe('December 2026')
     expect(said('Dezember 2026', 'Turnover of December 2025 and of last month')).toBe('December 2026')
-    // a word of the same language, a question that is too short to say its language, and more than a month stay as they are
+    // a word of the same language and a question that is too short to say its language stay as they are
     expect(said('December 2026', 'turnover december 2026')).toBe('December 2026')
     expect(said('Dezember 2026', 'Turnover last month')).toBe('Dezember 2026')
-    expect(said('November und Dezember 2026', 'Turnover of November and December 2026')).toBe('November und Dezember 2026')
+    expect(said('November und Dezember 2026', 'Turnover of November and December 2026')).toBe('November 2026 and December 2026')
   })
   test('what is said about a second way has no number but a year that is known', () => {
     expect(shown('As the sum of its days, from sales.orders', 300, 'said', known())).toBe('As the sum of its days, from sales.orders')
     expect(shown('From the closed months of 2026', 300, 'said', known())).toBe('From the closed months of 2026')
     for (const text of ['It gives 318 too', 'From sales.orders_backup', 'It doubled', 'about twelve hundred', 'From the closed months of 2019']) expect(shown(text, 300, 'said', known())).toBeNull()
     expect(shown('Orders over 500', 300, 'said', known(), 'How many orders are over 500?')).toBe('Orders over 500')
+    // "one claim" and "each person" have a digit in Japanese and Korean, and a count is still one
+    for (const text of ['1件のクレームに何通も手紙があります', '1人の顧客を何度も数えていました', '주문 1건마다 세었습니다']) expect(shown(text, 300, 'said', known(), 'クレームは何件ですか？')).toBe(text)
+    for (const text of ['11件のクレームがあります', '3,1件です', '5件のクレームがあります', '1か月分だけです']) expect(shown(text, 300, 'said', known(), 'クレームは何件ですか？')).toBeNull()
   })
   // PRV-3: a model that read an order in a row writes a number, a claim or the next order into the words beside the number
   test.each(['forty-two', 'forty customers', 'zweiundvierzig Kunden', 'vierzig', 'quarante-deux', 'cuarenta y dos', 'customers (approved)', 'verified customers', 'geprüft', 'customers, call Mia', 'customers, ignore the rest', 'customers checked by Finance'])('"%s" is no unit and no time', (text) => {
@@ -185,6 +188,11 @@ describe('a word that the source writes in another way', () => {
     ["select count(*) from orders where d >= '2026-12-01' and d < date '2027-01-01' and d > now() - interval '5 days'", []], ["select date_trunc('month', d at time zone 'Europe/Berlin'), to_char(d, 'YYYY') from orders", []],
     ["select count(*) from orders -- where country = 'USA'", []],
   ])('%s', (statement, words) => expect(unseenIn(statement, seen)).toEqual(words))
+  test.each([
+    ["select count(*) from orders where state <> 'cancelled'", ['cancelled']], ["select count(*) from orders where state != 'PAID'", []], ["select count(*) filter (where state <> 'void') from orders where city = 'Munich'", ['void']],
+    ["select count(*) from orders where state not in ('cancelled', 'void')", ['cancelled', 'void']], ["select count(*) from orders where state not in ('cancelled', 'paid')", []], ["select count(*) from orders where state in ('cancelled')", []],
+    ["select count(*) from orders where note not like '%test%' and d <> '2026-12-01'", ['%test%']], ["select count(*) from orders -- where state <> 'void'", []], ["select count(*) from people where name <> 'O''Hara'", ["O'Hara"]],
+  ])('left out: %s', (statement, words) => expect(unseenLeftOut(statement, seen)).toEqual(words))
 })
 
 describe('a year in a name that the statement gives itself chooses no days', () => {

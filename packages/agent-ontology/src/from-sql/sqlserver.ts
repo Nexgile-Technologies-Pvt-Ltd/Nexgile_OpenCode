@@ -3,6 +3,7 @@ import { SqlFailed, asNumber, asText, orNothing, orNull, withoutBroken, type Sql
 import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 import { MASK_ROWS, withMasks } from './masks.ts'
+import { countDays } from './written-days.ts'
 
 const KINDS: Record<string, ColumnKind> = {
   char: 'text', varchar: 'text', nchar: 'text', nvarchar: 'text', text: 'text', ntext: 'text', sysname: 'text', xml: 'text',
@@ -129,7 +130,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     // reads need not have: so it counts for nothing, and the type behind it is told
     const columns = await connection.query(
       `select o.object_id as id, c.name, isnull(type_name(c.system_type_id), y.name) as base, y.is_assembly_type as made, c.max_length, c.precision, c.scale, c.collation_name as letter_order, c.is_nullable as nullable, c.is_identity as counted, case when c.is_masked = 1 and not ${UNMASKED} then 1 else 0 end as masked, d.definition as filled, ${commentOf('c.column_id')} as comment
-      from sys.columns c join sys.objects o on o.object_id = c.object_id left join sys.types y on y.user_type_id = c.user_type_id left join sys.default_constraints d on d.object_id = c.default_object_id
+      from sys.columns c join sys.objects o on o.object_id = c.object_id join sys.schemas s on s.schema_id = o.schema_id left join sys.types y on y.user_type_id = c.user_type_id left join sys.default_constraints d on d.object_id = c.default_object_id
       where c.object_id in ${ids} order by c.object_id, c.column_id`,
       chosen,
     )
@@ -350,6 +351,8 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
         return rows.length > limit ? null : rows.map((row) => String(row.value)).sort()
       }, whyOf)
     },
+
+    writtenDays: (one, asked) => orNull(async () => { const sampled = sample(await about(one)); return await countDays(connection, 'sqlserver', asked, (columns) => `select top (${ROWS}) ${columns} from ${table(one)} as f${sampled}`) }, whyOf),
   }
 }
 

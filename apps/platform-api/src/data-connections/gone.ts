@@ -16,7 +16,7 @@ export const wasThere = (message: string, tables: readonly TableRow[]): boolean 
   return tables.some(({ name, columns }) => names(said, name) || columns.some((column) => names(said, column.name)))
 }
 
-const asSource = ({ schema, name, kind, columns, others }: TableRow): SourceTable => ({ schema, name, kind, columns: columns.map((one) => ({ name: one.name, type: one.type })), others })
+const asSource = ({ schema, name, kind, columns, others }: TableRow): SourceTable => ({ schema, name, kind, columns: columns.map(({ name: column, type, named }) => ({ name: column, type, ...(named !== undefined && { named }) })), others })
 
 /** What of these tables, as they were, is not there any more, or is of another sort: one sentence each. Columns that the statement does not name are left out. Null: nothing. */
 export function whatChanged(system: string, statement: string, before: readonly TableRow[], now: readonly TableRow[]): string | null {

@@ -65,7 +65,8 @@ const bytesOf = ({ file, pieces }: Route) => file ?? pieces
 function errorsOf(route: Route): HttpErrorCode[] {
   const { who, params, query, body } = route
   const codes: HttpErrorCode[] = []
-  if (params || query || body) codes.push('bad_request')
+  // also a path whose signs are none
+  if (params || query || body || route.path.includes(':')) codes.push('bad_request')
   if (who.kind !== 'anyone') codes.push('not_signed_in')
   if (who.kind === 'roles' || who.kind === 'any_role' || who.kind === 'own' || who.kind === 'memory') codes.push('forbidden', 'not_found')
   // the key of a worker or of an agent of another kit opens nothing else, and a session does nothing for another site

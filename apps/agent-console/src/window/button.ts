@@ -19,6 +19,8 @@ declare const WINDOW_SETTINGS: WindowSettings
 
 /** So long nobody has to look at an empty window. */
 const AWAY_AFTER_MS = 15_000
+/** Lower than the lowest keyboard of a telephone, higher than the bar with which Safari goes to the next field. */
+const LEAST_KEYBOARD = 100
 const WORDS = { en, de }
 
 const { page, isPage, color, sign, sites, texts } = WINDOW_SETTINGS
@@ -37,18 +39,19 @@ const STYLE = `
 @media print{:host{display:none!important}}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
+i{position:fixed;inset:0 auto 0 0;width:0;visibility:hidden}
 .open,.box{position:fixed;z-index:2147483000;inset-inline-end:max(20px,env(safe-area-inset-right));font:400 15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 .left{inset-inline:max(20px,env(safe-area-inset-left)) auto}
 .open{bottom:calc(max(20px,env(safe-area-inset-bottom)) + var(--up));display:flex;align-items:center;justify-content:center;min-width:56px;max-width:calc(100% - 40px);height:56px;padding:0 18px;border:1px solid var(--on);border-radius:28px;background:var(--of);color:var(--on);font-size:18px;font-weight:600;cursor:pointer;box-shadow:0 4px 16px rgb(0 0 0/.25)}
 .open span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .open svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 button:focus-visible,a:focus-visible{outline:3px solid var(--of);outline-offset:3px;box-shadow:0 0 0 3px #fff}
-.box{inset-block:20px calc(max(20px,env(safe-area-inset-bottom)) + var(--over));z-index:2147483001;margin-top:auto;display:flex;flex-direction:column;width:384px;max-width:calc(100% - 40px);max-height:640px;overflow:hidden;border:1px solid #c4cbcf;border-radius:14px;background:#fff;color:#17191b;box-shadow:0 8px 32px rgb(0 0 0/.28)}
+.box{inset-block:calc(20px + var(--top,0px)) max(calc(max(20px,env(safe-area-inset-bottom)) + var(--over)),calc(8px + var(--below,0px)));z-index:2147483001;margin-top:auto;display:flex;flex-direction:column;width:384px;max-width:calc(100% - 40px);max-height:640px;overflow:hidden;border:1px solid #c4cbcf;border-radius:14px;background:#fff;color:#17191b;box-shadow:0 8px 32px rgb(0 0 0/.28)}
 iframe{flex:1;width:100%;min-height:0;border:0;background:#fff}
 .says{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:24px;overflow:auto;overflow-wrap:anywhere;text-align:start;white-space:pre-line}
 .says b{font-weight:600}
 .says a,.says button{align-self:flex-start;min-height:44px;padding:10px 16px;border:1px solid #6f787c;border-radius:9px;background:#fff;color:#17191b;font:inherit;font-weight:500;text-decoration:none;cursor:pointer}
-@media (max-width:480px),(max-height:480px){.box{inset:0;margin:0;width:auto;max-width:none;max-height:none;border:0;border-radius:0}.box:not([hidden])~.open{display:none}}
+@media (max-width:480px),(max-height:480px){.box{inset:var(--top,0px) 0 var(--below,0px);margin:0;width:auto;max-width:none;max-height:none;border:0;border-radius:0}.box:not([hidden])~.open{display:none}}
 @media (prefers-reduced-motion:no-preference){.box{animation:in .16s ease-out}@keyframes in{from{opacity:0;translate:0 8px}}}
 `
 
@@ -93,7 +96,8 @@ function show(me: Shown): void {
   const button = make('button', { type: 'button', className: `open${side}`, ariaLabel: name, ariaExpanded: 'false' }, face)
   const says = make('div', { className: 'says' })
   const box = make('div', { className: `box${side}`, hidden: true, role: 'dialog', ariaLabel: name, tabIndex: -1 }, says)
-  root.append(box, button)
+  const whole = make('i')
+  root.append(whole, box, button)
 
   let frame: HTMLIFrameElement | null = null
   let isReady = false
@@ -191,8 +195,23 @@ function show(me: Shown): void {
     late = setTimeout(isAway, AWAY_AFTER_MS)
     box.append(frame)
   }
+  /**
+   * The keyboard of a telephone lies over the website, and so over the lower half of the window: over the field of the talk and the button that sends. What is left above it is the
+   * room of the window then. A page can ask Chrome for a lower window instead (`interactive-widget`), but this one is not ours, and an iPhone does not know the word.
+   */
+  function standAbove(): void {
+    const seen = window.visualViewport
+    if (!seen) return
+    // what two fingers have made larger is no keyboard
+    const isOver = !box.hidden && root.activeElement === frame && seen.scale < 1.02 && matchMedia('(pointer:coarse)').matches
+    const lies = isOver ? whole.getBoundingClientRect().height - seen.height : 0
+    const [top, below] = lies < LEAST_KEYBOARD ? [0, 0] : [seen.offsetTop, Math.max(0, lies - seen.offsetTop)]
+    host.style.setProperty('--top', `${Math.round(top)}px`)
+    host.style.setProperty('--below', `${Math.round(below)}px`)
+  }
   function hide(): void {
     box.hidden = true
+    standAbove()
     put(button, { ariaExpanded: 'false', ariaLabel: name })
     face.replaceChildren(sign ?? bubble())
   }
@@ -222,6 +241,7 @@ function show(me: Shown): void {
     button.onclick = toggle
     for (const kind of ['keydown', 'keyup', 'keypress', 'focusin', 'focusout']) root.addEventListener(kind, keep)
     window.addEventListener('message', hear)
+    for (const kind of ['resize', 'scroll']) window.visualViewport?.addEventListener(kind, standAbove)
   }
 
   away.observe(document, { childList: true })

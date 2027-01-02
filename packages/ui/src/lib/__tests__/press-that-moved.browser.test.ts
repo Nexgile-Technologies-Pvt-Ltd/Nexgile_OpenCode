@@ -3,6 +3,7 @@
  * down, and the browser counts the press for what lies around it.
  *
  * Needs a browser of Playwright (`npx playwright install chromium firefox webkit`); a browser that is not there is skipped with that reason.
+ * `NEXGILE_BROWSER_AT=ws://…` takes those of Playwright's own container (docs/agents/acceptance.md).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
@@ -13,7 +14,8 @@ const browsers = new Map<(typeof ENGINES)[number], Browser | string>()
 for (const engine of ENGINES) {
   try {
     if (process.platform === 'win32') throw new Error("Playwright's browsers never connect under Bun on Windows")
-    browsers.set(engine, await (await import('@playwright/test'))[engine].launch())
+    const type = (await import('@playwright/test'))[engine]
+    browsers.set(engine, await (process.env.NEXGILE_BROWSER_AT ? type.connect(process.env.NEXGILE_BROWSER_AT) : type.launch()))
   } catch (error) {
     browsers.set(engine, error instanceof Error ? error.message.split('\n')[0]! : String(error))
   }
@@ -96,6 +98,9 @@ for (const engine of ENGINES) {
       expect(page.url()).toEndWith('#there')
       expect(await press(page, 'words-of-box')).toHaveLength(1)
       expect(await page.locator('#box').isChecked()).toBe(true)
+      await page.evaluate(() => document.getElementById('words-of-box')!.addEventListener('click', (event) => event.preventDefault(), { once: true }))
+      expect(await press(page, 'words-of-box')).toEqual([])
+      expect(await page.locator('#box').isChecked()).toBe(true)
     }, 30_000)
 
     test.skipIf(engine === 'firefox')('a finger too', async () => {
@@ -114,6 +119,35 @@ for (const engine of ENGINES) {
       expect(await press(page, 'save', 40)).toEqual([])
       expect(await press(page, 'off')).toEqual([])
       expect(await press(page, 'in-text')).toEqual([])
+      expect(await press(page, 'above')).toEqual(['above 1'])
+    }, 30_000)
+
+    test('a press does nothing behind a window that has come meanwhile, nor for what has come under the pointer or lies around both', async () => {
+      const page = await open(browser as Browser, true)
+      const meanwhile = (does: 'opens a window' | 'takes it away' | 'puts a button there') => page.evaluate((what) => {
+        const at = window as unknown as At
+        const words = document.getElementById('words')!
+        document.querySelector('form')!.onclick = ({ target, currentTarget }) => { if (target === currentTarget) at.seen.push('the form') }
+        document.getElementById('field')!.addEventListener('blur', () => {
+          if (what === 'takes it away') document.getElementById('save')!.remove()
+          if (what === 'puts a button there') words.outerHTML = '<div id="words" style="height:60px"><button type="button" style="width:100%" onclick="seen.push(&quot;another&quot;)">another</button></div>'
+          if (what === 'opens a window') document.body.appendChild(Object.assign(document.createElement('dialog'), { textContent: 'Somebody else has changed it' })).showModal()
+        }, { once: true })
+      }, does)
+      await meanwhile('puts a button there')
+      expect(await press(page, 'above')).toEqual(['above 1'])
+      await fill(page, true)
+      await meanwhile('opens a window')
+      expect(await press(page, 'above')).toEqual([])
+      await fill(page, true)
+      await meanwhile('takes it away')
+      expect(await press(page, 'save')).toEqual([])
+    }, 30_000)
+
+    test('a press counts when the button goes down below the edge of the window', async () => {
+      const page = await open(browser as Browser, true)
+      const box = (await page.locator('#above').boundingBox())!
+      await page.setViewportSize({ width: 600, height: Math.ceil(box.y + box.height) })
       expect(await press(page, 'above')).toEqual(['above 1'])
     }, 30_000)
 

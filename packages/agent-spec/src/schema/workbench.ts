@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { IdSchema, noneTwice, RoleSchema } from './text.ts'
-import { AnswerTimeSchema, DurationSchema, giveUpAfterDeadline, TemplateSchema } from './values.ts'
+import { AnswerClockSchema, AnswerTimeSchema, DurationSchema, giveUpAfterDeadline, TemplateSchema } from './values.ts'
 import { SiteSchema } from './web.ts'
 
 /** What is on it beside a shell and the usual tools. Each is an image that we build. */
@@ -112,6 +112,7 @@ export const WorkbenchSchema = z
         deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
         stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
         give_up: AnswerTimeSchema.describe('After this time the agent goes on without the package. Twice the deadline when nothing is written.').optional(),
+        clock: AnswerClockSchema.optional(),
       })
       .superRefine(giveUpAfterDeadline)
       .describe('Who says yes when the agent needs a package that is not named here, for this run only. The area has to allow it too. They can also take over the workbench. Without it, nobody is asked, and such a package is refused.')

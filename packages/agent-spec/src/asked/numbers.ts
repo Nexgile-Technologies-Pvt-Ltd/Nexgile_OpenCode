@@ -8,14 +8,14 @@
 import { startOf } from '../cut/index.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import { type AcrossNumber, type AskedNumber, checkAcross, type ChosenRows, columnsIn, DAY_SPLITS, daysOfPart, linesBack, MOST_LINES_BACK, type WantedOf, type DaySpan, type DaySplit, type FieldAt, isNever, isWay, mapColumns, mapOfOne, Reach, type Step, whyIn, whyNotSplit } from '../meanings/index.ts'
-import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings } from './askable.ts'
+import { type Askable, type AskableNumber, type AskableTable, objectsOfNumber, objectsOnWay, type OverThings, queryName } from './askable.ts'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, HowMade, QuestionCheck, QuestionOptions } from './check.ts'
 import { TODAY, unitIn } from './days.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, OWN_DAY, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { type Choice, choiceIn, Choices } from './choice.ts'
 import type { AskedExpr, AskedJoin, AskedQuery } from './parse.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
-import { both, compare, day, not, onlyOneIn, Rows, typeOf } from './rows.ts'
+import { both, compare, countOf, day, not, onlyOneIn, Rows, typeOf } from './rows.ts'
 import { found, listOf, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 import { idOfThing, objectsOf, openNote, placeOf, renamed } from './things.ts'
 import { wordsFor } from './words.ts'
@@ -65,7 +65,8 @@ export function checkBeside(text: string, query: AskedQuery, askable: Askable, o
   const check = new Numbers(text, query, askable, overThings, options)
   const tables = check.tablesOfOthers()
   const beside = tables.size === 0 ? plain : check.run()
-  return beside.ok || tables.size > 1 ? beside : plain
+  // a number of a table that is not in the query is split by the tables that are, and EXISTS behind a number is for this check alone: the ordinary one knows neither, and its advice would lead away
+  return beside.ok || tables.size > 1 || (!check.hasOneOf(tables) && !check.hasOwnSum()) || check.hasChoiceBehind() ? beside : plain
 }
 
 class Numbers {
@@ -97,8 +98,9 @@ class Numbers {
     this.options = options
     this.over = over
     this.scope = new Scope(askable)
+    this.scope.isCounted = options.isCounted === true
     this.objects = objectsOf(askable.tables)
-    this.rows = new Rows(this.scope, () => this.today(), () => this.fail('not_allowed', 'during without a column is about the own day of each number. It stands alone in WHERE or in FILTER, or with AND beside other conditions.', query.where ?? query.items[0]!))
+    this.rows = new Rows(this.scope, () => this.today(), () => this.fail('not_allowed', 'during without a column is about the own day of each number. It stands alone in WHERE or in FILTER, or with AND beside other conditions. For a number at two times give each of them its own FILTER: turnover FILTER (WHERE during(\'2026-12\')) AS now, turnover FILTER (WHERE during(\'2025-12\')) AS before.', query.where ?? query.items[0]!))
     this.choices = new Choices(this.scope, () => this.today())
   }
 
@@ -125,6 +127,20 @@ class Numbers {
   isAboutOne(): boolean { return this.standing((name) => this.scope.acrossNamed(name)).length > 0 }
   /** The tables of the other numbers that stand there. */
   tablesOfOthers(): Set<string> { return new Set(this.standing((name) => this.scope.numberNamed(name)).flatMap(({ table }) => table ?? [])) }
+
+  /** Whether the query itself names one of these tables. */
+  hasOneOf(tables: ReadonlySet<string>): boolean {
+    const { from, joins } = this.query
+    return [...(from ? [from] : []), ...joins].some(({ name }) => found(name, this.scope.askable.tables, [(one) => [one.name, one.id], (one) => [one.title, ...one.also]]).some(({ id }) => tables.has(id)))
+  }
+  /** `sum(pieces)`, which goes through the rows of a table. */
+  hasOwnSum(): boolean { return this.query.items.some(({ expr }) => insideAll(expr).some((one) => one.kind === 'call' && Object.hasOwn(FUNCTIONS, one.name))) }
+  /** `parcels FILTER (WHERE EXISTS (…))`, and no count of its own that takes one. */
+  hasChoiceBehind(): boolean {
+    const only = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'call' && expr.only !== null ? [expr] : insideOf(expr).flatMap(only))
+    const behind = this.query.items.flatMap(({ expr }) => only(expr)).filter((expr) => expr.kind === 'call' && partsOfAnd(expr.only!).some((part) => choiceIn(part) !== null))
+    return behind.length > 0 && behind.every((expr) => calledIn(expr) !== null && !Object.hasOwn(FUNCTIONS, calledIn(expr)!))
+  }
 
   private standing(named: (name: string) => Mentioned | null): Mentioned[] {
     const { items, having, orderBy, from, joins } = this.query
@@ -471,7 +487,9 @@ class Numbers {
         if (name === 'nullif' && args.length === 2 && isZero(args[1]!)) return this.outside(args[0]!)
         if (['coalesce', 'ifnull', 'nvl', 'zeroifnull'].includes(name)) return this.fail('not_allowed', 'What cannot be worked out stays empty, and is not 0. Take this function out.', expr)
         const [first] = this.numbers.keys()
-        return this.fail('not_allowed', `"${name}" goes through the rows of a table, and "${this.titleOf(first ?? '')}" has brought its own rows and is worked out already. Only numbers of the company stand in one query with it, and round and + - * / between them. Ask for another sum in a query of its own.`, expr)
+        // "open_invoices > max(credit_limit)": asked in a query of its own it would be held against nothing
+        const held = (name === 'max' || name === 'min') && args[0]?.kind === 'name' ? this.byHand(args[0].name) : ''
+        return this.fail('not_allowed', `"${name}" goes through the rows of a table, and "${this.titleOf(first ?? '')}" has brought its own rows and is worked out already. Only numbers of the company stand in one query with it, and round and + - * / between them. ${held !== '' ? held.trimStart() : `${name === 'count' ? countedBy(this.scope) : ''}Ask for another sum in a query of its own.`}`, expr)
       }
       default: return this.fail('wrong_type', 'A number of the company has to stand here.', expr)
     }
@@ -673,6 +691,11 @@ export function calledIn(expr: AskedExpr): string | null {
   const [of, ...more] = expr.args
   if (of === undefined) return Object.hasOwn(FUNCTIONS, expr.name) || TODAY.has(expr.name) ? null : expr.name
   return MEASURES.has(expr.name) && more.length === 0 && (of.kind === 'name' || of.kind === 'text') ? (of.kind === 'name' ? of.name : of.value) : null
+}
+/** `count(*)` beside a number of the company: the company may have one that counts these very rows. */
+function countedBy(scope: Scope): string {
+  const number = countOf(scope)
+  return number === null ? '' : `The rows of ${queryName(number.table)} are counted by ${number.name}: write that in place of count(*). `
 }
 /** What stands directly in an expression. */
 function insideOf(expr: AskedExpr): AskedExpr[] {

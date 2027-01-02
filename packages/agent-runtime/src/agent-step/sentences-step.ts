@@ -142,6 +142,7 @@ export async function askAboutSentences(
           standInRole: ASKED.standInRole,
           deadline: new Date(now + ASKED.hours * 3_600_000).toISOString(),
           end: new Date(now + 2 * ASKED.hours * 3_600_000).toISOString(),
+          ours: true,
         },
       })
       return questionId

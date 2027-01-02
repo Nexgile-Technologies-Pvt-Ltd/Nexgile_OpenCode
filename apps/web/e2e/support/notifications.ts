@@ -14,7 +14,8 @@
  * Neither the script nor Mailpit is on staging: a test that needs them skips there (`NEEDS_LOCAL_STACK`).
  */
 import { randomBytes } from 'node:crypto'
-import { expect } from '@playwright/test'
+import { chromium, expect, type Browser } from '@playwright/test'
+import { linksIn, openFirst } from '@nexgile/ui/opened-first'
 import { sendNotification } from './admin.ts'
 import { STAGING_DIR } from './people.ts'
 import { stack } from './stack.ts'
@@ -73,6 +74,7 @@ export interface MailMessage {
   Subject: string
   Text: string
   HTML: string
+  ListUnsubscribe?: { Links?: string[] | null }
 }
 
 async function mailJson<T>(path: string): Promise<T> {
@@ -87,9 +89,21 @@ export async function mailTo(address: string): Promise<MailSummary[]> {
   return messages ?? []
 }
 
+/** With `NEXGILE_E2E_OPENED_FIRST` a mail system opens each link of an email before its person reads it (`@nexgile/ui/opened-first`). */
+let mailSystem: Promise<Browser> | undefined
+const looked = new Map<string, Promise<unknown>>()
+function lookThrough({ ID, Text, HTML, ListUnsubscribe }: MailMessage): Promise<unknown> {
+  const look = async () => openFirst(await (mailSystem ??= chromium.launch()), linksIn([Text, HTML, ...(ListUnsubscribe?.Links ?? [])].join('\n'), [stack.web]))
+  const one = looked.get(ID) ?? look()
+  looked.set(ID, one)
+  return one
+}
+
 /** One message with its text and HTML. */
-export function mailMessage(id: string): Promise<MailMessage> {
-  return mailJson<MailMessage>(`/api/v1/message/${encodeURIComponent(id)}`)
+export async function mailMessage(id: string): Promise<MailMessage> {
+  const message = await mailJson<MailMessage>(`/api/v1/message/${encodeURIComponent(id)}`)
+  if (process.env.NEXGILE_E2E_OPENED_FIRST) await lookThrough(message)
+  return message
 }
 
 /**
@@ -100,12 +114,12 @@ export async function waitForMail(address: string, subject: RegExp, timeout = 30
   let found: MailMessage | undefined
   await expect.poll(async () => {
     for (const m of (await mailTo(address)).filter(m => subject.test(m.Subject))) {
-      const message = await mailMessage(m.ID)
+      const message = await mailJson<MailMessage>(`/api/v1/message/${encodeURIComponent(m.ID)}`)
       if (says === undefined || message.Text.includes(says)) return !!(found = message)
     }
     return false
   }, { timeout, message: `an email to ${address} about ${subject}` }).toBe(true)
-  return found!
+  return mailMessage(found!.ID)
 }
 
 /** The two unsubscribe links of an email's text: from this type's emails, and from all of the organisation's. */

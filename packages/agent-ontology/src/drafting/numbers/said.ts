@@ -17,14 +17,18 @@ import { sentenceOf } from '../../across/with-model.ts'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { listOf, usableText } from '../../from-sql/model.ts'
 import { nameKey, stemsOf, standsIn } from '../../papers/stems.ts'
-import { lookingBack } from './back.ts'
-import { evidenceOf, type Evidence, saidOfRate, saysCurrency, saysDays } from './evidence.ts'
-import { calledIn, isQuantity, namesMoney } from './names.ts'
+import { daysBack, lookingBack } from './back.ts'
+import { countsFirstDay, evidenceOf, type Evidence, saidOfRate, saysCurrency, saysDays } from './evidence.ts'
+import { happenedIn, saysItsDay } from './happened.ts'
+import { signedBy, termsIn, type Term } from './money.ts'
+import { leavesOutIn } from './left-out.ts'
+import { calledIn, isQuantity, namesMoney, saysNothingAddedUp } from './names.ts'
+import { isOfLast, longAgoIn, saidBeside, speaksOfNone } from './nothing.ts'
 import { countedBy, onlyKey, thingsFrom } from './homes.ts'
 import { columnIn, conditionsIn, everyPart, parsed } from './parts.ts'
 import type { NumbersGiven } from './question.ts'
 import { isSame, measureIn, measureOf, type Measure } from './same.ts'
-import { fieldNamed, isClosed, isPartOf, shownNames, type At, type Home, type ShownNames } from './shown.ts'
+import { fieldNamed, homeIn, isClosed, isPartOf, shownNames, type At, type Home, type ShownNames } from './shown.ts'
 
 /** A limit for which a person is asked: 30, 60 or 90 days? */
 export interface OpenLimit {
@@ -45,6 +49,8 @@ export interface ModelNumber {
   said: SaidNumber
   /** Objects with what it needs of them, and only those that change. */
   objects: BusinessObject[]
+  /** The one of `ownThing` over which it goes. Null: the map has its thing, or it goes over a table. */
+  thing: MapThing | null
   measure: Measure
   /** The objects through whose rows it goes, the first one first. */
   tables: string[]
@@ -99,7 +105,8 @@ const SAID_FALSE = /^(?:no|false|n|0|nein)$/i
 class NotTaken extends Error {}
 const stop = (why: string): never => { throw new NotTaken(why) }
 
-interface HomeOfOne extends Home { where: string; leftOut: readonly string[] }
+type ThingPart = MapThing['in'][string]
+interface HomeOfOne extends Home { where: string; leftOut: readonly string[]; /** Nobody has spoken of this thing yet. */ isNew?: true }
 
 export function readNumbers(json: Record<string, unknown>, { given, data, found, before = [] }: ReadingWith): ReadNumbers {
   const result: ReadNumbers = { numbers: [], problems: [], again: [] }
@@ -113,7 +120,9 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
     names.add(idOfName(name))
     return [{ said, id: idOfName(name) }]
   })
-  const reader = new Reader(given, data, found, taken, json.rates, waiting.map(({ said }) => said))
+  const all = waiting.map(({ said }) => said)
+  const readerWith = (things: readonly ModelNumber[]): Reader => new Reader(withThings(given, things.flatMap(({ thing }) => thing ?? [])), data, found, taken, json.rates, all)
+  let reader = readerWith(before)
   const not = (id: string, said: Record<string, unknown>, problem: string) => { result.problems.push({ name: nameOfId(id), problem }); result.again.push(said) }
   // a number of other numbers comes after them, in whatever order they were given
   for (let isMoving = true; isMoving && waiting.length > 0;) {
@@ -130,6 +139,8 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
         if ([...taken.values()].some((one) => calledIn(one.title, null).name === calledIn(number.title, null).name)) continue
         taken.set(id, number)
         result.numbers.push(number)
+        // the next one over the same table goes over that thing too
+        if (number.thing) reader = readerWith([...taken.values()])
       } catch (error) { if (!(error instanceof NotTaken)) throw error; not(id, said, error.message) }
     }
     waiting = waiting.filter((one) => !ready.includes(one))
@@ -137,6 +148,9 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
   for (const { said, id } of waiting) not(id, said, 'It is made of itself, over other numbers.')
   return result
 }
+/** As if the map had these things already. */
+export const withThings = <Of extends Pick<NumbersGiven, 'map'>>(given: Of, things: readonly MapThing[]): Of =>
+  (things.length === 0 ? given : { ...given, map: { ...given.map, things: { ...given.map.things, ...Object.fromEntries(things.map((one) => [one.id, one])) } } })
 /** With the limit that a person chose. Null: the map has changed, and nobody can work it out any more. */
 export function withLimit(number: ModelNumber, limit: string, map: MapForNumbers): ModelNumber | null {
   if (number.limit === null) return number
@@ -159,7 +173,7 @@ class Reader {
   private readonly reach: Reach
   /** The column with the day whose rate counts for every amount. Empty: nobody has said it. */
   private readonly rateDay: string
-  constructor(private readonly given: NumbersGiven, private readonly data: string, private readonly found: ReadingWith['found'], private readonly taken: ReadonlyMap<string, ModelNumber>, private readonly saidRates: unknown, all: readonly Record<string, unknown>[]) {
+  constructor(private readonly given: NumbersGiven, private readonly data: string, private readonly found: ReadingWith['found'], private readonly taken: ReadonlyMap<string, ModelNumber>, private readonly saidRates: unknown, private readonly all: readonly Record<string, unknown>[]) {
     this.sentences = new Map(given.sentences.map(({ id, text, word }) => [id, `${word}. ${text}`]))
     this.names = shownNames(given.map)
     this.reach = new Reach(given.map)
@@ -180,10 +194,12 @@ class Reader {
     if (formula === '') stop('"formula" is missing.')
     let why: NotTaken | null = null
     for (const home of this.homesOf(wordOf(said.over, 200), { formula, where, day: this.shorter(wordOf(said.day, 200)) })) {
-      try { return this.readOver(said, id, formula, home) } catch (error) { if (!(error instanceof NotTaken)) throw error; why ??= error }
+      try { return (home.isNew ? this.with(home.thing!) : this).readOver(said, id, formula, home) } catch (error) { if (!(error instanceof NotTaken)) throw error; why ??= error }
     }
     throw why ?? new NotTaken(`Nothing that "${wordOf(said.over, 200)}" leads to has everything that it needs.`)
   }
+
+  private with(thing: MapThing): Reader { return new Reader(withThings(this.given, [thing]), this.data, this.found, this.taken, this.saidRates, this.all) }
 
   /** `order_line.product.cost` is the cost of the product, and `pupil.pupil_no.is_guest` says it of the pupil. */
   private shorter(text: string): string {
@@ -203,40 +219,54 @@ class Reader {
   }
 
   private readOver(said: Record<string, unknown>, id: string, formula: string, home: HomeOfOne): ModelNumber {
-    const { where, leftOut } = home
+    const { leftOut } = home
+    const inFormula = this.named(formula, home, true)
+    const day = this.dayOf(this.shorter(wordOf(said.day, 200)), { title: wordOf(said.title, 80), formula, home })
+    const where = this.ofItsRows(home, inFormula.names, day)
     const is = this.found.has(wordOf(said.is, 10)) ? wordOf(said.is, 10) : null
     const title = this.words(said.title, 80) ?? stop('"title" is missing, or it holds a name that is nowhere in the data.')
     const asks = typeof said.asks === 'object' && said.asks !== null ? (said.asks as Record<string, unknown>) : null
     const choices = asks && Array.isArray(asks.choices) ? [...new Set(asks.choices.filter((one): one is number => typeof one === 'number' && Number.isFinite(one) && one > 0 && one <= 1_000_000))].slice(0, 3) : []
     const filled = (text: string): string => text.replaceAll(MARK, String(choices[0] ?? 0))
 
-    const day = this.shorter(wordOf(said.day, 200))
     const isOpen = `${formula} ${where}`.includes(MARK)
     if (isOpen && choices.length < 2) stop('{limit} needs "asks" with a question and two or three "choices".')
-    const at = (name: string): At | null => this.fieldAt(home, name)
-    const [inFormula, inWhere] = [this.named(formula, home, true), where === '' ? null : this.named(where, home, false)]
+    const at = (name: string): At | null => this.inText(home, name)
+    const inWhere = where === '' ? null : this.named(where, home, false)
     saysNothing(inFormula.expr)
+    for (const name of summedAlone(inFormula.expr)) {
+      const one = at(name)
+      const column = one && this.names.column(one.object, one.field)
+      if (column && saysNothingAddedUp(column)) stop(`Each row has a "${column}" of its own, and all of them added up say nothing. Take average(${name}), or leave the number out.`)
+    }
     const used = [...new Set([...inFormula.names, ...(inWhere?.names ?? [])].flatMap(({ name, isNumber }) => (isNumber ? [] : [name])))].flatMap((name) => at(name) ?? [])
     // each number of a share has a day of its own
-    const dayAt = day === '' ? null : at(day) ?? (isOfOthers(formula) ? null : stop(`There is no column "${day}" for "day".`))
+    const dayAt = day === '' ? null : this.fieldAt(home, day) ?? (isOfOthers(formula) ? null : stop(`There is no column "${day}" for "day".`))
     if (dayAt && !isDay(dayAt.schema)) stop(`"${day}" holds no day.`)
 
     const fields = [...used, ...(dayAt ? [dayAt] : [])]
     const sentences = this.sentencesFor(said.sentences, { title, more: [...listOfWords(said.also), nameOfId(id).replaceAll('_', ' ')], fields })
     const proof = evidenceOf([...sentences.map((one) => this.sentences.get(one)!), ...this.wordsAround(home, fields), ...(is === null ? [] : [this.found.get(is)!.said].flatMap((one) => [one.formula, one.where ?? '']))])
     const added = addedIn(inFormula.expr).flatMap((name) => at(name) ?? [])
-    const mixed = added.find((one) => { const holder = this.holderOf(one); return holder !== null && !fixes(inWhere?.expr ?? null, holder.slice(holder.indexOf('.') + 1)) })
-    const unclear = added.find((one) => isMoney(one.field, one.schema) && this.holderOf(one) === null && !this.given.currencies.has(one.object) && this.mixedAbove(one.object) !== null)
+    const terms = this.termsOf(inFormula.expr, at)
+    const asTheyStand = terms.flatMap(({ columns, rates: taken }) => (taken.some((one) => this.isTakenSo(one)) ? [] : columns))
+    const mixed = asTheyStand.find((one) => { const holder = this.holderOf(one); return holder !== null && !fixes(inWhere?.expr ?? null, holder.slice(holder.indexOf('.') + 1)) })
+    const unclear = asTheyStand.find((one) => isMoney(one.field, one.schema) && this.holderOf(one) === null && !this.given.currencies.has(one.object) && this.mixedAbove(one.object) !== null)
     if (unclear) stop(this.ofParent(unclear, this.mixedAbove(unclear.object)!))
+    if (mixed) this.hasNoRates(mixed, terms.find(({ columns }) => columns.includes(mixed))!)
+    this.countsCredits(added, used)
     const rates = mixed ? this.ratesOf(home, mixed, { rateDay: this.shorter(wordOf(said.rate_day, 200)), dayAt, sentences }) : null
     for (const one of [inFormula, ...(inWhere ? [inWhere] : [])]) this.proves(one.expr, { home, proof, sentences })
+    this.hasNone([inFormula.expr, ...(inWhere ? [inWhere.expr] : [])], { at, sentences })
+    // one made of other numbers leaves out what those do
+    if (!inFormula.names.some(({ isNumber }) => isNumber)) this.leavesOut(home, used, { names: [title, ...listOfWords(said.also)], meaning: wordOf(said.meaning, 400), sentences })
     this.countsWhatItSays(title, inFormula.text, { home, at, days: dayAt ? [dayAt] : used.filter(({ schema }) => isDay(schema)) })
 
     const ownDay = dayAt && this.nameOf(home, dayAt)
     // "in the last 90 days" is counted up to the day that somebody asks for, and so this day is the one of the number
-    const back = isOfOthers(formula) ? null : lookingBack({ ...(home.thing && { thing: home.thing.id }), formula: filled(inFormula.text), ...(inWhere && { where: filled(inWhere.text) }), ...(ownDay !== null && { day: ownDay }) })
+    const back = isOfOthers(formula) ? null : this.fromFirstDay(lookingBack({ ...(home.thing && { thing: home.thing.id }), formula: filled(inFormula.text), ...(inWhere && { where: filled(inWhere.text) }), ...(ownDay !== null && { day: ownDay }) }), sentences)
     const backFrom = back?.looks_back === undefined ? null : back.day!
-    const objects = this.withNeeds(inFormula.expr, { home, used, dayAt: dayAt ?? (backFrom === null ? null : at(backFrom)), rates })
+    const objects = this.withNeeds(inFormula.expr, { home, used, dayAt: dayAt ?? (backFrom === null ? null : at(backFrom)), rates, asTheyStand })
     const currencies = new Set(added.flatMap(({ schema }) => ('currency' in schema && schema.currency ? [schema.currency] : [])))
     const unit = this.unitOf(said.unit, proof, rates?.into ?? null, currencies)
     const rows = back?.looks_back !== undefined ? back : { ...(inWhere && { where: filled(inWhere.text) }), ...(ownDay !== null && { day: ownDay }) }
@@ -257,7 +287,7 @@ class Reader {
     return {
       id, is, title, description: isOpen ? null : description,
       also: listOfWords(said.also).filter((word) => standsIn(this.data, word) && word.toLowerCase() !== title.toLowerCase()).slice(0, 5),
-      said: now, objects, measure: measureOf(number!, map.objects), tables: [...new Set([...(home.thing ? [] : [home.object.id]), ...number!.parts.map(({ object }) => object)])], sentences,
+      said: now, objects, thing: home.isNew ? home.thing : null, measure: measureOf(number!, map.objects), tables: [...new Set([...(home.thing ? [] : [home.object.id]), ...number!.parts.map(({ object }) => object)])], sentences,
       needs: [...new Set(inFormula.names.flatMap(({ name, isNumber }) => (isNumber ? [idOfName(name)] : [])))], leftOut: [...leftOut],
       limit: question === null ? null : { question, choices, formula: open(inFormula.text), where: inWhere && open(inWhere.text) },
       written: { over: wordOf(said.over, 200), formula: wordOf(said.formula), where: wordOf(said.where), day, unit: wordOf(said.unit, 20), rate: rates && (rates.day === null || rates.day === ownDay ? day : rates.named) }, raw: said,
@@ -268,7 +298,7 @@ class Reader {
 
   /**
    * A thing by its name, or a table. Over a table alone a number names only its own columns. One that needs another table goes over the thing to which its table belongs, and else over one to which each
-   * of its rows leads: an invoice to its order. When there is none, a mark such as "is a test account" of another table is left out, and the number says so. Any other condition is a part of what is counted, and nothing stands in for it.
+   * of its rows leads: an invoice to its order. When there is none, its rows become a thing of their own. Where they cannot, a mark such as "is a test account" of another table is left out, and the number says so. Any other condition is a part of what is counted, and nothing stands in for it.
    */
   private homesOf(over: string, { formula, where, day }: { formula: string; where: string; day: string }): HomeOfOne[] {
     const { map } = this.given
@@ -285,18 +315,24 @@ class Reader {
     const same = Object.values(map.things).filter((one) => { const part = one.in[leadingPart(one)]!; return part.object === object.id && (isSeveralRows(part) || keyFields(part).join('\n') === object.key.join('\n')) })
     if (same.length === 1) return [{ ...alone, thing: same[0]! }]
     const isOwn = (text: string, isFormula: boolean): boolean => (namesInText(text, { over: 'thing', isFormula }) ?? []).every(({ name, isNumber }) => !isNumber && (!name.includes('.') || this.names.object(name.slice(0, name.indexOf('.')))?.id === object.id))
-    const isMixed = addedIn(parsed(formula)).some((name) => { const at = this.fieldAt(alone, name); return at !== null && this.holderOf(at) !== null })
+    // amounts are changed by a table of rates only in a number over a thing
+    const isMixed = this.hasTable && this.termsOf(parsed(formula), (name) => this.fieldAt(alone, name)).some(({ columns, rates }) => !rates.some((one) => this.isTakenSo(one)) && columns.some((at) => this.holderOf(at) !== null))
     const isAlone = isOwn(formula, true) && isOwn(day, false) && !isMixed
     const ways = thingsFrom(this.reach, map, object.id)
     // what counts "in the last 90 days" looks back from any day, and only a number over a thing can
     const looksBack = lookingBack({ thing: over, formula, where: where.replaceAll(MARK, '1'), ...(day !== '' && { day }) }).looks_back !== undefined
-    if (isAlone && isOwn(where, false)) return [...(looksBack ? ways.toSorted((one, other) => one.length - other.length).slice(0, MOST_HOMES).map((way): HomeOfOne => ({ ...alone, thing: way.thing })) : []), alone]
+    // and only over a thing somebody with two numbers is one
+    const moved = [...everyPart(parsed(formula))].flatMap((part) => { const at = part.kind === 'call' && part.name === 'count_different' ? this.fieldAt(alone, columnIn(part.args[0]!) ?? '') : null; return at ? this.movedPart(at) ?? [] : [] })[0]
+    const far = ({ thing: one, length }: (typeof ways)[number]): number => length + (moved === undefined || Object.values(one.in).includes(moved) ? 0 : 100)
+    const ofItself = (): HomeOfOne[] => { const mine = this.given.ownThing?.(object) ?? null; return mine ? [{ thing: mine, object, where, leftOut: [], isNew: true }] : [] }
+    if (isAlone && isOwn(where, false)) return [...(looksBack || moved ? ways.toSorted((one, other) => far(one) - far(other)).slice(0, MOST_HOMES).map((way): HomeOfOne => ({ ...alone, thing: way.thing })) : []), ...(looksBack ? ofItself() : []), alone]
     const all = isAlone ? conditionsIn(where) : null
     // the thing that the number names itself comes first: the order of its lines, and not their product
     const named = new Set([formula, where, day].flatMap((text, at) => (namesInText(text, { over: 'thing', isFormula: at === 0 }) ?? []).flatMap(({ name }) => this.names.thing(name.slice(0, Math.max(0, name.indexOf('.'))))?.id ?? [])))
     const rankOf = ({ thing: one, length }: (typeof ways)[number]): number => length + (named.has(one.id) ? 0 : 100)
     return [
       ...ways.toSorted((one, other) => rankOf(one) - rankOf(other)).slice(0, MOST_HOMES).map((way): HomeOfOne => ({ thing: way.thing, object, where, leftOut: [] })),
+      ...ofItself(),
       // how much of a plan was reached goes over no row of its own, and a plan leads nowhere: it stands where one of its two numbers stands
       ...(where === '' && isOfOthers(formula) ? [...new Set(numbersIn({ formula }).flatMap((id) => this.taken.get(id)?.said.thing ?? []))].map((id): HomeOfOne => ({ thing: map.things[id]!, object: map.objects[map.things[id]!.in[leadingPart(map.things[id]!)]!.object]!, where, leftOut: [] })) : []),
       ...(all?.every((one) => isOwn(one, false) || this.isMark(one)) ? [{ ...alone, where: all.filter((one) => isOwn(one, false)).join(' and '), leftOut: all.filter((one) => !isOwn(one, false)) }] : []),
@@ -325,17 +361,50 @@ class Reader {
     if (!read.ok) return stop(`${isFormula ? '"formula"' : '"where"'}: ${startOf(read.problem.message, 300)}`)
     return { text: now, expr: read.expr, names: namesInText(now, { over: home.thing ? 'thing' : 'object', isFormula }) ?? [] }
   }
+  /** What was on time or late counts by the day on which it happened, whichever day the model named, unless the company says another one. */
+  private dayOf(day: string, { title, formula, home }: { title: string; formula: string; home: HomeOfOne }): string {
+    const one = happenedIn(formula, home.where)
+    const [happened, planned, own] = [one?.happened, one?.planned, day].map((name) => { const at = name ? this.fieldAt(home, name) : null; return at && isDay(at.schema) ? at : null })
+    if (!one || !happened || !planned || happened.object !== planned.object) return day
+    if (!own) return one.happened
+    if ([happened, planned].some(({ object, field }) => own.object === object && own.field === field)) return day
+    const { objects, things } = this.given.map
+    const around = [objects[own.object]!.title, ...Object.values(things).filter((thing) => isPartOf(thing, objects[own.object]!)).map((thing) => thing.title)]
+    return saysItsDay(this.sentences.values(), { title, day: own.schema.title ?? own.field.replaceAll('_', ' '), around }) ? day : one.happened
+  }
+  /** "At most 90 days old, and the day on which we count is the first of them" is 90 days. The first half alone is 91, and a small model stops there. */
+  private fromFirstDay(said: SaidNumber, sentences: readonly string[]): SaidNumber {
+    const days = said.looks_back === undefined ? null : daysBack(said.looks_back)
+    return days === null || !countsFirstDay(sentences.map((id) => this.sentences.get(id)!), days - 1) ? said : { ...said, looks_back: `${days - 1} days` }
+  }
+  /** The different customers, over the orders: where nothing else speaks of an order, it would count everybody, also who never ordered anything. */
+  private ofItsRows(home: HomeOfOne, names: readonly NameAt[], day: string): string {
+    const { thing, object, where } = home
+    const [key] = object.key
+    if (thing === null || key === undefined || isPartOf(thing, object) || names.some(({ isNumber }) => isNumber)) return where
+    const all = [...names.map(({ name }) => this.inText(home, name)), ...[...(namesInText(where, { over: 'thing', isFormula: false }) ?? []), ...(day === '' ? [] : [{ name: day }])].map(({ name }) => this.fieldAt(home, name))].map((one) => one?.object)
+    if (all.some((id) => id === undefined || id === object.id || isWay(this.reach.to(id, object.id)))) return where
+    const isPlain = where === '' || conditionsIn(where)!.length > 1 || parsed(where).kind !== 'logic'
+    return `${where === '' ? '' : `${isPlain ? where : `(${where})`} and `}not is_missing(${this.names.column(object.id, key)})`
+  }
   /**
    * The customers with an order, by the number that stands in the order. The same customer has another number in the CRM, and by that one nobody counts those whom only the ERP knows.
    */
-  private ownKey({ object }: Home, at: At): At {
+  private ownKey({ thing: over, object }: Home, at: At): At {
     const { things, objects, links } = this.given.map
+    const keyOf = (part: ThingPart): At => { const [field] = keyFields(part); return { object: part.object, field: field!, schema: objects[part.object]!.fields[field!]! } }
+    const moved = over === null ? undefined : this.movedPart(at)
+    if (moved && isWay(this.reach.to(object.id, moved.object))) return keyOf(moved)
     const thing = Object.values(things).find((one) => Object.values(one.in).some((part) => part.object === at.object && part.match === undefined && keyFields(part).join('\n') === at.field))
     if (!thing || isPartOf(thing, object)) return at
     const near = Object.values(thing.in).filter((part) => part.match === undefined && keyFields(part).length === 1 && Object.values(links).some(({ from, to }) => from.object === object.id && to.object === part.object))
-    if (near.length !== 1 || near[0]!.object === at.object) return at
-    const [field] = keyFields(near[0]!)
-    return { object: near[0]!.object, field: field!, schema: objects[near[0]!.object]!.fields[field!]! }
+    return near.length !== 1 || near[0]!.object === at.object ? at : keyOf(near[0]!)
+  }
+  /** Somebody with an old and a new number is one customer, and the orders have both: the table that says which number counts, where this column of an order leads there. */
+  private movedPart({ object, field }: At): ThingPart | undefined {
+    const { things, links } = this.given.map
+    const leads = Object.values(links).flatMap(({ from, to }) => (from.object === object && to.object !== undefined && to.object !== object && from.fields?.join('\n') === field ? [`${to.object}\n${to.fields!.join('\n')}`] : []))
+    return Object.values(things).flatMap((one) => Object.values(one.in)).find((part) => part.moved_to !== undefined && leads.includes(`${part.object}\n${keyFields(part).join('\n')}`))
   }
   /** Over the order of an invoice, `count()` would count orders. */
   private counted(text: string, { thing, object }: Home): string {
@@ -343,13 +412,14 @@ class Reader {
     const key = onlyKey(object)
     return countedBy(text, key && this.names.column(object.id, key)) ?? stop(`Nobody can count the rows of "${this.names.table(object.id)}" over "${nameOfId(thing.id)}".`)
   }
-  /** `is_test == "yes"` is `is_test`: a column that is true or false is compared with nothing. */
+  /** `is_test == "yes"` is `is_test`: a column that is true or false is compared with nothing. And `paid_on != ""` asks whether it is there. */
   private withTrue(text: string, home: Home): string {
     const changes: { from: number; to: number; text: string }[] = []
     for (const part of everyPart(parsed(text))) {
       if (part.kind !== 'compare' || (part.op !== '==' && part.op !== '!=') || part.right.kind !== 'literal') continue
       const name = columnIn(part.left)
       const value = String(part.right.value)
+      if (name !== null && part.right.type === 'text' && value.trim() === '') { changes.push({ from: part.from, to: part.to, text: `${part.op === '==' ? '' : 'not '}is_missing(${name})` }); continue }
       if (name === null || this.fieldAt(home, name)?.schema.type !== 'boolean' || !(SAID_TRUE.test(value) || SAID_FALSE.test(value))) continue
       changes.push({ from: part.from, to: part.to, text: SAID_TRUE.test(value) === (part.op === '==') ? name : `not ${name}` })
     }
@@ -360,7 +430,7 @@ class Reader {
     if (expr.kind === 'logic') { this.isAsked(expr.left, home); this.isAsked(expr.right, home) }
     if (expr.kind === 'not') this.isAsked(expr.of, home)
     const name = columnIn(expr)
-    const at = name ? this.fieldAt(home, name) : null
+    const at = name ? this.inText(home, name) : null
     if (at && at.schema.type !== 'boolean') stop(`"${this.names.column(at.object, at.field)}" is not true or false. Compare it with the value that the words of the column or a sentence give: == "X".`)
   }
   private whyNotThere({ thing, object }: Home, name: string): string {
@@ -372,6 +442,13 @@ class Reader {
   }
   private nameOf({ thing }: Home, { object, field }: Pick<At, 'object' | 'field'>): string { return thing === null ? field : nameOver(this.given.map, thing, object, field) }
 
+  /**
+   * A name that stands in the text of the map already. Without a table in front it is a column of the thing there, and in the question one of the table whose rows are counted: an order has the number of
+   * its customer too, and both can be called the same.
+   */
+  private inText({ thing, object }: Home, name: string): At | null {
+    return this.fieldAt({ thing, object: thing === null || isPartOf(thing, object) ? object : this.given.map.objects[thing.in[leadingPart(thing)]!.object]! }, name)
+  }
   private fieldAt(home: Home, name: string): At | null { return fieldNamed(this.given.map, this.names, home, name) ?? this.onlyThere(home, name) }
   /** `customer_account.test_account` names the column that leads to the account, and no table. When the rows lead to one column only that is called so, it is that one. */
   private onlyThere({ thing, object }: Home, name: string): At | null {
@@ -404,6 +481,37 @@ class Reader {
     const other = Object.values(things).find((one) => one !== home.thing && isNamed(one.title))
     if (other) stop(`count() counts the rows of "${home.thing ? nameOfId(home.thing.id) : this.names.table(home.object.id)}", and its title speaks of "${other.title}". Count those with count_different(), or go over "${nameOfId(other.id)}".`)
   }
+  /** "Without an order for 90 days" is nobody with an order that old: who has a new one too is counted then. Only the day of the last one says it. */
+  private hasNone(all: readonly Expr[], { at, sentences }: { at: (name: string) => At | null; sentences: readonly string[] }): void {
+    for (const { column, days } of all.flatMap((expr) => longAgoIn(expr))) {
+      const own = at(column)
+      if (!own || isOfLast(wordsOfColumn(own.field, own.schema))) continue
+      const text = sentences.map((id) => this.sentences.get(id)!).find((one) => speaksOfNone(one) && evidenceOf([one]).hasNumber(days, true))
+      if (text === undefined) continue
+      // "not paid after 30 days" is said by what the bill has beside its day: no day of payment, or a state of which the sentence speaks
+      const words = new Set(stemsOf(text))
+      const isSaid = all.flatMap((expr) => saidBeside(expr, new Set([column]))).some(({ column: name, isEmpty, text: value }) => {
+        const other = at(name)
+        return other !== null && (isEmpty || [...wordsOfColumn(other.field, other.schema), value ?? ''].flatMap(stemsOf).some((stem) => words.has(stem)))
+      })
+      if (!isSaid) stop(`A sentence speaks of what did not happen for ${days} days, and this counts whatever has a day in "${this.names.column(own.object, own.field)}" that is older, also when it happened again since then. Only a column with the day of the last one can say it. When the tables have none, leave the number out: what the sentence says stays in the map.`)
+    }
+  }
+  /** "Without the cancelled ones" in the sentence that says what it is, or in its own meaning, and nothing of it in what is counted. */
+  private leavesOut(home: Home, used: readonly At[], { names, meaning, sentences }: { names: readonly string[]; meaning: string; sentences: readonly string[] }): void {
+    const called = new Set(names.map(nameKey))
+    // a sentence about sales says nothing of the number of orders, which may rest on it too
+    const texts = [meaning, ...this.given.sentences.flatMap(({ id, word, text }) => (sentences.includes(id) && called.has(nameKey(word)) ? [text] : []))].filter((text) => text !== '')
+    const isNamed = new Set(used.map(({ object, field }) => `${object}.${field}`))
+    const around = new Set([home.object.id, ...Object.values(home.thing?.in ?? {}).map(({ object }) => object), ...used.map(({ object }) => object)])
+    const said: Array<{ word: string; column: string; isNamed: boolean }> = []
+    for (const id of texts.length === 0 ? [] : around) for (const [name, field] of Object.entries(this.given.map.objects[id]?.fields ?? {})) {
+      if (isClosed(field)) continue
+      for (const word of statesOf(field)) if (texts.some((text) => leavesOutIn(text, word))) said.push({ word, column: this.names.column(id, name), isNamed: isNamed.has(`${id}.${name}`) })
+    }
+    const [first] = said
+    if (first && !said.some((one) => one.isNamed)) stop(`The words that explain it leave out "${first.word}", and neither "formula" nor "where" does. Say it there with "${first.column}", or leave the number out.`)
+  }
   /** The sentences that it names and that are about it: a limit cannot rest on a sentence about something else. */
   private sentencesFor(value: unknown, { title, more, fields }: { title: string; more: readonly string[]; fields: readonly At[] }): string[] {
     const words = new Set([title, ...more, ...fields.flatMap(({ field, object, schema }) => [field.replaceAll('_', ' '), schema.title ?? '', this.given.map.objects[object]!.title])].flatMap(stemsOf))
@@ -433,7 +541,7 @@ class Reader {
           break
         case 'day': if (!proof.hasText(one.value)) stop(`Nothing says the day "${one.value}".`); break
         case 'text': {
-          const at = one.column === null ? null : this.fieldAt(home, one.column)
+          const at = one.column === null ? null : this.inText(home, one.column)
           if (proof.hasText(one.value) || this.isCounted(one.value) || (at && evidenceOf(wordsOfColumn(at.field, at.schema)).hasText(one.value))) break
           // a word of one or two letters is in every text
           if (one.value === MARK) stop('{limit} stands only in the place of a number, and without quotes.')
@@ -465,20 +573,67 @@ class Reader {
   private mixedAbove(id: string): string | null { return Object.values(this.given.map.links).find(({ from, to }) => from.object === id && to.object !== id && to.object !== undefined && this.given.currencies.has(to.object))?.to.object ?? null }
   /** The column that names the currency of an amount: one beside it, or that of the order of a line, where the words of the column say "in the currency of the order". Null: it has none, or nobody says it. */
   private holderOf({ object, field, schema }: At): string | null {
-    if (schema.type !== 'string' || schema.format !== 'decimal') return null
+    // whole cents are money too, where their name says so. Any other whole number counts something
+    if (!(schema.type === 'string' && schema.format === 'decimal') && !(schema.type === 'integer' && isMoney(field, schema))) return null
     const own = this.given.currencies.get(object)
     if (own !== undefined) return own === field ? null : own
     const parent = isMoney(field, schema) && SAYS_WHOSE.test(wordsOfColumn(field, schema).join(' ')) ? this.mixedAbove(object) : null
     return parent === null ? null : `${nameOfId(Object.values(this.given.map.things).find((one) => one.in[leadingPart(one)]!.object === parent)?.id ?? parent)}.${this.given.currencies.get(parent)!}`
   }
-  private ofParent({ object, field }: At, parent: string): string {
+  private termsOf(formula: Expr, at: (name: string) => At | null): Term<At>[] { return termsIn(formula, { nameIn: (part) => { const name = columnIn(part); return name === null ? null : at(name) }, columnOf: ({ field }) => field }) }
+  /** How the numbers are counted that a place of the company has already. */
+  private get today(): { id: string; terms: Term<At>[] }[] {
+    return (this.ofToday ??= [...this.found].flatMap(([id, { said }]) => { const home = homeIn(said, this.given.map); return home ? [{ id, terms: this.termsOf(parsed(said.formula), (name) => fieldNamed(this.given.map, this.names, home, name)) }] : [] }))
+  }
+  private ofToday: { id: string; terms: Term<At>[] }[] | null = null
+  /** Whether an amount is taken times a rate or by it, its name does not say, and the wrong one looks right. So it has to be done as a place of the company does it. */
+  private isTakenSo({ name, op }: Term<At>['rates'][number]): boolean { return this.today.some(({ terms }) => terms.some(({ rates }) => rates.some((one) => one.op === op && isSameAt(one.name, name)))) }
+  /** "n1 takes it times kurs", where a place has a rate for the amounts of this table or of the one to which its rows belong. */
+  private takenToday({ object }: At): string | null {
+    for (const { id, terms } of this.today) for (const { name, op } of terms.flatMap(({ rates }) => rates)) {
+      if (name.object === object || name.object === this.mixedAbove(object)) return `${id} takes such an amount ${op === '*' ? 'times' : 'by'} "${this.names.column(name.object, name.field)}" of "${this.names.table(name.object)}" before it adds it up. Do the same, or leave the number out.`
+    }
+    return null
+  }
+  /** Whether a table says what a currency is worth. */
+  private get hasTable(): boolean { return (typeof this.saidRates === 'object' && this.saidRates !== null) || Object.values(this.given.map.objects).some(({ rates }) => rates !== undefined) }
+  /** An amount that no table of rates changes: whole cents, or one whose rate stands beside it. */
+  private hasNoRates(amount: At, { rates }: Term<At>): void {
+    const [own] = rates
+    const today = this.takenToday(amount)
+    if (amount.schema.type !== 'integer' && (this.hasTable || (own === undefined && today === null))) return
+    stop(`${this.inSeveral(amount)} ${today ?? (own ? `Nothing says whether an amount is taken times "${this.names.column(own.name.object, own.name.field)}" or by it. Leave the number out.` : 'No table of rates can change whole numbers. Leave the number out.')}`)
+  }
+  private inSeveral(amount: At): string {
+    const holder = this.holderOf(amount)!
+    return `"${this.names.column(amount.object, amount.field)}" is in several currencies, as "${holder.includes('.') ? holder : this.names.column(amount.object, holder)}" says, and they cannot be added up as they stand.`
+  }
+  /** A view takes the amounts of credit notes off. A sum that says nothing of them adds them to the turnover. The tax of a credit note and its lines are those of a credit note too. */
+  private countsCredits(added: readonly At[], used: readonly At[]): void {
+    const links = Object.values(this.given.map.links)
+    const isNamed = ({ field, schema }: At): boolean => isAmount(schema) && [field, schema.title ?? ''].some(namesMoney)
+    for (const amount of added.filter(isNamed)) {
+      const ofDay = this.today.map(({ id, terms }) => ({ id, own: signedBy(terms, (one) => isSameAt(one, amount), isSameAt), isPlain: terms.some(({ columns }) => columns.some((one) => isSameAt(one, amount))),
+        near: signedBy(terms, (one) => isNamed(one) && (one.object === amount.object || links.some(({ from, to }) => from.object === amount.object && to.object === one.object)), isSameAt) }))
+      // one place adds it up as it stands: then both are right somewhere
+      if (ofDay.some(({ own, isPlain }) => isPlain && own.length === 0)) continue
+      for (const { id, near: [by, ...more] } of ofDay) {
+        if (by && ![by, ...more].some((one) => used.some((other) => isSameAt(one, other)))) {
+          stop(`${id} adds such amounts up for some rows and takes them off for others, by "${this.names.column(by.object, by.field)}" of "${this.names.table(by.object)}". Do the same for "${this.names.column(amount.object, amount.field)}" with a condition in each sum, or say in "where" which of them count, or leave the number out.`)
+        }
+      }
+    }
+  }
+  private ofParent(amount: At, parent: string): string {
+    const { object, field } = amount
+    const today = this.takenToday(amount)
+    if (today !== null) return `"${this.names.column(object, field)}" of "${this.names.table(object)}" belongs to one of "${this.names.table(parent)}", and those are in several currencies. ${today}`
     return `"${this.names.column(object, field)}" of "${this.names.table(object)}" belongs to one of "${this.names.table(parent)}", and those are in several currencies. Nothing beside it says in which one it is, so nobody can add it up. Take an amount of "${this.names.table(parent)}" in its place, or leave the number out.`
   }
 
   /** The table that says what a currency is worth, as the model named it once for all numbers, or as the map has it. */
   private ratesOf(home: Home, amount: At, { rateDay, dayAt, sentences }: { rateDay: string; dayAt: At | null; sentences: readonly string[] }): { object: BusinessObject; currency: string; since: string; rate: string; into: string; day: string | null; /** That day, as the model calls it. */ named: string } {
-    const holder = this.holderOf(amount)!
-    const mixed = `"${this.names.column(amount.object, amount.field)}" is in several currencies, as "${holder.includes('.') ? holder : this.names.column(amount.object, holder)}" says, and they cannot be added up as they stand.`
+    const mixed = this.inSeveral(amount)
     const own = rateDay === '' ? null : this.fieldAt(home, rateDay)
     if (rateDay !== '' && (!own || !isDay(own.schema))) stop(`"${rateDay}" in "rate_day" is no column with a day.`)
     const said = typeof this.saidRates === 'object' && this.saidRates !== null ? (this.saidRates as Record<string, unknown>) : null
@@ -507,14 +662,22 @@ class Reader {
 
   /** "With the rate of the month in which the order was placed": the day of a bill is another one, and every amount in dollars would be a little wrong without anybody seeing it. */
   private isDaySaid(at: At): void {
-    const objects = Object.values(this.given.map.objects)
+    const withDay = Object.values(this.given.map.objects).filter((one) => Object.values(one.fields).some((field) => isDay(field)))
+    const spokenOf = (text: string): BusinessObject[] => {
+      const whole = withDay.filter((one) => standsIn(text, one.title))
+      if (whole.length > 0) return whole
+      // a "Sales order" is called an order there, when nothing else ends in this word
+      const words = new Set(stemsOf(text))
+      const ends = withDay.filter((one) => { const last = stemsOf(one.title).at(-1); return last !== undefined && words.has(last) })
+      return ends.length === 1 ? ends : []
+    }
     for (const [id, text] of this.sentences) {
       const rest = saidOfRate(text)
-      const named = rest === null ? [] : objects.filter((one) => standsIn(rest, one.title) && Object.values(one.fields).some((field) => isDay(field)))
+      const named = rest === null ? [] : spokenOf(rest)
       if (named.length > 0 && !named.some((one) => one.id === at.object)) stop(`"${id}" says whose day gives the rate: a day of "${named[0]!.title}", the table "${this.names.table(named[0]!.id)}", and not "${this.names.column(at.object, at.field)}" of "${this.names.table(at.object)}". Say that column in "day" of "rates", once for all numbers.`)
     }
   }
-  private withNeeds(formula: Expr, { home, used, dayAt, rates }: { home: Home; used: readonly At[]; dayAt: At | null; rates: ReturnType<Reader['ratesOf']> | null }): BusinessObject[] {
+  private withNeeds(formula: Expr, { home, used, dayAt, rates, asTheyStand }: { home: Home; used: readonly At[]; dayAt: At | null; rates: ReturnType<Reader['ratesOf']> | null; asTheyStand: readonly At[] }): BusinessObject[] {
     const objects = new Map<string, BusinessObject>()
     const change = ({ object: id, field }: Pick<At, 'object' | 'field'>, by: (one: ObjectField) => ObjectField): void => {
       const object = objects.get(id) ?? this.objectNow(id)
@@ -528,14 +691,13 @@ class Reader {
       return rights === 'never' || rights?.includes(right) ? one : ({ ...one, agents_may: [...(rights ?? (right === 'show' ? [] : ['show' as const])), right] } as ObjectField)
     }
     for (const one of used) change(one, may('show'))
-    for (const name of addedIn(formula)) { const at = this.fieldAt(home, name); if (at && isAmount(at.schema)) change(at, may('add_up')) }
+    for (const name of addedIn(formula)) { const at = this.inText(home, name); if (at && isAmount(at.schema)) change(at, may('add_up')) }
     if (dayAt) change(dayAt, may('group'))
     if (!rates) return [...objects.values()]
-    for (const name of addedIn(formula)) {
-      const at = this.fieldAt(home, name)
+    for (const at of asTheyStand) {
       // pieces of an order have no currency, although its row has one
-      const holder = at && this.holderOf(at)
-      if (!at || holder === null) continue
+      const holder = this.holderOf(at)
+      if (holder === null) continue
       change(at, (one) => (one.type !== 'string' || one.currency_field !== undefined || one.currency !== undefined ? one : ({ ...one, currency_field: holder } as ObjectField)))
     }
     const { object, currency, since, rate, into } = rates
@@ -550,7 +712,7 @@ class Reader {
 const asNumber = (id: string, title: string, said: SaidNumber): PackageNumber => ({ id, title, state: 'draft', ...said }) as unknown as PackageNumber
 const isDay = (field: ObjectField): boolean => field.type === 'string' && (field.format === 'date' || field.format === 'date-time')
 /** An amount of money of which nothing says in which currency it is. */
-const isMoney = (name: string, field: ObjectField): boolean => field.type === 'string' && field.format === 'decimal' && field.currency === undefined && (field as { currency_field?: string }).currency_field === undefined
+const isMoney = (name: string, field: ObjectField): boolean => (field.type === 'integer' || (field.type === 'string' && field.format === 'decimal' && field.currency === undefined && (field as { currency_field?: string }).currency_field === undefined))
   && ![name, field.title ?? ''].some(isQuantity) && [name, field.title ?? ''].some(namesMoney) && !saysCurrency([name.replaceAll('_', ' '), field.title ?? '', field.description ?? ''])
 /** "New customers", "Neue Kunden": who came in that time. */
 const NEW_ONES = /^(?:new|neue[nrsm]?|first-time)\s/i
@@ -568,10 +730,19 @@ function wordsOfColumn(name: string, field: ObjectField): string[] {
   ]
 }
 
+/** What a column with few values can hold, and the words that people have for it. */
+function statesOf(field: ObjectField): string[] {
+  const { examples, value_words: said } = field as { examples?: unknown[]; value_words?: { word: string }[] }
+  return [...new Set([...('enum' in field && field.enum ? field.enum : []), ...(examples ?? []), ...(said ?? []).map(({ word }) => word)].filter((one): one is string => typeof one === 'string' && one.length <= 40))]
+}
+
 /** Columns whose values are added up. */
 function addedIn(formula: Expr): string[] {
   return [...new Set([...everyPart(formula)].flatMap((part) => (part.kind === 'call' && (part.name === 'sum' || part.name === 'average') && part.args[0] ? [...everyPart(part.args[0])].flatMap((one) => columnIn(one) ?? []) : [])))]
 }
+/** Columns that are added up as they stand, without anything that they are multiplied with. */
+const summedAlone = (formula: Expr): string[] => [...everyPart(formula)].flatMap((part) => (part.kind === 'call' && part.name === 'sum' && part.args[0] ? columnIn(part.args[0]) ?? [] : []))
+const isSameAt = (one: At, other: At): boolean => one.object === other.object && one.field === other.field
 /** Whether only one currency is left. */
 const fixes = (where: Expr | null, currency: string): boolean =>
   where !== null && [...everyPart(where)].some((part) => part.kind === 'compare' && part.op === '==' && [part.left, part.right].some((one) => { const name = columnIn(one); const own = name?.slice(name.lastIndexOf('.') + 1); return own !== undefined && (own === currency || isCurrency(own)) }))

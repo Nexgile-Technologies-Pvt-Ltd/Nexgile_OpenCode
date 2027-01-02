@@ -665,6 +665,14 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ workspaceId: Id, workspaceName: Display, byName: Display }),
     defaults: { inApp: true, email: true },
   },
+  // MCH-11: an administrator empties the machine on which the workspace runs, at endsAt: to everybody who may change files in it.
+  'workspace.machine_ending': {
+    push: 'waits',
+    category: 'agents',
+    owner: 'MCH-11',
+    payload: z.strictObject({ workspaceId: Id, workspaceName: Display, endsAt: Moment }),
+    defaults: { inApp: true, email: true },
+  },
   // AUT-5: a limit of a scheduled task skipped starts (once a day for a task), or the task switched itself off (each time): to the workspace's
   // owner, who alone changes the limits. title: the task's name. count: how many starts; until: when there is room again.
   'workspace.task_full': {
@@ -2103,6 +2111,8 @@ export const NOTIFICATION_TYPES = {
       from: z.iso.date().nullable(), to: z.iso.date().nullable(), sources: z.array(Display).max(5), lookedAt: Moment, timeZone: z.string().max(100),
       /** ACR-6: so many rows have no partner in another source that it belongs beside the number. */
       missing: z.array(AnswerMissing).max(20).optional(),
+      /** What the answer says beside the number, such as that its table ends before these days. */
+      says: z.array(z.string().max(2_000)).max(20).optional(),
     }),
     defaults: { inApp: true, email: true },
     sensitive: true,
@@ -2114,6 +2124,8 @@ export const NOTIFICATION_TYPES = {
     owner: 'USE-6',
     payload: z.strictObject({ watchId: Id, numberId: z.string().max(64).nullable(), title: Display.nullable(), why: z.enum(['no_right', 'not_there', 'meaning', 'own_rows', 'no_answer']), message: z.string().max(500).nullable() }),
     defaults: { inApp: true, email: true },
+    // one source that is away, or one field that means something else, stops every number that is made with it
+    batch: true,
   },
   // MCH-10: what an organisation's own machines need and nobody sees while the page is closed, to whoever looks after them. `more`: how many other machines have the same.
   'machine.away': {

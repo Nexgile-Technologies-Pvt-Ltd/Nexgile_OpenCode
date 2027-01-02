@@ -9,10 +9,10 @@
  */
 import { closest, parseExpression, type Expr, type ExprProblem, type ExprType } from '../../expr/index.ts'
 import type { PackageNumber } from '../../schema/numbers.ts'
-import type { BusinessObject, ObjectField, Rates } from '../../schema/objects.ts'
+import type { ObjectField, Rates } from '../../schema/objects.ts'
 import { isSeveralRows, keyFields, leadingPart, type MapThing } from '../../schema/things.ts'
 import { checkFormulaTree, checkNumber, type NumberProblem } from '../number.ts'
-import { checkRowsTree, columnOf, currencyOf, fixedIn, isNever, partsOf } from '../rows.ts'
+import { checkRowsTree, columnOf, columnsIn, fixedIn, isNever, partsOf } from '../rows.ts'
 import { whyNoDays } from './days.ts'
 import { fieldOfThing, isObjectPlace, isWay, placeId, Reach, thingPlace, whyIn, type MapForReach, type Place, type Step } from './reach.ts'
 
@@ -92,6 +92,22 @@ const listed = (names: readonly string[]): string => (names.length < 2 ? (names[
 interface Made { name: string; type: ExprType | null; formula: Expr | null }
 /** Conditions of the numbers around this one, which hold for its rows too. */
 interface Around { text: string; expr: Expr; number: string; over: Over }
+
+/**
+ * Whether somebody without a single row of a table fulfils a condition. "An order that was not cancelled" asks for an order, and so does one that was not sent yet, as people say it. What speaks of the
+ * customer alone does not, unless the day is one of the order, and the key of an order is missing only where there is none.
+ */
+function fitsWithNone(expr: Expr, around: { fields: ReadonlyMap<string, FieldAt>; isFar(object: string): boolean; keyOf(object: string): readonly string[]; hasDay: boolean }, wanted = true): boolean {
+  const far = (name: string | null): FieldAt | undefined => { const at = around.fields.get(name ?? ''); return at && around.isFar(at.object) ? at : undefined }
+  if (expr.kind === 'not') return fitsWithNone(expr.of, around, !wanted)
+  if (expr.kind === 'logic') {
+    const [left, right] = [fitsWithNone(expr.left, around, wanted), fitsWithNone(expr.right, around, wanted)]
+    return (expr.op === 'and') === wanted ? left && right : left || right
+  }
+  const asked = expr.kind === 'call' && expr.name === 'is_missing' ? far(columnOf(expr.args[0])) : undefined
+  if (asked && around.keyOf(asked.object).includes(asked.field)) return wanted
+  return !around.hasDay && !columnsIn(expr).some((name) => far(name) !== undefined)
+}
 
 /** For an object the thing over which a number reaches it. */
 type Over = ReadonlyMap<string, string>
@@ -400,7 +416,7 @@ class Across {
     const bases = new Map<string, { object: string; once: string | undefined; calls: Expr[]; places: Expr[] }>()
     const placed = new Map<Expr, Expr>()
     for (const call of calls) {
-      const found = this.baseOf(call, thing, where, fields)
+      const found = this.baseOf(call, thing, where, fields, day)
       if (found === null) return null
       const key = `${found.object}\n${found.once ?? ''}`
       const group = bases.get(key) ?? { object: found.object, once: found.once, calls: [], places: [] }
@@ -416,9 +432,10 @@ class Across {
 
   /**
    * The table through whose rows a function goes: the one that has its amount, and for `count()` the part of the thing that leads. A value that counts
-   * once however often it stands there, such as the region of the customer for the different regions of claims, is looked for in the rows of the thing first.
+   * once however often it stands there, such as the region of the customer for the different regions of claims, is looked for in the rows of the thing first,
+   * and at last in those of a condition or of the day: the different customers with an order, each of them once.
    */
-  private baseOf(call: Extract<Expr, { kind: 'call' }>, thing: MapThing, where: Expr | null, fields: ReadonlyMap<string, Named>): { object: string; call: Expr; once?: string } | null {
+  private baseOf(call: Extract<Expr, { kind: 'call' }>, thing: MapThing, where: Expr | null, fields: ReadonlyMap<string, Named>, day: FieldAt | null): { object: string; call: Expr; once?: string } | null {
     const at = (expr: Expr | undefined | null): string[] => (expr ? [...new Set([...partsOf(expr)].flatMap((part) => { const name = columnOf(part); return name === null ? [] : [fields.get(name)?.object ?? '']  }))].filter((one) => one !== '') : [])
     if (call.name === 'count') {
       const part = thing.in[leadingPart(thing)]!
@@ -439,18 +456,32 @@ class Across {
       const [name] = key as [string]
       return { object: part.object, call: { ...call, name: 'count_different', args: [{ kind: 'reference', reference: { root: 'row', path: [part.object, name] }, from: call.from, to: call.to }, ...call.args] } }
     }
-    const over = overOf(fields.values())
+    const over = new Map([...overOf(day === null ? [] : [day]), ...overOf(fields.values())])
     const leads = (from: string, to: string): boolean => isWay(this.reach.to(from, to, over.get(to)))
     const mine = at(call.args[0])
     const needs = [...new Set([...mine, ...at(call.args[1]), ...at(where)])]
     const first = own(this.map.objects, thing.in[leadingPart(thing)]!.object)
     const isSameTwice = call.name === 'count_different' || call.name === 'min' || call.name === 'max'
-    if (isSameTwice && first !== undefined && needs.every((other) => leads(first.id, other))) return { object: first.id, call, ...this.onceOf(first.id, thing.id) }
+    const besides = (): { object: string; call: Expr; once?: string } | null => {
+      const all = [...new Set([...needs, ...(day === null ? [] : [day.object])])]
+      const object = isSameTwice ? all.find((one) => all.every((other) => leads(one, other))) : undefined
+      return object === undefined ? null : { object, call, ...this.onceOf(object, over.get(object)) }
+    }
+    /** With a day to which its rows do not lead it is none, and then the rows that have the day can be. */
+    const orWithDay = (one: { object: string; call: Expr; once?: string }) => (day === null || leads(one.object, day.object) ? one : besides() ?? one)
+    if (isSameTwice && first !== undefined && needs.every((other) => leads(first.id, other))) return orWithDay({ object: first.id, call, ...this.onceOf(first.id, thing.id) })
     const fits = mine.filter((object) => needs.every((other) => leads(object, other)))
     if (fits.length > 0) {
       const [object] = fits as [string]
       const named = [...partsOf(call.args[0]!)].flatMap((part) => fields.get(columnOf(part) ?? '') ?? []).find((one) => one.object === object && one.over !== undefined)
-      return { object, call, ...this.onceOf(object, named?.over) }
+      return orWithDay({ object, call, ...this.onceOf(object, named?.over) })
+    }
+    const beside = besides()
+    if (beside !== null && first !== undefined) {
+      const isFar = (object: string): boolean => !leads(first.id, object)
+      const conditions = [where, call.args[1]].flatMap((one) => one ?? [])
+      const none = needs.find((one) => isFar(one) && conditions.length > 0 && conditions.every((expr) => fitsWithNone(expr, { fields, isFar, keyOf: (object) => this.map.objects[object]!.key, hasDay: day !== null && isFar(day.object) })))
+      return none === undefined ? beside : this.say(['formula'], 'not_allowed', this.whoHasNone(call, thing, none, fields, conditions), call)
     }
     const [amount] = mine as [string]
     const other = needs.find((one) => !mine.some((object) => leads(object, one))) ?? needs.find((one) => one !== amount)!
@@ -464,6 +495,19 @@ class Across {
   }
 
   /** In the words of the map, why a row of one table does not lead to one row of another. */
+  /** Over the orders nobody finds the customers who have none, and `is_missing(order.order_no)` would be 0 without a word. */
+  private whoHasNone({ name, args }: Extract<Expr, { kind: 'call' }>, thing: MapThing, other: string, fields: ReadonlyMap<string, Named>, conditions: readonly Expr[]): string {
+    const { title, key: [key] } = this.map.objects[other]!
+    const start = `In ${nameOf(thing)} one without any "${title}" fulfils this condition too, and over the rows of "${title}" it would not count.`
+    if (key === undefined) return start
+    const isThere = `not is_missing(${inNames(other)}.${key})`
+    const value = columnOf(args[0])
+    const at = fields.get(value ?? '')
+    const isOneEach = name === 'count_different' && Object.values(thing.in).some((part) => part.object === at?.object && keyFields(part).join('\n') === at.field)
+    const isAsked = conditions.some((one) => [...partsOf(one)].some((part) => part.kind === 'call' && part.name === 'is_missing' && fields.get(columnOf(part.args[0]) ?? '')?.object === other))
+    return `${start} When only those with one count, write "${isThere}" beside it, with "and".${isOneEach && isAsked ? ` Those without one are all of them less the ones that have one: count_different(${value}) - count_different(${value}, ${isThere}).` : ''}`
+  }
+
   private whyNot(from: string, to: string, over?: string): string { return whyIn(this.map, this.reach, from, to, over) ?? '' }
 
   private part(number: string, object: string, calls: readonly Expr[], where: readonly Expr[], fields: ReadonlyMap<string, Named>, day: FieldAt | null, around: readonly Around[], changing: ChangedWith | null, file?: PackageNumber, once?: string): Expr[] | null {

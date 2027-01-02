@@ -52,6 +52,7 @@ import {
   statSync,
   writeFileSync,
 } from 'fs';
+import { saveFileSync } from '../utils/files.ts';
 import { homedir } from 'os';
 import { basename, extname, join, win32 } from 'path';
 import { programOnPath } from '@nexgile/session-tools-core/program-on-path';
@@ -226,7 +227,7 @@ function rewriteFile(filePath: string, legacyDir: string, targetDir: string, sta
   if (automations) next = rewriteLegacyEnvReferences(next);
   if (next === text) return;
 
-  writeFileSync(filePath, next, 'utf-8');
+  saveFileSync(filePath, next);
   stats.filesRewritten++;
 }
 

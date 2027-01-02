@@ -5,6 +5,7 @@
 import type { CodeRepositoryView } from '@nexgile/platform-client'
 import { LFS_LABEL } from '@nexgile/shared/codebase-index/repository-rules'
 import { formatList, formatNumber, formatPercent } from '../../format'
+import { someOf } from '../some-of'
 
 export type CodeReadKind = 'waiting' | 'reading' | 'ready' | 'partly' | 'failed' | 'when_needed' | 'not_read'
 /** In the order a sentence counts them. */
@@ -137,7 +138,7 @@ const NOT_READ_KEYS: Record<NonNullable<CodeRepositoryView['reason']>, string> =
   no_sign_in: 'specs.codeRead.notRead.noSignIn',
 }
 
-/** The unknown types a sentence names before it only counts. */
+/** The unknown types a sentence names; the others are counted. */
 const TYPES_NAMED = 3
 
 /** Why code is missing: "10,000 files that the agent has no room for, 3 files that are too large, and 2 submodules". */
@@ -147,11 +148,11 @@ function missingParts(r: CodeRepositoryView, t: Words, locale: string): string[]
   const part = (key: string, count: number, values: Record<string, string> = {}) => (count > 0 ? [t(key, { count, n: formatNumber(count, { locale }), ...values })] : [])
   const room = Math.max(sum(groups.filter((g) => g.reason === 'over_limit')), r.total !== null && r.files !== null ? r.total - r.files : 0)
   const unknown = groups.filter((g) => g.reason === 'unknown_type' && g.label !== '')
-  const types = unknown.flatMap((g) => g.label ?? []).slice(0, TYPES_NAMED)
+  const types = unknown.flatMap((g) => g.label ?? [])
   return [
     ...part('specs.codeRead.missing.noRoom', room),
     ...part('specs.codeRead.missing.tooLarge', sum(groups.filter((g) => g.reason === 'too_large' && g.label !== LFS_LABEL))),
-    ...part(types.length > 0 ? 'specs.codeRead.missing.unknownTypes' : 'specs.codeRead.missing.unknown', sum(unknown), { types: formatList(types, { locale }) }),
+    ...part(types.length > 0 ? 'specs.codeRead.missing.unknownTypes' : 'specs.codeRead.missing.unknown', sum(unknown), { types: someOf(types, t, TYPES_NAMED) }),
     ...part('specs.codeRead.missing.submodules', r.submodules.length),
   ]
 }

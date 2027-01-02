@@ -34,6 +34,8 @@ const TEXTS: ReadonlyArray<readonly [string, () => unknown]> = [
   ['a PL/I declaration', () => languageByContent('a.inc', [`DCL ${spaces(8_000)}A${spaces(8_000)}!`])],
   ['a script of ServiceNow', () => ownScript(`function${spaces(8_000)}(a) {}${spaces(8_000)}x`)],
   ['a picture in an answer', () => new GivenNumbers().notGiven(`![a](${'0'.repeat(200_000)}`)],
+  ['the parts of a number in an answer', () => new GivenNumbers().notGiven('1.'.repeat(70_000))],
+  ['the parts of a name in an answer', () => new GivenNumbers().notGiven('1/'.repeat(70_000))],
   ['the headings of a memory', () => splitSections(`## ${spaces(8_000)}x\u2028y`)],
   ['a version of a PHP package', () => times(`1.0-beta${'1'.repeat(150)}!`, 5).map((version) => compareVersionsIn('Packagist', version, '1.0'))],
   ['a range of versions', () => readVersionRange(`[${spaces(12_000)},${spaces(12_000)}x`)],

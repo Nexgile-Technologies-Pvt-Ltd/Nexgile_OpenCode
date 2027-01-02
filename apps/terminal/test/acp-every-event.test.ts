@@ -113,8 +113,8 @@ const EVENTS: Record<SessionEvent['type'], Line> = {
   turn_model_routed: { of: [{ type: 'turn_model_routed', messageId: 'said', route: { model: 'made-up-flash', modelName: 'Flash', reason: 'simple' } }], quiet: 'How the app draws the message of the person' },
 }
 
-/** Everything that the editor was sent or asked while `said` happened in a turn. */
-async function seenOf(said: Said[], options = {}): Promise<{ after: string; ended: string }> {
+/** Everything that the editor was sent or asked while `said` happened in a turn. `isShown`: something comes of it, which takes longer on a busy machine. */
+async function seenOf(said: Said[], isShown = false, options = {}): Promise<{ after: string; ended: string }> {
   const { engine, editor } = join({ hasForms: true, onForm: () => new Promise(() => {}) as never, onQuestion: () => new Promise(() => {}) as never, ...options })
   await editor.start()
   const { id, shown } = await editor.begin('/work/shop')
@@ -130,6 +130,7 @@ async function seenOf(said: Said[], options = {}): Promise<{ after: string; ende
     engine.say(one)
     if (said.length > 1) await Bun.sleep(25)
   }
+  for (const end = Date.now() + 2_000; isShown && String(await look()) === String(from) && Date.now() < end; );
   await look()
   const after = JSON.stringify([shown.updates.slice(from[0]), editor.questions.slice(from[1]), editor.forms.slice(from[2])])
   engine.say({ type: 'complete' })
@@ -139,7 +140,7 @@ async function seenOf(said: Said[], options = {}): Promise<{ after: string; ende
 
 describe('every kind of event of the engine', () => {
   it.each(Object.entries(EVENTS))('%s', async (_type, line) => {
-    const { after, ended } = await seenOf(line.of)
+    const { after, ended } = await seenOf(line.of, 'shows' in line)
     if ('quiet' in line) return expect(after, line.quiet).toBe('')
     if (line.ends) return expect(ended).toMatch(line.ends)
     if (typeof line.shows === 'string') expect(after).toContain(line.shows)

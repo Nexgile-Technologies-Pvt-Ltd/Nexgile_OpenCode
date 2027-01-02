@@ -78,9 +78,9 @@ export class Pool {
   /** The objects of the map, by the tables that they are. */
   private inMap = new Map<Ref, string>()
 
-  /** `waits`: tables about which a person was asked. */
+  /** `waits`: tables about which a person was asked. `language`: in which the map is written. */
   constructor(
-    sources: readonly DraftSource[], readonly insides: ReadonlyMap<string, Inside>, readonly proposals: Pick<Proposals, 'things' | 'links' | 'notLooked' | 'tried'>, readonly decisions: Decisions, readonly waits: ReadonlySet<Ref>, private map: BusinessMap,
+    sources: readonly DraftSource[], readonly insides: ReadonlyMap<string, Inside>, readonly proposals: Pick<Proposals, 'things' | 'links' | 'notLooked' | 'tried'>, readonly decisions: Decisions, readonly waits: ReadonlySet<Ref>, private map: BusinessMap, private readonly language = 'en',
   ) {
     this.sources = new Map(sources.map((source) => [source.connection, source]))
     this.byName = new Map(sources.map(({ name, connection }) => [name, connection]))
@@ -219,7 +219,7 @@ export class Pool {
       return !goal || here.has(this.leadOf(goal)) || this.isInThing(this.refIn(to))
     })
     const sources = [...this.sources.values()].map(({ name, connection }): DraftedSource => ({ name, connection, tables: this.insides.get(connection)?.drafts.tables ?? [], asks: true }))
-    const across = draftsAcross({ things: chosen, links, ...(model && { model: { ...model, questions: 0, usage: { input: 0, output: 0 }, silent: 0, why: null, thrown: { invented: 0, impossible: 0, unusable: 0, examples: [] } } }) }, { sources, map: world, at })
+    const across = draftsAcross({ things: chosen, links, ...(model && { model: { ...model, questions: 0, usage: { input: 0, output: 0 }, silent: 0, why: null, thrown: { invented: 0, impossible: 0, unusable: 0, examples: [] } } }) }, { sources, map: world, at, language: this.language })
     for (const find of across.finds) {
       if (find.kind === 'link') { addLink(find); continue }
       const [first] = [find.content.source].flat()

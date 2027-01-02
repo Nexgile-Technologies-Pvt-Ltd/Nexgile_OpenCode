@@ -86,6 +86,7 @@ Where pairs are kept, whoever may approve in the map and may ask both sources ca
 - **"Later" is no answer.** The pair waits, and the page says how many wait, until somebody asks for those that were put off.
 - **Everybody who may look can take an answer back**, today or later, under "What people said".
 - **When two people look at the same pair**, the first answer counts, and the second person hears who said what before they say something else.
+- **What the program learns takes no pair away from under an answer.** The pairs that somebody has before them can still be decided, also where the program would take them for two things since the last lesson. When a whole match was made meanwhile and the two are no pair any more, whoever said **The same** hears that it does not hold.
 - **When the records change** so that they speak clearly against an answer, the pair is asked once more. The answer holds until somebody says something else.
 
 An agent, a program with a token and an automation can do none of this: it is for a person who is signed in.
@@ -118,7 +119,7 @@ As long as the pairs are kept. Whoever switches that off is asked first, with th
 
 ## Again each night
 
-A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on.
+A match whose pairs are kept is made again between one and five in the morning, in the time zone of the organisation, with the rights of the person who switched it on. When that time went by, because the platform was away or the company map was switched off, it is made as soon as it can be, also by day.
 
 | The lists | What is read |
 | --- | --- |

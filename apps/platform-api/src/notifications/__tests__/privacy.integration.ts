@@ -17,11 +17,11 @@ beforeAll(async () => {
 }, 120_000)
 afterAll(() => w?.close(), 60_000)
 
-async function tell(to: Person, orgId: string, payload: Record<string, unknown>, actor: Person | null = null): Promise<string> {
+async function tell(to: Person, orgId: string, payload: Record<string, unknown>, actor: Person | null = null, type = 'specs.work_item.assigned'): Promise<string> {
   const id = Bun.randomUUIDv7()
   await w.t.admin`
     insert into notifications (id, org_id, user_id, type, payload, actor_id, created_at)
-    values (${id}, ${orgId}, ${to.userId}, 'specs.work_item.assigned', ${payload}::jsonb, ${actor?.userId ?? null}, now())`
+    values (${id}, ${orgId}, ${to.userId}, ${type}, ${payload}::jsonb, ${actor?.userId ?? null}, now())`
   return id
 }
 const payloadOf = async (id: string) => ((await w.t.admin`select payload from notifications where id = ${id}`) as Array<{ payload: Record<string, unknown> }>)[0]!.payload
@@ -45,6 +45,22 @@ test('the name of the person goes out of every field that holds one, in each org
   expect(await payloadOf(once)).toEqual({ itemKey: 'BAG-1', actorName: null })
   // again changes nothing
   expect(await forgetNameInNotices(w.t.db, editor.userId)).toBe(0)
+})
+
+test('whoever watches a number of the company map is named in `by`: that name goes too, and a word of ours that stands in `by` stays', async () => {
+  const { owner, admin } = o.members.A
+  const watcher = await w.signIn(uniqueEmail('watcher'))
+  await w.t.admin`insert into memberships (org_id, user_id, role) values (${o.orgA.id}, ${watcher.userId}, 'editor')`
+  await call(watcher, 'day')
+  const number = { watchId: Bun.randomUUIDv7(), numberId: 'on-time', title: 'Deliveries on time', is: 'under', value: '93.1' }
+  const told = await tell(owner, o.orgA.id, { ...number, by: 'day' }, null, 'company_map.number_told')
+  const other = await tell(owner, o.orgA.id, { ...number, title: 'day', by: 'Adam Admin' }, null, 'company_map.number_told')
+  const full = await tell(admin, o.orgA.id, { by: 'day', count: 3, until: null }, null, 'workspace.task_full')
+
+  expect(await forgetNameInNotices(w.t.db, watcher.userId)).toBe(1)
+  expect(await payloadOf(told)).toEqual({ ...number, by: null })
+  expect(await payloadOf(other)).toEqual({ ...number, title: 'day', by: 'Adam Admin' })
+  expect(await payloadOf(full)).toEqual({ by: 'day', count: 3, until: null })
 })
 
 test('somebody else in the organisation who is called the same keeps their name', async () => {

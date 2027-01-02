@@ -3,7 +3,8 @@ import type { AnswerProblemCode, InboxRefusal } from '@nexgile/agent-runtime/peo
 import { LANGUAGES, LOCALES, textsOf } from '../../i18n/all.ts'
 import { NO_NAMES } from '../../runs/types.ts'
 import { askerOf } from '../asker.ts'
-import { limitWords, problemText, refusedText, roleName } from '../words.ts'
+import { roleName } from '../../ui/role-name.ts'
+import { limitWords, problemText, refusedText } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')

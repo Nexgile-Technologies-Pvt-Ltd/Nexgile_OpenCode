@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { ACTIONS } from '../../authz/actions.ts'
 import { GENERATED_PATH, generatedNotificationTypes } from '../../../scripts/notification-types.ts'
 import { NOTIFICATION_TYPE_NAME, NOTIFICATION_TYPES, publicNotificationTypes, ThreadNotificationPayload, titleKey, type NotificationTypeSpec } from '../catalogue.ts'
-import { PERSON_NAME_FIELDS } from '../privacy.ts'
+import { NAMED_BY, PERSON_NAME_FIELDS } from '../privacy.ts'
 import { packEncrypted, unpackEncrypted } from '../email-data.ts'
 
 const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -51,6 +51,16 @@ describe('the catalogue', () => {
     // a new field: write it into PERSON_NAME_FIELDS (privacy.ts) when a person is called by it, else into the list above
     expect([...named].filter((key) => !people.has(key) && !things.has(key))).toEqual([])
     expect([...people, ...things].filter((key) => !named.has(key))).toEqual([])
+  })
+
+  test('`by` is the name of a person, and goes with their account, or one of our own words', () => {
+    // free text: whatever is none of our words is allowed there
+    const takesNames = ENTRIES.filter(([, spec]) => {
+      const by = (spec.payload as unknown as { shape: Record<string, { safeParse: (value: unknown) => { success: boolean } } | undefined> }).shape.by
+      return by?.safeParse('Zacharias Quillfeather').success
+    }).map(([type]) => type)
+    // a new message with a person in `by`: write it into NAMED_BY (privacy.ts), or call the field `byName`
+    expect(takesNames).toEqual([...NAMED_BY])
   })
 
   test('an address recipient only for a mandatory email type; sensitive data only for a type that sends email', () => {
@@ -320,8 +330,9 @@ describe('the catalogue', () => {
     // SPC-04's suggestion notices come in bursts (a bulk decision, an agent's run), and SPC-05's replies: one digest email.
     // A release of Studio is often signed a minute after its approval (#1580), and so are content rules (SAF-1). Notes on a picture are written several at a time (FLW-8), and so are findings that somebody gives away (EVA-8)
     // Whoever looks at what waits in the library decides about one after the other (#2215)
+    // One source that is away stops every watched number that is made with it (PRV-6)
     // Whoever goes through a list gives one thing after the other to somebody (QAL-1). Whoever looks at a run that waits decides within minutes: no email then
-    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['automations.run_waits', 'join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.open_point.assigned', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'specs.test_bug.assigned', 'specs.test_case.assigned', 'specs.work_item.assigned', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.finding.given', 'studio.library.decided', 'studio.note.named', 'studio.promotion.decided', 'studio.proposal.decided', 'studio.release.decided', 'studio.rules.decided', 'studio.unit.no_administrator', 'thread.finished', 'thread.turn_finished'])
+    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['automations.run_waits', 'company_map.watch_stopped', 'join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.open_point.assigned', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'specs.test_bug.assigned', 'specs.test_case.assigned', 'specs.work_item.assigned', 'studio.agents.nobody', 'studio.answer.not_right', 'studio.finding.given', 'studio.library.decided', 'studio.note.named', 'studio.promotion.decided', 'studio.proposal.decided', 'studio.release.decided', 'studio.rules.decided', 'studio.unit.no_administrator', 'thread.finished', 'thread.turn_finished'])
   })
 
   // Batched, or the reason why one thing that happens cannot send a hundred of them to one person (#2215)

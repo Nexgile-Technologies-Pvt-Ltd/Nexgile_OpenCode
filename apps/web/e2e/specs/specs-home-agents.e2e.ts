@@ -214,7 +214,8 @@ test('one press opens each of the five; the pull request is a link of its own; w
   await expect(pullRequest).toHaveAttribute('href', 'https://github.com/shop/shop/pull/211')
   await expect(pullRequest).toHaveAttribute('target', '_blank')
   // the link lies above the one of the line: a press on it is one on it
-  expect(await pullRequest.evaluate((a) => {
+  // (what is below the numbers of the project is there once they are)
+  await expect.poll(() => pullRequest.evaluate((a) => {
     const at = a.getBoundingClientRect()
     return document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)?.closest('a') === a
   })).toBe(true)
@@ -638,7 +639,8 @@ test('from 320 to 1440 pixels and with zoom, light and dark, with very long name
   // by keyboard: each line once, and the links in it after it
   await page.setViewportSize({ width: 1280, height: 800 })
   await openShown(page, team, url, read(page, 6))
-  await page.locator('[data-agents-more][aria-expanded="true"]').click()
+  // in Firefox the same address once more is a visit of its own, and the list begins short
+  if (await page.locator('[data-agents-more]').getAttribute('aria-expanded') === 'true') await page.locator('[data-agents-more]').click()
   await expect(lines(page)).toHaveCount(5)
   await lines(page).first().locator('[data-work-open]').focus()
   const order: string[] = []

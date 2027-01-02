@@ -1,6 +1,8 @@
 /** One question as a person reads it: the text, the form, what it is about, and whether this person may answer. */
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import { askedIn, stepDue } from '@nexgile/agent-runtime/people'
+import type { AnswerTimes } from '@nexgile/agent-runtime/work-time'
+import { ANSWER_CLOCKS, type AnswerClock } from '@nexgile/agent-spec/schema'
 import { askedOnComputer, connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
@@ -62,14 +64,16 @@ export const QuestionView = z.object({
   askedAt: Time,
   until: Time,
   endsAt: Time,
+  /** Which part of the time has counted for `until` and `endsAt`: only days on which people of the area work, or only their hours. Null: every hour. */
+  clock: z.enum(ANSWER_CLOCKS).nullable(),
   endedAt: Time.nullable(),
   run: RunOf,
   you: z.object({ may: z.boolean(), why: z.enum(['closed', 'not_here', 'not_asked', 'not_yet']).nullable(), asStandIn: z.boolean() }),
 })
 export type QuestionView = z.input<typeof QuestionView>
 
-function asOf(row: QuestionRow, now: Date): QuestionRow {
-  const due = row.state === 'open' ? stepDue(row, now) : null
+function asOf(row: QuestionRow, now: Date, timesOf: (clock: AnswerClock | null | undefined) => AnswerTimes): QuestionRow {
+  const due = row.state === 'open' ? stepDue(row, now, timesOf) : null
   if (due === null) return row
   return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
 }
@@ -85,7 +89,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     const facts = await getRunFacts(tx, kept.runId)
     if (!run || !facts) return null
     return {
-      row: asOf(kept, clock.now()), person, run: await runOf(tx, run, person), files: await listQuestionFiles(tx, id), about: kept.about && (await getApproval(tx, kept.about.approvalId)),
+      row: asOf(kept, clock.now(), (way) => runtime.questions.times(area, way ?? undefined)), person, run: await runOf(tx, run, person), files: await listQuestionFiles(tx, id), about: kept.about && (await getApproval(tx, kept.about.approvalId)),
       names: (await namesOfIds(tx, { people: kept.toPeople ?? [] })).people, valuesDeleted: facts.valuesDeleted, connects: await connectionAskedFor(tx, id), computer: await askedOnComputer(tx, { runId: kept.runId, questionId: id }),
     }
   }, 'inbox.question')
@@ -119,7 +123,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
     connects: isOpen && may.may ? found.connects : null, computer: isOpen ? found.computer : null, system: request?.system ?? null,
     sentences: shows ? await sentencesOfQuestion(runtime, { area, runId: row.runId, person }, row.requestKey) : null,
-    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, run: found.run,
+    askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
   }
   if (!shows || keepsSigns || !(may.may || row.answeredBy?.id === personId || row.about?.askedBy === personId)) return { ...view, trueValues: [] }
