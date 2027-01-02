@@ -98,7 +98,7 @@ export function writeTool(kinds: readonly OwnWords[]): { description: string; in
         ...(texts.length > 0 && {
           text: {
             type: 'string', minLength: 1, maxLength: MOST_TEXT, pattern: '\\S',
-            description: `All that stands in the file, as Markdown: headings, paragraphs, lists, tables, bold text.${texts.includes('pptx') ? ' For PowerPoint, each heading begins a slide.' : ''}${texts.includes('html') ? ' For HTML, begin with one heading for the page. Tags of HTML stay signs of the text, and links are left out.' : ''} Pictures are left out.${only(texts, tables)}`,
+            description: `All that stands in the file, as Markdown: headings, paragraphs, lists, tables, bold text.${texts.includes('pptx') ? ' For PowerPoint, each heading begins a slide.' : ''}${texts.includes('html') ? ' For HTML, begin with one heading for the page, and write no tags.' : ''} A new line stays one. The address of a link stands behind its words, and pictures are left out.${only(texts, tables)}`,
           },
         }),
         ...(tables.length > 0 && {

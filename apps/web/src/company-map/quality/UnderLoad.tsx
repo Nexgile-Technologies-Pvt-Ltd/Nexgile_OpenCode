@@ -20,7 +20,7 @@ export function UnderLoad({ client, orgId }: { client: LoadClient; orgId: string
   const id = useId()
   const load = useAnswer<MapUnderLoad>(orgId, (signal) => client.call('companyMap.quality.load', { params: { orgId } }, { signal }))
   const { value } = load
-  if (value === null && load.error === null) return null
+  if (value === null && load.error === null) return <div data-answer-waits="" />
   if (value !== null && value.most === null && value.away === null && value.stopped === 0) return null
   return (
     <section aria-labelledby={id} className={`${CARD} flex min-w-0 flex-col gap-2 p-4 sm:px-5`} data-under-load="">

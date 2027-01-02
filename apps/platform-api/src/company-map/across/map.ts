@@ -8,7 +8,7 @@ import { withoutPapers } from '@nexgile/agent-ontology/checks'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import { type Askable, askableOf, type AskableTable, type CheckedQuestion, everyTableOf, type MapEntries, objectsOf as everyObjectOf } from '@nexgile/agent-spec/asked'
 import { isObjectPlace, placeId, type Step } from '@nexgile/agent-spec/meanings'
-import { ExampleSchema, LinkSchema, MapThingSchema, NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
+import { ExampleSchema, LinkSchema, MapThingSchema, MapWordSchema, NumberSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import { type MatchEntry, MatchEntrySchema } from '@nexgile/data-across/match'
 import type { OrgTx } from '@nexgile/db'
 import type { CompanyMapKey, CompanyMapKind, CompanyMapVersionMark } from '@nexgile/platform-client'
@@ -16,6 +16,7 @@ import { mayWrite, type Viewer } from '../access.ts'
 import { countingEntries, type CountingEntry, stoppedEntries } from '../counting.ts'
 import { nameOf } from '../needs.ts'
 import { newWordsIn, withNewWords, type NewWords } from '../new-words.ts'
+import { IN_WORDS } from '../papers/hide.ts'
 import type { MapAt } from '../tried.ts'
 
 /** An entry that an answer rests on. */
@@ -37,8 +38,8 @@ export interface OpenMap {
   counting: readonly CountingEntry[]
 }
 
-const PARTS = { object: 'objects', link: 'links', number: 'numbers', example: 'examples', thing: 'things' } as const satisfies Partial<Record<CompanyMapKind, keyof MapEntries>>
-const SCHEMAS = { object: ObjectSchema, link: LinkSchema, number: NumberSchema, example: ExampleSchema, thing: MapThingSchema, match: MatchEntrySchema } as const
+const PARTS = { object: 'objects', link: 'links', number: 'numbers', example: 'examples', thing: 'things', word: 'words' } as const satisfies Partial<Record<CompanyMapKind, keyof MapEntries>>
+const SCHEMAS = { object: ObjectSchema, link: LinkSchema, number: NumberSchema, example: ExampleSchema, thing: MapThingSchema, match: MatchEntrySchema, word: MapWordSchema } as const
 type AskedKind = keyof typeof SCHEMAS
 export const ASKED_KINDS = Object.keys(SCHEMAS) as AskedKind[]
 
@@ -49,14 +50,15 @@ export type EntryToAsk = Pick<CountingEntry, 'kind' | 'id' | 'title' | 'digest' 
 const kept = new Map<string, object | null>()
 const MOST_KEPT = 5_000
 function readOf({ kind, digest, content, more }: Pick<EntryToAsk, 'kind' | 'digest' | 'content' | 'more'>): object | null {
-  // of a text that was cut for this person there are as many as people
-  const key = more ? null : `${kind} ${digest}`
+  // of a text that was cut for this person there are as many as people. And without the words out of a document that they may not open it is another text with the same digest (papers/hide.ts)
+  const key = more ? null : `${kind} ${digest} ${IN_WORDS.filter((name) => (content as EntryContent)[name] !== undefined).join(' ')}`
   const known = key === null ? undefined : kept.get(key)
   if (known !== undefined) return known
   // its own description goes along: whoever asks, an agent too, reads it to find the right one
   const { description } = content as EntryContent
   const found = SCHEMAS[kind as AskedKind].safeParse({ ...withoutPapers(content as EntryContent), ...(typeof description === 'string' && { description }) })
-  const read = found.success ? found.data : null
+  // and where it has none for this person, nobody reads the words that only let it pass the check
+  const read = !found.success ? null : typeof description === 'string' ? found.data : { ...found.data, description: undefined }
   if (key !== null) {
     if (kept.size >= MOST_KEPT) kept.delete(kept.keys().next().value!)
     kept.set(key, read)
@@ -69,7 +71,7 @@ export const mistakesIn = ({ kind, content }: Pick<EntryToAsk, 'kind' | 'content
 
 /** Everything that this person may ask about now. `mapAt`: with the map of that moment, for a measurement of a version that does not count yet (PRV-2, quality/gate.ts). */
 export async function openMap(tx: OrgTx, viewer: Viewer, now: number | Date, mapAt?: MapAt): Promise<OpenMap> {
-  const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS, ...(mapAt !== undefined && { at: mapAt }) })
+  const { version, entries } = await countingEntries(tx, viewer, { now, kinds: ASKED_KINDS, onlyYears: true, ...(mapAt !== undefined && { at: mapAt }) })
   return { ...mapOf(viewer, { version, entries }, await newWordsIn(tx, entries.filter(({ kind }) => kind === 'object'))), counting: entries }
 }
 /** The same of these entries, for a question about what counted once, or about a text that waits (versions/side.ts). */
@@ -107,9 +109,10 @@ export async function askableTables(tx: OrgTx, viewer: Viewer, now: number | Dat
 
 /** The same out of entries that somebody has read already. */
 export function askableFrom(entries: readonly EntryToAsk[], words: NewWords = new Map()): Pick<OpenMap, 'askable' | 'entries' | 'matches'> {
-  const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {} } as { -readonly [P in Exclude<keyof MapEntries, 'matches'>]: Record<string, unknown> }
-  // nothing is answered out of an entry that names something which does not count, and a word or a rule is no table: whoever takes a number into a project has read all kinds
-  const good = entries.filter(({ kind, missing }) => missing.length === 0 && (kind === 'match' || Object.hasOwn(PARTS, kind)))
+  const map = { objects: {}, links: {}, numbers: {}, examples: {}, things: {}, words: {} } as { -readonly [P in Exclude<keyof MapEntries, 'matches'>]: Record<string, unknown> }
+  // nothing is answered out of an entry that names something which does not count, and a rule is no table: whoever takes a number into a project has read all kinds. Of the words only the one for the
+  // business year changes a query
+  const good = entries.filter(({ kind, missing, content }) => missing.length === 0 && (kind === 'match' || (Object.hasOwn(PARTS, kind) && (kind !== 'word' || content.business_year !== undefined))))
   const matches = new Map<string, MatchEntry>()
   for (const entry of good) {
     const read = readOf(entry)
@@ -136,6 +139,17 @@ export function objectsOf({ tables }: Pick<Askable, 'tables'>, question: Checked
   return [...new Map(objects.map((table) => [table.id, table])).values()]
 }
 
+/**
+ * And where the sources of a number have the things that it goes over. "Jobs of customers in the North": the CRM says who is in the North, and the plan looks in Billing's own list of customers
+ * which of them are missing there. The number names only the CRM's.
+ */
+export function withListsOfThings({ tables }: Pick<Askable, 'tables'>, question: CheckedQuestion, objects: readonly AskableTable[]): readonly AskableTable[] {
+  if (!question.across) return objects
+  const [named, asked] = [new Set(objects.map(({ id }) => id)), new Set(objects.map(({ connection }) => connection))]
+  const lists = tables.flatMap(({ thing }) => (thing?.parts.some(({ table }) => named.has(table.id)) ? thing.parts.flatMap(({ table }) => (table.seen && asked.has(table.connection) && !named.has(table.id) ? [table] : [])) : []))
+  return [...objects, ...new Map(lists.map((table) => [table.id, table])).values()]
+}
+
 /** The entries over which a question about numbers of several sources goes, though it does not name them: the numbers in a number, and the links and things on the way of each sum. */
 export function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
   if (!across) return []
@@ -152,7 +166,7 @@ export function behindNumbers({ across }: CheckedQuestion): CompanyMapKey[] {
 export function restsOn({ askable, entries }: Pick<OpenMap, 'askable' | 'entries'>, question: CheckedQuestion, asked: readonly string[], matches: readonly string[] = []): Rests[] {
   const things = everyTableOf(question).flatMap(({ id }) => (askable.tables.find((table) => table.id === id)?.thing ? [{ kind: 'thing', id } as const] : []))
   const keys: CompanyMapKey[] = [
-    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const), ...behindNumbers(question), ...matches.map((id) => ({ kind: 'match', id }) as const),
+    ...things, ...question.used.numbers.map((id) => ({ kind: 'number', id }) as const), ...asked.map((id) => ({ kind: 'object', id }) as const), ...question.used.links.map((id) => ({ kind: 'link', id }) as const), ...behindNumbers(question), ...matches.map((id) => ({ kind: 'match', id }) as const), ...(question.used.words ?? []).map((id) => ({ kind: 'word', id }) as const),
   ]
   return [...new Map(keys.flatMap((key) => { const entry = entries.get(nameOf(key)); return entry ? [[nameOf(key), entry] as const] : [] })).values()]
 }

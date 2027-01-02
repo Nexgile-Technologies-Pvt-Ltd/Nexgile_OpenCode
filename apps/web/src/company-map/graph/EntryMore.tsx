@@ -12,6 +12,7 @@ import { LoadingStatus } from '../../shell/LoadingState'
 import { useMapText } from '../../studio/ontology/map-text'
 import { PlainWords } from '../EntryCard'
 import type { CompanyMapCalls } from '../map'
+import { isOnlyMeaning } from '../plain'
 import { WholeEntry } from './WholeEntry'
 
 export interface EntryMoreProps {
@@ -52,7 +53,7 @@ export function WhatItSays({ entry, calls, isShort = false }: { entry: CompanyMa
   return (
     <div className="flex min-w-0 flex-col gap-2 text-label-sm empty:hidden [&_[data-entry-plain]]:text-label-sm">
       {description !== null && <p dir="auto" className="whitespace-pre-line wrap-anywhere" data-entry-description="">{written(description)}</p>}
-      {!(kind === 'word' && description !== null && content.stands_for === undefined) && <PlainWords entry={entry} calls={calls} isShort={isShort} otherwise={isSaid && asWritten} />}
+      {!(description !== null && isOnlyMeaning(kind, content)) && <PlainWords entry={entry} calls={calls} isShort={isShort} otherwise={isSaid && asWritten} />}
       {!isSaid && asWritten}
     </div>
   )

@@ -120,6 +120,7 @@ stops.lift DELETE /api/v1/areas/{area}/stops/{stop}
 planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
 planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
 planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
+stops.cases GET /api/v1/areas/{area}/stops/{stop}/cases
 recovery.get GET /api/v1/areas/{area}/recovery
 organization_rules.get GET /api/v1/areas/{area}/organization-rules
 evidence.get GET /api/v1/areas/{area}/evidence
@@ -340,6 +341,7 @@ rechecks.get GET /api/v1/areas/{area}/rechecks/{recheck}
 rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
 rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
 rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
+approvals.asked_often GET /api/v1/areas/{area}/asked-often
 runs.rows GET /api/v1/areas/{area}/runs/rows
 run_files.list GET /api/v1/areas/{area}/run-files
 run_files.make POST /api/v1/areas/{area}/run-files
@@ -782,6 +784,14 @@ class Starts(TypedDict):
     starts: list[StartInfo]
 
 
+class StartFormStopped(TypedDict):
+    """Of `starts.form`."""
+
+    form: Literal["pause", "end"] | str
+    since: str
+    until: str | None
+
+
 class StartFormNeedsPersonConnections(TypedDict):
     """Of `starts.form`."""
 
@@ -901,6 +911,7 @@ class StartForm(TypedDict):
     workflowTitle: str
     description: str | None
     input: dict[str, Any]
+    stopped: StartFormStopped | None
     needsPerson: StartFormNeedsPerson | None
     isInYourName: bool
     files: StartFormFiles | None

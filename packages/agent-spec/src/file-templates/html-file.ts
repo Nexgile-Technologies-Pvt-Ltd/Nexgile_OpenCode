@@ -343,7 +343,7 @@ export function fillHtml({ pieces, title, page, scripts }: HtmlTemplate, levels:
         return runsLeft(text) ? `<bdi>${written}</bdi>` : written
       },
       free(markdown, at) {
-        const blocks = blocksOf(markdown)
+        const blocks = blocksOf(markdown, { isFree: true })
         if (at.as !== 'text' || at.keepsLines) return escapedValue(plainLines(blocks).replace(/\s*\n\s*/g, at.as === 'text' ? '\n' : ' '))
         return at.blocks === null ? inOneLine(blocks) : blocksInHtml(blocks, null, at.blocks)
       },
@@ -351,7 +351,7 @@ export function fillHtml({ pieces, title, page, scripts }: HtmlTemplate, levels:
     }
     const inside = writePieces(pieces, levels, writing, hand, room)
     // it is escaped already, and is escaped again where it is written
-    const says = writePieces(title, levels, writing, { ...hand, value: (text) => text, free: (markdown) => plainLines(blocksOf(markdown)) }, room).replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim()
+    const says = writePieces(title, levels, writing, { ...hand, value: (text) => text, free: (markdown) => plainLines(blocksOf(markdown, { isFree: true })) }, room).replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replace(/\s+/g, ' ').trim()
     return finished({
       title: says || name, language: page.language ?? writing.language ?? 'en', direction: page.direction, head: page.head, inside, rules: writing.html ?? {},
     }, pictures, writing.html?.scripts ? (script) => scripts.has(keyOf(script)) : undefined, page.out)

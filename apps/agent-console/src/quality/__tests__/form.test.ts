@@ -37,6 +37,7 @@ describe('what a person writes', () => {
     for (const text of wrong) expect([text, Object.keys(problems({ [field]: text }))]).toEqual([text, [field]])
   })
   test('a number that can be read in two ways is asked again', () => {
+    expect(value({ atMost: '1,000' })).toMatchObject({ atMost: 1000 })
     expect(problems({ money: '1,250' })).toEqual({ money: 'inbox.field.unclear' })
     expect(problems({ percent: '1.000' })).toEqual({ percent: 'inbox.field.unclear' })
   })

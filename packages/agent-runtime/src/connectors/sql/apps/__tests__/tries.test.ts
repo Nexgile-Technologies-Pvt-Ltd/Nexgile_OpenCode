@@ -142,9 +142,11 @@ describe('a system that lies about its names', () => {
     }
   })
 
-  test('fields that are called like what every object of this program has are empty when nothing was told', async () => {
-    const { session } = salesforce({ A: { rows: [SF_ROW], fields: [...SF_FIELDS, sf('constructor', 'string'), sf('__proto__', 'string'), sf('toString', 'string')] } })
+  test('fields that are called like what every object of this program has are empty when they have no value, and no answer when nothing was told', async () => {
+    const fields = [...SF_FIELDS, sf('constructor', 'string'), sf('__proto__', 'string'), sf('toString', 'string')]
+    const { session } = salesforce({ A: { rows: [{ ...SF_ROW, ...(JSON.parse('{"constructor":null,"__proto__":null,"toString":null}') as object) }], fields } })
     expect((await ask(session, 'select constructor, __proto__, "toString" from A where length(Note) > 0')).rows).toEqual([[null, null, null]])
+    for (const name of ['constructor', '__proto__', '"toString"']) expect([name, (await no(ask(salesforce({ A: { rows: [SF_ROW], fields } }).session, `select ${name} from A where length(Note) > 0`))).code]).toEqual([name, 'no_column'])
   })
 
   test('a field that has to be in each condition has no pattern in its name', async () => {

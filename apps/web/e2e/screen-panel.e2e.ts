@@ -238,6 +238,7 @@ test.describe('the workspace\'s screen (MCH-7)', () => {
       expect(await runnerCall(mia.page, target, 'screen:input', [[{ kind: 'text', text: 'zz' }]])).toMatchObject({ kind: 'result', result: { accepted: false, reason: 'not-holder' } })
       expect((await tillLog(page, folder)).at(-1)).toBe('sold Tea')
     } finally {
+      for (const member of [mia, victor]) member.guard.rest()
       for (const member of [mia, victor]) await member.context.close()
       for (const member of [mia, victor]) member.guard.check()
     }

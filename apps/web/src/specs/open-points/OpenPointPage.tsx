@@ -26,7 +26,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isOddityKind, isSettledPoint, OPEN_POINT_LIMITS, type OpenPoint, type OpenPointAlike, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type OpenPointState, type SpecProjectDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
-import { formatDate } from '../../format'
+import { formatDate, formatDateTime } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
@@ -94,7 +94,7 @@ function HistoryLine({ event, point, now }: { event: OpenPointEvent; point: Open
   return (
     <li className="flex min-w-0 flex-col gap-1 py-3 text-label-sm first:pt-0" data-point-event={event.event}>
       <p className="min-w-0 wrap-anywhere">
-        <span dir="auto">{eventWords(event, point.sides, t, day, point)}</span> <time dateTime={event.at} title={event.at} className="text-foreground/70">{relativeTime(event.at, now, i18n.language) ?? ''}</time>
+        <span dir="auto">{eventWords(event, point.sides, t, day, point)}</span> <time dateTime={event.at} title={formatDateTime(event.at)} className="text-foreground/70">{relativeTime(event.at, now, i18n.language) ?? ''}</time>
       </p>
       {body && (
         <div className={`min-w-0 whitespace-pre-wrap wrap-anywhere ${event.event === 'comment' ? 'rounded-md border border-border bg-sunken px-3 py-2' : 'border-l-2 border-border pl-2'}`} dir="auto" data-point-event-text="">

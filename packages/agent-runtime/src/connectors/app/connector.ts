@@ -49,7 +49,7 @@ import { isGiven, uuidOf, valuesOf } from './values.ts'
 /** A list that never ends would keep a run for nothing. */
 const MOST_PAGES = 1_000
 /** Codes that say nothing about the record: the first call is not done yet, there were too many of them, the sign-in has ended. As the statuses that they mean. */
-const LATER: ReadonlyArray<Meant['as']> = [401, 425, 429, DAY_USED_UP]
+const LATER: ReadonlyArray<Meant['as']> = [401, 423, 425, 429, DAY_USED_UP]
 const ACCOUNT_MS = 30_000
 const ACCOUNT_KEPT_MS = 60 * 60_000
 /** The token of a system for its changes lives as long as the session over there, which nobody tells. After this, a new one is asked for. */

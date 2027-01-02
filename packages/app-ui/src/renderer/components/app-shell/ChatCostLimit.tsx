@@ -6,6 +6,7 @@ import { PROJECT_COST_LIMIT_MAX_USD, costLimitProblem, parseTypedDollars } from 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useRoleAllows } from '@/host'
+import { twoWaysWords } from '@/lib/typed-number-words'
 
 /** Dollars in the app's language: cents, or 4 places below a cent. */
 export function dollars(value: number, language: string | undefined): string {
@@ -73,7 +74,7 @@ export function ChatCostLimit({ sessionId, spentUsd, isUnpriced = false, limitUs
         </form>
       )}
       <p id={`${id}-hint`} className={problem ? 'mt-1.5 text-label-sm text-destructive' : 'mt-1.5 text-label-sm text-tertiary'}>
-        {problem === 'too-high' ? t('projectUsage.limitTooHigh', { max: usd(PROJECT_COST_LIMIT_MAX_USD) }) : problem ? t('projectUsage.badLimit') : isUnpriced ? t('chat.costLimit.unpriced') : limit === null ? t('chat.costLimit.hint') : t('chat.costLimit.stops')}
+        {problem === 'too-high' ? t('projectUsage.limitTooHigh', { max: usd(PROJECT_COST_LIMIT_MAX_USD) }) : problem ? twoWaysWords(t, text) ?? t('projectUsage.badLimit') : isUnpriced ? t('chat.costLimit.unpriced') : limit === null ? t('chat.costLimit.hint') : t('chat.costLimit.stops')}
       </p>
     </div>
   )

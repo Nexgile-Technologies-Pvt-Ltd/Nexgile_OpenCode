@@ -6,9 +6,7 @@
  * loopback or wildcard address, stops the start with the reason.
  */
 import { describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { applyRunnersMode, BREAKOUT_STACK_NETWORK, containerPorts, inspectDockerHost, isGatewayAddress } from '../runners-mode.ts'
+import { applyRunnersMode, containerPorts, inspectDockerHost, isGatewayAddress } from '../runners-mode.ts'
 
 const engine = { desktop: false, bridgeGateway: '172.17.0.1' }
 const desktop = { desktop: true, bridgeGateway: '172.17.0.1' }
@@ -45,23 +43,11 @@ describe('provider mode', () => {
     expect(r.env.SPECS_AGENT_MCP_URL).toBe('http://host.docker.internal:4100/mcp')
     expect(r.env.RUNNER_PHONES_ON_TRIAL).toBe('made-up')
     expect(r.env.WORKSPACE_VOLUME_RETENTION_DAYS).toBe('0')
-    expect(r.env.RUNNERS_ON_ONE_HOST).toBe('12')
     expect(r.env.NEXGILE_DEV_CONTAINER_HOST).toBe('172.17.0.1')
     // platform-api keeps its 127.0.0.1 listeners: container-gateway relays to them.
     expect(r.env.PLATFORM_HOST).toBeUndefined()
     expect(r.env.PLATFORM_INTERNAL_HOST).toBeUndefined()
     expect(r.notes).toEqual(['provider mode: runner containers reach host.docker.internal (172.17.0.1) through container-gateway'])
-  })
-
-  it('the stack of the break-out suite keeps the process cap of a deployed runner, or its fork bomb takes the runner with it', () => {
-    const suite = applyRunnersMode({ NEXGILE_DEV_RUNNERS: 'provider', RUNNER_DOCKER_NETWORK: BREAKOUT_STACK_NETWORK }, engine, 'linux')
-    expect(suite.env.RUNNERS_ON_ONE_HOST).toBe('1')
-    const asked = applyRunnersMode({ NEXGILE_DEV_RUNNERS: 'provider', RUNNER_DOCKER_NETWORK: BREAKOUT_STACK_NETWORK, RUNNERS_ON_ONE_HOST: '3' }, engine, 'linux')
-    expect(asked.env.RUNNERS_ON_ONE_HOST).toBe('3')
-    // The name is the one that run.sh makes, and the workflow's job writes into infra/.env.local
-    const root = join(import.meta.dir, '../../..')
-    expect(readFileSync(join(root, 'infra/runner/breakout/run.sh'), 'utf8')).toContain(`BREAKOUT_STACK_NETWORK:-${BREAKOUT_STACK_NETWORK}}`)
-    expect(readFileSync(join(root, '.github/workflows/cloud-runner.yml'), 'utf8')).toContain(`RUNNER_DOCKER_NETWORK=${BREAKOUT_STACK_NETWORK}\\n`)
   })
 
   it('follows moved ports, keeps values set in infra/.env.local, and uses NEXGILE_DEV_CONTAINER_HOST over the gateway', () => {

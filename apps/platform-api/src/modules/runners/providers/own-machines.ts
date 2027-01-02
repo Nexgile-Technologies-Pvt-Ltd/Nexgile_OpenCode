@@ -46,6 +46,7 @@ export class OwnMachineRunnerProvider implements RunnerProvider, VolumeSnapshots
   readonly runnerPlatformUrl = MACHINE_PLATFORM_URL
   readonly registers = true
   readonly sendsTelemetry = false
+  readonly sharesMachine = true
   private readonly service: string
 
   constructor(

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { Search, type LucideIcon } from 'lucide-react'
 import { LookFor } from '@nexgile/ui/look-for'
+import { formatNumber } from '../../format'
 import { hintRoom } from '../../languages/hint-room'
 
 export function ListCount({ count, more = false }: { count: number; more?: boolean }) {
-  return <span className="ml-2 inline-flex rounded-full bg-fill-selected px-2 py-0.5 text-caption font-medium tabular-nums text-secondary">{count}{more && '+'}</span>
+  return <span className="ml-2 inline-flex rounded-full bg-fill-selected px-2 py-0.5 text-caption font-medium tabular-nums text-secondary">{formatNumber(count)}{more && '+'}</span>
 }
 
 export function ListSearch({ label, value, onChange, isWide = false }: { label: string; value: string; onChange(value: string): void; isWide?: boolean }) {

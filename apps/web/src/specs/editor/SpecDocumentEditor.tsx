@@ -77,6 +77,7 @@ import { eventsProjectOf, useSuggestModeController, type MentionPeopleFrom, type
 import { revealRange } from './reveal'
 import { useSuggestionOfAddress } from '../suggestions/in-view'
 import { installSuggestionMarks } from '../suggestions/marks-view'
+import { useOnScreen } from '../approvals/on-screen'
 import { CheckCard } from '../checks/CheckCard'
 import { CheckAtCaret } from '../checks/ChecksPanel'
 import { InsertEarsHost } from '../checks/InsertEarsMenu'
@@ -410,6 +411,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   useEffect(() => {
     if (editor && contentReady) setCheckedEditor(editor)
   }, [editor, contentReady])
+  // what of it was on the screen, for whoever approves it
+  useOnScreen(checkedEditor === editor && !outside && !kindIsSource(documentInfo.kind) ? editor : null, documentInfo.id, documentInfo.kind)
   // a shared document is not checked: the checks read its spec and project (EDT-7)
   useSpecChecks(checkedEditor === editor && !shared ? editor : null, { orgId, projectId, specId, documentId: documentInfo.id, kind: documentInfo.kind, part })
   // a link that names one of the document's suggestions brings it into view (the sources to check, What changed, the variants)

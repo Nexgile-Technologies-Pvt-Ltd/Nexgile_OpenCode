@@ -39,7 +39,7 @@ account: { request: { method: GET, path: /charges, query: { limit: 1 } }, name: 
 # https://docs.stripe.com/error-codes
 refusals:
   code: [error, code]
-  codes: { resource_missing: not_found, lock_timeout: too_many_calls, rate_limit: too_many_calls, api_key_expired: sign_in_needed, charge_already_refunded: not_possible, charge_disputed: not_possible, refund_disputed_payment: not_possible, action_blocked: not_allowed, anomalous_money_movement_request: not_allowed }
+  codes: { resource_missing: not_found, lock_timeout: in_use, rate_limit: too_many_calls, api_key_expired: sign_in_needed, charge_already_refunded: not_possible, charge_disputed: not_possible, refund_disputed_payment: not_possible, action_blocked: not_allowed, anomalous_money_movement_request: not_allowed }
   statuses: { "409": still_running } # idempotency_key_in_use
 
 actions:

@@ -15,7 +15,7 @@ import type { AccountReport } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import type { Said } from '../warehouse/caller.ts'
 import { SaidNo } from '../warehouse/session.ts'
-import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, NAME, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
+import { type App, type AppField, type AppObject, type AppTable, type Cell, type Comparison, eachOnce, givenIn, NAME, type Sums, type Test, toldOf, type Wanted, wordedBy } from './app.ts'
 import { Client, type ClientOptions, queryOf } from './client.ts'
 
 export const TITLE = 'Salesforce'
@@ -138,9 +138,16 @@ export class Salesforce implements App {
   async *pages({ table, fields, where, top }: Wanted, signal: AbortSignal): AsyncIterable<Cell[][]> {
     const order = (top?.order ?? []).map(({ field, down, emptyFirst }) => `${field.name} ${down ? 'DESC' : 'ASC'} NULLS ${emptyFirst ? 'FIRST' : 'LAST'}`)
     const text = `SELECT ${fields.map(({ name }) => name).join(', ')} FROM ${table.name}${behind(where)}${order.length > 0 ? ` ORDER BY ${order.join(', ')}` : ''}${top ? ` LIMIT ${top.rows}` : ''}`
+    let given = 0
     for (let page = await this.query(text, signal); ; page = await this.next(page.nextRecordsUrl!, signal)) {
-      yield page.records.map((record) => fields.map((field) => cellOf(field, toldOf(record, field.name))))
-      if (page.done || page.nextRecordsUrl === undefined) return
+      given += page.records.length
+      if (given > page.totalSize) throw refused('bad_answer', `Salesforce says that ${page.totalSize} records of "${table.name}" fit, and gave more. Some of them would count twice, so there is no answer.`)
+      yield page.records.map((record) => fields.map((field) => cellOf(field, givenIn(TITLE, table.name, record, field.name))))
+      if (page.done || page.nextRecordsUrl === undefined) {
+        // in several pages one can have been deleted in the meantime, and the records are counted once more then
+        if (given < page.totalSize && given === page.records.length) throw refused('bad_answer', `Salesforce says that ${page.totalSize} records of "${table.name}" fit, and gave ${given}. What is worked out of a part of them would be wrong, so there is no answer.`)
+        return
+      }
     }
   }
 
@@ -153,7 +160,8 @@ export class Salesforce implements App {
       // there is no way to ask for the rest of them
       if (!done || records.length < totalSize) return null
       if (records.some((record) => !of.every((_, at) => Object.hasOwn(record, `nx${at}`)))) throw refused('bad_answer', 'Salesforce gave groups without the sums that it was asked for.')
-      return records.map((record) => [...by.map((field) => cellOf(field, toldOf(record, field.name))), ...of.map((one, at) => cellOf('field' in one && one.how !== 'filled' ? one.field : COUNTED, toldOf(record, `nx${at}`)))])
+      eachOnce(TITLE, table.name, records, names)
+      return records.map((record) => [...by.map((field) => cellOf(field, givenIn(TITLE, table.name, record, field.name))), ...of.map((one, at) => cellOf('field' in one && one.how !== 'filled' ? one.field : COUNTED, toldOf(record, `nx${at}`)))])
     } catch (error) {
       if (error instanceof SaidNo && error.own === 'EXCEEDED_ID_LIMIT') return null
       throw error

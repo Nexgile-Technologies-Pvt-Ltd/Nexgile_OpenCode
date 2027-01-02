@@ -57,7 +57,7 @@ export class MadeUpPlay {
     if (!finance) w.outside.gateway = { act: (call, signal) => names.get(call.scope.runId)!.outside.gateway.act(call, signal) }
     w.outside.functions = (call, signal) => names.get(call.scope.runId)!.outside.functions(call, signal)
     const modelsOf = ({ runId }: ModelRequest) => names.get(runId!)!.outside.models
-    w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, ...rest) => modelsOf(request).call(request, ...rest) }
+    w.outside.models = { highestCost: (request) => modelsOf(request).highestCost(request), call: (request, signal, watch) => modelsOf(request).call(request, signal, watch) }
     await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
     w.outside.bases = basesOfRuns(runId => names.get(runId)!.outside.bases)
     w.outside.boxes = new MadeUpBoxes((input, call) => names.get(input.run as string)!.outside.boxes.answer(input, call))

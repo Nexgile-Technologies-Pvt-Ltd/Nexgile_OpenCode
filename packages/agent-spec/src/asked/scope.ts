@@ -238,7 +238,15 @@ export class Scope {
     const { name } = column
     const can = rights.map((one) => CAN[one]).join(' and ')
     const what = { show: `The single values of "${name}" may not be shown`, group: `Nothing may be grouped by "${name}"`, add_up: `"${name}" may not be added up: a sum of it means nothing`, join: `Tables may not be brought together by "${name}"` }[right]
-    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : ''}`, spot)
+    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : right === 'add_up' && hasAverage(this.askable, column.used.table, name) ? ` It has an average: avg(${name}).` : ''}`, spot)
+  }
+
+  /** The average of a column: whoever may see each price may see the average price too, although a sum of prices means nothing (#2534). */
+  mayAverage(column: UsedColumn, spot: Spot): void {
+    if (hasAverage(this.askable, column.used.table, column.name)) return
+    const rights = rightsOf(column.field)
+    if (rights.includes('show') && !rights.includes('add_up')) fail('not_allowed', `There is no average of "${column.name}": it only says which row that is.`, spot)
+    this.may(column, 'add_up', spot)
   }
 
   /** A model that hears only that it may not group by the number of a customer gives up. The name of the customer stands beside that number, or in the table to which it leads. */
@@ -259,6 +267,11 @@ export class Scope {
   }
 }
 
+/** Whether a column that may be shown has an average that means something. A number that says which row it is, or leads to another table, has none. */
+export function hasAverage({ links }: Pick<Askable, 'links'>, table: AskableTable, name: string): boolean {
+  const isOfLink = links.some(({ from, to }) => [from, to].some((side) => side.table === table.id && side.fields.includes(name)))
+  return rightsOf(table.fields[name]).includes('show') && !table.key.includes(name) && !isOfLink
+}
 const CAN: Readonly<Record<ColumnRight, string>> = { show: 'be shown', group: 'group the rows', add_up: 'be added up', join: 'join two tables' }
 export const refTo = (column: UsedColumn, { from, to }: Spot): Expr => ({ kind: 'reference', reference: { root: 'row', path: [column.path] }, from, to })
 export { listOf, wordOf }

@@ -35,6 +35,7 @@ TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e 
 | Somebody sends something, such as a yes, and goes on to another page before the answer comes | They stay where they went. When it was not done, or no answer came, a notice says so over that page: on which page they sent it, why it was not done, and the way back. It stays until they close it or go back (`src/state/left-behind.ts`) |
 | Somebody presses a button and types on in another field before the answer comes | The keyboard stays in that field, also where the page would bring it to what came of the press (`installFocusWhileTyping` in `@nexgile/ui/focus-soon`) |
 | The Runtime refuses a field a moment after the press, such as a name that is taken | The keyboard goes to that field and its sentence comes into the window, or is read out where the keyboard stands in it already (`installRefusedField` in `@nexgile/ui/refused-field`). The field needs `aria-invalid` and the id of the sentence in `aria-describedby` |
+| Somebody types a 31 February, or a day without its year, and saves | Nothing is sent. The field says what it needs: for the browser such a day is an empty field, and a secret would never end (`installHalfDates` in `@nexgile/ui/half-dates`). What is saved without a form around the field asks `saysHalfDate` first |
 | **Sign out** gets no answer | A notice that it is not known whether the person is signed out, and not to leave the computer to others yet |
 | **Sign out**, with more than one tab open, and then the button Back | Every tab goes to the first page, and Back shows nothing of what was there. Only a tab in which something is not saved asks first. When the person stays there, it says within a minute that they are signed out |
 | Conversations stand open in many tabs, and the way to the Runtime speaks only HTTP/1.1 | Each tab opens. A browser has six lines to such a server, for all its tabs together, so a conversation in a tab that nobody sees gives its line back after three seconds. In front again, it shows at once what has come |
@@ -435,7 +436,17 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 - After it the stop stands on the page with the person, the reason and how many runs wait. It also has the actions that were at work in that moment: how many are still running, and how the others ended.
 - When no answer comes, the dialog says that nobody knows whether it was stopped, and gives the [command for the server](stops.md) that does the same. As soon as the Runtime answers, the page looks for the stop in the list: either the dialog goes away as after an answer, or it says "Nothing was stopped".
 
-**Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
+**Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. When a newer version is active than the one with which waiting cases or open conversations began, the dialog asks with which one [they go on](stops.md#cases-that-wait). A stop of the whole Runtime can only be taken away on the server.
+
+Did cases that wait begin with an older version than new ones take? Then the dialog asks with which version they go on, and the version of today is chosen ([cases that wait](stops.md#cases-that-wait), `src/agents/pages/Lift.tsx`). It reads that before it opens its button, so nobody presses past it.
+
+**Cases at a stop** (`areas/<area>/runs/stopped/<stop>`, `src/stopped`) opens with the number of cases beside a stop:
+
+- It has the cases that wait, the oldest first, each with since when it waits, until when it has time, its version when this is an older one, and what was decided. **Time was over** has those that ended while they waited.
+- Above the list stands what nobody sees in it: when the time of the first one is over, how many began with an older version, how many stand in line behind them because [only some begin at once](starts.md#limits-and-the-line), and how many messages in conversations wait.
+- Operators tick up to 100, or take all: **Let them go on…**, **Done by hand…**, **Let them begin again…**. Others read the page.
+- No answer to a press? The page asks the Runtime for these cases alone, and says what it knows.
+- A stop that was taken away stays on the page of the agents as long as a case waits there, and says how many need a decision.
 
 **Pauses and maintenance** is the card for the hours in which a system is down and somebody knows it before ([a pause that is planned](stops.md#a-pause-that-is-planned)). It stands on the page of a connection under **More**, with what is planned for it and for the area, and below the list of the agents with everything that is planned in the area. Everybody with a role in the area reads it, operators plan and delete. While something holds a connection back, its page says so on top.
 
@@ -499,11 +510,14 @@ The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the n
 
 An email links to `inbox/<id>`, an approval or a question.
 
+Builders, operators, auditors and administrators have a link **Which rules ask people most** below the list (`inbox/asked-often`): [approvals.md](approvals.md#a-rule-that-asks-too-often).
+
 ### An approval
 
 | In this order | From |
 | --- | --- |
 | What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
+| How far it is above the ones before that got a yes, when it is: a notice that the buttons wait for, and a mark in the list | [approvals.md](approvals.md#far-above-the-ones-before) |
 | The values of the action, [the files with which the run began](files.md#who-can-open-a-file), and the data behind them with their source and time | What the run asked for, and its receipts |
 | What is different in that data now | The business system, which is asked while the page is open: [observations.md](observations.md#while-an-approval-waits) |
 | What is different from the last request for the same step, with the old value beside the new one. At most 50 values, and the page says when there are more | The request before |
@@ -593,6 +607,7 @@ The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, 
 - When the case has a run already, nothing new is started, and the page has the way to that run. Whoever sees only their own runs reads that the case was started before, when that run is not theirs.
 - When no answer came, the button can be pressed again: the same values start no second run, also when each start is a case of its own.
 - When another release became active meanwhile, the page says so and shows the new fields. What was written stays.
+- When the workflow or one of its agents is [stopped](stops.md#who-hears-of-it-before), the page says it above the form, with the time until when.
 - A field of the format `file` takes files where the area has the part [`files`](files.md); without it, the field is a text.
 - The run of an operator or a builder acts as the agents do, and not in the name of the person, unless the workflow needs somebody: it uses a system with [the account of a person](person-access.md), or an action with a limit for each person. Then the page says so, names the systems and the actions, and starts the run in the name of whoever presses the button. For everybody else who may use the start, it always works in their name, and the page says that too.
 
@@ -743,7 +758,7 @@ here with its days and one kind (`?from=2026-10-01&to=2026-12-31&kind=approvals`
 
 ## People and keys
 
-The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, since when, who gave it and why, when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
+The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, since when, who gave it and why, when they were here for the last time (only the day, where the area [does not say what one person has used](single-people.md)), and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
 
 When somebody else signs in with the address of a person who was not here since then, the page says so beside that person, and since when: their account gets no emails any more, because they would reach the other one ([what else goes with an address](runtime.md#when-somebody-leaves)). Press **Has left** when they have.
 

@@ -304,6 +304,36 @@ describe('repeats', () => {
     })
   })
 
+  describe('of a record that somebody has open there (423)', () => {
+    const OPEN = 'Somebody else is at work on this in the system "ledger" at the moment, so it cannot be changed now (HTTP 423).'
+    test('the call says so with the words of the system, and nothing was changed', async () => {
+      const server = await wire(() => answer(423, '{"error":{"message":"Checked out by Mara Lindt"}}', { 'content-type': 'application/json' }))
+      const { connector } = connected({ url: server.url })
+      for (const end of [connector.write(callOf(POST)), connector.read(callOf(GET, { id: 'r-1' }))]) {
+        const { message, ...rest } = (await end) as { message: string; kind: string; code: string }
+        expect(rest).toMatchObject({ kind: 'refused', code: 'in_use' })
+        expect(message).toStartWith(OPEN)
+        expect(message).toContain('Checked out by Mara Lindt')
+      }
+    })
+
+    test('a short pause that the system names is waited for, and the call goes once more as it was', async () => {
+      const server = await wire((_, __, count) => (count === 1 ? answer(423, '', { 'retry-after': '1' }) : answer(200, '{"id":"r-1"}')))
+      expect(await connected({ url: server.url }).connector.write(callOf({ ...POST, key_sent_as: { header: 'Idempotency-Key' } }, { id: 'r-1' }, { key: 'k-1' }))).toMatchObject({ kind: 'done' })
+      expect(server.seen).toHaveLength(2)
+    })
+
+    test('a long one holds nothing else of the connection up: only this record is open', async () => {
+      const server = await wire((_, __, count) => (count === 1 ? answer(423, '', { 'retry-after': '3600' }) : answer(200, '{"id":"r-2"}')))
+      const { connector } = connected({ url: server.url })
+      expect(await connector.write(callOf(POST))).toMatchObject({ kind: 'refused', code: 'in_use' })
+      const began = performance.now()
+      expect(await connector.read(callOf(GET, { id: 'r-2' }))).toMatchObject({ kind: 'done' })
+      expect(await connector.write(callOf(POST))).toMatchObject({ kind: 'done' })
+      expect(performance.now() - began).toBeLessThan(900)
+    })
+  })
+
   test('a long pause ends the read at once, and what comes after it does not leave', async () => {
     const server = await wire(() => answer(503, '', { 'retry-after': '3600' }))
     const { connector } = connected({ url: server.url })

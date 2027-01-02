@@ -16,6 +16,7 @@ import { visible } from '../ui/outside.ts'
 import { KnownPart } from '../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../ui/use-focus.ts'
 import { Said, useHeard } from '../ui/Voice.tsx'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { Paper, PartOfPaper } from './Paper.tsx'
 import type { FoundPartProps, ReadingView } from './FoundPart.tsx'
 import { askAgainIn } from './found.ts'
@@ -136,8 +137,8 @@ export function Pager({ page, count, goTo }: { page: number; count: number | nul
           className="flex items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            const to = Number(written)
-            if (Number.isInteger(to) && to >= 1 && to <= count) goTo(to)
+            const to = wholeNumberOf(written) ?? 0
+            if (to >= 1 && to <= count) goTo(to)
             setWritten('')
           }}
         >

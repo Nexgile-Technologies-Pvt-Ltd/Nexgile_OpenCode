@@ -42,6 +42,15 @@ test('one number of a table is no habit, and what the whole company says of the 
   for (const said of ['SELECT count(*) FROM letter JOIN customer ON letter.client_ref = customer.account_no WHERE NOT customer.is_test', 'SELECT customer.is_test, count(*) FROM letter JOIN customer ON letter.client_ref = customer.account_no GROUP BY customer.is_test']) expect(notes(over, said)).toEqual([])
 })
 
+test('what a number says of the orders is no habit of the customers whom it counts: a customer can have none', () => {
+  const over = askable({ ...SAY, buyers: { thing: 'order', formula: 'count_different(customer.account_no)', where: 'state != "cancelled" and not customer.is_test' }, regulars: { thing: 'order', formula: 'count_different(customer.account_no)', where: 'state != "cancelled" and not customer.is_test' } })
+  expect(usualOf(over, 'customer')).toEqual(['not is_test'])
+  expect(notes(over, 'SELECT count(*) FROM customer WHERE NOT is_test')).toEqual([])
+  expect(notes(over, 'SELECT count(*) FROM customer')).toEqual([`${COUNTED_MORE}: most of them take only the rows of customer with not is_test, and this question says nothing about that.`])
+  // and of the orders it is one
+  expect(usualOf(over, 'order')).toEqual(expect.arrayContaining(["state != 'cancelled'", 'not customer.is_test']))
+})
+
 test('not where the numbers of the company do not agree, or where no question may touch the column', () => {
   const some = (where: string) => ({ thing: 'order', formula: 'count()', where })
   // three say it, and four say another thing of the customer
@@ -51,4 +60,33 @@ test('not where the numbers of the company do not agree, or where no question ma
   expect(usualOf(closed, 'letter')).toEqual([])
   // a number whose formula goes over two tables counts neither of them
   expect(usualOf(askable({ ...SAY, both: { thing: 'customer', formula: 'count_different(letter.id) / count_different(order.order_no)', where: 'not is_test' } }), 'letter')).toEqual([])
+})
+
+test('what a number needs to work at all says nothing of the rows that count', () => {
+  const of = (more: Partial<PackageNumber>): Partial<PackageNumber> => ({ thing: 'customer', formula: 'count_different(letter.id)', ...more })
+  // the average of the stars takes the letters with stars, and a number by its day takes those with a day: nine of ten letters may have neither
+  const over = askable({
+    stars: of({ formula: 'average(letter.stars)', where: 'not is_test and not is_missing(letter.stars)' }),
+    'stars-of-old': of({ formula: 'max(letter.stars)', where: 'not (is_missing(letter.stars)) and not is_test' }),
+    written: of({ where: 'not is_test and not is_missing(letter.written_at)', day: 'letter.written_at' }),
+    'written-too': of({ where: 'not is_test and not is_missing(letter.written_at)', day: 'letter.written_at' }),
+  })
+  expect(usualOf(over, 'letter')).toEqual(['not customer.is_test'])
+  // where it is no part of the formula, and not its day, somebody has chosen it
+  const chosen = askable({ a: of({ where: 'not is_missing(letter.stars)' }), b: of({ where: 'not is_missing(letter.stars)', day: 'letter.written_at' }), c: of({ where: 'is_missing(letter.order_ref)' }), d: of({ formula: 'count_different(letter.order_ref)', where: 'is_missing(letter.order_ref) and not is_missing(letter.stars)' }) })
+  expect(usualOf(chosen, 'letter')).toEqual(['not is_missing(stars)', 'is_missing(order_ref)'])
+})
+
+test('a table that leads a thing has the same rows, so what the numbers of the one say holds for the other', () => {
+  const real = { where: 'not is_test' } as const
+  const of = (more: Partial<PackageNumber>): Partial<PackageNumber> => ({ thing: 'customer', formula: 'count()', ...real, ...more })
+  const over = askable({ customers: of({}), 'in-the-north': of({ where: 'not is_test and region == "North"' }), 'with-letters': of({ formula: 'count_different(letter.client_ref)' }) })
+  expect(usualOf(over, 'customer')).toEqual(['not is_test'])
+  expect(usualOf(over, 'account')).toEqual(['not is_test'])
+  expect(notes(over, 'SELECT count(*) FROM account')).toEqual([`${COUNTED_MORE}: most of them take only the rows of account with not is_test, and this question says nothing about that.`])
+  // the list of the ERP has customers who are in no other one, and the numbers say nothing of these
+  expect(usualOf(over, 'buyer')).toEqual([])
+  // and the other way round, with the names that the thing has
+  const letters = askable({ a: { object: 'letter', formula: 'count()', where: 'reason != "spam"' }, b: { object: 'letter', formula: 'sum(stars)', where: 'reason != "spam" and stars > 0' } })
+  expect([usualOf(letters, 'letter'), usualOf(letters, 'claim')]).toEqual([["reason != 'spam'"], ["reason != 'spam'"]])
 })

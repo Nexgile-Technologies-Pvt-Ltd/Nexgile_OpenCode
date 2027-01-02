@@ -1,4 +1,3 @@
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { readPackage, writePackage } from '@nexgile/agent-spec/files'
 import { MOST_FOR_ONE, remakeTests, type Remade, withRemade } from '@nexgile/agent-spec/make-tests'
@@ -9,6 +8,7 @@ import { checkFiles, type Checked } from '../findings.ts'
 import { openFiles } from '../folder.ts'
 import { difference } from '../text.ts'
 import { writeWhole } from '../whole-file.ts'
+import { takeFile } from '../take-away.ts'
 
 const MOST_WORDS = 200
 const pick = ({ findings, hidden }: Checked): Pick<Checked, 'findings' | 'hidden'> => ({ findings, hidden })
@@ -93,7 +93,7 @@ export const testsMake: Command = {
     const isCheck = switches.has('check')
     if (!isCheck) {
       if (written.changed.length > 0) await writeWhole(written.changed.map((path) => ({ path: join(folder, path), bytes: written.files.get(path)! })), 'replace', (path) => show(path.slice(folder.length + 1)))
-      for (const path of written.removed) rmSync(join(folder, path), { force: true })
+      for (const path of written.removed) takeFile(join(folder, path))
     }
     const news = newsOf(remade)
     const differs = written.changed.length + written.removed.length > 0

@@ -36,6 +36,6 @@ export function checkExampleEntry(content: EntryContent, askable: Askable, today
 export const exampleProblems = (example: Pick<PackageExample, 'query'>, entries: readonly MapEntry[], today: string) => problemsIn(example, askableMap(entries), today)
 
 function problemsIn({ query }: Pick<PackageExample, 'query'>, askable: Askable, today: string): Array<{ path: string[]; message: string }> {
-  const found = checkQuestion(query, askable, { today, limit: 1 })
+  const found = checkQuestion(query, askable, { today, limit: 1, overLines: 1 })
   return found.ok ? [] : found.problems.map(({ message }) => ({ path: ['query'], message }))
 }

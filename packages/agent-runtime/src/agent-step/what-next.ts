@@ -11,13 +11,14 @@ import type { Refusal, ToolRef } from '../contracts/index.ts'
  * - `absent`: the system looked, and it does not have this
  * - `once_more`: it can be over in a moment
  * - `not_now`: it takes no calls, or is not done. Whoever calls the gateway has waited for it already
+ * - `in_use`: somebody has it open over there, or another program works on it. The call has waited for them already
  * - `silent`: the same, and nobody answers there at all. The words are for people: they name machines, and the list of what this Runtime may reach
  * - `closed`: no input helps in this step. The words say why
  * - `repair`: the same, and only whoever looks after the connection can do something. The words are for them: they name settings, accounts and
  *   machines, and an agent would tell them to whoever asks. The record of the run has them
  * - `look`: only the words tell it. So it is for each code that nobody knows here, such as one of a function of the customer
  */
-export type Way = 'input' | 'less' | 'absent' | 'once_more' | 'not_now' | 'silent' | 'closed' | 'repair' | 'look'
+export type Way = 'input' | 'less' | 'absent' | 'once_more' | 'not_now' | 'in_use' | 'silent' | 'closed' | 'repair' | 'look'
 
 const WAYS: Readonly<Record<Exclude<Way, 'look'>, readonly string[]>> = {
   input: [
@@ -28,6 +29,7 @@ const WAYS: Readonly<Record<Exclude<Way, 'look'>, readonly string[]>> = {
   absent: ['not_found', 'not_there', 'gone', 'task_gone', 'empty_file', 'empty_repository'],
   once_more: ['busy', 'conflict', 'server_error', 'no_room', 'closed', 'changed_since', 'changed_on_the_way', 'session_over', 'settings_away', 'upload_broken', 'file_not_read', 'unexpected_answer', 'not_written'],
   not_now: ['too_many_calls', 'day_used_up', 'still_at_work', 'unavailable'],
+  in_use: ['in_use'],
   silent: ['system_away', 'not_reachable', 'connection_lost', 'no_answer'],
   closed: [
     'no_access', 'action_not_allowed', 'site_not_allowed', 'start_not_allowed', 'read_only', 'only_explains', 'no_documents', 'no_facts', 'no_issues', 'no_queries', 'no_fields', 'no_dictionary', 'no_person',
@@ -59,6 +61,7 @@ const SAYS: Readonly<Record<Way, string>> = {
   absent: 'The system does not have what you named. Look whether you wrote it exactly as you read it. If you did, you may say that it was not found there.',
   once_more: 'This can be over in a moment: you may call it once more. If it fails again, go on without it.',
   not_now: `It cannot be asked at the moment. ${LEAVE_IT}`,
+  in_use: 'Somebody else is at work on it over there, and it can be changed when they are done. Do not change it in another way or in another place. Say who has it open when the words name somebody, and that you can try it again when they have closed it.',
   silent: `The system of this tool does not answer at the moment. ${LEAVE_IT}`,
   closed: `No other input helps. ${LEAVE_IT}`,
   repair: `The connection of this tool does not work, and only whoever looks after it can repair that. No other input helps. ${LEAVE_IT}`,

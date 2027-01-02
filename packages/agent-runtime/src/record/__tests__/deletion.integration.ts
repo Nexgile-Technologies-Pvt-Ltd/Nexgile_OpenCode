@@ -211,6 +211,8 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   await w.sql`insert into quality_round_judges (area_id, round_id, judge, place, asked, title, least, most, good_from) values (${areaId}, ${round}, 'judge:refunds/polite', 0, '{}', 'Polite', 1, 5, 4)`
   await w.sql`insert into quality_round_works (area_id, round_id, run_id, agent, package, version, kind, place, state, score, is_low, ended_at) values (${areaId}, ${round}, ${runId}, 'reader', 'refunds', '1.0.0', 'run', 1, 'judged', 2, true, ${at})`
   await w.sql`insert into quality_round_scores (area_id, round_id, run_id, agent, judge, title, result, least, most, good_from, reason, at) values (${areaId}, ${round}, ${runId}, 'reader', 'judge:refunds/polite', 'Polite', 2, 1, 5, 4, ${inRound}, ${at})`
+  // it waited at a stop, and somebody said how it goes on (#2215)
+  await w.sql`insert into held_runs (area_id, stop_id, run_id, release, passes, by_id, reason, asked_at, done_at) values (${areaId}, ${crypto.randomUUID()}, ${runId}, 'same', true, 'sam', 'Her letter cannot wait.', ${at}, ${at})`
   // somebody has looked at it again and wrote what they did (#2215)
   const recheck = crypto.randomUUID()
   await w.sql`insert into rechecks (area_id, id, name, why, made_by, made_at, chosen, runs) values (${areaId}, ${recheck}, 'Letters of December', 'The answers named a wrong day.', 'sam', ${at}, '{}', 1)`
@@ -432,6 +434,7 @@ const TABLES: Record<string, string> = {
   quality_round_works: 'x.run_id = $run',
   quality_round_scores: 'x.run_id = $run',
   run_marks: 'x.run_id = $run',
+  held_runs: 'x.run_id = $run',
   recheck_runs: 'x.run_id = $run',
   answers_not_right: 'x.run_id = $run',
   rule_finds: 'x.run_id = $run',
@@ -512,6 +515,10 @@ const NOT_PERSONAL: Record<string, string> = {
   'case_tests.made_by': 'who did something',
   'case_tests.asked_by': 'who did something',
   'case_tests.returned_by': 'who did something',
+  'held_runs.release': 'a word of ours',
+  'held_runs.by_id': 'who did something',
+  'held_runs.problem': 'a word of ours',
+  'held_runs.problem_step': 'the name of a step in the package',
   'recheck_runs.outcome': 'a word of ours',
   'recheck_runs.decided_by': 'who did something',
   'recheck_runs.held_by': 'who did something',
@@ -565,6 +572,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'run_steps.step': 'as the key',
   'run_steps.kind': 'a word of ours',
   'run_steps.state': 'a word of ours',
+  'run_steps.waits_because': 'a word of ours, such as `in_use`',
   'runs.event_digest': 'of an event, which holds encrypted bytes',
   'run_events.type': 'a word of ours',
   'run_events.actor_kind': 'a word of ours',
@@ -608,6 +616,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'approvals.clock': 'a word of ours',
   'approvals.rule': 'of the package',
   'approvals.effect': 'a word of ours',
+  'approvals.far_above': 'how many were asked for before, and the highest and the middle one of them: numbers alone, of other cases',
   'approvals.amount': 'how much was decided, for the record of the decision',
   'approvals.currency': 'as the amount',
   'approvals.not_by': 'employees who may not decide',

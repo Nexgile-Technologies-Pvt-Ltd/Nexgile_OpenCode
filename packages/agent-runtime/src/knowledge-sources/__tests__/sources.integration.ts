@@ -441,6 +441,22 @@ describe('the owner', () => {
 })
 
 describe('when', () => {
+  test('its time comes at the moment in which somebody changes its base: nobody waits for the other one, and it is read a moment later', async () => {
+    const w = await world(small())
+    const { id } = await w.add({ repeats: '30 6 * * *' })
+    await w.round()
+    w.later(DAY)
+    await w.sql.begin(async (tx) => {
+      // the base first, and then its sources, as whoever changes or deletes it does it
+      await tx`select 1 from knowledge_bases where id = ${BASE} for update`
+      await w.reads.round(AREA, new AbortController().signal)
+      await tx`select 1 from knowledge_sources where id = ${id} for update nowait`
+    })
+    expect((await w.source(id)).last).toMatchObject({ number: 1 })
+    await w.round()
+    expect((await w.source(id)).last).toMatchObject({ number: 2, state: 'done' })
+  })
+
   test('by its schedule in the time zone of the area, once for all that was missed, and not while it is paused', async () => {
     const w = await world(small())
     const { id, nextAt } = await w.add({ repeats: '30 6 * * *' })

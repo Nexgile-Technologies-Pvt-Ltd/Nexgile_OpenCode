@@ -11,6 +11,7 @@ import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
 import type { MayAnswer, Seen } from '../people/index.ts'
 import type { MayNot } from '../people/who.ts'
+import type { StoppedForNow } from '../stops/for-new.ts'
 import type { ApprovalRowState, AreaActor, AreaTx, ConversationRow, QuestionRowState, Store, WholeRoom } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
@@ -165,6 +166,8 @@ export interface TalkAgentView {
   keepMs: number | null
   /** What a conversation has to choose when it begins, as `StartForm.connections`. */
   connections: ChoicesToSee[]
+  /** Null: nothing holds the agent. */
+  stopped: StoppedForNow | null
 }
 
 export interface ConversationView {

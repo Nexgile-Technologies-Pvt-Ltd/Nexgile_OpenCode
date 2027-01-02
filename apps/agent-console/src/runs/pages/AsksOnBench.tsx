@@ -6,6 +6,8 @@ import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import { Decide } from '../../inbox/pages/Decide.tsx'
 import { ChangeOf } from '../../inbox/pages/OnChange.tsx'
 import type { InboxPlace } from '../../inbox/pages/parts.tsx'
+import { FAR_ABOVE } from '../../inbox/far-above.ts'
+import type { FarAboveProps } from '../../inbox/pages/FarAbove.tsx'
 import { useReadFirst } from '../../inbox/read-first.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
@@ -60,6 +62,7 @@ export function AsksOnBench({ area, me, approval, repositories, times, refresh, 
     <section aria-labelledby={id} className="space-y-3 rounded-xl border bg-paper p-4 text-label" data-asks={approval}>
       <h3 id={id} className="text-label-lg font-semibold break-words">{t('workbenches.asks.deed', { deed: deedOf(texts, view) })}</h3>
       {isMoreThere && <Notice title={t('workbenches.asks.newer')}><p>{t('workbenches.asks.newer.more')}</p></Notice>}
+      {view.farAbove.length > 0 && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={first.onFar} />}
       {view.push && <ChangeOf area={area.id} view={{ id: view.id, push: view.push }} times={times} onRead={first.onChange} />}
       {/* what everybody will read, such as the text of a pull request, is decided where it can be read */}
       {view.shows && <OpenPage<ComesOfItProps> page={COMES_OF_IT} area={area.id} view={view} times={times} onShown={first.onText} />}

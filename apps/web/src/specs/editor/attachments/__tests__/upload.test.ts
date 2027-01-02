@@ -2,9 +2,13 @@
  * SPC-17: one attachment upload from the browser (`../upload.ts`) with a stand-in platform client, hash and PUT.
  */
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { ATTACHMENT_LIMITS, PlatformApiError, type AttachmentSummary, type PlatformErrorCode } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import { madeUpPhoto } from '@nexgile/shared/utils/photo-testing'
 import { SignedPutError, type UploadFile } from '../../../../host/files/signed-request'
+import { isPickTooLarge, pickedType } from '../picked'
 import {
   attachmentFailure,
   attachmentFailureKey,
@@ -17,6 +21,7 @@ import {
   type UploadTarget,
 } from '../upload'
 
+const HEIC = readFileSync(join(import.meta.dir, '../../../../../../../packages/text-recognition/src/__tests__/fixtures/photo.heic'))
 const ORG = '11111111-1111-4111-8111-111111111111'
 const PROJECT = '22222222-2222-4222-8222-222222222222'
 const DOC = '33333333-3333-4333-8333-333333333333'
@@ -115,6 +120,34 @@ async function failure(promise: Promise<unknown>): Promise<AttachmentUploadError
   }
   throw new Error('expected the upload to fail')
 }
+
+describe('the photo of a telephone', () => {
+  test('goes without the place where it was taken, and its size and hash are those of what goes', async () => {
+    const w = world()
+    const hashed: number[] = []
+    const photo = await madeUpPhoto({ tells: true, turn: 6 })
+    await uploadAttachment({ ...w.deps, hash: async (f) => (hashed.push(f.size), 'b'.repeat(64)) }, itemTarget, new File([photo], 'IMG_0006.JPG', { type: 'image/jpeg' }))
+    const { sizeBytes, name, contentType } = w.calls[0]!.input.body as Record<string, unknown>
+    expect([name, contentType]).toEqual(['IMG_0006.JPG', 'image/jpeg'])
+    expect(sizeBytes).toBeLessThan(photo.length)
+    expect([w.puts[0]!.size, hashed]).toEqual([sizeBytes as number, [sizeBytes as number]])
+  })
+
+  test('of an iPhone that the browser cannot open is not sent, and says what helps', async () => {
+    const w = world()
+    const error = await failure(uploadAttachment(w.deps, docTarget, new File([HEIC], 'IMG_0001.HEIC')))
+    expect([error.reason, error.retryable, w.calls]).toEqual(['photoUnreadable', false, []])
+    expect((en as Record<string, string>)[attachmentFailureKey(error.reason)]).toBe('This photo could not be opened. Choose it again, or save it as a JPEG and choose that.')
+  })
+
+  test('is known before it is read, so a picker and a place take it', () => {
+    expect([pickedType({ name: 'IMG_0001.HEIC', type: '' }), pickedType({ name: 'notes.md', type: '' })]).toEqual(['image/jpeg', 'text/markdown'])
+    const size = ATTACHMENT_LIMITS.maxBytes + 1
+    expect(isPickTooLarge({ name: 'IMG_0048.JPG', type: 'image/jpeg', size })).toBe(false)
+    expect(isPickTooLarge({ name: 'report.pdf', type: 'application/pdf', size })).toBe(true)
+    expect(isPickTooLarge({ name: 'IMG_0048.JPG', type: 'image/jpeg', size: 20 * size })).toBe(true)
+  })
+})
 
 describe('uploadAttachment', () => {
   test('hashes, creates, puts, completes and polls until ready; progress in order', async () => {

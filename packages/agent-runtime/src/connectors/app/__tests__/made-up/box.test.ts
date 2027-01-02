@@ -76,7 +76,7 @@ describe('reading', () => {
   test('that cannot be done says why', async () => {
     const file = w.idOf('Invoices/2026/4711.pdf')
     await w.tell('not_ready', { item: 'Invoices/2026/4711.pdf', times: 1 })
-    expect(await w.ask('read-file', { file })).toMatchObject(refused('still working on it'))
+    expect(await w.ask('read-file', { file })).toMatchObject({ kind: 'refused', code: 'still_at_work', message: expect.stringContaining('still working on it') })
     expect((await w.done('read-file', { file })).kind).toBe('done')
     await w.tell('bin', { item: 'Invoices/2026/4711.pdf' })
     expect(await w.ask('read-file', { file })).toMatchObject(refused('It can lie in the bin'))
@@ -152,7 +152,7 @@ describe('putting a file there', () => {
     expect((await w.ask('put-file', put())).kind).toBe('not_known')
     await w.tell('busy', { folder: 'Invoices/2026' })
     w.later(120_000)
-    expect(await w.ask('put-file', put())).toMatchObject({ code: 'too_many_calls' })
+    expect(await w.ask('put-file', put())).toMatchObject({ code: 'in_use' })
     expect(inYear()).toEqual(['4711.pdf', '4712.pdf'])
   })
   test('what Box would refuse, and what it refuses', async () => {
@@ -221,9 +221,9 @@ describe('a new version', () => {
     w.onTheWay((_, send) => send())
     expect(bytesOf(await w.done('read-file', { file }))).toBe('Changed by Mia before trash-file')
   })
-  test('of a file that somebody has locked is refused', async () => {
+  test('of a file that somebody has locked waits for them, and nothing is changed', async () => {
     await w.tell('lock', { item: path, person: 'mia' })
-    expect(await w.ask('replace-file', { file: w.idOf(path), content: w.file('new.pdf', B) })).toMatchObject({ kind: 'refused', code: 'server_refused' })
+    expect(await w.ask('replace-file', { file: w.idOf(path), content: w.file('new.pdf', B) })).toMatchObject({ kind: 'refused', code: 'in_use', message: expect.stringContaining('item locked') })
     expect(w.at(path)?.versions).toBe(1)
   })
 })

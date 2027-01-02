@@ -25,13 +25,14 @@ test('a mistake is named at its field, and nothing is sent', () => {
   const wrong = (settings: TaskCheckSettings, to: Partial<CheckForm>) => Object.keys(settingsOf({ ...formOf(settings), ...to }).problems ?? {})
   expect(wrong(SENTENCE, { sentence: '  ' })).toEqual(['sentence'])
   expect(wrong(SENTENCE, { sentence: 'when \u202eevil' })).toEqual(['sentence'])
-  for (const month of ['five', '-1', '5,50', '10001', 'NaN', '1e9']) expect([month, wrong(SENTENCE, { month })]).toEqual([month, ['month']])
+  for (const month of ['five', '-1', '5,5,0', '1.500', '10001', 'NaN', '1e9']) expect([month, wrong(SENTENCE, { month })]).toEqual([month, ['month']])
   expect(wrong(SENTENCE, { sentence: '', month: 'x' }).sort()).toEqual(['month', 'sentence'])
   for (const script of ['', '../x.ts', '/etc/x.sh', 'C:\\x.ts', 'a/b', 'x.exe', '.ts', 'a/.ts']) expect([script, wrong(SCRIPT, { script })]).toEqual([script, ['script']])
   // what stands in the fields of another kind says nothing
   expect(settingsOf({ ...formOf(SCRIPT), sentence: '', month: 'x' })).toEqual({ check: SCRIPT })
   expect(settingsOf({ ...formOf(null), sentence: '', month: 'x', script: '..' })).toEqual({ check: null })
   expect(settingsOf({ ...formOf(SENTENCE), month: ' $1,000 ' }).check).toMatchObject({ monthUsd: 1000 })
+  expect(settingsOf({ ...formOf(SENTENCE), month: '5,50' }).check).toMatchObject({ monthUsd: 5.5 })
 })
 
 test('what the platform refused stands at the field of the form', () => {

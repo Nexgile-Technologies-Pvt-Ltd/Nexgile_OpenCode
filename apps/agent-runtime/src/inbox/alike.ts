@@ -26,7 +26,8 @@ export const AlikeLine = z.object({
 export type AlikeLine = z.input<typeof AlikeLine>
 
 /**
- * With `approvalId` first. Empty: the package does not allow it, or this person cannot decide it now. The others are open, for the same
+ * With `approvalId` first. Empty: the package does not allow it, this person cannot decide it now, or it is far above the ones before, which is for somebody
+ * who looks at it alone. The others are open, for the same
  * action of the same workflow, asked for by the same rule in the same currency, and this person can decide each of them.
  */
 export async function alikeOf(runtime: Runtime, area: string, person: PersonInArea, approvalId: string, most: number): Promise<{ reason: string | null; approvals: AlikeLine[]; more: boolean }> {
@@ -35,7 +36,7 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
   const { rows, runs } = await store.inArea(area, async (tx) => {
     const rows: ApprovalRow[] = []
     for (const row of await listApprovalsAlike(tx, approvalId)) {
-      if (row.endsAt <= now || !mayDecideNow(row, person).may) continue
+      if (row.endsAt <= now || !mayDecideNow(row, person).may || row.farAbove?.length) continue
       if ((await listDecisions(tx, row.id)).some((d) => d.person === person.id && d.answer === 'yes')) continue
       rows.push(row)
     }

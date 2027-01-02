@@ -5,18 +5,20 @@
 import { startOf } from '../cut/index.ts'
 import { parseDay } from '../expr/dates.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
-import { allOf, type AskedNumber, columnOf, columnsIn, partsOf } from '../meanings/index.ts'
+import { allOf, type AskedNumber, columnOf, columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
 import type { Missing } from '../schema/missing.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { dayIn } from './days.ts'
-import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
+import { parseQuery, type AskedExpr, type AskedQuery, type ParsedQuery } from './parse.ts'
+import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
+import { fieldAt, type OverLines, overLinesOf, splitOff } from './over-lines.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
-import { periodOf } from './periods.ts'
+import { aboutYear } from './business-year.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
-import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
+import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
@@ -118,7 +120,7 @@ export interface CheckedQuestion {
   /** The day that "today" was, for a period and for the rows of a person. */
   today: string
   /** `partly`: the tables of which the person who asks may see only some rows. */
-  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[] }
+  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[]; /** The words that say when the business year begins, when days rest on them. */ words?: string[] }
   /** The titles of its numbers that count every day there is, because nothing in it chooses a time. */
   allDays?: string[]
   /** For whoever reads the answer, and for the model. */
@@ -128,6 +130,8 @@ export interface CheckedQuestion {
    * `['number', id, place]`, with its place in `asked`. Whoever writes queries refuses such a formula.
    */
   across?: AskedAcross
+  /** What is worked out of its lines, with `workOnLines` (over-lines.ts). Until then the columns are those that are asked for. Only where `overLines` is given. */
+  over?: OverLines
 }
 export interface AskedAcross {
   /** The same number stands here twice when it is asked for of other days, or of other rows. All of them have the same splits. */
@@ -146,6 +150,8 @@ export interface QuestionOptions {
   limit: number
   /** Nobody reads the lines: only how many there are is wanted. */
   isCounted?: boolean
+  /** Something may be worked out of the lines, and out of so many of them at most: a share of the whole, an average of the months. Whoever asks then goes through `workOnLines`. */
+  overLines?: number
 }
 
 /** The tables of a question and those that only choose among its rows. Each `as` is there once. */
@@ -165,7 +171,42 @@ const bare = (expr: unknown): string => JSON.stringify(expr, (key, value: unknow
 const isSame = (a: unknown, b: unknown): boolean => bare(a) === bare(b)
 
 export function checkQuestion(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
-  const parsed = parseQuery(text, { mayChoose: askable.isAcross === true })
+  if (options.overLines === undefined) return checkLines(text, parseQuery(text, { mayChoose: askable.isAcross === true }), askable, options)
+  const parsed = parseQuery(text, { mayChoose: askable.isAcross === true, mayWorkOn: true })
+  const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null
+  if (split === null) return checkLines(text, parsed, askable, options)
+  if ('problems' in split) return split
+  const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines })
+  if (!checked.ok) return checked
+  const { question } = checked
+  /** What may not be added up in a query may not be added up by a program either: a price, a code, or the amount of an order that stands there once for each of its lines. */
+  const mayAdd = (at: number, isSum: boolean): void => {
+    const { from } = question.columns[at]!
+    if (!('key' in from)) return
+    const key = question.keys[from.key]!
+    if (question.isGrouped) {
+      const field = key.kind === 'field' ? fieldAt(key.field, question.tables, askable.tables) : undefined
+      // the values by which the lines are grouped are never added up (`canBeAdded`), so this is an average of them, or the middle one
+      if (field && !rightsOf(field).some((right) => right === 'show' || right === 'add_up')) throw new QueryError('not_allowed', `There is no average of "${question.columns[at]!.title}": its single values may not be shown.`, 0, text.length)
+      return
+    }
+    const item = split.query.items[at]!
+    const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: isSum ? 'sum' : 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, options)
+    if (!alone.ok) { const { code, message, from: begin, to } = alone.problems[0]!; throw new QueryError(code, message, begin, to) }
+  }
+  const over = orProblem(() => overLinesOf(split, question, askable, options.limit, mayAdd))
+  return 'problems' in over ? over : { ok: true, question: { ...question, over } }
+}
+function orProblem<T>(work: () => T): T | Extract<QuestionCheck, { ok: false }> {
+  try {
+    return work()
+  } catch (error) {
+    if (error instanceof QueryError) return { ok: false, problems: [error.problem] }
+    throw error
+  }
+}
+
+function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
   const slip = chosenByNothing(parsed.query)
   if (slip !== null) return { ok: false, problems: [slip] }
@@ -175,8 +216,11 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote
   const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
   if (!checked.ok) return checked
+  const misread = misreadIn(text, query, askable, options.overLines !== undefined)
+  if (misread.length > 0) return { ok: false, problems: misread }
   const allDays = ofAllDays(checked.question, askable)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...chosenBy(query, checked.question, askable), ...byAllDays(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
@@ -253,7 +297,7 @@ class Check {
     const chosen = parts.map((part) => choiceIn(part)).filter((one) => one !== null).map((one) => this.attempt(() => this.choices.chosen(one))).filter((one) => one !== null)
     this.fixed = this.rows.fixed = new Map([...fixedOf(this.pushed), ...fixedOf(where)])
     this.countSeveral(tables, where)
-    const isGrouped = query.isDistinct || query.groupBy.length > 0 || query.having !== null || [...query.items, ...query.orderBy].some(({ expr }) => this.isOverRows(expr))
+    const isGrouped = query.isDistinct || query.groupBy.length > 0 || query.having !== null || [...query.items, ...query.orderBy].some(({ expr }) => this.attempt(() => this.isOverRows(expr)) === true)
     if (query.groupBy.length > 0) this.attempt(() => this.groupsOf(query.groupBy))
     const isOpen = query.groupBy.length === 0
     const columns = query.items.map((item) => this.attempt(() => this.column(item, isGrouped, isOpen)))
@@ -276,7 +320,7 @@ class Check {
       ok: true, always,
       question: {
         tables, where: both([where, this.pushed].filter((one) => one !== null)), ...(chosen.length > 0 && { chosen }), keys: this.keys, isGrouped, columns: good, having, order: sorted, limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly },
+        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) },
         notes: [...this.notes],
       },
     }
@@ -580,7 +624,8 @@ class Check {
     if (value.type.is !== 'number') return this.fail('wrong_type', `${value.column ? `"${value.column.name}"` : 'This'} is no number, so "${how}" makes nothing of it.${value.type.is === 'text' ? ' Different texts are counted with count(DISTINCT …).' : ''}`, of)
     const columns = columnsIn(value.expr).map((path) => this.columnAt(path))
     if (how === 'sum' || how === 'average') {
-      if (value.column) this.scope.may(value.column, 'add_up', of)
+      if (value.column && how === 'average') this.scope.mayAverage(value.column, of)
+      else if (value.column) this.scope.may(value.column, 'add_up', of)
       else for (const column of columns) if (!['show', 'add_up'].some((right) => (column.field.agents_may as readonly string[]).includes(right))) this.scope.may(column, 'add_up', of)
       for (const path of this.repeated(value.expr)) this.once(this.columnAt(path).used, how, expr)
       if (columns.length === 0) this.fail('wrong_arguments', `"${how}" needs a column.`, expr)
@@ -710,7 +755,7 @@ class Check {
       case 'call': {
         // during(min(order_day), '2026')
         const [of, words, ...more] = expr.args
-        const days = expr.name === 'during' && of && this.isOutside(of) && words?.kind === 'text' && more.length === 0 ? periodOf(words.value, this.today()) : null
+        const days = expr.name === 'during' && of && this.isOutside(of) && words?.kind === 'text' && more.length === 0 ? this.rows.daysIn(words.value, words) : null
         if (days === null) return this.fail('wrong_type', NO_COMPARISON, expr)
         return this.having({ kind: 'between', of: of!, low: { ...words!, kind: 'text', value: days.from }, high: { ...words!, kind: 'text', value: days.to }, from, to })
       }

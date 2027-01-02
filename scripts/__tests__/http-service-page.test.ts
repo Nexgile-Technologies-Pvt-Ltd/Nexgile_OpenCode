@@ -153,8 +153,9 @@ describe('what a person has typed', () => {
     expect([...problemsOf(form, emptyDraft())]).toEqual([['url', { kind: 'missing' }], ['basic.user', { kind: 'missing' }]])
     const at = (at_once: string) => problemsOf(form, draft('none', { url: URL, at_once })).get('at_once')
     expect(at('')).toBeUndefined()
-    for (const wrong of ['x', '1.5', '-1', '1e2', '１２', '99999999999']) expect([wrong, at(wrong)]).toEqual([wrong, { kind: 'noNumber' }])
-    expect(at('0')).toMatchObject({ kind: 'outside', least: 1 })
+    for (const wrong of ['x', '1.5', '-1', '1e2', '１２']) expect([wrong, at(wrong)]).toEqual([wrong, { kind: 'noNumber' }])
+    // a number with too many digits is a number, and too large
+    for (const wrong of ['0', '99999999999']) expect(at(wrong)).toMatchObject({ kind: 'outside', least: 1 })
     expect(problemsOf(form, draft('oauth', { url: URL, 'oauth.token_url': 'x', 'oauth.client_id': 'c', 'oauth.signed': YES, 'oauth.signed.seconds': '5' })).get('oauth.signed.seconds')).toEqual({ kind: 'outside', least: 30, most: 3600 })
     // the group is not chosen, so nobody asks for what is in it
     expect(problemsOf(form, draft('oauth', { url: URL, 'oauth.token_url': 'x', 'oauth.client_id': 'c', 'oauth.signed.seconds': '5' })).size).toBe(0)

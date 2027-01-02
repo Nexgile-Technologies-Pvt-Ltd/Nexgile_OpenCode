@@ -301,6 +301,26 @@ test('the roles come late: letters typed until then choose nothing, and without 
   await expect(dialog(page).getByLabel('Name of the role')).toHaveValue('clerk')
 })
 
+test('days are written with the signs of any country, and what is no number of days is said at its field (#2533)', async ({ page, context, bench }) => {
+  await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
+  await page.goto(`${bench.address}/areas/${AREA}/knowledge-bases`)
+  await main(page).getByRole('button', { name: 'New knowledge base' }).click()
+  await dialog(page).getByLabel('Name', { exact: true }).fill('Kept for long')
+  await dialog(page).getByLabel('Owner', { exact: true }).selectOption('administrator')
+  await dialog(page).getByText('More: technical name, who else, which agents').click()
+  const days = dialog(page).getByLabel('Days that an old version is kept')
+  await days.fill('1.5')
+  await dialog(page).getByRole('button', { name: 'Make it' }).click()
+  await expect(days).toBeFocused()
+  await expect(days).toHaveAccessibleDescription(/Write a number of days from 1 to 3,650\./)
+  // as the sentence itself writes a thousand
+  await days.fill('1,500')
+  const sent = page.waitForRequest((request) => request.method() === 'POST' && /\/knowledge-bases$/.test(request.url()))
+  await dialog(page).getByRole('button', { name: 'Make it' }).click()
+  expect((await sent).postDataJSON()).toMatchObject({ title: 'Kept for long', keepDays: 1500 })
+  await expect(page.getByRole('heading', { level: 1, name: 'Kept for long' })).toBeVisible()
+})
+
 test('an area with sixty packages: somebody finds the one whose agents search in the base by a part of its name, and Enter sends nothing (#2215)', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Ada Admin', { [AREA]: ['administrator'] })
   await page.route(/\/knowledge-base-choices$/, async (route) => {

@@ -69,6 +69,8 @@ interface Asked {
   at?: MapAt | undefined
   keys?: readonly CompanyMapKey[]
   kinds?: readonly CompanyMapKind[]
+  /** Of the words only those that say when the business year begins. */
+  onlyYears?: boolean
 }
 /** The same with the rows, in their order. */
 async function counting(tx: OrgTx, viewer: Viewer, { now, at: moment, ...which }: Asked): Promise<{ counting: Counting; rows: TextRow[]; open: OpenSources }> {

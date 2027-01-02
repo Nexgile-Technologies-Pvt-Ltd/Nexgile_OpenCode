@@ -11,6 +11,7 @@
  * SPC-02's project event stream says something changed; a read that fails says so with Retry, and a later quiet read
  * that fails keeps the list. The tab changes nothing.
  */
+import { formatNumber } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -188,7 +189,7 @@ export function ConnectedList({ state, place, onRetry, graph }: ConnectedListPro
               <section key={g} className="flex flex-col gap-1.5" data-connected-group={g} aria-labelledby={headingId}>
                 <h3 id={headingId} className="flex items-baseline gap-2 text-label-lg font-semibold">
                   {t(GROUP_KEYS[g])}
-                  <span className="font-normal text-foreground/70">{size.count}</span>
+                  <span className="font-normal text-foreground/70">{formatNumber(size.count)}</span>
                 </h3>
                 <ul className="flex flex-col gap-2">
                   <GroupRows group={g} connected={c} place={place} />

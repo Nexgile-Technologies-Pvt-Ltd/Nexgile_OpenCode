@@ -22,7 +22,8 @@ A stop holds from the moment its row is in the database. The Runtime asks for it
 | `GET /api/v1/areas/<area>/stops` | The stops that hold, those of the whole Runtime too: who set them, when and why, how many open runs each covers, and how many wait at it. `actions` counts the calls that were out at that moment: `running` is still there, and the others ended as `done`, `failed` or `unknown`. Every role may read it. Whoever has only roles that packages name gets the stops that hold a run of theirs, without the numbers |
 | `POST /api/v1/areas/<area>/stops` with `{ "covers": "tool", "id": "book-refund", "form": "pause", "reason": "…" }` | Stops it from this moment on. `covers` is `run`, `agent`, `workflow`, `release`, `tool`, `connection`, `model` or `area` (without `id`) |
 | `PUT /api/v1/areas/<area>/stops/<stop>/until` with `{ "until": "2027-01-10T06:00:00+01:00", "reason": "…" }` | A pause ends at another time than it said. `null`: it no longer ends by itself |
-| `DELETE /api/v1/areas/<area>/stops/<stop>` with `{ "reason": "…" }` | Takes the stop away |
+| `DELETE /api/v1/areas/<area>/stops/<stop>` with `{ "reason": "…" }` | Takes the stop away. With `"waiting": "today"`, what waits goes on [with the release of today](#cases-that-wait) |
+| `GET /api/v1/areas/<area>/stops/<stop>/cases` | The [cases that wait](#cases-that-wait) at it, or with `?list=late` those whose time was over there |
 
 A pause can have an end: `"until"` with the time and its zone, a year ahead at most. Then it ends by itself, and nobody has to come back for it. Without `until`, a stop holds until a person takes it away. What is known before can be [planned](#a-pause-that-is-planned).
 
@@ -121,9 +122,69 @@ A call that the time of its own step ends (`timeout` of an agent) is written dow
 
 For this the Runtime keeps each call while it is on its way in the table `calls_at_work`, from just before the request until its event is written, in the transaction of the event. What is there when a run ends is written down by the end of the run (`packages/agent-runtime/src/runs/journal.ts`).
 
-## Time goes on
+## Cases that wait
 
 A stop does not hold the clock. The deadline of a run and those of its approvals count on, and a run whose time is over during a stop ends as `overdue`; the steps of its `on_failure` wait for the stop too. When an approval was over in the meantime, an operator lets the step go again, and people are asked anew.
+
+So a stop that holds for some days needs somebody who looks at what waits. In the Console that is **Cases at a stop**, behind the number of cases on the page of the agents. It says since when each case waits, until when it has time, and with which release it began. Operators decide there, and no program does:
+
+| Decision | What happens |
+| --- | --- |
+| Now, before the others | The stop holds these cases no longer. All others still wait. So ten can go first after a repair, before 300 follow. Another stop that covers them still holds them |
+| They wait on, with their whole time again | Each goes on as a new run that waits at the same stop, and its deadline is counted from now on |
+| Done by hand | They end as `canceled`, and the sentence of the person stands in each record. The agent does not do them a second time |
+| Let them begin again | For those whose time was over: each begins again at the step at which it stood, as a new run with its whole time |
+
+**With which release?** A run keeps [the release that it began with](releases.md). That is right for a pause of the ledger, and wrong when the agent was stopped because of a mistake: each case that waited would make the same mistake after the repair. So whoever lets cases go on, or takes the stop away, chooses:
+
+- `same`: with the release that each began with. Nothing changes, and no new run is made.
+- `today`: with the release that new runs take. Each case that began with an older one ends, and a new run takes over what its steps have done, as when somebody [repeats a run](repeat.md): what was done in other systems is not done again. It begins at the step at which the case waits. A case that began with the release of today already goes on as it is.
+
+After `today` the stop is over for everything else at once. It goes on holding the cases that began before, each until its new run is there, which takes a moment. A case that cannot go on so, such as one whose workflow has other steps now, or one that works in the name of a person who has asked for what the old release does, **stays and waits for a person**, and the page of the agents says so until somebody has decided. It never goes on with the old release by itself. Something that did not answer, such as the object store, is tried again after ten minutes.
+
+- A workflow that [lets in only some at once](starts.md#limits-and-the-line) has a line behind the cases at the stop. `line` counts them, and when their time is over they stand in the list of the late ones too. After the stop each of them comes to its turn, with the release that was chosen.
+- Messages in conversations wait too. They are counted apart, and nobody decides about them one by one: [Conversations](#conversations).
+- The stop of the whole Runtime lets nothing pass: whoever may use the server has set it.
+- Only an area with the part `flows` can let cases go on with another release, or begin again. To take the stop away, to let conversations go on with the release of today, and to say that somebody has done a case by hand, works in every area.
+
+**Who hears of it?** A day before the time of the first case is over, all operators of the area get a notice in the inbox and by email, because whoever has set the stop can be away, and each day again while one of them ends within a day. It says how many, and leads to the page. A pause that ends by itself before that time tells nobody.
+
+| Request | Does |
+| --- | --- |
+| `GET …/stops/<stop>/cases` | `counts`: how many wait, how many of them began with an older release, how many messages (`talks`), how many open conversations keep an older release (`oldTalks`), when the first one ends, and how many were late. `cases`: 50 on a page, with what somebody has said about each. Also of a stop that is over |
+| `POST …/stops/<stop>/cases/go` with `{ "list": "waiting", "runs": ["…"], "release": "today", "passes": true, "reason": "…" }` | They go on. In place of `runs` (100 at most): `first` for the first ones of the list, or `all`. `passes: false`: they wait on with their whole time again |
+| `POST …/stops/<stop>/cases/by-hand` with `{ "runs": ["…"], "reason": "…" }` | Somebody has done them by hand |
+| `GET …/stops` | `over`: the stops that are taken away, and at which cases still wait. `stuck`: so many of them need a person |
+
+### Conversations
+
+A conversation keeps the release that it began with for some days ([`releaseDays`](conversations.md#which-version-answers)), so that an agent does not change its ways in the middle of it. After a repair that is wrong: the next question would be answered by the agent that somebody has stopped. So whoever takes the stop away for the release of `today` says it for the conversations too:
+
+- **Open conversations** of what the stop covers go on with the release of today, from the next message on. What was said before stays as it is, and the agent reads it as before. Which conversations: those of the stopped agent, of an agent of the stopped workflow or release, or of the whole area. At a stop of a tool, a connection or a model, only those with a message that waits there: the others have met nothing that was wrong.
+- **A message that waits** is answered by the release of today. Its run ends as `canceled` and says why, and a new one stands in its place under the same message, with the files that came with it. The person does not write again, and sees one answer.
+- **When something was done for a message already**, such as a booking, a question to a person or a sheet, nobody asks a second time what was asked once: it goes on with the release with which it began, and the next message goes to the release of today.
+- **When a budget is used up**, the message waits on, and is tried again with the next round.
+- A message that the person takes back meanwhile, and a conversation that somebody deletes, stay over.
+
+With `same`, or when a pause ends by itself, nothing changes: each conversation keeps its release. Only when **the release itself** was stopped, no conversation goes on with it: a new message takes the release of today as long as that stop holds.
+
+### A task of another platform
+
+An agent of another platform can have given yours a case or a message [over A2A](asked-by-others.md). When that goes on as a new run, whoever asked has canceled nothing. So **their task keeps its number**: it says that it is at work until the new run is over, and then how that ended. It is the same for an open line, for an address that is called back, for a list, and when they cancel it. Two ends they do hear: of a case that [somebody did by hand](#cases-that-wait), that it was canceled and why, and of one whose time was over, that it failed. That one does not come back for them when you let it begin again, because their program may have done something else since.
+
+### Who hears of it before
+
+A person who writes to a stopped agent would wait for an answer that does not come today. So they hear it before they write:
+
+- **An employee** reads "Stopped for now" at the agent in the list, and above the field of a conversation that the work on a message begins when the agent goes on, with the day and the time if the stop has an end. They can write all the same. At a stop of the form `end` the page says that a message ends at once.
+- **Whoever opens a form** to begin a workflow reads the same above the form, also when only an agent of the workflow is stopped.
+- **A visitor** of an agent on a website reads that it is not there at the moment, because of [the switch of the area or a stop](public-agents.md).
+
+The routes say it as `stopped` with `form`, `since` and `until`: `GET …/chat-agents` for each agent, and `GET …/starts/<start>/form`. The reason and who has set the stop are for operators, so they do not stand there.
+
+A stop of a tool, a connection or a model is not said before: an agent can answer without the tool, and another model can take the turn. When a message waits because of one, the conversation says so after it was sent.
+
+How to live with a stop from the first day to the last one: [when an agent gets worse](guide/when-an-agent-gets-worse.md#operator-while-the-agent-is-stopped).
 
 ## A key that was revoked
 
@@ -138,6 +199,7 @@ Somebody who says yes to an action of something that is stopped (its run, its wo
 - In the record of a run: `run.stopped` with the form, the person and the reason, when the run comes to the stop, and `run.continued` when it goes on, with who took the stop away and why. A run that never came to the stop has neither.
 - In the record of the area: `stop.set` and `stop.lifted`, with who and why. A stop of the whole Runtime is in the record of every area.
 - For a pause with an end: `until` stands in `stop.set` and in `run.stopped`, and `stop.until_changed` says who changed it and why. What ends by itself is ended by `system`.
+- For [cases that wait](#cases-that-wait): `stop.cases_go_on` with how many, whether they pass, with which release and why, `stop.cases_by_hand` with how many and what was done, and `waiting: today` in `stop.lifted`. The record of a case that goes on as a new run has `run.repeated`, and so has the new one.
 - For a plan: `stop.planned` and `stop.plan_deleted` with who and why, and `stop.plan_over` when the last time of a plan is over.
 - A run that waits at a stop has the state `paused`.
 
@@ -145,7 +207,7 @@ A stop of one run ends itself when the run is over, and a stop of a release whos
 
 ## A stop that somebody forgot
 
-After 24 hours, who set the stop gets an email, once. When that person is no operator any more, or the stop came from the server, all operators of the area get it. For a stop that was set with an access key, it goes to the person who made the key. The email names no run and no reason, only the page where stops are taken away. The stop itself stays: only a person takes it away. Nobody is reminded of a pause that ends by itself.
+After 24 hours, who set the stop gets an email, once. When that person is no operator any more, or the stop came from the server, all operators of the area get it. For a stop that was set with an access key, it goes to the person who made the key. The email names no run and no reason, only the page where stops are taken away. The stop itself stays: only a person takes it away. Nobody is reminded of a pause that ends by itself. Of [cases whose time ends](#cases-that-wait) at a stop, the operators hear apart from this.
 
 ## For developers
 
@@ -157,6 +219,7 @@ import { StopKeeper, StopSwitches, StoredStops } from '@nexgile/agent-runtime/st
 - `StopSwitches` sets a stop, takes it away and lists them. After it is set, the route and the command ask `coveredBy` whether something has its name.
 - `PausePlans` adds, lists and deletes plans, and `planned-times.ts` works out when they begin and end. `PauseKeeper` begins and ends the pauses.
 - `StopKeeper` runs in every program and lets the `PauseKeeper` look too: it cancels runs under a stop of the form `end`, tells waiting runs that their stop is over, and sends the reminder. That nothing new begins does not depend on it. It is woken when this program changes a stop, and looks every 2 seconds for those of other programs.
+- `HeldCases` lists the cases at a stop and takes what people say about them. What it cannot do at once, it writes into `held_runs`, and the `StopKeeper` carries it out (`round`, `Repeats.takeOver`): it ends the run, and begins the new one in the transaction that closes the row. A program that is killed in between leaves the row open, and the next one begins the new run. So no case is there twice, and none is lost. `stops.old_releases` says that a stop is taken away and holds only what began with an older release.
 - Each place of a run waits for a signal of its own (`continueSignal`), because two branches of a run cannot wait for the same one. A place that nobody has told looks again by itself after 10 minutes.
 
 | Tests in `src/stops/__tests__` | What they show |
@@ -169,5 +232,7 @@ import { StopKeeper, StopSwitches, StoredStops } from '@nexgile/agent-runtime/st
 | `keeper.integration.ts` | The engine or the database away, hundreds of runs, the reminder |
 | `planned-times.test.ts` | When plans begin and end, also each minute of two years in four zones, with both changes of the clocks |
 | `plans.integration.ts` | Plans from their first to their last time: several programs, a program that was away, another end, another time zone, runs that wait and go on |
+
+`apps/agent-runtime/src/__tests__/stop-for-days.integration.ts` plays a stop of several days with a real Runtime: cases that go first, cases by hand, late ones, a repair in the middle, cases that do not fit any more. `stop-for-days-talks.integration.ts` does the same with conversations, and `stop-for-days-killed.integration.ts` kills the program again and again while cases and messages go on with the repaired release.
 
 `apps/agent-runtime/src/__tests__/killed.integration.ts` kills the whole program before a planned pause begins and before it ends.

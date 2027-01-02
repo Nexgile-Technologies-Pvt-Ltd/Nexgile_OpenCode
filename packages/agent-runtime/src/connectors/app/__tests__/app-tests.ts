@@ -423,7 +423,7 @@ export function appTests(app: AppDescription, examples: Examples, code: Pick<App
           expect(outcome.kind).toBe(action.changes ? unclear : 'not_known')
           continue
         }
-        expect(outcome).toMatchObject({ kind: 'refused', code })
+        expect(outcome).toMatchObject({ kind: 'refused', code: code === 'not_possible' ? 'server_refused' : code })
         // it is asked again after a pause, which has a test of its own
         if (code === 'too_many_calls') continue
         if (status === '403') {

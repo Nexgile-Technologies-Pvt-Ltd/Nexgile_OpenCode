@@ -385,5 +385,8 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a number over a thing in place of an object', figure({ object: 'o' }), figure({ thing: 't' }))
   yield pair('another day says which rate counts', figure({ thing: 't', rates: { object: 'r' } }), figure({ thing: 't', rates: { object: 'r', day: 'd' } }))
   yield pair('a word of another language', versionOf({ words: { w: word('en') } }), versionOf({ words: { w: word('de') } }))
+  const ofYear = (business_year?: object) => versionOf({ words: { w: { ...word('en'), ...(business_year && { business_year }) } as unknown as MapWord } })
+  yield pair('the business year begins in October', ofYear(), ofYear({ begins_in: 10 }))
+  yield pair('the business year begins in April, and is called after the year before', ofYear({ begins_in: 10, called_after: 'end' }), ofYear({ begins_in: 4, called_after: 'start' }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

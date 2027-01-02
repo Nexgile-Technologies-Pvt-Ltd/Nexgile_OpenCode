@@ -191,7 +191,9 @@ describe('covering a picture', () => {
     for (const [name, type] of [['a.png', 'image/png'], ['a.JPG', 'image/jpeg'], ['a.webp', ''], ['a.mp4', 'video/mp4'], ['a.webm', 'video/webm']] as const) expect(f(name, type), name).toBeNull()
     for (const [name, type] of [['a.svg', 'image/svg+xml'], ['a.pdf', 'application/pdf'], ['a.html', 'text/html'], ['a.mov', 'video/quicktime'], ['a', '']] as const) expect(f(name, type), name).toContain('This is not a picture or a recording.')
     expect(f('a.png', 'image/png', 0)).toBe('This file is empty. Choose another one.')
-    expect(f('a.png', 'image/png', 11 * 1024 * 1024)).toBe('This file is too large. Choose one up to 10 MB.')
+    // the photo of a telephone is made smaller, up to what a browser can open
+    for (const [name, type] of [['a.png', 'image/png'], ['IMG_0001.HEIC', '']] as const) expect(f(name, type, 11 * 1024 * 1024), name).toBeNull()
+    expect(f('a.png', 'image/png', 81 * 1024 * 1024)).toBe('This file is too large. Choose one up to 10 MB.')
     expect(f('a.mp4', 'video/mp4', 11 * 1024 * 1024)).toBeNull()
   })
 })

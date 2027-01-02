@@ -42,6 +42,15 @@ const WORDS: Record<CsvLanguage, Words> = {
 }
 
 type Named = { id: string; title: string | null }
+/** In the place of the id of a person whom a file does not name. */
+const NOBODY = ''
+/** The same row, in a file that names nobody: that a person has started it, and not who. Programs keep their names. */
+export const withoutPeople = (row: ShownRow): ShownRow => ({
+  ...row, people: [],
+  startedBy: row.startedBy.flatMap((one, at) => (one.kind !== 'person' ? [one] : row.startedBy.findIndex(({ kind }) => kind === 'person') === at ? [{ kind: one.kind, id: NOBODY, name: null }] : [])),
+})
+/** The columns that say who it was. */
+export const OF_PEOPLE: readonly Column[] = ['started_by', 'person']
 const ids = (all: ReadonlyArray<{ id: string }>): string[] => all.map(({ id }) => id)
 const titles = (all: readonly Named[]): string[] => all.map(({ id, title }) => title ?? id)
 const money = (usd: string | null): Value => (usd === null ? null : { decimal: usd })
@@ -85,7 +94,7 @@ const CELLS: Record<Column, { programs: readonly ForPrograms[]; people: readonly
   severity: { programs: [{ id: 'severity', of: ({ severity }) => severity }], people: [{ en: 'Worst find of a rule', de: 'Schwerster Fund einer Regel', of: ({ severity }, words) => severity && words.severity[severity] }] },
   error: same('error', 'Error', 'Fehler', ({ errorCodes }) => errorCodes),
   started_by: {
-    programs: [{ id: 'started_by', of: ({ startedBy }) => startedBy.map(({ kind, id }) => `${kind}:${id}`) }, { id: 'started_by_name', of: ({ startedBy }) => startedBy.map(({ name, id }) => name ?? id) }],
+    programs: [{ id: 'started_by', of: ({ startedBy }) => startedBy.map(({ kind, id }) => (id === NOBODY ? kind : `${kind}:${id}`)) }, { id: 'started_by_name', of: ({ startedBy }) => startedBy.map(({ kind, name, id }) => name ?? (id === NOBODY ? kind : id)) }],
     people: [{ en: 'Started by', de: 'Gestartet von', of: ({ startedBy }, words) => startedBy.map(({ kind, name }) => name ?? words.startedBy[kind]) }],
   },
   person: { programs: [{ id: 'person', of: ({ people }) => ids(people) }, { id: 'person_name', of: ({ people }) => people.map(({ id, name }) => name ?? id) }], people: [{ en: 'In the name of', de: 'Im Namen von', of: ({ people }) => people.map(({ id, name }) => name ?? id) }] },

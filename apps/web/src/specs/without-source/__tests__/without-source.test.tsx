@@ -32,7 +32,7 @@ const page = (list: RequirementsWithoutSource, over: Partial<WithoutListProps> =
 describe('the page', () => {
   test('the number, then each document with its own number and its requirements, each a link to its place', () => {
     const markup = page(listOf())
-    expect(textOf(markup)).toContain('184 of 210 requirements have a source.')
+    expect(textOf(markup)).toContain('184 of 210 requirements of the changes have a source.')
     expect(textOf(markup)).toContain('2 of 4 requirements have a source.')
     expect([...markup.matchAll(/data-without-(document|source)="([^"]*)"/g)].map((m) => m[2])).toEqual([ID(1), '3', '3~2', ID(2), 'REQ-CHK-003'])
     expect(markup).toContain('href="/o/acme-dev/specs/NEX/s/spec-1/requirements?place=3~2"')
@@ -76,7 +76,7 @@ describe('the project’s home', () => {
   const home = (sources: { requirements: number; withSource: number } | null, mayOpen?: boolean) => render(createElement(SourceCountsView, { sources, place: { orgSlug: 'acme-dev', projectKey: 'NEX' }, mayOpen }))
   test('the number, and a link to the rest while there is one', () => {
     const markup = home({ requirements: 210, withSource: 184 })
-    expect(textOf(markup)).toContain('184 of 210 requirements have a source.')
+    expect(textOf(markup)).toContain('184 of 210 requirements of the changes have a source.')
     expect(textOf(markup)).toContain('See the 26 without a source')
     expect(markup).toContain('href="/o/acme-dev/specs/NEX/requirements-without-source"')
     expect(home({ requirements: 2, withSource: 2 })).not.toContain('href=')
@@ -85,7 +85,7 @@ describe('the project’s home', () => {
   })
   test('a guest reads the number without a link: the page behind it is not theirs', () => {
     const markup = home({ requirements: 210, withSource: 184 }, false)
-    expect(textOf(markup)).toContain('184 of 210 requirements have a source.')
+    expect(textOf(markup)).toContain('184 of 210 requirements of the changes have a source.')
     expect(markup).not.toContain('href=')
   })
 })

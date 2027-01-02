@@ -10,6 +10,7 @@ import { apiFileRoute } from './api-file.ts'
 import { areaAccountRoutes } from './area-accounts.ts'
 import { areaSettingRoutes } from './area-settings.ts'
 import { changesOverviewRoutes } from './changes-overview.ts'
+import { askedOftenRoutes } from './asked-often.ts'
 import { askedRoutes } from './asked.ts'
 import { boxRoutes } from './box.ts'
 import { brokenPageRoutes } from './broken-pages.ts'
@@ -107,6 +108,7 @@ import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
 import { startRoutes } from './starts.ts'
 import { helpDoorRoutes } from './help-doors.ts'
+import { heldCaseRoutes } from './held-cases.ts'
 import { stopRoutes } from './stops.ts'
 import { evidenceRoutes } from './evidence.ts'
 import { organizationRulesRoutes } from './organization-rules.ts'
@@ -175,6 +177,7 @@ export const ROUTES: readonly Route[] = [
   ...triesRoutes,
   ...troubleRoutes,
   ...stopRoutes,
+  ...heldCaseRoutes,
   ...helpDoorRoutes,
   ...recoveryRoutes,
   ...organizationRulesRoutes,
@@ -233,6 +236,7 @@ export const ROUTES: readonly Route[] = [
   ...runRoutes,
   ...findRunRoutes,
   ...recheckRoutes,
+  ...askedOftenRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,

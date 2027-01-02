@@ -3,6 +3,7 @@
  * for a service over HTTP, the one for an agent of another platform (`../../other-agents`) and the one for a database (`../../databases`) work with it.
  * What nobody has saved yet stays while the person looks at another page, except a secret.
  */
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Answer, CallInput } from '../../api/client.ts'
@@ -199,7 +200,8 @@ export function useEdit({ area, me, form, held, name: ofPage, settings, taken = 
     }
     for (const [at, problem] of missing()) problems.set(at, problem)
     show(problems)
-    return problems.size === 0
+    // half a day on which the secret ends is not "it never ends"
+    return !saysHalfDate(box.current) && problems.size === 0
   }
 
   /** What the Runtime said about a field stands at that field too, for when the dialog is closed. */

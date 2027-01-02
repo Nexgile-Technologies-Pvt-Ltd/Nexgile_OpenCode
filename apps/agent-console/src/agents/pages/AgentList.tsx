@@ -18,7 +18,7 @@ import { NOT_YET, useLastKnown } from '../../ui/use-last-known.ts'
 import { doorLine, listOf, personalFields } from '../one-agent.ts'
 import { dollarsIn, STATE_TONES, type AgentRow } from '../words.ts'
 import { StopButton } from './StopButton.tsx'
-import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
+import { maySetStops, StopsLeftOver, StopsThatHold, useStops } from './StopsThatHold.tsx'
 
 const EVERY_MS = 10_000
 const PAGE = 100
@@ -64,6 +64,7 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           <StopsThatHold area={area} stops={holding} names={new Map([['area:null', area.name]])} at={stops.at} refresh={refresh} />
         </section>
       )}
+      <StopsLeftOver area={area.id} over={stops.data?.over ?? []} names={new Map([['area:null', area.name]])} />
       <ListForm
         values={{ search, only }}
         from={from > 0 ? String(from) : ''}

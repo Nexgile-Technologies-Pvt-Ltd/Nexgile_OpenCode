@@ -81,11 +81,12 @@ export default function NotesPage() {
     <div className="flex w-full min-w-0 flex-col gap-4 p-4 font-sans sm:px-6" data-notes-page={total}>
       <section aria-labelledby={`${id}-title`} className="@container flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-raised p-3 sm:p-4">
         <p><ShellLink href={sourcesPath(slug)} className={`${LINK} inline-flex min-h-7 items-center text-label-sm pointer-coarse:min-h-11`} data-notes-back="">{t('companyMap.notes.back')}</ShellLink></p>
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('companyMap.notes.title')}</h2>
-          {!isNothing && <ListSearch label={t('companyMap.notes.search')} value={text} onChange={setText} />}
+        {/* whether there is anything to search is known later: nothing that is read already moves when the field goes */}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <h2 id={`${id}-title`} className="flex items-center text-label-lg font-semibold sm:min-h-9">{t('companyMap.notes.title')}</h2>
+          {!isNothing && <div className="flex min-w-0 flex-1 max-sm:order-last max-sm:basis-full lg:flex-none"><ListSearch label={t('companyMap.notes.search')} value={text} onChange={setText} /></div>}
+          <p className="max-w-3xl basis-full text-label-sm text-secondary">{t('companyMap.notes.about')}</p>
         </div>
-        <p className="max-w-3xl text-label-sm text-secondary">{t('companyMap.notes.about')}</p>
         {entry !== null && <p className="text-label-sm">{t('companyMap.notes.onlyEntry')} <ShellLink href={notesPath(slug, { state, query })} className={LINK} data-notes-of-all="">{t('companyMap.notes.showAll')}</ShellLink></p>}
         {counts !== null && !isNothing && (
           <fieldset className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">

@@ -68,6 +68,14 @@ because most workspaces wait most of the time. A machine with 16 processors and 
 **The disk.** Count for each workspace what the table says, for the image of the workspaces 20 GB (it is there twice for a moment when a new one comes), and for snapshots as much
 again as the disks hold. Put Docker's folder (`/var/lib/docker`) and `/var/lib/nexgile-machine` on one disk that nothing else uses, and which is not the system's: Docker on a machine
 cannot stop one workspace from filling it. A machine whose disk is 95 % full, or has not room for the size that was asked for, gets no new workspace.
+Who wants one there reads that the disk has too little room, and not that the machine is full: then stopping another workspace does not help, and a smaller size may.
+
+**Programs that watch files.** Development servers, tests that wait for changes and editors each watch the files of a project. Linux counts them for all workspaces of a machine together, and most systems
+begin with 128. That is enough for about eight workspaces at work. With more memory than that needs, `nexgile-machine check` says so, and what to write:
+
+```sh
+echo fs.inotify.max_user_instances=512 | sudo tee /etc/sysctl.d/60-nexgile.conf && sudo sysctl --system
+```
 
 ## Set it up
 
@@ -196,7 +204,8 @@ The image of the workspaces comes over the same way. When a release names an ima
 
 **Between a workspace and the machine.** A workspace runs in a container with the same profile as our own ([runner-hosting.md](runner-hosting.md)): no root, no right of the kernel,
 a file system that is only read, a filter for system calls, the profile of AppArmor where the machine has it, limits for processes, memory and processors; and inside of it each
-command of the agent in a sandbox once more. Before the machine takes work, the program starts a container from the image with exactly these limits and looks whether the sandbox
+command of the agent in a sandbox once more. A command that starts processes without end is held in its sandbox: its workspace goes on, and the others on the machine do
+not notice it (before Linux 5.14 it can end the runner of its own workspace, which starts again). Before the machine takes work, the program starts a container from the image with exactly these limits and looks whether the sandbox
 works. A machine where it does not gets no work, and `status` says why.
 
 **A small virtual machine for each workspace.** With `"isolation": "microvm"` Docker starts each one with another runtime, [Kata Containers](https://katacontainers.io/) by default
@@ -389,6 +398,7 @@ keys, tokens or anything that a workspace wrote.
 | Its certificate ended, after 30 days away | Make a key for this machine again. It keeps its name and its workspaces. |
 | It is gone for good | Remove it on the page. Its workspaces say so and can be deleted. What was pushed is on your Git server. |
 | No workspace gets a graphics card | The page of the machine, `status` and `check` say why. Mostly: Docker does not know the card yet, or only root may open its devices ([above](#graphics-cards)). |
+| A development server says `too many open files` or `EMFILE` | All workspaces of the machine together have more programs that watch files than Linux allows ([above](#what-the-machine-needs)). It takes effect at once, without a restart. |
 | `Docker here has no image`, `The sandbox … does not start` | The words after it say why. Until it is right the machine gets no work. |
 
 **You are told without looking at the page.** Whoever may look after the machines gets a notice in the app and an email, which they can switch off under their notifications, when nothing was heard of a

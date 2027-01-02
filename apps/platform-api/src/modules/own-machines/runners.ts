@@ -113,8 +113,9 @@ export class OwnMachineRunners implements MachineRunners {
     const needs = await this.o.placement.needs(tx, ws.id)
     if (needs === 'cloud' || needs === 'there') return
     const of = await this.forStart(tx, ws.id)
-    const best = bestOf(await this.o.placement.look(tx, needs.pools, of), of.size)
-    if (!best) throw noneOf(needs, 'full', this.o.hasCloud())
+    const seen = await this.o.placement.look(tx, needs.pools, of)
+    const best = bestOf(seen, of.size)
+    if (!best) throw noneOf(needs, nearestProblem(seen) ?? 'full', this.o.hasCloud())
     await tx.named('machines.place')`
       update workspaces set own_machine_id = ${best.m.id}, own_machine_pool_id = ${best.m.poolId}, provider = ${OWN_MACHINES_PROVIDER}
       where org_id = ${tx.orgId} and id = ${ws.id} and own_machine_id is null and volume_ref is null`

@@ -20,6 +20,7 @@ import { MOST_MEGABYTES, MOST_SECONDS, type SettingsOf } from '../settings.ts'
 import type { SimpleKind } from '../values.ts'
 import type { Words } from '../words.ts'
 import { afterSending, beforeAsking, bytesOf, endLater, keptFor, labelParts, tooManyBytes } from './asked.ts'
+import { shapeOf, strangeAnswer, tooManyRows } from './shape.ts'
 import { Caller, LostAnswer, type Said } from './caller.ts'
 import { waited } from './pause.ts'
 import { baseOf, trusting } from './service.ts'
@@ -394,30 +395,38 @@ export class BigQuery implements Warehouse {
     const rows = new Rows(limit, into)
     let token: string | undefined
     let [columns, readBytes]: [BigQueryField[], number | null] = [[], null]
-    let cells: Array<(cell: Cell) => string | null> = []
+    let shaped = (_: unknown): Array<string | null> => { throw strangeAnswer(TITLE) }
     for (let empty = 0; ; ) {
       const said = await this.caller.call({
         method: 'GET', path: `${this.path}/queries/${jobId}`,
         query: { location: this.settings.location, maxResults: String(Math.min(limit + 1, MOST_ROWS_OF_A_PAGE)), timeoutMs: String(WAITS_MS), 'formatOptions.useInt64Timestamp': 'true', ...(token !== undefined && { pageToken: token }) },
       }, signal, true)
       if (said.status !== 200) throw failureOf(said)
-      const page = said.body as Page
+      const page = (said.body ?? {}) as Page
       if (page.jobComplete !== true) continue
       if (page.schema?.fields) {
         columns = page.schema.fields
-        cells = columns.map(bigqueryCell)
+        shaped = shapeOf(TITLE, columns.map((field) => ({ name: field.name, kind: kindOf(field) })), columns.map(bigqueryCell))
       }
       readBytes = page.totalBytesProcessed === undefined ? readBytes : Number(page.totalBytesProcessed)
       const most = Math.min(Number(page.totalRows ?? 0), limit + 1)
       let isFull = false
-      for (const { f } of page.rows ?? []) if (!rows.add(f.map(({ v }, at) => cells[at]!(v)))) { isFull = true; break }
+      for (const row of page.rows ?? []) if (!rows.add(shaped(cellsOf(row)))) { isFull = true; break }
       await rows.room
+      if (rows.count > Number(page.totalRows ?? 0)) throw tooManyRows(TITLE, Number(page.totalRows ?? 0))
       if (isFull || rows.count >= most) return { columns: columns.map((field) => ({ name: field.name, kind: kindOf(field) })), ...rows.answer, readBytes }
       // some rows are not there yet, and nothing says how to ask for them
       if (page.pageToken === undefined || ((page.rows ?? []).length === 0 && ++empty === 3)) throw new SqlFailure('not_known', 'connection_lost', `A part of the answer of ${TITLE} is missing.`)
       token = page.pageToken
     }
   }
+}
+
+/** `{ f: [{ v: '12' }] }`. One that says nothing is not one without a value. */
+function cellsOf(row: unknown): unknown[] {
+  const { f } = (row ?? {}) as { f?: unknown }
+  if (!Array.isArray(f) || !f.every((cell) => typeof cell === 'object' && cell !== null && Object.hasOwn(cell, 'v'))) throw strangeAnswer(TITLE)
+  return (f as Array<{ v: unknown }>).map(({ v }) => v)
 }
 
 /** What an administrator runs for an account that can only read. */

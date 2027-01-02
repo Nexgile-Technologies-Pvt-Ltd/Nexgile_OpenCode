@@ -83,7 +83,7 @@ import { typistOf } from '@nexgile/server-core/services/code-completion/agent-na
 import { type MeteredSpending, sideSessionId, TEST_KILL_POINTS, UsageMeter, type UsageMeterOptions, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
-import { AGENT_OOM_SCORE_ADJ, commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
+import { AGENT_OOM_SCORE_ADJ, commandLimits, commandWrapper, countsInNamespaces, NPROC_ENV, OLD_KERNEL_WARNING, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SANDBOX_OWN_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { createRunFilms } from './run-films.ts'
@@ -325,7 +325,10 @@ const pidsMax = readPidsMax()
 const userTasks = typeof pidsMax.value === 'number' ? null : readUserTasks()
 // The cap counts per user id across the kernel: where runners share the host's ids they count together
 const sharedUids = sharesHostUids()
-const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0, sharedUids === false ? 1 : cfg.onOneHost)
+// A runner with others beside it caps each sandbox by itself (process-limits.ts)
+const shared = cfg.sharesMachine && sharedUids !== false ? { counts: countsInNamespaces() } : null
+const limits = commandLimits(pidsMax.value, readNprocHardLimit(), userTasks ?? 0, shared)
+const commandNproc = limits.sandboxNproc ?? limits.nproc
 process.env[NPROC_ENV] = String(limits.nproc)
 const wrapper = commandWrapper(limits)
 if (wrapper.argv) {
@@ -333,16 +336,18 @@ if (wrapper.argv) {
   const { setChildCommandWrapper } = await import('@nexgile/shared/utils/child-command-wrapper')
   setChildCommandWrapper(wrapper.argv, agentWrapper.argv ?? wrapper.argv)
   process.env[SANDBOX_NPROC_ENV] = String(limits.nproc)
+  if (limits.sandboxNproc) process.env[SANDBOX_OWN_NPROC_ENV] = String(limits.sandboxNproc)
 } else if ((cfg.environment === 'staging' || cfg.environment === 'production') && !cfg.system) {
   fail(`process limits cannot be applied: ${wrapper.reason}`, 1)
 }
+const countedTogether = !sharedUids ? null : !shared ? SHARED_UIDS_WARNING : shared.counts ? null : OLD_KERNEL_WARNING
 logEvent('runner.process_limits', {
   pidsMax: pidsMax.value,
   ...(pidsMax.file ? { pidsMaxFile: pidsMax.file } : {}),
   ...(pidsMax.host !== undefined ? { pidsLimitFromHost: pidsMax.host } : {}),
   commandNproc: limits.nproc,
   agentNproc: limits.agentNproc,
-  ...(cfg.onOneHost ? { onOneHost: cfg.onOneHost } : {}),
+  ...(limits.sandboxNproc ? { sandboxNproc: limits.sandboxNproc } : {}),
   ...(userTasks !== null ? { userTasks } : {}),
   nice: limits.nice,
   oomScoreAdj: limits.oomScoreAdj,
@@ -350,9 +355,9 @@ logEvent('runner.process_limits', {
   ...(wrapper.argv ? {} : { reason: wrapper.reason }),
   ...(limits.problem ? { problem: limits.problem } : {}),
   sharedUids,
-  ...(sharedUids ? { warning: SHARED_UIDS_WARNING } : {}),
+  ...(countedTogether ? { warning: countedTogether } : {}),
   runner: readProcessLimits(),
-}, limits.problem || (sharedUids && cfg.environment !== 'development') ? 'error' : wrapper.argv && !sharedUids ? 'info' : 'warn')
+}, limits.problem || (sharedUids && !shared && cfg.environment !== 'development') ? 'error' : wrapper.argv && !countedTogether ? 'info' : 'warn')
 // The sandbox's network bridge shares the commands' cap: on Node.js it outlives a fork bomb in another sandbox,
 // where a Bun bridge aborts and takes its idle command along (RUN-16 follow-up, #474; bridge-runtime.ts)
 const bridgeRuntime = findBridgeRuntime()
@@ -1375,7 +1380,7 @@ if (sandboxForced) {
   }
   machine = new WorkspaceMachine({
     launch: launcher.launch, dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir, workspaceRoot: cfg.workspaceRoot,
-    memoryMb: cgroupLimitMb(), commandNproc: limits.nproc, system: cfg.system,
+    memoryMb: cgroupLimitMb(), commandNproc, system: cfg.system,
     // Those of the company's machine, and those of the relays into its network (MCH-12)
     extraCertificates: [process.env.NODE_EXTRA_CA_CERTS, innerSystems?.certificates].filter(file => file !== undefined),
     offer: session ? session.registration.containers : WITHOUT_PLATFORM, timeScale: cfg.timeScale,
@@ -1470,7 +1475,7 @@ if (sandboxForced) {
         return only && more.length === 0 && existsSync(only.path) ? only.path : cfg.workspaceRoot
       },
       isOn: tunnelsAreOn,
-      processes: () => (wrapper.argv ? limits.nproc : undefined),
+      processes: () => (wrapper.argv ? commandNproc : undefined),
       ...(platformApi && session && { stillMay: tunnelAsker(createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 10_000, backoffMs: 250 * cfg.timeScale, logs: 'failures' }), session.token) }),
       ...(personGit ? { personGit } : {}),
       ...(ownSecrets ? { ownSecrets } : {}),

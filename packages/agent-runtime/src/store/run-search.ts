@@ -54,7 +54,7 @@ export interface RunWaitsFor {
   people: string[]
   /** Of an event its id, of a worker the connection, of an agent its name on its card, of a connection and a file its name, of a stop the id of what it covers. */
   name: string | null
-  /** Of an event which one of them, of a worker the function, of an agent the connection, of a connection that is not there the kind that it has to have, of a stop what it covers. Null also when the area hides the key of the event, or it is too long. */
+  /** Of an event which one of them, of a worker the function, of an agent the connection, of a connection that is not there the kind that it has to have, of a stop what it covers. Of a time the code of the outcome after which the call is made again then, such as `in_use`, and null where the package names the time. Null also when the area hides the key of the event, or it is too long. */
   key: string | null
   since: Date
   /** When it is over without an answer. Of a time: when the step goes on. Of a stop: when it ends by itself. Null: only the end of the run ends it. */
@@ -92,7 +92,7 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
           where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.file_id, w.asked_at, w.id)
         union all
         (select distinct on (w.run_id, w.stop_id) w.run_id, 'stop', w.stop_id, nullif(s.target, ''), s.covers, w.since, s.until, null::int, null::int
-          from stopped_runs w join stops s on s.id = w.stop_id and s.ended_at is null where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.stop_id, w.since)
+          from stopped_runs w join stops s on s.id = w.stop_id and (s.ended_at is null or s.old_releases is not null) where w.area_id = ${tx.area} and w.told_at is null and w.run_id in (select id from asked) order by w.run_id, w.stop_id, w.since)
         union all
         -- it comes back for its turn again and again, and each time is a wait of its own
         (select distinct on (w.run_id) w.run_id, 'model', substr(w.signal_name, length(${IN_LINE}::text) + 1), null, null,
@@ -110,7 +110,7 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
     union all
     select run_id, about, id, null, null, '[]', name, key, since, until, read, of from outside where place <= ${MOST_NAMED}
     union all
-    (select distinct on (run_id) run_id, 'time', key, null, null, '[]', null, null, started_at, waits_until, null, null
+    (select distinct on (run_id) run_id, 'time', key, null, null, '[]', null, waits_because, started_at, waits_until, null, null
       from run_steps where area_id = ${tx.area} and ended_at is null and state = 'waiting' and waits_until is not null and run_id in (select id from asked)
       order by run_id, waits_until, key)
     order by since, id`

@@ -10,7 +10,7 @@
  * infra/tests/agent-runtime-image.test.ts loads every package in the image that was built.
  */
 import { existsSync, lstatSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join as joined, relative, sep } from 'node:path'
 
 /** For one package: the paths in it that go. A star stands for a part of a name. */
 export const NOT_LOADED: Readonly<Record<string, { paths: readonly string[]; why: string }>> = {
@@ -27,6 +27,10 @@ export const NOT_LOADED: Readonly<Record<string, { paths: readonly string[]; why
   },
   'pdf-parse-tt-message-gone': { paths: ['lib/pdf.js/v1.9.426', 'lib/pdf.js/v1.10.88', 'lib/pdf.js/v2.0.550'], why: 'packages/file-readers loads version 1.10.100 of the four' },
 }
+
+/** Every path here has `/` between its parts, on Windows too: the rules below and the list above are written so. */
+const slashed = (path: string): string => path.replaceAll(sep, '/')
+const join = (...parts: string[]): string => slashed(joined(...parts))
 
 /** What a package brings for the people who make it. Only at its top: `yaml/dist/doc` is a part of a program. */
 const FOR_ITS_MAKERS = new Set(['test', 'tests', '__tests__', 'spec', 'fixtures', 'example', 'examples', 'bench', 'benchmark', 'benchmarks', 'coverage', 'doc', 'docs', '.github', '.vscode', '.yarn'])
@@ -70,7 +74,7 @@ export function notLoaded(folder: string): string[] {
   if (!existsSync(join(folder, 'package.json'))) return []
   const manifest = JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8')) as Manifest
   const ways = waysIn(manifest)
-  const files = filesIn(folder).map((file) => relative(folder, file))
+  const files = filesIn(folder).map((file) => slashed(relative(folder, file)))
   const isWayIn = (path: string) => ways.some((way) => way === path || way.startsWith(`${path}/`) || (way.endsWith('/') && path.startsWith(way)))
   const goes = new Set<string>()
   for (const top of new Set(files.filter((file) => file.includes('/')).map((file) => file.split('/')[0]!))) if (FOR_ITS_MAKERS.has(top) && !isWayIn(top)) goes.add(top)

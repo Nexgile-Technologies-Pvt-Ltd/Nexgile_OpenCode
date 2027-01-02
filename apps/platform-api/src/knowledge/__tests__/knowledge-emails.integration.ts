@@ -29,6 +29,7 @@ import { NOT_READ_YET, readerList, setFileAccess, storePrincipals } from '../rea
 import { createReconvertHandler } from '../reconvert.ts'
 import { type FileToAttach, filledPdf, pinned } from '@nexgile/file-readers/testing/filled-pdf'
 import { emlFile, msgFile, type MadeMessage } from '@nexgile/file-readers/testing/message-file'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
 
 setDefaultTimeout(60_000)
@@ -204,6 +205,26 @@ describe('an email with attached files', () => {
     await w.t.admin`delete from knowledge_files where id = ${email}`
     expect((await detail(attachments[0]!.id)).file.attachedTo).toBeNull()
   })
+})
+
+describe('an email with photos of an iPhone (HEIC)', () => {
+  test('each becomes a JPEG that the project shows; one that cannot be opened is named, and the job again adds nothing', async () => {
+    const heic = await madeUpPicture('photo.heic').bytes()
+    const receipts: MadeMessage = {
+      subject: 'Receipts',
+      text: 'The photos of the receipts.',
+      attachments: [{ name: 'IMG_0001.HEIC', type: 'image/heic', bytes: heic }, { name: 'broken.heic', type: 'image/heic', bytes: heic.subarray(0, 900) }],
+    }
+    const email = await upload('Receipts.eml', emlFile(receipts), EML)
+    expect(await work()).toEqual([{ ...run0, added: 1, leftOut: 1 }])
+    const { file, attachments } = await detail(email)
+    expect(file.readingReport).toContainEqual({ code: 'attachments_left_out', count: 1, places: ['broken.heic'] })
+    expect(attachments.map((a) => a.name)).toEqual(['Receipts - IMG_0001.jpg'])
+    const photo = await detail(attachments[0]!.id)
+    expect(photo.file).toMatchObject({ contentType: 'image/jpeg', attachedTo: { id: email } })
+    await w.t.admin`insert into jobs (id, org_id, kind, payload) values (${Bun.randomUUIDv7()}, ${A}, ${ATTACHMENTS_JOB}, ${{ fileId: email, version: 1 }})`
+    expect(await work()).toEqual([{ ...run0, same: 1, leftOut: 1 }])
+  }, 60_000)
 })
 
 describe('what does not fit', () => {

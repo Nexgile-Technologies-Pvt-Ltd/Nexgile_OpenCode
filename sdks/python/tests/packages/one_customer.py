@@ -486,6 +486,17 @@ words = [
         owner=FINANCE,
         valid_from=SINCE,
     ),
+    things.word(
+        "fiscal-year",
+        title="Fiscal year",
+        description="The twelve months by which we count, from the first of October to the end of September.",
+        also=["business year", "FY"],
+        year=things.business_year(10, called_after="end"),
+        state="approved",
+        source=source("person", "The head of finance"),
+        owner=FINANCE,
+        valid_from=SINCE,
+    ),
 ]
 
 ask_company = ask_tables(

@@ -199,4 +199,4 @@ What stands in a row or in a workbook is what somebody wrote, and never an order
 
 All changes of one action go through one [session of Excel](https://learn.microsoft.com/en-us/graph/workbook-best-practice). When the line breaks or Excel ends the session, the next try with the same key looks what is there already, and does the rest. For that, what stood in the cells before is kept with the action, and is deleted with the values of its run.
 
-Two actions can work in the same workbook at the same moment: each one writes only its own cells. A workbook that somebody has open alone, or has checked out, cannot be changed: the refusal says so. A protected sheet stays protected, and an action that cannot write there says it.
+Two actions can work in the same workbook at the same moment: each one writes only its own cells. A workbook that somebody has open alone, or has checked out, cannot be changed. The case [waits until they have closed it](gateway.md#when-somebody-has-it-open), for a day at most. A protected sheet stays protected, and an action that cannot write there says it.

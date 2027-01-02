@@ -81,8 +81,8 @@ import { restUnseen, SIGHT_OF_TAB } from '../../../notifications/out-of-sight'
 import { readSse, type SseEvent } from '../../../notifications/sse'
 import { streamWay, type StreamWay } from '../../../notifications/stream-way'
 import { codeOf, detailNumber, detailString, statusOf } from '../../../shell/errors'
+import { PhotoUnreadable, photoToSend, sentAs } from '../../../host/files/photos'
 import { flagsStore } from '../../../shell/flags'
-import { shrunkPicture } from '../../taken/shrink'
 import { keepsWords } from '../../../shell/new-build'
 import { saveBlobAs } from '../../../settings/audit-export'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
@@ -258,8 +258,6 @@ export interface ChatStoreOptions {
   wordsOn?: () => boolean
   /** GRN-7: Plan first may be used (the kill switch's answer; absent: yes): a question is sent with `planOnly` only then. */
   planOn?: () => boolean
-  /** DPH-8: makes a picture small enough for a model to look at it; absent: files go as they are. */
-  shrink?: (file: PickedFile) => Promise<PickedFile>
   /** AGT-4.3: the upload's steps (tests). */
   hash?: (file: UploadFile) => Promise<string>
   put?: (url: string, headers: Record<string, string>, file: UploadFile, options: PutOptions) => Promise<void>
@@ -483,6 +481,10 @@ function uploadReason(error: unknown): string {
   if (code === 'not_found' || statusOf(error) === 404) return 'chatGone'
   return 'upload'
 }
+
+/** What a model is shown at most (`SPECS_MCP_LIMITS`, which a test compares). Of a moving picture it sees one. */
+export const SHOWN = { bytes: 3_750_000, side: 8000, isStill: true } as const
+class TooLarge extends Error {}
 
 function fileNotice(refused: FileRefusal, name: string): AgentProblem {
   return { key: fileRefusalKey(refused), values: { name, max: refused === 'tooMany' ? AGENT_CHAT_LIMITS.attachmentsPerMessage : ATTACHMENT_MAX_MB } }
@@ -1042,7 +1044,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   }
 
   /** One file's upload; refused before its attachment was made: left out with a sentence. */
-  const upload = async (d: DraftFile, file: PickedFile) => {
+  const upload = async (d: DraftFile, picked: PickedFile) => {
     const { chatId, key } = d
     if (stopped || !hasFile(chatId, key)) return
     const abort = new AbortController()
@@ -1050,11 +1052,18 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
     let attachmentId: string | null = null
     try {
       patchFile(chatId, key, { status: 'hashing' })
+      // DPH-8: a photo goes small enough for a model to look at, upright, and without the place where it was taken
+      const file = await photoToSend(picked, SHOWN)
+      if (file.size > AGENT_CHAT_LIMITS.attachmentMaxBytes) throw new TooLarge()
+      const contentType = knowledgeContentTypeOf({ name: file.name, type: file.type ?? '' }) ?? d.contentType
+      const name = attachmentNameOf(file.name, 'image.png')
+      if (abort.signal.aborted) return
+      if (file !== picked) patchFile(chatId, key, { name, sizeBytes: file.size, contentType })
       const sha256 = await hash(file)
       if (abort.signal.aborted) return
       const made = await o.client.call(
         'specs.agentChats.createAttachment',
-        { params: { orgId: o.orgId, chatId }, body: { name: d.name, contentType: d.contentType, sizeBytes: d.sizeBytes, sha256 } },
+        { params: { orgId: o.orgId, chatId }, body: { name, contentType, sizeBytes: file.size, sha256 } },
         { idempotencyKey: newKey(), signal: abort.signal },
       )
       attachmentId = made.attachment.id
@@ -1077,7 +1086,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
         if (stopped && attachmentId) void deleteAttachment(chatId, attachmentId)
         return
       }
-      const refused = attachmentId === null ? createRefusal(error) : null
+      const refused = error instanceof PhotoUnreadable ? 'photo' : error instanceof TooLarge ? 'tooLarge' : attachmentId === null ? createRefusal(error) : null
       if (refused) {
         setFiles(
           chatId,
@@ -1680,13 +1689,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
 
     async addFiles(picked, opts = {}) {
       if (stopped || picked.length === 0) return
-      // DPH-8: a photo that is too large for a model to look at is made smaller first
-      const files = o.shrink ? await Promise.all(picked.map(o.shrink)) : picked
-      if (stopped) return
       const notices: AgentProblem[] = []
       const accepted: PickedFile[] = []
       let count = countedFiles(state.files)
-      for (const file of files) {
+      for (const file of picked) {
         const refused = fileRefusal(file, count)
         if (refused) notices.push(fileNotice(refused, attachmentNameOf(file.name, 'image.png')))
         else {
@@ -1711,7 +1717,7 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           key: `f${++fileSeq}`,
           chatId: chatId!,
           attachmentId: null,
-          name: attachmentNameOf(file.name, 'image.png'),
+          name: attachmentNameOf(sentAs(file).name, 'image.png'),
           sizeBytes: file.size,
           contentType: knowledgeContentTypeOf(file)!,
           status: 'waiting',
@@ -2010,7 +2016,6 @@ export function chatStoreFor(client: ChatClient, scope: { orgId: string; project
       wordsOn: () => flagsStore.isSetOn(scope.orgId, 'specs.full_depth') && flagsStore.isOn(scope.orgId, 'specs.model_words'),
       // GRN-7: a question is Plan first only while the kill switch is on
       planOn: () => flagsStore.isOn(scope.orgId, 'specs.agent_plan_first'),
-      shrink: (file) => (flagsStore.isSetOn(scope.orgId, 'specs.full_depth') && file instanceof File ? shrunkPicture(file, knowledgeContentTypeOf(file)) : Promise.resolve(file)),
     })
     stores.set(key, store)
     store.subscribe(tellStores)

@@ -38,6 +38,14 @@ describe('a formula', () => {
     expect(said('sum(region)')[0]).toStartWith('wrong_type: "region" is no number')
     expect(said('average(order_day)')[0]).toStartWith('wrong_type')
     expect(said('sum(list_price)', product, new Map([['price_currency', 'EUR']]))[0]).toStartWith('not_allowed: "list_price" may not be added up')
+    // and it has an average: whoever sees each price may see the average price
+    expect(said('sum(list_price)', product)[0]).toContain('has no sum. Write average(list_price), take another column, or add "add_up"')
+    expect(said('average(list_price)', product, new Map([['price_currency', 'EUR']]))).toEqual([])
+    expect(said('average(list_price)', product)[0]).toStartWith('wrong_currency')
+    const may = (...agents_may: string[]) => ({ fields: { ...product.fields, rating: { type: 'integer', agents_may } } }) as AskedTable
+    for (const rights of [['show'], ['add_up'], ['show', 'group']]) expect([rights, said('average(rating)', may(...rights))]).toEqual([rights, []])
+    expect(said('average(rating)', may('group'))).toEqual(['not_allowed: There is no average of "rating": its table says neither "show" nor "add_up" for it. Take another column, or add one of them.'])
+    expect(said('sum(rating)', may('group'))[0]).toContain('has no sum. Take another column, or add "add_up"')
     expect(said('max(order_day)')[0]).toStartWith('wrong_type')
     expect(said('count_different(net_amount * 2)')[0]).toStartWith('wrong_arguments')
     expect(said('count_different(labels)', customer)[0]).toStartWith('wrong_type')

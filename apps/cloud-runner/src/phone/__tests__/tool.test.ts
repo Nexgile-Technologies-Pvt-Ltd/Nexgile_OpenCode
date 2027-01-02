@@ -62,6 +62,32 @@ describe('the walk through an app', () => {
     expect(walk!.right).toBe(walk!.steps)
   })
 
+  // The emulator wants each touch where it is on the glass, which does not turn: on its side that is another place than on the picture
+  test.each([['turns with it', undefined, '1280 x 720'], ['stays upright', 0, '1280 x 720'], ['lies on its side', 1, '720 x 1280']] as const)(
+    'an app that %s: whoever touches a part of it touches that part, an agent and a person', async (_how, stays, size) => {
+      await started()
+      w.apk('notes.apk', { ...(stays !== undefined && { stays }) })
+      await say('install notes.apk; open com.example.notes')
+      if (stays !== 1) await say('turn')
+      expect((await say('snapshot')).text).toContain(`com.example.notes is in front, ${size} pixels.`)
+      await say(`fill ${await refOf('email')} ${TEST_ACCOUNT.email}`)
+      await say(['fill', await refOf('password'), TEST_ACCOUNT.password])
+      await say(`click ${await refOf('sign in')}`)
+      const add = (await say(`click ${await refOf('new note')}`)).text
+      expect((await say('snapshot')).text).toContain('#save')
+      await say(`click ${await refOf('back')}`)
+      const { width, height } = w.phones.state().phones[0]!.size
+      expect(`${width} x ${height}`).toBe(size)
+
+      // The same place by hand, with the mouse on the picture
+      const [, x, y] = / at (\d+), (\d+)\./.exec(add)!.map(Number) as [number, number, number]
+      w.phones.takeover('phone-1', 'take-over', mia)
+      const press = (action: 'down' | 'up') => ({ kind: 'mouse' as const, x, y, button: 'left' as const, action })
+      expect(await w.phones.input('phone-1', [press('down'), press('up')], mia)).toMatchObject({ accepted: true })
+      w.phones.takeover('phone-1', 'give-back', mia)
+      expect((await say('wait text Save; snapshot')).text).toContain('#save')
+    })
+
   test('a list goes on when it is scrolled, and Back goes back', async () => {
     await started()
     w.apk('notes.apk', { notes: 40 })

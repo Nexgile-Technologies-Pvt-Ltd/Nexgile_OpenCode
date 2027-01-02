@@ -61,7 +61,7 @@ refusals:
     INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY: not_allowed
     NOT_FOUND: not_found
     ENTITY_IS_DELETED: not_found
-    UNABLE_TO_LOCK_ROW: too_many_calls
+    UNABLE_TO_LOCK_ROW: in_use
     SERVER_UNAVAILABLE: too_many_calls
   # one code for two limits: that of a day, and that of long requests at the same time
   unless:

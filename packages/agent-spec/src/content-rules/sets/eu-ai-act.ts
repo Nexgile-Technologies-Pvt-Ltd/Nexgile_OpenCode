@@ -14,6 +14,7 @@ export const euAiAct: LawSet = {
     { id: 'told', place: 'Article 50(1)', url: at(50), held: { by: 'person' }, proof: [], test: ASKED_TEST },
     { id: 'literacy', place: 'Article 4', url: at(4), held: { by: 'person' }, proof: [], test: ASKED_TEST },
     { id: 'overseers', place: 'Article 26(2)', url: at(26), held: { by: 'person' }, proof: ['roles'], test: ASKED_TEST },
+    { id: 'rely', place: 'Article 14(4)(b)', url: at(14), held: { by: 'program' }, proof: ['approvals'], test: PROVEN_BY.unusual },
     { id: 'decide', place: 'Article 14(4)(d)', url: at(14), held: { by: 'program' }, proof: ['approvals', 'answers'], test: PROVEN_BY.approvals },
     { id: 'stop', place: 'Article 14(4)(e)', url: at(14), held: { by: 'program' }, proof: ['stops'], test: PROVEN_BY.stops },
     { id: 'log', place: 'Article 12(1)', url: at(12), held: { by: 'program' }, proof: ['runs', 'lists'], test: PROVEN_BY.record },

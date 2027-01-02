@@ -16,6 +16,7 @@ interface Sent {
   body: unknown
 }
 
+const windows = process.platform === 'win32'
 let folder: string
 beforeAll(() => {
   folder = mkdtempSync(join(tmpdir(), 'desk-'))
@@ -46,7 +47,7 @@ function office(views: Record<string, (person: string) => object | null>, answer
   })
   let typed: (line: string) => void = () => {}
   let isClosed = false
-  const desk = new Desk({ people: ['Ann', 'Ben', 'Cem'].map(personOf), waiting, around: { cwd: folder, windows: false }, tell: (line) => said.push(line), start: (test) => (started.push(test), Promise.resolve()) })
+  const desk = new Desk({ people: ['Ann', 'Ben', 'Cem'].map(personOf), waiting, around: { cwd: folder, windows }, tell: (line) => said.push(line), start: (test) => (started.push(test), Promise.resolve()) })
   const close = desk.open((onLine) => {
     typed = onLine
     return { prompt: (text) => prompts.push(text), close: () => void (isClosed = true) }
@@ -149,7 +150,8 @@ test('a file is given by its path, however a terminal writes it', async () => {
   const letter = { person: 'Ann', route: 'files', query: { field: 'letter', name: 'letter.pdf', type: 'application/pdf' }, body: 'a letter' }
   for (const path of ['letter.pdf', './letter.pdf', join(folder, 'letter.pdf'), `"${join(folder, 'letter.pdf')}"`]) expect(await typed(path)).toEqual(letter)
   const other = { person: 'Ann', route: 'files', query: { field: 'letter', name: "Müller's.docx", type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }, body: 'another letter' }
-  for (const path of ["my letters/Müller's.docx".replaceAll(/[ ']/g, '\\$&'), '"my letters/Müller\'s.docx"', "my letters/Müller's.docx"]) expect(await typed(path)).toEqual(other)
+  // a terminal of Windows writes quotes around it, and there `\` stands between two folders
+  for (const path of [...(windows ? ['"my letters\\Müller\'s.docx"'] : ["my letters/Müller's.docx".replaceAll(/[ ']/g, '\\$&')]), '"my letters/Müller\'s.docx"', "my letters/Müller's.docx"]) expect(await typed(path)).toEqual(other)
 })
 
 test('a file that is not there, or that the form does not take, is asked for again', async () => {
@@ -161,7 +163,7 @@ test('a file that is not there, or that the form does not take, is asked for aga
   expect(await o.type('none.pdf')).toBe(asks)
   expect(await o.type('my letters')).toBe(asks)
   expect(await o.type('~/none-of-this-name.pdf')).toBe(asks)
-  expect(o.said.slice(-3)).toEqual(['There is no file none.pdf. Give the path of a file.', 'my letters is no file. Give the path of a file.', `There is no file ${join(homedir(), 'none-of-this-name.pdf')}. Give the path of a file.`])
+  expect(o.said.slice(-3)).toEqual(['There is no file none.pdf. Give the path of a file.', 'my letters is no file. Give the path of a file.', `There is no file ${join(homedir(), 'none-of-this-name.pdf').replaceAll('\\', '/')}. Give the path of a file.`])
   expect(o.sent).toEqual([])
   expect(await o.type('letter.pdf')).toBe(asks)
   expect(o.said.at(-1)).toBe('This question does not take such a file, only image/*.')

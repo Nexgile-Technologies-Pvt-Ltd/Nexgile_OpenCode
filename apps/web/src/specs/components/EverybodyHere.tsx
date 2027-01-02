@@ -5,6 +5,7 @@
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
+import { formatNumber } from '../../format'
 import { initialsOf } from '../../initials'
 import type { PageBarPerson } from './PageBar'
 
@@ -34,7 +35,7 @@ export function EverybodyHere({ people, more, label, title }: { people: readonly
             if (event.target === event.currentTarget) list.current?.focus({ preventScroll: true })
           }}
         >
-          <p aria-hidden="true">{label} <span>{people.length}</span></p>
+          <p aria-hidden="true">{label} <span>{formatNumber(people.length)}</span></p>
           <ul ref={list} tabIndex={0} aria-label={label}>
             {byName.map((person) => (
               <li key={person.id} data-person={person.id}>

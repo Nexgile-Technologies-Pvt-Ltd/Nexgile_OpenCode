@@ -6,7 +6,7 @@
  */
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { KnownReaches, NotWritten, QUESTION_SQL, type QuestionTable, writeQuestion } from '@nexgile/agent-ontology/questions'
-import { everyTableOf } from '@nexgile/agent-spec/asked'
+import { everyTableOf, TooManyLines } from '@nexgile/agent-spec/asked'
 import { columnTypeOf } from '@nexgile/agent-spec/own-tables'
 import { nameOfPart, type AgentPackage } from '@nexgile/agent-spec/schema'
 import type { AskedDatabase, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
@@ -94,12 +94,14 @@ export function createOwnTables({ tables }: Pick<AgentPackage, 'tables'>, { now 
         const { lines, more, from: files } = await answered(call.areaId, operation, signal)
         if (part && more && !part.isFirstRows) throw new CallFailure('refused', 'too_many_rows', `One question gives up to ${asks.limit.toLocaleString('en-US')} rows, and there are more.`)
         if (part) for (let at = 0; at < lines.length; at += PIECE_ROWS) await call.rowsInto!.take(lines.slice(at, at + PIECE_ROWS))
+        const answer = part ? null : questionAnswer(asks, lines, more)
         return said({
-          kind: 'done', at: at.toISOString(), version: null, output: part ? null : fitted(schema, questionAnswer(asks, lines, more), 'these tables'), more, notes: [...asks.notes, ...files],
+          kind: 'done', at: at.toISOString(), version: null, output: answer && fitted(schema, answer.output, 'these tables'), more: answer?.more ?? more, notes: [...asks.notes, ...files],
           used: { statedBytes: null, readBytes: null, ms: Math.round(performance.now() - from) },
         })
       } catch (error) {
         if (error instanceof CallFailure) return said(outcomeOf(error, 'read'))
+        if (error instanceof TooManyLines) return said({ kind: 'refused', code: 'too_many_rows', message: error.message })
         if (outer?.aborted) return said({ kind: 'not_known', code: 'canceled', message: 'The question was ended.' })
         if (isAsked && signal.aborted) {
           const { asks, part } = call.operation as unknown as AskedOperation

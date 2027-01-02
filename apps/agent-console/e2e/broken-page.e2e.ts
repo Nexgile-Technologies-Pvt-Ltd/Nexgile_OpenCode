@@ -13,6 +13,8 @@ const numberOn = async (page: Page): Promise<string> => NUMBER.exec(await page.g
 
 test('one page breaks: the others go on, and its number stands in the log with the place and no word of the page', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', ROLES)
+  // the list of runs as it is without further parts: with them the page asks something else
+  await bench.asWritten('finance')
   await breaks(page, /\/api\/v1\/areas\/finance\/runs(\?|$)/, { runs: [null], next: null })
   await page.goto(`${bench.address}/areas/finance/runs`)
   await expect(page.getByRole('alert').getByText('This page has a mistake')).toBeVisible()
@@ -49,6 +51,8 @@ test('all of it breaks: no white page, but a sentence, the number and a way on',
 
 test('the Runtime is away as well: the page says what it has, without a number', async ({ page, context, bench }) => {
   await bench.signInAs(context, 'Adam Admin', ROLES)
+  // the list of runs as it is without further parts: with them the page asks something else
+  await bench.asWritten('finance')
   await breaks(page, /\/api\/v1\/areas\/finance\/runs(\?|$)/, { runs: [null], next: null })
   await page.route(/\/api\/v1\/broken-pages$/, (route) => route.abort())
   await page.goto(`${bench.address}/areas/finance/runs`)

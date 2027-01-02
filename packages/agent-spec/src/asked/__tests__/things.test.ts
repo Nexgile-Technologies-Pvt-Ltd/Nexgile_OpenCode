@@ -76,7 +76,7 @@ describe('what a model is told', () => {
     const { text } = tellTables(world(), ['how much did our customers buy'], 1_000_000)
     expect(text).toContain('## customer: Customer\nA company that buys from us. Each system has its own number for it, and all of them mean the same one. One row for each account_no. It brings together what crm, erp and support say about it.')
     expect(text).toContain('- invoice JOIN customer ON invoice.customer_no = customer.account_no: several rows of invoice for one of customer')
-    expect(rulesFor(world())).toContain('except behind EXISTS')
+    expect(rulesFor(world())).toContain('only behind FROM and behind EXISTS')
     // two of them, and three about numbers of several systems where the company has one
     const { numbers } = COMPANY
     expect(rulesFor(world({ numbers: {} })).split('\n')).toHaveLength(QUERY_RULES.split('\n').length + 2)

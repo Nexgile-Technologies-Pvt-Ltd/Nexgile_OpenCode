@@ -1883,6 +1883,26 @@ A number is worked out over an object that agents are not asked about, or a read
 - **The check says:** "sales" means the number "turnover" and the column "net_amount". Whoever asks for "sales" can get the wrong one.
 - **Repair:** Take "sales" away from one of the two, or write a longer word: in line 30 of ontology/objects/order.yaml, or in ontology/numbers/turnover.yaml.
 
+### TWO_BUSINESS_YEARS
+
+**A warning.** Two words of the map say different things about when the business year of the company begins, or after which year people call it. A company has one business year. With two of them no agent can say which days "this business year" are, so every question about it is refused.
+
+`ontology/words/geschaeftsjahr.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: geschaeftsjahr
+-title: Geschäftsjahr
+-description: The twelve months by which we count.
+-business_year: { begins_in: 4 }
+-state: approved
+-source: { kind: person, ref: The head of sales }
+-owner: role:sales-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** The words of the map say different things about the business year: "Fiscal year" says that it begins in October and is called after the year in which it ends, and "Geschäftsjahr" says that it begins in April.
+- **Repair:** Write the same month and the same "called_after" in line 4 of ontology/words/geschaeftsjahr.yaml and in ontology/words/fiscal-year.yaml, or take "business_year" out of the one that means another year, such as that of the tax office.
+
 ### NUMBER_WITHOUT_ANSWER
 
 **A warning.** A number has no known answer. With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.
@@ -2668,7 +2688,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_value` | A fixed value is not possible here. | `amount: "0.00"` | This is less than 0.01. At "steps[3].branches[0].steps[0].with.amount" in workflows/refund.yaml: write at least 0.01. |
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
-| `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
+| `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Write average(pieces), take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: write average(pieces), take another column, or add "add_up" when a sum of it means something. |
 | `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, minutes_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, to_short_table, parse_short_table, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that is there. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |

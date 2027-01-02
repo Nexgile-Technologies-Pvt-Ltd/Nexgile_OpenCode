@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEMAND_KINDS, DEMAND_LIMITS, type Demand, type DemandList, type DemandState, type UpdateDemandBody } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ControlSection } from '../controls/ControlSection'
@@ -226,7 +227,7 @@ export function DemandDialog({ client, orgId, orgSlug, projectId, projectKey, li
         mayEdit ? (
           <>
             <SecondaryButton onClick={leave} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-            {onNext && <SecondaryButton onClick={() => save('next')} disabled={busy || theirs !== null} data-demand-save-next="">{t('specs.demands.answer.saveNext')}</SecondaryButton>}
+            {onNext && <SecondaryButton onClick={(event) => !saysHalfDate(event.currentTarget.form) && save('next')} disabled={busy || theirs !== null} data-demand-save-next="">{t('specs.demands.answer.saveNext')}</SecondaryButton>}
             <PrimaryButton type="submit" disabled={busy || theirs !== null} aria-disabled={busy || theirs !== null} data-demand-save="">{t(busy ? 'specs.demands.saving' : 'specs.demands.save')}</PrimaryButton>
           </>
         ) : (

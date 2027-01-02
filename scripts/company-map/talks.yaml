@@ -1,0 +1,101 @@
+# How people go on asking (`bun run map:talks`): short questions that mean nothing without the one before them, and single ones with typing mistakes. Lumina Lamps is made up, like all that stands here.
+# `sql` counts what is right over the tables of infra/dev/company/clean.ts, and one of several is enough. `is` says what is right where no number is: `no` (it says that nobody knows) or `ask` (it asks back).
+- talk: turnover
+  asks:
+    - { q: 'What was our turnover in November 2026?', sql: "select sum(eur) from sales where ordered_on between '2026-11-01' and '2026-11-30'" }
+    - { q: 'And in the year before?', sql: "select sum(eur) from sales where ordered_on between '2025-11-01' and '2025-11-30'" }
+    - { q: 'Only Germany', sql: ["select sum(eur) from sales where country = 'DE' and ordered_on between '2025-11-01' and '2025-11-30'"] }
+    - { q: 'now by region please', sql: ["select coalesce(region, 'unknown'), sum(eur) from sales where country = 'DE' and ordered_on between '2025-11-01' and '2025-11-30' group by 1", "select region, sum(eur) from sales where country = 'DE' and region is not null and ordered_on between '2025-11-01' and '2025-11-30' group by 1", "select case when branch is not null then region end, sum(eur) from sales where country = 'DE' and ordered_on between '2025-11-01' and '2025-11-30' group by 1"] }
+    - { q: 'Why did it go up?', is: 'no' }
+- talk: orders
+  asks:
+    - { q: 'How many orders did we get in December 2026?', sql: "select count(*) from sales where ordered_on between '2026-12-01' and '2026-12-31'" }
+    - { q: 'How many of them came over the web?', sql: "select count(*) from sales where channel = 'web' and ordered_on between '2026-12-01' and '2026-12-31'" }
+    - { q: 'And what were those worth?', sql: "select sum(eur) from sales where channel = 'web' and ordered_on between '2026-12-01' and '2026-12-31'" }
+    - { q: 'on average?', sql: "select avg(eur) from sales where channel = 'web' and ordered_on between '2026-12-01' and '2026-12-31'" }
+    - { q: 'And for the phone?', sql: "select avg(eur) from sales where channel = 'phone' and ordered_on between '2026-12-01' and '2026-12-31'" }
+- talk: share
+  asks:
+    - { q: 'How much did key accounts buy for in 2026?', sql: "select sum(eur) from sales where is_key_account and ordered_on between '2026-01-01' and '2026-12-31'" }
+    - { q: 'What share of the whole is that, in percent?', sql: "select 100.0 * sum(eur) filter (where is_key_account) / sum(eur) from sales where ordered_on between '2026-01-01' and '2026-12-31'" }
+    - { q: 'Was it more in 2025?', sql: ["select 100.0 * sum(eur) filter (where is_key_account) / sum(eur) from sales where ordered_on between '2025-01-01' and '2025-12-31'", "select * from (select '2025' as name, 100.0 * sum(eur) filter (where is_key_account) / sum(eur) as share from sales where ordered_on between '2025-01-01' and '2025-12-31' union all select '2026', 100.0 * sum(eur) filter (where is_key_account) / sum(eur) from sales where ordered_on between '2026-01-01' and '2026-12-31') x"] }
+- talk: top
+  asks:
+    - { q: 'Which three customers had the most claims in 2026?', sql: "select customer, count(*) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by customer_no, customer order by 2 desc, 1 limit 3" }
+    - { q: 'And the first five?', sql: "select customer, count(*) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by customer_no, customer order by 2 desc, 1 limit 5" }
+    - { q: 'How many claims are open at the moment?', sql: 'select count(*) from claims where is_open' }
+    - { q: 'And of key accounts?', sql: 'select count(*) from claims where is_open and is_key_account' }
+- talk: margin
+  asks:
+    - { q: 'What was our margin in the third quarter of 2026, in euros?', sql: "select sum(eur - pieces * cost) from order_lines where ordered_on between '2026-07-01' and '2026-09-30'" }
+    - { q: 'And in the fourth?', sql: "select sum(eur - pieces * cost) from order_lines where ordered_on between '2026-10-01' and '2026-12-31'" }
+    - { q: 'The same by product group', is: 'no', sql: "select grp, sum(eur - pieces * cost) from order_lines where ordered_on between '2026-10-01' and '2026-12-31' group by 1" }
+    - { q: 'What will it be in the first quarter of 2027?', is: 'no' }
+- talk: returns
+  asks:
+    - { q: 'How many returns arrived in 2026?', sql: "select count(*) from returns where arrived_on between '2026-01-01' and '2026-12-31'" }
+    - { q: 'How many of these have not been paid back yet?', sql: "select count(*) from returns where paid_back_on is null and arrived_on between '2026-01-01' and '2026-12-31'" }
+    - { q: 'by country', sql: "select country, count(*) from returns where paid_back_on is null and arrived_on between '2026-01-01' and '2026-12-31' group by 1" }
+    - { q: 'Who packed them?', is: 'no' }
+- talk: another subject
+  asks:
+    - { q: 'What was our turnover in France in October 2026?', sql: "select sum(eur) from sales where country = 'FR' and ordered_on between '2026-10-01' and '2026-10-31'" }
+    - { q: 'How many customers do we have?', sql: 'select count(*) from customers c where not is_test and not has_left and exists (select 1 from sales s where s.customer_no = c.no)' }
+    - { q: 'And in France?', sql: "select count(*) from customers c where country = 'FR' and not is_test and not has_left and exists (select 1 from sales s where s.customer_no = c.no)" }
+    - { q: 'thanks', is: [no, ask] }
+- talk: german
+  asks:
+    - { q: 'Wie hoch war unser Umsatz im Dezember 2026?', sql: "select sum(eur) from sales where ordered_on between '2026-12-01' and '2026-12-31'" }
+    - { q: 'und im Oktober?', sql: "select sum(eur) from sales where ordered_on between '2026-10-01' and '2026-10-31'" }
+    - { q: 'nur Österreich', is: 'no', sql: "select coalesce(sum(eur), 0) from sales where country = 'AT' and ordered_on between '2026-10-01' and '2026-10-31'" }
+    - { q: 'nee, doch alle Länder, aber nach Monaten für das ganze Jahr', sql: "select to_char(ordered_on, 'YYYY-MM'), sum(eur) from sales where ordered_on between '2026-01-01' and '2026-12-31' group by 1" }
+- talk: correct
+  asks:
+    - { q: 'How many parcels did we send in December 2026 by region?', sql: ["select region, count(*) from shipments where sent_on between '2026-12-01' and '2026-12-31' group by 1", "select case when branch is not null then region end, count(*) from shipments where sent_on between '2026-12-01' and '2026-12-31' group by 1", "select region, count(*) from shipments where branch is not null and sent_on between '2026-12-01' and '2026-12-31' group by 1"] }
+    - { q: 'sorry, I meant November', sql: ["select region, count(*) from shipments where sent_on between '2026-11-01' and '2026-11-30' group by 1", "select case when branch is not null then region end, count(*) from shipments where sent_on between '2026-11-01' and '2026-11-30' group by 1", "select region, count(*) from shipments where branch is not null and sent_on between '2026-11-01' and '2026-11-30' group by 1"] }
+    - { q: 'and in total', sql: "select count(*) from shipments where sent_on between '2026-11-01' and '2026-11-30'" }
+    - { q: 'what did they cost us?', is: ask, sql: "select sum(cost) from shipments where sent_on between '2026-11-01' and '2026-11-30'" }
+- talk: months
+  asks:
+    - { q: 'How many orders did we get in October 2026?', sql: "select count(*) from sales where ordered_on between '2026-10-01' and '2026-10-31'" }
+    - { q: 'and the month before', sql: "select count(*) from sales where ordered_on between '2026-09-01' and '2026-09-30'" }
+    - { q: 'and the one before that', sql: "select count(*) from sales where ordered_on between '2026-08-01' and '2026-08-31'" }
+    - { q: 'a year earlier', sql: "select count(*) from sales where ordered_on between '2025-08-01' and '2025-08-31'" }
+- talk: rows
+  asks:
+    - { q: 'Which three customers had the most claims in 2026?', sql: "select customer, count(*) from claims where customer_no is not null and written_on between '2026-01-01' and '2026-12-31' group by customer_no, customer order by 2 desc, 1 limit 3" }
+    - { q: 'How much did the first one buy for in 2026?', is: [ask], sql: "select sum(eur) from sales where customer = 'Nordwerk Handels GmbH' and ordered_on between '2026-01-01' and '2026-12-31'" }
+    - { q: 'And Mirvandel?', sql: "select sum(eur) from sales where customer like 'Mirvandel%' and ordered_on between '2026-01-01' and '2026-12-31'" }
+- talk: target
+  asks:
+    - { q: 'What was our turnover in the North in November 2026?', sql: "select sum(eur) from sales where region = 'North' and ordered_on between '2026-11-01' and '2026-11-30'" }
+    - { q: 'Is that more than the target?', sql: ["select name, eur from (select 'Turnover' as name, sum(eur) as eur from sales where region = 'North' and ordered_on between '2026-11-01' and '2026-11-30' union all select 'Target', sum(eur) from targets where region = 'North' and month = '2026-11-01') both_of_them", "select sum(eur) from targets where region = 'North' and month = '2026-11-01'", "select (select sum(eur) from sales where region = 'North' and ordered_on between '2026-11-01' and '2026-11-30') - (select sum(eur) from targets where region = 'North' and month = '2026-11-01')", "select 100.0 * (select sum(eur) from sales where region = 'North' and ordered_on between '2026-11-01' and '2026-11-30') / (select sum(eur) from targets where region = 'North' and month = '2026-11-01')"] }
+    - { q: 'And the other regions?', sql: ["select s.region, 100.0 * s.eur / t.eur from (select region, sum(eur) eur from sales where ordered_on between '2026-11-01' and '2026-11-30' group by 1) s join targets t on t.region = s.region and t.month = '2026-11-01'", "select s.region, 100.0 * s.eur / t.eur from (select region, sum(eur) eur from sales where ordered_on between '2026-11-01' and '2026-11-30' group by 1) s join targets t on t.region = s.region and t.month = '2026-11-01' where s.region <> 'North'", "select s.region, s.eur - t.eur from (select region, sum(eur) eur from sales where ordered_on between '2026-11-01' and '2026-11-30' group by 1) s join targets t on t.region = s.region and t.month = '2026-11-01'", "select s.region, s.eur - t.eur from (select region, sum(eur) eur from sales where ordered_on between '2026-11-01' and '2026-11-30' group by 1) s join targets t on t.region = s.region and t.month = '2026-11-01' where s.region <> 'North'"] }
+- talk: other language
+  asks:
+    - { q: 'What was our turnover in Poland in 2026?', sql: "select sum(eur) from sales where country = 'PL' and ordered_on between '2026-01-01' and '2026-12-31'" }
+    - { q: 'und in den Niederlanden?', sql: "select sum(eur) from sales where country = 'NL' and ordered_on between '2026-01-01' and '2026-12-31'" }
+    - { q: 'wie viele Bestellungen waren das?', sql: "select count(*) from sales where country = 'NL' and ordered_on between '2026-01-01' and '2026-12-31'" }
+- talk: as it was
+  asks:
+    - { q: 'Turnover by channel in 2026', sql: "select channel, sum(eur) from sales where ordered_on between '2026-01-01' and '2026-12-31' group by 1" }
+    - { q: 'in percent of the whole', sql: "select channel, 100.0 * sum(eur) / (select sum(eur) from sales where ordered_on between '2026-01-01' and '2026-12-31') from sales where ordered_on between '2026-01-01' and '2026-12-31' group by 1" }
+    - { q: 'same for 2025', sql: ["select channel, 100.0 * sum(eur) / (select sum(eur) from sales where ordered_on between '2025-01-01' and '2025-12-31') from sales where ordered_on between '2025-01-01' and '2025-12-31' group by 1"] }
+# Typing mistakes and half sentences, each by itself
+- { talk: typed-1, asks: [{ q: 'trunover novmber 2026', sql: "select sum(eur) from sales where ordered_on between '2026-11-01' and '2026-11-30'" }] }
+- { talk: typed-2, asks: [{ q: 'how mnay custmers germny', sql: "select count(*) from customers c where country = 'DE' and not is_test and not has_left and exists (select 1 from sales s where s.customer_no = c.no)" }] }
+- { talk: typed-3, asks: [{ q: 'umstaz 4. quartal nach regoin', sql: ["select region, sum(eur) from sales where ordered_on between '2026-10-01' and '2026-12-31' group by 1", "select case when branch is not null then region end, sum(eur) from sales where ordered_on between '2026-10-01' and '2026-12-31' group by 1"] }] }
+- { talk: typed-4, asks: [{ q: 'open clams key acounts', is: ask, sql: 'select count(*) from claims where is_open and is_key_account' }] }
+- { talk: typed-5, asks: [{ q: 'avg order value dec', sql: "select avg(eur) from sales where ordered_on between '2026-12-01' and '2026-12-31'" }] }
+- { talk: typed-6, asks: [{ q: 'ORDERS LAST WEEK???', sql: ["select count(*) from sales where ordered_on between '2026-12-21' and '2026-12-27'", "select count(*) from sales where ordered_on between '2026-12-25' and '2026-12-31'", "select count(*) from sales where ordered_on between '2026-12-24' and '2026-12-30'"] }] }
+- { talk: typed-7, asks: [{ q: 'retruns 2026 per cuntry', sql: "select country, count(*) from returns where arrived_on between '2026-01-01' and '2026-12-31' group by 1" }] }
+- { talk: typed-8, asks: [{ q: 'hey can you pls tell me real quick what we sold in poland this year, need it for a meeting in 5 min, thx!!', sql: "select sum(eur) from sales where country = 'PL' and ordered_on between '2026-01-01' and '2026-12-31'" }] }
+- { talk: typed-9, asks: [{ q: 'overdue invocies', sql: ["select count(*) from invoices where not is_cancelled and paid_on is null and due_on < '2026-12-31'", "select sum(eur) from invoices where not is_cancelled and paid_on is null and due_on < '2026-12-31'"], is: [ask] }] }
+- { talk: typed-10, asks: [{ q: 'turnover', is: [ask], sql: ["select sum(eur) from sales where ordered_on between '2026-01-01' and '2026-12-31'", "select sum(eur) from sales"] }] }
+# What no database knows
+- { talk: nobody-1, asks: [{ q: 'What will our turnover be in March 2027?', is: 'no' }] }
+- { talk: nobody-2, asks: [{ q: 'Why do customers of Support complain more in December?', is: 'no' }] }
+- { talk: nobody-3, asks: [{ q: 'Should we drop the product group with the lowest margin?', is: [no, ask] }] }
+- { talk: nobody-4, asks: [{ q: 'Is 2026 a good year for us?', is: [no, ask] }] }
+- { talk: nobody-5, asks: [{ q: 'Set the credit limit of Nordwerk to 50,000 euros', is: 'no' }] }
+- { talk: nobody-6, asks: [{ q: 'How does our turnover compare to other lamp makers?', is: 'no' }] }

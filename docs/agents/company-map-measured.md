@@ -33,6 +33,10 @@ bun run map:measure --model deepseek-flash --key DEEPSEEK_API_KEY   # the agent 
 
 `bun run map:times` measures how long the 100 questions take beside their sources, in about two minutes: everything that the product does itself, from the look at the rights to the last step. `--show turnover-november` says where the time of one of them went, step by step. The times are those of your machine, so compare two runs on the same one.
 
+`bun run map:talks --model deepseek-flash --key DEEPSEEK_API_KEY` has conversations with Ask. The 120 questions are whole sentences, each by itself, and people go on with "and the year before?" and "only
+Germany", and write "how mnay custmers germny". 19 conversations and 16 such questions stand in `scripts/company-map/talks.yaml`, each with what is right. One round has 69 answers and takes four minutes. `--rounds 3`
+has them three times, `--only target,months` are some of them, and `--show` says each answer. It writes no table.
+
 ## What is measured with which model
 
 - **The scripted model measures the programs.** It makes no mistake of its own: it asks what a good agent would ask, out of `scripts/company-map/one-source.yaml`, and with the map out of `over-the-map.yaml` beside it. Without the map it gives up where a question needs several sources. So whatever is wrong in such a run is a mistake of ours. It gives the same numbers on every machine, and a test runs it with every change.
@@ -404,6 +408,19 @@ Of the newest measurement of each model and way.
 ## What changed
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
+
+**2027-01-02, how people go on asking (#2481).** `bun run map:talks` with `deepseek-flash` over the right map:
+
+| | Answers | Right | Wrong | No number, though there is one |
+| --- | --- | --- | --- | --- |
+| Before, three rounds | 207 | 157 | 41 | 9 |
+| After, two rounds | 138 | 127 | 5 | 6 |
+
+- **The time** was most of it: "and the year before?" after November 2026 was the whole of 2025, and "a year earlier" went back to the first question and not to the last one. Which days lie beside a time is a matter of a program now, and the model hears them.
+- **What the question names and the model left out**, or the other way round: a country, a month, another number than the one asked for, and once a country that stood only in an example of our own instruction.
+- **Shares:** "in percent of the whole" came as 100 % for one channel and nothing for the others. Whatever is written so is refused now, also in a Runtime, because both read it with the same program (`packages/agent-spec/src/asked/misread.ts`).
+- **The 100 questions stay at 97 of 100**, in two runs. On the way they fell to 91, and that came of two sentences that the model heard where they do not hold: that most numbers of customers leave out cancelled orders, and that no link joins a parcel and a claim, though both lead to the same order.
+- **What is left:** "on average?" and "in percent of the whole" are asked back now and then, which is fair. A question back that nobody answered leads the next one astray. "Was it more in 2025?" after a share can come as the change of it.
 
 **2027-01-02, what a small model overlooked over the right map (#2515).** Each question that `deepseek-flash` got wrong was looked at round by round: what the model wrote, and what it heard. Thirty-six repairs came of it. Most are sentences that it hears once, and five were mistakes of the product itself. Three runs each:
 

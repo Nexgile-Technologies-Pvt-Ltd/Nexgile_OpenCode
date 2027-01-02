@@ -3,7 +3,7 @@
  * when the tests passed with it, and the operators are told what time or the settings did to the report of the active one.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { checkLevels, checkReport, type LevelsAnswer, type LevelsHere, mainPart, type ModelHere, type OtherModel, otherModels, passedWithReserve, type Reason, rolesAtWork, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { checkLevels, checkReport, type LevelsAnswer, type LevelsHere, mainPart, type ModelHere, type OtherModel, otherModels, passedWithReserve, type Reason, rolesAtWork, type TestedVersion, testedVersions, type TestReportFile } from '@nexgile/agent-spec/test-report'
 
 /** Why the tests of a release are no proof here: a reason of `checkReport`, or that there are none. */
 export interface TestsReason {
@@ -62,11 +62,13 @@ export interface TestsForModels {
   others: OtherModel[]
   /** Everything else that is in the way, such as that they are too old. */
   reasons: TestsReason[]
+  /** Which models answered in them, where the maker said more than the name that it was asked for. */
+  versions: readonly TestedVersion[]
 }
 
 export async function testsForModels(question: Omit<TestsQuestion, 'isStepBack'>): Promise<TestsForModels> {
   const { report, reasons } = await testsOf({ ...question, isStepBack: false })
-  return { at: report && new Date(report.made_at), others: report ? otherModels(mainPart(report).models, question.package, question.models) : [], reasons: reasons.filter(({ code }) => code !== 'another_model') }
+  return { at: report && new Date(report.made_at), others: report ? otherModels(mainPart(report).models, question.package, question.models) : [], reasons: reasons.filter(({ code }) => code !== 'another_model'), versions: report ? testedVersions(report) : [] }
 }
 
 /** Whether tests of this release can say anything about a model of this role: no agent works with that of a judge. */

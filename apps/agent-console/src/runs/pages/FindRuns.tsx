@@ -133,6 +133,8 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
   useHeard(() => (list.data && count !== undefined ? (rows.length === 0 ? nothingOn(t, before, t('runs.find.nothing')) : count) : null), { when: JSON.stringify([filter, before]) })
   const pressedPath = ({ from: first, to: end, isBad }: Pressed): string => pathOf(withFields(withTime(filter, { from: first, to: end }), isBad ? { state: BAD } : {}))
   const isEmpty = found?.hasRuns === false
+  /** The area does not say what one person has used, and the filter names somebody. */
+  const isOfOne = numbers.error?.reason === 'people'
   const pale = isPale && old.is === 'known' ? { numbers: old.numbers, name: besideTime(texts, old.time) } : null
   const isBeside = useIsWide(BESIDE)
   const look = { rows: by, sort, order, columns: columns.shown.map((column) => ({ ...column })) }
@@ -160,7 +162,12 @@ export function FindRuns({ area }: Pick<ConsolePageProps, 'area'>) {
       {files && <OpenPage page={FILES} area={area} what={files} filter={filter} words={filterWords(texts, filter, choices, timeZone)} look={look} count={found?.runs} timeZone={timeZone} onClose={() => setFiles(null)} />}
       {!seesAll && <p className="mb-4 max-w-prose">{t('runs.list.own')}</p>}
       {seesAll && !isEmpty && <OpenPage page={RECHECKS} area={area.id} isQuiet />}
-      {!isEmpty && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
+      {isOfOne && (
+        <div className="mb-4">
+          <Notice>{t('runs.find.people')}</Notice>
+        </div>
+      )}
+      {!isEmpty && !isOfOne && <RunCards {...shown} area={area} filter={filter} against={against} time={timeWords(texts, filter, timeZone)} pathOf={(next) => pathOf(next)} onAgainst={(next) => go(filter, { against: next, before })} />}
       <div className="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
         <RunFilter filter={filter} choices={choices} has={hasFor(area, filter)} seesAll={seesAll} timeZone={timeZone} onFilter={(next) => go(next)} />
         <Search key={filter.search ?? ''} search={filter.search ?? ''} onSearch={(search) => go(withFields(filter, { search }))} />

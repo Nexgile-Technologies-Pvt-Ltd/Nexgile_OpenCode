@@ -24,24 +24,37 @@ const LOCKED_MS = 5_000
 /** So long the words stand in the place that is read out: whoever reads the page line by line finds them once, under their field. */
 const SAID_MS = 1_000
 /** What names the words of a fault under a field, beside its hint. */
-const FAULT_ID = /-(?:error|problem|fault|wrong|refused|missing|invalid|trouble)$/
+export const FAULT_ID = /-(?:error|problem|fault|wrong|refused|missing|invalid|trouble)$/
 
 /** Safari before 17.4 does not know `checkVisibility`. */
 const isSeen = (one: HTMLElement): boolean => one.checkVisibility?.({ visibilityProperty: true }) ?? one.getClientRects().length > 0
 
-const describedBy = (field: Element): string[] => (field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id !== '')
+const GROUP = 'fieldset, [role="group"], [role="radiogroup"]'
+/** What describes the field. Of one in a group, such as a box to tick or one of two amounts, the words stand under the group. */
+const describedBy = (field: Element): string[] =>
+  (field.getAttribute('aria-describedby') ?? field.closest(`:is(${GROUP})[aria-describedby]`)?.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id !== '')
+
+/** The words of its fault. In many forms its hint turns into them: then it is what describes the field last. */
+function wordsOf(field: Element): HTMLElement[] {
+  const ids = describedBy(field)
+  const ofFault = ids.filter((id) => FAULT_ID.test(id))
+  return (ofFault.length > 0 ? ofFault : ids.slice(-1)).flatMap((id) => document.getElementById(id) ?? [])
+}
 
 /**
  * Chromium and Firefox scroll further than to the field where a page asks for room below it (`scroll-margin`); Safari scrolls to the field alone,
  * and nobody saw there what was wrong with it.
  */
 function showWords(field: Element): void {
-  const ids = describedBy(field)
-  const words = document.getElementById(ids.find((id) => FAULT_ID.test(id)) ?? ids.at(-1) ?? '')
+  const words = wordsOf(field)[0]
   if (!words) return
-  words.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-  // the bar with Save at the foot of a long form stays in the window, and lies over them
-  bringClear(words)
+  const now = document.activeElement
+  // the words under a long group may be further away than the window is high: then the place of the keyboard counts more
+  for (const one of field.contains(now) ? [words, now!] : [words]) {
+    one.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+    // the bar with Save at the foot of a long form stays in the window, and lies over them
+    bringClear(one)
+  }
 }
 
 /** What can have the keyboard: the field itself, or the first one of a group. */
@@ -56,8 +69,7 @@ export function focusFault(field: HTMLElement | null | undefined): void {
 
 /** The words of a fault that no place of their own reads out. */
 function faultOf(field: Element): string {
-  const words = describedBy(field).map((id) => (FAULT_ID.test(id) ? document.getElementById(id) : null))
-  return words.flatMap((one) => (one && !one.closest('[role="alert"], [role="status"], [aria-live]') ? [one.textContent ?? ''] : [])).join(' ').trim()
+  return wordsOf(field).flatMap((one) => (one.closest('[role="alert"], [role="status"], [aria-live]') ? [] : [one.textContent ?? ''])).join(' ').trim()
 }
 
 /** The place that is read out. What is open over the page silences everything behind it, so each window has one of its own. */

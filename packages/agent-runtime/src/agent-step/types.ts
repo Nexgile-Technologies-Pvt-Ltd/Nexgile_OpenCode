@@ -86,10 +86,18 @@ export interface StepTool {
   git?: { does: GitAction; connection: string }
 }
 
+/** The files that came with an earlier message. */
+export interface CameWith {
+  /** Their numbers, in the order in which they came. */
+  files: readonly string[]
+  /** The message as it was before their names were written below it. */
+  words: string
+}
+
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */
 export interface ChatMessage {
   /** What was said before, the oldest first. The answers of the agent name `sources` by their signs. */
-  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string; /** As `from` of the message. */ from?: MessageWriter } | { by: 'agent'; text: string }>
+  history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string; /** As `from` of the message. */ from?: MessageWriter; came?: CameWith } | { by: 'agent'; text: string }>
   sources: readonly Source[]
   /** What the earlier answers have shown of their sources (SAF-5). */
   shown?: ReadonlyArray<Pick<HeldSentences, 'passages' | 'sources'>>

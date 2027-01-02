@@ -40,7 +40,7 @@ const AFTER_A_RESTORE = {
     outside_domains outside_rules mail_designs mail_design_choices mail_fronts channels channel_people channel_secrets a2a_served a2a_offers a2a_offer_callers code_switches file_links kept_values kept_entries agent_memories
     agent_memory_entries agent_memory_findings agent_memory_proposals agent_memory_sent memory_objections knowledge_record_kinds knowledge_bases knowledge_choosing knowledge_versions knowledge_questions knowledge_marks knowledge_fact_maps knowledge_things knowledge_thing_pairs
     knowledge_facts knowledge_readers knowledge_reader_members knowledge_reader_sets entry_states entry_facts entry_findings approved_pages source_answers tool_changes tool_changes_of_choices run_tags run_views run_looks
-    run_marks rechecks recheck_runs answers_not_right wrong_groups wrong_group_joins wrong_cases cases public_agents`),
+    run_marks rechecks recheck_runs held_runs answers_not_right wrong_groups wrong_group_joins wrong_cases cases public_agents`),
   /** It says what was. What was since is not in it, and the signed lists name the gap. */
   'says what was': words(`
     connection_days connection_day_uses agent_memory_calls schedule_calls action_numbers run_events area_events record_lists record_list_runs decisions observations case_signs hidden_values run_facts run_uses model_calls kept_changes troubles tool_versions answers_seen connection_uses

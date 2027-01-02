@@ -17,6 +17,7 @@ import { visible } from '../../ui/outside.ts'
 import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
+import { FAR_ABOVE } from '../far-above.ts'
 import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
 import { deedOf } from '../own-title.ts'
@@ -28,6 +29,7 @@ import type { AskedOutsideProps } from './AskedOutside.tsx'
 import type { BeforeProps } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
+import type { FarAboveProps } from './FarAbove.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
 import type { ComesOfItProps } from './ComesOfIt.tsx'
 import type { NotReachedProps } from './NotReached.tsx'
@@ -72,7 +74,7 @@ export function ApprovalPage({ place, id, onNone }: { place: InboxPlace; id: str
       {view && (
         <div className="max-w-3xl space-y-6">
           <Standing place={place} view={view} times={times} />
-          <Head place={place} view={view} times={times} />
+          <Head place={place} view={view} times={times} onFar={first.onFar} />
           {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
           <TrueValues kinds={view.trueValues} />
           {view.values === 'shown' && <Basis place={place} view={view} times={times} refresh={known.refresh} first={first} />}
@@ -119,7 +121,7 @@ function Standing({ place, view, times }: { place: InboxPlace; view: Approval; t
   )
 }
 
-function Head({ place, view, times }: { place: InboxPlace; view: Approval; times: Times }) {
+function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval; times: Times; onFar(): void }) {
   const texts = useTexts()
   const { t, language } = texts
   const now = useNow()
@@ -129,6 +131,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
       <p>{t(view.takesBack ? 'inbox.what.takesBack' : view.workbench ? 'inbox.what.workbench' : 'inbox.what')}</p>
       <Undo effect={view.effect} />
       {view.amount && <p className="text-title break-words">{moneyIn(language, view.amount)}</p>}
+      {view.farAbove.length > 0 && <OpenPage<FarAboveProps> page={FAR_ABOVE} view={view} times={times} onShown={onFar} />}
       {view.account && <p className="break-words">{t('inbox.what.account', { name: visible(view.account.nameTitle ?? view.account.name), choice: visible(view.account.title ?? view.account.key) })}</p>}
       {view.limits.map((limit) => {
         const words = limitWords(texts, limit)

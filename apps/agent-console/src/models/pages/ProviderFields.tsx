@@ -92,7 +92,7 @@ function OneField({ field: { name, choices, isYes, usual, isRequired }, draft, s
             ))}
           </select>
         ) : (
-          <input {...shared} value={value} aria-required={isRequired} maxLength={isNumber ? 4 : 2000} inputMode={isNumber ? 'numeric' : undefined} placeholder={usual && t('connect.asUsual', { what: usual })} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => write(event.target.value)} />
+          <input {...shared} value={value} aria-required={isRequired} maxLength={isNumber ? 5 : 2000} inputMode={isNumber ? 'numeric' : undefined} placeholder={usual && t('connect.asUsual', { what: usual })} spellCheck={false} autoComplete="off" autoCapitalize="none" dir="ltr" onChange={(event) => write(event.target.value)} />
         )
       }
     </Field>

@@ -7,6 +7,7 @@ import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import type { ApprovalRequest, AskReason, Json, JsonObject, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
+import type { FarAbove } from '../store/index.ts'
 import { digestOf } from './digest.ts'
 
 /** A question that an approver asked back, with its answer. */
@@ -106,9 +107,14 @@ function comesOfIt(shows: ShownBefore, digest: string): string[] {
   return lines
 }
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = []): string {
+const FAR_WORDS: Record<FarAbove['what'], string> = { amount: 'The amount is far above', currency: 'Another currency than', people: 'Goes to far more people than', records: 'Changes far more records than' }
+
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = []): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
+  for (const { what, before, highest, half, since } of farAbove) {
+    lines.push(`${FAR_WORDS[what]} the ${before} before it that got a yes since ${since}: ${what === 'currency' ? line(highest) : `the highest was ${highest}, and half were not above ${half}`}`)
+  }
   lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
   lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)
   for (const reason of request.asksFirst ?? []) lines.push(`Needs a yes: ${FIRST_WORDS[reason]}`)

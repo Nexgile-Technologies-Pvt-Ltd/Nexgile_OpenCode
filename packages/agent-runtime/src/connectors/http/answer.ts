@@ -3,7 +3,7 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import { answerOf, type DataSchema, type HttpAnswer } from '@nexgile/agent-spec/schema'
 import { readingXml, readXml, valueOfXml, type XmlElement } from '@nexgile/agent-spec/xml'
 import { inTurns, Turns } from '../../clock/index.ts'
-import { type CameAlong, DAY_USED_UP, type Json, placeOfFile, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall } from '../../contracts/index.ts'
+import { type CameAlong, DAY_USED_UP, IN_USE, type Json, placeOfFile, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { numberThere, saidNumberThere } from '../../http/number-there.ts'
 import { retryAfterOf } from '../../models/failures.ts'
@@ -97,6 +97,7 @@ export function failureOf(status: number, { system, headers, now, words, said: h
     // it comes from the way there, not from the system
     case 407: return proxyRefused(headers, system)
     case 412: return refused(VERSION_CHANGED, `The record in ${system} has changed since it was read ${http}.`)
+    case 423: return refused(IN_USE, `Somebody else is at work on this in ${system} at the moment, so it cannot be changed now ${http}.`, true, retryAfterOf(headers, now) ?? waitMs)
     case 429: return refused(TOO_MANY_CALLS, `${system} takes no more calls for now ${http}.`, true, retryAfterOf(headers, now) ?? waitMs)
     case 408:
     case 425: return new CallFailure('not_known', 'server_error', `${system} did not wait for the whole call ${http}.${number}`, true)

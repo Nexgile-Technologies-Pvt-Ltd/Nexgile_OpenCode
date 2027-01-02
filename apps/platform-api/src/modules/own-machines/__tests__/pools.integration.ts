@@ -386,6 +386,26 @@ describe('a pool without room', () => {
     await without(p)
   })
 
+  test('a disk with too little room: what wants a workspace waits for it, says so, and starts by itself when there is room', async () => {
+    const { editor } = members()
+    let free = 14
+    const narrow = await m.program({ name: 'narrow', runners: there, report: () => ({ load: { processors: 1, memory: 1, disk: 80, diskFreeGiB: free } }) })
+    const p = await pool({ name: 'Narrow' }, [narrow])
+    const place = async (size: string) => (await call(editor, 'GET', at(`/workspace-places?size=${size}`))).body.items.find((i: { pool?: { id: string } }) => i.pool?.id === p.id)
+    expect([(await place('small')).problem, (await place('medium')).problem]).toEqual([null, 'disk'])
+    const waits = await made(editor, { poolId: p.id, resourceClass: 'medium' })
+    expect([waits.state, waits.runsOn.state, waits.line.place]).toEqual(['stopped', 'waits', 1])
+    await moveOn()
+    expect((await row(waits.id)).desired_state).toBe('stopped')
+    free = 25
+    await until(async () => (await place('medium')).problem === null, 15_000, 'the room on the disk')
+    await moveOn()
+    expect(await row(waits.id)).toMatchObject({ desired_state: 'running', own_machine_id: narrow.identity.machineId })
+    await without(p)
+    expect((await patiently(() => call(members().admin, 'DELETE', at(`/machines/${narrow.identity.machineId}`), { confirmName: 'narrow' }))).status).toBe(204)
+    await narrow.stop()
+  })
+
   test('two copies of the service, and many at once: as many start as there are places, each once', async () => {
     const p = await pool({}, [one, two])
     const other = await m.copy()

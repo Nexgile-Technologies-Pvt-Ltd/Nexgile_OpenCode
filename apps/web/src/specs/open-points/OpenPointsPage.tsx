@@ -14,7 +14,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { codeTodayWords, isOtherToday, openPointKey, RULE_VERDICTS, type OpenPoint, type OpenPointKind, type OpenPointList, type RuleVerdict, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Anchor, CircleHelp, FileStack, Plus, SearchCheck } from 'lucide-react'
-import { formatDate } from '../../format'
+import { formatDate, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
@@ -153,7 +153,7 @@ export function PointFiltersBar({ at, filters, counts, isReading = false, found 
   const { t } = useTranslation()
   const id = useId()
   const owner = filters.owner === me ? 'me' : filters.owner
-  const words = (state: PointFilters['state']) => (counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: countOf(counts, state) }) : t(POINT_STATE_KEYS[state]))
+  const words = (state: PointFilters['state']) => (counts ? t('specs.openPoints.filter.count', { state: t(POINT_STATE_KEYS[state]), n: formatNumber(countOf(counts, state)) }) : t(POINT_STATE_KEYS[state]))
   const states = statesOf(filters.kind, view).filter((state) => state !== 'proposed' || usesAi || filters.state === 'proposed' || (counts !== null && countOf(counts, 'proposed') > 0))
   const [typed, setTyped] = useTypedSearch(filters.q, (q) => onFilters({ ...filters, q }))
   const hasSearch = useHasSearch(counts ? countOf(counts, 'all') : 0, typed)

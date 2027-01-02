@@ -14,7 +14,8 @@
  * counts and columns, never a value) on a line of its own; the answer's `personalData` adds what only the text shows.
  * `bun ingest-worker.ts <content type> hide '<json>'` prints the file with the chosen values hidden instead (exit 3 for
  * one whose values cannot be), and `… examples` a few values of each kind, partly covered. DRD-8: `… picture <key>`
- * prints the picture of the file with that key (exit 5 when there is none). DRD-11: `… attachments` prints the files
+ * prints the picture of the file with that key (exit 5 when there is none), and of the photo of an iPhone a JPEG
+ * (`pictures/phone-photo.ts`). DRD-11: `… attachments` prints the files
  * attached to a saved email or a PDF (`attached-files.ts`). DRD-13: `… <characters> password` (or `… parts <number> password`) reads a
  * file with a password, which comes before the bytes on stdin (`password-frame.ts`); a locked file ends with an exit code that says why it is locked.
  *
@@ -43,6 +44,7 @@ import { answered, readWhole, resultOf, type OpenFile } from './file-parts.ts'
 import { isKnowledgeContentType, isKnowledgeImageType } from './limits.ts'
 import { splitPassword } from './password-frame.ts'
 import { decodeFile, HideError, hideInFile, isPlainText, scanFile } from './personal-data/file.ts'
+import { jpegOfPhoto, PHOTO_TYPE } from './pictures/phone-photo.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from './reading-report.ts'
 
 /** `bytes` of `contentType` as Markdown with its reading report. */
@@ -112,6 +114,10 @@ async function main(): Promise<void> {
   try {
     const locked = process.argv.at(-1) === 'password' ? splitPassword(input) : null
     const [file, password] = locked ? [locked.bytes, locked.password] : [input, null]
+    if (given === PHOTO_TYPE && process.argv[3] === 'picture') {
+      await Bun.write(Bun.stdout, await jpegOfPhoto(file))
+      return
+    }
     if (!isKnowledgeContentType(given) || isKnowledgeImageType(given)) throw new Error('unsupported content type')
     if (process.argv[3] === 'hide') {
       const { hide, leaveOut } = JSON.parse(process.argv[4] ?? '') as HideRequest

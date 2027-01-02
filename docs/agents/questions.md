@@ -44,9 +44,9 @@ fields:
 
 | `agents_may` | An answer may |
 | --- | --- |
-| `show` | show its values |
+| `show` | show its values, and give the average of a number: a list price has one |
 | `group` | have one line for each of its values: "by region" |
-| `add_up` | add its values up, and give their average. Only for numbers, and only when a sum means something: a list price has none |
+| `add_up` | add its values up. Only for numbers, and only when a sum means something: a list price has none. Without `show` beside it there are a sum and an average, and nobody sees a single value |
 | `join` | bring this table and another one together by it, along a [link](package-format.md#links) of the map |
 | `never` | nothing. No question ever touches it, in no form and under no other name |
 
@@ -124,7 +124,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | Function | It gives |
 | --- | --- |
 | `sum(net_amount)` | all values added up. The column needs `add_up`. Of no row it is 0 |
-| `average(net_amount)` | the sum divided by the number of rows that have a value. The column needs `add_up` |
+| `average(net_amount)` | the sum divided by the number of rows that have a value. The column needs `show` or `add_up`: a list price has no sum, and it has an average. A key has neither |
 | `min(…)`, `max(…)` | the smallest and the largest number |
 | `count()` | how many rows there are |
 | `count(shipped_day <= promised_day)` | how many rows fit the condition |
@@ -255,12 +255,13 @@ FROM customer GROUP BY region
 - **A customer number is not a customer.** Where the map says that one customer can have two numbers, `count(DISTINCT order.customer_no)` counts such a customer twice, and the answer says "Counted by" that field. Join the thing and count its own key: `count(DISTINCT customer.account_no)`.
 - **Amounts of one currency are not all amounts.** `sum(net_amount)` with `WHERE currency = 'EUR'` leaves out every order in dollars, and the answer says "Only amounts in EUR count here". When a number of the company adds the same amounts up and changes them (`rates`), the sentence names it: take that one.
 - **Names of another system for the same ones.** The CRM calls its regions "North" and "South", the list of sales offices calls them "Nord" and "Süd". An answer grouped by one of the two says where its names come from, and which column has others for the same ones. Take the column whose names the question uses.
-- **A code that nobody explained.** `LOEKZ` is `X` for customers who were deleted, and the map does not say so. An answer that counts customers and looks at no such column says "Nobody has explained" it, with its title. Look at its values, and leave out what certainly does not belong to the question. Say it in the `description` of the column, such as "X: the customer was deleted", and no answer mentions it any more. It is said of the rows inside of `EXISTS` too: whoever has an open job is found by a cancelled one as well.
+- **A code that nobody explained.** `LOEKZ` is `X` for customers who were deleted, and the map does not say so. An answer that counts customers and looks at no such column says "Nobody has explained" it, with its title. Look at its values, and leave out what certainly does not belong to the question. Say it in the `description` of the column, such as "X: the customer was deleted", and every answer knows it. It is said of the rows inside of `EXISTS` too: whoever has an open job is found by a cancelled one as well.
+- **An explanation that nobody looked at.** The map says of `state`: "void: entered by mistake, it does not count", and `count(*)` takes the void ones too, or a number of the company does that somebody approved before. The answer repeats what the map says and adds "Nothing here looks at that, and every row counts", with how many of these rows have each value. Write `WHERE state <> 'void'`, or put it into the `where` of the number. When all rows are meant, say so in the `description` of the number with the name of the column, such as "All jobs, whatever their state is". An explanation that takes no row away, such as "10: web, 20: shop", is never repeated, and neither is one of which most numbers of the table say it already.
 - **A day that says what is over.** The map explains that `disposed_on` is the day on which a machine was sold, and `count(*)` takes the sold ones too. An answer that names no time and does not look there says that this day "says which ones are gone or over, and they count here too". Write `WHERE disposed_on IS NULL` when those that are still there are meant.
 - **An amount without a currency, beside a column that has one.** A system that keeps whole cents writes `12900` in `net_ct` and `CHF` in `currency`. A whole number has no currency in the map, so `sum(net_ct)` adds francs to euros. The answer says that the amount "is added up as it stands, whatever currency" that column names. The lines of an invoice have the currency of their invoice, and an answer that adds up lines says it of them too. Look which currencies there are, and change each amount with its rate inside of the sum, as in `sum(net_ct * rate)`, or take one currency. An answer that looks at the currency, or that takes an exchange rate, says nothing. Neither does one whose amounts are all in the same currency: the source is asked for that beside the question, and only when it gives no answer does the sentence stay.
 - **A kind that the question names.** "How many repairs?" counted over all jobs is wrong when a job can be an inspection too. In the map stands only a column "Kind". In Ask the source itself is asked what stands there ([Ask](../cloud/company-map-ask.md)). Say it in the map, with `value_words` or in the `description`, and every answer knows it.
 - **Who has gone since is missing, also for the time before.** A number with `where: is_missing(customer.left_at)` counts only customers who are still there. With `WHERE during('2025')` it leaves out whoever ordered in 2025 and left in 2026, and the answer says so. To count everybody of that time, count them without this number.
-- **A year that begins in October has no word of its own.** `during('this year')` is the year of the calendar, and so are its quarters. Write the months: `during('2026-10 to 2027-09')`.
+- **A year that begins in October is known when a word of the map says so** ([a year that does not begin in January](#a-year-that-does-not-begin-in-january)). `during('this year')` alone is the year of the calendar.
 - **A customer stands where its source says today.** When it moved from North to South in July, its orders of spring count for South too. For the region of that time the order needs a field of its own that keeps it.
 - **Whoever may not ask one of the sources gets no number.** A part of it would look like the whole. The answer names the number and not the source. Somebody who sees only some rows of a source gets the number of these rows, and the answer says so.
 
@@ -387,7 +388,7 @@ group by 1 order by 1
 | In a query | What it does |
 | --- | --- |
 | `turnover` | a number of the map with its formula and its condition. The query can only take fewer of its rows |
-| `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` and `avg` need `add_up` |
+| `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` needs `add_up`, and `avg` needs `show` or `add_up` |
 | `region = 'DACH'` | the values that this word stands for. A word that the column can never have is refused, and those that it can have are named |
 | `during('last month')`, `during(shipped_day, 'this year', 'last year')` | the days that the program works out from today, in the time zone of the table. One or several times |
 | `during(shipped_day, 'last 90 days')`, `during(shipped_day, 'last 90 days to date')` | the 90 whole days that end yesterday, and the 90 days that end with today |
@@ -405,7 +406,7 @@ What always holds is put in by the program, and nobody can take it out: the rows
 
 What is refused, each time with a sentence that says what to write instead:
 
-- everything but one `SELECT`: two of them, one inside of another, `with`, `union`, a function over a window, and every word that changes something;
+- everything but one `SELECT`: two of them, `union`, one inside of another but for [what is worked out of its lines](#out-of-the-lines-of-an-answer), and every word that changes something;
 - a table, a column or a function that is not in the map, and a column that is `never`, also in a condition, in an order, through `*`, or under another name;
 - a join that is no link of the map, and one by which a row would count several times in a sum. A price of the other table
   beside a value of the row, `sum(line.pieces * part.price)`, belongs to that row and is worked out, and so do the days between the two,
@@ -414,6 +415,69 @@ What is refused, each time with a sentence that says what to write instead:
 - a sum of a column without `add_up`, and a sum over several currencies;
 - a table of which the person sees no row;
 - a number, a group or a condition of a value that the [database hides from the connection](databases.md#what-the-database-hides-from-the-login). Its sum would be a plain 0, and nobody would notice.
+
+### Out of the lines of an answer
+
+Some numbers are made of the lines of an answer, and not of the rows of a table: the share that each region has of everything, a sum that grows from month to month, the average month. The databases are
+asked for the lines as for every other question, and a program works out the rest with exact numbers. So it is the same over one table, over several systems, and in every kind of database.
+
+```sql
+select region, turnover, 100 * turnover / sum(turnover) over () as share from order group by region
+select date_trunc('month', order_day) as month, sum(turnover) over (order by month) as so_far from order group by 1
+select avg(turnover) from (select date_trunc('month', order_day) as month, turnover from order group by 1)
+select sum(share) from (select customer, 100 * turnover / sum(turnover) over () as share from order group by customer order by share desc limit 10)
+select median(net_amount) from order
+```
+
+| In a query | What it does |
+| --- | --- |
+| `sum(x) over ()`, also `avg`, `min`, `max`, `count` and `median` | beside each line what comes out of all of them |
+| `… over (partition by region)` | out of the lines with the same region alone |
+| `… over (order by month)` | out of the lines up to this one. Lines with the same month count together |
+| `select avg(x) from (select …)`, or `with lines as (select …) select avg(x) from lines` | one number out of all lines. A `limit` inside takes the first ones of its order |
+| `median(x)`, `percentile_cont(0.5) within group (order by x)` | the middle one, or the average of the two in the middle. Alone it goes over the rows |
+
+- **All lines, or none.** When there are more lines than the read lets through, there is no number: an average of a part would be a wrong one. The answer then says to take a shorter time or larger groups.
+- **What may not be added up is not added up here either**: averages, the customers of two months, amounts in several currencies. Shares of all lines may be: together they are 100 %.
+- **A month without an order has no line**, so it is in no average. The answer names the months that are missing.
+- The answer says what its number is made of: "Worked out of 12 lines, one for each "month"."
+- Other functions over a window, such as `row_number`, `rank` and `lag`, are refused. For the first ones, sort and take `limit`. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
+
+### A year that does not begin in January
+
+"Turnover in fiscal year 2026" is a question about other days when the company counts from October to September. Say it once, in a word of the map, and every question, every agent and every source goes by it:
+
+```yaml
+# ontology/words/fiscal-year.yaml
+id: fiscal-year
+title: Fiscal year
+description: The twelve months by which we count, from the first of October to the end of September.
+also: [business year, FY]
+business_year: { begins_in: 10, called_after: end }
+```
+
+`begins_in` is the month, and the year begins on its first day. `called_after` says what people mean by "fiscal year 2026": the one that ends in 2026 (`end`) or the one that begins in it (`start`). In the company map it is the question **Is this your business year?** in the form of a word.
+
+| In a query | With `begins_in: 10` and `called_after: end`, asked on 30 December 2026 |
+| --- | --- |
+| `during('this business year')` | 2026-10-01 to 2027-09-30 |
+| `during('last business year')`, `during('business year 2026')`, `during('business year 2025/26')`, `during('FY26')` | 2025-10-01 to 2026-09-30 |
+| `during('this business year to date')`, `during('last business year to date')` | from the first of October to today, and the same days a year before |
+| `during('last business quarter')`, `during('last business year q4')` | 2026-07-01 to 2026-09-30 |
+| `during('last 3 business years')` | 2023-10-01 to 2026-09-30 |
+
+`fiscal` and `financial` mean the same as `business` there. Without one of them, `this year` and `last quarter` are those of the calendar.
+
+- **Nobody guesses.** Where no word says when the year begins, `during('this business year')` is refused, and the agent asks the person from when to when it goes. It never takes the calendar for it without a word about that. The same holds when two approved words say different things, and the check of the map [warns of that](checks.md#two_business_years).
+- **"Business year 2026" without `called_after` can be two years.** It is refused with the days of both, and `business year 2025/26` is always clear.
+- **The answer names the days.** They stand in its facts (`"last business year" is 2025-10-01 to 2026-09-30`), and the record of the question names the word on which they rest, with its version.
+- **Lines for each business year** are columns: `turnover FILTER (WHERE during('this business year'))`. `date_trunc('year', …)` splits by the years of the calendar, and the answer says so beside the number. `date_trunc('quarter', …)` and `date_trunc('month', …)` are right, and the answer says which quarter of the business year `2025-Q4` is.
+- **When the business year begins in February**, its quarters are not those of the calendar. An answer about `last quarter` then says which days the quarter of the business year would have.
+- **In Ask**, a question about a business year in one of many languages that the model counted by the calendar goes back to it once. When it stays with the calendar, the number says so beside it.
+- **What it cannot say:** a year that begins in the middle of a month, years of 52 or 53 weeks, and a year that was changed once. Write the days of such a year: `during('2025-09-29 to 2026-09-27')`.
+- **An older Runtime** does not know the field and refuses a package that has it.
+
+This was tried with a program that works the days out on its own, for each month in which a year can begin, and with questions over two real databases. No real model was asked.
 
 ### How a question runs
 

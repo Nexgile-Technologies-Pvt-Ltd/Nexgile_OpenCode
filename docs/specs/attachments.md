@@ -22,7 +22,7 @@ of the test case or test run) can open it.
   may work (storage or the network failed, or the check is taking long: "Still checking this file"); **Remove** takes
   the placeholder away. Nothing is added to the document until the image is ready.
 - Images are PNG, JPEG, GIF or WebP, up to 10 MB, at most 20,000 pixels a side and 100 million pixels, and a document
-  can hold 200. SVG is not accepted.
+  can hold 200. SVG is not accepted. [Photos of telephones](#photos-of-telephones) may be larger, and may be HEIC.
 - **Describe the picture** under an image, in Editing mode, takes the words for people who do not see it (up to 500 characters on
   one line; Enter saves, Escape leaves). A screen reader reads them, and so do a Word or PDF file, the agent and the Markdown
   (`![words](…)`). An image without them is silent. `[`, `]`, `<`, `>`, `\` and a backtick are written as `(`, `)`, `‹`, `›`,
@@ -34,6 +34,23 @@ of the test case or test run) can open it.
   longer available"; one that failed to load shows "Image could not be loaded" with **Retry**.
 - Deleting an image from the text does not delete its file at once: an older version of the document may still show it,
   and restoring that version brings it back. Files no version uses are deleted 30 days after the image was deleted.
+
+## Photos of telephones
+
+A telephone saves large photos, often lying on their side, iPhones in a format of their own (HEIC), and each photo says where it was
+taken, to within a few metres. So the browser makes a photo ready before it is sent, wherever Specs takes pictures: documents, comments,
+work items, test results, proofs, pictures of a program without source, feedback, the knowledge, and the chat with the agent.
+
+- **The place stays with you.** The place, the name of the owner, the number of the camera and the short film behind a photo are taken
+  out. The picture itself stays as it is, and so do which way up it is and when it was taken.
+- **HEIC and AVIF become JPEG**, with the same name and the end `.jpg`. Safari opens such photos itself. The other browsers load a
+  program for it (1.3 MB, the first time only), which runs on your computer.
+- **Too large becomes smaller.** A JPEG, PNG or WebP picture of up to 80 MB is made small enough for the place. A moving picture (GIF, or a
+  moving WebP or PNG) is not, because one still picture would be left of it.
+- A photo that is damaged, or that the browser cannot open, is not sent: "This photo could not be opened. Choose it again, or save it as a JPEG
+  and choose that."
+
+Files that come in another way keep what is in them: through the API, by email, from a connected system or from a repository.
 
 ## Embeds
 
@@ -169,7 +186,7 @@ differences:
 
 | What you see | Why |
 | --- | --- |
-| This file is larger than 10 MB. | The file is over the size limit. |
+| This file is larger than 10 MB. | The file is over the size limit, and it is no photo that the browser could make smaller. |
 | This file can't be attached here. Use an image (PNG, JPEG, GIF or WebP), a PDF or a text file, and check that the file is what its name says. | The type is not allowed (SVG, HTML, video, programs, archives) on a comment, a work item or a test case, or the bytes are not what the name says. An execution's evidence also takes MP4 and WebM videos, checked the same way (a program renamed to `.webm` is refused). |
 | A document takes images, HTML prototypes and MP4 or WebM videos of the type they say they are. | A document was given another kind of file (a PDF, a QuickTime film), or a file whose bytes are not what its name says (an HTML file that is binary or UTF-16, a video that is not MP4 or WebM inside). |
 | This prototype is larger than 5 MB. / This video is larger than 100 MB. | The prototype or the video (of a document or of an execution's evidence) is over its size limit. |

@@ -9,6 +9,7 @@ import { Composer, draftOfNew } from '../../chat/pages/Composer.tsx'
 import { useChoiceOfTalk } from '../../choices/for-talk.tsx'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import { ForNow } from '../../stopped/ForNow.tsx'
 import { CARD } from '../../ui/card.ts'
 import { FIELD } from '../../ui/field.ts'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
@@ -99,6 +100,7 @@ function FirstQuestion({ area, agent, files, wanted, given, onUsed, onBegun, onR
   const choice = useChoiceOfTalk(agent.own.connections)
   return (
     <>
+      <ForNow stopped={agent.own.stopped} of="chat" />
       {choice.field}
       <Composer
         area={area}

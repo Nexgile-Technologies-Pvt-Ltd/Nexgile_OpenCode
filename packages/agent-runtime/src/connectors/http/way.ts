@@ -4,7 +4,7 @@
  * ServiceNow (KDL-3) and for SharePoint (KDL-2) go this way.
  */
 import type { z } from 'zod'
-import { DAY_USED_UP, isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
+import { DAY_USED_UP, IN_USE, isBusy, TOO_MANY_CALLS, type JsonObject, type ToolCall, type ToolOutcome } from '../../contracts/index.ts'
 import { NoRoom } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import { cleaned, readable } from '../access.ts'
@@ -346,7 +346,8 @@ export class HttpWay<S extends WaySettings> {
         if (!(taken instanceof CallFailure)) return taken.value
         if (taken.kind === 'refused') tell('refused')
         if (taken.code === TOO_MANY_CALLS) gate.refused(place, taken.waitMs, part, hasOwnLimit)
-        else if (taken.waitMs !== null) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined, hasOwnDay && taken.code === DAY_USED_UP ? part : undefined)
+        // one record that somebody has open says nothing about the others
+        else if (taken.waitMs !== null && taken.code !== IN_USE) gate.pause(taken.waitMs, isBusy(taken.code) ? taken.code : undefined, hasOwnDay && taken.code === DAY_USED_UP ? part : undefined)
         const after = taken.kind === 'refused' && taken.code === SIGN_IN_NEEDED ? afterNo(access) : null
         if (!after) throw taken
         next = after

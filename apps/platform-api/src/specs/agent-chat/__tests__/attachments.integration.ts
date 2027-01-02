@@ -30,6 +30,7 @@ import { ExtractError, ExtractUnavailable, processExtractor, type KnowledgeExtra
 import { issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import type { ExportPartContext } from '../../../privacy/export-job.ts'
+import { madeUpPhoto, seenOf } from '@nexgile/shared/utils/photo-testing'
 import { bytes, png } from '../../__tests__/attachment-fixtures.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { AGENT_CHAT_EXTRACT_JOB } from '../attachment-class.ts'
@@ -878,7 +879,26 @@ describe('read_chat_attachment through /mcp', () => {
     await answer(s.messageId)
   })
 
-  test('an image larger than a model is shown is described, not shown', async () => {
+  test('a photo from a telephone, which lies on its side: the agent is shown it upright and small enough, and the person opens their own file', async () => {
+    const chatId = await newChat(P.editor)
+    const photo = await madeUpPhoto({ width: 3024, height: 4032, turn: 6, bytes: 4_300_000 })
+    const up = await upload(P.editor, chatId, file(`IMG_0006-${run}.JPG`, 'image/jpeg', photo))
+    const s = await sentWith(P.editor, chatId, [up.id])
+    const client = await mcpClient(await agentToken(P.editor))
+    try {
+      const r = await readTool(client, { attachmentId: up.id })
+      expect(r.structuredContent).toMatchObject({ shown: true, notShown: null, sizeBytes: photo.length })
+      expect(r.content[0]!.text).toContain('It is shown upright, as 1932 × 2576 pixels.')
+      const image = r.content.find((x) => x.type === 'image') as { data: string; mimeType: string }
+      expect(image.mimeType).toBe('image/jpeg')
+      expect(await seenOf(new Uint8Array(Buffer.from(image.data, 'base64')))).toEqual({ width: 1932, height: 2576, red: 'above left' })
+    } finally {
+      await client.close()
+    }
+    await answer(s.messageId)
+  })
+
+  test('an image larger than a model is shown, which cannot be made smaller, is described, not shown', async () => {
     const chatId = await newChat(P.editor)
     const big = await upload(P.editor, chatId, screenshot(9000, 100))
     const s = await sentWith(P.editor, chatId, [big.id])

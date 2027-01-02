@@ -58,10 +58,12 @@ export async function harmRefused(
   await store.inArea(areaId, async (tx) => {
     if (await isTryCase(tx, caseId)) return
     const at = clock.now()
+    if (refused.length > 0) {
+      await addTrouble(tx, { code: HARM_TROUBLE, about: { run: runId }, severity: severityOf(refused), message: `An answer in this run was not let in, because it has ${wordsForHarms(refused)}. Talk with whoever wrote it, and help if they need it.`, at })
+      await addNotices(tx, { about: 'harm', id: `run:${runId}` }, 'asked', (await peopleNamed(tx, harm.tells(areaId))).map(({ id }) => id), at)
+    }
+    // after what its people hear, as in the record of a run
     await tellOfNotLetIn(tx, { run: runId }, note, at)
-    if (refused.length === 0) return
-    await addTrouble(tx, { code: HARM_TROUBLE, about: { run: runId }, severity: severityOf(refused), message: `An answer in this run was not let in, because it has ${wordsForHarms(refused)}. Talk with whoever wrote it, and help if they need it.`, at })
-    await addNotices(tx, { about: 'harm', id: `run:${runId}` }, 'asked', (await peopleNamed(tx, harm.tells(areaId))).map(({ id }) => id), at)
   }, 'people.harm')
   return refused.length === 0 ? null : harm.answer(areaId, refused, wordsIn(said))
 }

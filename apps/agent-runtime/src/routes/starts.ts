@@ -33,6 +33,7 @@ import { realSystems } from '../real-systems.ts'
 import { giverOf, refusedFile } from './files.ts'
 import { howTaken, HowTaken } from './how-files-are-taken.ts'
 import { classStated, NamedClass, namedClass } from './classes.ts'
+import { StoppedNow } from './stopped-now.ts'
 
 const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_such_workflow: 'not_found',
@@ -355,6 +356,8 @@ const Form = z.object({
   description: z.string().nullable(),
   /** `input` of the workflow, as its file has it: docs/agents/package-format.md. */
   input: z.record(z.string(), z.unknown()),
+  /** Something holds this work now: the workflow, an agent that works in it, its release or the area. Null: nothing does. */
+  stopped: StoppedNow,
   /** What the workflow cannot do without `inMyName`: the connections that it uses with the access of a person, its actions with a limit for each person, its reads that answer a question with the rows that a person may see, and (`named`) what tells its system who the person is. Null: it needs nobody. */
   needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })), questions: z.array(z.object({ id: z.string(), title: z.string() })).optional(), named: z.array(z.object({ id: z.string(), title: z.string() })).optional() }).nullable(),
   /** The run works in the name of the caller whether they ask for it or not: the start is open to a role of theirs, and they are no operator and no builder. */

@@ -1,6 +1,7 @@
 /** What an administrator writes about who reads the pages of an area: the settings `pageReading` and `pageServices.<service>` (docs/agents/files.md). */
 import { type ReadAmount, readAmount, writtenAmount } from '../../budgets/words.ts'
 import type { Language, TextKey } from '../../i18n/index.ts'
+import { wholeNumberOf } from '../../ui/whole-number.ts'
 import type { Choice, Extra, PageReading, Service } from './known.ts'
 
 type Connected = NonNullable<Service['now']>
@@ -82,7 +83,10 @@ export const readingDraft = ({ level, by, sends, moneyOfDay, moneyOfFile, pagesO
   level, by, isAll: sends === 'all', moneyOfDay: writtenAmount(language, moneyOfDay), moneyOfFile: writtenAmount(language, moneyOfFile), pagesOfFile: String(pagesOfFile), atOnce: String(atOnce),
 })
 
-const isWhole = (text: string, most: number): boolean => /^\d{1,6}$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= most
+function wholeIn(text: string, most: number): number | null {
+  const number = wholeNumberOf(text)
+  return number !== null && number >= 1 && number <= most ? number : null
+}
 export const MOST_PAGES = 1000
 export const MOST_AT_ONCE = 10
 
@@ -95,9 +99,9 @@ export function wrongIn(draft: ReadingDraft, choice: Choice | undefined): Map<Re
       const read = readAmount('money', draft[field])
       if (!read.ok) wrong.set(field, AMOUNTS[read.problem])
     }
-    if (!isWhole(draft.atOnce, MOST_AT_ONCE)) wrong.set('atOnce', 'reads.atOnce.wrong')
+    if (wholeIn(draft.atOnce, MOST_AT_ONCE) === null) wrong.set('atOnce', 'reads.atOnce.wrong')
   }
-  if (!isWhole(draft.pagesOfFile, MOST_PAGES)) wrong.set('pagesOfFile', 'reads.pagesOfFile.wrong')
+  if (wholeIn(draft.pagesOfFile, MOST_PAGES) === null) wrong.set('pagesOfFile', 'reads.pagesOfFile.wrong')
   return wrong
 }
 
@@ -108,7 +112,7 @@ export function readingValue(draft: ReadingDraft, before: PageReading['setting']
     return read.ok ? read.amount : before[field]
   }
   return {
-    level: draft.level, by: draft.by, sends: draft.isAll ? 'all' : 'checked', moneyOfDay: amount('moneyOfDay'), moneyOfFile: amount('moneyOfFile'), pagesOfFile: Number(draft.pagesOfFile),
-    atOnce: isWhole(draft.atOnce, MOST_AT_ONCE) ? Number(draft.atOnce) : before.atOnce,
+    level: draft.level, by: draft.by, sends: draft.isAll ? 'all' : 'checked', moneyOfDay: amount('moneyOfDay'), moneyOfFile: amount('moneyOfFile'), pagesOfFile: wholeIn(draft.pagesOfFile, MOST_PAGES) ?? before.pagesOfFile,
+    atOnce: wholeIn(draft.atOnce, MOST_AT_ONCE) ?? before.atOnce,
   }
 }

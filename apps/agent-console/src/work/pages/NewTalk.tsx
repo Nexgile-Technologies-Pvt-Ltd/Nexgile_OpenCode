@@ -6,6 +6,7 @@ import { Composer, draftOfNew } from '../../chat/pages/Composer.tsx'
 import { useChoiceOfTalk } from '../../choices/for-talk.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { workPath } from '../../state/address.ts'
+import { ForNow } from '../../stopped/ForNow.tsx'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -52,6 +53,7 @@ export function NewTalk({ area, look, agent, files, example, hasOthers, onBegan,
             </ul>
           </section>
         )}
+        <ForNow stopped={agent.stopped} of="chat" />
         {choice.field}
         <Composer
           area={area.id}

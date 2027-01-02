@@ -108,6 +108,8 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.use_computer': 'computer.acted',
   'runs.use_workbench': 'workbench.did',
   'secrets.test': 'secret.new_tested',
+  'stops.cases_by_hand': 'stop.cases_by_hand',
+  'stops.cases_go': 'stop.cases_go_on',
   'studio.agree_key': 'studio.key_trusted',
   'studio.ask_key': 'studio.key_asked',
   'studio.connect': 'studio.connected',

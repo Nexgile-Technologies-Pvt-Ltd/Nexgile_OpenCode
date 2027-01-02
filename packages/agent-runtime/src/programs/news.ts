@@ -141,7 +141,7 @@ function callsFor(areaId: string, news: readonly NumberedNews[], { runs, hear, o
     const call = { runId: one.runId, number: one.number, event, at: one.at }
     const idOf = (...of: string[]): string => `call_${sha256(JSON.stringify([areaId, ...of, one.digest])).slice(0, 40)}`
     // whoever has asked for a task hears of what waits in a run that it has started, and of the end of no other one than its own
-    const tasks = ofTasks.filter(({ of, taskRunId }) => of === one.runId && (taskRunId === one.runId || one.type !== 'run.finished'))
+    const tasks = ofTasks.filter(({ of, isItself }) => of === one.runId && (isItself || one.type !== 'run.finished'))
     return [
       ...who.map((webhookId) => ({ ...call, id: idOf(webhookId), webhookId })),
       ...tasks.map(({ taskRunId, id, webhookId }) => ({ ...call, id: idOf(webhookId, taskRunId, id), webhookId, task: { runId: taskRunId, callBack: id } })),

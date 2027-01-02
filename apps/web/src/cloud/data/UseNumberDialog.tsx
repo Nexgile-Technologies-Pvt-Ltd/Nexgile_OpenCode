@@ -5,6 +5,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type CompanyMapNumberOffer, type CompanyMapNumberUnit, DATA_PAGE_PERIODS, type DataAnswerCard as Card, type DataNoAnswer, type DataPage, type DataPagePeriod } from '@nexgile/platform-client'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { numberInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { ANSWER_BUTTON_STRONG, DataAnswerCard } from '@nexgile/ui/data-answer'
 import { activeLanguage, formatNumber } from '../../format'
@@ -103,7 +104,7 @@ export function UseNumberDialog({ place: { client, orgId }, page, onSaved, onOld
               </select>
             </label>
             <button type="button" className={`${ANSWER_BUTTON_STRONG} h-9 max-sm:h-11`} disabled={isBusy} onClick={tryIt} data-try-number="">{t(trying.busy ? 'web.data.number.trying' : 'web.data.number.try')}</button>
-            {offer.noDays !== null && <p className="basis-full text-label-sm text-secondary wrap-anywhere" dir="auto" data-no-days="">{offer.noDays}</p>}
+            {offer.noDays !== null && <p className="basis-full text-label-sm text-secondary wrap-anywhere" dir="auto" data-no-days="">{noteInWords(offer.noDays, activeLanguage(), (key, values) => t(key, values))}</p>}
           </div>
         )}
         <div role="status" data-press-result="" className="text-label-sm empty:hidden" data-page-says="">{tried !== null && (before === null ? t('web.data.number.tried') : t('web.data.number.triedBeside', { value: before }))}</div>

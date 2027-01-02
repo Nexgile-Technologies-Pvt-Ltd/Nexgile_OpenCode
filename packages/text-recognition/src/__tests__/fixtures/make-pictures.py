@@ -270,6 +270,14 @@ def kinds():
     first.save(f'{HERE}/photo.png'); subprocess.run(['heif-enc', '-q', '20', f'{HERE}/photo.png', '-o', f'{HERE}/photo.heic'], check=True); os.remove(f'{HERE}/photo.png')
 
 
+def large():
+    """A receipt on a table with 48 million dots, as newer phones take their photos. It needs heif-enc of libheif."""
+    im = Image.new('RGB', (8064, 6048), (120, 90, 64)); d = ImageDraw.Draw(im); f = font('DejaVuSans-Bold.ttf', 420)
+    d.rectangle((1200, 500, 6864, 5548), fill=(246, 244, 238)); d.rectangle((3732, 120, 4332, 380), fill=(220, 30, 30))
+    for i, line in enumerate(['KESTREL BAKERY', 'Receipt 20931', '4 x Bread  12.40', '1 x Cake  21.60', 'TOTAL EUR  34.00']): d.text((1600, 900 + i * 900), line, font=f, fill=(25, 25, 25))
+    im.save(f'{HERE}/photo-48.png'); subprocess.run(['heif-enc', '-q', '35', f'{HERE}/photo-48.png', '-o', f'{HERE}/photo-48.heic'], check=True); os.remove(f'{HERE}/photo-48.png')
+
+
 def note():
     """A delivery note on a table, turned by 15 degrees, with a drop of water on one number: nearly all of it can be read, and a person looks at the rest."""
     im = Image.new('L', (W, H), 255); d = ImageDraw.Draw(im); f = font('LiberationSans-Regular.ttf', 40); bold = font('LiberationSans-Bold.ttf', 40)
@@ -292,4 +300,4 @@ def note():
 
 os.makedirs(HERE, exist_ok=True)
 invoices(None if len(sys.argv) > 1 else KEPT)
-if len(sys.argv) == 1: pages(); kinds(); note()
+if len(sys.argv) == 1: pages(); kinds(); large(); note()

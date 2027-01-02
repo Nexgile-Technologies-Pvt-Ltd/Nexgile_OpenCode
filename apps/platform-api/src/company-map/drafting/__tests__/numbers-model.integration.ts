@@ -32,12 +32,13 @@ const whole = (said: Said) => ({ is: '', meaning: '', also: [], where: '', day: 
 /** The sentence of the question with these words. */
 const sentence = ({ talk }: GotByModel, text: string): string => /(?:^|\n)(s\d+) /.exec(talk.join('\n').split('\n').find((line) => /^s\d+ /.test(line) && line.includes(text)) ?? '')?.[1] ?? 's0'
 /** `numbers`: what it says when it is asked for numbers, for the first time, and again about those that could not be taken. `wrong`: what it finds at its second look, by their names. */
-const model = (numbers: (got: GotByModel) => Said[], { again = () => [], wrong = {}, rates = null, meanings = MEANINGS }: { meanings?: SaidMeaning[]; again?: (got: GotByModel) => Said[]; wrong?: Record<string, string>; rates?: object | null } = {}) => {
+const model = (numbers: (got: GotByModel) => Said[], { again = () => [], wrong = {}, rates = null, meanings = MEANINGS, ways = {} }: { meanings?: SaidMeaning[]; /** What programs write for a state, by the word of the handbook. */ ways?: Record<string, string[]>; again?: (got: GotByModel) => Said[]; wrong?: Record<string, string>; rates?: object | null } = {}) => {
   const reads = honest(meanings)
   return (got: GotByModel): ModelSays => {
     const what = askedFor(got)
     if (what === 'numbers') return { text: JSON.stringify({ rates, numbers: (got.talk.join('\n').includes('could not be taken') ? again(got) : numbers(got)).map(whole) }) }
     if (what === 'look') return { text: JSON.stringify({ numbers: Object.entries(wrong).map(([name, mistake]) => ({ name, counts: 'something else', is_right: false, mistake })) }) }
+    if (what === 'ways') return { text: JSON.stringify({ states: [...got.talk.join('\n').matchAll(/^(t\d+) "([^"]+)"/gm)].map(([, id, word]) => ({ id, ways: ways[word!] ?? [] })) }) }
     return reads(got)
   }
 }
@@ -90,6 +91,55 @@ describe('what a handbook says and no view counts', () => {
     const active = new Set(orders.filter(({ ordered_on, state }) => ordered_on >= first && ordered_on <= LAST.to && state !== 'cancelled').map(({ customer }) => customer))
     expect(byTitle(run, 'Active customers')).toMatchObject({ state: 'proposed', day: 'sales_order.ordered_on', where: 'sales_order.state != "cancelled" and days_between(sales_order.ordered_on, today()) < 90', tried: { ...LAST, value: String(active.size) } })
     expect(await entryOf('active-customers')).toMatchObject({ where: 'sales_order.state != "cancelled"', day: 'sales_order.ordered_on', looks_back: '90 days' })
+  }, 90_000)
+
+  test('a state stands in the map as the source writes it, in whatever words and language the handbook says it, and the model never learns what else stands there', async () => {
+    const [OPEN, HURRY, REAL, CALM] = ['Anfragen sind alle Tickets ohne normale.', 'Eilige Fälle sind alle Tickets, die dringend sind.', 'Echte Tickets sind alle Tickets ohne Spam.', 'Ruhige Tickets sind alle ohne dringende.'] as const
+    const own = await addPaper(w, { name: 'wie-wir-zaehlen.md', text: `# Wie wir zählen\n\n## Anfragen\n\n${OPEN}\n\n## Eilige Fälle\n\n${HURRY}\n\n## Echte Tickets\n\n${REAL}\n\n## Ruhige Tickets\n\n${CALM}\n` })
+    const said = { over: 'ticket', formula: 'count()', day: 'opened_on', unit: 'Tickets' }
+    w.model.asked.length = 0
+    w.model.says = model((got) => [
+      { ...said, name: 'requests', title: 'Anfragen', where: 'priority != "NORMALE"', sentences: [sentence(got, 'ohne normale')] },
+      // "dringend" is "urgent" in the source, and the model said so
+      { ...said, name: 'urgent_cases', title: 'Eilige Fälle', where: 'priority == "Urgent"', sentences: [sentence(got, 'die dringend')] },
+      { ...said, name: 'real_tickets', title: 'Echte Tickets', where: 'priority != "Spam"', sentences: [sentence(got, 'ohne Spam')] },
+      // as the handbook says it, and the source does not
+      { ...said, name: 'calm_tickets', title: 'Ruhige Tickets', where: 'priority != "dringende"', sentences: [sentence(got, 'ohne dringende')] },
+      // nobody says it, and it stands there
+      { ...said, name: 'small_ones', title: 'Kleine Fälle', where: 'priority != "low"' },
+    ], { meanings: [{ word: 'Anfragen', quote: OPEN }, { word: 'Eilige Fälle', quote: HURRY }, { word: 'Echte Tickets', quote: REAL }, { word: 'Ruhige Tickets', quote: CALM }], ways: { dringende: ['pressing', 'Urgent'], Spam: ['spam', 'junk'] } })
+    const run = await drafted({ papers: [{ kind: 'file', id: own }] })
+    const many = (is: (priority: string) => boolean): string => String(tickets.filter(({ opened_on, priority }) => inLast(opened_on) && is(priority!)).length)
+    expect(byTitle(run, 'Anfragen')).toMatchObject({ state: 'proposed', where: 'priority != "normal"', tried: { ...LAST, value: many((one) => one !== 'normal') } })
+    expect(byTitle(run, 'Eilige Fälle')).toMatchObject({ state: 'proposed', where: 'priority == "urgent"', tried: { value: many((one) => one === 'urgent') } })
+    expect(byTitle(run, 'Ruhige Tickets')).toMatchObject({ state: 'proposed', where: 'priority != "urgent"', tried: { value: many((one) => one !== 'urgent') } })
+    expect(byTitle(run, 'Kleine Fälle')).toBeUndefined()
+    // no ticket is spam today, so the number counts them all, and whoever approves it reads why
+    expect(byTitle(run, 'Echte Tickets')).toMatchObject({ state: 'proposed', where: 'priority != "Spam"', tried: { value: many(() => true) } })
+    const [{ open }] = (await w.w.t.admin`select about -> 'open' as open from company_map_entries where entry_id = 'echte-tickets'`) as unknown as [{ open: Array<{ code: string; text: string }> }]
+    expect(open.find(({ code }) => code === 'no_such_state')).toMatchObject({ text: 'No row has "Spam" as "priority" today, so this number leaves nothing out for it. Look at how the source writes it.' })
+    // once for both, with the sentence and without a word of what stands in the column
+    const ways = w.model.asked.filter((got) => askedFor(got) === 'ways').map(({ talk }) => talk.join('\n'))
+    expect(ways).toHaveLength(1)
+    for (const text of ['"Spam" in the column "priority"', REAL, '"dringende" in the column', CALM]) expect(ways[0]).toContain(text)
+    const talked = w.model.asked.flatMap(({ talk }) => talk).join('\n')
+    expect([talked.includes('NORMALE'), talked.includes('"normal"'), talked.includes("'normal'"), talked.includes('"urgent"')]).toEqual([true, false, false, false])
+    // of the values nothing is kept but those of which the handbook speaks
+    const kept = JSON.stringify(await w.w.t.admin`select data from company_draft_work where run_id = ${run.id} and part = 'numbers states'`)
+    expect([kept.includes('normal'), kept.includes('urgent'), kept.includes('"low"')]).toEqual([true, true, false])
+  }, 110_000)
+
+  test('what the handbook says of one number stands at that one, and not at another that rests on the same sentence', async () => {
+    const LOAD = '상담량은 긴급 티켓을 제외한 티켓의 수입니다.'
+    const own = await addPaper(w, { name: '안내서.md', text: `# 안내서\n\n## 상담량\n\n${LOAD}\n` })
+    const said = { over: 'ticket', where: 'priority != "urgent"', day: 'opened_on' }
+    w.model.says = model((got) => [
+      { ...said, name: 'customers_helped', title: '긴급 제외 고객', formula: 'count_different(account_id)', sentences: [sentence(got, LOAD)] }, { ...said, name: 'load', title: '상담량', formula: 'count()', sentences: [sentence(got, LOAD)] },
+    ], { meanings: [{ word: '상담량', quote: LOAD }] })
+    const run = await drafted({ papers: [{ kind: 'file', id: own }] })
+    const entryCalled = async (title: string) => (await w.entries()).find(({ content }) => content.title === title)!.content
+    expect([byTitle(run, '긴급 제외 고객')!.where, byTitle(run, '상담량')!.where]).toEqual(['priority != "urgent"', 'priority != "urgent"'])
+    expect([(await entryCalled('상담량')).description, (await entryCalled('긴급 제외 고객')).description]).toEqual([LOAD, undefined])
   }, 90_000)
 
   test('counted as a view counts it, it is one number with both places and the words of people', async () => {

@@ -52,6 +52,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
   const { t } = useTranslation()
   const slug = project.config.slug
   const secretNames = project.config.environment?.secretNames ?? []
+  const id = React.useId()
   const [form, setForm] = React.useState<EnvironmentForm>(() => environmentFormFromConfig(project.config))
   const [saving, setSaving] = React.useState(false)
   const [secretName, setSecretName] = React.useState('')
@@ -149,6 +150,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
                       placeholder={t('projectEnvironment.namePlaceholder')}
                       aria-label={t('projectEnvironment.nameLabel', { index: index + 1 })}
                       aria-invalid={!!problem}
+                      aria-describedby={problem ? `${id}-${row.key}-problem` : undefined}
                       className="w-56 font-mono"
                     />
                     <span className="text-tertiary">=</span>
@@ -167,7 +169,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
                       onClick={() => setForm(prev => ({ ...prev, variables: prev.variables.filter(r => r.key !== row.key) }))}
                     />
                   </div>
-                  {problem && <div className="mt-1 text-label-sm text-destructive">{problem}</div>}
+                  {problem && <div id={`${id}-${row.key}-problem`} className="mt-1 text-label-sm text-destructive">{problem}</div>}
                 </li>
               )
             })}
@@ -266,12 +268,13 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
               onChange={(e) => setForm(prev => ({ ...prev, basePort: e.target.value }))}
               placeholder="3000"
               aria-invalid={basePortProblem(form.basePort)}
+              aria-describedby={basePortProblem(form.basePort) ? `${id}-port-problem` : undefined}
               className="font-mono"
             />
           </label>
         </div>
         <div className="-mt-3 text-label-sm text-tertiary">{t('projectEnvironment.runCommandHint')}</div>
-        {basePortProblem(form.basePort) && <div className="text-label-sm text-destructive">{t('projectEnvironment.problem.port')}</div>}
+        {basePortProblem(form.basePort) && <div id={`${id}-port-problem`} className="text-label-sm text-destructive">{t('projectEnvironment.problem.port')}</div>}
 
         <div className="flex justify-end">
           <Button variant="primary" disabled={!canSave} onClick={() => void handleSave()}>

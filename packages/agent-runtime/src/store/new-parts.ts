@@ -34,7 +34,7 @@ const COUNTS = {
   askedOutside: (tx) => sqlOf(tx)<Counted>`select count(*)::int as count from outside_people where area_id = ${tx.area} and state = 'asked'`,
   /** Tasks of agents of other platforms that are not over. */
   tasksOfOthers: (tx) => sqlOf(tx)<Counted>`
-    select count(*)::int as count from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = t.run_id where t.area_id = ${tx.area} and r.ended_at is null`,
+    select count(*)::int as count from a2a_tasks t join runs r on r.area_id = t.area_id and r.id = case when t.works_in is null then t.run_id else t.works_in end where t.area_id = ${tx.area} and r.ended_at is null`,
   /** Addresses that are called when a run is over. */
   webhooks: (tx) => sqlOf(tx)<Counted>`select count(*)::int as count from webhooks where area_id = ${tx.area} and kind = 'address' and off_at is null and removed_at is null`,
 } as const satisfies Record<string, Count>

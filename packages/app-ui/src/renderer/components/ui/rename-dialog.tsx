@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useId, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import {
   Dialog,
@@ -39,6 +39,7 @@ export function RenameDialog({
 }: RenameDialogProps) {
   const { t } = useTranslation()
   const effectivePlaceholder = placeholder ?? t("common.enterName")
+  const id = useId()
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Register with modal context so X button / Cmd+W closes this dialog first
@@ -72,6 +73,7 @@ export function RenameDialog({
           onChange={(e) => onValueChange(e.target.value)}
           placeholder={effectivePlaceholder}
           aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           enterKeyHint="done"
           onKeyDown={(e) => {
             // Enter that ends a word of an input method (Japanese, Chinese) is not Save
@@ -81,7 +83,7 @@ export function RenameDialog({
           }}
         />
         {error && (
-          <p role="alert" className="text-label-sm text-destructive">{error}</p>
+          <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive">{error}</p>
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>

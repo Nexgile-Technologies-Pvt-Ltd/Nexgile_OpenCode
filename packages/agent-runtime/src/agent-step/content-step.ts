@@ -96,6 +96,7 @@ export async function checkForModel(
   const withTexts = (of: ModelRequest, { instructions, tools, messages }: Shown): ModelRequest => ({
     ...of,
     instructions: `${instructions}${more}`,
+    ...((of.shared !== undefined || more !== '') && { shared: sharedIn(of, instructions) }),
     tools: of.tools.map((tool, index) => ({ ...tool, ...tools[index]! })),
     messages: of.messages.map((message, index) => asChecked(message, texts[index]!, messages[index]!)),
   })
@@ -124,6 +125,9 @@ export async function checkForModel(
     },
   }
 }
+
+/** What is the same for every question ends at the same place, unless a rule of the area has changed something in it. What stands behind the text is never the same. */
+const sharedIn = ({ instructions: given, shared = given.length }: ModelRequest, checked: string): number | undefined => (checked.startsWith(given.slice(0, shared)) ? shared : undefined)
 
 /** Behind the instructions of an agent whose days were moved. `text`: what it reads, for the letters of its signs. */
 function dayRule(text: string): string {

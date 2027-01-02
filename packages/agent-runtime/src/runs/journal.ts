@@ -169,9 +169,9 @@ export class StoredJournal implements Journal {
     })
   }
 
-  async stepWaits(scope: RunScope, { key, retries }: StepName, until?: Date): Promise<void> {
+  async stepWaits(scope: RunScope, { key, retries }: StepName, until?: Date, because?: string): Promise<void> {
     await this.write(scope, 'step-waits', async tx => {
-      await Promise.all([moveStep(tx, { runId: scope.runId, key, attempt: attemptOf(retries), to: 'waiting', ...(until && { until }) }), settleRunState(tx, scope.runId)])
+      await Promise.all([moveStep(tx, { runId: scope.runId, key, attempt: attemptOf(retries), to: 'waiting', ...(until && { until }), ...(because !== undefined && { because }) }), settleRunState(tx, scope.runId)])
     })
   }
 

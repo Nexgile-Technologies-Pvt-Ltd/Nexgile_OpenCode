@@ -232,6 +232,7 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'calls'> {
 /** The reference is its heading, which gets the focus when the entry opens. */
 export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ calls, entry, was, refused, busy, mayDecide, uses, card, from, givenFrom, keptIn, hrefOf, tableHref, textsHref, asked, notRight, checkNow, onDecide, onSeen, onAnswer, isWriting = false, sayProblem, children }, heading) {
   const t = useMapText()
+  const inWords = usePointWords()
   const id = useId()
   const words = useLate(changeWords, hasChanges(entry))
   const variant = useLate(variantCode, entry.kind === 'variant')
@@ -362,7 +363,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
 
         <News entry={entry} was={was} refused={refused} onSeen={onSeen} />
 
-        {entry.outdated && <Notice tone="info">{entry.outdated.reason === '' ? t('studio.map.outdatedSince', { time: formatDate(entry.outdated.at) }) : t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
+        {entry.outdated && <Notice tone="info">{entry.outdated.reason === '' ? t('studio.map.outdatedSince', { time: formatDate(entry.outdated.at) }) : t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: inWords(entry.outdated.reason) })}</Notice>}
         {entry.approvalNotKnown && <Notice tone="info">{t('studio.map.approvalNotKnown')}</Notice>}
         {isOnlyUnsaid && <Notice tone="info">{t('studio.map.approvalNotInFile')}</Notice>}
         {entry.approvals.needed > 1 && entry.approvals.given.length > 0 && entry.state !== 'approved' && (

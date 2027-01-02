@@ -18,7 +18,7 @@ const MOST_LINES = 100
 const MOST_SAID = 4
 
 /** What the approved entries of the package let this read answer, by the day on which the run began. Whether an entry holds now is asked at each call. */
-export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches'>, read: Pick<Read, 'call' | 'connection'>, day: string): Askable | null => {
+export const askableAtStart = (pkg: Pick<AgentPackage, 'objects' | 'links' | 'numbers' | 'examples' | 'things' | 'matches' | 'words'>, read: Pick<Read, 'call' | 'connection'>, day: string): Askable | null => {
   const { call } = read
   return 'question' in call ? askableOf(pkg, call.question, day, undefined, overMapOf(read)) : null
 }
@@ -32,6 +32,8 @@ export const QUERY_INPUT = 'One SELECT over the names of the tables, as your ins
 export interface TablesOf {
   tool: string
   text: string
+  /** So many letters at its beginning are the same for every question. */
+  always: number
   /** Tables that stand there by their names alone. */
   onlyNamed: string[]
   /** The examples of right answers that it gets as patterns. */
@@ -48,8 +50,8 @@ export function tablesOf(tools: readonly StepTool[], request: Pick<AgentStepRequ
   if (asking.length === 0) return []
   const said = wordsOf(request)
   return asking.map(({ name, asks, asksGiven: isGiven }) => {
-    if (asks!.tables.length === 0 && isGiven) return { tool: name, text: 'It has no tables of its own.', onlyNamed: [], examples: [], isGiven: true }
-    if (asks!.tables.length === 0) return { tool: name, text: 'None of its tables is in use now, so it answers nothing.', onlyNamed: [], examples: [] }
+    if (asks!.tables.length === 0 && isGiven) return { tool: name, text: 'It has no tables of its own.', always: 0, onlyNamed: [], examples: [], isGiven: true }
+    if (asks!.tables.length === 0) return { tool: name, text: 'None of its tables is in use now, so it answers nothing.', always: 0, onlyNamed: [], examples: [] }
     return { tool: name, ...tellTables(asks!, said), ...(isGiven && { isGiven: true }), ...(asks!.isAcross && { across: rulesFor(asks!) }) }
   })
 }
@@ -59,7 +61,8 @@ function wordsOf({ chat, input }: Pick<AgentStepRequest, 'chat' | 'input'>): str
 }
 const textsIn = (value: Json): string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(textsIn) : [])
 
-export function tablesText(all: readonly TablesOf[], { lookUp, isChat }: { lookUp: string | null; isChat: boolean }): string {
+/** The part of the instructions about them. `always`: so many letters at its beginning stay the same with other words. */
+export function tablesText(all: readonly TablesOf[], { lookUp, isChat }: { lookUp: string | null; isChat: boolean }): { text: string; always: number } {
   const tools = all.map(({ tool }) => `"${tool}"`).join(' and ')
   const across = all.filter((one) => one.across !== undefined)
   // with numbers over several sources there are more rules, and the others are among them
@@ -73,7 +76,13 @@ export function tablesText(all: readonly TablesOf[], { lookUp, isChat }: { lookU
   ]
   const given = all.filter(({ isGiven }) => isGiven).map(({ tool }) => `"${tool}"`)
   if (given.length > 0) more.push(GIVEN_RULE(given.join(' and '), isChat))
-  return [`# Questions about tables\n\nThis is for ${all.length === 1 ? 'the tool' : 'the tools'} ${tools}. ${rules}\n${more.join('\n')}`, ...all.map(({ tool, text }) => (all.length === 1 ? text : `# The tables of "${tool}"\n\n${text}`))].join('\n\n')
+  const head = `# Questions about tables\n\nThis is for ${all.length === 1 ? 'the tool' : 'the tools'} ${tools}. ${rules}\n${more.join('\n')}`
+  const headingOf = (tool: string): string => (all.length === 1 ? '' : `# The tables of "${tool}"\n\n`)
+  const first = all[0]?.always ?? 0
+  return {
+    text: [head, ...all.map(({ tool, text }) => `${headingOf(tool)}${text}`)].join('\n\n'),
+    always: first === 0 ? head.length : head.length + 2 + headingOf(all[0]!.tool).length + first,
+  }
 }
 
 const GIVEN_RULE = (tools: string, isChat: boolean): string =>

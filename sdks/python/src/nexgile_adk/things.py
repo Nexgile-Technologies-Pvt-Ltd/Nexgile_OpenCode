@@ -30,6 +30,7 @@ from nexgile_adk.entries import (
 from nexgile_adk.part import Day, Owner, Part, Used, place_of_caller, written
 
 __all__ = [
+    "BusinessYear",
     "KeyRule",
     "Match",
     "MatchSide",
@@ -37,6 +38,7 @@ __all__ = [
     "Thing",
     "ThingPart",
     "Word",
+    "business_year",
     "compared",
     "key_rule",
     "match",
@@ -257,6 +259,20 @@ def match(
     return Match(id, value, place_of_caller(), tuple(used.parts))
 
 
+@dataclass(frozen=True, slots=True)
+class BusinessYear:
+    value: Mapping[str, Json]
+
+
+def business_year(begins_in: int, *, called_after: Literal["start", "end"] | None = None) -> BusinessYear:
+    """The year by which the company counts begins on the first day of this month: ``business_year(10, called_after="end")`` begins in October.
+
+    ``called_after`` says which one people mean by "business year 2026": the one that begins in 2026 (``start``) or the one that ends in it
+    (``end``). Without it both years have to be said: 2025/26.
+    """
+    return BusinessYear(written(begins_in=begins_in, called_after=called_after))
+
+
 class Word(Part):
     __slots__ = ()
     kind: ClassVar[str] = "word"
@@ -273,6 +289,7 @@ def word(
     avoid: Sequence[str] | None = None,
     language: str | None = None,
     stands_for: Thing | Number | None = None,
+    year: BusinessYear | None = None,
     state: State = "draft",
     source: Source | Sequence[Source],
     owner: Owner,
@@ -290,13 +307,14 @@ def word(
             language="en", stands_for=customer, source=source("person", "The head of sales"), owner=role("sales-head"), valid_from="2027-01-01",
         )
 
-    ``also`` has other words that mean the same, and ``avoid`` has words that people should not use for it.
+    ``also`` has other words that mean the same, and ``avoid`` has words that people should not use for it. ``year`` is for the word of the
+    company for its :func:`business_year`, such as "Fiscal year". Such a word stands for nothing else.
     """
     used = Used()
     means = None if stands_for is None else {stands_for.kind: used.id(stands_for)}
     value = {
         **head_of(id, "a word", title, description),
-        **written(also=also, avoid=avoid, language=language, stands_for=means),
+        **written(also=also, avoid=avoid, language=language, stands_for=means, business_year=None if year is None else year.value),
         **rest_of(state, source, owner, valid_from, valid_until, approved, company_map),
     }
     return Word(id, value, place_of_caller(), tuple(used.parts))

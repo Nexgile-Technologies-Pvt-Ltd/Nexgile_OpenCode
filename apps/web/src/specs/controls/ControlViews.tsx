@@ -7,6 +7,7 @@
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONTROL_GAP_REASONS, CONTROL_STATES, type Control, type ControlCounts, type ControlGaps } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
@@ -36,7 +37,7 @@ function CountButtons<K extends string>({ label, all, counts, chosen, onChoose, 
         data-control-count={key ?? 'all'}
       >
         {words}
-        <span className="font-semibold tabular-nums" data-count={count}>{count}</span>
+        <span className="font-semibold tabular-nums" data-count={count}>{formatNumber(count)}</span>
       </button>
     )
   }

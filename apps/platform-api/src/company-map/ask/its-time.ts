@@ -11,8 +11,9 @@ const namesDays = (text: string): boolean => /\bduring\s*\(/i.test(text) || days
 export function isOfSomeTime(asked: string, at: number | null = null): boolean {
   // `turnover AS turnover_2022` is of no time
   const query = withPlainNames(asked)
-  const parsed = at === null ? null : parseQuery(query, { mayChoose: true })
-  if (!parsed?.ok) return namesDays(query)
+  const parsed = at === null ? null : parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  // `SELECT avg(turnover) FROM (SELECT …)`: the time stands inside, and holds for all that is made of its lines
+  if (!parsed?.ok || parsed.query.around) return namesDays(query)
   const { items, orderBy, having } = parsed.query
   // each column as it is written, and with it those that it names: `december / november AS growth`
   const own = new Set<number>([at!])
@@ -85,8 +86,8 @@ const A_TIME = /(\bduring\s*\([^()']*)'(?:[^']|'')*'|'\d{4}-\d\d(?:-\d\d)?(?:[T 
 
 /** "How many were it on 31 December, and how many a year before?": these columns count the same, and each of them at another time. */
 export function isOneAtTimes(query: string, columns: readonly number[]): boolean {
-  const parsed = parseQuery(query, { mayChoose: true })
-  if (!parsed.ok || columns.length < 2) return false
+  const parsed = parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  if (!parsed.ok || parsed.query.around || columns.length < 2) return false
   const written = columns.map((at) => { const one = parsed.query.items[at]; return one ? query.slice(one.from, one.to).replace(/\s+as\s+\S+\s*$/i, '').replace(/\s+/g, ' ').toLowerCase() : '' })
   return new Set(written).size === columns.length && new Set(written.map((text) => text.replace(A_TIME, (_, call?: string) => `${call ?? ''}''`))).size === 1
 }

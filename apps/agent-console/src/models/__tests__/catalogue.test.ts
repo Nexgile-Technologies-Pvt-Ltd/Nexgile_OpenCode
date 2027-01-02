@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  type AgentToChooseFor, amountIn, askedIn, byPlace, type Catalogue, comparedPackages, type ConnectionOfCatalogue, endingIn, foundIn, type ModelOfCatalogue, NOTHING_ASKED, type Numbers, pickedIn, placeOf,
+  type AgentToChooseFor, askedIn, byPlace, type Catalogue, comparedPackages, type ConnectionOfCatalogue, endingIn, foundIn, type ModelOfCatalogue, NOTHING_ASKED, type Numbers, pickedIn, placeOf,
   pricesOf, queryOf, readsIn, type ResultOfModel, testsOf, whyNot,
 } from '../catalogue.ts'
 import { taken } from '../pages/TakeModel.tsx'
+import { amountIn } from '../price.ts'
 import { type PlaceToTry, choiceToTry, readyIn, roleToTry, studioPath } from '../try.ts'
 
 const cost = (input: string, output: string, from: 'list' | 'settings' = 'list') => ({ input, output, from, changed: null })
@@ -68,7 +69,7 @@ describe('what somebody asks of a model', () => {
 describe('numbers as somebody types them', () => {
   test('amounts, with a point or a comma', () => {
     for (const [text, amount] of [['2.50', 2.5], ['2,50', 2.5], [' 3 ', 3], ['0', 0], ['', null]] as const) expect([text, amountIn(text)]).toEqual([text, amount])
-    for (const text of ['-1', '1e3', 'free', '1.2.3', '$3', '1234567890']) expect([text, amountIn(text)]).toEqual([text, NaN])
+    for (const text of ['-1', '1e3', 'free', '1.2.3', '$3', '1234567890', '1.000', '1,500']) expect([text, amountIn(text)]).toEqual([text, NaN])
   })
   test('tokens, with the separators of both languages and in short', () => {
     for (const [text, count] of [['200000', 200_000], ['200,000', 200_000], ['200.000', 200_000], ['200k', 200_000], ['1 M', 1_000_000], ['1.000.000', 1_000_000], ['', null]] as const) expect([text, readsIn(text)]).toEqual([text, count])

@@ -113,7 +113,7 @@ export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: 
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex items-center gap-2">
             <h2 id="specs-archived-heading" className="text-label-lg font-semibold">{t('specs.project.archived.title')}</h2>
-            {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-sunken px-2 py-0.5 text-caption text-secondary">{snapshot.items.length}</span>}
+            {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-sunken px-2 py-0.5 text-caption text-secondary">{formatNumber(snapshot.items.length)}</span>}
           </div>
           <p className="text-label-sm text-muted-foreground">{t(snapshot.items.every((item) => item.staysStored) ? 'specs.project.archived.descriptionSigned' : 'specs.project.archived.description')}</p>
         </div>
@@ -281,7 +281,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
           <div className={`grid items-center border-b border-border bg-sunken/60 px-4 py-3 text-label-sm font-medium text-muted-foreground ${PROJECT_COLUMNS}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 id="specs-projects-heading" className="text-label-lg font-semibold text-foreground">{t('specs.project.home.listLabel')}</h2>
-              {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption text-accent">{projects.length}</span>}
+              {snapshot.complete && !snapshot.truncated && snapshot.error === null && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-caption text-accent">{formatNumber(projects.length)}</span>}
               {hasSearch && (
                 <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:ms-2 sm:w-auto">
                   <LineSearch id="specs-projects-find" label={t('specs.menu.switcher.find')} placeholder={t('specs.menu.switcher.find')} value={look.q} maxLength={SEARCH_CHARS} autoComplete="off" onChange={event => setLook(now => ({ ...now, q: event.target.value }))} data-projects-find="" />

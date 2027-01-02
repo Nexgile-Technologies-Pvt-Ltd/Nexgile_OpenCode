@@ -68,7 +68,7 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       authz: VIEW,
       rateLimit: READS,
       audit: null,
-      handle: (ctx, { params }) => mapReviewers(orgScope(ctx).tx, params.projectId),
+      handle: (ctx, { params }) => mapReviewers(orgScope(ctx).tx, params.projectId, actorOf(ctx).userId),
     },
     'studio.map.get': {
       authz: VIEW,

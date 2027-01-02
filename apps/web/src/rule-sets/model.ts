@@ -7,6 +7,7 @@ import {
 import { PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
 import { bothHosts, bothLists, SHARING_ORDER, SIZE_ORDER } from '@nexgile/shared/rule-sets'
 import type { z } from 'zod'
+import { formatNumber } from '../format'
 import { globListProblem, linesOf, linesText } from '../settings/ai-settings-org-model'
 import { BUILT_IN_HOSTS } from '../settings/pages/network-model'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
@@ -176,7 +177,7 @@ export function problemsOf(form: SetForm, list: Pick<RuleSetList, 'items'>, setI
   }
   for (const kind of form.lists) {
     const lines = linesOf(kind === 'network' ? form.names.network.toLowerCase() : form.names[kind])
-    if (lines.length > RULE_SET_LIMITS.list) out[kind] = { key: 'web.settings.ruleSets.problem.tooMany', values: { max: RULE_SET_LIMITS.list, n: lines.length } }
+    if (lines.length > RULE_SET_LIMITS.list) out[kind] = { key: 'web.settings.ruleSets.problem.tooMany', values: { max: RULE_SET_LIMITS.list, n: formatNumber(lines.length) } }
     else if (kind === 'network') {
       const wrong = lines.find((line) => !RuleHost.safeParse(line).success)
       if (wrong !== undefined) out.network = { key: 'web.settings.ruleSets.problem.host', values: { host: wrong.slice(0, 80) } }

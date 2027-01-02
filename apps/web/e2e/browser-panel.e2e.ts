@@ -226,6 +226,7 @@ async function joinAs(
 
 /** Closes the members' browsers; their pages logged no error. */
 async function leave(members: Member[]): Promise<void> {
+  for (const member of members) member.guard.rest()
   for (const member of members) await member.context.close()
   for (const member of members) member.guard.check()
 }

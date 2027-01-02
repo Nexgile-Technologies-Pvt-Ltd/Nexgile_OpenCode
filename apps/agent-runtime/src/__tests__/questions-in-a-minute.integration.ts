@@ -114,7 +114,7 @@ test('80 cases at once: all end well in about the time that the account needs, a
   expect(account.taken).toBe(160)
   expect(bookings.booked.size).toBe(80)
   expect(seconds).toBeLessThan(60)
-  expect(await t.owner`select code from troubles where code like 'model.%'`).toEqual([])
+  expect([...(await t.owner`select code from troubles where code like 'model.%'`)]).toHaveLength(0)
   const { roles } = (await call('GET', '/models')).body
   expect(roles[0].models[0]).toMatchObject({ model: 'large', away: null })
 })
@@ -129,6 +129,8 @@ test('the page of a run says that it waits for its turn, and since when. With th
   await until('some wait for their turn', async () => (await waits()).filter(({ about }) => about === 'model').length > 2, 20_000)
   const [one] = (await waits()).filter(({ about }) => about === 'model')
   expect(one).toMatchObject({ about: 'model', role: null, people: [], name: null, key: null, until: null, pages: null })
+  // and of nothing else, such as a time at which somebody has to do something
+  expect((await waits()).filter(({ about }) => about !== 'model')).toEqual([])
   expect(one!.id).toContain('/model-1')
   expect(Math.abs(Date.parse(one!.since) - Date.now())).toBeLessThan(60_000)
   const { runs } = (await call('GET', '/runs?limit=20')).body

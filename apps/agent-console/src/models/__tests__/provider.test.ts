@@ -21,6 +21,7 @@ describe('what the settings have for a form', () => {
   })
   test('what is as usual is left out, and so is what belongs to another way or was typed before the choice changed', () => {
     const more = { api: 'responses', apiVersion: 'v1', firstAnswerWithin: '120', nextPieceWithin: '30', labels: ' eu,  no-training ' }
+    expect(valueOf(azure({ fields: { ...more, nextPieceWithin: '1,800' } }))).toMatchObject({ nextPieceWithin: 1800 })
     expect(valueOf(azure({ fields: more }))).toEqual({ kind: 'azure-openai', address: ADDRESS, access: 'machine', labels: ['eu', 'no-training'], nextPieceWithin: 30 })
     expect(valueOf(azure({ way: 'key', fields: { identity: 'id-1', tenant: 't-1', signInAddress: ADDRESS, audience: ADDRESS } }))).toEqual({ kind: 'azure-openai', address: ADDRESS, key: 'stored' })
     expect(valueOf(azure({ fields: { api: 'chat', apiVersion: '2025-04-01-preview', audience: ADDRESS, signInAddress: ADDRESS } }))).toEqual({ kind: 'azure-openai', address: ADDRESS, access: 'machine', api: 'chat', signInAddress: ADDRESS })

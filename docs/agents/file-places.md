@@ -124,7 +124,7 @@ contracts:
 - To write, the application at Microsoft needs the **delegated** permission `Sites.ReadWrite.All` or `Files.ReadWrite.All`. The person still gets no more rights than they have. Without `may_write`, a scope that could write is refused.
 - A file goes up in parts of 5 MB ([Microsoft Graph](https://learn.microsoft.com/en-us/graph/api/driveitem-createuploadsession), read on 28 December 2026). It stands in the folder only when the last part is there, so nobody finds half a file.
 - SharePoint writes the fields of a library into Word, Excel and PowerPoint files that arrive. Such a file has other bytes there than here, and a note says so.
-- A file that somebody has open or has checked out is not replaced: the step says that it is locked.
+- A file that somebody has open or has checked out is not replaced. The case [waits until they are done](gateway.md#when-somebody-has-it-open), for a day at most.
 
 ## SFTP
 

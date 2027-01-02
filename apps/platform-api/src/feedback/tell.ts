@@ -87,7 +87,7 @@ export interface Audience {
 
 /** Whether the life already covers the report: it was there when the theme became live, or its version is older than the fix. */
 function isCovered(life: LifeRow, r: Pick<ReportRow, 'createdAt' | 'metadata'>): boolean {
-  const known = Math.max(new Date(life.liveAt).getTime(), life.source === 'person' ? new Date(life.madeAt).getTime() : 0)
+  const known = new Date(life.source === 'person' ? life.madeAt : life.liveAt).getTime()
   return new Date(r.createdAt).getTime() <= known || isBefore(reportVersion(r.metadata), life.version)
 }
 

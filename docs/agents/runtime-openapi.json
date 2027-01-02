@@ -27717,7 +27717,7 @@
           "200": {
             "description": "An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).",
             "content": {
-              "application/a2a+json": {
+              "application/json": {
                 "schema": {}
               },
               "text/event-stream": {
@@ -31972,6 +31972,13 @@
                             ],
                             "format": "date-time"
                           },
+                          "lastSeenOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
                           "absence": {
                             "type": [
                               "object",
@@ -32084,6 +32091,7 @@
                           "email",
                           "addressTakenAt",
                           "lastSeenAt",
+                          "lastSeenOn",
                           "absence",
                           "roles"
                         ]
@@ -32377,6 +32385,13 @@
                               "null"
                             ],
                             "format": "date-time"
+                          },
+                          "lastSeenOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
                           }
                         },
                         "required": [
@@ -32384,7 +32399,8 @@
                           "name",
                           "shownName",
                           "email",
-                          "lastSeenAt"
+                          "lastSeenAt",
+                          "lastSeenOn"
                         ]
                       }
                     }
@@ -38242,12 +38258,17 @@
                                     "given"
                                   ]
                                 }
+                              },
+                              "unnamed": {
+                                "type": "integer",
+                                "format": "int64"
                               }
                             },
                             "required": [
                               "count",
                               "limit",
-                              "those"
+                              "those",
+                              "unnamed"
                             ]
                           }
                         },
@@ -79478,6 +79499,24 @@
                               "null"
                             ]
                           },
+                          "release": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "package": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "package",
+                              "version"
+                            ]
+                          },
                           "byName": {
                             "type": [
                               "string",
@@ -79541,6 +79580,7 @@
                           "at",
                           "until",
                           "plan",
+                          "release",
                           "byName",
                           "openRuns",
                           "waitingRuns",
@@ -79548,10 +79588,82 @@
                           "remindedAt"
                         ]
                       }
+                    },
+                    "over": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "stopId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "covers": {
+                            "type": "string",
+                            "enum": [
+                              "run",
+                              "agent",
+                              "workflow",
+                              "release",
+                              "tool",
+                              "connection",
+                              "model",
+                              "area"
+                            ]
+                          },
+                          "id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "release": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "package": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "package",
+                              "version"
+                            ]
+                          },
+                          "endedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "waiting": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "stuck": {
+                            "type": "integer",
+                            "format": "int64"
+                          }
+                        },
+                        "required": [
+                          "stopId",
+                          "covers",
+                          "id",
+                          "release",
+                          "endedAt",
+                          "waiting",
+                          "stuck"
+                        ]
+                      }
                     }
                   },
                   "required": [
-                    "stops"
+                    "stops",
+                    "over"
                   ]
                 }
               }
@@ -80234,7 +80346,7 @@
           "stops"
         ],
         "operationId": "stops.lift",
-        "summary": "Takes a stop away. What waited goes on by itself, unless another stop covers it.",
+        "summary": "Takes a stop away. What waited goes on by itself, unless another stop covers it: with the release that it began with, or with \"waiting\": \"today\" each case as a new run with the release that new runs take, at the step at which it waits.",
         "description": "Needs the role operator in the area.",
         "parameters": [
           {
@@ -80267,6 +80379,13 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 2000
+                  },
+                  "waiting": {
+                    "type": "string",
+                    "enum": [
+                      "same",
+                      "today"
+                    ]
                   }
                 },
                 "required": [
@@ -81304,6 +81423,894 @@
           },
           {
             "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/stops/{stop}/cases": {
+      "get": {
+        "tags": [
+          "stops"
+        ],
+        "operationId": "stops.cases",
+        "summary": "The cases that wait at a stop, the oldest first, or with \"late\" those whose time was over while they waited there, the newest first. Also of a stop that is over: what was late there can still begin again.",
+        "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stop",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "list",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "waiting",
+              "type": "string",
+              "enum": [
+                "waiting",
+                "late"
+              ]
+            }
+          },
+          {
+            "name": "run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 25000
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stop": {
+                      "type": "object",
+                      "properties": {
+                        "stopId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "covers": {
+                          "type": "string",
+                          "enum": [
+                            "run",
+                            "agent",
+                            "workflow",
+                            "release",
+                            "tool",
+                            "connection",
+                            "model",
+                            "area",
+                            "runtime"
+                          ]
+                        },
+                        "id": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "release": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "package": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "package",
+                            "version"
+                          ]
+                        },
+                        "form": {
+                          "type": "string",
+                          "enum": [
+                            "pause",
+                            "end"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "by": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ]
+                        },
+                        "at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "stopId",
+                        "covers",
+                        "id",
+                        "release",
+                        "form",
+                        "reason",
+                        "by",
+                        "at",
+                        "until"
+                      ]
+                    },
+                    "holds": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "all",
+                        "old",
+                        null
+                      ]
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "waiting": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "old": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "line": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "talks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "oldTalks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "firstEndsAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        },
+                        "late": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "waiting",
+                        "old",
+                        "line",
+                        "talks",
+                        "oldTalks",
+                        "firstEndsAt",
+                        "late"
+                      ]
+                    },
+                    "today": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "version"
+                        ]
+                      }
+                    },
+                    "cases": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "run": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "caseKey": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "package": {
+                            "type": "string"
+                          },
+                          "workflow": {
+                            "type": "string"
+                          },
+                          "workflowTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "isOld": {
+                            "type": "boolean"
+                          },
+                          "startedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "deadline": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          },
+                          "said": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "release": {
+                                "type": "string",
+                                "enum": [
+                                  "same",
+                                  "today"
+                                ]
+                              },
+                              "passes": {
+                                "type": "boolean"
+                              },
+                              "by": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "why": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "on_its_way",
+                                  "done",
+                                  "not_possible"
+                                ]
+                              },
+                              "again": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              },
+                              "problem": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "step": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "release",
+                              "passes",
+                              "by",
+                              "at",
+                              "why",
+                              "state",
+                              "again",
+                              "problem",
+                              "step"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "run",
+                          "caseKey",
+                          "subject",
+                          "package",
+                          "workflow",
+                          "workflowTitle",
+                          "version",
+                          "isOld",
+                          "startedAt",
+                          "since",
+                          "deadline",
+                          "said"
+                        ]
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "stop",
+                    "holds",
+                    "counts",
+                    "today",
+                    "cases",
+                    "next"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "approver",
+          "operator",
+          "auditor",
+          "administrator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/stops/{stop}/cases/go": {
+      "post": {
+        "tags": [
+          "stops"
+        ],
+        "operationId": "stops.cases_go",
+        "summary": "Cases at a stop go on: these ones, the first ones, or all of them. With \"passes\" the stop holds them no longer and all others still wait. Without it they wait on with their whole time again. Those of the list \"late\" begin again at the step at which they stood. A program does it within moments.",
+        "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stop",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "list": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "late"
+                    ]
+                  },
+                  "runs": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "first": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "all": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "release": {
+                    "type": "string",
+                    "enum": [
+                      "same",
+                      "today"
+                    ]
+                  },
+                  "passes": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "list",
+                  "release",
+                  "passes",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "asked": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "asked"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ],
+        "x-feature": "flows"
+      }
+    },
+    "/api/v1/areas/{area}/stops/{stop}/cases/by-hand": {
+      "post": {
+        "tags": [
+          "stops"
+        ],
+        "operationId": "stops.cases_by_hand",
+        "summary": "Somebody has done these cases by hand, so they end, and say so. The agent does not do them a second time.",
+        "description": "Needs the role operator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stop",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "runs": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "runs",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ended": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "ended"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
           }
         ],
         "x-roles": [
@@ -180215,6 +181222,37 @@
                         "description": "Anything."
                       }
                     },
+                    "stopped": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "form": {
+                          "type": "string",
+                          "enum": [
+                            "pause",
+                            "end"
+                          ]
+                        },
+                        "since": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "until": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "form",
+                        "since",
+                        "until"
+                      ]
+                    },
                     "needsPerson": {
                       "type": [
                         "object",
@@ -180555,6 +181593,7 @@
                     "workflowTitle",
                     "description",
                     "input",
+                    "stopped",
                     "needsPerson",
                     "isInYourName",
                     "files",
@@ -206512,6 +207551,37 @@
                                 "choices"
                               ]
                             }
+                          },
+                          "stopped": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "form": {
+                                "type": "string",
+                                "enum": [
+                                  "pause",
+                                  "end"
+                                ]
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "until": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "form",
+                              "since",
+                              "until"
+                            ]
                           }
                         },
                         "required": [
@@ -206520,7 +207590,8 @@
                           "title",
                           "description",
                           "examples",
-                          "keepMs"
+                          "keepMs",
+                          "stopped"
                         ]
                       }
                     },
@@ -206594,7 +207665,8 @@
                       "examples": [
                         "Where is my new laptop?"
                       ],
-                      "keepMs": 2592000000
+                      "keepMs": 2592000000,
+                      "stopped": null
                     }
                   ],
                   "files": {
@@ -232713,7 +233785,10 @@
                             ]
                           },
                           "decided": {
-                            "type": "integer",
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
                             "format": "int64"
                           },
                           "holds": {
@@ -235227,6 +236302,292 @@
           "administrator"
         ],
         "x-feature": "runs"
+      }
+    },
+    "/api/v1/areas/{area}/asked-often": {
+      "get": {
+        "tags": [
+          "approvals"
+        ],
+        "operationId": "approvals.asked_often",
+        "summary": "Which rules ask people for approvals, the one that asks most first: how often people said yes and no, and how many of them were up to an amount. Of the last 90 days, when no number is given. Without tests. It names no person and no case.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 366
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "isCut": {
+                      "type": "boolean"
+                    },
+                    "counted": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "format": "int64"
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "packageTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "workflow": {
+                            "type": "string"
+                          },
+                          "workflowTitle": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "rule": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "when": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "asked": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "yes": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "no": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "wanted": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "nobody": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "withdrawn": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "waiting": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "format": "int64"
+                          },
+                          "amounts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "upTo": {
+                                        "type": "string"
+                                      },
+                                      "decided": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "format": "int64"
+                                      },
+                                      "no": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "format": "int64"
+                                      }
+                                    },
+                                    "required": [
+                                      "upTo",
+                                      "decided",
+                                      "no"
+                                    ]
+                                  }
+                                }
+                              },
+                              "required": [
+                                "currency",
+                                "steps"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "packageTitle",
+                          "workflow",
+                          "workflowTitle",
+                          "rule",
+                          "title",
+                          "when",
+                          "asked",
+                          "yes",
+                          "no",
+                          "wanted",
+                          "nobody",
+                          "withdrawn",
+                          "waiting",
+                          "amounts"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "from",
+                    "to",
+                    "isCut",
+                    "counted",
+                    "rules"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ]
       }
     },
     "/api/v1/areas/{area}/runs/rows": {
@@ -243201,6 +244562,9 @@
                             ],
                             "format": "date-time"
                           },
+                          "isFarAbove": {
+                            "type": "boolean"
+                          },
                           "run": {
                             "type": "string",
                             "minLength": 1,
@@ -243235,6 +244599,7 @@
                           "isOwn",
                           "hasSaidYes",
                           "goesAt",
+                          "isFarAbove",
                           "run",
                           "caseKey",
                           "subject",
@@ -245065,6 +246430,47 @@
                         "null"
                       ]
                     },
+                    "farAbove": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string",
+                            "enum": [
+                              "amount",
+                              "currency",
+                              "people",
+                              "records"
+                            ]
+                          },
+                          "before": {
+                            "type": "integer",
+                            "format": "int64"
+                          },
+                          "highest": {
+                            "type": "string"
+                          },
+                          "half": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "since": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "what",
+                          "before",
+                          "highest",
+                          "half",
+                          "since"
+                        ]
+                      }
+                    },
                     "notReached": {
                       "type": "array",
                       "items": {
@@ -246261,6 +247667,7 @@
                     "standInAskedAt",
                     "passedOn",
                     "handedOverBy",
+                    "farAbove",
                     "notReached",
                     "askedAt",
                     "until",
@@ -248778,6 +250185,47 @@
                             "null"
                           ]
                         },
+                        "farAbove": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "amount",
+                                  "currency",
+                                  "people",
+                                  "records"
+                                ]
+                              },
+                              "before": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "highest": {
+                                "type": "string"
+                              },
+                              "half": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "before",
+                              "highest",
+                              "half",
+                              "since"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -249974,6 +251422,7 @@
                         "standInAskedAt",
                         "passedOn",
                         "handedOverBy",
+                        "farAbove",
                         "notReached",
                         "askedAt",
                         "until",
@@ -251812,6 +253261,47 @@
                             "null"
                           ]
                         },
+                        "farAbove": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "amount",
+                                  "currency",
+                                  "people",
+                                  "records"
+                                ]
+                              },
+                              "before": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "highest": {
+                                "type": "string"
+                              },
+                              "half": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "before",
+                              "highest",
+                              "half",
+                              "since"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -253008,6 +254498,7 @@
                         "standInAskedAt",
                         "passedOn",
                         "handedOverBy",
+                        "farAbove",
                         "notReached",
                         "askedAt",
                         "until",
@@ -254827,6 +256318,47 @@
                             "null"
                           ]
                         },
+                        "farAbove": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "what": {
+                                "type": "string",
+                                "enum": [
+                                  "amount",
+                                  "currency",
+                                  "people",
+                                  "records"
+                                ]
+                              },
+                              "before": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "highest": {
+                                "type": "string"
+                              },
+                              "half": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "since": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "what",
+                              "before",
+                              "highest",
+                              "half",
+                              "since"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -256023,6 +257555,7 @@
                         "standInAskedAt",
                         "passedOn",
                         "handedOverBy",
+                        "farAbove",
                         "notReached",
                         "askedAt",
                         "until",
@@ -274943,7 +276476,7 @@
           "200": {
             "description": "An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).",
             "content": {
-              "application/a2a+json": {
+              "application/json": {
                 "schema": {}
               },
               "text/event-stream": {

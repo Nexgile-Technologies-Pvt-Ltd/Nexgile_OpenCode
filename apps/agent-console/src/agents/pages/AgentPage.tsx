@@ -25,7 +25,7 @@ import { dollarsIn, type Agent, type Limit, type Problem, type StopTarget, type 
 import { ClosedBases } from './ClosedBases.tsx'
 import { AgentState } from './AgentList.tsx'
 import { StopButton } from './StopButton.tsx'
-import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
+import { maySetStops, StopsLeftOver, StopsThatHold, useStops } from './StopsThatHold.tsx'
 
 const EVERY_MS = 5000
 /** Six numbers of the runs in which this agent worked, only in areas that have the part `runs`. */
@@ -65,6 +65,7 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
               <StopsThatHold area={area} stops={holding} names={names} at={stops.at} refresh={refresh} />
             </Section>
           )}
+          <StopsLeftOver area={area.id} over={(stops.data?.over ?? []).filter((stop) => stop.covers === 'agent' && stop.id === agent.id)} names={names} />
           <Head agent={agent} />
           {isHere({ feature: 'runs' }, area) && <OpenPage page={CARDS} area={area} only={{ package: name, agent: id }} />}
           {agent.door && <Door door={agent.door} />}

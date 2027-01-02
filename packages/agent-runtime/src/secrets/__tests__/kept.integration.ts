@@ -191,6 +191,23 @@ test('a new one with the one before beside it: both are there until the time is 
   ])
 })
 
+test('a secret of before ends at the moment in which somebody gives the same connection a new one: nobody waits for the other one', async () => {
+  const kept = overlapping()
+  await kept.put('finance', 'ledger', 'first', OLIVIA)
+  await kept.put('finance', 'ledger', 'second', OLIVIA, { oldUntil: inDays(1) })
+  await clock.advance(2 * DAY)
+  const { ended } = await sql.begin(async (tx) => {
+    // the area first, and then the secret, as whoever gives one does it
+    await tx`select 1 from areas where id = 'finance' for no key update`
+    const ended = kept.endOldOnes('finance')
+    while ((await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+    await tx`select 1 from secrets where name = 'ledger' for update`
+    return { ended }
+  })
+  await ended
+  expect(await sql`select old_ciphertext is null as gone from secrets where name = 'ledger'`).toEqual([{ gone: true }] as never)
+})
+
 test('without a word about it the one before ends at once, and an administrator can end it sooner', async () => {
   const kept = overlapping()
   await kept.put('finance', 'ledger', 'first', OLIVIA)

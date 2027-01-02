@@ -160,7 +160,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
         case 'failed':
           // That a system takes no more calls for now says nothing about this case. It waits, and that is no failed attempt
           if (isBusy(result.code) && busyMs < longestBusyMs(result.code)) {
-            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseAfter(result.code))))
+            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseAfter(result.code))), result.code)
             return { busy: result.code }
           }
           throw new StepProblem(result.code, result.message, true)

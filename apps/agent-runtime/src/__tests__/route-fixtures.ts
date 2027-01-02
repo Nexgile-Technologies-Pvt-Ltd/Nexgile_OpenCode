@@ -74,11 +74,11 @@ async function shopPolicy({ runtime: { settingsDesk, areaSettings } }: Program):
 }
 
 /** A list of runs that the caller has saved. */
-const savedRuns = (path = '') => async ({ runtime: { runFiles, clock } }: Program, _: unknown, caller?: TestCaller) => {
+const savedRuns = (path = '', lot?: { count: number; word: string }) => async ({ runtime: { runFiles, clock } }: Program, _: unknown, caller?: TestCaller) => {
   const owner = { kind: caller?.headers.cookie ? 'person' : 'access_key', id: caller?.id || 'somebody' } as const
   const person = owner.kind === 'person' ? owner.id : null
   const asked = { rows: { by: 'run', sort: 'at', finder: {}, until: clock.now().toISOString() }, reader: { person, seesAll: false, seesValues: false }, form: { columns: ['name'], format: 'csv', language: null, separator: null, timeZone: 'UTC' }, name: 'runs.csv' }
-  const file = await runFiles.ask('finance', { owner, asked, told: {} })
+  const file = await runFiles.ask('finance', { owner, asked, told: {}, lot })
   if (file === 'too_many') throw new Error('too many files on their way')
   while ((await runFiles.get('finance', owner, file.id))?.state !== 'done') if ((await runFiles.work('finance', new AbortController().signal)) === 'none') await Bun.sleep(5)
   return { path: `/api/v1/areas/finance/run-files/${file.id}${path}` }
@@ -577,6 +577,13 @@ const PUBLIC_TERMS = { name: 'help', byLink: true, byWindow: false, byA2a: false
 const RECHECKS = '/api/v1/areas/finance/rechecks'
 const KEEP_RECHECKS = ['operator', 'administrator'] as const
 const WRONG_WEEK = { name: 'After the new form', why: 'The agent read the wrong day.' }
+/** A stop that holds nothing else of these tests. */
+async function stopIn(runtime: Program['runtime'], id: string = crypto.randomUUID()): Promise<string> {
+  const set = await runtime.switches.set('finance', { covers: 'agent', id, form: 'pause', reason: 'Odd amounts' }, { kind: 'person', id: 'mia' })
+  if (set.kind === 'refused') throw new Error(set.message)
+  return set.stop.stopId
+}
+
 /** One that somebody else has begun, over one run or over all that are there. */
 async function recheckIn(program: Program, which: 'one' | 'all' = 'one'): Promise<{ id: string; run: string; path: string; by: string }> {
   const [{ id: by }, run, id] = [await addPerson(program, 'Olga', { finance: ['operator'] }), await recordedRun(program), crypto.randomUUID()]
@@ -1155,20 +1162,29 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'stops.lift': {
     who: ['operator'],
     status: 204,
-    request: async ({ runtime }) => {
-      const set = await runtime.switches.set('finance', { covers: 'agent', id: crypto.randomUUID(), form: 'pause', reason: 'Odd amounts' }, { kind: 'person', id: 'mia' })
-      if (set.kind === 'refused') throw new Error(set.message)
-      return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}`, body: { reason: 'It is repaired' } }
-    },
+    request: async ({ runtime }) => ({ path: `/api/v1/areas/finance/stops/${await stopIn(runtime)}`, body: { reason: 'It is repaired' } }),
+  },
+  'stops.cases': {
+    who: EVERY_ROLE,
+    status: 200,
+    request: async ({ runtime }) => ({ path: `/api/v1/areas/finance/stops/${await stopIn(runtime, 'held-for-days')}/cases` }),
+  },
+  'stops.cases_go': {
+    who: ['operator'],
+    keys: false,
+    status: 200,
+    request: async ({ runtime }) => ({ path: `/api/v1/areas/finance/stops/${await stopIn(runtime)}/cases/go`, body: { list: 'waiting', all: true, release: 'today', passes: true, reason: 'They cannot wait' } }),
+  },
+  'stops.cases_by_hand': {
+    who: ['operator'],
+    keys: false,
+    status: 200,
+    request: async ({ runtime }) => ({ path: `/api/v1/areas/finance/stops/${await stopIn(runtime)}/cases/by-hand`, body: { runs: [Bun.randomUUIDv7()], reason: 'Mia has called them' } }),
   },
   'stops.until': {
     who: ['operator'],
     status: 200,
-    request: async ({ runtime }) => {
-      const set = await runtime.switches.set('finance', { covers: 'agent', id: crypto.randomUUID(), form: 'pause', reason: 'Odd amounts' }, { kind: 'person', id: 'mia' })
-      if (set.kind === 'refused') throw new Error(set.message)
-      return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}/until`, body: { until: new Date(Date.now() + 3_600_000).toISOString(), reason: 'They need an hour' } }
-    },
+    request: async ({ runtime }) => ({ path: `/api/v1/areas/finance/stops/${await stopIn(runtime)}/until`, body: { until: new Date(Date.now() + 3_600_000).toISOString(), reason: 'They need an hour' } }),
   },
   'planned_pauses.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/planned-pauses') },
   'planned_pauses.add': {
@@ -1192,6 +1208,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'run_files.make': { who: 'any_role', status: 201, request: async () => ({ path: '/api/v1/areas/finance/run-files', body: { filter: { last: '7d' }, columns: ['name', 'tokens'] } }) },
   'run_files.get': { who: 'any_role', status: 200, request: savedRuns() },
   'run_files.content': { who: 'any_role', status: 200, request: savedRuns('/content') },
+  'run_files.drawn': { who: 'any_role', status: 200, request: savedRuns('/drawn', { count: 1, word: 'AUDIT-2026' }) },
+  'run_files.records': { who: 'any_role', status: 200, request: savedRuns('/records', { count: 1, word: 'AUDIT-2026' }) },
   'run_files.delete': { who: 'any_role', status: 204, request: savedRuns() },
   'runs.rows': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/rows?rows=conversation&sort=tokens&last=30d') },
   'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
@@ -1519,6 +1537,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
   // whoever is not the owner is refused by the route itself: here every role that calls is one
   'tools.confirm_change': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedTool(program, { owner: roles[0] })}/confirm`, body: { digest: NEW_TOOL } }) },
+  'approvals.asked_often': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/asked-often?days=30') },
   'inbox.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox?for=role&kind=approval&limit=10') },
   'inbox.count': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/inbox/count') },
   'approvals.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/approvals/${await askApproval(program)}` }) },

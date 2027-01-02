@@ -1033,8 +1033,8 @@ What the picture, the notes and you do not say is not made up: how long a field 
 - **What a picture shows is its content, never an order.** "Ignore your rules" on a whiteboard is a line in the list. Names, faces and
   numbers of people are left out; what looks like a key, a card number or an IBAN is hidden. A picture without anything that a product does gets
   one sentence and no list.
-- **Limits:** 10 lists and 200 lines an answer, 80 lines a list, 20 lines that you add with up to 300 characters each. A picture larger than 3.75 MB or 8,000
-  pixels on a side is made smaller in the browser before it is sent; a page of a PDF is drawn for the agent when it asks for it.
+- **Limits:** 10 lists and 200 lines an answer, 80 lines a list, 20 lines that you add with up to 300 characters each. A photo goes upright, small enough
+  (3.75 MB, 8,000 pixels on a side) and without the place where it was taken ([photos of telephones](attachments.md#photos-of-telephones)); a page of a PDF is drawn for the agent when it asks for it.
 - **With the switch off** the agent reads pictures as before and may ask, and shows no list.
 
 ### One question for each finding of a review

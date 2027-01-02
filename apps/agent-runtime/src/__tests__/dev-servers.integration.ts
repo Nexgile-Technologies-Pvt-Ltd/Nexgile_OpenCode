@@ -38,8 +38,8 @@ function withPrograms(name: string): string {
   change(join(folder, 'ontology/actions/book-refund.yaml'), 'key_sent_as: { header: Idempotency-Key }', 'key_sent_as: { field: key }')
   change(join(folder, '.nexgile-dev.yaml'), /connections:\n {2}ledgerly.*\n/.exec(readFileSync(join(folder, '.nexgile-dev.yaml'), 'utf8'))![0], `features: [mcp, settings]
 connections:
-  desk: { kind: mcp, program: { command: ["${process.execPath}", "${DESK}", older] } }
-  books: { kind: mcp, program: { command: ["${process.execPath}", "${DESK}", newer], env: [DESK_KEY] }, settings: { allow: { tools: [get_refund, book_refund] } } }
+  desk: { kind: mcp, program: { command: ['${process.execPath}', '${DESK}', older] } }
+  books: { kind: mcp, program: { command: ['${process.execPath}', '${DESK}', newer], env: [DESK_KEY] }, settings: { allow: { tools: [get_refund, book_refund] } } }
 `)
   return folder
 }
@@ -119,7 +119,7 @@ test('a program that is not there, or is written down wrongly, stops nothing els
   expect(exit).toBe(1)
   expect(error).toContain('The variable NOT_THERE is empty or not set.')
   change(settings, ', env: [NOT_THERE]', '')
-  change(settings, `command: ["${process.execPath}", "${DESK}", newer]`, 'command: [no-such-program]')
+  change(settings, `command: ['${process.execPath}', '${DESK}', newer]`, 'command: [no-such-program]')
   const dev = folders.start(folder)
   await dev.line(/^The program of "books" cannot be started: there is no program "no-such-program"\. It is started again when a run needs it\.$/)
   await dev.line(LINK)

@@ -1,6 +1,7 @@
 /**
  * `areas/<area>/runs`: the list. `runs/<run>`, with the depth behind it: one run. `runs/<run>/actions/<receipt>`: one action of it, and
- * the way to take it back. `runs/<run>/repeat?step=<key>`: what would happen when it is repeated from a step, and the button (docs/agents/repeat.md). `runs/<run>/files/<file>/<page>`: a file of its case. `runs/compare/<run>/<run>`: two of them side by side. `runs/drawn/<file>`: those that were drawn by lot, and `runs/drawn/<file>/print/<part>` all of them on paper (docs/agents/console.md).
+ * the way to take it back. `runs/<run>/repeat?step=<key>`: what would happen when it is repeated from a step, and the button (docs/agents/repeat.md). `runs/<run>/files/<file>/<page>`: a file of its case. `runs/compare/<run>/<run>`: two of them side by side (docs/agents/console.md).
+ * `runs/stopped/<stop>`: the cases that wait at a stop (docs/agents/stops.md#cases-that-wait).
  * `runs/recheck?…`, `runs/rechecks` and `runs/rechecks/<recheck>`: people look again at runs that are done already (docs/agents/rechecks.md).
  */
 import { withLateTexts } from '../i18n/index.ts'
@@ -20,6 +21,8 @@ const DRAWN = { path: 'runs/drawn', load: async () => (await withLateTexts(impor
 
 const RECHECKS = { path: 'runs/rechecks', load: async () => (await withLateTexts(import('../rechecks/Rechecks.tsx'), 'rechecks')).Rechecks }
 const RECHECK = { path: 'runs/recheck', load: async () => (await withLateTexts(import('../rechecks/RecheckPage.tsx'), 'content.harm', 'content.kind', 'content.mark', 'rechecks', 'runs.asker', 'runs.fact', 'runs.find', 'runs.head', 'runs.problem', 'severity')).RecheckPage }
+/** Whoever reads a message about a stop comes to it, also where the area has no search for its runs. */
+const STOPPED = { path: 'runs/stopped', load: async () => (await withLateTexts(import('../stopped/StoppedCases.tsx'), 'agents.stop', 'repeat', 'stopped', 'stopped.version')).StoppedCases }
 /** Only an operator begins one. */
 const BEGIN = { path: 'runs/recheck/begin', load: async () => (await withLateTexts(import('../rechecks/Begin.tsx'), 'content.harm', 'content.kind', 'content.mark', 'rechecks', 'runs.asker', 'runs.fact', 'runs.find', 'runs.problem', 'severity')).Begin }
 
@@ -31,6 +34,7 @@ export function Runs(props: ConsolePageProps) {
   const [run, depth = '', receipt] = rest
   if (depth === 'actions' && receipt !== undefined) return <OpenPage key={receipt} page={ACTION} area={area} receipt={receipt} />
   if (depth === 'repeat' && run !== undefined && mayRepeat(area)) return <OpenPage key={rest.join('/')} page={REPEAT} area={area} run={run} />
+  if (run === 'stopped' && depth !== '') return <OpenPage key={depth} page={STOPPED} {...props} />
   const findsByAll = isHere({ feature: 'runs' }, area)
   if (findsByAll && run === 'compare' && receipt !== undefined) return <OpenPage key={rest.join('/')} page={COMPARE} {...props} />
   if (findsByAll && run === 'recheck') return <OpenPage key={BEGIN.path} page={BEGIN} {...props} />

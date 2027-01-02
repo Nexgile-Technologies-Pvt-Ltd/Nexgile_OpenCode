@@ -59,6 +59,7 @@ const isKept = (kept: unknown): boolean => isGroup(kept) && isGroup(kept.spots) 
 function store(): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify([...entries()].slice(-MOST)))
+    window.sessionStorage.setItem(LAST, JSON.stringify([current, window.location.pathname, window.history.length]))
   } catch {
     // A browser that keeps nothing: a reload begins at the top
   }
@@ -72,6 +73,25 @@ const nameEntry = (name: string): void => window.history.replaceState({ ...(wind
 let made = 0
 /** The entry of the history that the page belongs to, its path, and how many sheets are open in it. */
 let [current, path, sheets] = ['', '', 0]
+
+/** The entry of the history that this tab showed last, its path, and how long the history was. */
+const LAST = 'nexgile.studio.place-last'
+/** From here on a browser takes the oldest entry away for each new one, and the length says nothing any more. */
+const LONGEST = 50
+/**
+ * A reload without a connection ends at a page of the browser, and the entry of its history loses its state there. The reload after it is
+ * still the same visit, so it gets its name again, before the first list asks. Whoever comes by a link has a history that is longer.
+ */
+function nameAgain(): void {
+  if (inState() !== null || window.history.length >= LONGEST) return
+  try {
+    const [name, where, length] = JSON.parse(window.sessionStorage.getItem(LAST) ?? '[]') as unknown[]
+    if (typeof name === 'string' && where === window.location.pathname && length === window.history.length) nameEntry(name)
+  } catch {
+    // Nothing was kept: the visit begins at the top
+  }
+}
+if (typeof window !== 'undefined') nameAgain()
 const sheetsNow = (): number => Number((window.history.state as { sheetSteps?: unknown } | null)?.sheetSteps) || 0
 
 /** What a page scrolls in and the next page may keep, however far down the one before was: the shell's `main`, and the part below the bar of a project's page. */
@@ -141,6 +161,9 @@ const linksTo = (href: string, list?: string): HTMLElement[] => [...document.que
 const isMenu = (one: HTMLDetailsElement): boolean => [...one.children].some((part) => getComputedStyle(part).position === 'absolute')
 
 const values = new Map<string, () => unknown>()
+/** What this entry of the history had, and the names of the lists that came since: one that did not come has still to find its own the next time. */
+let had: Kept['values'] = {}
+const came = new Set<string>()
 function leave(): void {
   const link = document.activeElement?.closest<HTMLAnchorElement>(`:is(${LISTS}) a[href]`)
   const href = link?.getAttribute('href')
@@ -150,7 +173,7 @@ function leave(): void {
     spots: { ...Object.fromEntries(all.map((list) => [nameOf(list), spotOf(list)])), ...Object.fromEntries(waiting?.spots ?? []) },
     unfolded: [...new Set([...all.flatMap((list) => [...folds(list)].flatMap(([name, one]) => (one.open && !isMenu(one) ? [name] : []))), ...(waiting?.unfolded ?? [])])],
     ...(link && href ? { link: href, linkIn: listOf(link), linkAt: linksTo(href, listOf(link)).indexOf(link) } : { link: waiting?.link ?? null, linkIn: waiting?.linkIn, linkAt: waiting?.linkAt }),
-    values: Object.fromEntries([...values].map(([name, now]) => [name, now()])),
+    values: Object.fromEntries([...Object.entries(had).filter(([name]) => !came.has(name)), ...[...values].map(([name, now]) => [name, now()] as const)]),
   }
   // The last one is at the end
   entries().delete(current)
@@ -163,6 +186,7 @@ function arrive(isBack: boolean): void {
   if (name === null) nameEntry(current = `${Date.now().toString(36)}-${made++}`)
   else current = name
   const kept = name !== null && isBack ? entries().get(name) : undefined
+  had = kept?.values ?? {}
   const isSheet = path === window.location.pathname && sheets !== sheetsNow()
   if (kept && !isSheet) bringAgain(kept)
   else if (path !== window.location.pathname) for (const page of document.querySelectorAll(PAGE)) page.scrollTo({ top: 0 })
@@ -251,7 +275,14 @@ function stay(): void {
 /** For an area of the app, around its pages. */
 export function useKeptPlaces(): void {
   useLayoutEffect(() => {
-    const stop = keepPlaces({ leave, arrive, stay })
+    const stop = keepPlaces({
+      leave,
+      arrive: (isBack) => {
+        came.clear()
+        arrive(isBack)
+      },
+      stay,
+    })
     const keep = () => {
       leave()
       store()
@@ -301,6 +332,7 @@ export function useKeepPlace(name: string, value: unknown): void {
   useLayoutEffect(() => {
     const get = () => now.current
     values.set(name, get)
+    came.add(name)
     return () => {
       if (values.get(name) === get) values.delete(name)
     }

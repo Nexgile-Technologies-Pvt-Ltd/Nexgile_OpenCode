@@ -63,9 +63,12 @@ export const decisionWords = (t: TFunction, decision: Fields, fields: readonly F
   }).join(', ')
 
 type Typed = Pick<Field, 'type' | 'currency'>
+const decimal = (currency: string | undefined): DataSchema => ({ type: 'string', format: 'decimal', ...(currency !== undefined && { currency }) })
 const MEASURED: Readonly<Record<string, (currency: string | undefined) => DataSchema>> = {
   integer: () => ({ type: 'integer' }),
-  decimal: (currency) => ({ type: 'string', format: 'decimal', ...(currency !== undefined && { currency }) }),
+  decimal,
+  // of an action that is gone: nobody knows more about the field than that a number stood there
+  number: decimal,
   date: () => ({ type: 'string', format: 'date' }),
 }
 
@@ -90,7 +93,7 @@ export function understood(field: Typed, text: string): string {
 /** What somebody typed or chose, as the value of its field. Undefined for what does not fit. */
 export function typedValue(field: Typed, text: string): unknown {
   const measured = readMeasured(field, text)
-  if (measured) return measured.ok ? measured.value : undefined
+  if (measured) return !measured.ok ? undefined : field.type === 'number' ? Number(measured.value) : measured.value
   const { type } = field
   if (type in MEASURED) return undefined
   switch (type) {
@@ -109,6 +112,6 @@ export function typedValue(field: Typed, text: string): unknown {
 /** A value as the text that stands in its field, which `typedValue` reads again: the amount 1.234 is written 1.2340, because 1.234 can be two amounts. */
 export function asTyped(value: unknown, type?: string): string {
   if (value === undefined || value === null) return ''
-  if (type === 'decimal' && typeof value === 'string') return writeResult(value, { type: 'string', format: 'decimal' })
+  if ((type === 'decimal' && typeof value === 'string') || type === 'number') return writeResult(String(value), { type: 'string', format: 'decimal' })
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }

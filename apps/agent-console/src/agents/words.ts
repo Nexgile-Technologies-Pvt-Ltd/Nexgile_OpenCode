@@ -50,5 +50,5 @@ export function stopCommand(area: string, { covers, id }: Pick<StopTarget, 'cove
 }
 
 /** What a stop that holds covers: `the agent “refund-booker”`. */
-export const coveredBy = ({ t }: Texts, { covers, id }: Pick<OpenStop, 'covers' | 'id'>, names: ReadonlyMap<string, string> = new Map()): string =>
-  t(`agents.stop.covers.${covers}`, { name: visible(names.get(`${covers}:${id}`) ?? id ?? '') })
+export const coveredBy = ({ t }: Texts, { covers, id, release }: Pick<OpenStop, 'covers' | 'id'> & Partial<Pick<OpenStop, 'release'>>, names: ReadonlyMap<string, string> = new Map()): string =>
+  t(`agents.stop.covers.${covers}`, { name: visible(names.get(`${covers}:${id}`) ?? (release ? `${release.package} ${release.version}` : id) ?? '') })

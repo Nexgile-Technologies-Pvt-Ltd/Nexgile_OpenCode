@@ -57,6 +57,8 @@ const keptThing = thing('kept-thing', {
 })
 const keptPart = link('kept-part', { from: { thing: keptThing, fields: ['partId'] }, to: { object: part, fields: ['partId'], keyRule: { strip: 'P-', stripEnd: '.0', after: '-', before: '/', zeros: 'none' } }, many: 'from', state: 'approved', ...OWNED, source: FOUND })
 const keptWord = word('kept', { title: 'Kept', description: 'What lies on a shelf.', standsFor: { thing: keptThing }, state: 'approved', ...OWNED, source: PAPERS })
+/** The year by which the shop counts, called after the year in which it begins and, in the words of the office, after the one in which it ends. */
+const keptYears = (['start', 'end'] as const).map((calledAfter) => word(`year-by-its-${calledAfter}`, { title: `Year by its ${calledAfter}`, description: 'The twelve months by which the shop counts.', businessYear: { beginsIn: 4, calledAfter }, state: 'draft', ...OWNED, source: PAPERS }))
 
 export const hasPart = read('has-part', { connection: 'stock', call: { method: 'HEAD', path: '/parts/{partId}' }, input: PART_ID, output: {}, state: 'approved', ...OWNED, source: [FOUND, { kind: 'code', ref: 'stock' }] })
 
@@ -351,5 +353,5 @@ export default agentPackage({
   },
   connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, code: { kind: 'git', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [byProgram, store, ...papersOf, ...casesOf, boxes, howManyBoxes, partShelf, shelfPart, partPart, keptPart, keptWord, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
+  contents: [byProgram, store, ...papersOf, ...casesOf, boxes, howManyBoxes, partShelf, shelfPart, partPart, keptPart, keptWord, ...keptYears, readManual, byItsWords!, byItsMeaning!, byAnyAge!, byTheNewest!, byFields, fieldsOfText, askParts, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, filePart, readChecks, tellCarrier, waits, judged, rowsBack, sameForAll, asker, ...manyRows, ...variants, ...wishes],
 })

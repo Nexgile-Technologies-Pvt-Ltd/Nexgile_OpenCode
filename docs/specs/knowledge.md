@@ -55,7 +55,7 @@ of this guide holds for both; only the places of the buttons are others, and wha
   `.rtf`, and OpenDocument's `.odt`, `.ods`, `.odp`), [saved emails](#how-a-saved-email-is-read) (`.msg`, `.eml`), the
   [transcript of a meeting](#recorded-meetings) (`.vtt`, `.srt`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
   file [up to 200 MB](#very-long-files)), or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold
-  a script). A file that cannot be added, because it is empty, too large or of another type, is named with the reason, and the others are
+  a script). [Photos of telephones](attachments.md#photos-of-telephones) may be larger, and may be HEIC. A file that cannot be added, because it is empty, too large or of another type, is named with the reason, and the others are
   added. Files dropped on the page while others are still uploading join them.
 - **A file with the same content** as one that is here is not added again, whatever its name is. The page says so, with a link to the one that is
   here; **Add it anyway** adds it all the same.
@@ -842,7 +842,8 @@ Whoever may not see the file gets the page for an address that does not exist. A
 - Agents read a file's converted text, never the file itself, with one exception: **images**. `view_knowledge_image`
   gives the agent the image itself, after a line with its name, type, pixels, size and description, when the model
   of the chat takes images. A model that does not take images gets that line only and is told the image was not shown.
-  An image larger than 3.75 MB or 8,000 pixels on a side is described, not shown. An operator can turn the images off
+  A photo that lies on its side is shown upright, and an image larger than 3.75 MB or 8,000 pixels on a side is shown
+  smaller; only one that cannot be opened is described, not shown. An operator can turn the images off
   for an organisation (`specs.knowledge_images`): the agent then gets the line only. It can also look at one picture
   inside a file, by the number in the file's text, where the organisation allows that
   ([below](#describe-the-pictures-in-a-file)).
@@ -1050,7 +1051,8 @@ whom, the date and time (UTC), the names of the attached files, and what was wri
   An address in the text reads `…@acme.com`. The file you download has them all.
 - **Attached files become files beside the email**, named after both: `Offer - prices.xlsx`. They are in the email's
   folder, and are read, checked and searched like every other file. An email that is attached to an email is read in the
-  same way, three levels deep.
+  same way, three levels deep. The photo of an iPhone (HEIC) becomes a JPEG, `Offer - IMG_0001.jpg`, which the project
+  shows and of which it reads the words. The photo as it was sent stays in the email.
 - **They lead to each other.** The email's row says **2 attached files**: press it for the list, and a name for that
   file's row. The row of an attached file says **Attached to** with the email's name.
 - **What is not here is named.** A file of a type that Knowledge does not read, one for which there was no room, and any
@@ -1886,7 +1888,7 @@ The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill
 | The stored copy did not match the file | The upload was cut or changed on the way. | Upload the file again. |
 | Old Office, OpenDocument and RTF files and saved emails can't be read here now | The server has no part that reads old Office files, or an operator turned these types off (`specs.knowledge_old_files`). | Save the file as `.docx`, `.xlsx`, `.pptx` or PDF and upload that. |
 | A file is larger than knowledge files may be: 50 MB, and 200 MB for a PDF or a .docx file. | The file is over the size limit. | Split or compress the file. |
-| An image is larger than the 20 MB… | The image is over the size limit for images. | Save it as a smaller JPEG or WebP. |
+| An image is larger than the 20 MB… | The image is over the size limit for images, and the browser could not make it smaller. | Save it as a smaller JPEG or WebP. |
 | The file could not be converted to text (an image) | The image's bytes are not a PNG, JPEG, GIF or WebP, whatever its name says. | Save it again in one of these types and upload it. |
 | Refused: the description, or the text in the image, looks like it holds a secret… | The image's description, or the text in the image, holds something shaped like a key or token. | Edit the description: the image is checked again. If the image shows the secret, cover it and upload the image again. |
 | There are as many knowledge files here as there can be | 1,000 files per project, and 1,000 in the organisation's own list. | Delete a file first. |

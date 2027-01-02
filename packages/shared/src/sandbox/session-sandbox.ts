@@ -220,8 +220,15 @@ export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
 
 /** The process cap every bubblewrap of this process tree starts under (`SessionSandboxOptions.nproc`). */
 export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';
+/** The process cap inside of every bubblewrap, in front of its command, where workspaces share a machine: the first one holds nobody there (`process-limits.ts` of the runner). */
+export const SANDBOX_OWN_NPROC_ENV = 'NEXGILE_SANDBOX_OWN_NPROC';
 /** Where `prlimit` (util-linux) is looked for, by path so a command's PATH cannot pick another. */
 export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
+function prlimitPath(): string {
+  const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
+  if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
+  return prlimit;
+}
 /**
  * Between `prlimit` and bubblewrap: the system ends a command before the agent that runs it when the container's memory is used up
  * (the runner gives the agent's own process a lower score). Without it an agent that used a little more than its command went first,
@@ -230,14 +237,14 @@ export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
 const firstToGo = (score = 1000) => ['/bin/sh', '-c', `echo ${score} > /proc/self/oom_score_adj || exit 125; exec "$@"`, 'first-to-go'];
 
 /**
- * `NEXGILE_SANDBOX_NPROC` as a whole number from 1; undefined when unset or empty. Any other value throws
+ * `NEXGILE_SANDBOX_NPROC`, or the one inside, as a whole number from 1; undefined when unset or empty. Any other value throws
  * (`SandboxUnavailableError`): the runner sets it, so another value is a broken start, and a command must not
  * run under the agent's higher cap instead.
  */
-export function sandboxNprocFromEnv(env: NodeJS.ProcessEnv = process.env): number | undefined {
-  const raw = (env[SANDBOX_NPROC_ENV] ?? '').trim();
+export function sandboxNprocFromEnv(env: NodeJS.ProcessEnv = process.env, name: typeof SANDBOX_NPROC_ENV | typeof SANDBOX_OWN_NPROC_ENV = SANDBOX_NPROC_ENV): number | undefined {
+  const raw = (env[name] ?? '').trim();
   if (!raw) return undefined;
-  if (!/^[1-9][0-9]{0,8}$/.test(raw)) throw new SandboxUnavailableError(`${SANDBOX_NPROC_ENV} must be a whole number from 1.`);
+  if (!/^[1-9][0-9]{0,8}$/.test(raw)) throw new SandboxUnavailableError(`${name} must be a whole number from 1.`);
   return Number(raw);
 }
 
@@ -692,8 +699,10 @@ export class SessionSandbox {
     // MCH-11: on a company's Mac a test finds the server that it started. Not the runner itself, and not the way out of another chat
     const ownMac = ownSystem(process.env, this.platform) === 'macos' ? { closedPorts: [...new Set([...ownLocalPorts(), ...waysOut])], rules: backend.closedOnOwnMac ?? [] } : undefined;
 
+    const ownNproc = backend.kind === 'bwrap' ? sandboxNprocFromEnv(process.env, SANDBOX_OWN_NPROC_ENV) : undefined;
     const plan: SandboxPlan = buildSandboxPlan({
       backend: backend.kind,
+      ...(ownNproc === undefined ? {} : { limit: [prlimitPath(), `--nproc=${ownNproc}:${ownNproc}`] }),
       file,
       args,
       cwd: workingDir,
@@ -730,9 +739,7 @@ export class SessionSandbox {
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {
       if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
-      const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
-      if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
-      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, ...firstToGo(this.options.oomScore), plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
+      return { file: prlimitPath(), args: [`--nproc=${nproc}:${nproc}`, ...firstToGo(this.options.oomScore), plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
     }
     return { ...plan, sandboxed: true, ...inboundSocket };
   }

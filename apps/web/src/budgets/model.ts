@@ -16,7 +16,8 @@ import {
   type UpdateBudgetBody,
 } from '@nexgile/platform-client'
 import { budgetAmount } from '@nexgile/shared/budgets'
-import { dateTimeFormat, numberFormat, typedNumber } from '../format'
+import { asTyped, bothWays, numberProblemWords, readTypedNumber } from '@nexgile/ui/typed-number'
+import { activeLanguage, dateTimeFormat, numberFormat, typedNumber } from '../format'
 import { settingsProblem, type SettingsProblem } from '../settings/settings-errors'
 import { apart } from '../shell/display'
 import { codeOf, detailString, reasonOf } from '../shell/errors'
@@ -117,16 +118,25 @@ export const formOf = (b: Budget): BudgetForm => ({
   person: b.user ? { userId: b.user.id, name: b.user.name } : null,
   work: b.work,
   period: b.period,
-  amount: b.amountUsd === null ? '' : String(b.amountUsd),
+  amount: amountText(b.amountUsd),
   isFree: b.amountUsd === null,
   warn: String(b.warnPercent),
 })
 
-/** What somebody typed as an amount in dollars: "25", "0.50", "1,400" is refused rather than read as one. */
+/** What somebody typed as an amount in dollars: "25", "0.50", "12,50". "1,400" is refused rather than read as one of the two that it can be. */
 export function amountOf(typed: string): number | null {
-  const text = typedNumber(typed)
-  return /^\d{1,8}(\.\d{1,2})?$/.test(text) ? Number(text) : null
+  const read = readTypedNumber(typed)
+  // at most cents
+  return read.is === 'number' && !/^[.,]/.test(typed.trim()) && /^\d+(?:\.\d{1,2}0*)?$/.test(read.text) ? read.value : null
 }
+/** Why that is none. `key`: the sentence for what is no amount at all. */
+export function amountFault(typed: string, key: string): { key: string; values?: Record<string, string> } {
+  if (readTypedNumber(typed).is !== 'two_ways') return { key }
+  // nobody means 1.234 dollars, so "1,234" is only said as 1234
+  return numberProblemWords('two_ways', typed, { isWhole: amountOf(bothWays(typed).small) === null })
+}
+/** An amount as it stands in its field when the form opens: "12,5" where people write so. */
+export const amountText = (usd: number | null): string => (usd === null ? '' : asTyped(usd, activeLanguage()))
 
 export const percentOf = (typed: string): number | null => {
   const text = typedNumber(typed).replace(/\s*%$/, '')
@@ -138,7 +148,7 @@ export function budgetProblems(form: BudgetForm, locale: string): BudgetProblems
   if (form.scope === 'person' && !form.person) problems.person = { key: 'web.budgets.form.personMissing' }
   if (!(form.scope === 'person' && form.isFree)) {
     const amount = amountOf(form.amount)
-    if (amount === null) problems.amount = { key: form.amount.trim() === '' ? 'web.budgets.form.amountMissing' : 'web.budgets.form.amountWrong' }
+    if (amount === null) problems.amount = form.amount.trim() === '' ? { key: 'web.budgets.form.amountMissing' } : amountFault(form.amount, 'web.budgets.form.amountWrong')
     else if (amount > BUDGET_AMOUNT_MAX_USD) problems.amount = { key: 'web.budgets.form.amountTooHigh', values: { max: budgetAmount(BUDGET_AMOUNT_MAX_USD, locale) } }
   }
   const warn = percentOf(form.warn)

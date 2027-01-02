@@ -6,6 +6,7 @@ import { openColumns, type Askable, type AskableTable } from './askable.ts'
 import type { CheckedChoice } from './check.ts'
 import { inOwnWords } from './in-titles.ts'
 import { NAME, NO_COLUMN, WORD } from './names-in-text.ts'
+import { placeOf } from './things.ts'
 
 /** So many numbers of a table say the same of its rows, at least: then it holds for the table. */
 const FEWEST_ALIKE = 2
@@ -29,24 +30,75 @@ function saidIn(askable: Askable): Said[] {
   const names = new Map(askable.tables.map(({ id, name }) => [id, name]))
   const all = [...askable.numbers, ...(askable.overThings?.numbers ?? [])].map(({ table, written }): Said => {
     const own = table === null ? undefined : names.get(table)
-    const counted = new Set(columnsOf(withTable(written.formula, own)).map((one) => one.slice(0, one.lastIndexOf('.'))))
-    const as = new Map(conditionsOf(written.where ?? '').map((one) => [withTable(one, own), one]))
+    const works = columnsOf(withTable(written.formula, own))
+    const counted = new Set(works.map((one) => one.slice(0, one.lastIndexOf('.'))))
+    const needs = new Set([...works, ...(written.day === undefined ? [] : columnsOf(withTable(written.day, own)))])
+    const as = new Map(conditionsOf(written.where ?? '').map((one) => [withTable(one, own), one] as const).filter(([one]) => !isForItself(one, needs)))
     return { table, counts: counted.size === 1 ? [...counted][0]! : null, conditions: [...as.keys()], written: as }
   })
   saidBy.set(askable, all)
   return all
 }
 
+/**
+ * "Contracts ending" takes only contracts with an end, and "Contract duration" too: they work with that day. It says nothing of which contracts count, and whoever asks for the active ones
+ * with it finds none, because they have no end.
+ */
+const isForItself = (condition: string, needs: ReadonlySet<string>): boolean => {
+  const column = /^(?:not\s+is_missing\(\s*([^()\s]+)\s*\)|not\s+\(\s*is_missing\(\s*([^()\s]+)\s*\)\s*\))$/.exec(condition)?.slice(1).find((one) => one !== undefined)
+  return column !== undefined && needs.has(column)
+}
+
 /** The conditions that most of them have, each as a question writes it. */
 export function usualOf(askable: Askable, table: string): string[] {
   const own = askable.tables.find(({ id }) => id === table)
-  const all = saidIn(askable)
+  const all = own ? inNamesOf(own, askable) : saidIn(askable)
   const numbers = all.filter((one) => one.table === table || (own !== undefined && one.counts === own.name))
-  const of = countsOf(numbers)
+  // `count_different(customer.no)` of the orders that are not cancelled counts customers. That an order is not cancelled says nothing of a customer, who can have none or many
+  const reach = own === undefined ? null : ledFrom(askable, table)
+  const of = countsOf(numbers.map((one) => (one.table === table || reach === null ? one : { ...one, conditions: one.conditions.filter((condition) => [...tablesIn(condition)].every((name) => reach.has(name))) })))
   const usual = [...of].filter(([one, many]) => many * 2 >= numbers.length && (many >= FEWEST_ALIKE || isOfCompany(one, own?.name, all))).map(([one]) => one)
   // what its own numbers say is said as they write it. What others say of it has to be something that a question can write
   const asWritten = (one: string): string | undefined => numbers.find((number) => number.table === table && number.written.has(one))?.written.get(one)
   return [...new Set([...usual, ...besideOf(all, table, own)])].flatMap((one) => asWritten(one) ?? (isOpen(one, askable) ? [own ? withoutTable(one, own.name) : one] : [])).map(inAQuestion)
+}
+/** The names of a table, and of those of which each of its rows has one: a line has an order, and the order has a customer. A row of the CRM's list of customers is one customer of the company too. */
+function ledFrom(askable: Askable, table: string): Set<string> {
+  const found = ledTo(askable, [table])
+  return new Set(askable.tables.flatMap(({ id, name }) => (found.has(id) ? [name] : [])))
+}
+/** The ids of these tables, and of those of which each of their rows has one. */
+export function ledTo({ tables, links }: Askable, ids: Iterable<string>): Set<string> {
+  const found = new Set(ids)
+  // a set goes on with what is added to it meanwhile
+  for (const id of found) {
+    for (const { from, to, many } of links) {
+      if (from.table === id && (many === 'from' || many === 'none')) found.add(to.table)
+      if (to.table === id && (many === 'to' || many === 'none')) found.add(from.table)
+    }
+    for (const { id: whole, thing } of tables) if (thing?.parts.some((part) => part.table.id === id)) found.add(whole)
+  }
+  return found
+}
+/**
+ * A contract stands in the map twice: as the table of the CRM, and as the thing of the company that this table leads. Its rows are the same, so what the numbers of the one say holds for the other, and
+ * here they say it with the names of this one.
+ */
+function inNamesOf(own: AskableTable, askable: Askable): Said[] {
+  const lead = own.thing?.parts[0]
+  const same: ReadonlyArray<{ id: string; name: string; nameHere: (column: string) => string | undefined }> = lead
+    ? [{ id: lead.table.id, name: lead.table.name, nameHere: (column) => Object.keys(own.thing!.from).find((name) => own.thing!.from[name]!.part === lead.name && own.thing!.from[name]!.field === column) }]
+    : askable.tables.filter(({ thing }) => thing?.parts[0]!.table.id === own.id).map((thing) => ({ id: thing.id, name: thing.name, nameHere: (column) => { const { object, field } = placeOf(thing, column); return object === own.id ? field : undefined } }))
+  if (same.length === 0) return saidIn(askable)
+  const inNames = (condition: string): string => condition.replace(WORD, (word: string, at: number) => {
+    const dot = word.lastIndexOf('.')
+    const here = isColumn(word, at, condition) ? same.find(({ name }) => name === word.slice(0, dot))?.nameHere(word.slice(dot + 1)) : undefined
+    return here === undefined ? word : `${own.name}.${here}`
+  })
+  return saidIn(askable).map((one): Said => {
+    const isSame = same.some(({ id }) => id === one.table)
+    return { table: isSame ? own.id : one.table, counts: same.some(({ name }) => name === one.counts) ? own.name : one.counts, conditions: one.conditions.map(inNames), written: isSame ? new Map() : one.written }
+  })
 }
 /** How many of these numbers say each condition. */
 function countsOf(numbers: readonly Said[]): Map<string, number> {

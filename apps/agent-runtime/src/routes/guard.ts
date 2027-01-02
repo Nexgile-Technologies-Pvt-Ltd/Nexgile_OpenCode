@@ -17,6 +17,7 @@ import { actorOf } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Day, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { isCountedByPerson } from '../runs/of-one-person.ts'
 import type { Runtime } from '../runtime.ts'
 import { ChangedBy, namesIn } from './people.ts'
 
@@ -342,12 +343,14 @@ export const guardRoutes = [
       /** For so many days the rows of single calls stay. The sums stay longer. */
       callDays: z.number().int(),
     }),
-    async handle({ runtime: { store, clock, settings }, area, caller, query: { days, by } }) {
+    async handle({ runtime, area, caller, query: { days, by } }) {
+      const { store, clock, settings } = runtime
       const timeZone = settings.areas.find(({ id }) => id === area)!.timeZone
       const to = dayOf(clock.now(), timeZone)
       const from = dayAfter(to, 1 - days)
       const [rows, found] = await store.inArea(area, async (tx) => [await listGuardDays(tx, { from, to, byId: by }), await sumGuardFinds(tx, { from, to, byId: by })] as const, 'guard.use')
-      const names = roleIn(caller, area, SEES_PEOPLE)
+      const names = roleIn(caller, area, SEES_PEOPLE) && isCountedByPerson(runtime, area)
+      if (!names) await checkNobodyElse(runtime, area, caller, by)
       const groups = <K>(keyOf: (row: DayRow) => K): Map<K, DayRow[]> => Map.groupBy(rows, keyOf)
       return {
         from, to, timeZone, total: sumsOf(rows), callDays: GUARD_CALL_DAYS,
@@ -387,9 +390,10 @@ export const guardRoutes = [
       })),
       next: z.string().nullable(),
     }),
-    async handle({ runtime: { store }, area, caller, query: { by, only, before, limit, ...query } }) {
-      const rows = await store.inArea(area, (tx) => listGuardCalls(tx, { ...query, byId: by, isFound: only === 'found', before, limit: limit + 1 }), 'guard.calls_list')
+    async handle({ runtime, area, caller, query: { by, only, before, limit, ...query } }) {
       const names = roleIn(caller, area, SEES_PEOPLE)
+      if (!names) await checkNobodyElse(runtime, area, caller, by)
+      const rows = await runtime.store.inArea(area, (tx) => listGuardCalls(tx, { ...query, byId: by, isFound: only === 'found', before, limit: limit + 1 }), 'guard.calls_list')
       return {
         calls: rows.slice(0, limit).map(({ byKind, byId, byName, isPiece, found, ...row }) => ({ ...row, isBeginning: isPiece, found: found as Array<z.input<typeof Find>>, by: whoShown({ byKind, byId, byName }, names) })),
         next: rows.length > limit ? rows[limit - 1]!.id : null,
@@ -397,6 +401,12 @@ export const guardRoutes = [
     },
   }),
 ]
+
+/** Who is not told who the people are cannot ask for the numbers or the calls of one of them by their id either. */
+async function checkNobodyElse(runtime: Runtime, area: string, caller: Caller, by: string | undefined): Promise<void> {
+  if (by === undefined || (caller.kind === 'person' && caller.id === by) || !(await namesIn(runtime, area, [by])).has(by)) return
+  throw new HttpError('forbidden', 'You cannot see here what one person has asked. Ask for a program, or for all together.', { reason: 'people', fields: [{ field: 'by', message: 'names somebody else than you' }] })
+}
 
 const whoShown = ({ byKind, byId, byName }: Pick<DayRow, 'byKind' | 'byId' | 'byName'>, names: boolean): z.input<typeof By> =>
   byKind === 'person' && !names ? { kind: byKind, id: '', name: null } : { kind: byKind, id: byId, name: byName }

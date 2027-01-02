@@ -1,4 +1,5 @@
 /** What a person writes when they make a knowledge base or say who may do what with it: how it begins, what is missing in it, and what of it is sent. */
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { isRelease } from './wanted-by.ts'
 import type { Base } from './words.ts'
 import { EVERY_AGENT } from './words.ts'
@@ -70,7 +71,10 @@ export function writtenOf({ title, about, labels, examples, owner, editors, sear
 }
 
 /** Whole days, as the Runtime takes them. */
-const daysOf = (text: string): number | null => (/^\d{1,4}$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= 3650 ? Number(text) : null)
+function daysOf(text: string): number | null {
+  const days = wholeNumberOf(text)
+  return days !== null && days >= 1 && days <= 3650 ? days : null
+}
 
 /** As the Runtime takes them. */
 export const [MOST_LABELS, MOST_EXAMPLES, LONGEST_EXAMPLE] = [10, 10, 300]

@@ -106,7 +106,7 @@ export function AnalyzePanelView(p: AnalyzePanelViewProps) {
       {groups.map((group) => (
         <section key={group.group} aria-labelledby={`${id}-${group.group}`} data-analyze-group={group.group}>
           <h3 id={`${id}-${group.group}`} className="mb-1 text-label-sm font-medium">
-            {t(GROUP_KEYS[group.group])} <span className="text-foreground/70">({group.findings.length})</span>
+            {t(GROUP_KEYS[group.group])} <span className="text-foreground/70">({formatNumber(group.findings.length)})</span>
           </h3>
           <ul className="flex flex-col gap-1.5">
             {group.findings.map((finding) => (

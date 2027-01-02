@@ -8,6 +8,7 @@ import { isObjectPlace, isWay, nameOfId, objectPlace, placeId, Reach, thingPlace
 import { keyFields, leadingPart, type BusinessObject, type MapThing, type ObjectField } from '@nexgile/agent-spec/schema'
 import { commentForModel, type DraftModelRequest } from '../../from-sql/model.ts'
 import { isClosed, shownNames } from './shown.ts'
+import type { StateAsked, StateSeen } from './states.ts'
 import { nameOfLanguage } from '../language.ts'
 
 /** Goes into the source of each number of a model. A change of the instructions below gets a new number. */
@@ -42,6 +43,8 @@ export interface NumbersGiven {
   isOpen?(object: BusinessObject): boolean
   /** A thing of which nobody has spoken yet, for a number that no thing of the map can hold. Null: this table can be none. */
   ownThing?(object: BusinessObject): MapThing | null
+  /** How the source of a column writes a state. Undefined: nobody has looked yet. */
+  stateOf?(asked: StateAsked): StateSeen | undefined
   /** The code of the language in which titles and sentences are written. */
   language: string
 }

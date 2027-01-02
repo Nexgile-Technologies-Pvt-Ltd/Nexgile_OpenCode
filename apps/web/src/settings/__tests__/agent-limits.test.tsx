@@ -50,8 +50,13 @@ describe('the form', () => {
       jobsAtOnce: 'At most 10.',
       answersPerPerson: 'Enter a whole number.',
     })
-    // a comma is not guessed at: 1,000 and 1,00 mean different things to different people
-    expect(Object.keys(said({ runUsd: '1,00' }))).toEqual(['runUsd'])
+    // 1,000 means different things to different people and is not guessed at; 2,50 means one
+    expect(said({ runUsd: '1,000', runsAtOnce: '1.000' })).toEqual({
+      runUsd: '“1,000” can be read in two ways. Write 1000 or 1.',
+      runsAtOnce: '“1.000” can be read in two ways. Write 1000, without a sign between the digits.',
+    })
+    expect(said({ specsDayUsd: '2,50', runUsd: '2,50' })).toEqual({})
+    expect(agentLimitsBody({ ...agentLimitsForm(stored), runUsd: '2,50' }, stored.version).own.runUsd).toBe(2.5)
     expect(said({ specsDayUsd: '1000', runsAtOnce: '1' })).toEqual({})
   })
 

@@ -5,6 +5,7 @@
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
+import { wholeNumberOf } from '../ui/whole-number.ts'
 import { isFieldName } from './fields.ts'
 import { scoreText } from './score.ts'
 
@@ -39,19 +40,18 @@ export interface WrongAge {
   at: 'days' | 'floor' | 'field'
   text: TextKey
 }
-const whole = (text: string): number | null => (/^\d{1,6}$/.test(text.trim()) ? Number(text) : null)
 /** `0,3` too, as it is written in German. */
 const share = (text: string): number | null => (/^0?[.,]\d{1,4}$/.test(text.trim()) ? Number(`0${text.trim().replace(/^0/, '').replace(',', '.')}`) : null)
 const isIn = (value: number | null, { least, most }: { least: number; most: number }): value is number => value !== null && value >= least && value <= most
 
 export function wrongAge({ counts, days, floor, day, field }: WrittenAge): WrongAge | undefined {
   if (!counts) return undefined
-  if (!isIn(whole(days), AGE_LIMITS.days)) return { at: 'days', text: 'bases.age.wrong.days' }
+  if (!isIn(wholeNumberOf(days), AGE_LIMITS.days)) return { at: 'days', text: 'bases.age.wrong.days' }
   if (!isIn(share(floor), AGE_LIMITS.floor)) return { at: 'floor', text: 'bases.age.wrong.floor' }
   if (day === 'field' && !isFieldName(field.trim())) return { at: 'field', text: 'bases.age.wrong.field' }
 }
 /** Nothing may be wrong in it. */
-export const ageOf = ({ counts, days, floor, day, field }: WrittenAge): Age | null => (counts ? { days: whole(days)!, floor: share(floor)!, day, field: day === 'field' ? field.trim() : null } : null)
+export const ageOf = ({ counts, days, floor, day, field }: WrittenAge): Age | null => (counts ? { days: wholeNumberOf(days)!, floor: share(floor)!, day, field: day === 'field' ? field.trim() : null } : null)
 
 const weightAt = (age: number, { days, floor }: Pick<Age, 'days' | 'floor'>): number => Math.max(floor, 0.5 ** (age / days))
 /** Days after which two settings are compared: a week, up to four years. */
@@ -59,14 +59,14 @@ const AFTER = [7, 30, 90, 180, 365, 730, 1_460]
 /** Its place on the slider: 0 is "not at all". Of numbers that somebody has written themselves, the one that counts the most alike. */
 export function placeOf(written: WrittenAge): number {
   if (!written.counts) return 0
-  const [days, floor] = [whole(written.days), share(written.floor)]
+  const [days, floor] = [wholeNumberOf(written.days), share(written.floor)]
   if (days === null || days === 0 || floor === null) return 1
   const exact = PLACES.findIndex((one) => one.days === days && one.floor === floor)
   if (exact !== -1) return exact + 1
   const away = PLACES.map((one) => AFTER.reduce((sum, age) => sum + Math.abs(weightAt(age, one) - weightAt(age, { days, floor })), 0))
   return away.indexOf(Math.min(...away)) + 1
 }
-export const isOwnAge = (written: WrittenAge): boolean => written.counts && !PLACES.some(({ days, floor }) => String(days) === written.days.trim() && floor === share(written.floor))
+export const isOwnAge = (written: WrittenAge): boolean => written.counts && !PLACES.some(({ days, floor }) => days === wholeNumberOf(written.days) && floor === share(written.floor))
 export function atPlace(written: WrittenAge, place: number): WrittenAge {
   const one = PLACES[place - 1]
   return one ? { ...written, counts: true, days: String(one.days), floor: String(one.floor) } : { ...written, counts: false }

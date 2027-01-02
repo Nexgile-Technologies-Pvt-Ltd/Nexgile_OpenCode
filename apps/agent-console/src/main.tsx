@@ -1,6 +1,7 @@
 import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
+import type { HalfDate } from '@nexgile/ui/half-dates'
 import { loadTexts, textsOf } from './i18n/index.ts'
 import { ConsoleProvider, createConsole, languageNow } from './state/console.tsx'
 import './style.css'
@@ -21,8 +22,8 @@ function start(): void {
   const console = createConsole({ base: document.baseURI, build })
   // A Runtime of another version has other files: the next page of it brings them, and says so
   import('./ui/habits.ts').then(({ lookAfterHabits }) => {
-    const t = (key: 'shell.pasteCut' | 'shell.pasteLeft' | 'shell.pasteLeft.blank', values?: Record<string, string | number>): string => textsOf(languageNow(console)).t(key, values)
-    lookAfterHabits(console.address, (count, max) => t('shell.pasteCut', { count, max }), (left) => t('shell.pasteLeft', { what: left.map((one) => one ?? t('shell.pasteLeft.blank')).join(', ') }))
+    const t = (key: 'shell.pasteCut' | 'shell.pasteLeft' | 'shell.pasteLeft.blank' | `shell.halfDate.${HalfDate}`, values?: Record<string, string | number>): string => textsOf(languageNow(console)).t(key, values)
+    lookAfterHabits(console.address, (count, max) => t('shell.pasteCut', { count, max }), (left) => t('shell.pasteLeft', { what: left.map((one) => one ?? t('shell.pasteLeft.blank')).join(', ') }), (what) => t(`shell.halfDate.${what}`))
   }, () => {})
   // A button that does nothing because of a mistake of ours: the page stands, and nobody would hear of it
   import('./shell/broken.ts').then(({ hearMistakes }) => hearMistakes(console), () => {})

@@ -43,6 +43,8 @@ export type Next =
   | 'refuses_key' // does not take the sign-in of the connection
   | 'is_full' // takes no more calls for now, so it does nothing
   | 'day_is_over' // takes no more calls until tomorrow
+  | 'is_open' // somebody has it open there
+  | 'is_open_at_worker' // the same, said by a worker
   | 'not_reached' // the call does not arrive
   | 'loses_answer' // books, and nobody hears it
   | 'loses_call' // does nothing, and nobody knows
@@ -104,6 +106,8 @@ export class MadeUpFinance implements ToolConnector {
     if (next === 'refuses_key') return { kind: 'refused', code: 'sign_in_needed', message: 'Ledgerly does not accept the sign-in of the connection (HTTP 401).' }
     if (next === 'is_full') return { kind: 'refused', code: 'too_many_calls', message: 'Ledgerly takes no more calls for now (HTTP 429).' }
     if (next === 'day_is_over') return { kind: 'refused', code: 'day_used_up', message: 'Ledgerly takes no more calls today.' }
+    if (next === 'is_open_at_worker') return { kind: 'not_sent', code: 'in_use', message: 'Mia Ott has the order open.', ofAttempt: true }
+    if (next === 'is_open') return { kind: 'refused', code: 'in_use', message: 'Somebody else is at work on this in Ledgerly at the moment, so it cannot be changed now (HTTP 423). It says: "Opened by MILLER"' }
     if (next === 'has_changed') return { kind: 'refused', code: 'version_changed', message: 'The record in Ledgerly has changed since it was read (HTTP 412).' }
     if (next === 'not_reached') return { kind: 'not_sent', code: 'no_connection', message: 'No connection.' }
     if (next === 'loses_call') return { kind: 'not_known', code: 'timeout', message: 'No answer.' }

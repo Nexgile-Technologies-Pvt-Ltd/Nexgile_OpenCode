@@ -4,7 +4,9 @@
  */
 import { useEffect, useRef } from 'react'
 import type { CompanyMapValue, CompanyMapValueOf, CompanyMapValues } from '@nexgile/platform-client'
+import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { useAnswer } from '../../cloud/use-answer'
+import { activeLanguage } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
 import { useMapText } from '../../studio/ontology/map-text'
@@ -55,7 +57,7 @@ export function Values({ client, orgId, id, before, after, second, isWanted, isS
     <div className="flex min-w-0 flex-col gap-2" data-values={isAsking ? 'asking' : error !== null ? 'failed' : 'said'} aria-busy={isAsking || undefined}>
       {shown?.periods.map((period) => <Period key={period.period} period={period} second={second} />)}
       {shown?.known && <Known known={shown.known} />}
-      <div role="status" className="text-label-sm text-secondary empty:hidden">
+      <div role="status" className="text-label-sm text-secondary empty:hidden" data-answer-waits={isAsking && !shown ? '' : undefined}>
         {isAsking && !shown ? t('companyMap.values.asking') : shown ? [shown.isOwnRows ? t('companyMap.values.ownRows') : null, t('companyMap.values.askedNow')].filter(Boolean).join(' ') : null}
       </div>
       {error !== null && codeOf(error) !== 'rate_limited' && <Problem error={error} onRetry={again} reading={reading} />}
@@ -114,7 +116,7 @@ function Why({ of: { why, message } }: { of: CompanyMapValue }) {
   const t = useMapText()
   return (
     <span className="text-secondary" data-no-value={why ?? 'none'}>
-      {t(`companyMap.values.why.${why ?? 'none'}`)}{message !== null && SAYS_MORE.has(why) && <>. <span dir="auto">{written(message)}</span></>}
+      {t(`companyMap.values.why.${why ?? 'none'}`)}{message !== null && SAYS_MORE.has(why) && <>. <span dir="auto">{noteInWords(written(message), activeLanguage(), (key, values) => t(key, values))}</span></>}
     </span>
   )
 }

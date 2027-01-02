@@ -827,6 +827,7 @@ message Inbox {
     optional string subject = 15;
     bool is_test = 16;
     bool is_talk = 17;
+    bool is_far_above = 18;
 
     message Amount {
       string value = 1;
@@ -1188,6 +1189,7 @@ message Approval {
   optional string clock = 60;
   repeated .nexgile.runtime.v1.Question.NotReached not_reached = 61;
   bool passed_on = 62;
+  repeated FarAbove far_above = 63;
 
   message Limit {
     string name = 1;
@@ -1386,6 +1388,15 @@ message Approval {
   message TakenBack {
     optional string person = 1;
     string at = 2;
+  }
+
+  message FarAbove {
+    // One of: amount, currency, people, records.
+    string what = 1;
+    int64 before = 2;
+    string highest = 3;
+    optional string half = 4;
+    string since = 5;
   }
 
   message Earlier {

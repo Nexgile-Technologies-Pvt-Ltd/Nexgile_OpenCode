@@ -9,7 +9,7 @@ import { createInstallation, type TestInstallation } from './test-program.ts'
 
 setDefaultTimeout(60_000)
 
-const PARTS = '    features: [organization_rules, settings]\n'
+const PARTS = '    features: [organization_rules, settings, usage]\n'
 let t: TestInstallation
 let program: Program
 let ada: TestCaller
@@ -359,7 +359,7 @@ describe('who may do what', () => {
 
   test('without the part there is nothing at these addresses', async () => {
     await program.stop()
-    const own = await t.start({}, t.settings((text) => text.replaceAll('features: [organization_rules, settings]', 'features: [settings]'), ['organization_rules']))
+    const own = await t.start({}, t.settings((text) => text.replaceAll('features: [organization_rules, settings, usage]', 'features: [settings]'), ['organization_rules']))
     try {
       const [person, key] = [await addPerson(own, 'Ada', { finance: ['administrator'] }), await addKey(own, 'finance', 'guard')]
       for (const who of [person, key]) {
@@ -417,6 +417,17 @@ describe('the record', () => {
     expect(await names(bob)).toEqual([null])
     const { body } = await api(bob, 'GET', '/guard/calls')
     expect(body.calls.filter(({ by }: any) => by.kind === 'person').every(({ by }: any) => by.id === '' && by.name === null)).toBe(true)
+
+    // nor do they get it by asking for one person by the id, except for themselves
+    await ask({ kind: 'prompt', text: 'Hello' }, ada)
+    const statuses = async (who: TestCaller, whom: TestCaller) => Promise.all(['use', 'calls'].map(async (what) => (await api(who, 'GET', `/guard/${what}?by=${whom.id}`)).status))
+    expect([await statuses(bob, ada), await statuses(bob, bob), await statuses(audra, ada)]).toEqual([[403, 403], [200, 200], [200, 200]])
+
+    // an area that does not say what one person has used counts all people together, also for an auditor (docs/agents/single-people.md)
+    const off = await api(ada, 'PUT', '/settings/usage', { value: { byPerson: false }, replaces: null, reason: 'The works council wants it' })
+    expect([off.status, off.body.state]).toEqual([200, 'changed'])
+    expect([await names(audra), await names(ada)]).toEqual([[null], [null]])
+    expect([await statuses(audra, ada), await statuses(audra, audra)]).toEqual([[403, 200], [200, 200]])
   })
 
   test('somebody stops the area: nothing goes on, and it is written down', async () => {

@@ -5,7 +5,7 @@
  * nothing about it is different but its days: then somebody has said yes to just this, for longer.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { type Action, type AgentPackage, type BusinessObject, holdsOn, type Link, type MapThing, type PackageNumber, type Read, type Rule, type Validity, whyNotInUse } from '@nexgile/agent-spec/schema'
+import { type Action, type AgentPackage, type BusinessObject, holdsOn, type Link, type Match, type MapThing, type MapWord, type PackageNumber, type Read, type Rule, type Validity, whyNotInUse } from '@nexgile/agent-spec/schema'
 
 /** Where the release is that new runs of a package take. */
 export interface ActivePackages {
@@ -13,10 +13,11 @@ export interface ActivePackages {
   active(areaId: string, packageName: string): Promise<AgentPackage | null>
 }
 
-const PARTS = { object: 'objects', link: 'links', number: 'numbers', thing: 'things', read: 'reads', rule: 'rules', action: 'actions' } as const
-type Kind = keyof typeof PARTS
-type Entries = Pick<AgentPackage, (typeof PARTS)[Kind]>
-type MapEntry = Action | BusinessObject | Link | MapThing | PackageNumber | Read | Rule
+/** The kinds of entries on which a call can rest, each with its part of the package. */
+export const ENTRY_KINDS = { object: 'objects', link: 'links', number: 'numbers', thing: 'things', match: 'matches', word: 'words', read: 'reads', rule: 'rules', action: 'actions' } as const
+export type Kind = keyof typeof ENTRY_KINDS
+type Entries = Pick<AgentPackage, (typeof ENTRY_KINDS)[Kind]>
+type MapEntry = Action | BusinessObject | Link | Match | MapThing | MapWord | PackageNumber | Read | Rule
 
 /** Whether `active` says that this approved entry of `own` can be used on this day. `entry`: its kind and its name, such as `rule/refund-allowed`. */
 export function holdsByActive(own: Entries, active: Entries, entry: string, day: string): boolean {
@@ -41,7 +42,7 @@ export async function whyNotToday(own: Entries, entry: string, valid: Validity, 
 
 function entryOf(pkg: Entries, entry: string): MapEntry | null {
   const at = entry.indexOf('/')
-  const all: Readonly<Record<string, MapEntry>> = pkg[PARTS[entry.slice(0, at) as Kind]]
+  const all: Readonly<Record<string, MapEntry>> = pkg[ENTRY_KINDS[entry.slice(0, at) as Kind]]
   const id = entry.slice(at + 1)
   return Object.hasOwn(all, id) ? all[id]! : null
 }

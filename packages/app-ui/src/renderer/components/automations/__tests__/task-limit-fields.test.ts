@@ -14,8 +14,8 @@ describe('a field', () => {
     expect(readField('runUsd', '0')).toEqual({ value: 0 })
   })
   test('money as people write it, to the cent; never a hundred times what was meant', () => {
-    expect(['2', '2.5', '$2.50', '1,000', '0.129', '.5'].map(text => readField('monthUsd', text))).toEqual([2, 2.5, 2.5, 1000, 0.13, 0.5].map(value => ({ value })))
-    for (const wrong of ['2,50', '-1', 'two', '1e3x', '2 €', 'NaN', 'Infinity']) expect(readField('monthUsd', wrong)).toEqual({ problem: { key: 'dollars' } })
+    expect(['2', '2.5', '$2.50', '1,000', '0.129', '.5', '2,50', '0,5'].map(text => readField('monthUsd', text))).toEqual([2, 2.5, 2.5, 1000, 0.13, 0.5, 2.5, 0.5].map(value => ({ value })))
+    for (const wrong of ['1.500', '2,5,0', '-1', 'two', '1e3x', '2 €', 'NaN', 'Infinity']) expect(readField('monthUsd', wrong)).toEqual({ problem: { key: 'dollars' } })
   })
   test('runs are whole numbers', () => {
     expect(readField('perDay', ' 1,200 ')).toEqual({ value: 1200 })
@@ -95,7 +95,9 @@ describe('the limit that holds a task back', () => {
 describe('raise for today', () => {
   test('only what is more than the limit', () => {
     expect(raisedOf(limits, { perHour: '12', perDay: '20', monthUsd: '50' })).toEqual({ perHour: 12 })
-    expect(raisedOf(limits, { perHour: '', perDay: '40', monthUsd: '90.555' })).toEqual({ perHour: null, perDay: 40, monthUsd: 90.56 })
+    expect(raisedOf(limits, { perHour: '', perDay: '40', monthUsd: '90.5555' })).toEqual({ perHour: null, perDay: 40, monthUsd: 90.56 })
+    // three digits behind the point are two amounts: 90,555 or a little more than 90
+    expect(raisedOf(limits, { perHour: '12', perDay: '40', monthUsd: '90.555' })).toEqual({ perHour: 12, perDay: 40 })
     expect(raisedOf(limits, { perHour: '6', perDay: '1', monthUsd: 'x' })).toBeNull()
   })
   test('nothing for what has no limit', () => {

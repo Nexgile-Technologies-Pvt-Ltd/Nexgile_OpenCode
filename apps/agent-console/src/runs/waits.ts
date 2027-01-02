@@ -1,9 +1,13 @@
 /** Whom or what a run waits for, as sentences: `Waits for “finance lead” or Ada since 4 Dec 2026, 10:02`. */
 import type { Answer } from '../api/client.ts'
-import { plainWord, type Texts } from '../i18n/index.ts'
+import { plainWord, type TextKey, type Texts } from '../i18n/index.ts'
 
 export type WaitsFor = Answer<'runs.list'>['runs'][number]['waitsFor'][number]
 
+/** Why a call is made again at a time: the code of its outcome. */
+const AGAIN: Readonly<Record<string, TextKey>> = {
+  in_use: 'runs.waits.inUse', too_many_calls: 'runs.waits.tooManyCalls', day_used_up: 'runs.waits.dayUsedUp', still_at_work: 'runs.waits.stillAtWork',
+}
 
 /** One sentence for each approval, question, event, time, worker, agent of another platform, broken connection, file that is read, stop and model, in the order of the answer. `moment` writes a time for people. */
 export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, waitsFor: readonly WaitsFor[], moment: (at: string) => string): Array<{ id: string; text: string }> {
@@ -15,7 +19,7 @@ export function waitSentences({ t, language }: Pick<Texts, 't' | 'language'>, wa
     const [since, until] = [moment(at), end === null ? '' : moment(end)]
     switch (about) {
       case 'time':
-        return { id, text: t('runs.waits.time', { until }) }
+        return { id, text: t((key !== null && AGAIN[key]) || 'runs.waits.time', { since, until }) }
       case 'event':
         return { id, text: key === null ? t('runs.waits.event', { event: quoted(name), since, until }) : t('runs.waits.eventWithKey', { event: quoted(name), key: quoted(key), since, until }) }
       case 'worker':

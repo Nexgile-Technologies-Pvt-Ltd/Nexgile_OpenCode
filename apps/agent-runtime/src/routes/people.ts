@@ -2,7 +2,7 @@
  * Who has which role in an area. A role comes from the settings, through a group or an address, or an administrator gave it by hand.
  * What the settings give, only the settings and the sign-in service take away, or an administrator who says that the person has left.
  */
-import { dayAfter, startOfDay } from '@nexgile/agent-runtime/ledger'
+import { dayAfter, dayOf, startOfDay } from '@nexgile/agent-runtime/ledger'
 import { endedRole, VISITORS_ROLE } from '@nexgile/agent-runtime/people'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { type AreaTx, changedAt, countRoles, endSignInsOfLeaver, findPeople, forgetUsagePerson, getArea, getPerson, giveRole, hasOtherEverywhere, holdLeaver, listAbsences, listAreaPeople, listLeavers, listRoleTimes, namesOfIds, pageOf, ROLE_ENDS, ROLES, rolesOf, rolesOfOthers, takeEveryRole, takeRole, todayOf } from '@nexgile/agent-runtime/store'
@@ -13,6 +13,7 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Day, Id, reason, RoleName, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { isCountedByPerson } from '../runs/of-one-person.ts'
 import { packagesForTitles } from '../runs/workflow-titles.ts'
 import { Absence, absenceOf } from './absence.ts'
 import { namedRoles } from './roles-named.ts'
@@ -41,6 +42,16 @@ export async function namesIn({ store }: Pick<Runtime, 'store'>, area: string, i
   if (ids.length === 0) return new Map()
   const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids)] }), 'people.names')
   return new Map(Object.entries(people))
+}
+
+const LastSeen = {
+  /** When they signed in last. Null also where the area does not say what one person does (`usage.byPerson: false`): then only the day is told. */
+  lastSeenAt: Time.nullable(),
+  /** The same as a day of the area. */
+  lastSeenOn: Day.nullable(),
+}
+function lastSeen(runtime: Runtime, area: string, { lastSeenAt: at }: { lastSeenAt: Date | null }): { lastSeenAt: Date | null; lastSeenOn: string | null } {
+  return { lastSeenAt: isCountedByPerson(runtime, area) ? at : null, lastSeenOn: at && dayOf(at, runtime.settings.areas.find(({ id }) => id === area)!.timeZone) }
 }
 
 interface Given {
@@ -111,7 +122,7 @@ export const peopleRoutes = [
       limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
     }),
     answer: z.object({
-      people: z.array(z.object({ id: Id, name: z.string(), /** The name, and behind it the address when somebody else has the same name: for a sentence with nothing else beside it. */ shownName: z.string(), email: z.string().nullable(), /** Since when somebody else signs in with this address, when this person was not here since then. They get no email any more. */ addressTakenAt: Time.nullable(), lastSeenAt: Time.nullable(), /** They are away, or will be: what waits goes to those who are here. */ absence: Absence.nullable(), roles: z.array(z.object({ role: RoleName, since: Time, untilDay: UntilDay, ...RoleReason })) })),
+      people: z.array(z.object({ id: Id, name: z.string(), /** The name, and behind it the address when somebody else has the same name: for a sentence with nothing else beside it. */ shownName: z.string(), email: z.string().nullable(), /** Since when somebody else signs in with this address, when this person was not here since then. They get no email any more. */ addressTakenAt: Time.nullable(), ...LastSeen, /** They are away, or will be: what waits goes to those who are here. */ absence: Absence.nullable(), roles: z.array(z.object({ role: RoleName, since: Time, untilDay: UntilDay, ...RoleReason })) })),
       /** There are more people than this list has. */
       more: z.boolean(),
       next: Id.nullable(),
@@ -120,7 +131,7 @@ export const peopleRoutes = [
       const found = await runtime.store.inArea(area, (tx) => listAreaPeople(tx, { ...query, limit: query.limit + 1 }), 'people.list')
       const [page, more] = [found.slice(0, query.limit), found.length > query.limit]
       const absences = await runtime.store.inArea(area, (tx) => listAbsences(tx, page.map(({ id }) => id), runtime.clock.now()), 'people.absences')
-      const people = page.map((person) => ({ ...person, absence: absences.has(person.id) ? absenceOf(person.id, absences.get(person.id)!) : null, roles: person.roles.map(({ givenBy, givenByName, ...role }) => ({ ...role, givenBy: whoIs(givenBy, givenByName) })) }))
+      const people = page.map((person) => ({ ...person, ...lastSeen(runtime, area, person), absence: absences.has(person.id) ? absenceOf(person.id, absences.get(person.id)!) : null, roles: person.roles.map(({ givenBy, givenByName, ...role }) => ({ ...role, givenBy: whoIs(givenBy, givenByName) })) }))
       return { people, more, next: more ? people.at(-1)!.id : null }
     },
   }),
@@ -150,8 +161,10 @@ export const peopleRoutes = [
     who: { kind: 'roles', roles: ['administrator'], people: true },
     summary: 'Those who have signed in here with an email address, to give them a role.',
     query: z.object({ email: z.string().trim().min(3).max(320) }),
-    answer: z.object({ people: z.array(z.object({ id: Id, name: z.string(), shownName: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable() })) }),
-    handle: async ({ runtime, query }) => ({ people: await runtime.store.asAdministrator((tx) => findPeople(tx, query.email)) }),
+    answer: z.object({ people: z.array(z.object({ id: Id, name: z.string(), shownName: z.string(), email: z.string().nullable(), ...LastSeen })) }),
+    async handle({ runtime, area, query }) {
+      return { people: (await runtime.store.asAdministrator((tx) => findPeople(tx, query.email))).map((person) => ({ ...person, ...lastSeen(runtime, area, person) })) }
+    },
   }),
   route({
     id: 'people.give_role',

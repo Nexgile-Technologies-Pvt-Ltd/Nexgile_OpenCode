@@ -15,6 +15,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, codeVersionTag, type CodeImport, type CreateReleaseBody, type Release, type ReleaseAnswer, type ReleaseCheck, type SpecProjectRepository } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { formatDate } from '../../format'
@@ -414,7 +415,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onStale, onClos
           ) : (
             <>
               <SecondaryButton type="submit" disabled={running} aria-disabled={running} data-release-plan="">{busy === 'plan' ? t('specs.releases.form.planning') : t('specs.releases.form.plan')}</SecondaryButton>
-              <PrimaryButton onClick={() => void submit(true)} disabled={running || blocked} aria-disabled={running || blocked} data-release-freeze-now="">{busy === 'freeze' ? t('specs.releases.freeze.busy') : t('specs.releases.form.freeze')}</PrimaryButton>
+              <PrimaryButton onClick={(event) => void (!saysHalfDate(event.currentTarget.form) && submit(true))} disabled={running || blocked} aria-disabled={running || blocked} data-release-freeze-now="">{busy === 'freeze' ? t('specs.releases.freeze.busy') : t('specs.releases.form.freeze')}</PrimaryButton>
             </>
           )}
         </>

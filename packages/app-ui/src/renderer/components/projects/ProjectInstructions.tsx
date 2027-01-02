@@ -41,6 +41,7 @@ function cleanError(err: unknown): string {
 
 export function ProjectInstructionsSection({ workspaceId, projectSlug, saved, readOnly }: ProjectInstructionsSectionProps) {
   const { t, i18n } = useTranslation()
+  const id = React.useId()
   const [draft, setDraft] = React.useState(saved)
   const [saving, setSaving] = React.useState(false)
 
@@ -100,10 +101,12 @@ export function ProjectInstructionsSection({ workspaceId, projectSlug, saved, re
           readOnly={readOnly}
           aria-label={t('projectInstructions.title')}
           aria-invalid={over > 0}
+          aria-describedby={`${id}-count`}
           placeholder={t('projectInstructions.placeholder')}
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div
+            id={`${id}-count`}
             className={cn('text-label-sm tabular-nums', over > 0 ? 'text-destructive' : 'text-tertiary')}
             role={over > 0 ? 'alert' : undefined}
           >

@@ -190,6 +190,8 @@ export interface OutsideOfBookings {
   modelRefuses: Map<string, number>
   /** While it is set, the finance system answers everything with this status, and books nothing. */
   says: number | null
+  /** And with these words. */
+  words: string
   stop(): Promise<void>
 }
 
@@ -206,9 +208,9 @@ export function startOutsideOfBookings(): OutsideOfBookings {
       if (pathname === '/v1/chat/completions') {
         const asked = (await request.json()) as { messages: Array<{ role: string; content: unknown }> }
         const refused = [...refuses, ...modelRefuses].find(([invoiceId]) => JSON.stringify(asked).includes(invoiceId))
-        return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1] }) : modelAnswer(asked)
+        return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1], ...(refused[1] === 429 && { headers: { 'retry-after': '30' } }) }) : modelAnswer(asked)
       }
-      if (outside.says !== null) return Response.json({ error: 'made up' }, { status: outside.says })
+      if (outside.says !== null) return Response.json({ error: outside.words }, { status: outside.says })
       if (pathname === '/ledgerly/refunds' && request.method === 'POST') {
         const { invoiceId, amount } = (await request.json()) as { invoiceId: string; amount: string }
         booked.set(invoiceId, amount)
@@ -223,7 +225,7 @@ export function startOutsideOfBookings(): OutsideOfBookings {
       return Response.json({ invoiceId, amount: '900.00', status: 'paid' })
     },
   })
-  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, modelRefuses, says: null, stop: () => server.stop(true) }
+  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, modelRefuses, says: null, words: 'made up', stop: () => server.stop(true) }
   return outside
 }
 

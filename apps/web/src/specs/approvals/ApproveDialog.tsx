@@ -11,7 +11,7 @@
  * and requirements which cases of them have no answer (DPH-6, `CasesApproveNotice`), what they say about quality targets (SCP-5, `QualityApproveNotice`) and which topics the project's
  * documents miss (SCP-12, `TopicsApproveNotice`), which never keeps anyone from approving, which open specs change
  * the same rule without an agreement (IMP-6), and that the agent still works on the document (`AgentAtWorkNotice`). What the spec touches is said as on its
- * Impact tab (IMP-1, `ImpactApproveNotice`). Every refusal keeps the dialog open with its sentence (`approvalProblem`).
+ * Impact tab (IMP-1, `ImpactApproveNotice`). Headings that were never on the person's screen are named (`NotOnScreen`). Every refusal keeps the dialog open with its sentence (`approvalProblem`).
  *
  * DSI-1: the Design phase takes the spec's API contracts with it. The dialog says how many of their changes break a
  * client, asks for a reason for each where the policy does, and sends the revision of each contract it compared. IMP-4 adds
@@ -21,7 +21,7 @@
  * SGN-11: where the policy asks for a signature, the person chooses what it means, and the button leads to a new sign-in; back on the
  * page `SignReturn` asks for the signature itself.
  */
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, type ApprovalPolicy, type RehearsalState, type SpecApprovals, type SpecPhaseApprovalResult } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -52,6 +52,8 @@ import { useFlag } from '../../shell/flags'
 import { leaveToSignIn, signingBody } from '../signatures/model'
 import { MeaningField, meaningFor } from '../signatures/SignatureFields'
 import { NothingLeft } from './NothingLeft'
+import { NotOnScreen } from './NotOnScreen'
+import { type OnScreen, onScreen } from './on-screen'
 import { approvalProblem, approveRevision, completesPhase, nameOf, REHEARSAL_MISSING_KEYS, restsOnLines, standingRefusal, stepsToApprove, unwritten, waitingOf, type ApprovalProblem, type StepView } from './model'
 import { useStillOpen } from './still-open'
 
@@ -65,7 +67,7 @@ export interface ApprovalCallTarget {
 export type PointsOfSpec = NonNullable<SpecApprovals['openPoints']> & { at: PointsPlace }
 
 /** The dialog's facts, apart from the request (unit tests render it with `react-dom/server`). */
-export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null, assumptions = null, proposed = null, left = null, comments = null, onLeave }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources' | 'blockOnAssumptions'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null; assumptions?: PointsOfSpec | null; proposed?: PointsOfSpec | null; left?: TextLeft | null; comments?: CommentsPlace | null; onLeave?: () => void }) {
+export function ApproveSummary({ step, policy, revision, stepId, rehearsal = null, points = null, assumptions = null, proposed = null, left = null, away = null, comments = null, onLeave }: { step: StepView; policy: Pick<ApprovalPolicy, 'required' | 'blockOnPendingSuggestions' | 'blockOnOpenComments' | 'blockOnOpenPoints' | 'blockOnChangedSources' | 'blockOnAssumptions'>; revision: number | null; stepId?: string | undefined; rehearsal?: RehearsalState | null; points?: PointsOfSpec | null; assumptions?: PointsOfSpec | null; proposed?: PointsOfSpec | null; left?: TextLeft | null; /** What of the text was never on the screen (`NotOnScreen`). */ away?: ReactNode; comments?: CommentsPlace | null; onLeave?: () => void }) {
   const { t, i18n } = useTranslation()
   const group = step.steps.find((s) => s.id === stepId)
   // SGN-8: in a phase with steps each of them says for whom the approval would be
@@ -93,6 +95,7 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
         <OpenComments at={comments} count={step.openComments} blocks={policy.blockOnOpenComments} onLeave={onLeave} />
         {/* a document that is all template says so above */}
         {left && !unwritten(step) && <LeftInText left={left} documentId={step.documentId} onLeave={onLeave} />}
+        {away}
         {/* TRC-2: said when there are any; it stops the approval only where the policy says so */}
         {step.changedSources > 0 && (
           <li data-approve-changed-sources={step.changedSources}>
@@ -125,6 +128,8 @@ export function ApproveSummary({ step, policy, revision, stepId, rehearsal = nul
     </div>
   )
 }
+
+const isHere = (href: string): boolean => new URL(href, window.location.href).pathname === window.location.pathname
 
 /** The refusals after which the page reads the approvals again: the step is over, or stands otherwise than the dialog says. */
 export const STEP_CHANGED: ReadonlySet<string | undefined> = new Set(['open_points', 'already_approved', 'phase_approved', 'phase_not_approved', 'not_current_phase', 'step_not_open', 'not_found', 'forbidden'])
@@ -163,6 +168,8 @@ export function ApproveDialog({ target, at, step, isRead = true, isOver = false,
   const [calling, setBusy] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const busy = calling || leaving
+  // as it was when they pressed Approve. A page that shows the document without its editor knows nothing about it
+  const [seen] = useState<OnScreen | 'not_said' | null>(() => (step.documentId === null ? 'not_said' : (onScreen(step.documentId) ?? (isHere(documentHref) ? 'not_said' : null))))
   const left = leftInText(useSpecChecksView(step.documentId ?? ''))
   const waiting = waitingOf(step, points?.count ?? null, assumptions?.count ?? null)
   // a refusal, and what stood in the way when it was given
@@ -272,7 +279,7 @@ export function ApproveDialog({ target, at, step, isRead = true, isOver = false,
           ))}
         </fieldset>
       )}
-      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} assumptions={assumptions} proposed={proposed} left={left} comments={step.documentId ? { client: target.client, orgId: target.orgId, documentId: step.documentId, href: documentHref } : null} onLeave={onClose} />
+      <ApproveSummary step={step} policy={{ ...policy, required: step.required }} revision={revision} stepId={stepId} rehearsal={rehearsal} points={points} assumptions={assumptions} proposed={proposed} left={left} away={step.documentId && seen !== 'not_said' && !step.myOutdated && !unwritten(step) ? <NotOnScreen seen={seen} documentId={step.documentId} file={step.file} href={documentHref} onLeave={onClose} /> : null} comments={step.documentId ? { client: target.client, orgId: target.orgId, documentId: step.documentId, href: documentHref } : null} onLeave={onClose} />
       {step.contracts.length > 0 && <ContractsToApprove contracts={step.contracts} states={comparisons} policy={policy} reasons={reasons} touched={touched} busy={busy} onReasons={setReasons} />}
       {step.myOutdated && step.documentId && (
         <ChangesSinceApproval client={target.client} orgId={target.orgId} documentId={step.documentId} versionId={step.myOutdated.versionId} revision={revision} />

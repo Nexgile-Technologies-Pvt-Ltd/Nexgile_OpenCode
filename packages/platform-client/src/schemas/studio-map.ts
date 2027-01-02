@@ -513,6 +513,10 @@ export const StudioMapReviewers = z.strictObject({
       fast: z.array(z.strictObject({ from: Timestamp, to: Timestamp, count: Count })).max(20),
     }),
   ).max(200),
+  /** False: the organisation shows nobody what single people do in Studio, so `people` has only the caller. */
+  shown: z.boolean(),
+  /** All of them together. `fast`: how often somebody approved very many within two minutes. */
+  all: z.strictObject({ people: Count, approved: Count, rejected: Count, changed: Count, fast: Count }),
 })
 export type StudioMapReviewers = z.infer<typeof StudioMapReviewers>
 

@@ -126,6 +126,7 @@ internal static class Api
         planned_pauses.list GET /api/v1/areas/{area}/planned-pauses
         planned_pauses.add POST /api/v1/areas/{area}/planned-pauses
         planned_pauses.delete DELETE /api/v1/areas/{area}/planned-pauses/{plan}
+        stops.cases GET /api/v1/areas/{area}/stops/{stop}/cases
         recovery.get GET /api/v1/areas/{area}/recovery
         organization_rules.get GET /api/v1/areas/{area}/organization-rules
         evidence.get GET /api/v1/areas/{area}/evidence
@@ -346,6 +347,7 @@ internal static class Api
         rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
         rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
         rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
+        approvals.asked_often GET /api/v1/areas/{area}/asked-often
         runs.rows GET /api/v1/areas/{area}/runs/rows
         run_files.list GET /api/v1/areas/{area}/run-files
         run_files.make POST /api/v1/areas/{area}/run-files
@@ -798,6 +800,15 @@ public sealed record Starts
 }
 
 /// <summary>Of <c>starts.form</c>.</summary>
+public sealed record StartFormStopped
+{
+    /// <summary>pause, end</summary>
+    [JsonPropertyName("form")] public string Form { get; init; } = null!;
+    [JsonPropertyName("since")] public DateTimeOffset Since { get; init; }
+    [JsonPropertyName("until")] public DateTimeOffset? Until { get; init; }
+}
+
+/// <summary>Of <c>starts.form</c>.</summary>
 public sealed record StartFormNeedsPersonConnections
 {
     [JsonPropertyName("id")] public string Id { get; init; } = null!;
@@ -923,6 +934,7 @@ public sealed record StartForm
     [JsonPropertyName("workflowTitle")] public string WorkflowTitle { get; init; } = null!;
     [JsonPropertyName("description")] public string? Description { get; init; }
     [JsonPropertyName("input")] public IReadOnlyDictionary<string, JsonElement> Input { get; init; } = null!;
+    [JsonPropertyName("stopped")] public StartFormStopped? Stopped { get; init; }
     [JsonPropertyName("needsPerson")] public StartFormNeedsPerson? NeedsPerson { get; init; }
     [JsonPropertyName("isInYourName")] public bool IsInYourName { get; init; }
     [JsonPropertyName("files")] public StartFormFiles? Files { get; init; }

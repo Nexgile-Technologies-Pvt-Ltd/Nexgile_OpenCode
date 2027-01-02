@@ -14,11 +14,15 @@ export interface Logger {
 }
 
 export interface ImageProcessor {
-  /** Get image dimensions. Returns null if buffer is not a valid image. */
-  getMetadata(buffer: Buffer): Promise<{ width: number; height: number } | null>
+  /**
+   * Get image dimensions, as a person sees the image. Returns null if buffer is not a valid image.
+   * `isTurned`: it lies on its side or is mirrored, and only a note in the file says so (a photo from a
+   * telephone). A model is not told that note, so such an image goes through `process` first.
+   */
+  getMetadata(buffer: Buffer): Promise<{ width: number; height: number; isTurned?: boolean } | null>
 
   /**
-   * Process an image: resize and/or re-encode.
+   * Process an image: turn it upright, resize and/or re-encode.
    * @param input - Buffer or file path
    * @param opts.resize - target dimensions (default: no resize)
    * @param opts.fit - 'inside' to maintain aspect ratio (default: 'inside')

@@ -31,6 +31,7 @@ test('websites stand on lines of their own, or behind a comma, as they are paste
 })
 
 test('what is right goes to the Runtime as numbers and an exact amount', () => {
+  expect(terms({ forAll: '1,500', perNetwork: '2.000' })).toMatchObject({ forAll: 1500, perNetwork: 2000 })
   expect(terms({ name: ' lamps ', byLink: true, perVisitor: ' 5 ', forAll: '900', dayUsd: '10,50' })).toEqual({
     name: 'lamps', byLink: true, byWindow: true, byA2a: false, sites: ['https://shop.example'], perVisitor: 5, perNetwork: 200, forAll: 900, dayUsd: '10.50', keepDays: 30,
   })

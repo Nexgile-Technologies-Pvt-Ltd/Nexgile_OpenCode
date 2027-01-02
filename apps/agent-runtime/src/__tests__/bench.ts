@@ -165,7 +165,7 @@ const areaText = (id: string, at: number): string =>
   `  ${id}:\n    name: ${at === MORE_AREAS.length - 1 ? 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost' : id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${id === WITH_NEW_PARTS ? '    features: [sealed_box, chat]\n' : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** One for each test about agents, with what `bookings` needs: what one test stops, another would see. */
-const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath', 'grove', 'marsh', 'delta', 'glade', 'reef', 'plateau']
+const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath', 'grove', 'marsh', 'delta', 'glade', 'reef', 'plateau', 'headland']
 // the areas of the tests of the open door (ADK-7), on a line of their own, so that the next new area of somebody else does not meet them
 BOOKING_AREAS.push('gate', 'ferry')
 // and those of the access keys (#1485)
@@ -359,6 +359,8 @@ for (const id of ['florin', 'batzen', 'guinea', 'shilling', 'crown', 'sestertius
 // limits by the hour and for any 24 hours, for one key and one person alone, and whom they tell (#2209)
 for (const id of ['drachma', 'obol']) BUDGET_AREAS[id] = { parts: ['alerts', 'budgets', 'programs', 'settings'] }
 BUDGET_AREAS.farthing = { parts: ['usage'] }
+// in this one the works council asks what is shown of single people, single-people.e2e.ts
+BUDGET_AREAS.discretion = { parts: ['budgets', 'runs', 'settings', 'usage'] }
 BUDGET_AREAS.centime = { parts: ['usage'] }
 // in which nobody wrote a sum of this month: on the second day of a month, its first is yesterday
 BUDGET_AREAS.kreuzer = { parts: ['usage'] }
@@ -387,6 +389,8 @@ BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedul
 BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
 // and those that say when their people work (#2215): on a page, on a telephone with a night shift, and where the file alone says it
 for (const id of ['workweek', 'nightshift']) BUDGET_AREAS[id] = { parts: ['flows', 'settings'] }
+/** A stop that holds for days, and the cases that wait at it (#2215): a walk, and what its buttons do. */
+for (const id of ['gouge', 'rasp', 'reamer']) BUDGET_AREAS[id] = { parts: ['flows', 'runs', 'settings'] }
 BUDGET_AREAS.townhall = { parts: ['flows', 'settings'], settings: `    locked: [workingTime]\n    workingTime: { week: { mon: "08:00-16:30", tue: "08:00-18:00", wed: "08:00-12:00", thu: "08:00-16:30", fri: "08:00-12:00" }, holidays: de-by, closed: ["2027-12-24"] }\n` }
 // and those whose schedule is tried again when it fails (STP-5): the form, the history, who may what, what goes wrong, a telephone, and a thousand nights. The buttons are pressed in `vigil`
 const NIGHT_AREAS = ['dusk', 'midnight', 'cockcrow', 'moonrise', 'owlery', 'nightfall', 'daybreak', 'twilight', 'vigil', 'afterglow', 'smallhours', 'gloaming']
@@ -434,7 +438,7 @@ BUDGET_AREAS.dayspring = { parts: [] }
 /** In these a system is down as planned (docs/agents/stops.md#a-pause-that-is-planned): one for each test. */
 for (const id of ['trestle', 'windlass', 'capstan']) BUDGET_AREAS[id] = { parts: ['connections', 'runs'] }
 /** In these the calls of a day are counted (docs/agents/connections.md#the-calls-of-a-day): one for each test. */
-for (const id of ['coinage', 'assayer']) BUDGET_AREAS[id] = { parts: ['connections', 'runs', 'settings'], settings: '    connectionHosts: [127.0.0.1, localhost]\n' }
+for (const id of ['coinage', 'assayer', 'ajar']) BUDGET_AREAS[id] = { parts: ['connections', 'runs', 'settings'], settings: '    connectionHosts: [127.0.0.1, localhost]\n' }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -1363,13 +1367,20 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async role({ area, person, role }) {
     await program!.runtime.store.inArea(area, (tx) => giveRole(tx, { personId: person, role, by: 'test', at: program!.runtime.clock.now() }))
   },
-  /** From now on this person has these roles in an area, and no others. */
-  async onlyRoles({ area, person, roles }: { area: string; person: string; roles: string[] }) {
-    await program!.runtime.store.inArea(area, async (tx) => {
-      for (const role of roles) await giveRole(tx, { personId: person, role, by: 'test', at: program!.runtime.clock.now() })
-    })
-    // afterwards, so that nobody finds them without any role in between
-    await installation.owner`delete from area_roles where area_id = ${area} and person_id = ${person} and role <> all(${roles})`
+  /** From now on each of these people has these roles in this area, and no others. Some at once: whoever works at a whole company has roles in hundreds of areas. */
+  async onlyRoles({ of }: { of: Array<{ area: string; person: string; roles: string[] }> }) {
+    const left = [...of]
+    const take = async () => {
+      for (let one = left.shift(); one; one = left.shift()) {
+        const { area, person, roles } = one
+        await program!.runtime.store.inArea(area, async (tx) => {
+          for (const role of roles) await giveRole(tx, { personId: person, role, by: 'test', at: program!.runtime.clock.now() })
+        })
+        // afterwards, so that nobody finds them without any role in between
+        await installation.owner`delete from area_roles where area_id = ${area} and person_id = ${person} and role <> all(${roles})`
+      }
+    }
+    await Promise.all(Array.from({ length: 8 }, take))
   },
   async key({ area, role }) {
     await addKey(program!, area, role)
@@ -1963,8 +1974,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     else for (const { stopId } of await switches.list(area)) await switches.lift(area, stopId, reason, by)
   },
   /** What another person does in another tab: `yes` or `no` with a `reason`. */
-  async decide({ approval, person, answer, reason = null }) {
-    return await program!.runtime.approvals.decide({ areaId: 'finance', approvalId: approval, person, answer, reason })
+  async decide({ area = 'finance', approval, person, answer, reason = null }) {
+    return await program!.runtime.approvals.decide({ areaId: area, approvalId: approval, person, answer, reason })
   },
   async answerQuestion({ question, person, answer }) {
     return await program!.runtime.questions.answer({ areaId: 'finance', questionId: question, person, answer })
@@ -2756,9 +2767,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!stays) for (const invoiceId of invoices) bookings.refuses.delete(invoiceId)
     return { runIds }
   },
-  /** With which status the finance system answers everything from now on, without doing anything. Without `status` it works again. */
-  async financeSays({ status = null }) {
-    bookings.says = status
+  /** With which status, and with which words, the finance system answers everything from now on, without doing anything. Without `status` it works again. */
+  async financeSays({ status = null, words = 'made up' }) {
+    Object.assign(bookings, { says: status, words })
   },
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {
@@ -3011,6 +3022,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await desk.openIn(program!, area, more)
     desk.world.isSilent = isSilent
     for (const [invoiceId, amount] of Object.entries(invoices)) desk.world.invoices.set(invoiceId, { invoiceId, customerId: 'C-1', amount, status: 'paid' })
+  },
+  /** The next version of the help desk is active there. */
+  async helpDeskRepaired({ area }: { area: string }) {
+    await desk.repairIn(program!, area)
   },
   /** The agent that puts something beside the conversation is there: `SheetsAsked` of `sheets-desk.ts`. It gives what its model has heard last. */
   async sheets(asked: SheetsAsked) {

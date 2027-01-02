@@ -50,6 +50,7 @@ export function ChosenWords({ client, orgId, stamp, className }: ChosenWordsProp
   return (
     <>
       <p role="status" className="sr-only">{said}</p>
+      {items === null && read.error === null && <div data-answer-waits="" />}
       {items === null && read.error !== null && <section aria-label={title} className={className} data-chosen-words="unread"><h2 className="text-label font-semibold">{title}</h2><NotRead error={read.error} reading={read.reading} onRetry={again} /></section>}
       {items !== null && items.length > 0 && (
         <section aria-label={title} className={className} data-chosen-words={items.length}>

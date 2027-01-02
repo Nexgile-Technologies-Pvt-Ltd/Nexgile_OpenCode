@@ -15,7 +15,8 @@ describe('what somebody writes down about a model', () => {
     expect(value({})).toEqual({ problem: 'nothing' })
     expect(value({ model: ' ' })).toEqual({ problem: 'model' })
     expect(value({ connection: '', input: '1', output: '1' })).toEqual({ problem: 'model' })
-    for (const [input, output] of [['1', ''], ['', '1'], ['-1', '1'], ['one', '1']] as const) expect(value({ input, output })).toEqual({ problem: 'price' })
+    for (const [input, output, at] of [['1', '', 'output'], ['', '1', 'input'], ['-1', '1', 'input'], ['one', '1', 'input']] as const) expect(value({ input, output })).toEqual({ problem: 'price', prices: { why: 'wrong', at: [at] } })
+    expect(value({ input: '1', output: '1.500' })).toEqual({ problem: 'price', prices: { why: 'unclear', at: ['output'] } })
     expect(value({ reads: 'many' })).toEqual({ problem: 'limits' })
     expect(value({ ends: '31.01.2027' })).toEqual({ problem: 'ends' })
   })
@@ -23,6 +24,10 @@ describe('what somebody writes down about a model', () => {
     const saved = { connection: 'house', model: 'own-70b', prices: { input: '1.00', output: '2.00', cacheRead: '0.10' }, contextTokens: 32_000, tools: true, title: 'Our own' }
     const draft = factsDraft({ connection: 'house', model: 'own-70b', facts: { value: saved } })
     expect(factsValue(draft, saved)).toEqual({ value: saved })
+    // three digits behind the point can be read in two ways, so there are four in the field, and the price stays what it was
+    const exact = { ...saved, prices: { ...saved.prices, input: '1.125' } }
+    expect(factsDraft({ connection: 'house', model: 'own-70b', facts: { value: exact } })).toMatchObject({ input: '1.1250', output: '2.00' })
+    expect(factsValue(factsDraft({ connection: 'house', model: 'own-70b', facts: { value: exact } }), exact)).toEqual({ value: exact })
     // another price: what the cache costs belonged to the old one
     expect(factsValue({ ...draft, input: '3' }, saved)).toEqual({ value: { ...saved, prices: { input: '3', output: '2.00' } } })
     expect(factsValue({ ...draft, tools: 'unsaid', input: '', output: '' }, saved)).toEqual({ value: { connection: 'house', model: 'own-70b', contextTokens: 32_000, title: 'Our own' } })

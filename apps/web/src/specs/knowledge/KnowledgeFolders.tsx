@@ -398,7 +398,7 @@ export function FolderActions({ folders, selected, onCreate, onRename, onMove, o
   }
 
   const errorLine = error && (
-    <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive" data-knowledge-folder-error="">
+    <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-knowledge-folder-error="">
       {error}
     </p>
   )
@@ -616,7 +616,7 @@ export function MoveToFolder({ folders, fileName, current, busy, error, onMove, 
         ))}
       </select>
       {shown && (
-        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive" data-knowledge-file-move-error="">
+        <p id={`${id}-error`} role="alert" className="text-label-sm text-destructive wrap-anywhere" data-knowledge-file-move-error="">
           {shown}
         </p>
       )}

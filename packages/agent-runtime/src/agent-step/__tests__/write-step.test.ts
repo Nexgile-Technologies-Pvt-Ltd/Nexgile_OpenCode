@@ -214,8 +214,8 @@ describe('a page, a file of XML and one of JSON', () => {
   test('a template of a page has its places filled by a program, its words by the agent, and its pictures inside', async () => {
     const { files, written } = await run([[['fill-page', { story: 'Light, and **dry**. <img src=x onerror=alert(1)>' }]]], { writes })
     const page = new TextDecoder().decode(files.all[0]!.bytes)
-    for (const part of ['<h1>Shoe &lt;b&gt;</h1>', '<strong>dry</strong>', '&lt;img src=x onerror=alert(1)&gt;', 'src="data:image/png;base64,']) expect(page).toContain(part)
-    expect(page).not.toContain('<script')
+    for (const part of ['<h1>Shoe &lt;b&gt;</h1>', '<strong>dry</strong>. [Picture]', 'src="data:image/png;base64,']) expect(page).toContain(part)
+    expect(page).not.toMatch(/<script|onerror/)
     expect(written).toMatchObject([{ name: 'Shoe.html', template: 'page.html' }])
     // what the package lets stand stays
     const kept = await run([[['fill-page', { story: 'a' }]]], { writes: { ...writes, templates: [{ ...SHOE, html: { scripts: true } }] } })

@@ -59,7 +59,7 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
           <ListFilter aria-hidden="true" className="size-4" />{chosen > 0 ? t('companyMap.find.filterCount', { count: chosen, number: formatNumber(chosen) }) : t('companyMap.find.filter')}
         </button>
       </div>
-      <div role="group" aria-label={t('companyMap.find.quick')} className="flex min-w-0 flex-wrap gap-1.5">
+      <div role="group" aria-label={t('companyMap.find.quick')} className={`flex min-w-0 flex-wrap gap-1.5 ${about ? '' : 'invisible'}`}>
         {seesDrafts && chip(t('companyMap.state.toDecide'), open, filters.state === 'open', () => onFilters({ ...filters, state: filters.state === 'open' ? 'all' : 'open' }), 'open')}
         {QUICK.filter((kind) => filters.kind === kind || ofKind(kind) !== 0).map((kind) => chip(t(`companyMap.kinds.${kind}`), ofKind(kind), filters.kind === kind, () => onFilters({ ...filters, kind: filters.kind === kind ? null : kind }), kind))}
       </div>

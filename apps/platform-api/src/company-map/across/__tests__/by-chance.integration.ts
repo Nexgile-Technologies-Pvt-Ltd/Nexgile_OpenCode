@@ -13,3 +13,5 @@ chanceTests('three PostgreSQL, whose tables have no row, one, or a few', three, 
 chanceTests('three PostgreSQL, for somebody who gets only some rows of each', three, FEWER, { seesSome: true, hides: true })
 chanceTests('three PostgreSQL, with customers who have an old and a new number, for somebody who gets only some rows of each', three, FEWER, { kind: 'moved', seesSome: true })
 chanceTests('three PostgreSQL, with contacts that are a thing and name their customer, for somebody who gets only some rows of each', three, FEWER, { kind: 'names', seesSome: true })
+chanceTests('three PostgreSQL, with strange values', three, FEWER, { odd: 'all' })
+chanceTests('three PostgreSQL, with amounts of 14 digits', three, FEWER, { odd: 'large' })

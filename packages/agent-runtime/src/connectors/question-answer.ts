@@ -1,19 +1,24 @@
 /** What a question in plain language gives back, wherever its tables lie. */
 import type { CheckedQuestion } from '@nexgile/agent-spec/asked'
-import { factsOf, timesWithoutLine } from '@nexgile/agent-spec/asked'
+import { factsOf, timesWithoutLine, workOnLines } from '@nexgile/agent-spec/asked'
 import type { QuestionAnswer } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/index.ts'
 
-/** The answer as every question gives it: `QUESTION_OUTPUT` of the format. */
-export function questionAnswer(asks: CheckedQuestion, lines: ReadonlyArray<Array<string | null>>, more: boolean): JsonObject {
+/**
+ * The answer as every question gives it: `QUESTION_OUTPUT` of the format. What the question works out of its lines, such as the share of each region, is worked out here, and the model gets that alone.
+ * Throws `TooManyLines` when some of them are missing for it.
+ */
+export function questionAnswer(asks: CheckedQuestion, lines: ReadonlyArray<Array<string | null>>, isMore: boolean): { output: JsonObject; more: boolean; rows: number } {
+  const { question: { columns }, question, rows, more, notes } = workOnLines(asks, lines, isMore)
   // since when and up to when a source knows anything stands in the notes of the answer, so only what is missing between two lines is said here
-  const facts = [...factsOf(asks, lines, more), ...timesWithoutLine(asks, lines, more, { begin: true, end: true })]
-  return {
-    columns: asks.columns.map(({ title, kind, unit, number, how }) => ({ title, kind, ...(unit !== null && { unit }), ...(number !== null && { number }), ...(how !== null && { how }) })),
-    rows: [...lines],
+  const facts = [...notes, ...factsOf(question, rows, more), ...timesWithoutLine(asks, lines, isMore, { begin: true, end: true })]
+  const output = {
+    columns: columns.map(({ title, kind, unit, number, how }) => ({ title, kind, ...(unit !== null && { unit }), ...(number !== null && { number }), ...(how !== null && { how }) })),
+    rows,
     ...(more && { more }),
     ...(facts.length > 0 && { facts }),
   } satisfies QuestionAnswer as unknown as JsonObject
+  return { output, more, rows: rows.length }
 }
 
 /** What a person can do about a question that takes too long or too much. */

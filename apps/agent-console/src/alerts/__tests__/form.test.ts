@@ -78,6 +78,8 @@ test('a number as people write it, in both ways and never guessed', () => {
     5, 2.5, 2.5, 0, 'alerts.form.number.missing', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'alerts.form.number.wrong', 'inbox.field.unclear', 'alerts.form.number.wrong',
   ])
   expect(problemsOf({ ...draft, atLeast: '2.5' })).toEqual([['atLeast', 'alerts.form.number.whole']])
+  // nobody means one and a half runs
+  expect(ruleFrom({ ...draft, atLeast: '1,500' }).rule.when).toMatchObject({ atLeast: 1500 })
   expect(problemsOf({ ...draft, within: { count: '2', unit: 'days' } })).toEqual([['within', 'alerts.form.span.wrong']])
   expect(problemsOf({ ...draft, within: { count: '4', unit: 'minutes' } })).toEqual([['within', 'alerts.form.span.wrong']])
   for (const usd of ['1 250,50', '1.250,50', '1,250.50', '1250.50']) expect(ruleFrom({ ...draft, kind: 'cost', usd }).rule.when).toEqual({ kind: 'cost', usd: '1250.50', per: 'day' })

@@ -2,9 +2,9 @@
 import type { Clock, RunEvent, Stop, StopPlace, StopQuestion, Stops } from '../contracts/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, deleteStoppedRuns, FINAL_RUN_STATES, getStop, getStoppedRun, holdRun, listOpenStops, listRunsAround, putStoppedRun, type RunState, settleRunState, type StopRow, type Store,
+  type AreaTx, deleteStoppedRuns, FINAL_RUN_STATES, getHeldRuns, getStop, getStoppedRun, holdRun, type HoldingStop, listHoldingStops, listOpenStops, listPassedStops, listRunsAround, putStoppedRun, type RunState, settleRunState, type StopRow, type Store,
 } from '../store/index.ts'
-import { coveringStop } from './covering.ts'
+import { covers, hardestOf, isHeldForOld } from './covering.ts'
 
 export const toStop = ({ id, covers, target, form, allowsReserve, reason, setBy, setAt, until, plannedId }: StopRow): Stop => ({
   stopId: id, covers, id: target === '' ? null : target, form, allowsReserve, reason, by: setBy, at: setAt.toISOString(), until: until?.toISOString() ?? null, plan: plannedId,
@@ -18,21 +18,27 @@ export interface StoredStopsOptions {
 
 /** The stop that holds for this now, inside a transaction of the area. */
 export async function stopIn(tx: AreaTx, question: StopQuestion): Promise<Stop | null> {
-  return amongStops(tx, (await listOpenStops(tx)).map(toStop), question)
+  return amongStops(tx, await listHoldingStops(tx), question)
 }
 
 /** Those of these runs of the area for which a stop holds now. Without one it is a single question, however many runs there are. */
 export async function stoppedRunsIn(tx: AreaTx, runIds: Iterable<string>): Promise<Set<string>> {
-  const [stops, stopped] = [(await listOpenStops(tx)).map(toStop), new Set<string>()]
+  const [stops, stopped] = [await listHoldingStops(tx), new Set<string>()]
   if (stops.length > 0) for (const runId of new Set(runIds)) if (await amongStops(tx, stops, { areaId: tx.area, runId })) stopped.add(runId)
   return stopped
 }
 
-async function amongStops(tx: AreaTx, stops: readonly Stop[], question: StopQuestion): Promise<Stop | null> {
+async function amongStops(tx: AreaTx, stops: readonly HoldingStop[], question: StopQuestion): Promise<Stop | null> {
   const { runId } = question
   // Nearly always there is no stop, and one question is enough
-  const asksAround = runId !== undefined && stops.some(({ covers }) => covers === 'run' || covers === 'workflow' || covers === 'release' || covers === 'agent')
-  return coveringStop(stops, question, asksAround ? await listRunsAround(tx, runId) : [])
+  if (stops.length === 0) return null
+  const asksAround = runId !== undefined && stops.some(({ covers, oldReleases }) => oldReleases !== null || covers === 'run' || covers === 'workflow' || covers === 'release' || covers === 'agent')
+  const around = asksAround ? await listRunsAround(tx, runId) : []
+  const found = stops.filter((row) => covers(toStop(row), question, around) && (row.oldReleases === null || isHeldForOld({ oldReleases: row.oldReleases, endedAt: row.endedAt }, around)))
+  if (found.length === 0 || runId === undefined) return hardestOf(found.map(toStop))
+  // somebody has let this case go before the others. What is canceled stays canceled
+  const passed = new Set(await listPassedStops(tx, found.map(({ id }) => id), (asksAround ? around : await listRunsAround(tx, runId)).map((one) => one.runId)))
+  return hardestOf(found.filter(({ id, form }) => form === 'end' || !passed.has(id)).map(toStop))
 }
 
 export class StoredStops implements Stops {
@@ -44,8 +50,12 @@ export class StoredStops implements Stops {
       question.areaId,
       async (tx) => {
         const stop = await stopIn(tx, question)
-        if (place && (stop || place.again)) await this.write(tx, place, stop)
-        return stop
+        if (!place || (!stop && !place.again)) return stop
+        // whoever lets the run pass, or takes the stop away, in this moment has looked before for the places that have to hear it
+        await holdRun(tx, place.scope.runId)
+        const now = stop && (await stopIn(tx, question))
+        await this.write(tx, place, now)
+        return now
       },
       'stops.covering',
     )
@@ -66,7 +76,9 @@ export class StoredStops implements Stops {
     const before = await getStoppedRun(tx, runId, step)
     if (before !== null && before !== stop?.stopId) {
       const over = await getStop(tx, before)
+      const passed = over?.endedBy == null && !stop ? (await getHeldRuns(tx, before, (await listRunsAround(tx, runId)).map((one) => one.runId))).find(({ passes }) => passes) : undefined
       if (over?.endedBy != null) await tell(`run.continued:${before}`, { type: 'run.continued', v: 1, stopId: before, person: over.endedBy, reason: over.endReason! })
+      else if (passed) await tell(`run.continued:${before}`, { type: 'run.continued', v: 1, stopId: before, person: passed.by, reason: passed.reason })
       // an agent has waited for the end of a pause that has none any more
       else if (over && !stop) await tell(`run.continued:${before}`, { type: 'run.continued', v: 1, stopId: before, person: 'system', reason: 'It goes on without what is paused.' })
     }

@@ -59,6 +59,9 @@ describe('where a new workspace runs', () => {
     expect(under(pool(null, { whenFull: 'cloud' })).hint).toEndWith('When the pool is full, it runs in our cloud instead.')
     expect(under(pool('too_small')).error).toBe('The machines of this pool are too small for this size. Choose a smaller one.')
     expect(under(pool('not_trusted')).error).toContain('trusted people only')
+    // a disk may get room again, so it is waited for as well
+    expect(under(pool('disk'))).toEqual({ hint: 'Its code and its disk stay on a machine of this pool, in your network. This cannot be changed later. The machines of this pool have too little free disk for a workspace of this size. The workspace waits for one and starts by itself.', error: null })
+    expect(under(place('own_machines', 'disk')).error).toStartWith('Your machines have too little free disk for a workspace of this size.')
     // the machines without a pool let nobody wait
     expect(under(place('own_machines', 'full')).error).toBe(words[PLACE_PROBLEM_KEYS.full]!)
     expect(under(pool(), 'repository').hint).toStartWith('A repository of this workspace is worked on only here.')

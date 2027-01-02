@@ -257,6 +257,7 @@ test.describe('phones for the apps that a workspace builds (MCH-8)', () => {
       await signInAs(grace, 'owner@globex.test')
       expect((await runnerCall(grace, target, 'phone:state')).kind).not.toBe('result')
     } finally {
+      for (const member of [mia, victor]) member.guard.rest()
       for (const other of [mia.context, victor.context, context]) await other.close()
       for (const member of [mia, victor]) member.guard.check()
     }

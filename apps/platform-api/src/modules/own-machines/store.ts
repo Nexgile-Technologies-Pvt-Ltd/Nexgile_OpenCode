@@ -155,7 +155,7 @@ export function problemWith(m: MachineRow, use: MachineUse, of: { system: Machin
   if (Math.abs(m.clockMs ?? 0) > CLOCK_MS) return 'clock'
   if (!m.image || !m.load) return 'not_ready'
   if (!hasRoomToRun(m, use, of.size)) return 'full'
-  if (m.load.disk >= FULL_DISK || m.load.diskFreeGiB < RESOURCE_CLASS_SIZES[of.size].diskGiB) return 'full'
+  if (m.load.disk >= FULL_DISK || m.load.diskFreeGiB < RESOURCE_CLASS_SIZES[of.size].diskGiB) return 'disk'
   return null
 }
 

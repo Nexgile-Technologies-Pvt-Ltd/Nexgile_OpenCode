@@ -18,6 +18,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { useTranslation } from 'react-i18next'
 import { FEEDBACK_LIMITS, FEEDBACK_SOURCES, type FeedbackStatus, type FeedbackSummary, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -284,7 +285,7 @@ export function FeedbackInboxView(props: FeedbackInboxViewProps) {
                   <td data-field={t('specs.feedback.field.theme')} className="py-2 pr-3">
                     {item.theme ? <ShellLink href={themePath(orgSlug, projectKey, item.theme.key)} className="break-words underline-offset-2 hover:underline">{item.theme.title}</ShellLink> : <span className="text-foreground/65">{t('specs.feedback.filters.noTheme')}</span>}
                   </td>
-                  <td data-field={t('specs.feedback.field.age')} className="whitespace-nowrap py-2" title={item.createdAt}>{relativeTime(item.createdAt, now, i18n.language)}</td>
+                  <td data-field={t('specs.feedback.field.age')} className="whitespace-nowrap py-2" title={formatDateTime(item.createdAt)}>{relativeTime(item.createdAt, now, i18n.language)}</td>
                 </tr>
               ))}
             </tbody>

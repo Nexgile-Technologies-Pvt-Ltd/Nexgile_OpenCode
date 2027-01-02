@@ -9,7 +9,7 @@ import type { FailedPlace, RunState } from '../store/index.ts'
 export type FailedAs = 'away' | 'time_up' | 'refused' | 'unknown' | 'other' | 'canceled'
 
 const AWAY: ReadonlySet<string> = new Set([
-  ...NOBODY_ANSWERED, 'server_error', 'too_many_calls', 'day_used_up', 'unavailable', 'settings_away', 'away', 'unreachable', 'overloaded', 'rate_limited', 'busy', 'proxy_refused', 'files_wait', 'places_closed', 'no_worker',
+  ...NOBODY_ANSWERED, 'server_error', 'too_many_calls', 'day_used_up', 'in_use', 'unavailable', 'settings_away', 'away', 'unreachable', 'overloaded', 'rate_limited', 'busy', 'proxy_refused', 'files_wait', 'places_closed', 'no_worker',
 ])
 const TIME_UP: ReadonlySet<string> = new Set(['timeout', 'overdue', 'not_in_time', 'took_too_long', 'run_overdue', 'still_at_work'])
 

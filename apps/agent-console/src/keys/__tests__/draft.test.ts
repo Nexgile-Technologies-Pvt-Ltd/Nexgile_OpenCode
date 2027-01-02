@@ -83,6 +83,7 @@ describe('what goes to the Runtime', () => {
   test('a program with a model of its own names its policies and how often it asks, or says nothing about them', () => {
     expect(of({ role: 'guard' })).toMatchObject({ body: { role: 'guard', guard: { policies: null, perMinute: null } } })
     expect(of({ role: 'guard', guard: { policies: ['shop', 'front'], perMinute: ' 600 ' } })).toMatchObject({ body: { guard: { policies: ['shop', 'front'], perMinute: 600 } } })
+    expect(of({ role: 'guard', guard: { policies: null, perMinute: '1,200' } })).toMatchObject({ body: { guard: { perMinute: 1200 } } })
     expect(of({ role: 'guard', guard: { policies: [], perMinute: '0' } })).toEqual({ missing: ['policies', 'perMinute'] })
     for (const perMinute of ['1.5', '-1', 'many', '10000000']) expect(of({ role: 'guard', guard: { policies: null, perMinute } })).toEqual({ missing: ['perMinute'] })
     expect(fieldsNamed([{ field: 'guard.policies.0' }, { field: 'guard.perMinute' }])).toEqual(['policies', 'perMinute'])

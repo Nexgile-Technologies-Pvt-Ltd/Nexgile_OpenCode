@@ -26,3 +26,4 @@ export { type AskModel, callsTheTool, MODEL_QUESTIONS, type ModelLine, type Mode
 export { answering, callsTools, type PlaceOfModel, toolsIn, toolsInList, toolsOf, type ToolVerdict, withoutTools } from './calls-tools.ts'
 export { knownLeftOut, valuesOf } from './values.ts'
 export { ASKED_WITHIN_MS, type ModelStates, statesInMemory, statesInStore } from './states.ts'
+export { canMove, type CanMove, changesOfVersions, type ModelVersions, namesOfVersions, type NewVersion, versionsIn, versionsInStore, type VersionsOfModel, versionsOf } from './versions.ts'

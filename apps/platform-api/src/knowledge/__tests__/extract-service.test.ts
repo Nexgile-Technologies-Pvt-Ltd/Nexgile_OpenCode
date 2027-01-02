@@ -16,6 +16,8 @@ import { serviceEmbedder } from '../embed/service.ts'
 import { createExtractService, forbiddenVariables, hasToken } from '../extract-service.ts'
 import { residentBytes } from '../converter-process.ts'
 import { ExtractError, ExtractUnavailable, PAGES_HEADER, PICTURE_HEADER, processExtractor, serviceExtractor, type KnowledgeExtractor } from '../extractor.ts'
+import { readAttached } from '../attached-files.ts'
+import { PHOTO_KEY, PHOTO_TYPE } from '../pictures/phone-photo.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import type { PageResult } from '../recognise/pages.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
@@ -23,6 +25,7 @@ import { filledPdf } from '@nexgile/file-readers/testing/filled-pdf'
 import { emlFile } from '@nexgile/file-readers/testing/message-file'
 import { OLD_OFFICE } from '@nexgile/file-readers/testing/old-office-files'
 import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
+import { madeUpPicture } from '@nexgile/text-recognition/testing'
 
 const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
@@ -270,6 +273,63 @@ describe('a picture of a file (DRD-8)', () => {
     const broken = fixture('pictures.pdf').slice(0, 40)
     const errors = await Promise.all([local, remote()].map((e) => e.picture(broken, PDF, 'a'.repeat(32)).catch((err: unknown) => err)))
     expect(errors.map((e) => (e instanceof ExtractError ? e.reason : e))).toEqual([(errors[0] as ExtractError).reason, (errors[0] as ExtractError).reason])
+  }, 60_000)
+})
+
+describe('photos of iPhones (HEIC)', () => {
+  const EMAIL = 'message/rfc822'
+  const photo = () => madeUpPicture('photo.heic').bytes()
+  const formOf = async (bytes: Uint8Array) => {
+    const { format, width, height } = await new Bun.Image(bytes).metadata()
+    return [format, width, height]
+  }
+
+  test('attached to an email they come back as JPEG files, by what is in them and not by their names; one that cannot be opened stays as one that cannot be read', async () => {
+    const heic = await photo()
+    const small = new Uint8Array(await new Bun.Image(await madeUpPicture('photo-24.jpg').bytes()).resize(300).jpeg().bytes())
+    const email = emlFile({
+      subject: 'Receipts',
+      text: 'See the photos.',
+      attachments: [
+        { name: 'IMG_0001.HEIC', type: 'image/heic', bytes: heic },
+        { name: 'IMG_0002.jpg', type: 'image/jpeg', bytes: heic },
+        { name: 'IMG_0003.jpg', type: 'image/jpeg', bytes: small },
+        { name: 'broken.heic', type: 'image/heic', bytes: heic.subarray(0, 900) },
+        { name: 'words.heif', bytes: 'no photo' },
+      ],
+    })
+    const [here, there] = await Promise.all([local.attachments(email, EMAIL), remote().attachments(email, EMAIL)])
+    expect(there).toEqual(here)
+    expect(here.map((f) => [f.name, f.contentType, f.bytes.byteLength > 0, f.isMade ?? false])).toEqual([
+      ['IMG_0001.jpg', 'image/jpeg', true, true],
+      ['IMG_0002.jpg', 'image/jpeg', true, true],
+      ['IMG_0003.jpg', 'image/jpeg', true, false],
+      ['broken.heic', 'image/jpeg', false, false],
+      ['words.heif', 'image/jpeg', false, false],
+    ])
+    expect(here[2]!.bytes).toEqual(small)
+    expect(await formOf(here[0]!.bytes)).toEqual(['jpeg', 1654, 2339])
+    // the text of the email names them as they were sent
+    expect((await local.extract(email, EMAIL)).markdown).toContain('IMG_0001.HEIC')
+  }, 60_000)
+
+  test('one photo alone is a JPEG on both sides; another question about it is 415, a damaged one the same error', async () => {
+    const heic = await photo()
+    const [here, there] = await Promise.all([local.picture(heic, PHOTO_TYPE, PHOTO_KEY), remote().picture(heic, PHOTO_TYPE, PHOTO_KEY)])
+    expect(there).toEqual(here)
+    expect(await formOf(here!)).toEqual(['jpeg', 1654, 2339])
+    for (const e of [local, remote()]) expect(((await e.picture(heic.subarray(0, 900), PHOTO_TYPE, PHOTO_KEY).catch((err: unknown) => err)) as ExtractError).reason).toBe('convert_error')
+    for (const path of ['/v1/extract', '/v1/attachments', '/v1/recognise']) {
+      const res = await fetch(`${url}${path}`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': PHOTO_TYPE, [PAGES_HEADER]: '1' }, body: heic })
+      expect([path, res.status]).toEqual([path, 415])
+    }
+  }, 60_000)
+
+  test('48 million dots have room in the memory of the converter, and a photo that comes too late is named as one that cannot be read', async () => {
+    const large = await local.picture(await madeUpPicture('photo-48.heic').bytes(), PHOTO_TYPE, PHOTO_KEY)
+    expect(await formOf(large!)).toEqual(['jpeg', 4096, 3072])
+    const late = await readAttached(emlFile({ text: 'x', attachments: [{ name: 'a.heic', bytes: await photo() }] }), EMAIL, 0)
+    expect(late.map((f) => [f.name, f.bytes.byteLength])).toEqual([['a.heic', 0]])
   }, 60_000)
 })
 

@@ -11,7 +11,8 @@ import type { Askable, AskableAcross, AskableNumber, AskableTable } from './aska
 import { dayIn, unitIn } from './days.ts'
 import { AS_THEY_STAND, type AskedExpr, type CompareSign } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
-import { PERIOD_HELP, periodOf, unitAround, type Days, type PeriodUnit } from './periods.ts'
+import { whyNoYear, yearOf } from './business-year.ts'
+import { type Days, isOfBusinessYear, PERIOD_HELP, periodOf, type PeriodUnit, unitAround } from './periods.ts'
 import { listOf, refTo, type Scope, type UsedColumn, type UsedTable } from './scope.ts'
 
 /** `holder`: the column with the currency of each row, when the amounts have several. */
@@ -93,9 +94,16 @@ export function countOf({ askable, used }: Scope): { name: string; table: string
   return of.find(({ where }) => where === null) ?? of[0] ?? null
 }
 
+const BY_YEAR = "Lines cannot be split by the business year. Ask for each one as a column of its own: turnover FILTER (WHERE during('this business year')) AS this_year, turnover FILTER (WHERE during('last business year')) AS last_year. Or choose one and split it by month: WHERE during('this business year') GROUP BY date_trunc('month', order_day)."
+
+/** The words of the map on which its days rest, when a question asks for a business year. */
+export const wordsUsed = (...of: ReadonlyArray<{ words: ReadonlySet<string> }>): { words?: string[] } => { const words = [...new Set(of.flatMap(({ words }) => [...words]))]; return words.length > 0 ? { words } : {} }
+
 export class Rows {
   /** The days that words stand for, so that an answer can name them. */
   readonly periods: PeriodUsed[] = []
+  /** The words of the map that say when the business year begins, as far as days rest on them. */
+  readonly words = new Set<string>()
 
   readonly scope: Scope
   private readonly today: () => string
@@ -177,8 +185,16 @@ export class Rows {
   /** The days that stand there in words, for the day in this place. */
   daysOf(span: AskedExpr, path: string): Days {
     if (span.kind !== 'text') return this.fail('wrong_arguments', `Days stand in quotes. There are ${PERIOD_HELP}`, span)
-    const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${startOf(span.value, 60)}" are. There are ${PERIOD_HELP}`, span)
+    const days = this.daysIn(span.value, span) ?? this.fail('bad_date', `Nobody knows which days "${startOf(span.value, 60)}" are. There are ${PERIOD_HELP}`, span)
     if (!this.periods.some(({ words, field }) => words === span.value && field === path)) this.periods.push({ words: span.value, field: path, ...days })
+    return days
+  }
+  /** Null: these words name no days. A business year of which nobody knows the days is a mistake of its own. */
+  daysIn(words: string, spot: Spot): Days | null {
+    const { businessYears = [] } = this.scope.askable
+    const days = periodOf(words, this.today(), yearOf(businessYears))
+    if (days === null) { const why = whyNoYear(words, this.today(), businessYears); if (why !== null) this.fail('bad_date', why, spot) }
+    else if (isOfBusinessYear(words)) for (const { id } of businessYears) this.words.add(id)
     return days
   }
   private within(column: UsedColumn, { from, to }: Days, spot: Spot): Expr {
@@ -343,6 +359,7 @@ export class Rows {
     if (expr.kind !== 'call' || (expr.name !== 'date_trunc' && expr.name !== 'datetrunc' && expr.name !== 'trunc') || expr.args.length !== 2) return null
     const [first, second] = expr.args
     const [unit, of] = unitIn(first) !== null ? [unitIn(first), second!] : [unitIn(second), first!]
+    if (unit === null && [first, second].some((one) => one?.kind === 'text' && isOfBusinessYear(one.value))) this.fail('not_allowed', BY_YEAR, expr)
     if (unit === null) return this.fail('wrong_arguments', 'Write date_trunc(\'month\', order_day), with day, week, month, quarter or year.', expr)
     return { unit, column: this.dayColumn(of) }
   }

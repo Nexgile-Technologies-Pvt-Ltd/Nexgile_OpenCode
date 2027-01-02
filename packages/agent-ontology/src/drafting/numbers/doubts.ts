@@ -147,11 +147,13 @@ function leavesOut({ where }: SaidNumber, home: Home, map: MapForNumbers, names:
       const own = at(columnIn(expr.of))
       if (own?.schema.type === 'boolean') marks.push({ object: own.object, field: own.field, values: null })
     }
-    if (expr.kind !== 'compare' || expr.op !== '!=' || expr.right.kind !== 'literal' || expr.right.type !== 'text' || expr.right.value.length > STATE) continue
-    const own = at(columnIn(expr.left))
+    // `not status == "x"` leaves out the same as `status != "x"`
+    const [told, no] = expr.kind === 'not' ? [expr.of, '=='] as const : [expr, '!='] as const
+    if (told.kind !== 'compare' || told.op !== no || told.right.kind !== 'literal' || told.right.type !== 'text' || told.right.value.length > STATE) continue
+    const own = at(columnIn(told.left))
     if (!own || isCurrency(own.field)) continue
     const key = `${own.object}.${own.field}`
-    const values = [...(states.get(key)?.values ?? []), expr.right.value].sort()
+    const values = [...(states.get(key)?.values ?? []), told.right.value].sort()
     states.set(key, { object: own.object, field: own.field, values })
   }
   return [...marks, ...states.values()]

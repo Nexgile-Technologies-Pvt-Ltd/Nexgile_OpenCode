@@ -40,6 +40,9 @@ describe('what a place says', () => {
     expect([left, [...changed]]).toEqual([[], ['order']])
     // the objects say now what the numbers need of them, and keep what they said
     expect([after.objects.order!.fields.net!.agents_may, after.objects.order!.fields.ordered_on!.agents_may, map.objects.order!.fields.net!.agents_may]).toEqual([['show', 'add_up'], ['show', 'group'], ['show']])
+    // an average needs to see each value, and says nothing of a sum
+    const mean = read([place('sales.v_mean', "select avg(amount) mean_eur from orders where currency = 'EUR'")])
+    expect([mean.numbers.map(({ said }) => said.formula), mean.map.objects.order!.fields.net!.agents_may]).toEqual([['average(net)'], ['show']])
   })
   test.each<[Dialect, string]>([
     ['postgresql', `select to_char(ordered_on, 'YYYY-MM') m, sum(amount) umsatz_eur from orders where state <> 'cancelled' and currency = 'EUR' group by 1`],

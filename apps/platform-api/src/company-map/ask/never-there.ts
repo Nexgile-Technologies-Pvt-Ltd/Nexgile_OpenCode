@@ -66,8 +66,8 @@ const partsOf = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logic' && expr
  * was cut off.
  */
 export function withoutLine(query: string, { rows, isCut }: Pick<AcrossAnswer, 'rows' | 'isCut'>): string[] {
-  const parsed = rows.length === 0 || isCut ? null : parseQuery(query, { mayChoose: true })
-  if (!parsed?.ok || !parsed.query.where || (parsed.query.limit !== null && rows.length >= parsed.query.limit)) return []
+  const parsed = rows.length === 0 || isCut ? null : parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  if (!parsed?.ok || parsed.query.around || !parsed.query.where || (parsed.query.limit !== null && rows.length >= parsed.query.limit)) return []
   const columns = rows[0]!.map((_, n) => new Set(rows.map((row) => row[n])))
   const gone = partsOf(parsed.query.where).flatMap((one) => {
     const list = listIn(one)
@@ -88,7 +88,7 @@ async function notFound(env: DataEnv, { orgId, userId }: AskingMap, question: st
     const standing = await memberNow(tx, userId)
     if (!standing) return []
     const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now())
-    const checked = checkQuestion(question, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1 })
+    const checked = checkQuestion(question, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 })
     if (!checked.ok) return []
     return textsIn(checked.question).flatMap(({ object, field, text }) => {
       const table = askable.tables.find(({ id }) => id === object)

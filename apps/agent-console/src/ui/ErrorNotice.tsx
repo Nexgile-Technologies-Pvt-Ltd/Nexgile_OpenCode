@@ -31,6 +31,7 @@ const WHY: Record<string, TextKey> = {
   names_not_possible: 'shell.error.notLookedAt',
   not_looked_at: 'shell.error.notLookedAt',
   key_missing: 'shell.error.keyMissing',
+  people: 'shell.error.people',
   reports_wait: 'shell.error.notNow',
   still_counting: 'shell.error.notNow',
 }

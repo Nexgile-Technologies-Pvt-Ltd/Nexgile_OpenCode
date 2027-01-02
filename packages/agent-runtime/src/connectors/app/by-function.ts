@@ -7,10 +7,10 @@
  *   what it has written down.
  */
 import { createHash } from 'node:crypto'
-import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, type PrepareParts, StillAtWork, TookLonger } from '@nexgile/agent-connectors/run'
+import { type AppFile, type AppFunction, type AskedAnswer, type AskHow, BadInput, ChangedThere, type FunctionParts, InUse, KeptClosed, NotAllowed, NotDone, NotInAnswer, NotReady, NotYet, type PrepareParts, StillAtWork, TookLonger } from '@nexgile/agent-connectors/run'
 import type { ActionDescription, AppRequest } from '@nexgile/agent-connectors/schema'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
-import { type CameAlong, type Json, type JsonObject, placeOfFile, STILL_AT_WORK, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
+import { type CameAlong, IN_USE, type Json, type JsonObject, placeOfFile, STILL_AT_WORK, TOO_MANY_CALLS, type ToolCall, type Turn } from '../../contracts/index.ts'
 import { isAway } from '../../store/index.ts'
 import { isTime, paused } from '../deadline.ts'
 import { CallFailure, SETTINGS_AWAY, VERSION_CHANGED } from '../failure.ts'
@@ -174,7 +174,7 @@ export async function byFunction({ kind, what, named, action, limit, call: { fil
   }
 }
 
-const codeOf = (error: NotReady): string => (error instanceof StillAtWork ? STILL_AT_WORK : TOO_MANY_CALLS)
+const codeOf = (error: NotReady): string => (error instanceof StillAtWork ? STILL_AT_WORK : error instanceof InUse ? IN_USE : TOO_MANY_CALLS)
 
 /** Nobody has to be told which right is missing (`KeptClosed`). */
 export class NoRightHelps extends CallFailure {}

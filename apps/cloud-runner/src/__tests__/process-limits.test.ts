@@ -5,7 +5,7 @@
  * with a printed reason without them.
  */
 import { describe, expect, it } from 'bun:test'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { CONTAINERS_LIMITS } from '@nexgile/shared/protocol'
@@ -23,9 +23,11 @@ import {
   PIDS_MAX_FILES,
   RUNNER_RESERVED_PIDS,
   SANDBOX_NPROC_ENV,
+  SANDBOX_OWN_NPROC_ENV,
   SERVICE_OOM_SCORE_ADJ,
   commandLimits,
   commandWrapper,
+  countsInNamespaces,
   limitedArgv,
   readNprocHardLimit,
   readPidsMax,
@@ -183,17 +185,59 @@ describe('commandLimits', () => {
     expect(commandLimits(100, 'unlimited', 5_000).nproc).toBe(50)
   })
 
-  it('gives the runners that the kernel counts together a cap that holds for all of them', () => {
-    expect(commandLimits(1024, 'unlimited', 0, 12)).toEqual({ nproc: 9_216, agentNproc: 10_752, nice: 10, oomScoreAdj: 1000 })
-    expect(commandLimits(1024, 'unlimited', 0, 1)).toEqual(commandLimits(1024))
-    expect(commandLimits(1024, 5_000, 0, 12)).toMatchObject({ nproc: 5_000, agentNproc: 5_000 })
+  it('caps each sandbox by itself where workspaces share a machine, and nothing outside of them', () => {
+    const shared = { counts: true }
+    expect(commandLimits(2048, 'unlimited', 0, shared)).toEqual({ nproc: 4_194_304, agentNproc: 4_194_304, sandboxNproc: 1536, nice: 10, oomScoreAdj: 1000 })
+    expect(commandLimits(4096, 'unlimited', 0, shared).sandboxNproc).toBe(3584)
+    // a small workspace keeps most of its 768 for one command
+    expect(commandLimits(1024, 'unlimited', 0, shared).sandboxNproc).toBe(576)
+    expect(commandLimits(1024, 5_000, 0, shared)).toMatchObject({ nproc: 5_000, agentNproc: 5_000, sandboxNproc: 576 })
+    expect(commandLimits(1024)).not.toHaveProperty('sandboxNproc')
   })
+
+  it('leaves it to the limit of the container on a kernel that counts everybody together only', () => {
+    expect(commandLimits(2048, 'unlimited', 0, { counts: false })).toEqual({ nproc: 4_194_304, agentNproc: 4_194_304, nice: 10, oomScoreAdj: 1000 })
+    for (const kernel of ['5.14.0-570.el9.x86_64', '5.15.0-1034-aws', '6.1.0-28-amd64', '10.0.1']) expect(countsInNamespaces(kernel)).toBe(true)
+    for (const kernel of ['5.13.19-2-pve', '5.4.0-150-generic', '4.18.0-553.el8_10.x86_64', '']) expect(countsInNamespaces(kernel)).toBe(false)
+  })
+
+  it('without a limit of the container there is none to share out', () => {
+    expect(commandLimits('max', 'unlimited', 100, { counts: true })).toEqual(commandLimits('max', 'unlimited', 100))
+  })
+})
+
+describe('a cap inside of a sandbox (MCH-9: many workspaces on one machine)', () => {
+  // root is never held by it, so this is somebody without rights, whom no other program here is
+  const nobody = process.getuid?.() === 0 ? { uid: 61_234, gid: 61_234 } : {}
+  const run = (...argv: string[]) => spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8', cwd: '/', timeout: 20_000, ...nobody })
+  // the namespaces that bubblewrap makes, which not every computer with these tests has
+  const sandbox = ['unshare', '--user', '--map-current-user', '--pid', '--fork', '--mount-proc', '--']
+  const capped = ['prlimit', '--nproc=60:60', 'sh', '-c']
+  const canRun = process.platform === 'linux' && countsInNamespaces() && run(...sandbox, 'prlimit', '--version').status === 0
+
+  it.skipIf(!canRun)('counts the processes of that sandbox, not those of the same user beside it, and holds a command that starts them without end', async () => {
+    const beside = spawn('bash', ['-c', 'for i in {1..90}; do sleep 30 & done; echo there; wait'], { cwd: '/', stdio: ['ignore', 'pipe', 'ignore'], ...nobody, detached: true })
+    try {
+      await new Promise(resolve => beside.stdout.once('data', resolve))
+      const one = '/bin/true && echo started'
+      // as it was: the 90 beside it count, so nothing starts
+      expect(run(...capped, one).stdout).toBe('')
+      expect(run(...sandbox, ...capped, one).stdout).toBe('started\n')
+      const many = run(...sandbox, ...capped, 'for i in $(seq 90); do sleep 1 > /dev/null & done; set -- /proc/[0-9]*; echo $#')
+      // sh ends at the first one that it cannot start
+      expect(many.stdout).toBe('')
+      expect(many.stderr).toMatch(/fork/i)
+    } finally {
+      process.kill(-beside.pid!, 'SIGKILL')
+    }
+  }, 30_000)
 })
 
 describe('commandLimits: the agent subprocess cap (RUN-16)', () => {
   it("names the variable the session sandbox reads", async () => {
     const shared = await import('@nexgile/shared/sandbox')
     expect(SANDBOX_NPROC_ENV).toBe(shared.SANDBOX_NPROC_ENV)
+    expect(SANDBOX_OWN_NPROC_ENV).toBe(shared.SANDBOX_OWN_NPROC_ENV)
   })
 
   it("keeps the agent's subprocess above its commands and below the runner's share", () => {

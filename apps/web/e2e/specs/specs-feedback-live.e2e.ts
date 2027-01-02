@@ -385,6 +385,33 @@ test('FDB-3: "Mark as live" by hand, a wrong day and a wrong version, taken back
   }
 })
 
+test('"Mark as live" names the day it is where the person is, also when it is another day in UTC (#2536)', async ({ browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const s = await shop(team, 'LIT', { [EDITOR]: 'editor' })
+  // a day ahead (UTC+14) from 10:00 UTC, a day behind (UTC-11) before 11:00
+  const timeZone = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago'
+  const here = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date())
+  expect(here).not.toBe(today())
+  const context = await browser.newContext({ timezoneId: timeZone, storageState: await team.people[EDITOR]!.page.context().storageState() })
+  try {
+    const theme = await s.theme('The day it is here')
+    await s.work(theme, 'Name the day')
+    const page = await context.newPage()
+    await openShown(page, team, s.path(`/themes/${theme.key}`), page.locator('[data-desk-mark]'))
+    await page.locator('[data-desk-mark]').click()
+    const day = page.locator('[data-desk-mark-day]')
+    await expect(day).toHaveValue(here)
+    await expect(day).toHaveAttribute('max', here)
+    await page.locator('[data-desk-mark-give]').click()
+    await expect(box(page)).toContainText(en('specs.feedback.desk.live.since', { day: longDay(here) }))
+    expect((await s.themeOf(theme)).live.now!.since.slice(0, 10)).toBe(here)
+  } finally {
+    await context.close()
+    await s.dispose()
+  }
+})
+
 test('FDB-3: the link in the email deletes the address; an Editor deletes a sender on request; "by itself" after the first; another organisation', async ({ browser, specsTeam }) => {
   test.setTimeout(300_000)
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])

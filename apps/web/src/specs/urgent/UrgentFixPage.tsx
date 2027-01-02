@@ -17,6 +17,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import type { CloseUrgentFixBody, SpecProjectDetail, UrgentFix, UrgentFixRuleChange } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatDateTime } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -159,7 +160,7 @@ export function FactsPanel({ fix, orgSlug, projectKey, now, busy, onEdit }: { fi
           ) : t('specs.urgentFixes.pullRequest.none'),
         )}
         {fix.workItem && fact(t('specs.urgentFixes.field.workItem'), <ShellLink href={workItemPath(orgSlug, projectKey, fix.workItem.key)} className="font-mono underline underline-offset-2" data-urgent-item={fix.workItem.key}>{fix.workItem.key}</ShellLink>)}
-        {fact(t('specs.urgentFixes.field.recorded'), <time dateTime={fix.recordedAt} title={fix.recordedAt}>{relativeTime(fix.recordedAt, now, i18n.language) ?? ''}</time>)}
+        {fact(t('specs.urgentFixes.field.recorded'), <time dateTime={fix.recordedAt} title={formatDateTime(fix.recordedAt)}>{relativeTime(fix.recordedAt, now, i18n.language) ?? ''}</time>)}
         {fact(t('specs.urgentFixes.field.recordedBy'), fix.origin === 'label' ? t('specs.urgentFixes.byLabel', { author: pr?.author ?? '' }) : <span {...nameProps(fix.recordedBy?.displayName ?? unnamed, 80)} />)}
       </dl>
       {fix.allowed.includes('edit') && <div><SecondaryButton onClick={onEdit} disabled={busy} data-urgent-edit="">{t('specs.urgentFixes.edit.open')}</SecondaryButton></div>}

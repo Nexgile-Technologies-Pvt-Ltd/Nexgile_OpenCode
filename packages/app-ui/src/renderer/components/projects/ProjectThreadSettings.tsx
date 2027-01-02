@@ -220,6 +220,7 @@ function TextSetting({ label, hint, saved, placeholder, multiline, rows, problem
   const [busy, setBusy] = useState(false)
   useEffect(() => { setText(saved) }, [saved])
   const error = problem?.(text)
+  const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
   const changed = text !== saved
   const commit = async () => {
     if (!changed || error || busy) return
@@ -234,7 +235,7 @@ function TextSetting({ label, hint, saved, placeholder, multiline, rows, problem
     <div className="space-y-1.5 px-3.5 py-3" data-testid={testId}>
       <label htmlFor={id} className="block text-label font-medium text-foreground">{label}</label>
       {multiline ? (
-        <Textarea id={id} value={text} rows={rows ?? 3} placeholder={placeholder} onChange={(e) => setText(e.target.value)} aria-invalid={!!error} className="resize-y" />
+        <Textarea id={id} value={text} rows={rows ?? 3} placeholder={placeholder} onChange={(e) => setText(e.target.value)} aria-invalid={!!error} aria-describedby={describedBy} className="resize-y" />
       ) : (
         <Input
           id={id}
@@ -245,11 +246,12 @@ function TextSetting({ label, hint, saved, placeholder, multiline, rows, problem
           enterKeyHint="done"
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void commit() } }}
           aria-invalid={!!error}
+          aria-describedby={describedBy}
         />
       )}
-      {hint && <div className="text-label-sm text-tertiary">{hint}</div>}
+      {hint && <div id={`${id}-hint`} className="text-label-sm text-tertiary">{hint}</div>}
       {counter && <div className="text-label-sm text-tertiary">{counter(text)}</div>}
-      {error && <div className="text-label-sm text-destructive" role="alert">{error}</div>}
+      {error && <div id={`${id}-error`} className="text-label-sm text-destructive" role="alert">{error}</div>}
       <div className="flex items-center gap-2">
         <Button size="sm" variant="secondary" disabled={!changed || !!error || busy} onClick={() => { void commit() }}>
           {busy ? t('common.saving') : t('projectSettings.field.save')}

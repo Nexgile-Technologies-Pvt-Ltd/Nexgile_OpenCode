@@ -555,6 +555,22 @@ describe('a person asks', () => {
     expect(await asks.page(owner, { fileId: id, page: 1, by: 'mia' })).toEqual({ kind: 'done', pages: 1 })
   })
 
+  test('at the moment in which the run writes down a page it has read: nobody waits for the other one', async () => {
+    const id = await stored('text')
+    const { pages, asks } = made({ level: 'text' })
+    const less = { ...owner, reading: 'text' as const }
+    await pages.read(less, bytes(id), [1, 2])
+    const { all } = await sql.begin(async (tx) => {
+      // the run first, and then its pages, as whoever reads them does it
+      await tx`select 1 from runs where id = ${owner.runId} for no key update`
+      const all = asks.level(less, { fileId: id, was: 'text', level: 'everything', by: 'mia' })
+      while ((await tx`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      await tx`select 1 from page_pieces where file_id = ${id} for update`
+      return { all }
+    })
+    expect(await all).toMatchObject({ kind: 'done' })
+  })
+
   test('two at the same moment: the second one is told, and nobody asks where nobody could read, for a page nobody has opened, or in another area', async () => {
     const id = await stored()
     const { pages, asks } = made({ level: 'text' })

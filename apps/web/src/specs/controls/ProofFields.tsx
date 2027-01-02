@@ -6,6 +6,7 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONTROL_PROOF_KINDS, createIdempotencyKey, type Control, type ControlProofKind, type CreateControlProofBody } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { FILE_ACCEPT } from '../comments/CommentAttachments'
 import { SpecsProblemNotice } from '../components/parts'
@@ -47,6 +48,7 @@ export function ProofFields({ client, params, onAdded, onClose, upload = uploadA
   const add = () => {
     setTried(true)
     const wrong = proofFault(form, todayUtc())
+    if (saysHalfDate(document.getElementById(`${id}-goodUntil`))) return
     if (wrong) return document.getElementById(`${id}-${wrong.field}`)?.focus()
     void run(async () => {
       const outcome = await submitter.submit(proofBody(form))

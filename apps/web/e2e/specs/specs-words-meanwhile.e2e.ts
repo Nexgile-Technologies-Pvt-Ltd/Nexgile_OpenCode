@@ -20,7 +20,7 @@ test.use({ actionTimeout: 20_000 })
 
 const TEAM = [{ email: ADAM, orgRole: 'admin' }, { email: SUE, orgRole: 'admin' }] as const
 const MINE = 'My words 🧾'
-const THEIRS = 'Their words <b>ß'
+const THEIRS = `Their words <b>ß ${'m'.repeat(45)}`
 const key = () => ({ idempotencyKey: randomUUID() })
 const box = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
 const says = (words: string) => en('specs.meanwhile.changedTo', { now: words })
@@ -34,20 +34,28 @@ interface Form {
   /** Where the second press is another button. */
   again?: Locator
   write(words: string): Promise<unknown>
+  /** Stands on the page once it has heard of theirs, where it asks for news by itself: then the form knows it before it is saved, and still has to say it. */
+  heard?: Locator
   read(): Promise<string | null | undefined>
   mine?: string
   theirs?: string
 }
-async function otherWasFaster(page: Page, { what, open, field, save, again = save, write, read, mine = MINE, theirs = THEIRS }: Form): Promise<void> {
+async function otherWasFaster(page: Page, { what, open, field, save, again = save, write, heard, read, mine = MINE, theirs = THEIRS }: Form): Promise<void> {
   await test.step(what, async () => {
     await open()
     await field.fill(mine)
     await write(theirs)
+    if (heard) await expect(heard, what).toBeVisible()
     await save.click()
     await expect(page.getByText(says(theirs)), what).toBeVisible()
     await expect(field, what).toHaveValue(mine)
     expect(await read(), what).toBe(theirs)
     await expectNoSeriousViolations(page)
+    // on a phone the sentence stands in the window, also with a word of theirs that is wider than the form
+    const desk = page.viewportSize()!
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect.poll(() => page.getByText(says(theirs)).evaluate((e) => e.getBoundingClientRect().left >= 0 && e.getBoundingClientRect().right <= innerWidth), what).toBe(true)
+    await page.setViewportSize(desk)
     await again.click()
     await expect.poll(read, { message: what }).toBe(mine)
     await expect(page.getByText(says(theirs)), what).toHaveCount(0)
@@ -135,6 +143,7 @@ test('places, themes, the rule of a label and its name, a folder of Knowledge, a
   const placesNow = () => adam.call('specs.places.get', { params: at })
   await otherWasFaster(page, {
     what: 'the word for the places',
+    theirs: 'Their shops',
     open: async () => {
       await openShown(page, team, `${base}/places`, page.locator('[data-places-view="places"]'))
       await page.locator('[data-places-view="places"]').click()
@@ -263,8 +272,9 @@ test('the settings of the organisation, an application that sends feedback, and 
     },
     field: page.locator('[data-connect-name]'),
     save: page.getByRole('heading', { level: 1 }).first(),
-    again: page.locator('[data-connect-unsaved]').getByRole('button', { name: en('specs.project.retry') }),
+    again: page.locator('[data-connect-unsaved]').getByRole('button', { name: en('specs.feedback.connect.settings.saveAgain') }),
     write: (name) => adam.call('specs.feedbackSenders.update', { params: { orgId, senderId: sender.id }, body: { name, addresses: ['https://shop.test', 'https://theirs.test'] } }),
+    heard: page.getByRole('button', { name: en('specs.feedback.connect.address.remove', { address: 'theirs.test' }) }),
     read: async () => (await senderNow()).name,
   })
   expect((await senderNow()).addresses).toEqual(['https://shop.test', 'https://theirs.test'])

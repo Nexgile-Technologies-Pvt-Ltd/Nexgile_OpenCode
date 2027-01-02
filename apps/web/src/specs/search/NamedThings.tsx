@@ -6,6 +6,7 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecsSearchNamed } from '@nexgile/platform-client'
 import { Tag } from 'lucide-react'
+import { formatNumber } from '../../format'
 import { useKeptOpen } from '../../shell/kept-place'
 import { KeyBadge, ShellLink } from '../components/parts'
 import { nameAndTell } from '../by-name'
@@ -45,7 +46,7 @@ export function NamedThings({ things }: { things: readonly SpecsSearchNamed[] })
         <h2 id={`${id}-title`} className="flex flex-wrap items-center gap-2 text-label-lg font-semibold">
           <Tag aria-hidden="true" className="size-4 shrink-0 text-accent" />
           {t('specs.search.named.title')}{' '}
-          <span className="rounded-md bg-background px-1.5 py-0.5 text-caption font-medium text-muted-foreground">({things.length})</span>
+          <span className="rounded-md bg-background px-1.5 py-0.5 text-caption font-medium text-muted-foreground">({formatNumber(things.length)})</span>
         </h2>
         <p className="text-label-sm text-muted-foreground">{t('specs.search.named.note')}</p>
       </div>
