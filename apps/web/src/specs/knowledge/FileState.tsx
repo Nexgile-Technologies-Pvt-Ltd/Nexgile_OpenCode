@@ -27,10 +27,10 @@ export function StateBadge({ mark }: { mark: KnowledgeStateMark }) {
 
 const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60'
 
-/** The other files a person may name as the one that counts, by a part of their name. */
 /** `isMore`: others have the name too. */
 export interface FilesFound { files: ReadonlyArray<{ id: string; name: string }>; isMore: boolean }
-export type FindFiles = (name: string) => Promise<FilesFound>
+/** The files by a part of their name. `inPlaceOf`: only those that a person may name as the one that counts instead of this one. */
+export type FindFiles = (name: string, inPlaceOf?: string) => Promise<FilesFound>
 
 export interface FileStateProps {
   file: Pick<KnowledgeFile, 'id' | 'name' | 'documentState' | 'replacedBy'>
@@ -152,8 +152,8 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
     }
     let stopped = false
     const timer = setTimeout(() => {
-      void findFiles(name).then(
-        ({ files, isMore }) => !stopped && setFound({ files: files.filter((f) => f.id !== file.id), isMore }),
+      void findFiles(name, file.id).then(
+        (answer) => !stopped && setFound(answer),
         () => !stopped && setFound('failed'),
       )
     }, FIND_AFTER_MS)
