@@ -239,7 +239,15 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   const log = deps.log ?? defaultLog
   const crash = deps.crash ?? webCrashReporter
   const availability = createAvailability(client, conn.kind)
-  const context: WebHostMethodContext = { client, env: deps.env ?? browserEnvironment(), page, availability, log, workspace: { id: null } }
+  const context: WebHostMethodContext = {
+    client,
+    invoke: (channel, ...args) => settled.invoke(channel, ...args),
+    env: deps.env ?? browserEnvironment(),
+    page,
+    availability,
+    log,
+    workspace: { id: null },
+  }
 
   let disposed = false
   const now = deps.now ?? Date.now

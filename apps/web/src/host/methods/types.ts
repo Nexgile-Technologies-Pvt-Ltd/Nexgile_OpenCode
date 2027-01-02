@@ -112,6 +112,11 @@ export type HostLog = (message: string, detail?: unknown) => void
 
 export interface WebHostMethodContext {
   client: WsRpcClient
+  /**
+   * Asks the runner as the shared app's own calls do: what only reads is asked again after a break, and nothing fails on a
+   * page that is going away. `client.invoke` is for what says itself what it does then.
+   */
+  invoke(channel: string, ...args: unknown[]): Promise<unknown>
   env: WebHostEnvironment
   page: WebPage
   availability: WebHostAvailability

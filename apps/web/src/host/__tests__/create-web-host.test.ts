@@ -308,7 +308,10 @@ test('CTL-3: the page that loads again by itself waits for a call that does some
 })
 
 describe('dispose while the shared app waits for an answer', () => {
-  test('a pending call never settles once the host is disposed (no "Client destroyed" error on the way out)', async () => {
+  test.each([
+    ['a call of the shared app', (api: ElectronAPI) => api.getWorkspaces()],
+    ['the workspace that the page opens', (api: ElectronAPI) => api.switchWorkspace('w1')],
+  ] as const)('%s never settles once the host is disposed (no "Client destroyed" error on the way out)', async (_, call) => {
     const { api, client, host } = setupHost()
     let rejectPending: (error: Error) => void = () => {}
     client.invoke = ((channel: string, ...args: unknown[]) => {
@@ -316,7 +319,8 @@ describe('dispose while the shared app waits for an answer', () => {
       return new Promise((_resolve, reject) => { rejectPending = reject })
     }) as typeof client.invoke
     let settled = false
-    api.getWorkspaces().then(() => { settled = true }, () => { settled = true })
+    const answer: Promise<unknown> = call(api)
+    answer.then(() => { settled = true }, () => { settled = true })
     host.dispose()
     rejectPending(new Error('Client destroyed'))
     await new Promise(resolve => setTimeout(resolve, 20))

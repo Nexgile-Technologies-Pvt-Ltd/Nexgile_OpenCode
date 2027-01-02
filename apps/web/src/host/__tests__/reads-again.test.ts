@@ -40,6 +40,25 @@ describe('what a page reads while the connection breaks', () => {
     expect(client.stateListeners.size).toBe(0)
   })
 
+  test('the workspace that the page looks at is named again too: without it the runner sends the page nothing', async () => {
+    const { api, client } = setupHost({ deps: { readPatienceMs: 5_000 } })
+    let tries = 0
+    client.answers.set(RPC_CHANNELS.window.SWITCH_WORKSPACE, () => {
+      tries += 1
+      if (tries > 1) return undefined
+      tell(client, 'reconnecting')
+      return lost()
+    })
+    const named = api.switchWorkspace('w1')
+    await later(300)
+    expect(tries).toBe(1)
+    expect(await api.getWindowWorkspace()).toBeNull()
+    tell(client, 'connected')
+    await named
+    expect(tries).toBe(2)
+    expect(await api.getWindowWorkspace()).toBe('w1')
+  })
+
   test('a connection that does not come back fails the read as it did before, and leaves nothing behind', async () => {
     const { api, client } = setupHost({ deps: { readPatienceMs: 300 } })
     client.answers.set(RPC_CHANNELS.workspaces.GET, () => { tell(client, 'reconnecting'); return lost() })

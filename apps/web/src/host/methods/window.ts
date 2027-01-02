@@ -29,11 +29,11 @@ export function workspacePageUrl(href: string, workspaceId: string, route?: stri
   return url.toString()
 }
 
-export const windowMethods: WebHostMethods = ({ client, workspace, page }) => ({
+export const windowMethods: WebHostMethods = ({ invoke, workspace, page }) => ({
   getWindowMode: async () => 'main',
   getWindowWorkspace: async () => workspace.id,
   switchWorkspace: async (workspaceId: string) => {
-    await client.invoke(RPC_CHANNELS.window.SWITCH_WORKSPACE, workspaceId)
+    await invoke(RPC_CHANNELS.window.SWITCH_WORKSPACE, workspaceId)
     workspace.id = workspaceId
   },
   openWorkspace: async (workspaceId: string) => {
