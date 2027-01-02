@@ -154,8 +154,8 @@ test('a mail that leaves something out is not sent: the agent hears what is miss
 test('in a letter: a person reads what is missing in the words of the letter, and sends the answer back to the agent', async () => {
   const model = startScriptedModel()
   const office = officeWithRules()
-  const LETTER = 'Dear customer,\n\nyour order 4711 is lost.\n\nYour service'
-  const WHOLE = LETTER.replace('lost.', 'lost. We cannot send the invoice to a new address.')
+  const LETTER = 'Dear customer,\n\nyour order 4711 is in our list.\n\nYour service'
+  const WHOLE = LETTER.replace('list.', 'list. We cannot send the invoice to a new address.')
   const wrote: Asked[] = []
   const t = await createInstallation((text) => `${text.replace('    timeZone: ', '    features: [answer_sources]\n    timeZone: ')}models:
   exchangeRates: { EUR: "1.10" }
