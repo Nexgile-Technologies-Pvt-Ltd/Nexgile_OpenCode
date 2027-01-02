@@ -302,73 +302,6 @@ function similarAcross(sets: ReadonlyArray<ReadonlySet<string>>, left: readonly 
   }
 }
 
-/**
- * The pairs (i < j, in the order the pair loop of `analyzeRequirements` meets them) that can give an inconsistency,
- * and maybe others. A pair gives one only when the two criteria have the same normalised text, or are both EARS
- * with conditions at least {@link LOOSE_CONDITION} alike (Jaccard; two without condition words are alike, one with
- * and one without never are) and, besides:
- * - a contradiction: one SHALL and one SHALL NOT, responses at least 60% alike;
- * - a clash of limits: both name a quantity, responses at least 40% alike;
- * - a merge: the same condition, responses at least 85% alike.
- * Each kind's pairs are found from what it needs, so a document of many criteria under one condition costs no more
- * than its findings. Every other pair gives no finding, so leaving it out changes nothing; the loop still judges
- * each pair it is given in full.
- */
-export function inconsistencyPairs(prepared: readonly PreparedCriterion[], options: { exhaustive?: boolean } = {}): Array<[number, number]> {
-  const n = prepared.length;
-  if (options.exhaustive) {
-    const all: Array<[number, number]> = [];
-    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) all.push([i, j]);
-    return all;
-  }
-  const partners = new Map<number, Set<number>>();
-  const pair = (i: number, j: number) => {
-    const set = partners.get(i);
-    if (set) set.add(j);
-    else partners.set(i, new Set([j]));
-  };
-  const sameText = new Map<string, number[]>();
-  prepared.forEach((p, k) => {
-    if (!p.text) return;
-    const list = sameText.get(p.text);
-    if (list) list.push(k);
-    else sameText.set(p.text, [k]);
-  });
-  for (const list of sameText.values()) for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) pair(list[x]!, list[y]!);
-
-  const conditions = prepared.map((p) => p.condition);
-  const responses = prepared.map((p) => p.response);
-  const ears = prepared.flatMap((p, k) => (p.ears ? [k] : []));
-  const withWords = ears.filter((k) => conditions[k]!.size > 0);
-  const withoutWords = ears.filter((k) => conditions[k]!.size === 0);
-  /** Pairs found by their conditions, kept when their responses are alike enough too. */
-  const ifResponses = (min: number) => (i: number, j: number) => {
-    if (jaccardOfSets(responses[i]!, responses[j]!) >= min) pair(i, j);
-  };
-  const negative = (k: number) => prepared[k]!.negative;
-  const counted = (k: number) => prepared[k]!.quantities.length > 0;
-
-  // A contradiction: SHALL against SHALL NOT. Those with condition words by their conditions, those without by their
-  // responses; then the other half of the test.
-  similarAcross(conditions, withWords.filter(negative), withWords.filter((k) => !negative(k)), { num: 3, den: 4 }, ifResponses(0.6));
-  similarAcross(responses, withoutWords.filter(negative), withoutWords.filter((k) => !negative(k)), { num: 3, den: 5 }, pair);
-  // A clash of limits: both name a quantity
-  similarSets(conditions, withWords.filter(counted), { num: 3, den: 4 }, ifResponses(0.4));
-  similarSets(responses, withoutWords.filter(counted), { num: 2, den: 5 }, pair);
-  // A merge: the same condition, responses at least 85% alike
-  const byCondition = new Map<string, number[]>();
-  for (const k of ears) {
-    const list = byCondition.get(prepared[k]!.conditionKey);
-    if (list) list.push(k);
-    else byCondition.set(prepared[k]!.conditionKey, [k]);
-  }
-  for (const group of byCondition.values()) similarSets(responses, group, { num: 17, den: 20 }, pair);
-
-  const out: Array<[number, number]> = [];
-  for (const i of [...partners.keys()].sort((x, y) => x - y)) for (const j of [...partners.get(i)!].sort((x, y) => x - y)) out.push([i, j]);
-  return out;
-}
-
 /** What two criteria say about each other: the same words, SHALL against SHALL NOT, two limits for one behaviour, or almost the same. */
 export type CriteriaRelation = 'same' | 'contradiction' | 'limits' | 'merge';
 
@@ -392,6 +325,150 @@ function judgePair(a: JudgedCriterion, b: JudgedCriterion, documentLanguage: Spe
   if (clash && a.criterion.quality && b.criterion.quality && otherNumbers(a.criterion.text, documentLanguage) !== otherNumbers(b.criterion.text, documentLanguage)) return null;
   if (clash && overlap >= 0.4) return 'limits';
   return overlap >= 0.85 && sameCondition ? 'merge' : null;
+}
+
+/** So many others a criterion names for each kind of {@link CriteriaRelation}; whoever repairs these sees the next ones. */
+const NAMED_MAX = 20;
+
+/** What a criterion says: two with the same key are judged alike against every other, and say the same. */
+const sayingOf = ({ criterion, prepared: p }: JudgedCriterion, language: SpecLanguage): string =>
+  JSON.stringify([p.text, p.ears, p.negative, p.conditionKey, [...p.condition], [...p.denied], [...p.response], p.quantities, criterion.quality ? otherNumbers(criterion.text, language) : null, unfilled(criterion)]);
+
+/** As `judgePair`, without two lines of the template: they say the same until somebody fills them in, which each of them is told already. */
+function judgeTwo(a: JudgedCriterion, b: JudgedCriterion, language: SpecLanguage): CriteriaRelation | null {
+  const relation = judgePair(a, b, language);
+  return relation === 'same' && unfilled(a.criterion) && unfilled(b.criterion) ? null : relation;
+}
+
+/**
+ * For each of `sayings` (criteria that all say something else, in the order of the document) those it says something about, by what it says: the first
+ * {@link NAMED_MAX} of each kind, in order. `meet`: whether two of them hold in one variant at all.
+ * Only the pairs that can give something are looked at, and each kind's are found from what it needs: a contradiction is one SHALL and one SHALL NOT under
+ * conditions at least {@link LOOSE_CONDITION} alike (Jaccard; two without condition words are alike, one with and one without never are) with responses at
+ * least 60% alike; a clash of limits names a quantity on both sides, with responses at least 40% alike; a merge has the same condition and responses at least
+ * 85% alike. So a document of many criteria under one condition costs no more than what is said about them.
+ */
+function relatedSayings(sayings: readonly JudgedCriterion[], meet: (i: number, j: number) => boolean, language: SpecLanguage): Record<CriteriaRelation, number[][]> {
+  const prepared = sayings.map((one) => one.prepared);
+  const lists = (): number[][] => sayings.map(() => []);
+  const related: Record<CriteriaRelation, number[][]> = { same: lists(), contradiction: lists(), limits: lists(), merge: lists() };
+  const pairsOf = (relation: CriteriaRelation) => {
+    const named = related[relation];
+    const wants = (of: number, other: number) => named[of]!.length < NAMED_MAX || other < named[of]!.at(-1)!;
+    const add = (of: number, other: number) => {
+      const list = named[of]!;
+      if (!wants(of, other) || list.includes(other)) return;
+      const at = list.findIndex((one) => one > other);
+      list.splice(at < 0 ? list.length : at, 0, other);
+      if (list.length > NAMED_MAX) list.pop();
+    };
+    return (i: number, j: number) => {
+      // a long list is full soon, and then nearly every pair ends here
+      if (!wants(i, j) && !wants(j, i)) return;
+      if (!meet(i, j) || judgeTwo(sayings[i]!, sayings[j]!, language) !== relation) return;
+      add(i, j);
+      add(j, i);
+    };
+  };
+
+  const byText = new Map<string, number[]>();
+  prepared.forEach((p, k) => {
+    if (!p.text) return;
+    const list = byText.get(p.text);
+    if (list) list.push(k);
+    else byText.set(p.text, [k]);
+  });
+  const same = pairsOf('same');
+  for (const list of byText.values()) for (let x = 0; x < list.length; x++) for (let y = x; y < list.length; y++) same(list[x]!, list[y]!);
+
+  const conditions = prepared.map((p) => p.condition);
+  const responses = prepared.map((p) => p.response);
+  const ears = prepared.flatMap((p, k) => (p.ears ? [k] : []));
+  const withWords = ears.filter((k) => conditions[k]!.size > 0);
+  const withoutWords = ears.filter((k) => conditions[k]!.size === 0);
+  const negative = (k: number) => prepared[k]!.negative;
+  const counted = (k: number) => prepared[k]!.quantities.length > 0;
+
+  // Those with condition words are found by their conditions, those without by their responses
+  const contradiction = pairsOf('contradiction');
+  similarAcross(conditions, withWords.filter(negative), withWords.filter((k) => !negative(k)), { num: 3, den: 4 }, contradiction);
+  similarAcross(responses, withoutWords.filter(negative), withoutWords.filter((k) => !negative(k)), { num: 3, den: 5 }, contradiction);
+  const limits = pairsOf('limits');
+  similarSets(conditions, withWords.filter(counted), { num: 3, den: 4 }, limits);
+  similarSets(responses, withoutWords.filter(counted), { num: 2, den: 5 }, limits);
+  const byCondition = new Map<string, number[]>();
+  for (const k of ears) {
+    const list = byCondition.get(prepared[k]!.conditionKey);
+    if (list) list.push(k);
+    else byCondition.set(prepared[k]!.conditionKey, [k]);
+  }
+  const merge = pairsOf('merge');
+  for (const group of byCondition.values()) similarSets(responses, group, { num: 17, den: 20 }, merge);
+  return related;
+}
+
+/** The pairs of an analysis: rows of `compared`, the earlier one first, with the variants in which both hold. */
+interface NamedPair {
+  i: number;
+  j: number;
+  relation: CriteriaRelation;
+  where: number[];
+}
+
+/**
+ * What the criteria of a document say about each other. Each one says it once for each other thing: where a sentence stands below 30 requirements, the last
+ * of them names the first place and not all 29 (#2551). With variants a further place is named when it adds one in which no earlier one holds.
+ * `allPairs` judges every pair of them, for the tests: the answer is the same.
+ */
+function namedPairs(compared: readonly ComparedCriterion[], span: boolean, language: SpecLanguage, allPairs = false): NamedPair[] {
+  const judged = compared.map(({ c }): JudgedCriterion => ({ criterion: c, prepared: prepareCriterion(c, language) }));
+  const byKey = new Map<string, number[]>();
+  const keys = judged.map((one) => sayingOf(one, language));
+  keys.forEach((key, k) => {
+    const places = byKey.get(key);
+    if (places) places.push(k);
+    else byKey.set(key, [k]);
+  });
+  const out: NamedPair[] = [];
+  /** `j` names the first of `places` before it, and a later one that adds a variant. */
+  const name = (j: number, relation: CriteriaRelation, places: readonly number[]) => {
+    const second = compared[j]!;
+    const covered = new Set<number>();
+    for (const i of places) {
+      if (i >= j) return;
+      const first = compared[i]!;
+      if (first.of === second.of) continue;
+      const where = first.where && second.where ? [...first.where].filter((v) => second.where!.has(v)) : [];
+      if (span && where.every((v) => covered.has(v))) continue;
+      out.push({ i, j, relation, where });
+      for (const v of where) covered.add(v);
+      if (covered.size === (second.where?.size ?? 0)) return;
+    }
+  };
+
+  if (allPairs) {
+    judged.forEach((second, j) => {
+      const found = new Map<CriteriaRelation, Map<string, number[]>>();
+      for (let i = 0; i < j; i++) {
+        const relation = judgeTwo(judged[i]!, second, language);
+        if (!relation) continue;
+        const places = found.get(relation) ?? new Map<string, number[]>();
+        found.set(relation, places.set(keys[i]!, [...(places.get(keys[i]!) ?? []), i]));
+      }
+      for (const [relation, places] of found) for (const list of [...places.values()].slice(0, NAMED_MAX)) name(j, relation, list);
+    });
+  } else {
+    const places = [...byKey.values()];
+    const wheres = span ? places.map((list) => new Set(list.flatMap((k) => [...(compared[k]!.where ?? [])]))) : [];
+    const meet = (i: number, j: number) => !span || [...wheres[i]!].some((v) => wheres[j]!.has(v));
+    const related = relatedSayings(places.map((list) => judged[list[0]!]!), meet, language);
+    for (const [relation, named] of Object.entries(related) as Array<[CriteriaRelation, number[][]]>) {
+      named.forEach((others, k) => {
+        for (const other of others) for (const j of places[k]!) name(j, relation, places[other]!);
+      });
+    }
+  }
+  return out.sort((x, y) => x.i - y.i || x.j - y.j);
 }
 
 /**
@@ -543,20 +620,12 @@ export function analyzeRequirements(
   }
 
   // --- inconsistencies across criteria ---
-  // Each pair of criteria is still judged as below, but only the pairs that can give a finding are looked at
-  // (`inconsistencyPairs`): a document of 1,600 criteria took 13 s pair by pair (SPC-08's checks run on every edit).
+  // Only the pairs that can give a finding are looked at: a document of 1,600 criteria took 13 s pair by pair (SPC-08's checks run on every edit).
   const { compared, span } = criteriaByVariant(allCriteria, options.variants, documentLanguage);
-  const prepared = compared.map(({ c }) => prepareCriterion(c, documentLanguage));
   /** SCP-10: the variants in which two criteria say this about each other, for the whole pair. */
   const found = new Map<string, { a: number; b: number; relation: CriteriaRelation; where: Set<number> }>();
-  for (const [i, j] of inconsistencyPairs(prepared, { exhaustive: options.allPairs })) {
+  for (const { i, j, relation, where } of namedPairs(compared, Boolean(span), documentLanguage, options.allPairs)) {
     const [first, second] = [compared[i]!, compared[j]!];
-    if (first.of === second.of) continue;
-    const where = first.where && second.where ? [...first.where].filter((v) => second.where!.has(v)) : [];
-    if (span && where.length === 0) continue;
-    const relation = judgePair({ criterion: first.c, prepared: prepared[i]! }, { criterion: second.c, prepared: prepared[j]! }, documentLanguage);
-    // two lines of the template say the same until somebody fills them in, which each of them is told already
-    if (!relation || (relation === 'same' && unfilled(first.c) && unfilled(second.c))) continue;
     const key = `${first.of} ${second.of} ${relation}`;
     const known = found.get(key);
     if (known) for (const v of where) known.where.add(v);

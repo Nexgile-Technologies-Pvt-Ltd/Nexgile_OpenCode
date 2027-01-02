@@ -571,33 +571,45 @@ export function normalizeScopePath(raw: string): { path?: string; error?: string
 /**
  * The glob grammar of a scope entry: `**` spans any number of directories
  * (`**\/` also zero), `*` and `?` stay within one path component, and every
- * other character is literal. Shared with `writeScope.ts`.
+ * other character is literal. One pass over `path`: an expression tries every
+ * way to divide the path among the stars, and `_Files: **a**a**a**a**a**a**b_`
+ * beside a long name of a's made the check of the tasks stand still (#2551).
  */
-export function globToRegExp(glob: string, flags?: string): RegExp {
-	let out = ""
-	for (let i = 0; i < glob.length; i++) {
-		const char = glob[i]!
-		if (char === "*") {
-			if (glob[i + 1] === "*") {
-				// `**/` matches zero or more directories; a trailing `**` matches anything.
-				if (glob[i + 2] === "/") {
-					out += "(?:.*/)?"
-					i += 2
-				} else {
-					out += ".*"
-					i += 1
-				}
-			} else out += "[^/]*"
-		} else if (char === "?") out += "[^/]"
-		else out += char.replace(/[.+^${}()|[\]\\]/g, "\\$&")
+export function globMatches(glob: string, path: string): boolean {
+	const parts = glob.match(/\*\*\/|\*\*|[^]/g) ?? []
+	/** `at[i]`: the path so far fits what stands before part `i`. `inside[i]`: part `i` is a `**\/` in the middle of its directories. */
+	let at = new Uint8Array(parts.length + 1)
+	let inside = new Uint8Array(parts.length + 1)
+	const reach = (into: Uint8Array, from: number): void => {
+		for (let i = from; into[i] === 0; i++) {
+			into[i] = 1
+			if (i === parts.length || !parts[i]!.startsWith("*")) return
+		}
 	}
-	return new RegExp(`^${out}$`, flags)
+	reach(at, 0)
+	for (let n = 0; n < path.length; n++) {
+		const char = path[n]!
+		const next = new Uint8Array(parts.length + 1)
+		const within = new Uint8Array(parts.length + 1)
+		for (let i = 0; i < parts.length; i++) {
+			if (at[i] === 0 && inside[i] === 0) continue
+			const part = parts[i]!
+			if (part === "**/") {
+				within[i] = 1
+				if (char === "/") reach(next, i + 1)
+			} else if (part === "**" || (part === "*" && char !== "/")) reach(next, i)
+			else if (part === char || (part === "?" && char !== "/")) reach(next, i + 1)
+		}
+		at = next
+		inside = within
+	}
+	return at[parts.length] === 1
 }
 
 /** Does a repository-relative file fall inside a scope entry? */
 export function scopeMatches(scope: string, file: string): boolean {
 	const normalizedFile = file.replace(/\\/g, "/").replace(/^\.\//, "")
-	if (/[*?]/.test(scope)) return globToRegExp(scope).test(normalizedFile)
+	if (/[*?]/.test(scope)) return globMatches(scope, normalizedFile)
 	const entry = scope.replace(/(?<!\/)\/+$/, "")
 	return normalizedFile === entry || normalizedFile.startsWith(`${entry}/`)
 }

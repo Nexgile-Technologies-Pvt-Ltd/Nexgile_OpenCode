@@ -130,6 +130,11 @@ agent of [Analyze requirements](agent-jobs.md#analyze-requirements) finds what i
 and is not judged; neither are "how many" and "that many", nor what a criterion names as its source
 (`(Source: Fast search.pdf, Limits)`, or `Source: …` after its sentence).
 
+A sentence that stands in many places is named once for each place, with the first one: below 30 requirements it gives 29 findings ("1.2 and
+30.2 say the same thing"), not one for each two of them. The same holds for two limits, a contradiction, and two that overlap. With
+[variants](variants.md) a further place is named when it adds a variant in which no earlier one holds. One criterion names at most 20
+others for each of these.
+
 A criterion that asks for two things is hard to test, so the analysis says to split it. A refusal and the message that says why
 ("refuse the pause and show that an end date is required") are one thing.
 
