@@ -1,6 +1,6 @@
 /** Reads what a SQL Server database says about itself, from version 2016 on. The same answers as `postgres.ts`, from other catalogues. */
 import { SqlFailed, asNumber, asText, orNothing, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
-import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type Found, type HiddenIn, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 import { MASK_ROWS, withMasks } from './masks.ts'
 import { countDays } from './written-days.ts'
@@ -180,17 +180,17 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     return { tables, notRead: wanted.filter((one) => !there.has(tableKey(one))).map((one) => ({ table: { schema: one.schema, name: one.name }, why: 'gone', message: `There is no table "${placeOf(one)}" any more, or the account may not see it.` })) }
   }
 
+  /** From which columns those of a view or of another name come, without running it. What is worked out there comes from none (`from: null`). */
+  const behindView = async (one: TableName): Promise<{ column: string; from: (TableName & { column: string }) | null }[]> => (await orNothing(() => connection.query(
+    `select name as [column], source_schema as [schema], source_table as [table], source_column as [from] from sys.dm_exec_describe_first_result_set(@p1, null, 1) where error_number is null and is_hidden = 0 and isnull(source_database, db_name()) = db_name()`,
+    [`select * from ${table(one)}`],
+  ))).map((row) => ({ column: String(row.column), from: row.table === null ? null : { schema: String(row.schema), name: String(row.table), column: String(row.from) } }))
+  const tablesOf = (columns: Awaited<ReturnType<typeof behindView>>): TableName[] => columns.flatMap(({ from }) => from ?? [])
+
   /** Those of them with rules that can hide rows from this account, also in a table behind a view. */
-  async function hidingRows(tables: readonly TableDescription[]): Promise<ReadonlySet<string>> {
+  async function hidingRows(tables: ReadonlyArray<TableName & Pick<TableDescription, 'kind'>>, behindOf = async (one: TableName) => tablesOf(await behindView(one))): Promise<ReadonlySet<string>> {
     const from = new Map<string, TableName[]>()
-    for (const one of tables) {
-      if (one.kind === 'table') { from.set(tableKey(one), [one]); continue }
-      const behind = await orNothing(() => connection.query(
-        `select distinct source_schema as [schema], source_table as name from sys.dm_exec_describe_first_result_set(@p1, null, 1) where error_number is null and source_table is not null and isnull(source_database, db_name()) = db_name()`,
-        [`select * from ${table(one)}`],
-      ))
-      from.set(tableKey(one), behind.map((row) => ({ schema: String(row.schema), name: String(row.name) })))
-    }
+    for (const one of tables) from.set(tableKey(one), one.kind === 'table' ? [one] : await behindOf(one))
     const all = [...new Map([...from.values()].flat().map((one) => [tableKey(one), one])).values()]
     const ruled = new Set<string>()
     for (let at = 0; at < all.length; at += 500) {
@@ -213,6 +213,39 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
   return {
     engine: 'sqlserver',
     name,
+    async hides(wanted) {
+      if (wanted.length === 0) return []
+      const placed = (tables: readonly TableName[]): [where: string, values: string[]] => [tables.map((_, index) => `(s.name = @p${index * 2 + 1} and o.name = @p${index * 2 + 2})`).join(' or '), tables.flatMap((one) => [one.schema, one.name])]
+      const [where, values] = placed(wanted)
+      const kinds = new Map((await connection.query(`select s.name as [schema], o.name as name, o.type as kind from sys.objects o join sys.schemas s on s.schema_id = o.schema_id where o.type in ('U', 'V', 'SN') and (${where})`, values))
+        .map((row) => [tableKey({ schema: String(row.schema), name: String(row.name) }), String(row.kind).trim()]))
+      const there = wanted.flatMap((one) => { const kind = kinds.get(tableKey(one)); return kind === undefined ? [] : [{ ...one, kind: kind === 'U' ? 'table' as const : 'view' as const }] })
+      const behind = new Map<string, Awaited<ReturnType<typeof behindView>>>()
+      for (const one of there) if (one.kind === 'view') behind.set(tableKey(one), await behindView(one))
+      const ruled = await hidingRows(there, async (one) => tablesOf(behind.get(tableKey(one)) ?? []))
+
+      const tables = [...new Map([...there.filter(({ kind }) => kind === 'table'), ...[...behind.values()].flatMap(tablesOf)].map(({ schema, name: one }) => [tableKey({ schema, name: one }), { schema, name: one }])).values()]
+      const masked: { table: string; name: string; isText: boolean }[] = []
+      for (let at = 0; at < tables.length; at += 500) {
+        const [these, names] = placed(tables.slice(at, at + 500))
+        const rows = await connection.query(
+          `select * from (select s.name as [schema], o.name as [table], c.name, isnull(type_name(c.system_type_id), y.name) as base, case when c.is_masked = 1 and not ${UNMASKED} then 1 else 0 end as masked
+          from sys.columns c join sys.objects o on o.object_id = c.object_id join sys.schemas s on s.schema_id = o.schema_id left join sys.types y on y.user_type_id = c.user_type_id where o.type = 'U' and c.is_masked = 1 and (${these})) m where m.masked = 1`, names)
+        for (const row of rows) masked.push({ table: tableKey({ schema: String(row.schema), name: String(row.table) }), name: String(row.name), isText: KINDS[String(row.base)] === 'text' })
+      }
+      return wanted.map((one) => {
+        const someRows = ruled.has(tableKey(one))
+        const columns = behind.get(tableKey(one))
+        if (columns === undefined) return { someRows, masked: masked.filter(({ table: of }) => of === tableKey(one)).map(({ name: column, isText }) => ({ name: column, isText, masked: 'shown' as const })) }
+        // what a view works out can be made of a hidden value of its tables, and only running it would tell
+        const canBe = tablesOf(columns).some((from) => masked.some(({ table: of }) => of === tableKey(from)))
+        return { someRows, masked: columns.flatMap(({ column, from }): HiddenIn['masked'] => {
+          if (from === null) return canBe ? [{ name: column, isText: false, masked: 'maybe' }] : []
+          const found = masked.find(({ table: of, name: as }) => of === tableKey(from) && as === from.column)
+          return found ? [{ name: column, isText: found.isText, masked: 'shown' }] : []
+        }) }
+      })
+    },
     async describe(wanted) {
       // Into a table of its own, so that every column is needed
       const { tables: readable, notRead } = await withoutBroken(await describe(wanted), (one) => one.kind === 'view', (one) => connection.query(`select top (1) * into #row from ${table(one)}; select 1 as done`, []), brokenView)

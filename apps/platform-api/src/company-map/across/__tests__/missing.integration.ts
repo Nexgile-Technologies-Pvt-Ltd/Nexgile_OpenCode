@@ -3,6 +3,7 @@
  * customers that the CRM does not know.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { isBesideNote } from '@nexgile/shared/databases/answer-notes'
 import type { DataEnv } from '../../../data-connections/env.ts'
 import { lookInMap } from '../../ask/with-map.ts'
 import { acrossView } from '../asked.ts'
@@ -38,6 +39,22 @@ describe('an answer over two sources', () => {
     const extra = question.parts.filter(({ isExtra }) => isExtra)
     expect(extra.map(({ name, state }) => [name, state])).toEqual([['ERP', 'ok']])
     expect((await a.sent(question.id)).filter(({ part }) => extra.some(({ id }) => id === part)).map(({ state, userId }) => [state, userId])).toEqual([['ok', a.editor.userId]])
+  })
+  test('says that a database shows its login only some rows, by a rule of its own, and the card says it beside the number', async () => {
+    const later = () => { a.x.w.clock.now += 11 * 60_000 }
+    await a.erpShop.admin.query(`create policy early on sales.invoices as restrictive using (no <= 40)`)
+    later()
+    try {
+      const said = 'ERP: The database shows this connection only some rows of sales.invoices, by a rule of its own. There can be others, and nothing here counts them.'
+      const { answer } = await a.ask(BY_REGION)
+      expect(answer!.notes.filter((note) => note.includes('by a rule of its own'))).toEqual([said])
+      expect((await a.ask(ONE_SOURCE)).answer).toMatchObject({ rows: [['40']], notes: [said] })
+      expect(isBesideNote(said)).toBe(true)
+    } finally {
+      await a.erpShop.admin.query('drop policy early on sales.invoices')
+      later()
+    }
+    expect((await a.ask(ONE_SOURCE)).answer!.notes).toEqual([])
   })
   const ofOpen = async () => { const { answer, question } = await a.ask(TURNOVER_OF_OPEN); return { rows: answer!.rows, partners: answer!.partners, extra: question.parts.filter(({ isExtra }) => isExtra).map(({ name, state }) => [name, state]) } }
   test('of customers who were chosen by a complaint counts those whom the other source does not know, and not the invoices of everybody else', async () => {

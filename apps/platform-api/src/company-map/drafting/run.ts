@@ -467,6 +467,13 @@ export class DraftWork {
     if (this.withoutEntry > 0) points.push({ why: 'no_entry', source: null, of: null, count: this.withoutEntry, said: null })
     if (this.run.about.morePapers) points.push({ why: 'later', source: null, of: null, count: this.run.about.morePapers, said: null })
     const isLate = this.agent.state === 'ended' && this.run.about.areas.length > 0
+    // what the draft found in such a table it found in a part of it
+    for (const [source, { drafts }] of this.insides) {
+      const inMap = drafts.tables.filter((table) => this.pool.stateOf(refOf(source, placeOf(table))) === 'in_map')
+      const columns = (is: (masked: string) => boolean): string[] => inMap.flatMap((table) => table.columns.flatMap(({ name, masked }) => (masked !== undefined && is(masked) ? [`${placeOf(table)}.${name}`] : [])))
+      const all = { some_rows: inMap.flatMap((table) => (table.someRowsOnly ? [placeOf(table)] : [])), masked: columns((masked) => masked !== 'maybe'), maybe_masked: columns((masked) => masked === 'maybe') }
+      for (const why of ['some_rows', 'masked', 'maybe_masked'] as const) points.push(...(all[why].length > 3 ? [{ why, source, of: null, count: all[why].length, said: null }] : all[why].map((of) => ({ why, source, of, count: null, said: null }))))
+    }
     for (const [connection, { drafts, later }] of this.insides) {
       const isHere = (table: { schema: string; name: string }) => ['in_map', 'free'].includes(this.pool.stateOf(refOf(connection, placeOf(table))))
       // one that an answer of a person decides is no open point

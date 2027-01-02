@@ -27,6 +27,8 @@ const numbersIn = (text: string, language: string): string => {
 const whereOf = (source: string | undefined, table: string): string => (source === undefined ? table : `${source}, ${table}`);
 /** A condition with the titles of the map, when its names do not say it: `field_6` is "状態" (`inOwnWords` of `@nexgile/agent-spec/asked`). */
 const ownWords: Read = ([, of, where, ownOf, own]) => ({ of: ownOf ?? of!, where: own ?? where! });
+/** The same for some of them: `deals, tickets and calls (CRM)`. */
+const ofSource = (source: string | undefined, tables: string): string => (source === undefined ? tables : `${tables} (${source})`);
 /** Why something has no number: what is said where it is the only line, and where it is some of many. */
 const WHY: Readonly<Record<string, { one: string; some: string }>> = {
   'nothing is there that counts': { one: 'dataAnswer.says.noNumber.nothing', some: 'dataAnswer.says.noNumberIn.nothing' },
@@ -128,6 +130,18 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.partOf', is: /^What "(.+)" says about (.+) stands here only for the rows that the person who asks may see there\. For the others it is empty\.$/, read: ([, part, of]) => ({ part: part!, of: of! }) },
   { key: 'dataAnswer.says.hidden', is: /^(?:(.{1,200}?): )?Hidden in (.+?): (.+)\.$/, read: ([, source, table, columns]) => ({ table: whereOf(source, table!), columns: columns! }) },
   { key: 'dataAnswer.says.inPart', is: /^(?:(.{1,200}?): )?Shown only in part in (.+?): (.+)\.$/, read: ([, source, table, columns]) => ({ table: whereOf(source, table!), columns: columns! }) },
+  {
+    key: 'dataAnswer.says.databaseShows', isBeside: true, is: /^(?:(.{1,200}?): )?The database shows this connection only some rows of (.+), by a rule of its own\. There can be others, and nothing here counts them\.$/,
+    read: ([, source, tables], language) => ({ tables: ofSource(source, listed(tables!, language)) }),
+  },
+  {
+    key: 'dataAnswer.says.databaseMayHide', isBeside: true, is: /^(?:(.{1,200}?): )?The database can give this connection something else than what stands in (.+), such as 0 or "xxxx", and does not say whether it did\.$/,
+    read: ([, source, columns], language) => ({ columns: ofSource(source, listed(columns!, language)) }),
+  },
+  {
+    key: 'dataAnswer.says.databaseHides', is: /^(?:(.{1,200}?): )?The database does not show this connection what stands in (.+), and gives something else in its place, such as "xxxx"\.$/,
+    read: ([, source, columns], language) => ({ columns: ofSource(source, listed(columns!, language)) }),
+  },
   { key: 'dataAnswer.says.matched', is: /^For ([\d,]+) records? without a number in common, or with a wrong one, the match "(.+)" says which one of the other source it is\.$/, read: ([, count, match], language) => ({ count: number(count!, language), match: match! }) },
   { key: 'dataAnswer.says.twice', is: /^([\d,]+) rows? of "(.+)" ha(?:s|ve) a key that another row there has too, and only one row of each key counts here\.$/, read: ([, count, table], language) => ({ count: number(count!, language), table: table! }) },
   {
@@ -168,6 +182,14 @@ export const ofItsKind = (field: string, table: string, text: string): string =>
 export const neverLeftOut = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", so leaving it out changes nothing.`;
 /** Of five customers that were named, one has nothing, and so no line. */
 export const noLineFor = (names: readonly string[]): string => `Nothing was found for ${names.slice(0, 20).map((name) => `"${name.slice(0, 80)}"`).join(', ')}.`;
+
+const andOf = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
+/** A rule of the database keeps rows from the account of the connection, and its answer does not say so: 10 deals, of 40 that there are. */
+export const databaseShows = (tables: readonly string[]): string => `The database shows this connection only some rows of ${andOf(tables)}, by a rule of its own. There can be others, and nothing here counts them.`;
+/** It puts something else in the place of a text that is shown. */
+export const databaseHides = (columns: readonly string[]): string => `The database does not show this connection what stands in ${andOf(columns)}, and gives something else in its place, such as "xxxx".`;
+/** It has such a rule, and does not say whether it holds for this account. */
+export const databaseMayHide = (columns: readonly string[]): string => `The database can give this connection something else than what stands in ${andOf(columns)}, such as 0 or "xxxx", and does not say whether it did.`;
 
 /** What only an agent has to hear. */
 const FOR_AGENTS = /(?<=\.) Say (?:so|this right beside the number)\.$/;

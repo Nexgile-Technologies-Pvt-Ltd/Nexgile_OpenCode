@@ -4,6 +4,7 @@
  */
 import { ASKED_SYSTEMS, type Around, askOver, GoneBefore, type RawAnswer, type Reader, refusalWith, type Session, SessionPool, SqlFailure, type SqlSettings, secretOf, secretsIn, type TablePath, type Taken, testWith, trusting, withoutSecrets } from '@nexgile/agent-runtime/connectors/sql/alone'
 import { type DataSystem, isDataApp } from '@nexgile/platform-client'
+import { type HiddenThere, NOTHING_HIDDEN } from './hides.ts'
 import { type LineRules, lineOf } from './line.ts'
 import { type Place, type QuestionLimits, settingsOf, withLimits } from './place.ts'
 import { type Dial, RELAY_ACCOUNT, type Relayed, relayedLine } from './relayed.ts'
@@ -41,6 +42,8 @@ const TURN_WITHIN_MS = 20_000
 export const WAKE_MS = 60_000
 const UNUSED_MS = 10 * 60_000
 const TRIES = 3
+/** What a database hides from an account is asked again after this time: a rule for rows can be new, and it changes seldom. */
+const HIDES_MS = 10 * 60_000
 
 interface Kept {
   system: DataSystem
@@ -48,6 +51,8 @@ interface Kept {
   pool: SessionPool
   secrets: string[]
   usedAt: number
+  /** What the database hides from this account, for each table that was asked about. */
+  hides: Map<string, { at: number; there: HiddenThere }>
 }
 const keyOf = ({ orgId, id, personId }: Pick<OpenPlace, 'orgId' | 'id' | 'personId'>): string => `${orgId}/${id}${personId === null ? '' : `/${personId}`}`
 /** The database lets the account change something, or it cannot be said that it does not. Nobody asks until a check has shown the contrary. */
@@ -106,7 +111,7 @@ export class DataSessions {
     before?.pool.close()
     let around: Around | null = null
     const kept: Kept = {
-      system: open.place.system, version, usedAt: at, secrets: [],
+      system: open.place.system, version, usedAt: at, secrets: [], hides: new Map(),
       pool: new SessionPool(atOnce, async (signal) => {
         const { settings: found, text } = await this.signIn(open)
         const settings = withLimits(found, limits)
@@ -213,6 +218,20 @@ export class DataSessions {
     const timeoutMs = open.limits.seconds * 1000
     return this.run(open, signal, (session) =>
       session.read({ question: { kind: 'query', parts: [sql], values: new Map(), isRead: true, ...(isInLists && { isInLists }) }, limit: rows, label: { area: 'chat', agent: null, run: questionId }, person, taken, timeoutMs, withinMs: timeoutMs + WAKE_MS }, signal))
+  }
+
+  /** What the database hides from the account in these tables, in their order (hides.ts). Each is asked about once in ten minutes. Rejects as a question does. */
+  async hides(open: Turned, tables: readonly TablePath[], signal: AbortSignal): Promise<HiddenThere[]> {
+    const { hides } = this.of(open)
+    const at = this.now()
+    const wanted = tables.map((path) => ({ schema: path.at(-2) ?? '', name: path.at(-1)! }))
+    const keyOfTable = ({ schema, name }: { schema: string; name: string }): string => JSON.stringify([schema, name])
+    const asked = wanted.filter((table) => { const known = hides.get(keyOfTable(table)); return known === undefined || at - known.at > HIDES_MS })
+    if (asked.length > 0) {
+      const found = (await ASKED_SYSTEMS[open.place.system].reader(this.asking(open, signal), 'hides').hides?.(asked)) ?? []
+      for (const [place, table] of asked.entries()) hides.set(keyOfTable(table), { at, there: found[place] ?? NOTHING_HIDDEN })
+    }
+    return wanted.map((table) => hides.get(keyOfTable(table))?.there ?? NOTHING_HIDDEN)
   }
 
   /** For the list of what is in it. With one place among those of everybody it asks one question after the other. */

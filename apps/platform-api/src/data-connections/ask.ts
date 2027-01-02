@@ -27,6 +27,7 @@ import { ApiError } from '../http/errors.ts'
 import { beginCheck, isGood, isRefused, isUnsaid } from './check.ts'
 import { type DataEnv, isThere, openPlace } from './env.ts'
 import { wasThere, whatChanged } from './gone.ts'
+import { NOTHING_HIDDEN, saidAfter, type SaidOfHidden, saidOfHidden, saysItAfter, saysItAtOnce } from './hides.ts'
 import { countAsked } from './metrics.ts'
 import { type OwnAccount, ownAccountOf } from './own-accounts.ts'
 import { openWithOwn } from './own-sign-in.ts'
@@ -719,6 +720,8 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     }
     const over = asking.ofCatalogue ? null : overQuestion(row, bytes, inWords)
     if (over) return notAsked(over, names)
+    const hidden = asking.ofCatalogue ? nothingHidden() : await hiddenFrom(env, orgId, own, turn, AbortSignal.any([signal, stop.signal]))
+    if (hidden.refused !== null) return notAsked(new NoAnswer('refused', 'hidden_column', hidden.refused), names)
 
     // what it takes of the calls of the day until it is known how many it took. One that says nothing can take all that a question may
     const reserved = taken ? Math.max(taken.calls, taken.needs ?? row.calls!.question) : 0
@@ -751,6 +754,9 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
     try {
       answer = await env.sessions.read(placeFor(env, orgId, own, turn), { sql, rows: asking.lines ?? row.limits.rows, isInLists, questionId, taken, person: person && { id: person.id, hasRowRules: true, everyTable: person.tables } }, AbortSignal.any([signal, stop.signal]))
       turn.give('there')
+      const after = saidAfter(answer.hides, names)
+      hidden.notes.push(...after.notes)
+      if (after.refused !== null) no = new NoAnswer('refused', 'hidden_column', after.refused, bytes)
     } catch (error) {
       if (signal.aborted) no = new NoAnswer('stopped', 'stopped', 'The question was stopped.', bytes)
       else if (stop.signal.aborted) no = new NoAnswer('stopped', 'stopped', CHANGED, bytes)
@@ -786,9 +792,26 @@ export async function ask(env: DataEnv, given: Asking, signal: AbortSignal): Pro
         if (isWritten && taken) await store.countCalls(tx, row.id, { at, calls: taken.calls - reserved })
         if (isWritten) await tellAsked(env, tx, question, row.system)
         // written by the try before this one, whose line broke before it was heard: only an answer that is here ends as `ok`
-        return no || question.state !== 'ok' ? { question, answer: null } : { question, answer: rowsIn(given!, notes), part: partOf(own), ...(given!.behindSeconds !== null && given!.behindSeconds !== 0 && { behind: given!.behindSeconds }) }
+        return no || question.state !== 'ok' ? { question, answer: null } : { question, answer: rowsIn(given!, [...notes, ...hidden.notes]), part: partOf(own), ...(given!.behindSeconds !== null && given!.behindSeconds !== 0 && { behind: given!.behindSeconds }) }
       }, { name: 'data.ended' }))
     }
+  }
+}
+
+const HIDES_WITHIN_MS = 15_000
+const nothingHidden = (): SaidOfHidden => ({ refused: null, notes: [] })
+/** What the database hides from the account in the tables that are read. When it cannot be asked for that, the question goes on: what is wrong there shows at the question itself, or it is slow for a moment. */
+async function hiddenFrom(env: DataEnv, orgId: string, read: Read, turn: Turn, signal: AbortSignal): Promise<SaidOfHidden> {
+  const { row, paths, person } = read
+  const { system } = row
+  if (paths.length === 0 || isDataApp(system) || saysItAfter(system)) return nothingHidden()
+  try {
+    const there = !saysItAtOnce(system) ? read.used.map(({ hides }) => hides ?? NOTHING_HIDDEN) : await env.sessions.hides(placeFor(env, orgId, read, turn), paths, AbortSignal.any([signal, AbortSignal.timeout(HIDES_WITHIN_MS)]))
+    const isSaid = (path: readonly string[]): boolean => read.own !== null || (person?.tables.some((table) => table.join('.') === path.join('.')) ?? false)
+    return await saidOfHidden(system, read.statement, paths.map((path, at) => ({ path, there: there[at]!, isSaid: isSaid(path) })))
+  } catch (error) {
+    if (!signal.aborted) env.log.warn('What a database hides could not be asked', { event: 'data_hides_unknown', connection_id: row.id, system, code: error instanceof SqlFailure ? error.code : 'unknown' })
+    return nothingHidden()
   }
 }
 

@@ -29,8 +29,8 @@ afterAll(async () => {
   await shop?.close()
 }, 60_000)
 
-/** Statements that the server has in work now for the account of the connections. */
-const running = async () => Number((await shop.admin.query(`select count(*) from pg_stat_activity where state = 'active' and usename = $1`, [shop.reader])).rows[0].count)
+/** Statements that the server has in work now for the account of the connections, without what its catalogue is asked before a question. */
+const running = async () => Number((await shop.admin.query(`select count(*) from pg_stat_activity where state = 'active' and query !~ 'pg_(class|namespace|attribute|constraint|policy)' and usename = $1`, [shop.reader])).rows[0].count)
 async function until(what: () => Promise<boolean> | boolean, ms = 10_000): Promise<void> {
   const end = Date.now() + ms
   while (!(await what())) {
