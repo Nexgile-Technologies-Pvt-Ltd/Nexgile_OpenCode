@@ -64,33 +64,40 @@ describe.skipIf(typeof browser === 'string')('a number that somebody types', () 
     { name: 'how long a program may run', form: 'program', field: 'input[id$="-seconds"]', at: (value: { code: { limits: { seconds?: number } } }) => value.code.limits.seconds, wrong: -1, empty: undefined, range: 'from 1 to ' },
     { name: 'how bad a result is', form: 'program', field: '[data-severity-to="critical"]', at: (value: { severity: { critical?: number } }) => value.severity.critical, wrong: -1, empty: undefined, range: '' },
     { name: 'the share without a partner', form: 'missing', field: '[data-missing="beside"]', at: (value: { beside?: number } | undefined) => value?.beside, wrong: -1, empty: undefined, range: 'from 0 to 100' },
+    { name: 'how wide a logo is', form: 'design', field: 'input[id$="-width"]', at: (value: { design: { logo: { width: number } } }) => value.design.logo.width, wrong: -1, empty: -1, range: 'from 16 to 600' },
     { name: 'the length of a key', form: 'key', field: '[data-key-step="length"]', at: (value: { zeros: unknown }) => value.zeros, wrong: '', empty: '', range: 'from 2 to 64' },
   ]
   test.each(FIELDS.map((one) => [one.name, one] as const))('%s', async (_, { form, field: where, at, wrong, empty, range }) => {
     const field = page.locator(`#${form} ${where}`)
     const now = async () => at((await held(form)) as never)
+    /** The format has words of its own for a number that is too small: "expected number to be >=1". */
+    const isInPeoplesWords = async (typed: string) => expect([typed, /expected|>=|<=|too (?:small|big)/i.exec(await page.locator(`#${form}`).innerText())?.[0]]).toEqual([typed, undefined])
     expect(await field.getAttribute('type')).toBe('text')
     expect(await field.getAttribute('inputmode')).toBe('numeric')
-    await type(field, '12')
-    expect([await now(), await field.getAttribute('aria-invalid')]).toEqual([12, null])
+    await type(field, '22')
+    expect([await now(), await field.getAttribute('aria-invalid')]).toEqual([22, null])
     for (const [typed, words] of [['2,5', '“2,5” is not a whole number.'], ['2.5', '“2.5” is not a whole number.'], ['1e', '“1e” is not a number.'], ['5-', '“5-” is not a number.'], ['1,500', '“1,500” can be read in two ways. Write 1500, without a sign between the digits.']] as const) {
       await type(field, typed)
       expect([typed, await now(), await field.inputValue(), await field.getAttribute('aria-invalid')]).toEqual([typed, wrong, typed, 'true'])
       expect(await said(field)).toContain(words)
+      await isInPeoplesWords(typed)
     }
     await type(field, '')
     expect(await now()).toEqual(empty)
+    await isInPeoplesWords('nothing')
+    if (empty === -1) expect(await said(field)).toContain('Write ')
     if (range) {
       await type(field, '100000')
       expect([await now(), await field.getAttribute('aria-invalid')]).toEqual([100_000, 'true'])
       expect(await said(field)).toContain(range)
+      await isInPeoplesWords('100000')
     }
-    await type(field, '9,0')
-    expect([await now(), await field.getAttribute('aria-invalid')]).toEqual([9, null])
+    await type(field, '19,0')
+    expect([await now(), await field.getAttribute('aria-invalid')]).toEqual([19, null])
     await field.press('ArrowUp')
     await field.press('ArrowUp')
     await field.press('ArrowDown')
-    expect([await now(), await field.inputValue()]).toEqual([10, '10'])
+    expect([await now(), await field.inputValue()]).toEqual([20, '20'])
   }, 30_000)
 
   test('too little is said when the person leaves the field, and not at the first sign', async () => {
