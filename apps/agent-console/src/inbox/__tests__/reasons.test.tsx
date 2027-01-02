@@ -10,7 +10,7 @@ import type { Approval } from '../words.ts'
 
 type BesidePages = Approval['inFiles'][number]['beside'][number]
 
-const view = { askedBy: 'content-check', names: { rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isMarked: false, isCalculated: false, inFiles: [], asksFirst: [] } as unknown as Approval
+const view = { askedBy: 'content-check', alsoBy: [], names: { tools: {}, rules: {}, checks: {}, limits: {} }, checks: [], because: null, hasOpenDocuments: false, isMarked: false, isCalculated: false, inFiles: [], asksFirst: [] } as unknown as Approval
 const file = (more: Partial<Approval['inFiles'][number]>): Approval['inFiles'][number] => ({ id: 'file_1', name: 'letter.pdf', found: [], beside: [], isUnread: false, ...more })
 
 function markup(language: Language, more: Partial<Approval>): string {
@@ -101,4 +101,14 @@ test('when our own check of the rules in words could not be made, its reason sta
 test('a name from outside turns no text around, and a file without a name is said as one', () => {
   expect(read('en', { inFiles: [file({ name: 'a\u202efdp.exe', isUnread: true })] })[0]).toContain('a[U+202E]fdp.exe')
   expect(read('en', { inFiles: [file({ name: null, isUnread: true })] })[0]).toContain('“without a name”')
+})
+
+test('several reasons: each has its line, somebody who was hurt the first, and what stands below it in full has none', () => {
+  const lines = (more: Partial<Approval>) => [...markup('en', more).matchAll(/<li[^>]*>(.*?)<\/li>/gs)].map(([, text]) => text!)
+  const all = lines({ askedBy: 'reading-check', alsoBy: ['one-of-several-check', 'documents-check', 'danger-check'], hasOpenDocuments: true })
+  expect(all.map((line) => line.slice(0, 25))).toEqual(['Somebody may have been hu', 'A day, a time or a number', 'Several records fit what ', 'This rests on documents t'])
+  // what it rests on is not said a second time below the list
+  expect(read('en', { askedBy: 'reading-check', alsoBy: ['documents-check'], hasOpenDocuments: true })).toEqual(['Each of these is a reason by itself:'])
+  expect(lines({ askedBy: 'action:send-letter', alsoBy: ['system-check'], asksFirst: ['public'] })).toEqual([])
+  expect(read('en', { askedBy: 'action:send-letter', alsoBy: ['system-check'], asksFirst: ['public'] })).toHaveLength(2)
 })

@@ -22,16 +22,26 @@ import { OutsideBox, Values } from './Values.tsx'
 export function WhyAsked({ view }: { view: Approval }) {
   const texts = useTexts()
   const { t } = texts
+  // what stands in a file says it better than that something was found
+  const isBelow = (by: string): boolean => (by === 'content-check' && (view.inFiles.length > 0 || view.checks.some(({ judged }) => judged !== null))) || (by === 'system-check' && view.asksFirst.length > 0)
+  // that somebody was hurt comes before everything else
+  const all = [view.askedBy, ...view.alsoBy].filter((by) => !isBelow(by)).toSorted((a, b) => Number(b === 'danger-check') - Number(a === 'danger-check'))
   return (
     <Section title={t('inbox.why')}>
-      {/* what stands in a file says it better than that something was found */}
-      {!(view.askedBy === 'content-check' && (view.inFiles.length > 0 || view.checks.some(({ judged }) => judged !== null))) && !(view.askedBy === 'system-check' && view.asksFirst.length > 0) && <p className="break-words">{askerOf(texts, view.askedBy, view.names)}</p>}
+      {all.length > 1 ? (
+        <>
+          <p>{t('inbox.why.all')}</p>
+          <ul className="mt-1 list-disc space-y-1 ps-5">{all.map((by) => <li key={by} className="break-words">{askerOf(texts, by, view.names)}</li>)}</ul>
+        </>
+      ) : (
+        all.map((by) => <p key={by} className="break-words">{askerOf(texts, by, view.names)}</p>)
+      )}
       {view.asksFirst.map((reason) => (
         <p key={reason} className="mt-1 break-words first:mt-0">{t(`inbox.why.first.${reason}`)}</p>
       ))}
       {view.isMarked && <p className="mt-1 break-words">{t('inbox.why.marked')}</p>}
-      {view.hasOpenDocuments && view.askedBy !== 'documents-check' && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
-      {view.isCalculated && view.askedBy !== 'calculation-check' && <p className="mt-1 break-words">{t('inbox.why.calculated')}</p>}
+      {view.hasOpenDocuments && !all.includes('documents-check') && <p className="mt-1 break-words">{t('inbox.why.documents')}</p>}
+      {view.isCalculated && !all.includes('calculation-check') && <p className="mt-1 break-words">{t('inbox.why.calculated')}</p>}
       {view.inFiles.map((file) => (
         <InFile key={file.id} file={file} />
       ))}

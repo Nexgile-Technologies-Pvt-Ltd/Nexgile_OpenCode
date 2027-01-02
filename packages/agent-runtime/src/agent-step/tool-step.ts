@@ -215,7 +215,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       const receipt = result.kind === 'done' ? result.receipt : null
       const documents = !keepsDocuments ? {} : result.kind === 'done' ? { documents: result.documents ?? [] } : result.code === 'not_for_case' ? { notForCase: result.message } : {}
       const output = !keepsOutput ? {} : result.kind === 'done' ? { output: result.output } : { problem: `${result.message} (${result.code})` }
-      return { kind: 'told', text: tell(result, request, tells, lists), ...(result.kind === 'refused' && heardOf(result.hears ?? [])), ...(result.kind === 'refused' && result.code === 'approval_refused' && { byPerson: true as const }), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(isNothing(request.tool, result) && { isNothing: true }), ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
+      return { kind: 'told', text: tell(result, request, tells, lists), ...(result.kind === 'refused' && heardOf(result.hears ?? [{ code: result.code }])), ...(result.kind === 'refused' && result.code === 'approval_refused' && { byPerson: true as const }), isError: result.kind !== 'done', receipt, ms, ...documents, ...output, ...(isNothing(request.tool, result) && { isNothing: true }), ...(keepsFile && result.kind === 'done' && { file: await keepsFile(result.output) }) } satisfies ToolOutcome as unknown as Json
     },
     TOOL_OPTIONS,
   )

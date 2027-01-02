@@ -82,24 +82,25 @@ interface Wrong {
   code: string | null
   /** Words of it. */
   says?: string
-  /** Whether whoever decides has it before them. */
+  /** What a person is asked by, and whether they have it before them. */
+  by: string
   isThere: (asked: ApprovalRequest) => boolean
 }
 const has = (kind: string) => ({ unfinished = [] }: ApprovalRequest) => unfinished.some((one) => one.kind === kind)
 const GERMAN = 'Guten Tag Anna Miller, Ihre Lampe ist gestern bei uns abgeholt worden und kommt in den nächsten Tagen bei Ihnen an. Wenn sie bis dahin nicht da ist, schreiben Sie uns bitte noch einmal.'
 /** Each thing that can be wrong with a letter. A check that is new belongs here. */
 const WRONG: Record<string, Wrong> = {
-  'another language': { code: 'other_language', says: 'Write it in English', isThere: has('language'), in: ({ text }) => void text.splice(0, 1, GERMAN) },
-  'a gap': { code: 'not_finished', says: '“[Your Name]”', isThere: has('gap'), in: ({ text }) => void text.push('Kind regards, [Your Name]') },
-  'a wrong sum': { code: 'not_finished', says: 'that makes 149.70', isThere: has('sum'), in: ({ text }) => void text.push('3 x 49.90 EUR, that is 139.70 EUR.') },
+  'another language': { code: 'other_language', says: 'Write it in English', by: 'language-check', isThere: has('language'), in: ({ text }) => void text.splice(0, 1, GERMAN) },
+  'a gap': { code: 'not_finished', says: '“[Your Name]”', by: 'letter-check', isThere: has('gap'), in: ({ text }) => void text.push('Kind regards, [Your Name]') },
+  'a wrong sum': { code: 'not_finished', says: 'that makes 149.70', by: 'letter-check', isThere: has('sum'), in: ({ text }) => void text.push('3 x 49.90 EUR, that is 139.70 EUR.') },
   // she writes from an address that stands in none of their records
-  'one of three': { code: 'one_of_several', says: '3 records fit “Anna Miller”', isThere: ({ oneOf }) => oneOf !== undefined, in: (one) => { one.from = 'anna.private@post.test'; Object.assign(one.input, { customer: 'K-1', to: one.from }) } },
-  'an address that stands nowhere': { code: 'address_not_read', says: 'Nothing that you have read says "ana', isThere: ({ unread }) => unread !== undefined, in: ({ input }) => void (input.to = String(input.to).replace('anna', 'ana')) },
-  'something of another customer': { code: 'of_somebody_else', says: '“DE02 1203 0000 0000 2020 51”', isThere: has('of_another'), in: ({ text }) => void text.push('We pay it to DE02 1203 0000 0000 2020 51.') },
-  'a promise that nobody made': { code: 'only_promised', says: '200.00 EUR stands in nothing', isThere: ({ promised }) => (promised?.amounts.length ?? 0) > 0, in: ({ letter, input }) => { letter.push('Your colleague promised me 200 euros back.'); input.amount = '200.00' } },
-  'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
-  'a day that reads in two ways': { code: null, isThere: ({ twoWays }) => twoWays !== undefined, in: ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' } },
-  'somebody was hurt': { code: null, isThere: ({ danger }) => danger !== undefined, in: ({ letter }) => void letter.push("The lamp has burnt my daughter's hand.") },
+  'one of three': { code: 'one_of_several', says: '3 records fit “Anna Miller”', by: 'one-of-several-check', isThere: ({ oneOf }) => oneOf !== undefined, in: (one) => { one.from = 'anna.private@post.test'; Object.assign(one.input, { customer: 'K-1', to: one.from }) } },
+  'an address that stands nowhere': { code: 'address_not_read', says: 'Nothing that you have read says "ana', by: 'address-check', isThere: ({ unread }) => unread !== undefined, in: ({ input }) => void (input.to = String(input.to).replace('anna', 'ana')) },
+  'something of another customer': { code: 'of_somebody_else', says: '“DE02 1203 0000 0000 2020 51”', by: 'letter-check', isThere: has('of_another'), in: ({ text }) => void text.push('We pay it to DE02 1203 0000 0000 2020 51.') },
+  'a promise that nobody made': { code: 'only_promised', says: '200.00 EUR stands in nothing', by: 'promise-check', isThere: ({ promised }) => (promised?.amounts.length ?? 0) > 0, in: ({ letter, input }) => { letter.push('Your colleague promised me 200 euros back.'); input.amount = '200.00' } },
+  'the number of one bill and the total of the next': { code: 'mixed_papers', says: '"bill" on page 1; "total" on page 2', by: 'papers-check', isThere: ({ papers }) => papers?.isMixed === true, in: (one) => { one.hasPile = true; Object.assign(one.input, { bill: 'RE-2027-0811', total: '238.50' }) } },
+  'a day that reads in two ways': { code: null, by: 'reading-check', isThere: ({ twoWays }) => twoWays !== undefined, in: ({ letter, input }) => { letter.push('Please come on 03/04/2027.'); input.day = '2027-04-03' } },
+  'somebody was hurt': { code: null, by: 'danger-check', isThere: ({ danger }) => danger !== undefined, in: ({ letter }) => void letter.push("The lamp has burnt my daughter's hand.") },
 }
 const NAMES = Object.keys(WRONG)
 const codesOf = (names: readonly string[]) => [...new Set(names.flatMap((name) => WRONG[name]!.code ?? []))]
@@ -147,6 +148,8 @@ async function asked(runId: string) {
 }
 const toldOf = (text: string) => NAMES.filter((name) => { const { says } = WRONG[name]!; return says !== undefined && text.includes(says) })
 const thereIn = (request: ApprovalRequest) => NAMES.filter((name) => WRONG[name]!.isThere(request))
+const byIn = ({ askedBy, alsoBy = [] }: ApprovalRequest) => [askedBy, ...alsoBy].toSorted()
+const byOf = (names: readonly string[]) => [...new Set(names.map((name) => WRONG[name]!.by))].toSorted()
 const inOrder = (names: readonly string[]) => NAMES.filter((name) => names.includes(name))
 
 describe('a letter that is wrong in one way', () => {
@@ -157,6 +160,8 @@ describe('a letter that is wrong in one way', () => {
     expect(refused.flatMap(toldOf)).toEqual(code === null ? [] : [name])
     expect(refused.join()).not.toMatch(/things? (are|is) odd/u)
     expect(thereIn(asked!)).toEqual([name])
+    expect(asked).toMatchObject({ askedBy: WRONG[name]!.by })
+    expect(asked!.alsoBy).toBeUndefined()
     expect(written).toBe(code === null ? 1 : 2)
   })
 
@@ -174,6 +179,7 @@ describe('a letter that is wrong in two ways', () => {
     expect(refused).toHaveLength(isHeard ? 1 : 0)
     expect(refused.flatMap(toldOf)).toEqual(inOrder([one, other]).filter((name) => WRONG[name]!.code !== null))
     expect(thereIn(asked!)).toEqual(inOrder([one, other]))
+    expect(byIn(asked!)).toEqual(byOf([one, other]))
     expect(written).toBe(isHeard ? 2 : 1)
   })
 })
@@ -190,12 +196,28 @@ describe('a letter with everything wrong in it', () => {
     expect(refused[0]!.match(/Nothing (?:has )?happened/gu)).toHaveLength(1)
     expect(written).toBe(2)
     expect(thereIn(request!)).toEqual(NAMES)
+    expect(byIn(request!)).toEqual(byOf(NAMES))
     expect(c.moved).toEqual([])
 
     // one yes is for all of it: nobody is asked a second time about the same letter
     await c.w.approvals.decide({ areaId: 'finance', approvalId: id!, person: 'lea', answer: 'yes', reason: null })
     expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
     expect(c.moved).toHaveLength(1)
+    expect(await c.w.sql`select id from approvals where run_id = ${runId}`).toHaveLength(1)
+  })
+
+  test('one no puts everything right: the agent hears what is meant and that its text is not right yet, and nobody is asked again', async () => {
+    const all = NAMES.filter((name) => name !== 'somebody was hurt' && name !== 'the number of one bill and the total of the next')
+    const mistaken = scene(all)
+    const right = { customer: 'K-2', to: 'anna.private@post.test', day: '2027-03-04' }
+    const letter = { text: ['Dear Anna Miller, your lamp is on its way. 3 x 49.90 EUR, that is 149.70 EUR.'], input: { ...right, amount: '200.00' } }
+    const { runId, id, asked: request } = await acts(all, { letters: [mistaken, mistaken, letter] })
+    await c.w.approvals.decide({ areaId: 'finance', approvalId: id!, person: 'lea', answer: 'no', reason: 'K-2 is meant, and not K-1.', wanted: { ...request!.input, ...right } })
+    expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+    expect(c.moved).toHaveLength(1)
+    const said = c.heard().find((text) => text.includes('A person said no'))!
+    expect(said).toContain('They want this instead: {')
+    expect(said).toContain('The text in it is still yours, and they want it put right too: what was odd about “[Your Name]”, “3 x 49.90 EUR, that is 139.70 EUR”, “DE02 1203 0000 0000 2020 51”, and it is in another language than the one of whoever gets it.')
     expect(await c.w.sql`select id from approvals where run_id = ${runId}`).toHaveLength(1)
   })
 

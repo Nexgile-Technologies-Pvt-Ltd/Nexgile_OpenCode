@@ -94,6 +94,7 @@ import { recipientsIn } from '../said-no/index.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { allAtOnce, HeardFirst, hearsWith } from './heard-first.ts'
 import { outOfSeveral } from './papers.ts'
+import { stillOpen } from './unfinished.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
 import { type CheckWay, doorsOfCheck } from './of-check.ts'
 import { type DocumentsWay, type NoWay, type OpenWay, wayToRecords } from './of-documents.ts'
@@ -1521,10 +1522,19 @@ export class Gateway implements ActionGateway {
     const isForOthers = (alone === null || alone === 'stand-in') && asks?.outside === undefined
     // where no money is moved, nobody is asked because of it, and whoever is asked anyway reads it
     const said = promised ?? (p.undoes === null && (request.agentId !== null || request.aiWords === true || request.chosenByAi) ? await this.saidPromised(p, []) : null)
+    const open = unfinished.filter(asksPerson).map(({ kind }) => kind === 'language')
+    const ofServers = input.checks.filter(({ judged }) => !judged).map(({ check }) => (check === SAID_NO_CHECK ? 'said-no' : check === MESSAGES_CHECK ? 'many-messages' : 'company-check'))
+    /** Each that wants a person by itself. The first one gives the request its name in lists and counts. */
+    const [askedBy = 'answered-check', ...alsoBy] = ([
+      [isAsked, `action:${tool.id}`], [ofServers.includes('company-check'), 'company-check'], [ofServers.includes('said-no'), 'said-no'], [ofServers.includes('many-messages'), 'many-messages'],
+      [input.checks.length > ofServers.length || (ofServers.length === 0 && input.raisesApproval), 'content-check'], [asksFirst.length > 0, 'system-check'], [hasOpenDocuments, 'documents-check'], [isCalculated, 'calculation-check'],
+      [chosen?.asks, 'reading-check'], [several?.asks, 'one-of-several-check'], [promised?.asks, 'promise-check'], [open.includes(false), 'letter-check'], [open.includes(true), 'language-check'], [unread.length > 0, 'address-check'],
+      [papers?.isMixed, 'papers-check'], [danger.length > 0, 'danger-check'], [takenBack, 'taken-back-check'], [readsAlike, 'reads-alike-check'], [answered.length > 0, 'answered-check'],
+    ] as const).flatMap(([asks, name]) => (asks ? [name] : []))
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.agentId !== null && { agent: request.agentId }), ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }), ...(request.waitsUntil !== undefined && { waitsUntil: request.waitsUntil }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ check, judged }) => !judged && check !== SAID_NO_CHECK && check !== MESSAGES_CHECK) ? 'company-check' : input.checks.some(({ check }) => check === SAID_NO_CHECK) ? 'said-no' : input.checks.some(({ check }) => check === MESSAGES_CHECK) ? 'many-messages' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : several?.asks ? 'one-of-several-check' : promised?.asks ? 'promise-check' : unfinished.some(asksPerson) ? (unfinished.filter(asksPerson).every(({ kind }) => kind === 'language') ? 'language-check' : 'letter-check') : unread.length > 0 ? 'address-check' : papers?.isMixed ? 'papers-check' : danger.length > 0 ? 'danger-check' : takenBack ? 'taken-back-check' : readsAlike ? 'reads-alike-check' : 'answered-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(danger.length > 0 && { danger }), ...(several && isForOthers && { oneOf: several.all }), ...(papers && { papers }), ...(said && isForOthers && { promised: said.shown }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
+      limits: claim.limits, askedBy, ...(alsoBy.length > 0 && { alsoBy }), ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(danger.length > 0 && { danger }), ...(several && isForOthers && { oneOf: several.all }), ...(papers && { papers }), ...(said && isForOthers && { promised: said.shown }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }), ...(elsewhere && { elsewhere }), ...(readsAlike && { readsAlike }),
       together: isLarge && !elsewhere && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && !unfinished.some(asksPerson) && unread.length === 0 && danger.length === 0 && !several && !papers?.isMixed && !said && answered.length === 0 && !takenBack && !readsAlike && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       ...namedIn(input.value), excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
@@ -1774,11 +1784,11 @@ export class Gateway implements ActionGateway {
   }
 
   /** True: it is open. Throws when it was not given. */
-  private waits({ state, decisions }: Approval): boolean {
+  private waits({ state, decisions, request }: Approval): boolean {
     if (state === 'open') return true
     if (state === 'given' || state === 'used') return false
     const no = decisions.findLast(({ answer }) => answer === 'no')
-    const message = state === 'refused' && no ? `A person said no${no.reason ? `: "${no.reason}"` : ''}.${no.wanted ? ` They want this instead: ${JSON.stringify(no.wanted)}` : ''}` : state === 'over' ? 'Nobody answered in time. That is a no.' : 'This was asked for a run that is over, or for something that has changed.'
+    const message = state === 'refused' && no ? `A person said no${no.reason ? `: "${no.reason}"` : ''}.${no.wanted ? ` They want this instead: ${JSON.stringify(no.wanted)}${stillOpen(request, no.wanted)}` : ''}` : state === 'over' ? 'Nobody answered in time. That is a no.' : 'This was asked for a run that is over, or for something that has changed.'
     throw new Refused('approval_refused', message, { state }, undefined, undefined, state === 'refused' && no !== undefined)
   }
 

@@ -32674,6 +32674,7 @@ export interface ApiRoutes {
       seenLeftOut: number
       seenOnBench: number
       askedBy: string
+      alsoBy: Array<string>
       agent: string | null
       checks: Array<{
         name: string
@@ -33492,6 +33493,7 @@ export interface ApiRoutes {
         seenLeftOut: number
         seenOnBench: number
         askedBy: string
+        alsoBy: Array<string>
         agent: string | null
         checks: Array<{
           name: string
@@ -34179,6 +34181,7 @@ export interface ApiRoutes {
         seenLeftOut: number
         seenOnBench: number
         askedBy: string
+        alsoBy: Array<string>
         agent: string | null
         checks: Array<{
           name: string
@@ -34864,6 +34867,7 @@ export interface ApiRoutes {
         seenLeftOut: number
         seenOnBench: number
         askedBy: string
+        alsoBy: Array<string>
         agent: string | null
         checks: Array<{
           name: string

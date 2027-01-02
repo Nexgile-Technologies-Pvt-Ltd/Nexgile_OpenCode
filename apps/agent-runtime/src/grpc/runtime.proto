@@ -1283,6 +1283,7 @@ message Approval {
   Papers papers = 78;
   Promised promised = 79;
   repeated Danger danger = 80;
+  repeated string also_by = 81;
 
   message InputFields {
     map<string, string> titles = 1;

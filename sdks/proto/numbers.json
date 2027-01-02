@@ -849,7 +849,8 @@
       "not_now": [77,".Approval.NotNow"],
       "papers": [78,".Approval.Papers"],
       "promised": [79,".Approval.Promised"],
-      "danger": [80,"list .Approval.Danger"]
+      "danger": [80,"list .Approval.Danger"],
+      "also_by": [81,"list string"]
     },
     "Approval.Limit": {
       "name": [1,"string"],

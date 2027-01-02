@@ -8,12 +8,17 @@ import type { Approval } from '../words.ts'
 
 type Open = Approval['unfinished'][number]
 
-export function OpenTexts({ view }: { view: Pick<Approval, 'unfinished' | 'inputFields' | 'agent'> }) {
+/** It reaches somebody whom it does not belong to, so it stands before what is only written badly. */
+export const OfAnother = ({ view }: OpenTextsProps) => <Together all={view.unfinished.filter(({ kind }) => kind === 'of_another')} says="inbox.far.ofAnother" view={view} />
+/** So many notices are in both. */
+export const noticesIn = (all: readonly Open[]): number => new Set(all.map(({ kind }) => (kind === 'of_another' || kind === 'language' ? kind : 'text'))).size
+
+interface OpenTextsProps { view: Pick<Approval, 'unfinished' | 'inputFields' | 'agent'> }
+export function OpenTexts({ view }: OpenTextsProps) {
   const { unfinished } = view
   const rest = unfinished.filter(({ kind }) => kind !== 'of_another' && kind !== 'language')
   return (
     <>
-      <Together all={unfinished.filter(({ kind }) => kind === 'of_another')} says="inbox.far.ofAnother" view={view} />
       <Together all={unfinished.filter(({ kind }) => kind === 'language')} says="inbox.far.language" view={view} />
       <Together all={rest} says={titleOf(rest)} view={view} />
     </>

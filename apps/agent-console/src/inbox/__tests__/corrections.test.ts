@@ -1,0 +1,37 @@
+/** Several things of one request that are wrong are put right with one no (#2215). */
+import { expect, test } from 'bun:test'
+import { allIn, correctionsOf } from '../corrections.ts'
+
+type View = Parameters<typeof correctionsOf>[0]
+const record = (key: string, city: string) => ({ key, name: 'Anna Miller', values: { city } })
+const day = { path: ['day'], kind: 'day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing', by: null, writtenOn: null, timeZone: null }
+const view = {
+  agent: 'desk', takesBack: false, input: { customer: 'K-1', to: 'ana@hill.test', day: '2027-04-03', lines: [{ day: 'Monday' }] },
+  twoWays: [day], unread: [{ path: ['to'], address: 'ana@hill.test', near: ['anna@hill.test', 'ana@hills.test'] }],
+  oneOf: [{ by: 'name', name: 'Anna Miller', paths: [['customer']], took: record('K-1', 'Hamburg'), others: ['K-2', 'K-3'].map((key) => ({ ...record(key, 'Berlin'), puts: [{ path: ['customer'], value: key }] })) }],
+} as unknown as View
+
+test('each thing once, with everything that can stand in its place', () => {
+  expect(correctionsOf(view, 'en').map(({ kind, written, ways }) => [kind, written, ways.map(({ name }) => name)])).toEqual([
+    ['reading', '03/04/2027', ['4 March 2027']], ['address', 'ana@hill.test', ['anna@hill.test', 'ana@hills.test']], ['record', 'K-1', ['K-2 (Berlin)', 'K-3 (Berlin)']],
+  ])
+  expect(correctionsOf({ ...view, agent: null }, 'en')).toEqual([])
+})
+
+test('two days that are written alike are two things', () => {
+  const both = { ...view, input: { from: '2027-04-03', until: '2027-04-03' }, unread: [], oneOf: [], twoWays: [{ ...day, path: ['from'] }, { ...day, path: ['until'] }] } as unknown as View
+  const all = correctionsOf(both, 'en')
+  expect(all).toHaveLength(2)
+  expect(allIn(both.input, [all[1]!.ways[0]!.wanted])).toEqual({ from: '2027-04-03', until: '2027-03-04' })
+  expect(allIn(both.input, all.map(({ ways }) => ways[0]!.wanted))).toEqual({ from: '2027-03-04', until: '2027-03-04' })
+})
+
+test('the input with all changes, and the rest as it was', () => {
+  const [of, to, who] = correctionsOf(view, 'en')
+  expect(allIn(view.input, [of, to, who].map((one) => one!.ways[0]!.wanted))).toEqual({ customer: 'K-2', to: 'anna@hill.test', day: '2027-03-04', lines: [{ day: 'Monday' }] })
+  expect(allIn(view.input, [])).toBe(view.input)
+  expect(allIn({ to: ['a', 'b', 'c'] }, [{ to: ['x', 'b', 'c'] }, { to: ['a', 'b', 'z'] }])).toEqual({ to: ['x', 'b', 'z'] })
+  // the later one counts where both say something of the same field
+  expect(allIn({ day: 1 }, [{ day: 2 }, { day: 3 }])).toEqual({ day: 3 })
+  expect(allIn({ place: { city: 'a' } }, [{ place: null }, { place: { city: 'b' } }])).toEqual({ place: { city: 'b' } } as never)
+})

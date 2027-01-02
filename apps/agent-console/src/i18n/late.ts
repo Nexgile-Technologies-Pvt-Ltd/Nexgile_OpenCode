@@ -142,6 +142,7 @@ export const LATE = [
   'inbox.outside',
   'inbox.problem',
   'inbox.question',
+  'inbox.right',
   'inbox.said',
   'inbox.sentences',
   'inbox.sight',
