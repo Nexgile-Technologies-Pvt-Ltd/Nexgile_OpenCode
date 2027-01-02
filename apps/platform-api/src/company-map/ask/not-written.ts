@@ -2,7 +2,8 @@
  * "How many claims came within 14 days after the order had left us?" counted as all claims, and "L-20: pieces in stock?" as the whole stock: a small model leaves out a condition now and then, and the
  * number looks right (#2478). What a question says in digits is found again in the query, or in the line of the map about a number of the company that the query uses.
  */
-import { monthsIn, quarterIn, timeIn } from '@nexgile/shared/databases/asked-in'
+import { speaksOfYear } from '@nexgile/agent-spec/asked'
+import { halfIn, monthsIn, quarterIn, timeIn } from '@nexgile/shared/databases/asked-in'
 import { GivenNumbers, plainDigits, writtenShort } from '@nexgile/shared/databases/given-numbers'
 import { countriesIn, hasCountry } from './countries.ts'
 
@@ -40,8 +41,9 @@ const A_LINE_EACH = /\b(?:date_trunc\s*\(\s*'(?:day|week|month|quarter)'|(?:year
  * counts as chosen: rather one month too many than somebody who is asked about a right query. Where each month has its line, the one that is meant stands there.
  */
 function monthLeftOut(question: string, query: string, days: string): string | null {
-  const quarter = quarterIn(question)
-  const named = [...monthsIn(question), ...(quarter ? [{ said: quarter.said, month: quarter.quarter * 3 }] : [])]
+  // the quarters and halves of a business year have other months, and what is counted by the calendar there is told elsewhere
+  const [quarter, half] = speaksOfYear(question) ? [null, null] : [quarterIn(question), halfIn(question)]
+  const named = [...monthsIn(question), ...(quarter ? [{ said: quarter.said, month: quarter.quarter * 3 }] : []), ...(half ? [{ said: half.said, month: half.half * 6 }] : [])]
   if (named.length === 0 || A_LINE_EACH.test(query)) return null
   const all = `${query} ${days}`.match(/(?:19|20)\d\d-(?:0[1-9]|1[0-2])(?!\d)/g)?.map((month) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1) ?? []
   // a year stands beside it: that a query has no time at all is said elsewhere, also when it is about today

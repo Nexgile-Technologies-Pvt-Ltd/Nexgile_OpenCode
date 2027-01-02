@@ -116,7 +116,12 @@ one of its other words. The model hears the same of every other question. When i
 
 - No word of the question stands in the map then. The model hears the names of the words that the company explained, and in a map that is too long to be told in full it can look for entries by words of the map (`read_map` with `words`).
 - A month or a day below the number is written by the program in the language of the question, with its digits: "2026年12月", "ديسمبر ٢٠٢٦". The names of things and the unit of a number of the company stay as the map has them.
-- A time in the question ("le mois dernier", "先月", "पिछले महीने") and a share ("キーアカウントが占める割合") are seen in every language of the app, and in Dutch, Hindi and Arabic.
+- What the programs read in a question by themselves is read in every language of the app, and in Hindi and Arabic: whether it names a time and which one ("le mois dernier", "先月", "vor zwei Wochen", "지난 세 달", "قبل شهرين";
+  `time-words.ts`), a month by each of its names ("十二月", "सितम्बर", "كانون الأول"), a quarter or a half of a year ("4e trimestre", "1/4분기", "H2 2026"), a country ("the US", "ब्रिटेन", "للسعودية"), a share, an average, a median or a sum so
+  far, whether it holds one number against another, whether it wants one number or one for each, the oldest or the newest one, money, and the business year ("今期", "वित्त वर्ष"). `in-every-language.test.ts` holds the same questions in
+  eleven languages against each of them, and words that only look like one: "翌日配送" is a way to send something and no day, "タイヤ" is a tyre and not Thailand, and "결제 수단" is a means of payment and not Sudan. A word that is missing there
+  brings no wrong number by itself. It means that nobody is told when the model forgets what the word says.
+- Whether a number for each of something is missing ("je Verkäufer") can only be told by the word itself where the question and the map are in one language. In another one the model is asked about it only where a single number came.
 - A number in the question may stand in what the model writes, however the person wrote it: "15,000", "15.000", "15 000", "15k", "15 Tsd.", "1万5千", "١٥٠٠٠", "5 लाख", "half a million", "un million et demi". Any other one is refused, and no digit of any alphabet stands in the words beside a number when nobody gave it.
 
 **What a database takes without a word.** A real model writes questions that run and count something else (`packages/agent-spec/src/asked/slips.ts`). Each of these gave a wrong number that looked right:

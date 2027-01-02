@@ -31,3 +31,12 @@ test('nothing is said where the number is money, where it has no unit, and where
     'What did we try in cop cars?', 'Claims in May', '병원으로 간 배송은 몇 건입니까', '직원으로 등록된 사람 목록', 'What is the euro area?',
   ]) expect([question, moneyNotCounted(question, 'pieces')]).toEqual([question, null])
 })
+test('money in Hindi and in Arabic, and no count of things', () => {
+  for (const question of [
+    'यूरो में कितनी बिक्री?', 'كم بعنا باليورو؟', 'المبيعات بالدولار', '売上をユーロで',
+  ]) expect([question, moneyNotCounted(question, 'pieces') !== null]).toEqual([question, true])
+  for (const question of [
+    'यूरो में कितने ऑर्डर?', 'كم طلبًا باليورو؟', 'عدد الطلبات باليورو', 'हमने कितने बेचे?', 'कितने टुकड़े',
+  ]) expect([question, moneyNotCounted(question, 'pieces')]).toEqual([question, null])
+  for (const unit of ['يورو', 'यूरो', 'हज़ार रुपये', 'EUR']) expect([unit, moneyNotCounted('كم بعنا باليورو؟', unit)]).toEqual([unit, null])
+})

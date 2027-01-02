@@ -27,6 +27,16 @@ const MOVES = new RegExp([
   'पहल|बाद|अगल|अब|आज|साल|वर्ष|मही|तिमाही|दिन|قبل|بعد|التالي|منذ|الآن|اليوم|سنة|السنة|عام|العام|شهر|الشهر|ربع|الربع|أسبوع',
 ].join('|'), 'iu')
 
+const GOES_ON = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:${[
+  'and|but|only|or|also|the same|what about|how about', 'und|aber|nur|oder|auch|das gleiche|dasselbe', 'et|mais|ou|seulement|aussi|la même chose|pareil', 'y|pero|o|sólo|solo|también|lo mismo', 'e|ma|anche|invece|solo|lo stesso', 'mas|só|também|o mesmo', 'en|maar|ook|alleen|hetzelfde', 'och|men|og',
+  'और|लेकिन|या|सिर्फ़?|केवल|वही|तो', 'لكن|[أا]و|فقط|[أا]يض[ًا]{0,2}|نفس|وماذا|وكم|وما|وفي|ومن',
+].join('|')})(?![\p{L}\p{M}])|^(?:では|じゃあ|それ|その|そして|同じ|でも|しかし|ちなみに|あと|うち|那么?|[這这]|它|其中|而|但|同样|另外|还有|그럼|그러면|그리고|그건|그것|그중|하지만|그런데|같은|그 )`, 'iu')
+/** Japanese and Chinese put nothing between two words, and a whole question of them is no single one. */
+const WRITTEN_TOGETHER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu
+const wordsSaid = (question: string): number => question.trim().split(/\s+/).length + Math.floor((question.match(WRITTEN_TOGETHER)?.length ?? 0) / 2.5)
+/** "And in November?" asks for nothing without the question before it. */
+export const goesOn = (question: string): boolean => GOES_ON.test(question.trim()) || wordsSaid(question) < 5
+
 /** A question that goes on and names no time was about the one before it: "And what were those worth?" after December 2026 came as December 2025. The time that holds, as a query writes it. Null: nothing to say. */
 export function timeOfNobody(question: string, days: string | undefined, before: string | undefined): string | null {
   const [[was, other], now] = [[...timesOf(before)], [...timesOf(days).keys()]]

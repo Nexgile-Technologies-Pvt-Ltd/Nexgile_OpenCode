@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { notYetCome, timeOfCard, timeOfNobody, timesBeside } from '../time-before.ts'
+import { goesOn, notYetCome, timeOfCard, timeOfNobody, timesBeside } from '../time-before.ts'
 
 describe('the time of the last answer, for a question that goes by it', () => {
   test('a month, with the one before it, the one after it and the same one of the year before', () => {
@@ -60,4 +60,15 @@ test('the time for a card whose model named none, in the language of the questio
   ] as const) expect([question, timeOfCard(`"this" is ${from} to ${to}.`, question)?.replace(/[\u2009\u202F]/g, ' ')]).toEqual([question, is])
   expect(timeOfCard('"yesterday" is 2026-12-30.', german)).toBe('30. Dezember 2026')
   for (const days of ['', undefined, '"2026" is 2026-01-01 to 2026-12-31. "2025" is 2025-01-01 to 2025-12-31.']) expect(timeOfCard(days, english)).toBeNull()
+})
+
+test('a question that goes on from the one before it, in every language: a whole one in Japanese or Chinese has no blank and is no single word', () => {
+  for (const question of [
+    '11月は？', 'それは目標より多いですか', '¿Y cuánto vendimos en noviembre del año pasado?', '那十一月呢？', '그럼 11월은?', 'और नवंबर में कितना बेचा हमने?', 'وفي نوفمبر؟', 'لكن كم كان ذلك في نوفمبر من العام الماضي؟', '¿Y en 2025?',
+    'Et en novembre ?', 'And in November?', 'E a novembre?',
+  ]) expect([question, goesOn(question)]).toEqual([question, true])
+  for (const question of [
+    '先月の注文は何件ですか？', '2026年の売上高はいくらですか？', '我们去年十一月卖了多少灯具？', 'How many orders did we get in November?', '지난달에 얼마나 많은 주문이 들어왔나요?', 'كم طلبًا وصلنا في نوفمبر من العام الماضي؟', 'पिछले महीने हमें कितने ऑर्डर मिले थे?',
+    'Entre quelles dates avons-nous vendu le plus ?', 'Orders in November by region and country',
+  ]) expect([question, goesOn(question)]).toEqual([question, false])
 })

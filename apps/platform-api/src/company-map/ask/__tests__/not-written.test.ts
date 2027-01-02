@@ -122,6 +122,14 @@ describe('a country and a month that the query leaves out', () => {
     expect(is('And in the fourth quarter?', "SELECT margin FROM order WHERE during('2026-Q3')", '"2026-Q3" is 2026-07-01 to 2026-09-30.')).toBe('month: fourth quarter')
     for (const [query, days] of [["SELECT margin FROM order WHERE during('2026-Q4')", '"2026-Q4" is 2026-10-01 to 2026-12-31.'], ["SELECT date_trunc('quarter'), margin FROM order GROUP BY 1", '']] as const) expect(is('Umsatz im 4. Quartal', query, days)).toBeNull()
   })
+  test('a half of a year, and no quarter or half of a business year: that one has other months', () => {
+    const during = (days: string): string => `SELECT turnover FROM order WHERE during('${days}')`
+    for (const [question, query] of [['Turnover in the first half of 2026', during('2026-01-01 to 2026-03-31')], ['Umsatz im 2. Halbjahr 2026', during('2026-01 to 2026-06')], ['दिसम्बर की बिक्री', 'SELECT turnover FROM order'], ['十二月的销售额', 'SELECT turnover FROM order']] as const) expect([question, notWritten(question, query, [], '2027-01-02')?.is]).toEqual([question, 'month'])
+    for (const [question, query, days] of [
+      ['Turnover in the first half of 2026', during('2026-01 to 2026-06'), ''], ['H2 2026', during('2026-07 to 2026-12'), ''], ['Umsatz im 4. Quartal des Geschäftsjahres', during('this business year q4'), '"this business year q4" is 2026-07-01 to 2026-09-30.'],
+      ['First half of the fiscal year', during('2026-10 to 2027-03'), ''],
+    ] as const) expect([question, notWritten(question, query, [], '2027-01-02', days)]).toEqual([question, null])
+  })
   test('nothing is missing where its days are in the query, however they are written', () => {
     for (const [question, query, days] of [
       ['orders in December', "SELECT orders FROM order WHERE during('this month')", '"this month" is 2026-12-01 to 2026-12-31.'], ['orders on 31 December 2026', "SELECT orders FROM order WHERE during('2026-12-31')", ''], ['orders from October to December', "SELECT orders FROM order WHERE during('2026-Q4')", '"2026-Q4" is 2026-10-01 to 2026-12-31.'],
