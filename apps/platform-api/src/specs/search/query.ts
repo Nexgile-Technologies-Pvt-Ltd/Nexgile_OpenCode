@@ -309,11 +309,14 @@ async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: Specs
   const questions = await questionQueries(tx, question, { asWritten: true })
   const known = new Map(projects.map((p) => [p.id, p]))
   // SGN-4: a programme's name typed alone puts its own documents first
-  const named = page === 1 && offset === 0 && types.includes('document') && !filters.kinds && !filters.specSlugs ? programmesNamed(scope, text) : []
+  const named = types.includes('document') && !filters.kinds && !filters.specSlugs ? programmesNamed(scope, text) : []
   const ofProgrammes = named.length > 0 ? await programmeDocuments(tx, named, Math.min(PROGRAMME_LEAD, limit - 1)) : []
   // A spec, a feature or another document of the project whose name holds what was typed goes first too: its text need not say the name, and can still be empty.
   const ofName = types.includes('document') && !filters.specSlugs ? await documentsNamed(tx, projectIds, text, filters.kinds ? documentKindsOf(filters.kinds) : null) : []
-  const lead = page === 1 && offset === 0 ? [...ofProgrammes, ...ofName].slice(0, Math.max(1, limit - 1)) : []
+  // what the first page begins with; a further page leaves it out of its own
+  const begins = [...ofProgrammes, ...ofName].slice(0, Math.max(1, limit - 1))
+  const led = new Set(begins.map((h) => h.id))
+  const lead = page === 1 && offset === 0 ? begins : []
   if (!questions) {
     const items = await resultsOf(tx, lead, known, question.marks)
     return of(items.length > 0 ? { items, nextCursor: null } : { items: [], nextCursor: null, skipped: 'no_words' })
@@ -373,8 +376,7 @@ async function searchPassages(tx: OrgTx, viewer: SpecsSearchViewer, input: Specs
     const room = limit - lead.length
     const more = rows.length > room && page < SPECS_SEARCH_LIMITS.pages
     // The leading passages come once, on the first page.
-    const first = new Set([...lead, ...ofName].map((h) => h.id))
-    const found = await resultsOf(tx, [...lead, ...rows.slice(0, room).filter((h) => !first.has(h.id))], known, question.marks)
+    const found = await resultsOf(tx, [...lead, ...rows.slice(0, room).filter((h) => !led.has(h.id))], known, question.marks)
     return {
       items: input.placeId === undefined ? found : await withPlace(tx, found, input.placeId),
       nextCursor: more ? encodeSpecsSearchCursor({ page: page + 1, offset: offset + room, ...(words === undefined ? {} : { words }) }) : null,

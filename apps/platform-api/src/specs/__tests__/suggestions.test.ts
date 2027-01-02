@@ -90,11 +90,13 @@ describe('sourceKeyOf', () => {
 describe('the list cursor', () => {
   const id = '01a234ee-6c93-7000-8e00-6928d50f1ab2'
   test('round trip', () => {
-    const at = new Date('2026-12-02T10:11:12.345Z')
-    const cursor = encodeSuggestionCursor({ createdAt: at, id })
+    const at = '2026-12-02T10:11:12.345678Z'
+    const cursor = encodeSuggestionCursor({ moment: at, id })
     expect(cursor).toMatch(/^[A-Za-z0-9_-]+$/)
     expect(decodeSuggestionCursor(cursor)).toEqual({ at, id })
     expect(decodeSuggestionCursor(undefined)).toBeNull()
+    // as an earlier release wrote it
+    expect(decodeSuggestionCursor(Buffer.from(`s.2026-12-02T10:11:12.345Z.${id}`).toString('base64url'))).toEqual({ at: '2026-12-02T10:11:12.345Z', id })
   })
 
   test('anything else is 400 validation_failed on query.cursor', () => {

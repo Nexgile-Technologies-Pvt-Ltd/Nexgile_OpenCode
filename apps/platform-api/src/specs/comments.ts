@@ -92,6 +92,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { isMoment, momentOf } from '../http/moments.ts'
 import { enforceText } from '../knowledge/personal-data/texts.ts'
 import type { RateLimitStore } from '../http/middleware/rate-limit.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
@@ -1292,18 +1293,16 @@ export interface ListThreadsQuery {
 
 const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 
-export function encodeThreadCursor(t: Pick<ThreadRow, 'createdAt' | 'id'>): string {
-  return Buffer.from(`t.${t.createdAt.toISOString()}.${t.id}`, 'utf8').toString('base64url')
+export function encodeThreadCursor(t: { moment: string; id: string }): string {
+  return Buffer.from(`t.${t.moment}.${t.id}`, 'utf8').toString('base64url')
 }
 
-export function decodeThreadCursor(cursor: string | undefined): { at: Date; id: string } | null {
+export function decodeThreadCursor(cursor: string | undefined): { at: string; id: string } | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^t\.(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\.([0-9a-f-]{36})$/.exec(text)
-  if (!m) throw badCursor()
-  const at = new Date(m[1] as string)
-  if (Number.isNaN(at.getTime())) throw badCursor()
-  return { at, id: m[2] as string }
+  const m = /^t\.(.+Z)\.([0-9a-f-]{36})$/.exec(text)
+  if (!m || !isMoment(m[1])) throw badCursor()
+  return { at: m[1], id: m[2] as string }
 }
 
 /** These threads of the document, oldest first. */
@@ -1320,8 +1319,8 @@ export async function threadViews(tx: OrgTx, userId: string, documentId: string,
 export async function listThreads(tx: OrgTx, userId: string, documentId: string, query: ListThreadsQuery): Promise<{ items: ThreadView[]; nextCursor: string | null; reviewedAt: string | null }> {
   const after = decodeThreadCursor(query.cursor)
   const statuses = query.status === 'all' ? '{open,resolved}' : `{${query.status}}`
-  const rows = await tx.named('specs.comments.list')<ThreadRow>`
-    select ${THREAD_COLUMNS(tx)}
+  const rows = await tx.named('specs.comments.list')<ThreadRow & { moment: string }>`
+    select ${THREAD_COLUMNS(tx)}, ${momentOf(tx, tx.fragment`t.created_at`)} as moment
     from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by left join users urt on urt.id = t.rated_by
     where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = any(${statuses}::text[])
       and (${query.kind ?? null}::text is null or coalesce(t.kind, 'none') = ${query.kind ?? null}::text)

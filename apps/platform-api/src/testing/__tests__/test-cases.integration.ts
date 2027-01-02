@@ -692,6 +692,28 @@ describe('the list: filters, grouping, search and paging', () => {
     expect(errorOf(await list(P.viewer, p, { limit: '101' }))).toEqual([400, 'validation_failed'])
   })
 
+  test('drafts that are made active while they are read page by page: each is read once, in every order; a cursor of an earlier release still goes on (#2538)', async () => {
+    for (const groupBy of ['none', 'status', 'assignee', 'label']) {
+      const p = await project()
+      const all: string[] = []
+      for (let i = 0; i < 5; i++) all.push((await made(p, { title: `Draft ${i}`, status: 'draft', labels: ['pay'], ...(i % 2 === 1 && { defaultAssigneeId: (i === 1 ? P.editor2 : P.editor).userId }) })).key)
+      const seen: string[] = []
+      for (let cursor: string | null = null; ;) {
+        const page = await list(P.viewer, p, { status: 'draft', groupBy, limit: '2', ...(cursor && { cursor }) })
+        seen.push(...keysOf(page))
+        for (const one of page.body.items) expect((await patch(P.editor, one.id, { version: 1, status: 'active' })).status).toBe(200)
+        cursor = page.body.nextCursor
+        if (!cursor) break
+      }
+      expect([groupBy, seen.toSorted()]).toEqual([groupBy, all])
+      expect(keysOf(await list(P.viewer, p, { groupBy: 'none', limit: '2', cursor: Buffer.from('o.3').toString('base64url') }))).toEqual(all.slice(3))
+      // a cursor says a place in one order only
+      const first = await list(P.viewer, p, { groupBy, limit: '2' })
+      const other = groupBy === 'status' ? 'assignee' : 'status'
+      expect(errorOf(await list(P.viewer, p, { groupBy: other, limit: '2', cursor: first.body.nextCursor }))).toEqual([400, 'validation_failed'])
+    }
+  })
+
   test('Specs search finds a case by its key and its title, as the person may see it; a deleted case leaves search', async () => {
     const p = await project()
     const first = await made(p, { title: 'Refund a gift voucher' })

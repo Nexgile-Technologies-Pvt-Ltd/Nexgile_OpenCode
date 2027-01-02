@@ -14,6 +14,7 @@ import { DECIDED_DIFFERENCE_STATES, DIFFERENCE_LIMITS, type Difference, type Dif
 import { codeIdentity, type DifferencePlaceKey } from '@nexgile/spec-model/differences'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment, momentOf } from '../../http/moments.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
 
@@ -298,13 +299,15 @@ export async function asksOf(tx: OrgTx, ids: readonly string[]): Promise<Map<str
 // ---- the list and the counts ----
 
 const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
-const encodeCursor = (row: Pick<DifferenceRow, 'since' | 'number'>) => Buffer.from(`d.${new Date(row.since).getTime()}.${row.number}`, 'utf8').toString('base64url')
-function decodeCursor(cursor: string | undefined): { since: Date; number: number } | null {
+const encodeCursor = (row: { moment: string; number: number }) => Buffer.from(`d.${row.moment}.${row.number}`, 'utf8').toString('base64url')
+function decodeCursor(cursor: string | undefined): { since: string; number: number } | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,60}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^d\.(\d{1,15})\.([1-9]\d{0,8})$/.exec(text)
-  if (!m || Number(m[1]) > 8_640_000_000_000_000) throw badCursor()
-  return { since: new Date(Number(m[1])), number: Number(m[2]) }
+  const m = /^d\.(\d{1,15}|.+Z)\.([1-9]\d{0,8})$/.exec(text)
+  // an earlier release wrote the milliseconds of the moment
+  const since = m && /^\d{1,14}$/.test(m[1]!) ? new Date(Number(m[1])).toISOString() : m?.[1]
+  if (!m || !isMoment(since)) throw badCursor()
+  return { since, number: Number(m[2]) }
 }
 
 export type DifferenceFilter = z.output<typeof ListDifferencesQuery>
@@ -355,8 +358,8 @@ export async function listDifferences(tx: OrgTx, projectId: string, query: ListF
       and ${mine ? tx.fragment`${waitsForSql(tx, me)} and ${waitsSql(tx, projectId)}` : tx.fragment`true`}
       and ${mine && query.state === 'waiting' ? tx.fragment`true` : stateSql(tx, projectId, query.state)}
       and ${query.search ? saysSql(tx, query.search) : tx.fragment`true`}`
-  const rows = await tx.named('drift.differences.list')<DifferenceRow>`
-    select ${COLUMNS(tx)} from drift_differences d
+  const rows = await tx.named('drift.differences.list')<DifferenceRow & { moment: string }>`
+    select ${COLUMNS(tx)}, ${momentOf(tx, tx.fragment`d.since`)} as moment from drift_differences d
     where ${isAsked} and ${after ? tx.fragment`(d.since, d.number) < (${after.since}::timestamptz, ${after.number}::int)` : tx.fragment`true`}
     order by d.since desc, d.number desc limit ${query.limit + 1}`
   const page = rows.slice(0, query.limit)

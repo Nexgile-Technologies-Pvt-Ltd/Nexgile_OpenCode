@@ -67,9 +67,11 @@ describe('request schemas', () => {
 })
 
 describe('cursors', () => {
-  test('a cursor holds the time and id of the last item and reads back', () => {
-    const c = encodeVersionCursor({ createdAt: '2026-12-02T14:05:00.123Z', id: '01a2273d-97a2-7000-9e62-918f72541c90' })
-    expect(decodeVersionCursor(c)).toEqual({ at: new Date('2026-12-02T14:05:00.123Z'), id: '01a2273d-97a2-7000-9e62-918f72541c90' })
+  test('a cursor holds the moment and id of the last item and reads back, also one with milliseconds of an earlier release', () => {
+    for (const moment of ['2026-12-02T14:05:00.123456Z', '2026-12-02T14:05:00.123Z']) {
+      const c = encodeVersionCursor({ moment, id: '01a2273d-97a2-7000-9e62-918f72541c90' })
+      expect(decodeVersionCursor(c)).toEqual({ at: moment, id: '01a2273d-97a2-7000-9e62-918f72541c90' })
+    }
     expect(decodeVersionCursor(undefined)).toBeNull()
   })
 

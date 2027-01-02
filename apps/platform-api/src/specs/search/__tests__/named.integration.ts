@@ -17,6 +17,7 @@ import { applyServerChange, startCollab, type CollabService } from '../../collab
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, type SpecsContext } from '../../store.ts'
 import { startSearchIndex } from '../index.ts'
+import { indexDocument } from '../indexer.ts'
 import { thingsOff } from '../named.ts'
 
 setDefaultTimeout(60_000)
@@ -313,6 +314,42 @@ describe('what leaves them out', () => {
     expect(thingsOff(() => false)).toEqual([])
     expect(thingsOff(() => true)).toEqual([...SPECS_SEARCH_NAMED_KINDS])
   })
+})
+
+test('what the words name comes first and once, on whichever page, and all of it comes (#2538)', async () => {
+  const p = await aProject('Payments', { visibility: 'organisation' })
+  const made = await w.t.db.withOrg(A, async (tx) => {
+    const ids: string[] = []
+    for (const nth of ['one', 'two', 'three', 'four']) {
+      const { documents } = await createSpec(tx, sctx, { userId: owner.userId, source: 'person' }, p.projectId, { name: `Scandium intake ${nth}`, type: 'feature', flow: 'requirements-first' })
+      for (const { id: documentId } of documents) {
+        await tx.sql`update spec_documents set markdown = ${`# Scandium intake ${nth}\n\nA scandium intake keeps its weight.\n`} where id = ${documentId}`
+        await indexDocument(tx, documentId)
+        ids.push(documentId)
+      }
+    }
+    return ids
+  }, { userId: owner.userId })
+  for (const q of ['scandium intake', 'Scandium intake two']) {
+    const read: Record<number, string[]> = {}
+    for (const limit of [50, 1, 2, 3, 5]) {
+      const ids: string[] = []
+      for (let cursor: string | null = null; ;) {
+        const { items, nextCursor } = await page(owner, q, { limit: String(limit), projectId: p.projectId, ...(cursor && { cursor }) })
+        expect(items.length).toBeLessThanOrEqual(limit)
+        ids.push(...items.map((item) => item.documentId!))
+        cursor = nextCursor
+        if (!cursor) break
+      }
+      expect({ q, limit, twice: ids.length - new Set(ids).size }).toEqual({ q, limit, twice: 0 })
+      read[limit] = ids
+    }
+    expect(read[50]!.length).toBeGreaterThan(2)
+    // ten pages are the most that a search shows
+    for (const limit of [2, 3, 5]) expect({ q, limit, ids: read[limit]!.toSorted() }).toEqual({ q, limit, ids: read[50]!.toSorted() })
+    expect(made).toEqual(expect.arrayContaining(read[1]!))
+    expect(read[1]!.length).toBeGreaterThan(2)
+  }
 })
 
 /** Waits until the index has read `word` (small letters) of the project. */

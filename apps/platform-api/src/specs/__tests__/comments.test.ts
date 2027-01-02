@@ -126,8 +126,10 @@ describe('request bodies', () => {
 
 describe('the thread cursor', () => {
   test('round trip; anything else is 400 validation_failed', () => {
-    const t = { createdAt: new Date('2026-12-02T10:00:00.123Z'), id: id(5) }
-    expect(decodeThreadCursor(encodeThreadCursor(t))).toEqual({ at: t.createdAt, id: t.id })
+    const t = { moment: '2026-12-02T10:00:00.123456Z', id: id(5) }
+    expect(decodeThreadCursor(encodeThreadCursor(t))).toEqual({ at: t.moment, id: t.id })
+    // as an earlier release wrote it
+    expect(decodeThreadCursor(encodeThreadCursor({ ...t, moment: '2026-12-02T10:00:00.123Z' }))).toEqual({ at: '2026-12-02T10:00:00.123Z', id: t.id })
     expect(decodeThreadCursor(undefined)).toBeNull()
     for (const bad of ['nope', Buffer.from('t.2026-13-45T99:00:00.000Z.' + id(5)).toString('base64url'), Buffer.from('s.2026-12-02T10:00:00.123Z.' + id(5)).toString('base64url'), 'a+b/']) {
       expect(errorOf(() => decodeThreadCursor(bad))?.code).toBe('validation_failed')

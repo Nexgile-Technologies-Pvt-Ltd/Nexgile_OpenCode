@@ -29,7 +29,7 @@ import {
   type WorkItemStatus,
 } from '@nexgile/platform-client'
 import { attachmentsOfTestExecution } from '../specs/attachments.ts'
-import { decodeOffset, encodeOffset } from './store.ts'
+import { byMoment, fromMoment, fromNumber, numberCursor, pageByMoment, type Placed } from './pages.ts'
 import { holdsWords } from '../text-search/looked-for.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -194,7 +194,7 @@ export async function bugJson(tx: OrgTx, row: BugRow): Promise<TestBug> {
  * `none` or an id), reporter (`me` or an id), and the run, execution or case it was found in.
  */
 export async function listBugs(tx: OrgTx, projectId: string, q: TestBugListQuery, viewerId: string | null): Promise<{ items: TestBugSummary[]; nextCursor: string | null; total: number }> {
-  const offset = decodeOffset(q.cursor)
+  const { after, skip } = fromNumber('none', null, q.cursor)
   if ((q.assignee === 'me' || q.reporter === 'me') && !viewerId) return { items: [], nextCursor: null, total: 0 }
   const assignee = q.assignee === 'me' ? viewerId : q.assignee === 'none' ? null : (q.assignee ?? null)
   const reporter = q.reporter === 'me' ? viewerId : (q.reporter ?? null)
@@ -213,13 +213,15 @@ export async function listBugs(tx: OrgTx, projectId: string, q: TestBugListQuery
       and ${holdsWords(tx, tx.fragment`concat_ws(' ', b.title, b.description)`, keyNumber ? null : words)}`
   const rows = await tx.named('tests.bug_list')<BugRow>`
     select ${BUG_COLUMNS(tx)} from test_bugs b ${BUG_JOINS(tx)}
-    where ${where}
+    where ${where} ${after ? tx.fragment`and b.number < ${after.number}::int` : tx.fragment``}
     order by b.number desc
-    limit ${q.limit + 1} offset ${offset}`
+    limit ${q.limit + 1} offset ${skip}`
   const [count] = await tx.named('tests.bug_total')<{ n: number }>`select count(*)::int as n from test_bugs b where ${where}`
+  const page = rows.slice(0, q.limit)
+  const last = page.at(-1)
   return {
-    items: rows.slice(0, q.limit).map(bugSummaryJson),
-    nextCursor: rows.length > q.limit ? encodeOffset(offset + q.limit) : null,
+    items: page.map(bugSummaryJson),
+    nextCursor: rows.length > q.limit && last ? numberCursor('none', { group: null, number: last.number }) : null,
     total: count?.n ?? 0,
   }
 }
@@ -238,12 +240,14 @@ export interface BugEventRow {
 
 /** A bug's history, oldest first. */
 export async function listBugEvents(tx: OrgTx, bugId: string, page: { limit: number; cursor?: string }): Promise<{ items: BugEventRow[]; nextCursor: string | null }> {
-  const offset = decodeOffset(page.cursor)
-  const rows = await tx.named('tests.bug_events')<BugEventRow>`
-    select e.id, e.field, e.old, e.new, e.source, e.actor_user_id as "actorUserId", u.display_name as "actorName", e.source_ref as "sourceRef", e.at
+  const from = fromMoment(page.cursor)
+  const by = byMoment(tx, tx.fragment`e.at`, tx.fragment`e.id`, from, 'oldest')
+  const rows = await tx.named('tests.bug_events')<BugEventRow & Placed>`
+    select ${by.moment} as moment, e.id, e.field, e.old, e.new, e.source, e.actor_user_id as "actorUserId", u.display_name as "actorName", e.source_ref as "sourceRef", e.at
     from test_bug_events e left join users u on u.id = e.actor_user_id
-    where e.org_id = ${tx.orgId} and e.bug_id = ${bugId}
-    order by e.at, e.id
-    limit ${page.limit + 1} offset ${offset}`
-  return { items: rows.slice(0, page.limit), nextCursor: rows.length > page.limit ? encodeOffset(offset + page.limit) : null }
+    where e.org_id = ${tx.orgId} and e.bug_id = ${bugId} ${by.behind}
+    order by ${by.order}
+    limit ${page.limit + 1} offset ${from.skip}`
+  const { rows: items, nextCursor } = pageByMoment(rows, page.limit)
+  return { items, nextCursor }
 }

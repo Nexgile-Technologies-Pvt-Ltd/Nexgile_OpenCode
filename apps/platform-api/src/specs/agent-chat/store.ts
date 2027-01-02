@@ -26,6 +26,7 @@ import type {
 import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type DepthCheck, type KnowledgeRead, type SeveralAnswersLine } from '@nexgile/platform-client'
 import type { SeveralResult } from '@nexgile/spec-model/several-answers'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment, momentOf } from '../../http/moments.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { answerModelJson } from '../agent-jobs/answer-model.ts'
 import type { KeptSource } from '../several-answers/store.ts'
@@ -362,21 +363,20 @@ export interface ListChatsInput {
 }
 
 /** The list's cursor: the last chat's group (AGT-5: pinned first), `updated_at` and id (newest first). */
-export function encodeChatCursor(row: Pick<AgentChatRow, 'updatedAt' | 'id' | 'pinnedAt'>): string {
-  return Buffer.from(`${row.pinnedAt ? 1 : 0}|${row.updatedAt.toISOString()}|${row.id}`, 'utf8').toString('base64url')
+export function encodeChatCursor(row: Pick<AgentChatRow, 'id' | 'pinnedAt'> & { moment: string }): string {
+  return Buffer.from(`${row.pinnedAt ? 1 : 0}|${row.moment}|${row.id}`, 'utf8').toString('base64url')
 }
 
 /**
  * The cursor's position; RangeError for anything that is not a cursor of this list. A cursor made before AGT-5
  * (`<updated_at>|<id>`) continues among the chats that are not pinned.
  */
-export function decodeChatCursor(cursor: string): { pinned: boolean; updatedAt: Date; id: string } {
+export function decodeChatCursor(cursor: string): { pinned: boolean; updatedAt: string; id: string } {
   const text = Buffer.from(cursor, 'base64url').toString('utf8')
   const parts = text.split('|')
   const [group, at, id] = parts.length === 2 ? ['0', ...parts] : parts
-  const updatedAt = new Date(at ?? '')
-  if (parts.length > 3 || (group !== '0' && group !== '1') || !id || !/^[0-9a-f-]{36}$/.test(id) || Number.isNaN(updatedAt.getTime())) throw new RangeError('not a chat cursor')
-  return { pinned: group === '1', updatedAt, id }
+  if (parts.length > 3 || (group !== '0' && group !== '1') || !id || !/^[0-9a-f-]{36}$/.test(id) || !isMoment(at)) throw new RangeError('not a chat cursor')
+  return { pinned: group === '1', updatedAt: at, id }
 }
 
 /**
@@ -387,8 +387,8 @@ export function decodeChatCursor(cursor: string): { pinned: boolean; updatedAt: 
 export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ items: AgentChatRow[]; nextCursor: string | null }> {
   const after = input.cursor ? decodeChatCursor(input.cursor) : null
   const archived = input.archived ?? 'exclude'
-  const rows = await tx.named('specs.agent_chat.list')<RawChat>`
-    select ${chatColumns(tx)}
+  const rows = await tx.named('specs.agent_chat.list')<RawChat & { moment: string }>`
+    select ${chatColumns(tx)}, ${momentOf(tx, tx.fragment`c.updated_at`)} as moment
     from spec_agent_chats c
     where c.org_id = ${tx.orgId} and c.project_id = ${input.projectId} and c.user_id = ${input.userId} and c.deleted_at is null
       -- RPO-7.2: an area of a long recovery run has its chat on the run's page, not among the hundreds here
@@ -399,9 +399,9 @@ export async function listChats(tx: OrgTx, input: ListChatsInput): Promise<{ ite
            or ((c.pinned_at is not null)::int, c.updated_at, c.id) < (${after ? (after.pinned ? 1 : 0) : null}::int, ${after?.updatedAt ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by (c.pinned_at is not null)::int desc, c.updated_at desc, c.id desc
     limit ${input.limit + 1}`
-  const items = rows.slice(0, input.limit).map(chatOf)
-  const last = items[items.length - 1]
-  return { items, nextCursor: rows.length > input.limit && last ? encodeChatCursor(last) : null }
+  const shown = rows.slice(0, input.limit)
+  const last = shown[shown.length - 1]
+  return { items: shown.map(chatOf), nextCursor: rows.length > input.limit && last ? encodeChatCursor({ ...chatOf(last), moment: last.moment }) : null }
 }
 
 /** The chat's messages, oldest first. */

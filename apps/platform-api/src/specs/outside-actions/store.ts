@@ -118,11 +118,13 @@ export async function listFrom(tx: OrgTx, projectId: string, of: { fileId?: stri
       and (l.file_id = ${of.fileId ?? null}::uuid or l.run_id = ${of.runId ?? null}::uuid or l.point_id = ${of.pointId ?? null}::uuid) order by l.created_at desc, l.id desc limit 1`
   return row ?? null
 }
-/** The newest first; `files`: only what rests on none, or on one of these. */
+/** The newest first; `before`: what is older than this list. A list goes with the file that it was made from: then the time in its id says when it was made (#2538). */
 export async function listsOf(tx: OrgTx, projectId: string, before: string | null, limit: number): Promise<ListRow[]> {
+  const made = before === null ? null : Number.parseInt(before.replaceAll('-', '').slice(0, 12), 16)
   return tx.named('specs.outside_actions.lists')<ListRow>`
     select ${listColumns(tx)} where l.org_id = ${tx.orgId} and l.project_id = ${projectId}
-      and (${before}::uuid is null or (l.created_at, l.id) < (select b.created_at, b.id from outside_action_lists b where b.org_id = ${tx.orgId} and b.project_id = ${projectId} and b.id = ${before}::uuid))
+      and (${before}::uuid is null or (l.created_at, l.id) < (coalesce((select b.created_at from outside_action_lists b where b.org_id = ${tx.orgId} and b.project_id = ${projectId} and b.id = ${before}::uuid),
+        to_timestamp(${made}::float8 / 1000)), ${before}::uuid))
     order by l.created_at desc, l.id desc limit ${limit}`
 }
 export async function insertList(tx: OrgTx, l: Pick<ListRow, 'id' | 'projectId' | 'from' | 'title' | 'ask' | 'fileId' | 'runId' | 'pointId' | 'chatId' | 'askedBy'>, now: Date): Promise<void> {

@@ -17,6 +17,7 @@ import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { fileTitle } from '@nexgile/spec-model/spec-names'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
+import { isMoment, momentOf } from '../../http/moments.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, Histogram } from '../../observability/metrics.ts'
@@ -173,34 +174,32 @@ export async function readVersionText(tx: OrgTx, versionId: string, viewer: stri
 
 const badCursor = () => new ApiError('validation_failed', undefined, { details: [{ path: 'query.cursor', message: 'is not a cursor of this list' }] })
 
-export function encodeVersionCursor(v: Pick<DocumentVersionSummary, 'createdAt' | 'id'>): string {
-  return Buffer.from(`v.${v.createdAt}.${v.id}`, 'utf8').toString('base64url')
+export function encodeVersionCursor(v: { moment: string; id: string }): string {
+  return Buffer.from(`v.${v.moment}.${v.id}`, 'utf8').toString('base64url')
 }
 
-export function decodeVersionCursor(cursor: string | undefined): { at: Date; id: string } | null {
+export function decodeVersionCursor(cursor: string | undefined): { at: string; id: string } | null {
   if (cursor === undefined) return null
   const text = /^[A-Za-z0-9_-]{1,200}$/.test(cursor) ? Buffer.from(cursor, 'base64url').toString('utf8') : ''
-  const m = /^v\.(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\.([0-9a-f-]{36})$/.exec(text)
-  if (!m) throw badCursor()
-  const at = new Date(m[1] as string)
-  if (Number.isNaN(at.getTime())) throw badCursor()
-  return { at, id: m[2] as string }
+  const m = /^v\.(.+Z)\.([0-9a-f-]{36})$/.exec(text)
+  if (!m || !isMoment(m[1])) throw badCursor()
+  return { at: m[1], id: m[2] as string }
 }
 
 type ListQuery = Omit<ListDocumentVersionsQuery, 'limit'> & { limit: number }
 
-function page(rows: VersionRow[], limit: number): { items: DocumentVersionSummary[]; nextCursor: string | null } {
-  const items = rows.slice(0, limit).map(versionJson)
-  const last = items[items.length - 1]
-  return { items, nextCursor: rows.length > limit && last ? encodeVersionCursor(last) : null }
+function page(rows: Array<VersionRow & { moment: string }>, limit: number): { items: DocumentVersionSummary[]; nextCursor: string | null } {
+  const shown = rows.slice(0, limit)
+  const last = shown[shown.length - 1]
+  return { items: shown.map(versionJson), nextCursor: rows.length > limit && last ? encodeVersionCursor(last) : null }
 }
 
 /** A document's versions, newest first. */
 export async function listVersions(tx: OrgTx, documentId: string, query: ListQuery, viewer: string | null = null): Promise<{ items: DocumentVersionSummary[]; nextCursor: string | null }> {
   const after = decodeVersionCursor(query.cursor)
   const named = query.named === undefined ? null : query.named === 'true'
-  const rows = await tx.named('specs.versions.list')<VersionRow>`
-    select ${COLUMNS(tx, viewer)} from ${FROM(tx)}
+  const rows = await tx.named('specs.versions.list')<VersionRow & { moment: string }>`
+    select ${COLUMNS(tx, viewer)}, ${momentOf(tx, tx.fragment`v.created_at`)} as moment from ${FROM(tx)}
     where v.org_id = ${tx.orgId} and v.document_id = ${documentId}
       and (${query.kind ?? null}::text is null or v.kind = ${query.kind ?? null})
       and (${named}::boolean is null or (v.name is not null) = ${named}::boolean)
@@ -216,8 +215,8 @@ type TimelineQuery = Omit<ProjectVersionTimelineQuery, 'limit'> & { limit: numbe
 export async function projectTimeline(tx: OrgTx, projectId: string, query: TimelineQuery, viewer: string | null = null): Promise<{ items: DocumentVersionSummary[]; nextCursor: string | null }> {
   const after = decodeVersionCursor(query.cursor)
   const user = query.userId ?? null
-  const rows = await tx.named('specs.versions.timeline')<VersionRow>`
-    select ${COLUMNS(tx, viewer)} from ${FROM(tx)} left join specs s on s.id = d.spec_id
+  const rows = await tx.named('specs.versions.timeline')<VersionRow & { moment: string }>`
+    select ${COLUMNS(tx, viewer)}, ${momentOf(tx, tx.fragment`v.created_at`)} as moment from ${FROM(tx)} left join specs s on s.id = d.spec_id
     where v.org_id = ${tx.orgId} and v.project_id = ${projectId}
       and d.deleted_at is null and s.deleted_at is null
       and (${query.specId ?? null}::uuid is null or d.spec_id = ${query.specId ?? null}::uuid)
