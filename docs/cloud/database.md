@@ -2898,6 +2898,8 @@ The base tables:
   give, of everybody at once. Expand only.
 - `0859_large_company_indexes.sql` (END-5, `-- migrate: no-transaction`) builds three indexes for the same: `studio_chats_person`, `workspaces_with_machine` on the workspaces that have a machine or are
   about to get one, and `workspaces_code_index` on the machines that read code for the search. Expand only.
+- `0860_company_map_words.sql` (CMP-8, [when a source changes](company-map-changes.md#when-a-source-writes-its-words-in-another-way)) lets `company_map_key_counts` have a row for an object too, and adds
+  `words`: how many of its rows have each word by which a number chooses them, and how many other values the column has. Expand only: a column that may be null, and a wider check.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

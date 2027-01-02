@@ -101,7 +101,9 @@ async function stoppedFor(tx: OrgTx, who: Viewer, map: OpenMap, looksFor: LooksF
     ...tables.map(({ id, name, title, also, thing }) => ({ name, words: [name, title, ...also], why: stopped.why.get(`${thing ? 'thing' : 'object'}/${id}`) })),
     ...[...numbers, ...(overThings?.numbers ?? [])].map(({ id, name, title, also }) => ({ name, words: [name, title, ...also], why: stopped.why.get(`number/${id}`) })),
   ]
-  const all = named.flatMap(({ why, ...one }) => (why === undefined ? [] : [{ ...one, why }]))
+  // a thing can be asked about without one of its parts
+  const isAsked = new Set(map.askable.tables.map(({ name }) => name))
+  const all = named.flatMap(({ why, ...one }) => (why === undefined || isAsked.has(one.name) ? [] : [{ ...one, why }]))
   if ('names' in looksFor) { const wanted = new Set(looksFor.names.map((name) => name.trim())); return all.filter(({ name }) => wanted.has(name)) }
   const said = wordsOf(looksFor.words)
   const fitting = all.length <= FEW_STOPPED ? all : all.filter(({ words }) => words.some((word) => fits({ schema: null, table: null, term: word.replaceAll('_', ' ') }, { words: said, tables: [] })))

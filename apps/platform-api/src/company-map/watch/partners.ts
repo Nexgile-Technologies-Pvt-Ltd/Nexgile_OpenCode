@@ -7,6 +7,7 @@
  */
 import type { PartnerShare, SourceChange } from '@nexgile/agent-ontology/evidence'
 import type { TableName } from '@nexgile/agent-ontology/from-sql'
+import type { WordWas } from './words.ts'
 
 /** What was counted at one place of an entry. */
 export interface PairCount {
@@ -28,6 +29,8 @@ export interface PairCount {
 export interface Shares {
   digest: string
   of: Record<string, number>
+  /** How it was with the words by which it chooses its rows (words.ts). */
+  words?: Record<string, WordWas>
 }
 
 /** So much less, and somebody is asked. A few new customers that the other system does not have yet are no change. */
@@ -75,7 +78,7 @@ export function partnersFell(pairs: readonly PairCount[], before: Shares | null,
     if (change) changes.push(change)
     else of[pair.place] = was === null || isRight(pair.place) ? pair.share : Math.max(was, pair.share)
   }
-  return { changes, shares: { digest, of } }
+  return { changes, shares: { ...(before?.digest === digest && before), digest, of } }
 }
 
 /**

@@ -1740,6 +1740,27 @@ test('0, because a text of the query stands in no row: the model looks how it is
   }
 })
 
+test('0, because the source writes the word of an approved number in another way now: it is said beside the 0, and no model is sent around the number', async () => {
+  for (const [id, more] of [['open-cases', { object: 'complaint', formula: 'count()', where: 'state == "open"' }], ['share-open', { object: 'complaint', formula: 'count(state == "open") / count()' }], ['open-of-all', { thing: 'customer', formula: 'open_cases' }], ['more-open', { object: 'complaint', formula: 'count(state == "open") - count(state == "open")' }]] as const) {
+    await w.write(`number/${id}`, { title: `The ${id.replace('-', ' ')}`, description: 'Made up.', ...more })
+    await w.approve(`number/${id}`)
+  }
+  const says = 'No row of "Complaint" has "open" as "state", and so this counts to 0.'
+  const counted = async (number: string) => {
+    model.reset(first([withMap({ query: `SELECT ${number} FROM ${number === 'open_of_all' ? 'customer' : 'complaint'}` })]))
+    const { card } = (await ask(`How many are ${number.replaceAll('_', ' ')} today?`)).answer!
+    return [number, Number(card?.value) === 0, (card?.says ?? []).filter((one) => one.startsWith('No row of')), model.asked.length <= 1]
+  }
+  const all = ['open_cases', 'share_open', 'open_of_all', 'more_open']
+  expect([await counted('open_cases')]).toEqual([['open_cases', false, [], true]])
+  await w.crmShop.admin.query(`update sales.complaints set state = 'offen' where state = 'open'`)
+  try {
+    const now = []
+    for (const number of all) now.push(await counted(number))
+    expect(now).toEqual([['open_cases', true, [says], true], ['share_open', true, [says], true], ['open_of_all', true, [says], true], ['more_open', true, [], true]])
+  } finally { await w.crmShop.admin.query(`update sales.complaints set state = 'open' where state = 'offen'`) }
+})
+
 test('what a query leaves out and no row has is still in the number: the model looks how it is written, and who stays with it gets the reason beside the number', async () => {
   const of = (where: string, what = 'count(*)') => withMap({ query: `SELECT ${what} AS n FROM complaint t${where && ` WHERE ${where}`}`, no_check: 'One way.' })
   const says = (text: string) => `No row of "Complaint" has "${text}" as "state", so leaving it out changes nothing.`
