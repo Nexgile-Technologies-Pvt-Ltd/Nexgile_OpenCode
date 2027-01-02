@@ -707,6 +707,131 @@ describe('orphan clean-up (step 6)', () => {
   })
 })
 
+describe('the database went back to an earlier moment (LST-7, docs/runbooks/restore-database.md)', () => {
+  /** What the database says of a workspace now. The answer puts that back, as a restore to this moment does; what runs stays as it is. */
+  async function moment(id: string): Promise<() => Promise<void>> {
+    const [was] = (await w.t.admin`
+      select w.state, w.desired_state, w.state_reason, w.state_changed_at, w.provider_ref, w.restart_count from workspaces w where w.id = ${id}`) as Array<Record<string, any>>
+    const before = await instances(id)
+    return async () => {
+      const known = new Set(before.map((i) => i.id))
+      for (const { id: later } of (await instances(id)).filter((i) => !known.has(i.id))) {
+        await w.t.admin`delete from runner_credentials where runner_instance_id = ${later}`
+        await w.t.admin`delete from runner_instances where id = ${later}`
+      }
+      for (const i of before) await w.t.admin`update runner_instances set stopped_at = ${i.stopped_at}, stop_reason = ${i.stop_reason}, exit_code = ${i.exit_code} where id = ${i.id}`
+      await w.t.admin`
+        update workspaces set state = ${was!.state}, desired_state = ${was!.desired_state}, state_reason = ${was!.state_reason}, state_changed_at = ${was!.state_changed_at},
+          provider_ref = ${was!.provider_ref}, restart_count = ${was!.restart_count} where id = ${id}`
+    }
+  }
+  const want = (org: string, id: string, state: 'running' | 'stopped') => w.t.db.withOrg(org, (tx) => setDesiredState(tx, id, state, state === 'running' ? 'api_start' : 'api_stop'))
+
+  /** A workspace that ran at that moment, was stopped and started again after it, and whose database then went back. */
+  async function startedAgainInTheLostHour(svc: RunnerServices, org: string) {
+    const id = await running(svc, org)
+    const goBack = await moment(id)
+    await stop(svc, org, id)
+    await want(org, id, 'running')
+    await settle(svc, org, id)
+    const lost = (await instances(id)).at(-1)!
+    await goBack()
+    expect(await instances(id)).toHaveLength(1)
+    return { id, lost }
+  }
+
+  test('a workspace that was started again in the lost hour: the runner that nobody knows ends gently and goes before the next one is made, on the same disk', async () => {
+    const { svc, fake } = runnerServices()
+    const org = await freshOrg()
+    const { id, lost } = await startedAgainInTheLostHour(svc, org)
+    fake.writeFile(id, 'work.txt', 'of the lost hour')
+    const order: string[] = []
+    for (const method of ['stop', 'delete', 'create', 'wake'] as const) {
+      const real = fake[method].bind(fake) as (ref: unknown, more?: unknown) => Promise<unknown>
+      Object.assign(fake, { [method]: async (ref: unknown, more?: unknown) => {
+        order.push(typeof ref === 'string' && ref === lost.provider_ref ? `${method} the lost one` : method)
+        return real(ref, more)
+      } })
+    }
+    await svc.reconciler!.pass()
+    await settle(svc, org, id)
+
+    expect(order).toEqual(['stop the lost one', 'delete the lost one', 'wake'])
+    const [now, ...others] = fake.runnersOf(id)
+    expect(others).toEqual([])
+    expect(now!.phase).toBe('running')
+    expect(now!.spec.runnerInstanceId).not.toBe(lost.id)
+    expect(fake.readFile(id, 'work.txt')).toBe('of the lost hour')
+    expect(await row(id)).toMatchObject({ state: 'running', provider_ref: now!.providerRef })
+    // once, and never as a fault of the workspace
+    expect((await events(id)).filter((e) => e.includes('crash_restart'))).toHaveLength(1)
+    const removed = await audit('runner.orphan_removed', id)
+    expect(removed.map((r) => [r.org_id, r.actor_id, r.details])).toEqual([[org, 'runner.reconcile', { runner_instance_id: lost.id, provider: 'fake' }]])
+  })
+
+  test('a workspace at rest at that moment whose runner works since: pressing Start gives the disk to the new one', async () => {
+    const { svc, fake } = runnerServices()
+    const org = await freshOrg()
+    const id = await running(svc, org)
+    await stop(svc, org, id)
+    const goBack = await moment(id)
+    await want(org, id, 'running')
+    await settle(svc, org, id)
+    const lost = (await instances(id)).at(-1)!
+    await goBack()
+    expect(await row(id)).toMatchObject({ state: 'stopped' })
+    // Nobody asked for it, so it goes only with the clean-up
+    await svc.reconciler!.pass()
+    expect(fake.runnersOf(id).map((r) => r.spec.runnerInstanceId)).toEqual([lost.id])
+
+    await want(org, id, 'running')
+    await settle(svc, org, id)
+    expect((await row(id)).state).toBe('running')
+    const now = fake.runnersOf(id)
+    expect(now).toHaveLength(1)
+    expect(now[0]!.spec.runnerInstanceId).not.toBe(lost.id)
+  })
+
+  test('one that has ended already is removed without a stop; one that does not end is removed after five minutes', async () => {
+    const { svc, fake } = runnerServices()
+    const org = await freshOrg()
+    const ended = await startedAgainInTheLostHour(svc, org)
+    fake.kill(ended.lost.provider_ref)
+    const stops = fake.calls.stop
+    await settle(svc, org, ended.id)
+    expect((await row(ended.id)).state).toBe('running')
+    expect(fake.calls.stop).toBe(stops)
+
+    const stuck = await startedAgainInTheLostHour(svc, org)
+    fake.hang('stop')
+    const wakes = fake.calls.wake
+    for (let i = 0; i < 4; i++) expect(await svc.reconciler!.reconcileOne(org, stuck.id)).toBe('poll')
+    expect(fake.calls.stop).toBe(stops + 1 + 1)
+    expect(fake.calls.wake).toBe(wakes)
+    expect(fake.runners.has(stuck.lost.provider_ref)).toBe(true)
+    w.clock.now += minutes(5)
+    await settle(svc, org, stuck.id)
+    expect((await row(stuck.id)).state).toBe('running')
+    expect(fake.runnersOf(stuck.id)).toHaveLength(1)
+    fake.release('stop')
+  })
+
+  test('the runners of other workspaces are left alone, and a host that refuses is asked again', async () => {
+    const { svc, fake } = runnerServices()
+    const org = await freshOrg()
+    const other = await startedAgainInTheLostHour(svc, org)
+    const { id, lost } = await startedAgainInTheLostHour(svc, org)
+    fake.failNext('delete')
+    await settle(svc, org, id)
+    w.clock.now += minutes(1)
+    await settle(svc, org, id)
+    expect((await row(id)).state).toBe('running')
+    expect(fake.runners.has(lost.provider_ref)).toBe(false)
+    expect(fake.runners.get(other.lost.provider_ref)?.phase).toBe('running')
+    expect(await audit('runner.orphan_removed', other.id)).toEqual([])
+  })
+})
+
 describe('ensureRunning (step 7)', () => {
   test('wakes early on the workspace_state notification: with a 60 s poll it still answers as soon as the runner runs', async () => {
     const { svc } = runnerServices(cfg, { inProcess: true, ensurePollMs: 60_000 })

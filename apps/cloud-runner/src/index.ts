@@ -578,7 +578,7 @@ const [
   { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
-  { startHeartbeat },
+  { REFUSED_FOR_GOOD_MS, startHeartbeat },
   githubHostHooks,
   { refuseScriptFrontMatter },
   { setGitIsBoxed },
@@ -2651,6 +2651,9 @@ if (platformApi && session) {
     diskFull: () => disk.isFull(),
     report: () => reporter.report(),
     doneFor: () => people.doneFor(),
+    refusedForGoodMs: REFUSED_FOR_GOOD_MS * cfg.timeScale,
+    // With 75 the platform starts another runner at once, if the workspace should run
+    onRefused: reason => void shutdown.trigger(`the platform refuses this runner: ${reason}`, EXIT_TEMPFAIL),
     onAnswer: async (answer, sent) => {
       // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
       reporter.onAnswer(answer)

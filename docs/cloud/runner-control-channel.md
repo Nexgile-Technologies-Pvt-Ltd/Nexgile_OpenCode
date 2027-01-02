@@ -75,6 +75,10 @@ with `WWW-Authenticate: Bearer error="invalid_token"` and `Cache-Control: no-sto
 | `token_revoked` | A session token replaced by a refresh more than 60 s ago |
 | `token_expired` | A bootstrap token older than 10 minutes, a session token older than 24 hours |
 
+A runner that hears nothing but `token_invalid`, `token_expired`, `token_revoked` or `instance_stopped` from its heartbeats
+for 10 minutes ends by itself with exit code 75, as at every stop, and the platform starts another one on the same disk if
+the workspace should run. Any other answer, or none, starts the count again.
+
 Each refusal logs `runner_auth_refused` (route, reason, instance and workspace id when known; never the token) and
 counts `runner_credentials_refused_total{reason}`. On `register` it also writes the audit row
 `runner.register_refused` (organisation and instance when the token was found, otherwise organisation null and an

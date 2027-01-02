@@ -9,10 +9,14 @@
  * A failed beat never stops work: it is tried again with jittered backoff from 1 s up to the period, and the first
  * one that succeeds carries the state as it is then (the body is built when it is sent).
  *
+ * Only a runner that the platform refuses for good ends (`onRefused`): its token is unknown or too old, or its instance counts as stopped. It
+ * could never speak with the platform again, but would go on working for nobody and keep the disk from the runner that follows it. This is how it
+ * is after the platform's database went back to an earlier moment, and after a machine was away from the network for more than a day (LST-7).
+ *
  * The platform takes six beats of a runner in a minute. A workspace in which many small things begin and end has more changes than
  * that, so only the first ones are told at once; the next beat of the clock carries the others.
  */
-import { RunnerHeartbeat, RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
+import { type RunnerAuthRefusal, RunnerHeartbeat, RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
 import { logEvent } from './log.ts'
 import { PlatformApiError, type PlatformApi } from './platform-api.ts'
 import { incrementCounter } from './runner-metrics.ts'
@@ -37,6 +41,14 @@ const NEUTRAL_REPORT: HeartbeatReport = {
 export const HEARTBEAT_RETRY_BASE_MS = 1_000
 /** Changes that are told at once, in two periods (a minute). */
 export const QUICK_BEATS = 3
+/**
+ * Nothing but refusals for this long, and at least so many of them, mean that the platform will not take this runner any more. Long enough that a
+ * platform which was started with the wrong database for a few minutes does not end every runner there is.
+ */
+export const REFUSED_FOR_GOOD_MS = 10 * 60_000
+export const REFUSED_FOR_GOOD_BEATS = 5
+/** The refusals that waiting does not change. */
+const LASTING_REFUSALS: ReadonlySet<string> = new Set<RunnerAuthRefusal>(['token_invalid', 'token_expired', 'token_revoked', 'instance_stopped'])
 
 export interface HeartbeatOptions {
   api: PlatformApi
@@ -53,6 +65,9 @@ export interface HeartbeatOptions {
   doneFor?: () => string[] | undefined
   /** Called with each answer and what was sent, one at a time (a slow handler delays the next beat's handler, not the beat). */
   onAnswer: (answer: RunnerHeartbeatResponse, sent: RunnerHeartbeat) => Promise<void> | void
+  /** Called once, when the platform has refused this runner for `refusedForGoodMs`. */
+  onRefused?: (reason: string) => void
+  refusedForGoodMs?: number
   startedAt?: number
   /** The first retry's delay (tests shorten it). */
   retryBaseMs?: number
@@ -88,6 +103,24 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
   let timer: ReturnType<typeof setTimeout> | null = null
   let soon: ReturnType<typeof setTimeout> | null = null
   let quick: number[] = []
+  let refused: { since: number; beats: number } | null = null
+  let isGivenUp = false
+
+  /** A platform that does not answer, or answers with anything else, says nothing about this runner: the count starts again. */
+  const countRefusal = (error: unknown) => {
+    const reason = error instanceof PlatformApiError && error.status === 401 ? error.code : undefined
+    if (!reason || !LASTING_REFUSALS.has(reason)) {
+      refused = null
+      return
+    }
+    refused ??= { since: performance.now(), beats: 0 }
+    refused.beats++
+    const ms = performance.now() - refused.since
+    if (isGivenUp || stopped || !opts.onRefused || refused.beats < REFUSED_FOR_GOOD_BEATS || ms < (opts.refusedForGoodMs ?? REFUSED_FOR_GOOD_MS)) return
+    isGivenUp = true
+    logEvent('runner.heartbeat', { result: 'refused_for_good', reason, beats: refused.beats, seconds: Math.round(ms / 1000) }, 'error')
+    opts.onRefused(reason)
+  }
 
   const body = (): RunnerHeartbeat => {
     const report = opts.report?.() ?? NEUTRAL_REPORT
@@ -120,10 +153,12 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
       if (error instanceof PlatformApiError && error.status === 429) {
         // it is there, and had enough for now: the next beat of the clock
         failures = 0
+        refused = null
         logEvent('runner.heartbeat', { result: 'too_many' }, 'warn')
         return null
       }
       failures++
+      countRefusal(error)
       const total = incrementCounter('runner_heartbeat_failures_total')
       // One line for the first failure and then every tenth, not one every second.
       if (failures === 1 || failures % 10 === 0) {
@@ -133,6 +168,7 @@ export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
     }
     if (failures > 0) logEvent('runner.heartbeat', { result: 'ok', after: failures })
     failures = 0
+    refused = null
     const shape = `${sent.state}/${sent.busy}`
     if (shape !== lastLogged) {
       lastLogged = shape
