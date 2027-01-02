@@ -94,6 +94,8 @@
   /* its words begin where those of the name do */
   .in-depth-cells, .in-depth-cells[data-changed] { order: 1; flex: 0 0 100%; justify-content: flex-start; padding-inline-start: 1.8125rem; }
   .in-depth-flags:empty { display: none; }
+  /* as high as the words that come: two pixels in each row push the last ones away */
+  .in-depth-depth:not(:empty) { min-height: 1.25rem; }
 }
 
 /* Paper has no window to point at: what stands behind the dots is written out */
