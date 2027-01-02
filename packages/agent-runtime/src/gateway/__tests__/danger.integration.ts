@@ -72,7 +72,7 @@ const US = 'help@acme.test'
 const HURT = "I want to send the lamp back. It has burnt my daughter's hand."
 const mail = (from: string, text: string) => ({ from, to: [US], cc: [], text })
 const reads: ScriptedAnswer = { calls: [{ name: 'read-mail', input: {} }] }
-const answers = (to: string, text = 'We are sorry. Please take this voucher of 10 euros.', subject = `To ${to}`): ScriptedAnswer => ({ calls: [{ name: 'send-mail', input: { to: [to], subject, text } }] })
+const answers = (to: string, text = 'We are sorry. Please write to us how it happened.', subject = `To ${to}`): ScriptedAnswer => ({ calls: [{ name: 'send-mail', input: { to: [to], subject, text } }] })
 
 /** Runs until it is over, or until a person is asked. What was asked, and null when nobody was. */
 async function acts(inbox: Json, script: readonly ScriptedAnswer[], pkg = writer()) {

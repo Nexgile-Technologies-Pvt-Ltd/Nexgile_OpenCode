@@ -322,7 +322,7 @@ const gateway = new Gateway({ packages, facts: new StoredFacts(store), stops, po
 const result = await gateway.act(request, signal)
 ```
 
-The tests of the gateway run twice: as the step of a workflow, and in `gateway/__tests__/in-a-conversation.integration.ts` once more as the answer to somebody who talks with the agent. A new test file in that folder is named there too. What only a step of a workflow does takes its run from `newRun('sam', 'workflow')`.
+The tests of the gateway run twice: as the step of a workflow, and in `gateway/__tests__/in-a-conversation.integration.ts` once more as the answer to somebody who talks with the agent. A new test file in that folder is named in `talks-too.ts` beside it, and `talks-too.test.ts` says so without a database. What only a step of a workflow does takes its run from `newRun('sam', 'workflow')`.
 
 - `gateway.undo({ areaId, attemptId, person })` takes an action back, and `gateway.lookAtUndo({ areaId, attemptId })` says what that would do.
 - `closing` is aborted when the program ends. Calls that are out get their answer, and nothing new begins.

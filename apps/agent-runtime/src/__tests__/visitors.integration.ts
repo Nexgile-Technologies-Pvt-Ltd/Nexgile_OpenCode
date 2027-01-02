@@ -202,7 +202,8 @@ describe('who the visitor is', () => {
   })
 
   test('a parcel is seen with the number that only the customer knows', async () => {
-    world.model.script = looksUp
+    // who writes in German gets a German answer, or the agent has to write it again
+    world.model.script = (now) => (now.answers.length === 0 ? looksUp(now) : `Das habe ich gefunden: ${/Hall 4 in Leipzig/.exec(now.answers.at(-1)!)?.[0] ?? 'noch nichts'}.`)
     const kim = come({ language: 'de' })
     const { talk, proofs, answer } = await kim.talk('Wo ist P-7?')
     expect(answer).not.toContain('Leipzig')
@@ -212,7 +213,8 @@ describe('who the visitor is', () => {
     expect(await type('k 5512')).toEqual({ result: 'proven', left: null })
     expect((await kim.talk('Noch einmal: P-7', talk)).answer).toContain('Hall 4 in Leipzig')
     // a number holds for the tool that asked for it
-    expect((await kim.talk('Und L-1001?', talk)).answer).toStartWith('I got: Refused (needs_proof)')
+    expect((await kim.talk('Und L-1001?', talk)).answer).toBe('Das habe ich gefunden: noch nichts.')
+    expect(world.model.heard.at(-1)!.answers.at(-1)).toStartWith('Refused (needs_proof)')
   })
 
   test('after five wrong ones nothing opens any more, and another code goes out only after a minute', async () => {
