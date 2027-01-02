@@ -67,6 +67,8 @@ export class AnsweredByOthers {
     if (seen === null || seen.kind !== 'done') return seen
     const there = seen.output
     if (there.answers.length === 0) return null
+    // what stands in the mailbox of a person is theirs: everybody else hears that there is something, and when
+    const isTheirs = forPerson !== null
 
     const names = [there.conversation, seen.shown.conversation]
     const showing = (await kept()).filter((one) => this.shows(one.tool, tool, there) && holdsOne(one.input, names))
@@ -85,7 +87,7 @@ export class AnsweredByOthers {
     // whoever can read it again has to. Everybody else has known what was there when this work wrote there last: a person has seen it, or it was so
     const isOpen = receipts.length > 0 || again.length > 0
     const left = isOpen || there.oursAt === undefined ? unread : unread.filter(({ answer }) => Date.parse(answer.at) > Date.parse(there.oursAt!))
-    return left.length === 0 ? null : { answers: left.map(({ shown }) => shown), receipts, reads: [...new Set([...reading.map(({ tool: read }) => read.id), ...again])], system: tool.connection.name }
+    return left.length === 0 ? null : { answers: left.map(({ shown }) => (isTheirs ? { ...shown, by: null, text: '' } : shown)), receipts, reads: [...new Set([...reading.map(({ tool: read }) => read.id), ...again])], system: tool.connection.name }
   }
 
   /** What this rests on, as far as it came over the same connection and is still kept. */

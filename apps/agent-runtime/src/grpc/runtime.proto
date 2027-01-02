@@ -1205,6 +1205,8 @@ message Approval {
   // One of: not_proven, failed.
   optional string mail_sender = 64;
   repeated TwoWay two_ways = 65;
+  repeated Answered answered = 66;
+  bool is_answer = 67;
 
   message Limit {
     string name = 1;
@@ -1424,6 +1426,12 @@ message Approval {
     // One of: text, area, language, nothing.
     string tells = 6;
     optional string by = 7;
+  }
+
+  message Answered {
+    optional string by = 1;
+    string at = 2;
+    string text = 3;
   }
 
   message Earlier {

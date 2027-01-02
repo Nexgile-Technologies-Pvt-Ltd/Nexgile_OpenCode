@@ -134,11 +134,12 @@ export interface UndoLook {
 
 /**
  * What became of the data of an approval. The values in `changes` are what was read and what is there now, so they go to nobody who may not read them.
- * `answered`: who else has answered the customer since, and does not stand on the page of the approval yet. Not there: nobody has.
+ * `answered`: who else has answered the customer since, and does not stand on the page of the approval yet. Not there: nobody has, or this answers nobody.
+ * Null: the system does not tell it.
  */
 export type LookedAgain =
-  | { kind: 'same'; answered?: AnsweredMeanwhile[] }
-  | { kind: 'changed'; changes: Change[]; answered?: AnsweredMeanwhile[] }
+  | { kind: 'same'; answered?: AnsweredMeanwhile[] | null }
+  | { kind: 'changed'; changes: Change[]; answered?: AnsweredMeanwhile[] | null }
   /** Nobody could look, and why. */
   | { kind: 'refused'; code: Refusal; message: string }
 
@@ -356,7 +357,7 @@ export class Gateway implements ActionGateway {
       await this.stop(passage, tool)
       const result = await this.compared(passage, tool, { ...this.asking(passage), note: async () => {} }, null, await this.documentReads(passage))
       const answered = await this.answeredOf(passage, tool, approval)
-      const more = answered.length > 0 && { answered }
+      const more = answered?.length !== 0 && { answered }
       return result.kind === 'same' ? { kind: 'same', ...more } : { ...result, ...more }
     } catch (err) {
       if (signal?.aborted) throw signal.reason
@@ -733,7 +734,7 @@ export class Gateway implements ActionGateway {
         await this.noteAsked(p)
         continue
       }
-      if (meanwhile && meanwhile.isNew && meanwhile.reads.length > 0) throw answeredAlready(meanwhile)
+      if (meanwhile?.isNew && meanwhile.reads.length > 0) throw answeredAlready(meanwhile)
       // words that the package has written say the same whoever else has written. What a model has written about the case can say something else than they did
       isHeld ||= answered.length > 0 && (request.agentId !== null || request.aiWords === true)
       // whoever says yes sees what would come of it, and whoever takes something back has seen what it did
@@ -1250,9 +1251,9 @@ export class Gateway implements ActionGateway {
 
   /**
    * Who else has answered the customer since this work began (`AnsweredByOthers`). `isNew`: also since somebody was asked about it. Those that stand on their
-   * page stay: the yes is for them too. A system that says no tells nobody anything, and its no to the answer itself counts.
+   * page stay: the yes is for them too. `isKnown: false`: the system says no to the question. That holds nothing back, and its no to the answer itself counts.
    */
-  private async meanwhile(p: Passage, tool: PreparedAction, input: JsonObject, holder: Holder | null): Promise<(Meanwhile & { isNew: boolean }) | null> {
+  private async meanwhile(p: Passage, tool: PreparedAction, input: JsonObject, holder: Holder | null): Promise<Meanwhile & { isNew: boolean; isKnown: boolean }> {
     const { scope, agentId, forPerson, observationIds, approvalId, pinned } = p.request
     const asked = approvalId === undefined ? null : await this.parts.approvals.get(scope.areaId, approvalId)
     const known = asked?.request.answered ?? []
@@ -1265,22 +1266,21 @@ export class Gateway implements ActionGateway {
       if (isSignInRefused(seen.code) || NOBODY_ANSWERED.has(seen.code)) throw this.noAnswer(tool.id, seen.code)
       this.parts.log.warn('answered_not_known', { action: tool.id, connection: tool.connection.name, code: seen.code })
     }
-    const isNew = seen !== null && !('kind' in seen)
-    if (!isNew && known.length === 0) return null
-    return { ...(isNew ? seen : { receipts: [], reads: [], system: tool.connection.name }), answers: [...(isNew ? seen.answers : []), ...known], isNew }
+    if (seen === null || 'kind' in seen) return { answers: [...known], receipts: [], reads: [], system: tool.connection.name, isNew: false, isKnown: seen === null }
+    return { ...seen, answers: [...seen.answers, ...known], isNew: true, isKnown: true }
   }
 
-  /** The same for whoever has the page of an approval open. Empty too when the values of its input are not here any more. */
-  private async answeredOf(p: Passage, tool: PreparedAction, { approvalId, request }: Approval): Promise<AnsweredMeanwhile[]> {
+  /** The same for whoever has the page of an approval open. Null: nobody can tell it, also when the values of its input are not here any more. */
+  private async answeredOf(p: Passage, tool: PreparedAction, { approvalId, request }: Approval): Promise<AnsweredMeanwhile[] | null> {
     if (isUndoKey(request.requestKey)) return []
     const { areaId, caseId } = request.scope
     const input = await this.parts.content.reveal({ areaId, caseId, value: request.input, kinds: KINDS_FOR_WORK })
-    if (input.unknown.length > 0) return []
+    if (input.unknown.length > 0) return null
     const agentId = request.agent ?? null
     const forPerson = (await this.parts.facts.beginningOf(areaId, request.scope.runId))?.forPerson ?? null
     const asked = { ...p.request, approvalId, agentId, forPerson }
     const seen = await this.meanwhile({ ...p, request: asked }, tool, input.value as JsonObject, agentId === null ? null : p.release.agent(agentId))
-    return seen?.isNew ? seen.answers.slice(0, seen.answers.length - (request.answered?.length ?? 0)) : []
+    return seen.isKnown ? seen.answers.slice(0, seen.answers.length - (request.answered?.length ?? 0)) : null
   }
 
   /** What would come of it, for whoever says yes. As after a read of its system: what is only away comes back, and a no ends the request. */
