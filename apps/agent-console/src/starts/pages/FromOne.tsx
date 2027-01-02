@@ -38,7 +38,7 @@ function OneSender({ one: { runId, runs: count, since }, area, id: start, mayDec
   const canceled = useRef<Answer<'starts.sender_cancel'> | null>(null)
   const params = { area, start, run: runId }
   const shared = {
-    of: line, at, refresh, onDone: refresh, goesAway: true,
+    at, refresh, onDone: refresh, goesAway: true,
     failed: ({ error, isHeard }: Failure) => (error ? <ErrorWords error={error} /> : <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'starts.sender.unsure')}</Notice>),
   }
   return (
@@ -48,18 +48,18 @@ function OneSender({ one: { runId, runs: count, since }, area, id: start, mayDec
         <Brought area={area} run={runId} times={times} title={t('starts.sender.last')} />
       </div>
       <p>
-        <Link to={areaPath(area, 'runs', runId)} className="underline underline-offset-2">{t('starts.sender.look')}</Link>
+        <Link to={areaPath(area, 'runs', runId)} aria-describedby={line} className="underline underline-offset-2">{t('starts.sender.look')}</Link>
       </p>
       {mayDecide && (
         <div className="mt-2 flex flex-wrap gap-2">
           <ReasonDialog
-            {...shared} label={t('starts.sender.on')} title={t('starts.sender.on.title', { count })} confirm={t('starts.sender.on.now')} confirmLook="main" reasonLabel={t('starts.sender.on.why')}
+            {...shared} of={line} label={t('starts.sender.on')} title={t('starts.sender.on.title', { count })} confirm={t('starts.sender.on.now')} confirmLook="main" reasonLabel={t('starts.sender.on.why')}
             send={(reason) => client('starts.sender_goes_on', { params, body: { reason } })} said={() => t('starts.sender.on.done')}
           >
             <p className="text-label">{t('starts.sender.on.more')}</p>
           </ReasonDialog>
           <ReasonDialog
-            {...shared} label={t('starts.sender.cancel')} title={t('starts.sender.cancel.title', { count })} confirm={t('starts.sender.cancel.now')} confirmLook="danger" reasonLabel={t('starts.sender.cancel.why')}
+            {...shared} of={line} label={t('starts.sender.cancel')} title={t('starts.sender.cancel.title', { count })} confirm={t('starts.sender.cancel.now')} confirmLook="danger" reasonLabel={t('starts.sender.cancel.why')}
             send={async (reason) => void (canceled.current = await client('starts.sender_cancel', { params, body: { reason } }))}
             said={() => ((canceled.current?.left ?? 0) > 0 ? t('starts.sender.cancel.more') : t('starts.sender.cancel.done'))}
           >

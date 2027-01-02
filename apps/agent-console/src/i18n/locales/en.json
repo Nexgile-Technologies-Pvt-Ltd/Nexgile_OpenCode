@@ -9906,7 +9906,7 @@
   "files.locked.open.of": "Open “{{name}}”",
   "files.locked.opened": "“{{name}}” is open.",
   "files.locked.opened.partly": "A part of “{{name}}” is open. A file in it has another password.",
-  "files.locked.otherWay": "This file is locked in a way that the Runtime does not open, such as a file of Word or Excel from before 2007. Open it on your computer, save it without its password, and give that one.",
+  "files.locked.otherWay": "This file is locked in a way that cannot be opened here, such as a file of Word or Excel from before 2007. Open it on your computer, save it without its password, and give that one.",
   "files.locked.refused": "The password is right, and something in the file looks like a virus. It stays closed.",
   "files.locked.rests": "Five wrong passwords were tried. Ask whoever has sent the file, and try again in 15 minutes.",
   "files.locked.rights": "No password opens this file. A service of the company that made it says who may read it. Ask the sender for a copy without this protection.",
