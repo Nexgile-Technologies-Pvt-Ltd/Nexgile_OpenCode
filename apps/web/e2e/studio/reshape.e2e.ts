@@ -46,10 +46,10 @@ const LINES = [
 const PRICES = [{ number: 'P-10', price: '12.50', currency: 'EUR' }, { number: 'P-20', price: '1000.00', currency: 'EUR' }]
 
 /** A try of the workflow that is over, with what its two reads gave. */
-async function triedBefore(page: Page, org: StudioOrg, project: { id: string }, { lines = LINES, prices = value(PRICES) }: { lines?: unknown[]; prices?: object } = {}): Promise<void> {
+async function triedBefore(page: Page, org: StudioOrg, project: { id: string }, { lines = LINES, prices = value(PRICES), input = {} }: { lines?: unknown[]; prices?: object; input?: object } = {}): Promise<void> {
   const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
   await platformClient(page.request).call('studio.tries.start', {
-    params: { orgId: org.id, projectId: project.id }, body: { runtimeId: runtime.id, area: 'try-out', version: 1, start: { kind: 'workflow', id: 'price-order' }, models: [null], input: { orderId: 'A-1' } },
+    params: { orgId: org.id, projectId: project.id }, body: { runtimeId: runtime.id, area: 'try-out', version: 1, start: { kind: 'workflow', id: 'price-order' }, models: [null], input: { orderId: 'A-1', ...input } },
   })
   const [order] = await runtime.take()
   await runtime.tell(order!.id, { steps: [
@@ -290,6 +290,49 @@ test('a value that was too long to be kept, and names and texts that nobody expe
   await expect(recipe(page).locator('[data-recipe-error]')).toContainText('dd')
   await shot(page, 'mistakes')
   await expectAccessible(page)
+})
+
+test('an amount is shared out over the lines, and no cent is missing', async ({ page, org }) => {
+  const EMPTY = BEFORE.replace('  - id: done\n', '  - id: together\n    title: Freight for each line\n    kind: data\n    after: [order, prices]\n    results: {}\n\n  - id: done\n')
+  const withFreight = EMPTY.replace('  required: [orderId]', '    freight: { type: string, format: decimal, currency: EUR }\n    pallets: { type: integer }\n  required: [orderId, freight, pallets]')
+  const project = await openEmpty(page, org, { input: { freight: '100.00', pallets: 7 }, lines: LINES.slice(0, 3) }, withFreight)
+  await results(page).locator('[data-new-recipe="share"]').click()
+  await expect(recipe(page).getByText(en('studio.form.isMissing'), { exact: true })).toHaveCount(4)
+  await recipe(page).locator('[data-result-name]').fill('freight')
+  await recipe(page).locator('[data-choose-list="amount"]').selectOption('${input.freight}')
+  await list(page, 'list', 'lines')
+  // A name that the lines have already would take their value away
+  await recipe(page).locator('[data-part-name]').fill('quantity')
+  await expect(recipe(page).getByText(en('studio.form.nameTaken', { name: 'quantity' }))).toBeVisible()
+  await recipe(page).locator('[data-part-name]').fill('freight')
+  const parts = async () => (await cells(recipe(page))).map((row) => row.at(-1))
+  await expect.poll(parts).toEqual(['EUR 33.34', 'EUR 33.33', 'EUR 33.33'])
+  // By the quantity: 4, 1 and 6 of 11
+  await recipe(page).getByLabel(en('studio.reshape.share.share')).selectOption('quantity')
+  await expect.poll(parts).toEqual(['EUR 36.36', 'EUR 9.09', 'EUR 54.55'])
+  await expect(recipe(page)).toContainText(en('studio.reshape.share.shareAbout'))
+  await expectAccessible(page)
+  await shot(page, 'share')
+  await recipe(page).locator('[data-put-in]').click()
+  await expect(card(page, 'freight').locator('[data-change-result]')).toBeFocused()
+  await expect(card(page, 'freight')).toContainText('each with its part of “freight” from the start by “quantity” as “freight”')
+
+  // Pallets cannot be cut. The same form opens again, with the keyboard alone
+  await card(page, 'freight').locator('[data-change-result]').press('Enter')
+  await expect(recipe(page).locator('[data-choose-list="amount"]')).toHaveValue('${input.freight}')
+  await recipe(page).locator('[data-choose-list="amount"]').selectOption('${input.pallets}')
+  await expect.poll(parts).toEqual(['2.54', '0.64', '3.82'])
+  await recipe(page).locator('[data-choose-digits]').selectOption({ label: en('studio.reshape.share.digitsNone') })
+  await expect.poll(parts).toEqual(['2', '1', '4'])
+  await recipe(page).locator('[data-put-in]').press('Enter')
+  await expect(recipe(page)).toHaveCount(0)
+  await isSaved(page)
+  await expect.poll(() => flowOf(page, org, project)).toContain('share_out(${steps.order.output.lines}, ${input.pallets}, "freight", "quantity", 0)')
+  await expect(step(page, 'together')).toContainText('shares out an amount')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expectNoSidewaysScroll(page, `${width} px`)
+  }
 })
 
 test('1,000 entries are there at once, and are counted @speed', async ({ page, org }) => {

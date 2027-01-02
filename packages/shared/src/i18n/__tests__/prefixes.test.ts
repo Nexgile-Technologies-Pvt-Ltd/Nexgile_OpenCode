@@ -693,6 +693,7 @@ describe("prefix registry", () => {
       "studio.reshape.days.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.reshape.merge.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.reshape.rows.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
+      "studio.reshape.share.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.reshape.sums.*": "apps/web/src/studio/reshape/RecipeForm.tsx",
       "studio.runtimes.remove.has.*": "apps/web/src/studio/runtimes/dialogs.tsx",
       "studio.judges.check.*": "apps/web/src/studio/changes/values.ts",

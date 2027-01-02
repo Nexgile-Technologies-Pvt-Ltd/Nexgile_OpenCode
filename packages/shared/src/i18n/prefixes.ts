@@ -1118,6 +1118,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.rows.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
+  'studio.reshape.share.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.sums.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.judges.check.*': 'apps/web/src/studio/changes/values.ts',
   'studio.judges.chips.*': 'apps/web/src/studio/judges/JudgeList.tsx',

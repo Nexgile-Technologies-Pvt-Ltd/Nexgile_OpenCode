@@ -1,6 +1,6 @@
 /**
  * The ways to reshape data that people use most (FLW-3), as a form fills them in: put two lists together, sums for groups, days written in
- * another way, and the rows of a file (FIL-3). Each of them is one expression of the package, the list and one field of it, or the file and
+ * another way, an amount that is shared out, and the rows of a file (FIL-3). Each of them is one expression of the package, the list and one field of it, or the file and
  * the columns that are taken, and nothing else is written down: a result that somebody wrote by hand in this shape opens in the same form. Every other result is no recipe, and keeps its own form.
  *
  * What nobody has chosen yet is empty, and an empty choice makes no result.
@@ -43,6 +43,18 @@ export interface Days {
   /** Of the names of months and days. Empty: English. */
   language: string
 }
+export interface Share {
+  kind: 'share'
+  list: string
+  /** An expression that gives a number or an amount. */
+  amount: string
+  /** The field that says how large each part is beside the others. Empty: all are the same. */
+  share: string
+  /** What the part is called. */
+  field: string
+  /** How many digits a part has after the point. Empty: those of the currency, or 2. */
+  digits: string
+}
 export interface Column {
   field: string
   by: 'heading' | 'column'
@@ -67,15 +79,16 @@ export interface Rows {
   where: readonly Where[]
 }
 export interface Where { field: string; is: string }
-export type Recipe = Merge | Sums | Days | Rows
+export type Recipe = Merge | Sums | Days | Share | Rows
 export type RecipeKind = Recipe['kind']
 /** In the order in which they are offered. */
-export const RECIPE_KINDS: readonly RecipeKind[] = ['rows', 'merge', 'sums', 'days']
+export const RECIPE_KINDS: readonly RecipeKind[] = ['rows', 'merge', 'sums', 'share', 'days']
 
 export const NEW: Readonly<{ [K in RecipeKind]: Extract<Recipe, { kind: K }> }> = {
   merge: { kind: 'merge', list: '', other: '', keys: [{ field: '', other: '' }], keep: '' },
   sums: { kind: 'sums', list: '', by: [], sums: [] },
   days: { kind: 'days', list: '', field: '', pattern: '', zone: '', language: '' },
+  share: { kind: 'share', list: '', amount: '', share: '', field: '', digits: '' },
   rows: { kind: 'rows', file: '', sheetBy: '', sheet: '', header: '', language: '', columns: [], where: [] },
 }
 export const NEW_COLUMN: Column = { field: '', by: 'heading', from: '', type: 'text', optional: false }
@@ -84,6 +97,8 @@ export const NEW_COLUMN: Column = { field: '', by: 'heading', from: '', type: 't
 
 const quote = (text: string): string => `"${text.replaceAll(/[\\"]/g, '\\$&')}"`
 const FIELD = /^[A-Za-z_]\w*$/
+/** What the new field of a share can be called. */
+export const isPartName = (text: string): boolean => /^[A-Za-z_][\w-]{0,63}$/.test(text.trim())
 
 /** What still has to be chosen, by the names of its fields. */
 export function openIn(recipe: Recipe): ReadonlySet<string> {
@@ -94,10 +109,11 @@ export function openIn(recipe: Recipe): ReadonlySet<string> {
     if (recipe.columns.some((_, index) => whatIsOpen(recipe.columns, index) !== null)) open.push('columns')
     if (recipe.where.some(({ field, is }, index) => is === '' || !recipe.columns.some((one) => one.field.trim() === field) || recipe.where.some((one, at) => at < index && one.field === field))) open.push('where')
   }
+  if (recipe.kind === 'share' && !isPartName(recipe.field)) open.push('field')
   if (recipe.kind === 'merge' && recipe.keys.some(({ field, other }) => field === '' || other === '')) open.push('keys')
   return new Set(open)
 }
-const MAY_BE_EMPTY = new Set(['zone', 'language', 'sheetBy', 'sheet', 'header', 'where'])
+const MAY_BE_EMPTY = new Set(['zone', 'language', 'share', 'digits', 'sheetBy', 'sheet', 'header', 'where'])
 /** What the format allows. */
 const [MOST_SHEETS, MOST_ROWS] = [1_000, 1_048_576]
 const isBetween = (text: string, most: number): boolean => /^\s*\d{1,7}\s*$/.test(text) && Number(text) >= 1 && Number(text) <= most
@@ -138,6 +154,7 @@ export function resultOf(recipe: Recipe): Written | null {
   switch (recipe.kind) {
     case 'merge': return `merge(${recipe.list}, ${recipe.other}, ${quote(recipe.keys.map(({ field, other }) => (field === other ? field : `${field} = ${other}`)).join(', '))}, ${quote(recipe.keep)})`
     case 'sums': return `group_sum(${recipe.list}, ${quote(recipe.by.join(', '))}, ${quote(recipe.sums.join(', '))})`
+    case 'share': return `share_out(${[recipe.list, recipe.amount, quote(recipe.field.trim()), ...(recipe.share === '' ? [] : [quote(recipe.share)]), ...(recipe.digits === '' ? [] : [recipe.digits])].join(', ')})`
     case 'days': return { each: recipe.list, fields: { [recipe.field]: `format_date(\${item.${recipe.field}}, ${[recipe.pattern, recipe.zone, recipe.language].filter(Boolean).map(quote).join(', ')})` } }
     case 'rows': return {
       rows_of: recipe.file, ...sheetOf(recipe), ...(recipe.header.trim() !== '' && { header: Number(recipe.header) }), ...(recipe.language !== '' && { language: recipe.language }),
@@ -200,6 +217,13 @@ export function recipeOf(result: unknown): Recipe | null {
     if (name === 'group_sum' && args.length === 3) {
       const [by, sums] = [namesIn(textIn(second)), namesIn(textIn(third))]
       return by && sums ? { kind: 'sums', list: written(first!), by, sums } : null
+    }
+    if (name === 'share_out' && args.length >= 3 && args.length <= 5) {
+      const [field, last] = [textIn(third), args.at(-1)!]
+      const digits = args.length > 3 && last.kind === 'literal' && last.type === 'whole' && /^[0-6]$/.test(last.value) ? last.value : ''
+      const between = args.slice(3, digits === '' ? undefined : -1)
+      const share = between.length === 0 ? '' : between.length === 1 ? textIn(between[0]) : null
+      return field !== null && isPartName(field) && share !== null && (share === '' ? between.length === 0 : PATH.test(share)) ? { kind: 'share', list: written(first!), amount: written(second!), share, field, digits } : null
     }
     return null
   }

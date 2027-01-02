@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CalendarDays, Combine, FileSpreadsheet, Pencil, Sigma, Trash2, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Combine, FileSpreadsheet, Pencil, PieChart, Sigma, Trash2, type LucideIcon } from 'lucide-react'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { resultsNow } from '@nexgile/agent-spec/forms'
@@ -31,7 +31,7 @@ import { NEW, RECIPE_KINDS, recipeOf, type Recipe, type RecipeKind, type Written
 import { rowsOfExamples, useExamples } from './use-examples'
 import { useValues, type TriesOf } from './use-values'
 
-const ICONS: Readonly<Record<RecipeKind, LucideIcon>> = { merge: Combine, sums: Sigma, days: CalendarDays, rows: FileSpreadsheet }
+const ICONS: Readonly<Record<RecipeKind, LucideIcon>> = { merge: Combine, sums: Sigma, share: PieChart, days: CalendarDays, rows: FileSpreadsheet }
 /** One that this version of the page has kept. */
 const isDraft = (kept: unknown): kept is Draft =>
   isGroup(kept) && typeof kept.name === 'string' && isGroup(kept.recipe) && Object.hasOwn(NEW, String(kept.recipe.kind)) && Object.entries(NEW[kept.recipe.kind as RecipeKind]).every(([name, value]) => typeof (kept.recipe as Record<string, unknown>)[name] === typeof value)
