@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { useMemo, useEffect, useRef, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ToolDisplayMeta, AnnotationV1, MessageReaction } from '@nexgile/core'
+import { withLeftOutIn } from '@nexgile/shared/databases/left-out-words'
 import { isParentTaskTool } from '@nexgile/shared/utils/toolNames'
 import { motion, AnimatePresence } from 'motion/react'
 import { FileDiff, ListTodo } from 'lucide-react'
@@ -699,7 +700,7 @@ function applyTextHighlightRange(
  * stream ends; blocks inserted while streaming fade in once (CSS @starting-style).
  */
 export function ResponseCard({
-  text,
+  text: written,
   isStreaming,
   streamStartTime,
   onOpenFile,
@@ -731,6 +732,8 @@ export function ResponseCard({
   reactions,
 }: ResponseCardProps) {
   const { t } = useTranslation()
+  // a workspace on a server writes this sentence in English: only the page knows who reads it
+  const text = useMemo(() => withLeftOutIn(written, count => t('dataAnswer.leftOut', { count })), [written, t])
   // Blocks fade in only once the card is on screen: a card that mounts mid-stream (session
   // switch, reload) shows its existing blocks at once (session switch is instant, spec §6.3).
   const hasMountedRef = useRef(false)

@@ -15,6 +15,7 @@ import { parseMcpToolName } from '@nexgile/shared/agent/tool-categories'
 import { ANSWER_BLOCK, type AnswerCard, type AnswerSource, isNumberText, shortId } from '@nexgile/shared/databases'
 import { GivenNumbers } from '@nexgile/shared/databases/given-numbers'
 import { isTextWrittenDown, isWrittenDown } from '@nexgile/shared/databases/model-words'
+import { leftOutInEnglish } from '@nexgile/shared/databases/left-out-words'
 import { isCompanyMapOffered } from '@nexgile/shared/databases/offered'
 import { type BlockIs, type LeftOut, OnlyGiven, onlyGiven } from '@nexgile/shared/databases/only-given'
 import { i18n } from '@nexgile/shared/i18n/instance'
@@ -236,9 +237,9 @@ function leftOut(watch: Watch, left: LeftOut): void {
   watch.left.count += left.count
   for (const number of left.numbers) if (watch.left.numbers.length < MOST_NUMBERS && !watch.left.numbers.includes(number)) watch.left.numbers.push(number)
 }
-/** What the person reads where something is missing. */
+/** What the person reads where something is missing. A workspace on a server says it in English, and the page in the language of whoever reads it (`withLeftOutIn`). */
 function sentenceFor(count: number): string {
-  const english = count === 1 ? 'One sentence was left out here: it had a number that no source gave.' : `${count} sentences were left out here: they had numbers that no source gave.`
+  const english = leftOutInEnglish(count)
   if (!i18n.isInitialized) return english
   const said = i18n.t('dataAnswer.leftOut', { count, lng: getPersistedUiLanguage() ?? 'en', defaultValue: english })
   return typeof said === 'string' && said ? said : english
