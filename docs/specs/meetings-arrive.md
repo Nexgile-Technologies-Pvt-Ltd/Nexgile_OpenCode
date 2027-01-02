@@ -101,6 +101,7 @@ When you leave the organisation or the project, nothing more comes by your choic
 | It was deleted there | The meeting or its transcript was deleted before it came here. |
 | It was deleted here for good | Somebody had this meeting deleted here for legal reasons. |
 | The connection is paused | An Owner or Admin paused it. What ended in the last 14 days comes once it goes on. |
+| You can only read in this project | Your role changed, or the system that the project describes was switched off. In the second case your meetings come once the project is opened again. |
 | Your sign-in there has ended | The place does not take it any more. Sign in again: what ended in the last 14 days comes afterwards. |
 
 When nothing comes at all, the line under the place says why:

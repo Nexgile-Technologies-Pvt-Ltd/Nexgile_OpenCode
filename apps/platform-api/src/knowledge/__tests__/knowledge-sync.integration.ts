@@ -24,6 +24,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import type { OrgTx } from '@nexgile/db'
 import { LATE_STATISTICS, lateStatistics } from '@nexgile/db/src/testing.ts'
 import { KnowledgeSourceList, KnowledgeSourceResult, type KnowledgeSource } from '@nexgile/platform-client'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { Lifecycle } from '../../lifecycle.ts'
 import { JobRegistry } from '../../jobs/registry.ts'
@@ -881,6 +882,36 @@ describe('the schedule', () => {
       expect([(await lastRun(id)).state, m.reads]).toEqual(['stopped', []])
       expect((await sync(id, { deps })).run).toMatchObject({ state: 'done', added: 3 })
       m.forget()
+    }
+  })
+
+  test('a run stops when its project is archived or its system switched off meanwhile; no other begins until it is open again (#2541)', async () => {
+    const m = new MemoryConnector('shut').put(...originals(3))
+    const deps = depsWith([m])
+    const archive = async () => {
+      await w.t.admin`update spec_projects set archived_at = now() where id = ${project}`
+      return async () => void (await w.t.admin`update spec_projects set archived_at = null where id = ${project}`)
+    }
+    for (const close of [archive, () => switchOff(w.t.admin, A, project)]) {
+      const id = await connected({ kind: 'shut' })
+      await w.t.admin`update knowledge_sources set next_sync_at = ${new Date(w.clock.now + 60_000)} where id = ${id}`
+      await start(id)
+      await runJob((await nextJob(id))!, { deps })
+      const open = await close()
+      try {
+        expect(await drain(id, { deps })).toEqual(['stopped'])
+        expect([(await lastRun(id)).state, m.reads]).toEqual(['stopped', []])
+        w.clock.now += 48 * 60 * 60_000
+        expect((await due(deps)).started).toBe(0)
+      } finally {
+        await open()
+      }
+      // by itself: the time of the next run passed meanwhile
+      expect((await due(deps)).started).toBe(1)
+      await drain(id, { deps })
+      expect(await lastRun(id)).toMatchObject({ state: 'done', added: 3 })
+      m.forget()
+      await clearSources()
     }
   })
 

@@ -56,7 +56,12 @@ From then on
   job of theirs;
 - **nothing comes in from outside**: it takes no feedback and its public form answers like one that is off, tickets of [Jira](jira.md) are neither read nor
   written, and pull requests move no work item. A pull request with the label for [urgent fixes](urgent-fixes.md) is recorded in the next project that is
-  connected to the same repository. Files of a connected folder are still kept up to date, until you disconnect it;
+  connected to the same repository. No project of Jira or another tracker and no file of [Figma](connect-figma.md) can be added there. Those that are
+  connected are not read any more, and they can be removed;
+- **its [knowledge](knowledge.md) stays as it was on that day**: the files of its connected folders are kept, and nothing is copied again. Where the source
+  says [who reads the copies](knowledge.md#who-reads-the-copies), it is still asked every day, so a file that is deleted there opens for nobody any more. An
+  Owner or Admin of the organisation who wants to keep such files chooses the people who read them before the folder is deleted. Sources that
+  [the organisation shares](share-a-source.md) go on, as they are not the project's. [Meetings](meetings-arrive.md) that somebody chose for it do not come;
 - **nobody is reminded of what waits there**, because nobody can do it there: no notice about an approval step, an open point, an urgent fix, new code,
   a fix on a release branch, an idea put off until a day or a request to another project. Rounds of questions stay open, and the regulations it was
   measured against are not looked at again. For the same reason **Waits for you** and the numbers in the menu are empty there, a page shows no

@@ -11,7 +11,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { TRACKER_SYNC_LIMITS, TrackerWebhookMade } from '@nexgile/platform-client'
 import { createHmac } from 'node:crypto'
 import type { JiraMessage } from '../../../../test/fakes/fake-jira.ts'
-import { A, add, app, call, capture, clear, closeWorld, cloud, connect, connections, drain, openWorld, own, P, reader, server, tokens, w, type Job } from '../../__tests__/trackers-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
+import { A, add, app, call, capture, clear, closeWorld, cloud, connect, connections, drain, items, openWorld, own, P, project, reader, server, tokens, w, type Job } from '../../__tests__/trackers-world.ts'
 import { lookAfterWebhooks, type LookResult } from '../hooks.ts'
 import { TRACKER_HEAR_JOB } from '../queue.ts'
 import { bring, checks, clearItems, history, hookByHand, item, minute, read, runSyncJob, set, settings, settleAll, syncing, syncPath, untilRead } from './sync-world.ts'
@@ -268,6 +269,39 @@ describe('messages', () => {
     syncing.on = true
     await untilRead(id)
     expect((await read(mine[0]!)).title).toBe('Switched')
+  })
+
+  test('RPL-9: nor while the system of its project is switched off, and a job that waits already reads nothing', async () => {
+    const { id, keys, mine } = await told()
+    cloud.change(keys[0]!, { title: 'Just before' })
+    for (const m of cloud.messages()) await bring(m)
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      server.forget()
+      expect(await settleAll()).toEqual(['stopped'])
+      cloud.change(keys[0]!, { title: 'After' })
+      for (const m of cloud.messages()) expect((await bring(m)).status).toBe(202)
+      expect(await hearJobs()).toEqual([])
+      expect([server.requests, (await read(mine[0]!)).title]).toEqual([0, 'Ticket 1'])
+    } finally {
+      await turnOn()
+    }
+    await untilRead(id)
+    expect((await read(mine[0]!)).title).toBe('After')
+    // while Jira is being asked: what it answers does not come in
+    cloud.change(keys[0]!, { title: 'On its way' })
+    for (const m of cloud.messages()) await bring(m)
+    const before = await items(id)
+    server.fail({ path: '/search/jql' }, { kind: 'slow', ms: 300 })
+    const asked = settleAll()
+    await Bun.sleep(150)
+    const again = await switchOff(w.t.admin, A, project)
+    try {
+      expect(await asked).toEqual(['stopped'])
+      expect(await items(id)).toEqual(before)
+    } finally {
+      await again()
+    }
   })
 
   test('a Jira that wants us to wait gets no request before its time; one that stays away is left to the questions', async () => {

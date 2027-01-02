@@ -11,7 +11,8 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
-import { A, app, capture, clear, closeWorld, cloud, openWorld, own, P, server, w } from '../../__tests__/trackers-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
+import { A, app, capture, clear, closeWorld, cloud, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
 import { TRACKER_SEND_JOB } from '../queue.ts'
 import { clearItems, history, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
 import { changesOf, HERE, minutes, runJob, sending, sends, settle, shop, start, started, stop, ticketPath, told, writerIn, writerTokens } from './send-world.ts'
@@ -53,6 +54,27 @@ describe('a test, Start and Stop', () => {
     await minutes(id, 12)
     expect(cloud.writes).toHaveLength(2)
     expect(await history(items[0]!, 'tracker')).toEqual([])
+  })
+
+  test('RPL-9: in a project whose system was switched off nothing starts and nothing is tried again; Stop is taken', async () => {
+    writerIn(cloud)
+    const { id, keys } = await shop([{ title: 'Refunds' }], { title: 'nexgile' })
+    await started(id)
+    await settle()
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      const writes = cloud.writes.length
+      for (const answer of [await start(id), await retryAll(id)]) expect([answer.status, answer.body.error.code, answer.body.error.details]).toEqual([403, 'forbidden', { reason: 'project_read_only' }])
+      cloud.change(keys[0]!, { title: 'Changed there' })
+      await minutes(id, 12)
+      expect(cloud.writes).toHaveLength(writes)
+      expect((await settings(id)).sending!.on).toBe(true)
+      expect((await stop(id)).sending!.on).toBe(false)
+      expect((await start(id)).status).toBe(403)
+    } finally {
+      await turnOn()
+    }
+    expect((await started(id)).sending!.on).toBe(true)
   })
 
   test('before the two are kept in step the test says what the first sending would be, and one Start turns both on', async () => {

@@ -7,6 +7,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { ARRIVING_MEETING_LIMITS, type ArrivingMeetingRefusal, type ArrivingMeetingState, type KnowledgeFileMeeting, type MeetingChoiceKind, type MeetingConnectionKind } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { readOnlyRow } from '../../specs/authz.ts'
 
 const L = ARRIVING_MEETING_LIMITS
 const DAY_MS = 86_400_000
@@ -87,13 +88,21 @@ export interface ChoiceRow {
 const CHOICE = (tx: OrgTx) => tx.fragment`c.id, c.project_id as "projectId", c.connection_id as "connectionId", c.kind, c.series_key as "seriesKey", c.name, c.is_private as "isPrivate",
   c.agreed_at as "agreedAt", c.outside_agreed_at as "outsideAgreedAt", c.created_at as "createdAt"`
 
-/** The person's choices: in one project, or at one place in all that are not archived. */
+/** The person's choices: in one project, or at one place in all that are neither archived nor read only (RPL-9). */
 export async function choicesOf(tx: OrgTx, userId: string, at: { projectId: string } | { connectionId: string }): Promise<ChoiceRow[]> {
   const { projectId = null, connectionId = null } = at as { projectId?: string; connectionId?: string }
   return tx.named('knowledge.meetings.choices')<ChoiceRow>`
     select ${CHOICE(tx)} from meeting_choices c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id
-    where c.org_id = ${tx.orgId} and c.user_id = ${userId} and (${projectId}::uuid is null or c.project_id = ${projectId}::uuid) and (${connectionId}::uuid is null or (c.connection_id = ${connectionId}::uuid and p.archived_at is null))
+    where c.org_id = ${tx.orgId} and c.user_id = ${userId} and (${projectId}::uuid is null or c.project_id = ${projectId}::uuid) and (${connectionId}::uuid is null or (c.connection_id = ${connectionId}::uuid and p.archived_at is null and not ${readOnlyRow(tx)}))
     order by c.created_at, c.id`
+}
+
+/** Whether the person chose some at the place for a project that is archived or read only, and may be opened again. */
+export async function hasRestingChoice(tx: OrgTx, userId: string, connectionId: string): Promise<boolean> {
+  const rows = await tx.named('knowledge.meetings.resting')`
+    select 1 from meeting_choices c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id
+    where c.org_id = ${tx.orgId} and c.user_id = ${userId} and c.connection_id = ${connectionId} and (p.archived_at is not null or ${readOnlyRow(tx)}) limit 1`
+  return rows.length > 0
 }
 
 /** For the link of a notice. */
@@ -199,10 +208,13 @@ export async function knownArrivals(tx: OrgTx, userId: string, connectionId: str
   return new Set(rows.map((r) => r.key))
 }
 
+/** What comes for a project that is read only waits until that is opened again (RPL-9). */
+const IS_OPEN = (tx: OrgTx) => tx.fragment`not exists (select 1 from spec_projects p where p.org_id = a.org_id and p.id = a.project_id and ${readOnlyRow(tx)})`
+
 /** The meetings whose transcript is waited for and is to be asked for now; also of those that could not be had, when somebody there may have mended it (SWI-3). */
 export async function waitingArrivals(tx: OrgTx, userId: string, connectionId: string, now: Date, limit: number): Promise<ArrivalRow[]> {
   return tx.named('knowledge.meetings.waiting')<ArrivalRow>`
-    select ${ARRIVAL(tx)} from meeting_arrivals a where a.org_id = ${tx.orgId} and a.user_id = ${userId} and a.connection_id = ${connectionId} and a.state in ('waiting', 'refused') and a.next_try_at <= ${now}
+    select ${ARRIVAL(tx)} from meeting_arrivals a where a.org_id = ${tx.orgId} and a.user_id = ${userId} and a.connection_id = ${connectionId} and a.state in ('waiting', 'refused') and a.next_try_at <= ${now} and ${IS_OPEN(tx)}
     order by a.next_try_at, a.ended_at, a.id limit ${limit}`
 }
 
@@ -247,7 +259,7 @@ export async function forgetOld(tx: OrgTx, userId: string, connectionId: string,
 export async function toHaveRead(tx: OrgTx, userId: string, connectionId: string, limit: number): Promise<{ ready: ArrivalRow[]; coming: boolean }> {
   const rows = await tx.named('knowledge.meetings.to_read_out')<ArrivalRow & { status: string | null }>`
     select r.*, (select f.status from knowledge_files f where f.org_id = ${tx.orgId} and f.id = r."fileId") as status
-    from (select ${ARRIVAL(tx)} from meeting_arrivals a where a.org_id = ${tx.orgId} and a.user_id = ${userId} and a.connection_id = ${connectionId} and a.state = 'taken' and not a.is_private and a.read_at is null and ${IS_HERE(tx)}
+    from (select ${ARRIVAL(tx)} from meeting_arrivals a where a.org_id = ${tx.orgId} and a.user_id = ${userId} and a.connection_id = ${connectionId} and a.state = 'taken' and not a.is_private and a.read_at is null and ${IS_OPEN(tx)} and ${IS_HERE(tx)}
       order by a.ended_at desc, a.id limit ${limit}) r`
   return { ready: rows.filter((r) => r.status === 'ready'), coming: rows.some((r) => r.status === null || r.status === 'uploading' || r.status === 'processing') }
 }

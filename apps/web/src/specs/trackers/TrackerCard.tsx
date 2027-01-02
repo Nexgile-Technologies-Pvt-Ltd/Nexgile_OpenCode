@@ -14,7 +14,7 @@ import { TRACKER_COMMENT_LEFT_OUT, type Tracker, type TrackerDetail, type Tracke
 import { formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { TONES } from '../knowledge/model'
+import { RESTS, TONES } from '../knowledge/model'
 import { whenWords } from '../knowledge/sources-model'
 import type { SpecsProblem } from '../specs-errors'
 import { CATEGORY_KEYS, COMMENT_OUT_KEYS, commentReadingKeys, didWords, failure, PHASE_HINTS, PHASE_WORDS, phaseOf, progressOf, projectHref, waitKey } from './model'
@@ -27,6 +27,8 @@ export interface TrackerCardProps {
   locale: string
   now: number
   canManage: boolean
+  /** The project can only be read: it can be removed there, and nothing else. */
+  isOnlyRead?: boolean
   /** The action that runs now; the card's others wait. */
   running: TrackerAction | null
   problem: SpecsProblem | null
@@ -50,12 +52,14 @@ export function TrackerCard(p: TrackerCardProps) {
   const { tracker, locale, now } = p
   const { run } = tracker
   const phase = phaseOf(tracker)
-  const status = PHASE_WORDS[phase]
-  const hint = PHASE_HINTS[phase]
+  // nothing is read there, whatever the last reading did
+  const rests = p.isOnlyRead === true && tracker.state !== 'disconnected'
+  const status = rests ? RESTS : PHASE_WORDS[phase]
+  const hint = rests ? null : PHASE_HINTS[phase]
   const href = projectHref(tracker)
   const count = (n: number) => ({ count: n, number: formatNumber(n, { locale }) })
   const when = (iso: string) => whenWords(iso, now, locale)
-  const open = run !== null && run.finishedAt === null && tracker.state === 'active'
+  const open = !rests && run !== null && run.finishedAt === null && tracker.state === 'active'
   // What the account saw at the last reading. A ticket that Nexgile made since then is seen by it too, and an account whose project was removed sees nothing here.
   const seen = tracker.seen === null || tracker.state === 'disconnected' ? null : Math.max(tracker.seen, tracker.tickets)
   const button = (action: TrackerAction, label: string, off = false, danger = false) => (
@@ -98,7 +102,7 @@ export function TrackerCard(p: TrackerCardProps) {
           {t(waitKey(run.waiting.reason), { when: when(run.waiting.until) })} {run.read > 0 && t('specs.trackers.wait.soFar', count(run.read))}
         </p>
       )}
-      {phase === 'failed' && run && (
+      {phase === 'failed' && !rests && run && (
         <p className="text-label-sm text-destructive wrap-anywhere" data-tracker-failed={run.errorCode ?? ''}>
           {t(failure(run.errorCode, tracker.kind).key, formatted(failure(run.errorCode, tracker.kind).values, locale))} {t(failure(run.errorCode, tracker.kind).connection ? 'specs.trackers.failed.connectionStays' : 'specs.trackers.failed.stays')}
         </p>
@@ -114,7 +118,7 @@ export function TrackerCard(p: TrackerCardProps) {
           {tracker.lastReadAt ? when(tracker.lastReadAt) : t('specs.trackers.never')}
           {phase === 'ready' && run && <span className="text-foreground/70" data-tracker-did="">{didOf(run)}</span>}
         </Fact>
-        {tracker.state === 'active' && !open && tracker.nextReadAt && (
+        {tracker.state === 'active' && !open && !rests && tracker.nextReadAt && (
           <Fact label={t('specs.trackers.nextRead')}>{Date.parse(tracker.nextReadAt) > now ? when(tracker.nextReadAt) : t('specs.trackers.soon')}</Fact>
         )}
       </dl>
@@ -122,16 +126,16 @@ export function TrackerCard(p: TrackerCardProps) {
       {run !== null && run.refused > 0 && <p className="text-label-sm text-foreground/70" data-tracker-refused={run.refused}>{t('specs.trackers.refused', count(run.refused))}</p>}
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {p.canManage && (
+        {p.canManage && !p.isOnlyRead && (
           <>
             {tracker.state === 'active' && button('read', t(p.running === 'read' ? 'specs.trackers.starting' : 'specs.trackers.readNow'), open)}
             {tracker.state !== 'disconnected' && button('fields', t('specs.trackers.fields.button'))}
             {tracker.state !== 'disconnected' && p.commentsOn && button('comments', t('specs.trackers.comments.button'))}
             {(tracker.state === 'active' || tracker.state === 'connection_paused') && button('pause', t('specs.trackers.pause'))}
             {tracker.state === 'paused' && button('resume', t('specs.trackers.resume'))}
-            {button('remove', t(tracker.state === 'disconnected' ? 'specs.trackers.deleteCopy' : 'specs.trackers.remove'), false, true)}
           </>
         )}
+        {p.canManage && button('remove', t(tracker.state === 'disconnected' ? 'specs.trackers.deleteCopy' : 'specs.trackers.remove'), false, true)}
         {p.importButton}
         <ShellLink href={p.mappingHref} className="inline-flex min-h-9 items-center text-label-sm font-medium underline underline-offset-2" aria-label={t('specs.trackers.mapping.linkOf', { project: tracker.name })} data-tracker-mapping-link="">
           {t('specs.trackers.mapping.link')}

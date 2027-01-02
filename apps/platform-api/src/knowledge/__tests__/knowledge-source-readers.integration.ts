@@ -11,6 +11,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import type { ApiError } from '../../http/errors.ts'
 import { knowledgeFileScope, readableKnowledgeFiles } from '../authz.ts'
@@ -605,6 +606,23 @@ describe('the daily reading', () => {
     w.clock.now += 601_000
     expect(await opens(P.viewer, ids.pay!)).toBe(200)
     expect(asked()).toEqual(['pay'])
+  })
+
+  test('RPL-9: the source of a project whose system was switched off rests, but who may read its files is asked as before: they stay open, and a right that is taken away there counts', async () => {
+    m.put(doc('pay'), doc('plan'))
+    says({ pay: only(them('viewer')), plan: only(them('viewer')) })
+    const { sourceId } = await copied()
+    await reads()
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      says({ pay: only(them('editor')), plan: only(them('viewer')) })
+      await later(sourceId, 18 * 60 + 1)
+      expect(await reads()).toEqual(['done'])
+      expect(asked()).toEqual(['pay', 'plan'])
+      expect(await listed(P.viewer)).toEqual(['plan.md'])
+    } finally {
+      await turnOn()
+    }
   })
 
   test('a paused source is not asked, and its files close after a day', async () => {

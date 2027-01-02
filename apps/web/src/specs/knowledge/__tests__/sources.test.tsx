@@ -187,6 +187,21 @@ describe("a source's row", () => {
     expect(answered).not.toContain('The last sync')
   })
 
+  test('RPL-9: in a project that can only be read it rests, whatever was last; who reads the copies can be changed, and nothing else', () => {
+    const readers = { rule: 'source', you: 'yes', people: null, all: { files: 3, closed: 0, unread: 0 }, notCheckedSince: null } as unknown as ConnectedSource['readers']
+    const as = { isOnlyRead: true, canManage: false, canDecide: false, canConnect: true, canKeepText: true, onOriginals: () => undefined } as const
+    for (const s of [source({}, { readers }), source({ run: run({ state: 'failed', errorCode: 'credential_refused' }), failedRuns: 3 }, { readers }), source({ run: run({ state: 'listing', finishedAt: null }) }, { readers }), source({}, { readers, state: 'paused' })]) {
+      const html = row(s, as)
+      expect(/data-knowledge-connected-status="">([^<]*)</.exec(html)![1]).toBe('Rests: read only')
+      expect(html).toContain('data-knowledge-readers-change')
+      for (const gone of ['data-knowledge-change', 'data-knowledge-connected-failed', 'data-knowledge-connected-progress', 'data-knowledge-connected-wait', 'data-knowledge-originals-change']) expect([gone, html.includes(gone)]).toEqual([gone, false])
+      for (const words of ['Next sync', 'every hour', 'Every hour']) expect(html).not.toContain(words)
+    }
+    // one that is cut off from its system still says that
+    expect(row(source({}, { readers, state: 'disconnected' }), as)).not.toContain('Rests: read only')
+    expect(row(source({}, { readers }), { ...as, isOnlyRead: false })).toContain('data-knowledge-change')
+  })
+
   test('while it lists it says how many it found; while it copies it shows how far it is', () => {
     const listing = row(source({ run: open('listing', { listed: 12_400 }), syncedAt: null }))
     expect(textOf(listing)).toContain('Reading the list of files: 12,400 so far')

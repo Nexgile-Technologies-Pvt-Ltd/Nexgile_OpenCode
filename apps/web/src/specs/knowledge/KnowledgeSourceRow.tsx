@@ -31,7 +31,7 @@ import type { SpecsProblem } from '../specs-errors'
 import { ClosedFiles } from './ClosedFiles'
 import { OriginalLink } from './FileSource'
 import { SourceTrust } from './FileTrust'
-import { TONES } from './model'
+import { RESTS, TONES } from './model'
 import { rowReaders, standKey, systemOf } from './readers-model'
 import { deleteAfterKey } from './removal-model'
 import { sharedWords, throughWords } from './sharing-model'
@@ -49,6 +49,8 @@ export interface KnowledgeSourceRowProps {
   canDecide: boolean
   /** May choose what a connection copies here, say who reads it, and see which files nobody reads. */
   canConnect: boolean
+  /** RPL-9: the project can only be read. Nothing is copied any more; who reads what is here is still said. */
+  isOnlyRead?: boolean
   /** SRC-19: files that are gone at a source can be deleted here (`specs.knowledge_removals`). */
   canDelete?: boolean
   /** SRC-8: a source of the organisation is shared with projects here (`specs.knowledge_shared_sources`). */
@@ -97,9 +99,10 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
   const { source, now, locale } = p
   const { sync } = source
   const phase = phaseOf(source, now)
-  const status = phaseWords(phase)
-  const open = openRun(source)
-  const wait = waitingUntil(source, now)
+  const rests = p.isOnlyRead === true && !isLetGo(source)
+  const status = rests ? RESTS : phaseWords(phase)
+  const open = rests ? null : openRun(source)
+  const wait = rests ? null : waitingUntil(source, now)
   const number = (n: number) => formatNumber(n, { locale })
   const when = (iso: string) => whenWords(iso, now, locale)
   const every = everyWords(sync.everyMinutes)
@@ -141,8 +144,8 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
               t('specs.knowledge.sources.files', { count: files, number: number(files) }),
               ...(gone > 0 ? [t('specs.knowledge.sources.gone', { count: gone, number: number(gone) })] : []),
               sync.syncedAt ? t('specs.knowledge.sources.syncedAt', { when: when(sync.syncedAt) }) : t('specs.knowledge.sources.neverSynced'),
-              ...(open || counts || source.state !== 'active' || !sync.nextAt ? [] : [Date.parse(sync.nextAt) > now ? t('specs.knowledge.sources.nextAt', { when: when(sync.nextAt) }) : t('specs.knowledge.sources.nextSoon')]),
-              ...(p.canManage || isLetGo(source) ? [] : [t(every.key, { count: every.count })]),
+              ...(open || counts || rests || source.state !== 'active' || !sync.nextAt ? [] : [Date.parse(sync.nextAt) > now ? t('specs.knowledge.sources.nextAt', { when: when(sync.nextAt) }) : t('specs.knowledge.sources.nextSoon')]),
+              ...(p.canManage || rests || isLetGo(source) ? [] : [t(every.key, { count: every.count })]),
               ...(through ? [t(through.key, through.values)] : []),
             ].join(' · ')}
           </p>
@@ -250,7 +253,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           {p.canConnect && readers.all && <ClosedFiles source={source} orgId={p.orgId} count={readers.all.closed} client={p.client} />}
         </div>
       )}
-      {counts && !wait && (
+      {counts && !rests && !wait && (
         <p className="break-words text-label-sm" data-knowledge-connected-count={phase}>
           {/* SRC-6: the number is null for somebody who may read only some of the files */}
           {listed === null
@@ -274,13 +277,13 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           )}
         </div>
       )}
-      {(wait || sync.relayAwaySince) && (
+      {(wait || (sync.relayAwaySince && !rests)) && (
         <p className="break-words text-label-sm" data-knowledge-connected-wait="">
           {sync.relayAwaySince ? t('specs.knowledge.sources.relayAway', { source: source.name, when: when(sync.relayAwaySince) }) : t('specs.knowledge.sources.waitUntil', { source: source.name, when: when(wait!) })}
         </p>
       )}
 
-      {phase === 'failed' && sync.run && (
+      {phase === 'failed' && !rests && sync.run && (
         <p className="break-words text-label-sm text-destructive" data-knowledge-connected-failed={sync.run.errorCode ?? ''}>
           {t(runErrorKey(sync.run.errorCode))} {sync.failedRuns > 1 && `${t('specs.knowledge.sources.failedRuns', { count: sync.failedRuns, number: number(sync.failedRuns) })} `}
           {t('specs.knowledge.sources.failedStays')}
@@ -288,7 +291,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
       )}
       {phase === 'synced' && sync.run && <LastRun run={sync.run} locale={locale} />}
 
-      {sync.withdrawal && <Question {...p} id={id} />}
+      {sync.withdrawal && !rests && <Question {...p} id={id} />}
 
       {sync.notCopied !== null && sync.notCopied > 0 && !isLetGo(source) && (
         <div className="flex min-w-0 flex-col gap-2">
@@ -328,8 +331,8 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
       )}
       {!isLetGo(source) && <SourceDeletion source={source} locale={locale} canDecide={p.canDecide} on={p.canDelete ?? false} busy={p.busy} onSet={(days) => p.onDeleteAfter?.(days)} />}
       <SourceTrust source={source} busy={p.busy} {...(p.onTrust ? { onSet: p.onTrust } : {})} />
-      {!isLetGo(source) && <SourceOriginals source={source} locale={locale} system={system} canChange={p.canConnect && p.onOriginals !== undefined} on={p.canKeepText ?? false} busy={p.busy} onSet={(originals) => p.onOriginals?.(originals)} />}
-      {p.canConnect && source.filterable && !isLetGo(source) && (
+      {!isLetGo(source) && <SourceOriginals source={source} locale={locale} system={system} canChange={p.canConnect && !rests && p.onOriginals !== undefined} on={p.canKeepText ?? false} busy={p.busy} onSet={(originals) => p.onOriginals?.(originals)} />}
+      {p.canConnect && source.filterable && !rests && !isLetGo(source) && (
         <div>
           {/* Two buttons, not one with other words: the focus of one does not stay on the other */}
           {counts ? (

@@ -93,6 +93,9 @@ export const TONES: Record<StatusTone, string> = {
   bad: 'border-destructive/40 text-destructive',
 }
 
+/** RPL-9: what comes from another system while the project can only be read. */
+export const RESTS = { key: 'specs.automations.state.projectReadOnly', tone: 'neutral' } as const satisfies { key: string; tone: StatusTone }
+
 /** The words of a file's status and how it looks. */
 export function statusWords(status: KnowledgeFile['status']): { key: string; tone: StatusTone } {
   switch (status) {

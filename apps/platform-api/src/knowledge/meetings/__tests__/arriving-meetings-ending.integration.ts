@@ -7,12 +7,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaul
 import { ARRIVING_MEETING_LIMITS, type KnowledgeConnection, MeetingsDisconnected, type MeetingConnectionKind } from '@nexgile/platform-client'
 import type { ExportPartContext } from '../../../privacy/index.ts'
 import { DEFAULT_SPECS_LIMITS, putMember } from '../../../specs/store.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { A, P, project, w } from '../../__tests__/sync-world.ts'
 import { DEFAULT_KNOWLEDGE_CONFIG } from '../../config.ts'
 import { arrivingMeetingsPart } from '../export.ts'
 import { lookForDue } from '../look.ts'
 import {
-  app, at, call, came, CARLA, choose, closeMeetingsWorld, connect, DAY, expectNoWord, fakes, held, HOUR, inbox, later, look, mia, mine, MINUTE, namesCame, nothingThere, off, ok, openMeetingsWorld, pass, PLACES, readings, refusal, server, shop, signedIn,
+  agent, answer, app, at, call, came, CARLA, choose, closeMeetingsWorld, connect, DAY, expectNoWord, fakes, held, HOUR, inbox, later, look, mia, mine, MINUTE, namesCame, nothingThere, off, ok, openMeetingsWorld, pass, PLACES, readings, refusal, server, shop, signedIn, SAID, T,
 } from './meetings-world.ts'
 
 setDefaultTimeout(120_000)
@@ -21,6 +22,7 @@ afterAll(closeMeetingsWorld)
 beforeEach(nothingThere)
 afterEach(() => {
   look.knowledge.config = DEFAULT_KNOWLEDGE_CONFIG
+  agent.answers = 'started'
   expectNoWord(['Weekly', 'Carla', 'customer.test', 'refund', 'made-up-meetings-secret'])
 })
 
@@ -264,6 +266,106 @@ describe('the person', () => {
   })
 })
 
+describe('RPL-9: the system of the project is switched off, so that it can only be read', () => {
+  test('nothing is asked and nothing comes, what was chosen can be ended and nothing more agreed; opened again, everything of the time between comes', async () => {
+    const { place, choice } = await ready()
+    held(place, 'Weekly asked', { with: [T.editor, CARLA] })
+    const late = held(place, 'Weekly late', { lines: null })
+    await pass(12)
+    const before = (await mine(P.editor)).waiting
+    expect(before.map((m) => [m.name, m.state])).toEqual([['Weekly asked', 'outside']])
+    expect(await recent()).toEqual([['Weekly late', 'waiting', null]])
+    const told = (await inbox(P.editor)).length
+
+    const open = await switchOff(w.t.admin, A, project)
+    try {
+      place.write(late, [...SAID])
+      held(place, 'Weekly between')
+      server.forget()
+      await pass(75)
+      expect(server.requests).toBe(0)
+      expect(await came()).toEqual([])
+      expect((await inbox(P.editor)).length).toBe(told)
+      const now = await mine(P.editor)
+      expect(now).toMatchObject({ mayAdd: false, mayKeep: false, choices: [{ id: choice.id }], waiting: [{ id: before[0]!.id, state: 'outside' }], recent: [{ name: 'Weekly late', state: 'waiting' }] })
+      // nothing more is agreed
+      for (const refused of [
+        await call(P.editor, 'PATCH', `${at()}/choices/${choice.id}`, { outsideKnow: true }),
+        await call(P.editor, 'PATCH', `${at()}/choices/${choice.id}`, { isPrivate: true }),
+        await choose(P.editor, words({ words: 'shop' })),
+        await answer(P.editor, before[0]!, { answer: 'take', everyoneKnows: true, outsideKnow: true }),
+      ]) expect([refused.status, refused.body.error.code]).toEqual([403, 'forbidden'])
+      // the other way it is
+      await w.t.admin`update meeting_choices set outside_agreed_at = now() where id = ${choice.id}`
+      expect(ok(await call(P.editor, 'PATCH', `${at()}/choices/${choice.id}`, { outsideKnow: false }))).toMatchObject({ outsideKnowAt: null })
+      ok(await answer(P.editor, before[0]!, { answer: 'leave' }))
+    } finally {
+      await open()
+    }
+    // nobody says so to the look, which is there again within the hour
+    await pass(62)
+    expect(await namesCame()).toEqual(['Meetings/Weekly between', 'Meetings/Weekly late'])
+
+    const again = await switchOff(w.t.admin, A, project)
+    try {
+      ok(await call(P.editor, 'DELETE', `${at()}/choices/${choice.id}`), 204)
+      await pass(75)
+      const [{ next }] = (await w.t.admin`select next_look_at as next from connected_system_people where connection_id = ${connection.id} and user_id = ${P.editor.userId}`) as [{ next: Date | null }]
+      expect(next).toBeNull()
+    } finally {
+      await again()
+    }
+  })
+
+  test('another project goes on, and what an agent would read waits too', async () => {
+    const { place } = await ready()
+    ok(await choose(P.editor, words(), shop), 201)
+    agent.answers = 'later'
+    held(place, 'Weekly read')
+    await pass(7)
+    expect([(await came()).length, (await came(shop)).length]).toEqual([1, 1])
+    readings.length = 0
+    const open = await switchOff(w.t.admin, A, project)
+    try {
+      agent.answers = 'started'
+      held(place, 'Weekly two')
+      await pass(12)
+      const here = new Set((await came()).map((f) => f.id))
+      expect([here.size, (await came(shop)).length]).toEqual([1, 2])
+      expect(readings.length).toBeGreaterThan(0)
+      expect(readings.filter((r) => here.has(r.fileId))).toEqual([])
+    } finally {
+      await open()
+    }
+    await pass(12)
+    const here = new Set((await came()).map((f) => f.id))
+    expect(readings.some((r) => here.has(r.fileId))).toBe(true)
+  })
+
+  test('in the middle of a look: the transcript that is on its way is not taken, and comes later', async () => {
+    for (const isPrivate of [false, true]) {
+      const { place, choice } = await ready('teams_meetings', { isPrivate })
+      const name = `Weekly ${isPrivate ? 'alone' : 'together'}`
+      const answers = fakes.handle.bind(fakes)
+      let open: (() => Promise<void>) | null = null
+      fakes.handle = async (request) => {
+        if (!open && request.url.href.includes('/content')) open = await switchOff(w.t.admin, A, project)
+        return answers(request)
+      }
+      held(place, name)
+      await pass(12)
+      fakes.handle = answers
+      expect(open).not.toBeNull()
+      expect((await came()).filter((f) => f.name.startsWith(name))).toEqual([])
+      expect(await recent()).toContainEqual([name, 'waiting', null])
+      await open!()
+      await pass(62)
+      expect(await recent()).toContainEqual([name, 'taken', null])
+      ok(await call(P.editor, 'DELETE', `${at()}/choices/${choice.id}`), 204)
+    }
+  })
+})
+
 test('the audit log says who agreed and when, and names no meeting and nobody in it', async () => {
   const before = { chosen: (await audits('specs.knowledge.meetings_chosen')).length, arrived: (await audits('specs.knowledge.meeting_arrived')).length }
   const { place, choice } = await ready('teams_meetings', { outsideKnow: true })
@@ -284,7 +386,7 @@ test('the audit log says who agreed and when, and names no meeting and nobody in
 test("a person's own export has what they chose and what became of each meeting, and nobody from outside by name", async () => {
   const { place } = await ready('google_meet', { isPrivate: true })
   const start = w.clock.now
-  held(place, 'Weekly', { series: 'weekly' })
+  held(place, 'Weekly')
   held(place, 'Weekly with a customer', { with: [CARLA] })
   await pass(12)
   const exportOf = async (who: { userId: string }) => {

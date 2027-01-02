@@ -6,6 +6,8 @@
  *
  * JSY-1.2: a mapping (mappings.ts) is seen with the project and kept by who manages it (`specs.project.manage`). It calls
  * nothing outside, so it goes on while the kill switch is off, for a copy that is there.
+ *
+ * RPL-9: a project that can only be read takes no tracker, and none of its trackers is changed or read there. One can be removed.
  */
 import type { SPECS_TRACKER_ROUTES } from '@nexgile/platform-client'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
@@ -16,7 +18,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../knowledge/connections/service.ts'
-import { registerSpecsResolver, SpecsForbidden, specsCheckOf } from '../specs/authz.ts'
+import { refuseReadOnly, registerSpecsResolver, SpecsForbidden, specsCheckOf } from '../specs/authz.ts'
 import { actorOf, projectResource, READS, traceProject } from '../specs/http.ts'
 import { commentsOnOf } from './comments.ts'
 import { TRACKERS_FLAG } from './read.ts'
@@ -48,10 +50,11 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
     traceProject(ctx, projectId)
     await check(orgScope(ctx).tx, actorOf(ctx), 'project.view', { projectId })
   }
-  const requireTracker = async (ctx: RequestContext, trackerId: string): Promise<void> => {
+  const requireTracker = async (ctx: RequestContext, trackerId: string): Promise<string> => {
     const row = await findTracker(orgScope(ctx).tx, trackerId)
     if (!row) throw new ApiError('not_found')
     await requireSight(ctx, row.projectId)
+    return row.projectId
   }
   const authz = { action: 'knowledge.connect', orgFrom: 'params.orgId' } as const
   const onLimitOf = (ctx: RequestContext) => (limit: string) => {
@@ -104,7 +107,10 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
         traceProject(ctx, params.projectId)
         return {
           tracker: await addTracker(trackers, callerOf(ctx, params.orgId), params.projectId, body, {
-            sees: (tx) => check(tx, actorOf(ctx), 'project.view', { projectId: params.projectId }),
+            sees: async (tx) => {
+              await check(tx, actorOf(ctx), 'project.view', { projectId: params.projectId })
+              await refuseReadOnly(tx, params.projectId)
+            },
             onLimit: onLimitOf(ctx),
           }),
         }
@@ -125,7 +131,7 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
       rateLimit: CHANGES,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params, body }) {
-        await requireTracker(ctx, params.trackerId)
+        await refuseReadOnly(orgScope(ctx).tx, await requireTracker(ctx, params.trackerId))
         return { tracker: await updateTracker(orgScope(ctx).tx, trackers, callerOf(ctx, params.orgId), params.trackerId, body) }
       },
     },
@@ -135,7 +141,7 @@ export function trackerHandlers(deps: AppDeps): Handlers<typeof SPECS_TRACKER_RO
       rateLimit: CHANGES,
       audit: { none: OWN_ROWS },
       async handle(ctx, { params }) {
-        await requireTracker(ctx, params.trackerId)
+        await refuseReadOnly(orgScope(ctx).tx, await requireTracker(ctx, params.trackerId))
         return { tracker: await readTracker(orgScope(ctx).tx, trackers, callerOf(ctx, params.orgId), params.trackerId) }
       },
     },

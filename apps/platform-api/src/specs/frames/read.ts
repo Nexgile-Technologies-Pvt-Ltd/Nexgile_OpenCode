@@ -29,6 +29,7 @@ import { SYNC_PLACES } from '../../knowledge/sync.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter } from '../../observability/metrics.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
+import { readOnlyRow } from '../authz.ts'
 import { tellOfChanges, type TellEnv } from '../source-changes/tell.ts'
 import type { FrameContent } from './content.ts'
 import { askFile, FigmaError, pictureAddresses, readFrames, readPicture, type FrameAnswer } from './figma.ts'
@@ -145,7 +146,7 @@ async function hold(tx: OrgTx, due: Due, now: Date): Promise<Held | null> {
     update figma_files set lease_until = ${until}, due_at = ${until}
     where org_id = ${tx.orgId} and id in (
       select m.id from figma_files m join spec_projects p on p.id = m.project_id and p.org_id = m.org_id
-      where m.org_id = ${tx.orgId} and m.connection_id = ${due.connectionId} and m.file_key = ${due.key} and m.removed_at is null and m.due_at is not null and p.archived_at is null
+      where m.org_id = ${tx.orgId} and m.connection_id = ${due.connectionId} and m.file_key = ${due.key} and m.removed_at is null and m.due_at is not null and p.archived_at is null and not ${readOnlyRow(tx)}
         and (m.lease_until is null or m.lease_until <= ${now}) and (m.wait_until is null or m.wait_until <= ${now})
       order by m.id for update of m skip locked)
     returning id, file_version as "fileVersion", failures`
@@ -281,7 +282,7 @@ async function dueFiles(db: Db, now: Date, leaveOut: readonly string[]): Promise
       select m.org_id as "orgId", m.connection_id as "connectionId", m.file_key as key
       from figma_files m join knowledge_connections c on c.id = m.connection_id and c.org_id = m.org_id join organizations o on o.id = m.org_id join spec_projects p on p.id = m.project_id and p.org_id = m.org_id
       where m.due_at <= ${now} and m.connection_id is not null and m.removed_at is null and (m.lease_until is null or m.lease_until <= ${now}) and (m.wait_until is null or m.wait_until <= ${now})
-        and c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.archived_at is null and m.org_id <> all(${uuidArray(leaveOut)}::uuid[])
+        and c.state <> 'paused' and o.deleted_at is null and o.suspended_at is null and o.key_locked_at is null and p.archived_at is null and not ${readOnlyRow(tx)} and m.org_id <> all(${uuidArray(leaveOut)}::uuid[])
       group by 1, 2, 3 order by min(m.due_at) limit ${DUE_AT_ONCE}`,
     { name: 'specs.figma.due' },
   )

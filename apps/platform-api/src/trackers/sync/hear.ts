@@ -14,6 +14,7 @@ import { ConnectionProblem } from '../../knowledge/connections/kinds.ts'
 import { noteConnection, openConnection, type ConnectionDeps } from '../../knowledge/connections/service.ts'
 import type { ConnectionSession } from '../../knowledge/connections/session.ts'
 import { personalDataOn, personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
+import { findOpenProject } from '../../specs/authz.ts'
 import type { LabelsPutOn, TrackerClient } from '../client.ts'
 import { TrackerError } from '../errors.ts'
 import { commentRuleOf, readingOf } from '../comments.ts'
@@ -79,7 +80,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
 
     const ready = await inTx('hear_take', async (tx) => {
       const tracker = await findTracker(tx, trackerId)
-      if (!tracker || tracker.state !== 'active' || !tracker.connectionId || !(await syncOf(tx, trackerId)).on) return null
+      if (!tracker || tracker.state !== 'active' || !tracker.connectionId || !(await syncOf(tx, trackerId)).on || !(await findOpenProject(tx, tracker.projectId))) return null
       return { tracker, held: await heldUntil(tx, tracker, ctx.now(), null), policy: personalDataOn(orgId) ? await personalDataPolicy(tx) : null }
     })
     if (!ready || !deps.apply.enabled(orgId)) return stop('off')
@@ -90,7 +91,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       const client = await openClient(tracker)
       for (;;) {
         const named = await inTx('hints', (tx) => hints(tx, trackerId, READ_NOW))
-        if (named.length > 0) await readThese(client, tracker, named, policy)
+        if (named.length > 0 && !(await readThese(client, tracker, named, policy))) return stop('off')
         const applied = await applyTickets(deps.apply, { ...ctx, orgId }, trackerId)
         if (applied.results.failed > 0) ctx.log.warn('Work items could not be changed as their tickets say', { event: 'trackers.hear_failed', tracker_id: trackerId, pairs: applied.results.failed })
         const over = ctx.signal.aborted || performance.now() >= until
@@ -131,7 +132,8 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       }
     }
 
-    async function readThese(client: Awaited<ReturnType<typeof openClient>>, of: TrackerRow, named: Awaited<ReturnType<typeof hints>>, hide: PersonalDataPolicy | null) {
+    /** False when the project was closed while the tracker was asked: nothing is stored then. */
+    async function readThese(client: Awaited<ReturnType<typeof openClient>>, of: TrackerRow, named: Awaited<ReturnType<typeof hints>>, hide: PersonalDataPolicy | null): Promise<boolean> {
       const asked = ctx.now()
       const on = deps.comments(orgId)
       const comments = on && readingOf(of.config) !== 'none'
@@ -146,6 +148,7 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
       const rows = tickets.map((t) => rowOf(withFormerKeys(t, of), hide, commentRuleOf(of.config)))
       const stored = await inTx('heard', async (tx) => {
         await holdTracker(tx, of.id)
+        if (!(await findOpenProject(tx, of.projectId))) return null
         for (const [id, asked] of asks) await answerLabeled(tx, of.id, id, asked, histories.get(id)!)
         const counts = await storeTickets(tx, of.id, rows, ctx.now())
         await noteRead(tx, of, tickets, ctx.now())
@@ -155,7 +158,9 @@ export function createHearHandler(deps: HearDeps, options: HearOptions = {}) {
         await forgetHints(tx, of.id, named)
         return { ...counts, gone }
       })
+      if (!stored) return false
       for (const result of ['added', 'changed', 'unchanged', 'refused', 'gone'] as const) if (stored[result] > 0) deps.metrics?.tickets.inc({ result }, stored[result])
+      return true
     }
   }
 }

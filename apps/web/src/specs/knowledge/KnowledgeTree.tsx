@@ -38,7 +38,7 @@ export interface KnowledgeFilter {
 export const isFiltering = ({ text, only }: KnowledgeFilter): boolean => only !== 'all' || text.trim() !== ''
 
 export interface KnowledgeTreeProps {
-  place: { orgSlug: string; projectKey: string; projectId: string }
+  place: { orgSlug: string; projectKey: string; projectId: string; isOnlyRead: boolean }
   data: KnowledgeTreeData
   store: KnowledgeTreeStore
   /** For who sees a part of the project: a list, without folders. */
@@ -103,10 +103,11 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
   const loose = (level = top) => (level && level.nextCursor === null ? level.items.filter((item) => item.fileId !== null).length : Infinity)
   const atStart = data.state === 'ready' && top ? [...openAtStart(data.folders, loose()), ...(data.area ? openAtStart(data.area.folders, loose(data.levels.get(levelKey(ONLY_YOU, null))), ONLY_YOU) : [])] : null
   const { isOpen, toggle } = useOpenRows(place.projectId, open, atStart)
+  const rests = place.isOnlyRead
   const sources = useMemo((): TreeSource[] => {
     if (!data.sources) return []
-    return [...connectedSources(data.sources.sources).filter((source) => !isMeetingKind(source.kind)).map((source) => ({ source, isShared: false }) as const), ...data.sources.shared.map((source) => ({ source, isShared: true }) as const)]
-  }, [data.sources])
+    return [...connectedSources(data.sources.sources).filter((source) => !isMeetingKind(source.kind)).map((source) => ({ source, isShared: false, rests }) as const), ...data.sources.shared.map((source) => ({ source, isShared: true }) as const)]
+  }, [data.sources, rests])
   const { orgSlug, projectKey } = place
   const [ours, connected, onlyYou, drawingsTitle] = [t('specs.knowledge.tree.ours'), t('specs.knowledge.tree.connected'), t('specs.knowledge.private.name'), t('specs.drawings.title')]
   const { drawings } = p

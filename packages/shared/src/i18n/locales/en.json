@@ -48799,6 +48799,7 @@
   "specs.trackers.mapping.which": "Which tickets, and in which order",
   "specs.trackers.never": "Never",
   "specs.trackers.nextRead": "Next",
+  "specs.trackers.none": "No project is copied here.",
   "specs.trackers.noneReader": "No project is copied here yet. An Owner or Admin of the organisation can add one.",
   "specs.trackers.noneReader_personalSpace": "No project is copied here yet. The owner of this space can add one.",
   "specs.trackers.off": "Reading tickets is turned off for now. What was copied stays.",

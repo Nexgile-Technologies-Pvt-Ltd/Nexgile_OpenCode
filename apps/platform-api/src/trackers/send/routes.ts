@@ -14,7 +14,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
-import { specsCheckOf } from '../../specs/authz.ts'
+import { refuseReadOnly, specsCheckOf } from '../../specs/authz.ts'
 import { actorOf, READS, traceProject } from '../../specs/http.ts'
 import { itemJson, itemResource, readItem, requireItem } from '../../specs/work-items/records.ts'
 import { workItemsContext } from '../../specs/work-items/routes.ts'
@@ -50,6 +50,11 @@ export function trackerSendingHandlers(deps: AppDeps): Handlers<typeof SPECS_TRA
     traceProject(ctx, tracker.projectId)
     await check(tx, actorOf(ctx), 'project.view', { projectId: tracker.projectId })
   }
+  /** And 403 for one that can only be read (RPL-9). */
+  const mayChange = (ctx: RequestContext) => async (tx: OrgTx, tracker: { projectId: string }) => {
+    await sees(ctx)(tx, tracker)
+    await refuseReadOnly(tx, tracker.projectId)
+  }
   const seen = async (ctx: RequestContext, tx: OrgTx, trackerId: string): Promise<TrackerRow> => {
     const tracker = await requireTracker(tx, trackerId, { lock: true })
     await sees(ctx)(tx, tracker)
@@ -70,7 +75,7 @@ export function trackerSendingHandlers(deps: AppDeps): Handlers<typeof SPECS_TRA
       async handle(ctx, { params: { orgId, trackerId }, body }) {
         requireOn(orgId)
         const caller = callerOf(ctx, orgId)
-        await startSending(calls, caller, trackerId, body, sees(ctx), (tx, sync) => updateSync(tx, { ...deps, comments: commentsOnOf(deps) }, caller, trackerId, sync))
+        await startSending(calls, caller, trackerId, body, mayChange(ctx), (tx, sync) => updateSync(tx, { ...deps, comments: commentsOnOf(deps) }, caller, trackerId, sync))
         return { sync: await deps.db.withOrg(orgId, (tx) => view(tx, orgId, trackerId), { name: 'trackers.sync' }) }
       },
     },
@@ -104,6 +109,7 @@ export function trackerSendingHandlers(deps: AppDeps): Handlers<typeof SPECS_TRA
       async handle(ctx, { params: { orgId, trackerId } }) {
         const { tx } = orgScope(ctx)
         const tracker = await seen(ctx, tx, trackerId)
+        await refuseReadOnly(tx, tracker.projectId)
         requireOn(orgId)
         await sendRefusedAgain(tx, deps, callerOf(ctx, orgId), tracker)
         return { sync: await view(tx, orgId, trackerId) }

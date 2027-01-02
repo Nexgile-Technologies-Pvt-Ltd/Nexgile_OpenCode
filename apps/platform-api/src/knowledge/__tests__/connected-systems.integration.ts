@@ -15,6 +15,7 @@ import { createFakeMcp, type FakeMcp } from '../../../test/fakes/fake-mcp.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
 import { type AskAgent, answerTo, jobFor, refusal, textOf } from '../../../test/helpers/ask-agent.ts'
+import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, type Answer, orgsWorld, type OrgsWorld, type Person, type TwoOrgContext, twoOrgs, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
@@ -195,6 +196,23 @@ describe('a project', () => {
 
     expect((await call(P.owner, 'DELETE', `${connections}/${on.id}?copies=keep`)).status).toBeLessThan(300)
     expect((await systems(P.viewer)).systems).toEqual([])
+  })
+
+  test('RPL-9: in a project whose system was switched off nobody chooses one; what is on is seen, and can be switched off', async () => {
+    const [on, other] = [await connect({ name: 'Policies on' }), await connect({ name: 'Policies off' })]
+    await choose(on.id, true)
+    const turnOn = await switchOff(w.t.admin, A, project)
+    try {
+      const refused = await choose(other.id, true, P.owner)
+      expect([refused.status, refused.body.error.details]).toEqual([403, { reason: 'project_read_only' }])
+      expect(await systems(P.owner)).toMatchObject({ mayChoose: false, systems: [{ id: on.id, on: true }] })
+      expect((await choose(on.id, false, P.owner)).status).toBe(200)
+      expect((await systems(P.owner)).systems).toEqual([])
+    } finally {
+      await turnOn()
+    }
+    expect((await choose(other.id, true, P.owner)).status).toBe(200)
+    expect((await systems(P.owner)).mayChoose).toBe(true)
   })
 
   test('404 for what is no such system, and the kill switch: nothing more goes on, and off goes on working', async () => {

@@ -87,6 +87,9 @@ describe('a row says what it is', () => {
     expect(sourceSaid(en, { source: { id: 'o', name: 'Handbook' } as never, isShared: true }, now)).toEqual({ words: 'Shared by the organisation', waits: false })
     expect(sourceSaid(en, { source: { id: 'ci', name: 'Script', kind: 'api', sync: null } as never, isShared: false }, now)).toEqual({ words: '', waits: false })
     expect(sourceSaid(en, { ...source({}), source: { ...source({}).source, connected: false } } as never, now).waits).toBe(true)
+    // RPL-9: in a project that can only be read it waits for nobody, but for one that is cut off
+    expect(sourceSaid(en, { ...source({}), rests: true }, now)).toEqual({ words: 'Rests: read only', waits: false })
+    expect(sourceSaid(en, { ...source({}), source: { ...source({}).source, state: 'disconnected' }, rests: true } as never, now).waits).toBe(true)
     expect(Cloud).not.toBe(CloudAlert)
   })
 })
