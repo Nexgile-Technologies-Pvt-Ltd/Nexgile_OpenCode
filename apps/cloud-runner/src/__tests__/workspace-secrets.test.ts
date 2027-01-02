@@ -139,6 +139,29 @@ describe('workspace secrets', () => {
     expect(handed).toEqual([{ SLACK_OAUTH_CLIENT_ID: 'slack-id-1' }, { SLACK_OAUTH_CLIENT_ID: 'slack-id-2', GOOGLE_OAUTH_CLIENT_ID: 'g-id' }, {}])
   })
 
+  it('tells of a changed set, with what was there before, and of nothing at the start, at a failed fetch or when only the version is new', async () => {
+    let answer: Record<string, unknown> = { env: { A: 'aaaa', B: 'bbbb' }, version: '1' }
+    let fail = false
+    const p = platformWith([() => (fail ? new Response('down', { status: 500 }) : Response.json(answer))])
+    const told: unknown[] = []
+    const secrets = createWorkspaceSecrets({ api: p.api, token: () => 'nrs_t', reserved: RESERVED, onChange: (before, after) => told.push([{ ...before }, { ...after }, { ...secrets.commandEnv() }]) })
+    await secrets.refresh()
+    answer = { ...answer, version: '2' }
+    await secrets.refresh()
+    fail = true
+    await expect(secrets.refresh()).rejects.toThrow()
+    fail = false
+    expect(told).toEqual([])
+    answer = { env: { A: 'aaa2', C: 'cccc' }, version: '3' }
+    await secrets.refresh()
+    expect(told).toEqual([[{ A: 'aaaa', B: 'bbbb' }, { A: 'aaa2', C: 'cccc' }, { A: 'aaa2', C: 'cccc' }]])
+    answer = { env: {}, version: '4' }
+    await secrets.refresh()
+    expect(told).toHaveLength(2)
+    secrets.clear()
+    expect(told).toHaveLength(2)
+  })
+
   it('keeps the old set when a refetch fails', async () => {
     let fail = false
     const p = platformWith([() => (fail ? new Response('down', { status: 500 }) : Response.json({ env: { A: 'aaaa' }, version: '1' }))])

@@ -22,6 +22,7 @@ describe('the own secrets of the person of a turn', () => {
     turnChanged: id => { calls.push(`changed ${id}`) },
     turnEnded: id => { calls.push(`ended ${id}`) },
     forget: id => { calls.push(`forget ${id}`) },
+    agentBegins: id => { calls.push(`program ${id}`) },
     commandEnv: () => (folder ? { NEXGILE_OWN_SECRETS: folder } : {}) as Record<string, string>,
   }
 
@@ -65,7 +66,9 @@ describe('the own secrets of the person of a turn', () => {
 
   it('the agent is made with the place where its commands look, and hears the names once, and again when they change or it is made anew', async () => {
     await beginTurnSecrets.call(sm, managed)
+    expect(calls).toEqual(['begins chat'])
     expect(agentSecretsEnv.call(sm, managed)).toEqual({ NEXGILE_OWN_SECRETS: folder! })
+    expect(calls).toEqual(['begins chat', 'program chat'])
     expect(turnSecretsNote(managed)).toContain('`API_KEY`')
     await beginTurnSecrets.call(sm, managed)
     expect(turnSecretsNote(managed)).toBeNull()

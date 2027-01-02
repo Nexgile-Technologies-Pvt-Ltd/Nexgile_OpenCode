@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setExtraCommandEnv } from '../extra-env.ts'
+import { forgetReplacedSecrets, noteReplacedSecrets, setExtraCommandEnv } from '../extra-env.ts'
 import { SESSION_IDENTITY_ENV } from '../../sandbox/session-identity.ts'
 import { OWN_SECRETS_FILES, OWN_SECRETS_ROOT_ENV } from '../../sandbox/session-secrets.ts'
 import { answersWithFileText, createSecretMask, maskCloudSignIns, MaskedStream, maskTexts, namedSecrets, ownSecretMask, sessionSecretMask, SECRET_ENV_NAMES_ENV } from '../secret-output.ts'
@@ -180,6 +180,24 @@ describe('the sign-ins to cloud accounts (MCH-13)', () => {
       if (before === undefined) delete process.env[SESSION_IDENTITY_ENV]
       else process.env[SESSION_IDENTITY_ENV] = before
     }
+  })
+})
+
+describe("a secret of the workspace that somebody replaced (LST, #2305)", () => {
+  it('stays hidden, whatever still has it, and the new one is hidden from its first use', () => {
+    try {
+      setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'deploy-new-222' }))
+      expect(sessionSecretMask(undefined)!('deploy-old-111 deploy-new-222')).toBe('deploy-old-111 [secret DEPLOY_TOKEN]')
+      noteReplacedSecrets([['DEPLOY_TOKEN', 'deploy-old-111'], ['GONE', 'gone-since-333'], ['EMPTY', '']])
+      expect(sessionSecretMask(undefined)!('deploy-old-111 deploy-new-222 gone-since-333')).toBe('[secret DEPLOY_TOKEN] [secret DEPLOY_TOKEN] [secret GONE]')
+      // the last one is deleted
+      setExtraCommandEnv(null)
+      expect(sessionSecretMask(undefined)!('deploy-old-111')).toBe('[secret DEPLOY_TOKEN]')
+    } finally {
+      forgetReplacedSecrets()
+      setExtraCommandEnv(null)
+    }
+    expect(sessionSecretMask(undefined)).toBeNull()
   })
 })
 

@@ -577,7 +577,7 @@ const [
   { installRunnerHosts },
   { ensureEngineWorkspace },
   { installRunnerCredentials },
-  { getExtraCommandEnv, getSecretCommandEnv, ruledOutSecrets, setExtraCommandEnv, setPlainCommandEnv },
+  { getExtraCommandEnv, getSecretCommandEnv, noteReplacedSecrets, ruledOutSecrets, setExtraCommandEnv, setPlainCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
@@ -1166,6 +1166,10 @@ const workspaceSecrets = platformApi && session
     // WEB-16: the platform's own Google, Microsoft and Slack clients go to the engine's sign-ins, never to process.env
     // (which every agent command and MCP server inherits), at each fetch and cleared at the stop
     onPlatformEnv: env => setBuiltInOAuthClients(env),
+    onChange: (before, after) => {
+      noteReplacedSecrets(Object.entries(before).filter(([name, value]) => after[name] !== value))
+      ownSecrets?.everybodysChanged(before, after)
+    },
   })
   : null
 if (workspaceSecrets) {

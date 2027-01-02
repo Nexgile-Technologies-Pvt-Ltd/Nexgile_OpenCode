@@ -129,6 +129,12 @@ export function buildBackendRuntimeSignature(input: BackendRuntimeSignatureInput
   }))
 }
 
+/** Whether two such signatures differ in nothing but the model of the chat. */
+export function differsInModelOnly(one: string, other: string): boolean {
+  const withoutModel = (signature: string) => signature.replace(/"resolvedModel":"[^"]*",?/, '')
+  return one !== other && withoutModel(one) === withoutModel(other)
+}
+
 export function isImageAttachment(attachment: Pick<FileAttachment, 'type' | 'mimeType'>): boolean {
   return attachment.type === 'image' || attachment.mimeType?.startsWith('image/') === true
 }

@@ -719,6 +719,20 @@ time, `env.json` with the variables that the clouds' tools read, and `identity.s
 and cannot write into it. Language servers, scripts that run in every permission mode, the engines and the runner's own Git get none. The folder goes an hour after
 the last command of its work. The guide is [cloud-sign-in.md](../../docs/cloud/cloud-sign-in.md).
 
+### A secret that changes while an agent works
+
+An agent's program keeps the environment that it began with, and a thread can work for hours in one turn. So each fetch that brings other workspace secrets
+(`workspace-secrets.ts`, `onChange`) does three things ([for people](../../docs/cloud/organisation-settings.md#when-a-workspace-gets-a-change)):
+
+- **The next commands of a program that works** read `env.sh` in a folder of their chat (`NEXGILE_CHANGED_SECRETS`, `src/own-secrets/changed.ts`), which every bash does first
+  (`infra/runner/etc/commands.sh`). It replaces a variable only while that still has the old value: what the project, a hook, a person's own secret or the command itself set under
+  the name stays. What the rules of the chat keep from it is not in the file, and a program that begins anew finds it empty. The folder lies below `/tmp/.nexgile-own/`, in memory,
+  and only the commands of its chat see it.
+- **The next message** of a chat whose program waits starts that again, with its MCP servers (`tryRefreshAgentRuntime`; `agentIsMidWork` says when it would cut something off).
+- **The old values stay hidden** in results (`noteReplacedSecrets`, and `known.json` for the agent's own process).
+
+A runner without that folder (macOS and Windows on a company's own machine) does the last two.
+
 ### The own secrets of people (CTL-8)
 
 While the heartbeat has a `personalSecretsVersion`, the commands of a chat or thread have the secrets of the one person who asked for the work of its turn, and the

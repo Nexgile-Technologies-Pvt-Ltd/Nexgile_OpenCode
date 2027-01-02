@@ -26,7 +26,7 @@ import { CARD_FOLDER, cardCommandEnv, cardDevices, SANDBOX_CARD_ENV } from './gr
 import { ownChatPorts } from './chat-ports.ts';
 import { sessionGitPlace, sessionGitPlaces, type SessionGitPlace } from './session-git.ts';
 import { sessionIdentityEnv, sessionIdentityPlace } from './session-identity.ts';
-import { ownSecretsEnv, ownSecretsPlace } from './session-secrets.ts';
+import { CHANGED_SECRETS_ENV, changedSecretsPlace, ownSecretsEnv, ownSecretsPlace } from './session-secrets.ts';
 import { engineTempFolder } from './engine-output.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 import { ownLocalPorts, ownSystem } from './own-system.ts';
@@ -481,17 +481,24 @@ export class SessionSandbox {
     const git = this.ownGit();
     const identity = this.identity();
     const secrets = this.ownSecrets();
+    const changed = this.changedSecrets();
     return [
       ...binds.filter(b => b.path && existsSync(b.path) && b.path !== git?.sharedSocket).map(b => ({ path: resolve(b.path), writable: b.writable })),
       ...(git ? [{ path: git.folder, writable: false }] : []),
       ...(identity ? [{ path: identity, writable: false }] : []),
       ...(secrets ? [{ path: secrets, writable: false }] : []),
+      ...(changed ? [{ path: changed, writable: false }] : []),
     ];
   }
 
   private ownSecrets(): string | null {
     const of = this.options.ownSecretsOf?.() ?? null;
     return of === null ? null : ownSecretsPlace(of);
+  }
+
+  private changedSecrets(): string | null {
+    const of = this.options.ownSecretsOf?.() ?? null;
+    return of === null ? null : changedSecretsPlace(of);
   }
 
   private identity(): string | null {
@@ -750,6 +757,8 @@ export class SessionSandbox {
     const identity = this.identity();
     if (identity) Object.assign(plan.env, sessionIdentityEnv(identity));
     Object.assign(plan.env, ownSecretsEnv(this.ownSecrets()));
+    const changed = this.changedSecrets();
+    if (changed) plan.env[CHANGED_SECRETS_ENV] = changed;
     const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {

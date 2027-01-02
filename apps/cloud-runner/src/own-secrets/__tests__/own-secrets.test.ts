@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { RunnerPersonalSecretsRequest } from '@nexgile/platform-client/internal'
 import { createSecretMask } from '@nexgile/shared/agent/secret-output'
-import { OWN_SECRETS_ENV, ownSecretsKnown, ownSecretsNote, ownSecretsPlace, shellOf } from '@nexgile/shared/sandbox'
+import { CHANGED_SECRETS_ENV, changedSecretsFolder, changedSecretsPlace, OWN_SECRETS_ENV, ownSecretsKnown, ownSecretsNote, ownSecretsPlace, shellOf } from '@nexgile/shared/sandbox'
 import { PlatformApiError, type PlatformApi } from '../../platform-api.ts'
 import { PROMPT_WITH_OWN_SECRETS } from '../../terminal.ts'
 import { onlyVariables, shellText } from '../files.ts'
@@ -86,8 +86,8 @@ describe('whose secrets a command has', () => {
     expect(await own.turnBegins('other')).toEqual({ names: ['DATABASE_PASSWORD'], missing: [] })
     expect(await own.turnBegins('of an event')).toBeNull()
     expect([says('chat'), says('other'), says('of an event')]).toEqual(['anna-pass-word-1', 'ben-pass-word-2', 'none'])
-    expect(own.commandEnv('chat')).toEqual({ [OWN_SECRETS_ENV]: ownSecretsPlace('chat', own.root)! })
-    expect(own.commandEnv('of an event')).toEqual({})
+    expect(own.commandEnv('chat')).toMatchObject({ [OWN_SECRETS_ENV]: ownSecretsPlace('chat', own.root)! })
+    expect(own.commandEnv('of an event')).not.toHaveProperty(OWN_SECRETS_ENV)
   })
 
   notOnWindows('nobody but the runner itself can read the folder', async () => {
@@ -200,7 +200,7 @@ describe('whose secrets a command has', () => {
     world.of[ANNA] = {}
     own.onHeartbeat('ps_1')
     expect(await own.turnBegins('chat')).toEqual({ names: [], missing: [] })
-    expect(own.commandEnv('chat')).toEqual({})
+    expect(own.commandEnv('chat')).not.toHaveProperty(OWN_SECRETS_ENV)
   })
 
   test('a deleted chat leaves nothing behind', async () => {
@@ -485,7 +485,7 @@ describe('the switch', () => {
   test('without a version nobody has anything, and nothing is asked or written', async () => {
     const { own, world, says } = made()
     own.onHeartbeat(undefined)
-    expect([own.isOn, await own.turnBegins('chat'), says('chat'), own.commandEnv('chat')]).toEqual([false, null, 'none', {}])
+    expect([own.isOn, await own.turnBegins('chat'), says('chat'), OWN_SECRETS_ENV in own.commandEnv('chat')]).toEqual([false, null, 'none', false])
     await own.shellOpens('t', 'chat', ANNA)
     expect([world.asked, readdirSync(own.root)]).toEqual([[], []])
   })
@@ -547,5 +547,122 @@ describe('what the agent hears', () => {
     expect(ownSecretsNote(null, false)).toBeNull()
     expect(ownSecretsNote({ names: [], missing: [] }, false)).toBeNull()
     expect(ownSecretsNote(null, true)).toContain('no secrets of one person any more')
+  })
+})
+
+describe('a secret of the workspace itself changes while a chat works (LST, #2305)', () => {
+  /** A chat whose program began with what was there then. */
+  function working(secrets: Record<string, string>, key = 'of an event', plain: Record<string, string> = {}) {
+    const all = made()
+    all.world.everybodys = { ...plain, ...secrets }
+    let current = secrets
+    const begins = () => {
+      all.own.agentBegins(key)
+      const began = { PATH: process.env.PATH!, HOME: all.home, BASH_ENV: COMMANDS, ...all.world.everybodys, ...all.own.commandEnv(key) }
+      return (script: string, env: Record<string, string> = {}) => {
+        const child = Bun.spawnSync(['bash', '-c', script], { env: { ...began, ...env } })
+        expect(child.stderr.toString()).toBe('')
+        return child.stdout.toString()
+      }
+    }
+    const change = (after: Record<string, string>) => {
+      const before = current
+      current = after
+      all.world.everybodys = { ...plain, ...after }
+      all.own.everybodysChanged(before, after)
+    }
+    return { ...all, begins, change, command: begins() }
+  }
+  const TOKEN = 'printf %s "${DEPLOY_TOKEN-none}"'
+
+  notOnWindows('its next command has the new value, whatever is in it, also after the second change; a deleted one is gone, and one that is new is there', () => {
+    const { command, change } = working({ DEPLOY_TOKEN: 'old-deploy-1', KEPT: 'kept-value-1' })
+    expect(command(TOKEN)).toBe('old-deploy-1')
+    const odd = `new $(id) 'it' "is" \`x\` \\ | ) ;; esac\nline 2`
+    change({ DEPLOY_TOKEN: odd, KEPT: 'kept-value-1', ADDED: 'added-value-1' })
+    expect([command(TOKEN), command('printf %s "$ADDED"'), command('printf %s "$KEPT"')]).toEqual([odd, 'added-value-1', 'kept-value-1'])
+    // also in what the command starts
+    expect(command("env -u BASH_ENV sh -c 'printf %s \"$DEPLOY_TOKEN\"'")).toBe(odd)
+    change({ DEPLOY_TOKEN: 'new-deploy-3', KEPT: 'kept-value-1' })
+    expect([command(TOKEN), command('printf %s "${ADDED-none}"')]).toEqual(['new-deploy-3', 'none'])
+    change({ KEPT: 'kept-value-1' })
+    expect(command(TOKEN)).toBe('none')
+    change({ DEPLOY_TOKEN: 'old-deploy-1', KEPT: 'kept-value-1' })
+    expect(command(TOKEN)).toBe('old-deploy-1')
+  })
+
+  notOnWindows('a value that the project, a hook or the command itself gives under that name stays', () => {
+    const { command, change } = working({ DEPLOY_TOKEN: 'old-deploy-1' })
+    change({ DEPLOY_TOKEN: 'new-deploy-2', REGION: 'from-the-workspace' })
+    expect([command(TOKEN, { DEPLOY_TOKEN: 'the-projects-own' }), command('printf %s "$REGION"', { REGION: 'the-projects-own' })]).toEqual(['the-projects-own', 'the-projects-own'])
+    expect(command(`export DEPLOY_TOKEN=for-this-one; bash -c '${TOKEN}'`)).toBe('for-this-one')
+    change({})
+    expect(command(TOKEN, { DEPLOY_TOKEN: 'the-projects-own' })).toBe('the-projects-own')
+  })
+
+  notOnWindows("a plain variable of the workspace's environment gives way to a secret of its name, and comes back when that is deleted", () => {
+    const { own, command, change } = working({}, 'of an event', { DEPLOY_TOKEN: 'a-plain-one' })
+    expect(command(TOKEN)).toBe('a-plain-one')
+    change({ DEPLOY_TOKEN: 'new-deploy-2' })
+    expect(command(TOKEN)).toBe('new-deploy-2')
+    change({})
+    expect(command(TOKEN)).toBe('a-plain-one')
+    // it is no secret
+    expect(own.mask('a-plain-one new-deploy-2')).toBe('a-plain-one [secret DEPLOY_TOKEN]')
+  })
+
+  notOnWindows("a person's own secret of the same name still wins, and without it the workspace's new one is there", async () => {
+    const { own, world, command, change } = working({ DATABASE_PASSWORD: 'of-the-workspace-1' }, 'chat')
+    own.onHeartbeat('ps_1')
+    await own.turnBegins('chat')
+    const withOwn = { [OWN_SECRETS_ENV]: ownSecretsPlace('chat', own.root)! }
+    const PASSWORD = 'printf %s "${DATABASE_PASSWORD-none}"'
+    change({ DATABASE_PASSWORD: 'of-the-workspace-2' })
+    expect(command(PASSWORD, withOwn)).toBe('anna-pass-word-1')
+    world.works.chat = null
+    own.turnChanged('chat')
+    expect(command(PASSWORD, withOwn)).toBe('of-the-workspace-2')
+  })
+
+  notOnWindows('a program that begins anew finds nothing of before: it cannot read a secret that was deleted', () => {
+    const { own, begins, change } = working({ DEPLOY_TOKEN: 'old-deploy-1' })
+    change({ DEPLOY_TOKEN: 'new-deploy-2' })
+    change({})
+    const file = join(changedSecretsFolder(own.root, 'of an event'), 'env.sh')
+    expect(existsSync(file)).toBe(true)
+    const again = begins()
+    expect([existsSync(file), again(TOKEN)]).toEqual([false, 'none'])
+    change({ DEPLOY_TOKEN: 'back-again-3' })
+    expect(again(TOKEN)).toBe('back-again-3')
+  })
+
+  notOnWindows('one that the rules of the chat keep from it is not in its file, also when the rule comes later', () => {
+    const { own, world, command, change } = working({ DEPLOY_TOKEN: 'old-deploy-1' })
+    const file = () => readFileSync(join(changedSecretsFolder(own.root, 'of an event'), 'env.sh'), 'utf8')
+    world.ruledOut = ['PRODUCTION_KEY']
+    change({ DEPLOY_TOKEN: 'new-deploy-2', PRODUCTION_KEY: 'of-production-1' })
+    expect([command('printf %s "${PRODUCTION_KEY-none}"'), file().includes('of-production-1'), file().includes('new-deploy-2')]).toEqual(['none', false, true])
+    world.ruledOut = ['PRODUCTION_KEY', 'DEPLOY_TOKEN']
+    own.rulesChanged()
+    expect([file().includes('PRODUCTION_KEY'), file().includes('DEPLOY_TOKEN')]).toEqual([false, false])
+  })
+
+  notOnWindows('the old and the new value are known for the results of tools, nobody else can read the file, and a deleted chat leaves nothing', () => {
+    const { own, change } = working({ DEPLOY_TOKEN: 'old-deploy-1' })
+    change({ DEPLOY_TOKEN: 'new-deploy-2' })
+    expect(own.mask('a old-deploy-1 b new-deploy-2')).toBe('a [secret DEPLOY_TOKEN] b [secret DEPLOY_TOKEN]')
+    const place = changedSecretsPlace('of an event', own.root)!
+    expect([statSync(place).mode & 0o777, statSync(join(place, 'env.sh')).mode & 0o777]).toEqual([0o700, 0o600])
+    own.forget('of an event')
+    expect(changedSecretsPlace('of an event', own.root)).toBeNull()
+  })
+
+  notOnWindows('the folder that a program knows stays the same one, so that no change starts it again by itself', () => {
+    const { own, change } = working({ DEPLOY_TOKEN: 'old-deploy-1' })
+    const before = own.commandEnv('of an event')
+    expect(before).toEqual({ [CHANGED_SECRETS_ENV]: changedSecretsPlace('of an event', own.root)! })
+    change({ DEPLOY_TOKEN: 'new-deploy-2' })
+    own.agentBegins('of an event')
+    expect(own.commandEnv('of an event')).toEqual(before)
   })
 })

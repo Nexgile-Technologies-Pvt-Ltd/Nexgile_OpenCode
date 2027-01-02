@@ -27,6 +27,7 @@ import { areDatabasesOffered } from '@nexgile/shared/databases/offered'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug, isBuiltInExploreHelper, exploreHelperSwitchRefusal } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
+import { agentIsMidWork } from './agent-runtime'
 import { sessionLog } from './runtime'
 import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
@@ -241,8 +242,7 @@ async function switchClaudeAccount(this: SessionManager, sessionId: string, conn
     }
 
     // A keep-alive agent keeps its CLI, started with the old account's credentials, open
-    // between turns and reports isProcessing() all along, so tryRefreshAgentRuntime would
-    // never restart it. Dispose it: the next turn starts a CLI with the new account and
+    // between turns. Dispose it at once: the next turn starts a CLI with the new account and
     // resumes the same SDK session (transcripts don't depend on the account).
     if (managed.agent) await this.disposeManagedAgentRuntime(managed, 'Claude account switch')
 
@@ -513,7 +513,7 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       if (!target) throw new Error(`LLM connection "${connection}" not found`)
       assertAllowedInEdition(target, model ?? target.defaultModel)
       if (recovering) {
-        if (managed.isProcessing || managed.agent?.isProcessing()) {
+        if (managed.isProcessing || agentIsMidWork(managed)) {
           throw new Error('Stop the current response before replacing its connection.')
         }
         await this.ensureMessagesLoaded(managed)
@@ -607,7 +607,7 @@ async function switchSessionConnection(this: SessionManager, managed: ManagedSes
   const refusal = connectionSwitchRefusal({
     current,
     target,
-    processing: !!(managed.isProcessing || managed.agent?.isProcessing()),
+    processing: managed.isProcessing || agentIsMidWork(managed),
     usedTokens,
     targetWindow,
   })
