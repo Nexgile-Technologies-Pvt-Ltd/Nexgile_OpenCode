@@ -3,20 +3,9 @@
  *
  * This file only says how close two names are. Whether two columns really belong together is asked with the values (links.ts).
  */
+import { nameWords as wordsOf } from '@nexgile/agent-spec/names'
 
-/** `CustomerOrders2`, `customer orders_2` and `customer-orders2` become customer, orders, 2. */
-export function wordsOf(name: string): string[] {
-  return name
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .replace(/ß/g, 'ss')
-    .replace(/([\p{Ll}\d])(\p{Lu})/gu, '$1 $2')
-    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2')
-    .replace(/(\p{L})(\d)/gu, '$1 $2')
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word !== '')
-}
+export { wordsOf }
 
 /** Words that say "this is a number or a key" and not of what. */
 const ID_WORDS = new Set(['id', 'ids', 'no', 'nr', 'num', 'nbr', 'number', 'nummer', 'code', 'cd', 'key', 'ref', 'reference', 'fk', 'pk', 'sk', 'uuid', 'guid', 'uid', 'kennung', 'schluessel', 'schlussel', 'kz', 'oid', 'fid', 'ident', 'identifier'])

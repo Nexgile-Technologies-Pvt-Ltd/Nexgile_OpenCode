@@ -75,6 +75,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.unexplained', isBeside: true, is: /^Nobody has explained (".+") of "(.+?)", and every row counts here, whatever stands there\.$/,
     read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
   },
+  {
+    key: 'dataAnswer.says.asItStands', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever currency "(.+?)" of "(.+)" names\.$/,
+    read: ([, amount, of, currency, where]) => ({ amount: amount!, of: of!, currency: currency!, where: where! }),
+  },
+  { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
   { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
   {
     key: ([, , , seen]) => (seen === undefined ? 'dataAnswer.says.endsAt' : 'dataAnswer.says.endsAtSeen'), isBeside: true,
@@ -129,6 +134,8 @@ export const onlyOne = (shown: string, others: readonly string[]): string => { c
 export const notOfTime = (years: string): string => `The question names ${years}, and nothing here is of that time: it counts what is there now.`;
 /** 0 for "L-20", where the source writes "Lamp L-20". */
 export const neverThere = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", and so this counts to 0.`;
+/** "How many repairs?", counted over all jobs, where the column "Kind" says which of them is a repair. */
+export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** Of five customers that were named, one has nothing, and so no line. */
 export const noLineFor = (names: readonly string[]): string => `Nothing was found for ${names.slice(0, 20).map((name) => `"${name.slice(0, 80)}"`).join(', ')}.`;
 

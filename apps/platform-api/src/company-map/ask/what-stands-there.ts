@@ -1,0 +1,88 @@
+/**
+ * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
+ * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
+ */
+import { asItStandsIn, checkQuestion, type KindColumn, kindsIn, valueSaid, wordsLeft } from '@nexgile/agent-spec/asked'
+import { ofItsKind } from '@nexgile/shared/databases/answer-notes'
+import { memberNow } from '../../authz/own-roles.ts'
+import type { DataEnv } from '../../data-connections/env.ts'
+import type { AcrossAnswer } from '../across/ask.ts'
+import { openMap } from '../across/map.ts'
+import type { AskingMap } from './with-map.ts'
+
+/** So many columns are looked at for one answer, and no more: each is a question to a source. */
+const MOST_COLUMNS = 3
+/** Of a column with more different texts the most frequent ones are enough. */
+const MOST_VALUES = 40
+/** So many values a model is told, when none of them is a word of the question. */
+const MOST_TOLD = 12
+/** Words in which people ask, and that say nothing about what they ask for. A question in another language is told once more than it needs to be. */
+const ASKING = new Set((
+  'what which when where whom whose many much more most less than were does have been with from into during until since before after each every their there these those this that our your last next first second third fourth current currently '
+  + 'today right year years quarter month months week weeks days daily total number average highest lowest largest smallest biggest three four five seven eight '
+  + 'wie viel viele wieviel wieviele was wann welche welcher welches welchen wir haben hatten hatte sind waren wurden wurde unser unsere unserer unseren mit nach von vom bis seit zwischen pro jede jeder jedem alle aller heute aktuell derzeit '
+  + 'gerade letzten letzte letzter jahr jahre quartal monat monate woche tage gesamt anzahl durchschnitt hoechsten hochsten meisten groessten grossten dazu davon '
+  + 'january february march april june july august september october november december januar februar marz maerz mai juni juli oktober dezember'
+).split(' '))
+
+export interface StandsThere {
+  /** The notes of amounts that are all in one currency after all. */
+  needless: string[]
+  /** What the amounts are in that are added up as they stand, for a model. */
+  currencies: string[]
+  /** Kinds that the question names and the query does not. `says` is for whoever reads the answer. */
+  named: Array<{ says: string; tell: string }>
+  /** Kinds of which none is a word of the question: it may mean one of them in another language. */
+  open: string[]
+}
+/** What was seen of a column. The same is not asked again when a model counts once more. */
+export type SeenThere = Map<string, readonly string[] | null>
+
+const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
+const text = (value: string): string => `'${value.replaceAll("'", "''")}'`
+/** "AN" and "10" stand for something, and "repair" says it. */
+const areWords = (values: readonly string[]): boolean => values.length > 1 && values.every((value) => /\p{L}{3}/u.test(value))
+
+/** `asking`: what the person wrote. `ask` puts one small question. */
+export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: AskingMap, { query, asking, seen }: { query: string; asking: string; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
+  const found = await env.db.withOrg(orgId, async (tx) => {
+    const standing = await memberNow(tx, userId)
+    if (!standing) return null
+    const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
+    const checked = checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1 })
+    if (!checked.ok) return null
+    const left = wordsLeft(asking, query, checked.question, askable)
+    return { amounts: asItStandsIn(query, checked.question, askable), left, kinds: left.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+  }, { name: 'map_ask.what_stands_there' })
+  const all: StandsThere = { needless: [], currencies: [], named: [], open: [] }
+  if (found === null) return all
+
+  const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {
+    const key = JSON.stringify([table, column])
+    if (!seen.has(key)) {
+      const { answer } = await ask(`SELECT ${quoted(column)} AS value, count(*) AS n FROM ${quoted(table)} GROUP BY ${quoted(column)} ORDER BY n DESC LIMIT ${MOST_VALUES}`)
+      seen.set(key, answer?.rows.map(([value]) => value?.trim() ?? '').filter((value) => value !== '') ?? null)
+    }
+    return seen.get(key)!
+  }
+  const toAsk = found.kinds.filter(({ known }) => known === null).slice(0, MOST_COLUMNS)
+  const [ofAmounts, ofKinds] = await Promise.all([
+    Promise.all(found.amounts.map(async (one) => ({ ...one, values: one.currency && await valuesOf(one.currency) }))),
+    Promise.all([...found.kinds.filter(({ known }) => known !== null), ...toAsk].map(async (kind) => ({ kind, values: kind.known ?? (await valuesOf(kind))?.map((value) => ({ value, word: value })) ?? [] }))),
+  ])
+  for (const { note, currency, values } of ofAmounts) {
+    if (values === null) continue
+    if (values.length < 2) all.needless.push(note)
+    else all.currencies.push(`${currency!.column} of ${currency!.table} has ${values.slice(0, MOST_TOLD).map(text).join(', ')}.`)
+  }
+  for (const { kind, values } of ofKinds) {
+    const said = valueSaid(asking, found.left, values)
+    if (said !== null) all.named.push({ says: ofItsKind(kind.title, kind.of, said.word), tell: tellOf(kind, values.filter(({ word }) => word === said.word).map(({ value }) => value)) })
+    // what the map says of the values, a model has read there
+    else if (kind.known === null && values.length <= MOST_TOLD && areWords(values.map(({ value }) => value)) && found.left.some((word) => word.length > 3 && !ASKING.has(word))) {
+      all.open.push(`${kind.column} of ${kind.table} has the values ${values.map(({ value }) => text(value)).join(', ')}.`)
+    }
+  }
+  return all
+}
+const tellOf = ({ table, column }: KindColumn, values: readonly string[]): string => `${column} of ${table} has the value ${[...new Set(values)].map(text).join(' and ')}, and query does not look there: it takes all the others too.`

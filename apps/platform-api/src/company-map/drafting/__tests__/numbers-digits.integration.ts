@@ -23,8 +23,8 @@ const rounded = (): string => (BRANCHES.reduce((sum, branch) => sum + Math.round
 const ERP = {
   tables: ['RECH_K', 'V_UMSATZ_MON', 'V_OFFEN'],
   async fill(shop: Shop) {
-    await table(shop, 'RECH_K', { RENR: 'integer primary key', NL: 'text', REDAT: 'integer not null', BEZDAT: 'integer not null', NETTO_CT: 'bigint', KURS: 'numeric(9, 5)', STORNO: 'text' },
-      invoices.map(({ day, rate, isPaid, ...one }) => ({ ...one, REDAT: digits(day), BEZDAT: isPaid ? digits(day) + 1 : 0, KURS: (rate / 100_000).toFixed(5) })))
+    await table(shop, 'RECH_K', { RENR: 'integer primary key', NL: 'text', REDAT: 'integer not null', BEZDAT: 'integer not null', NETTO_CT: 'bigint', KURS: 'numeric(9, 5)', WAEHR: 'text', STORNO: 'text' },
+      invoices.map(({ day, rate, isPaid, ...one }) => ({ ...one, REDAT: digits(day), BEZDAT: isPaid ? digits(day) + 1 : 0, KURS: (rate / 100_000).toFixed(5), WAEHR: rate === 100_000 ? 'EUR' : 'CHF' })))
     const view = async (name: string, query: string) => { await shop.admin.query(`create view sales."${name}" as ${query}; grant select on sales."${name}" to ${shop.reader}`) }
     await view('V_UMSATZ_MON', `select r."REDAT" / 100 as "MONAT", r."NL", cast(sum(r."NETTO_CT" * r."KURS") / 100 as numeric(18, 2)) as "UMSATZ_EUR" from sales."RECH_K" r where r."STORNO" = 'N' and r."REDAT" >= 20200101 group by r."REDAT" / 100, r."NL"`)
     await view('V_OFFEN', `select count(*) as "OFFENE_RECHNUNGEN" from sales."RECH_K" where "BEZDAT" = 0 and "STORNO" = 'N'`)

@@ -3,7 +3,7 @@
  * parts, 300 columns, and names with a quote or a bracket in them, with which no question is asked.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import type { CompanyMapEntry } from '@nexgile/shared'
+import type { CompanyMapEntry } from '@nexgile/platform-client'
 import { untidy } from '../../across/__tests__/untidy-world.ts'
 import { type DraftWorld, draftWorld, type Shop } from './draft-world.ts'
 

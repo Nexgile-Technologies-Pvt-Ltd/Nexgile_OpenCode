@@ -33,8 +33,8 @@ export function isWordFor(a: string, b: string): boolean {
   const [short, long] = a.length <= b.length ? [a, b] : [b, a]
   return isFormOf(a, b) || (short.length >= 5 && (long.startsWith(short) || (long.endsWith(short) && long.length - short.length > 2)))
 }
-/** With no more than another ending. */
-function isFormOf(a: string, b: string): boolean {
+/** With no more than another ending: "repairs" and "repair". */
+export function isFormOf(a: string, b: string): boolean {
   const [short, long] = a.length <= b.length ? [a, b] : [b, a]
   return a === b || (short.length >= 3 && long.length - short.length <= 2 && long.startsWith(short))
 }

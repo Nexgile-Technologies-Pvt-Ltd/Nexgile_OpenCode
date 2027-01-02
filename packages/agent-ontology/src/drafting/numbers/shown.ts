@@ -56,6 +56,12 @@ export function shownNames({ things, objects }: Pick<MapForNumbers, 'things' | '
 /** `object`: its columns stand without a name in front. Of a number over a thing it is the leading table, or the one that leads to this thing. */
 export interface Home { thing: MapThing | null; object: BusinessObject }
 export interface At { object: string; field: string; schema: ObjectField }
+/** The thing and the table over which a number goes. */
+export function homeIn({ thing: thingId, object: objectId }: SaidNumber, map: MapForNumbers): Home | null {
+  const thing = thingId === undefined ? null : map.things[thingId] ?? null
+  const object = map.objects[thing ? thing.in[leadingPart(thing)]!.object : objectId ?? '']
+  return object ? { thing, object } : null
+}
 export const isPartOf = (thing: MapThing, { id }: BusinessObject): boolean => Object.values(thing.in).some(({ object }) => object === id)
 
 /** The column that a name means, in the words of the map or in those of the question. */

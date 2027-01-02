@@ -5,14 +5,14 @@
  * of another system, which knows nothing of that mark.
  */
 import { namesInText, Reach, type MapForNumbers } from '@nexgile/agent-spec/meanings'
-import { leadingPart, type BusinessObject } from '@nexgile/agent-spec/schema'
+import type { BusinessObject } from '@nexgile/agent-spec/schema'
 import { isCurrency, nameOver, type SaidNumber } from '../../from-queries/index.ts'
 import { overThings } from './homes.ts'
 import { stemsOf } from '../../papers/stems.ts'
 import { columnIn, conditionsIn, parsed } from './parts.ts'
 import type { ModelNumber } from './said.ts'
 import { measureIn } from './same.ts'
-import { fieldNamed, isPartOf, shownNames, type At, type Home, type ShownNames } from './shown.ts'
+import { fieldNamed, homeIn, isPartOf, shownNames, type At, type Home, type ShownNames } from './shown.ts'
 
 /** What some numbers leave out and others do not say, or leave out without a word of their own for it. */
 export interface OpenRows {
@@ -133,12 +133,6 @@ export function sayRows({ object: id, field, values, like }: Omit<OpenRows, 'key
   return `"${like}" leaves out what ${which} in "${object?.title ?? id}". Does it count in ${listed(titles.map((one) => `"${one}"`), 'and')}?`
 }
 const listed = (all: readonly string[], joined: string): string => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} ${joined} ${all.at(-1)!}`)
-
-function homeIn({ thing: thingId, object: objectId }: SaidNumber, map: MapForNumbers): Home | null {
-  const thing = thingId === undefined ? null : map.things[thingId] ?? null
-  const object = map.objects[thing ? thing.in[leadingPart(thing)]!.object : objectId ?? '']
-  return object ? { thing, object } : null
-}
 
 /** Each value that no row may have, and each mark that none may carry, as all rows of the number have to fulfil it. */
 function leavesOut({ where }: SaidNumber, home: Home, map: MapForNumbers, names: ShownNames): Rows[] {

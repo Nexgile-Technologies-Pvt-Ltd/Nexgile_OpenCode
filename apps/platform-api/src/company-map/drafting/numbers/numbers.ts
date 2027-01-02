@@ -11,7 +11,7 @@
  * It begins anew after each answer of a person. What a source was asked is kept until the end of the run, so nothing is asked twice.
  */
 import {
-  calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
+  calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, namesMoney, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
   readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, thingToFind, whereToday, withAllRows, withLimit, withNeeds, withoutRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn, refOf } from '@nexgile/agent-ontology/drafting'
@@ -464,7 +464,8 @@ export class DraftNumbers {
         if (!content) continue
         if (of.source.counts.ownTables.has(placeOf(table))) this.ownObjects.add(content.id)
         const column = table.columns.find(({ name, kind }) => kind === 'text' && isCurrency(name))
-        const field = column && table.columns.some(({ kind }) => kind === 'decimal') ? fieldForColumn(content, column.name) : null
+        // whole cents are amounts too, where their name says so
+        const field = column && table.columns.some(({ name, kind }) => kind === 'decimal' || (kind === 'integer' && namesMoney(name))) ? fieldForColumn(content, column.name) : null
         if (field !== null && (await this.currenciesIn([placeOf(table)], of)) > 1) found.set(content.id, field)
       }
     }
