@@ -102,7 +102,7 @@ export default function AskPage({ rest }: MapTabProps) {
             <>
               <AskLine isBig field={line} typed={{ in: book.typed, of: '' }} label={t('companyMap.ask.title')} placeholder={t('companyMap.ask.placeholder')} onAsk={ask} />
               {value.examples.length > 0 && (
-                <ul role="list" aria-label={t('companyMap.ask.examples')} className="flex min-w-0 flex-wrap justify-center gap-2" data-examples={value.examples.length}>
+                <ul role="list" aria-label={t('companyMap.ask.examples')} className="flex min-w-0 flex-wrap justify-center gap-2" data-examples={value.examples.length} data-print-hide="">
                   {value.examples.map((example) => <li key={`${example.kind} ${example.connection} ${example.text}`} className="max-w-full min-w-0"><button type="button" className={CHIP} title={exampleQuestion(example, t)} onClick={() => ask(exampleQuestion(example, t))} data-example={example.kind}><bdi className="line-clamp-2">{exampleLabel(example, t)}</bdi></button></li>)}
                 </ul>
               )}
@@ -121,7 +121,8 @@ export default function AskPage({ rest }: MapTabProps) {
         <p role="status" className="sr-only" data-answer-read="">{last?.state === 'done' ? saidOf(last.answer, t) : ''}</p>
       </div>
       {value.waits !== 'right' && (
-        <aside className="mx-auto flex w-full max-w-[54rem] min-w-0 flex-col gap-3" aria-label={t('companyMap.ask.beside')}>
+        // not for paper: an answer goes to a meeting, and what somebody asked before is theirs alone
+        <aside className="mx-auto flex w-full max-w-[54rem] min-w-0 flex-col gap-3" aria-label={t('companyMap.ask.beside')} data-print-hide="">
           {value.waits !== 'off' && (
             <AskedBefore
               orgId={orgId} slug={slug} shown={id} stamp={ends}

@@ -40,6 +40,9 @@ its own (`byMap` of a turn, `messagesOf` in `cowork-models.ts`): a model that fi
 
 With [dictation](dictation.md) on, a question can be spoken: the microphone stands in the line, as in every long field. Enter asks, Shift+Enter begins a new line.
 
+On paper (Ctrl+P, "Save as PDF") stand the question, the answer with its warnings, and its sources with the day. The buttons, the line and what the person asked before stay away. The plan and the
+counting are on the sheet when they are open on the page.
+
 The question stands in the address as a number that means nothing outside (`?question=…`), never with its words. Whoever opens the address of somebody else reads that it is not there.
 
 ## Who may ask what

@@ -231,7 +231,7 @@ function Entries({ org, client, matches, leads, versions, notes, numbers, watche
             </p>
           )}
         </div>
-        {isBeside && <p className="px-4 pt-3 min-[50rem]:hidden">{back}</p>}
+        {isBeside && <p className="px-4 pt-3 min-[50rem]:hidden" data-print-hide="">{back}</p>}
         {openKey && !(isShown && code) && shown.error === null && <LoadingRows label={t('companyMap.loading')} className="p-4" />}
         {openKey && shown.error !== null && <div className="p-4" data-entry-problem="">{isLoadFailure(shown.error) ? <PartNotLoaded /> : <Problem error={shown.error} onRetry={() => void one.read()} reading={shown.reading} />}</div>}
         {openKey && isShown && code && (

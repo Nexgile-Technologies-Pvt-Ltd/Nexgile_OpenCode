@@ -49,7 +49,8 @@ export function FiltersBar({ snapshot: { about, filters }, onFilters }: FiltersB
   if (facets && filters.owner?.startsWith('person:') && !owners.some(({ value }) => value === filters.owner)) owners.push({ value: filters.owner, label: ownerWord(t, filters.owner) })
   return (
     <div role="search" aria-label={t('companyMap.find.title')} className="flex min-w-0 flex-col gap-2 border-b border-border bg-sunken px-3 py-3 sm:px-4" data-map-filters="">
-      <div className="flex min-w-0 items-center gap-2">
+      {/* on paper only when it says which entries are left out */}
+      <div className="flex min-w-0 items-center gap-2" data-print-hide={search.trim() === '' && chosen === 0 ? '' : undefined}>
         <span className="relative flex min-w-0 flex-1 items-center">
           <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 size-4 text-secondary" />
           <input type="search" dir="auto" maxLength={200} aria-label={t('companyMap.find.words')} placeholder={t('companyMap.find.words')} value={search} onChange={(event) => setSearch(event.target.value)} className={`${FIELD} h-9 w-full ps-8 text-label`} />

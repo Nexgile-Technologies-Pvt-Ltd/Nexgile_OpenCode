@@ -24,7 +24,7 @@ export function AreaFact({ area, areas, busy, onSay }: { area: string | null; ar
     return (
       <span className="flex min-w-0 flex-wrap items-center gap-x-3" data-area={area ?? ''}>
         <span dir="auto" className={area === null ? 'text-secondary' : 'wrap-anywhere'}>{area ?? t('companyMap.noArea')}</span>
-        {onSay && <button ref={opener} type="button" disabled={busy} onClick={() => setTyped(area ?? '')} aria-label={t('companyMap.write.areaChange')} className={TEXT_BUTTON} data-area-change="">{t('common.edit')}</button>}
+        {onSay && <button ref={opener} type="button" disabled={busy} onClick={() => setTyped(area ?? '')} aria-label={t('companyMap.write.areaChange')} className={TEXT_BUTTON} data-area-change="" data-print-hide="">{t('common.edit')}</button>}
       </span>
     )
   }

@@ -47,7 +47,7 @@ export function AskLine({ label, placeholder, isBig = false, field, typed, onAsk
     ask()
   }
   return (
-    <form onSubmit={ask} className="flex min-w-0 flex-col gap-1.5" data-ask-line={isBig ? 'new' : 'after'}>
+    <form onSubmit={ask} className="flex min-w-0 flex-col gap-1.5" data-ask-line={isBig ? 'new' : 'after'} data-print-hide="">
       <div className={`flex min-w-0 flex-wrap items-end gap-2 rounded-xl border border-[color:var(--border-control)] bg-raised focus-within:ring-2 focus-within:ring-accent ${isBig ? 'p-3' : 'p-2'}`}>
         <label htmlFor={id} className="sr-only">{label}</label>
         <textarea

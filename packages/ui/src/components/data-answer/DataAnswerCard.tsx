@@ -104,7 +104,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
         <WhereFrom card={card} />
         {card.statement !== null && <Statement statement={card.statement} check={check} isClosed={isStatementClosed || card.counted !== undefined} isOfMap={card.across !== undefined} />}
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden" data-print-hide="">
             {actions}
             {kind !== 'nothing' && <AsFile card={card} />}
           </div>
@@ -171,7 +171,7 @@ function Statement({ statement, check, isClosed, isOfMap }: { statement: string;
   const { t } = useTranslation()
   const [isOpen, setOpen] = React.useState(!isClosed && statement.split('\n').length <= OPEN_LINES)
   return (
-    <details open={isOpen} onToggle={({ currentTarget }) => setOpen(currentTarget.open)} className="group/statement min-w-0" data-answer-statement="">
+    <details open={isOpen} onToggle={({ currentTarget }) => setOpen(currentTarget.open)} className="group/statement min-w-0" data-answer-statement="" data-print-hide={isOpen ? undefined : ''}>
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-sm text-label font-medium focus-visible:outline-2 focus-visible:outline-focus-ring [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden className="size-3.5 transition-transform group-open/statement:rotate-90 motion-reduce:transition-none" />{t(isOfMap ? 'dataAnswer.question' : 'dataAnswer.statement')}
       </summary>

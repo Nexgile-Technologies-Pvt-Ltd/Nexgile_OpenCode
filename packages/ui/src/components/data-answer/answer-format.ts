@@ -19,9 +19,12 @@ export function formOf(points: AnswerPoints, row: 'first' | 'last' | 'all', widt
   return points.labels.length > COLUMNS_AT_MOST && isInTime(points, row) ? 'line' : 'bars'
 }
 
+export const dayOf = (iso: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(iso))
+
+export const isToday = (iso: string, now: Date = new Date()): boolean => new Date(iso).toDateString() === now.toDateString()
+
 /** "00:04 today", or the day with its time. */
 export function timeOfDay(iso: string, language: string, t: (key: string, values: Record<string, string>) => string, now: Date = new Date()): string {
-  const at = new Date(iso)
-  const time = new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(at)
-  return at.toDateString() === now.toDateString() ? t('dataAnswer.from.today', { time }) : new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(at)
+  return isToday(iso, now) ? t('dataAnswer.from.today', { time: new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(iso)) })
+    : new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 }
