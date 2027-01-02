@@ -85,8 +85,11 @@ async function until(what: () => boolean, ms = 4_000): Promise<void> {
   }
 }
 
+/** No chat signs in at a cloud on a computer with Windows (docs/cloud/own-machines-windows-macos.md), and these tests use sockets and file rights of Linux. What the others try is right there, too. */
+const notOnWindows = test.skipIf(process.platform === 'win32')
+
 describe('what a turn finds', () => {
-  test('a token in a file of its own and the variables of its cloud; the agent hears of it', async () => {
+  notOnWindows('a token in a file of its own and the variables of its cloud; the agent hears of it', async () => {
     const { signIns, world, seen, folder, token, root } = made()
     world.allowed = [at('amazon', AWS, 'sts.amazonaws.com'), at('google', GOOGLE), at('azure', AZURE), at('vault', VAULT)]
     signIns.onHeartbeat('v1')
@@ -125,7 +128,7 @@ describe('what a turn finds', () => {
     }
   })
 
-  test('with no room for its folder a turn and a command go on without a sign-in, and have one when there is room again', async () => {
+  notOnWindows('with no room for its folder a turn and a command go on without a sign-in, and have one when there is room again', async () => {
     const { signIns, world, root } = made()
     world.allowed = [at('amazon', AWS)]
     signIns.onHeartbeat('v1')
@@ -138,7 +141,7 @@ describe('what a turn finds', () => {
     expect((await signIns.turnBegins('s1')).map(({ name }) => name)).toEqual(['amazon'])
   })
 
-  test('turned off, everything goes at once; on again, everything is there with the next turn', async () => {
+  notOnWindows('turned off, everything goes at once; on again, everything is there with the next turn', async () => {
     const { signIns, world, folder } = made()
     world.allowed = [at('amazon', AWS)]
     signIns.onHeartbeat('v1')
@@ -152,7 +155,7 @@ describe('what a turn finds', () => {
     expect((await signIns.turnBegins('s1')).length).toBe(1)
   })
 
-  test('two sign-ins of one cloud, half of one, and what somebody saved as a secret: no variables by themselves', async () => {
+  notOnWindows('two sign-ins of one cloud, half of one, and what somebody saved as a secret: no variables by themselves', async () => {
     const { signIns, world, folder } = made({ saved: { AZURE_CLIENT_SECRET: 'x', VAULT_ADDR: 'https://their.vault.test' } })
     world.allowed = [at('logs', AWS), at('reports', { ...AWS, role: 'arn:aws:iam::123456789012:role/other' }), at('half', { ...GOOGLE, provider: '' }), at('azure', AZURE), at('vault', VAULT)]
     signIns.onHeartbeat('v1')
@@ -166,7 +169,7 @@ describe('what a turn finds', () => {
     expect(await nexgile(folder('s1'), 'identity', 'env', 'half')).toMatchObject({ code: 1, out: '', err: expect.stringContaining('names of the cloud are missing') })
   })
 
-  test('what a person saved for themselves counts in their own chat alone, and from the moment it changes (CTL-8)', async () => {
+  notOnWindows('what a person saved for themselves counts in their own chat alone, and from the moment it changes (CTL-8)', async () => {
     const own: Record<string, Record<string, string>> = { s1: { AWS_ROLE_ARN: 'arn:aws:iam::123456789012:role/mine' } }
     const { signIns, world, folder } = made({ savedAt: (place) => own[place] ?? {} })
     world.allowed = [at('amazon', AWS)]
@@ -181,7 +184,7 @@ describe('what a turn finds', () => {
     expect(existsSync(join(folder('s2'), 'tokens', 'amazon.jwt'))).toBe(true)
   })
 
-  test('each chat, and the shells of each chat, have their own; a shell is also the work of whoever sits there', async () => {
+  notOnWindows('each chat, and the shells of each chat, have their own; a shell is also the work of whoever sits there', async () => {
     const { signIns, world, seen, token, folder } = made()
     world.allowed = [at('amazon', AWS)]
     world.people = ['b']
@@ -198,7 +201,7 @@ describe('what a turn finds', () => {
     await until(() => !existsSync(folder('s1')) && !existsSync(folder(shellOf('s1'))) && existsSync(folder('s2')))
   })
 
-  test('a turn that finds what is right asks nothing; a different work, or a change by an administrator, does', async () => {
+  notOnWindows('a turn that finds what is right asks nothing; a different work, or a change by an administrator, does', async () => {
     const { signIns, world, seen, token } = made()
     world.allowed = [at('amazon', AWS)]
     signIns.onHeartbeat('v1')
@@ -221,7 +224,7 @@ describe('what a turn finds', () => {
 })
 
 describe('as long as the work goes on', () => {
-  test('three hours: the file is renewed in its place at half of its time, and whoever reads it always finds a whole token', async () => {
+  notOnWindows('three hours: the file is renewed in its place at half of its time, and whoever reads it always finds a whole token', async () => {
     // an hour is a second and a half here
     const { signIns, world, seen, token } = made({ seconds: 300, timeScale: 1 / 2_400 })
     world.allowed = [at('amazon', AWS)]
@@ -244,7 +247,7 @@ describe('as long as the work goes on', () => {
     expect(tokens.size).toBeGreaterThan(60)
   }, 20_000)
 
-  test('while the platform is away the token stays, and is renewed as soon as it is back', async () => {
+  notOnWindows('while the platform is away the token stays, and is renewed as soon as it is back', async () => {
     const { signIns, world, seen, token } = made({ timeScale: 1 / 1_000 })
     world.allowed = [at('amazon', AWS)]
     signIns.onHeartbeat('v1')
@@ -261,7 +264,7 @@ describe('as long as the work goes on', () => {
     await until(() => token('s1', 'amazon') !== before)
   })
 
-  test('with a token that ends soon it asks every 15 seconds instead of every minute, so that a tool that runs finds a new one soon after the platform is back', async () => {
+  notOnWindows('with a token that ends soon it asks every 15 seconds instead of every minute, so that a tool that runs finds a new one soon after the platform is back', async () => {
     const { signIns, world, seen } = made({ timeScale: 1 / 100 })
     world.allowed = [at('amazon', AWS)]
     signIns.onHeartbeat('v1')
@@ -273,7 +276,7 @@ describe('as long as the work goes on', () => {
     await until(() => seen.length >= 14, 3_800)
   })
 
-  test('what the platform refuses is gone at once: a person who left, and work that it does not know', async () => {
+  notOnWindows('what the platform refuses is gone at once: a person who left, and work that it does not know', async () => {
     const { signIns, world, folder, token } = made()
     world.allowed = [at('amazon', AWS)]
     signIns.onHeartbeat('v1')
@@ -306,7 +309,7 @@ describe('as long as the work goes on', () => {
     await until(() => readdirSync(folder('s1')).length === 0)
   })
 
-  test('a turn does not wait longer than a moment for a platform that hangs, and an answer that comes later counts', async () => {
+  notOnWindows('a turn does not wait longer than a moment for a platform that hangs, and an answer that comes later counts', async () => {
     const { signIns, world, token } = made({ timeScale: 0.05 })
     world.allowed = [at('amazon', AWS)]
     let go = () => {}
@@ -323,7 +326,7 @@ describe('as long as the work goes on', () => {
 })
 
 describe('the command', () => {
-  test('prints a token for a name or an audience and nothing else, lists what there is, and says why there is none', async () => {
+  notOnWindows('prints a token for a name or an audience and nothing else, lists what there is, and says why there is none', async () => {
     const { signIns, world, seen, folder } = made()
     world.allowed = [at('amazon', AWS, 'sts.amazonaws.com')]
     signIns.onHeartbeat('v1')
@@ -345,7 +348,7 @@ describe('the command', () => {
     expect((await nexgile(at1, 'identity', 'token', '--audience', 'just-now')).out).toMatch(/^eyJ\.new\.\d+\n$/)
   })
 
-  test('outside of all this, called wrongly, and with the platform away', async () => {
+  notOnWindows('outside of all this, called wrongly, and with the platform away', async () => {
     expect(await nexgile(null, 'identity', 'list')).toMatchObject({ code: 1, out: '', err: expect.stringContaining('An administrator allows it under Settings, Cloud sign-in') })
     expect(await nexgile('/nowhere', 'identity', 'list')).toMatchObject({ code: 1, out: '' })
     for (const args of [['identity'], ['identity', 'token'], ['identity', 'token', '--audience'], ['identity', 'token', '--audience', 'a', '--name', 'b'], ['identity', 'token', '--name', 'a', '--name', 'b'], ['identity', 'env'], ['identity', 'list', 'x'], ['identity', 'list', '--all'], ['login']]) {
@@ -360,7 +363,7 @@ describe('the command', () => {
     expect(await nexgile(folder('s1'), 'identity', 'list')).toMatchObject({ code: 1, err: expect.stringContaining('Try again in a minute') })
   })
 
-  test('nonsense at the socket gets a refusal and nothing breaks', async () => {
+  notOnWindows('nonsense at the socket gets a refusal and nothing breaks', async () => {
     const { signIns, world, folder } = made()
     world.allowed = [at('amazon', AWS)]
     signIns.onHeartbeat('v1')
@@ -400,7 +403,7 @@ describe('what the work is', () => {
     expect(awsSessionName('x'.repeat(200)).length).toBe(64)
   })
 
-  test('a file of variables that is broken or strange gives the socket alone', () => {
+  notOnWindows('a file of variables that is broken or strange gives the socket alone', () => {
     const folder = mkdtempSync(join(tmpdir(), 'ci-'))
     cleanups.push(() => rmSync(folder, { recursive: true, force: true }))
     for (const text of ['', '7', 'null', '{"A":7}']) {

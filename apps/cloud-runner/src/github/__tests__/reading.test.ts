@@ -14,7 +14,7 @@ import { CODE_READING_LIMITS, type CodeIndexRepoStatus, type CodeReadingReposito
 import { bareRepoPath } from '../../../../../infra/dev/fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { codeIndexPath, createRunnerCodeIndex, type RunnerCodeIndex } from '../../code-index.ts'
-import { lineIn } from '../../__tests__/helpers/line-in.ts'
+import { lineIn, shortFolder } from '../../__tests__/helpers/line-in.ts'
 import { onLogEvent, setLogWriters } from '../../log.ts'
 import { Checkouts, cloneProgress, runnerGitTransportArgs, type ReadingCheckout, type ReadingCheckoutHooks } from '../checkouts.ts'
 import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
@@ -98,7 +98,7 @@ describe('twelve repositories of a Git host', () => {
     host = readGitHubHost(n => ({ GITHUB_API_URL: fake.webUrl, GITHUB_WEB_URL: fake.webUrl } as Record<string, string>)[n], 'test', []).github
     const t = fake.state.createInstallationToken(1001, names.map(n => n.split('/')[1]!))
     const access = { token: t.token, expiresAt: t.expiresAt, repositories: names, installations: [{ token: t.token, repositories: names }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
-    const path = lineIn(mkdtempSync('/tmp/rd-'), 'git.sock')
+    const path = lineIn(shortFolder('rd-'), 'git.sock')
     const broker = { get: async () => access, current: () => access, allows: (name: string) => connected.has(name.toLowerCase()), refused: () => false }
     socket = await startCredentialSocket({ path, broker, host, allowHttp: true })
     mkdirSync(join(dir, 'home'))

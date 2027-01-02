@@ -12,7 +12,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
 import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
-import { lineIn } from '../../__tests__/helpers/line-in.ts'
+import { lineIn, shortFolder } from '../../__tests__/helpers/line-in.ts'
 import { setLogWriters } from '../../log.ts'
 import { Checkouts, classifyGitError, lastLine, REPOSITORY_REFRESH_MS, startRepositoryRefresh, validateRepository } from '../checkouts.ts'
 import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
@@ -48,7 +48,7 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'checkouts-'))
   const t = fake.state.createInstallationToken(1001, ['hello-world'])
   access = { token: t.token, expiresAt: t.expiresAt, repositories: ['acme-dev/hello-world'], installations: [{ token: t.token, repositories: ['acme-dev/hello-world'] }], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
-  const sock = lineIn(mkdtempSync('/tmp/co-'), 'git.sock')
+  const sock = lineIn(shortFolder('co-'), 'git.sock')
   socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
   mkdirSync(join(dir, 'home'))
   env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1' }
@@ -291,7 +291,7 @@ describe('Checkouts', () => {
     })
     try {
       const slowHost = hostOf(`http://127.0.0.1:${proxy.port}`)
-      const slowSocketPath = lineIn(mkdtempSync('/tmp/co-'), 'git.sock')
+      const slowSocketPath = lineIn(shortFolder('co-'), 'git.sock')
       const slowSocket = await startCredentialSocket({ path: slowSocketPath, broker, host: slowHost, allowHttp: true })
       const root = freshRoot('timeout')
       const { checkouts } = make(root, { host: slowHost, cloneTimeoutMs: 2_000, env: () => ({ ...env, NEXGILE_GIT_CREDENTIAL_SOCKET: slowSocketPath }) })
