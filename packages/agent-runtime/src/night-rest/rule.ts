@@ -2,10 +2,10 @@
  * When agents may reach somebody by telephone (`nightRest` of an area, docs/agents/night-rest.md): from when until when, and on which days not. It goes by the
  * clock on the wall where the telephone is, and where several clocks can be meant, by all of them at once. Pure: nothing is read here, and nothing is kept.
  */
+import { holidayCalendars, holidayOn, isHolidayPlace } from '@nexgile/agent-spec/holidays'
 import { answerTimes, hoursOf, type Weekday, WEEKDAYS, type WorkWeek } from '@nexgile/agent-spec/work-times'
 import { z } from 'zod'
 import { formsOf } from '../said-no/marks.ts'
-import { holidayCalendars, holidayOn, isHolidayPlace } from '../schedules/holidays.ts'
 
 /** What somebody has in mind who says "not at night": it is what the laws of most countries say about calls for advertising and about money that is owed. */
 export const USUAL_HOURS = '08:00-20:00'

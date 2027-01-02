@@ -3,6 +3,7 @@ import { checkAcross, checkNumber, checkRows, Reach } from '../meanings/index.ts
 import type { ExprProblem } from '../expr/index.ts'
 import type { BusinessObject } from '../schema/objects.ts'
 import { filePath, type AgentPackage } from '../schema/package.ts'
+import { workingDaysIn } from '../working-days/index.ts'
 
 export interface MeaningProblem extends ExprProblem {
   severity: 'error' | 'warning'
@@ -28,14 +29,15 @@ export function checkRatesOf(object: BusinessObject): Omit<MeaningProblem, 'file
   return [...errors.map((problem) => ({ ...problem, path, severity: 'error' as const })), ...warnings.map((problem) => ({ ...problem, path, severity: 'warning' as const }))]
 }
 
-export function checkMeanings(pkg: Pick<AgentPackage, 'objects' | 'numbers' | 'things' | 'links'>): MeaningProblem[] {
+export function checkMeanings(pkg: Pick<AgentPackage, 'objects' | 'numbers' | 'things' | 'links' | 'words'>): MeaningProblem[] {
   const ofRows = Object.values(pkg.objects).flatMap((object) => [...checkRowsOfRoles(object), ...checkRatesOf(object)].map((problem) => ({ ...problem, file: filePath('objects', object.id) })))
   const reach = new Reach(pkg, { isSaidAlready: true })
+  const days = workingDaysIn(pkg.words)
   const ofNumbers = Object.values(pkg.numbers).flatMap((number) => {
     if (number.object === undefined) return checkAcross(number.id, pkg, reach).problems.map((problem) => ({ ...problem, file: filePath('numbers', number.id) }))
     const object = number.object !== undefined && Object.hasOwn(pkg.objects, number.object) ? pkg.objects[number.object]! : undefined
     // the check of the package says that agents are not asked about this object, and every mistake here would only follow from it
-    return object?.questions ? checkNumber(number, object).problems.map((problem) => ({ ...problem, file: filePath('numbers', number.id) })) : []
+    return object?.questions ? checkNumber(number, object, days).problems.map((problem) => ({ ...problem, file: filePath('numbers', number.id) })) : []
   })
   return [...ofRows, ...ofNumbers]
 }

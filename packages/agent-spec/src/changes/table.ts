@@ -579,7 +579,7 @@ const MAP_THING: Shape = copied({
 const MAP_WORD: Shape = copied({
   name: 'map_word',
   and: ENTRY,
-  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }), business_year: value(unclear, { ...optional, covers: ['begins_in', 'called_after'] }) },
+  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }), business_year: value(unclear, { ...optional, covers: ['begins_in', 'called_after'] }), working_days: value(unclear, { ...optional, covers: ['week', 'holidays', 'days_off'] }) },
 })
 const matchSide = (side: string): Field => ({ as: 'group', shape: { name: `map_match.${side}`, fields: { object: value(unclear), changed: value(neutral, optional) } } })
 /** Each change of it can make two records the same that were two before, so numbers over it can be other ones. */

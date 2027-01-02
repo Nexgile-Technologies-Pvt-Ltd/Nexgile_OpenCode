@@ -7,7 +7,8 @@
  */
 import { FIRST_MONDAY, type DayPart, ON_LAST_DAY, ON_LAST_PERIOD } from '@nexgile/agent-spec/asked'
 import { parseDay, type Expr } from '@nexgile/agent-spec/expr'
-import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
+import { COINS, columnOf, type Columns, columnsIn, factorOf, type Kept, keptOf, RATE_IN_ROW, WORKING_DAY_IN_ROW } from '@nexgile/agent-spec/meanings'
+import { countedDays, numberOfWorkingDay } from '@nexgile/agent-spec/working-days'
 import { columnOf as columnIn } from '../from-sql/describe.ts'
 import { beginOf, dayAfter, FAR, type Clocks } from './clock.ts'
 import { allOf, Beside, chosen, dayAt, dayIn, dayOf, daysFrom, divided, flagIn, isThere, moment, momentIn, named, number, numberIn, patternOf, textIn, withinTime, type Part } from './documents.ts'
@@ -339,6 +340,7 @@ export class DocumentRows {
       case 'call': {
         if (Object.hasOwn(PARTS, expr.name)) return made(this.part(nameOf(expr.args[0]!), PARTS[expr.name]!, own))
         if (expr.name === RATE_IN_ROW) return made(this.rateInRow(expr.args, own))
+        if (expr.name === WORKING_DAY_IN_ROW) return made(this.workingDayOf(expr.args, own))
         if (expr.name === 'minute_of') return made({ $subtract: [this.minuteOf(nameOf(expr.args[0]!), own), parseDay(FIRST_MONDAY)! * 1440] })
         if (expr.name === 'minutes_between') {
           const [from, to] = expr.args.map((arg) => this.minuteOf(nameOf(arg), own))
@@ -357,6 +359,28 @@ export class DocumentRows {
     }
   }
 
+  /** How many working days there are from that Monday up to the day of this row, as `write.ts` has it. */
+  private workingDayOf([of, days]: readonly Expr[], own: string): Part {
+    const counted = String((days as Extract<Expr, { kind: 'literal' }>).value)
+    const side = this.side(of!, own)
+    if (side.is === 'day') return number(String(numberOfWorkingDay(counted, side.day)))
+    if (side.is !== 'day field') throw new NotWritten('A working day is counted of a day.')
+    const { upTo, free } = countedDays(counted)
+    const first = parseDay(FIRST_MONDAY)!
+    const since = (day: string): number => parseDay(day)! - first
+    const switched = (of: ReadonlyArray<{ since: number; then: Part }>, otherwise: Part, day: string): Part =>
+      of.length === 0 ? otherwise : { $switch: { branches: of.toReversed().map((one) => ({ case: { $gte: [day, one.since] }, then: one.then })), default: otherwise } }
+    return named('d', daysFrom(dayAt(FIRST_MONDAY), this.day(side.field)), (day) => named('w', { $toLong: { $floor: { $divide: [day, 7] } } }, (week) => {
+      const years = [...Map.groupBy(free.map((one, at) => ({ since: since(one), year: one.slice(0, 4), count: at + 1 })), ({ year }) => year).values()]
+      const before = switched(years.map(([begin, ...more]) => ({ since: begin!.since, then: switched(more.map((one) => ({ since: one.since, then: one.count })), begin!.count, day) })), 0, day)
+      const all = upTo[6]!
+      const inWeek = named('n', { $subtract: [day, { $multiply: [week, 7] }] }, (weekday): Part => {
+        const some = upTo.flatMap((count, at) => (count === all ? [] : [{ case: { $eq: [weekday, at] }, then: count }]))
+        return some.length === 0 ? all : { $switch: { branches: some, default: all } }
+      })
+      return chosen({ $eq: [{ $ifNull: [day, null] }, null] }, null, { $subtract: [{ $add: [{ $multiply: [week, all] }, inWeek] }, before] })
+    }))
+  }
   /** The exchange rate that counts for an amount of this row, as `write.ts` has it. */
   private rateInRow([rate, ...sides]: readonly Expr[], own: string): Part {
     const known = sides.flatMap((side) => (side.kind === 'literal' ? [String(side.value)] : []))

@@ -13,7 +13,7 @@ const ROW = 'counted'
 const PLAIN = /^(sum|count|count_different)\((?:(?:([\w-]+)\.)?([\w-]+))?\)$/
 
 /** What a formula and a question call the same. */
-const OF_ROWS = new Set(['days_between', 'hours_between', 'minutes_between', 'year', 'quarter', 'month', 'day', 'weekday', 'lower', 'today'])
+const OF_ROWS = new Set(['days_between', 'working_days_between', 'hours_between', 'minutes_between', 'year', 'quarter', 'month', 'day', 'weekday', 'lower', 'today'])
 
 export interface Whom {
   whom: AskableTable

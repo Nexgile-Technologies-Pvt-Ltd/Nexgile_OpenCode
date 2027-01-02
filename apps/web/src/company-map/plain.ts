@@ -245,13 +245,14 @@ const thing: Sentences = ({ t, content, named, name, isShort }) => {
 }
 
 /** Nobody can say what a word means better than its description, where it stands for nothing else. */
-export const isOnlyMeaning = (kind: string, content: Readonly<Record<string, unknown>>): boolean => kind === 'word' && content.stands_for === undefined && content.business_year === undefined
+export const isOnlyMeaning = (kind: string, content: Readonly<Record<string, unknown>>): boolean => kind === 'word' && content.stands_for === undefined && content.business_year === undefined && content.working_days === undefined
 
 const word: Sentences = ({ t, content, named, name, isShort }) => {
   const stands_for = fieldsOf(content.stands_for)
   const { begins_in: month, called_after: after } = fieldsOf(content.business_year)
   const begins = v.firstOfMonth(month)
   if (begins !== null) return [t('companyMap.plain.wordYear', { name, day: begins }), month !== 1 && (after === 'start' || after === 'end') && t(after === 'start' ? 'companyMap.plain.wordYearStart' : 'companyMap.plain.wordYearEnd')]
+  if (content.working_days !== undefined) return [t('companyMap.plain.wordDays', { name, days: v.workingDays(content.working_days as Json, speakerOf(t, 'action')) })]
   const [asThing, asNumber] = [textOf(stands_for.thing), textOf(stands_for.number)]
   // what a word means, a person has said in its description: there is no field that could say it better
   // a word and its number are often called the same, so the sentence says which of the two is meant

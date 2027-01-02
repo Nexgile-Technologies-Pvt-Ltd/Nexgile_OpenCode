@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { addedAlike, type AlikeColumn, alikeOf, amountsWithoutRate, asItStandsIn, type AskableTable, belowToo, type CheckedColumn, type CheckedQuestion, checkQuestion, columnsOfLines, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, markedToo, matchesAmong, mayHoldTotals, mayBeAgain, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sameAgain, sayAlike, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, treeOf, unitsTogether, withAlike, withMarked, withPer, withSameAgain, withTakenOff, withUnits, withValues, workOnLines, writtenAlike, writtenWays } from '@nexgile/agent-spec/asked'
+import { addedAlike, type AlikeColumn, alikeOf, amountsWithoutRate, asItStandsIn, type AskableTable, belowToo, type CheckedColumn, type CheckedQuestion, checkQuestion, columnsOfLines, everyTableOf, factsOf, firstByText, forgottenCodes, fromNothing, type InDays, inDays, inOrderOfNumbers, inTitles, lastDaysToSay, looksPast, markedToo, matchesAmong, mayHoldTotals, mayBeAgain, mayShareAName, mayStandForNothing, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, pricedPer, sameAgain, sayAlike, sharedPlace, tablesOfSums, takenOff, timesWithoutLine, TooManyLines, treeOf, unitsTogether, withAlike, withMarked, withPer, withSameAgain, withTakenOff, withUnits, withValues, workOnLines, writtenAlike, writtenWays } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
@@ -112,6 +112,9 @@ export interface AskedAcross {
   instead?: AnswerInstead
   /** With an answer: whether whoever asked may have it at this moment too, and the map says the same. For who needs it a second time and does not ask the sources again. */
   isStillTheirs?: () => Promise<boolean>
+  /** With an answer: whether its days rest on the business year of the company, and whether it counts days, and which. */
+  isOfYear?: boolean
+  inDays?: InDays
 }
 
 /** So long a question of a part waits for a place while others of this person run at the same connection. */
@@ -332,7 +335,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     const question = await acrossById(tx, id)
     if (!question) throw new ApiError('not_found')
     if (isWritten) await tell(env, tx, question)
-    return question.state === 'ok' && answer !== null ? { question, answer, isStillTheirs } : { question, answer: null, ...(isWritten && no?.instead && { instead: no.instead }) }
+    return question.state === 'ok' && answer !== null ? { question, answer, isStillTheirs, isOfYear: (ready.question.used.words ?? []).length > 0, inDays: inDays(ready.question) } : { question, answer: null, ...(isWritten && no?.instead && { instead: no.instead }) }
   }, { name: 'data_across.ended' }))
 
   function isStillTheirs(): Promise<boolean> {

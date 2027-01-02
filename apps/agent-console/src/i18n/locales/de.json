@@ -1054,6 +1054,7 @@
   "agents.change.map_word.description": "Was es bedeutet",
   "agents.change.map_word.language": "Sprache",
   "agents.change.map_word.stands_for": "Wofür es in der Karte steht",
+  "agents.change.map_word.working_days": "Welche Tage Arbeitstage sind",
   "agents.change.missing.beside": "Anteil der Zeilen ohne Partner, ab dem er neben der Zahl steht",
   "agents.change.missing.no_number": "Anteil der Zeilen ohne Partner, ab dem es keine Zahl gibt",
   "agents.change.model": "Modell",

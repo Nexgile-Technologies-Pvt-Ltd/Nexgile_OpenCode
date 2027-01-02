@@ -296,7 +296,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | `count(shipped_day <= promised_day)` | how many rows fit the condition |
 | `count_different(customer)` | how many different values the column has |
 
-- Inside a function there can be `+ - * /`, `days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
+- Inside a function there can be `+ - * /`, `days_between(…)`, `working_days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes, and `average(working_days_between(order_day, shipped_day))` [how many working days](#how-many-working-days).
 - **How long something took in hours** is `average(minutes_between(opened, closed)) / 60`, for two columns that hold a time. Each time counts without its seconds. An hour that is there twice in the night in which the clock changes counts twice, also when the two times come from two sources. A day without a time has no minutes, and is refused.
 - A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`.
 - Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error. By how many percent something has changed is no answer either when it was 0 or less before (`packages/agent-spec/src/asked/change.ts`).
@@ -483,7 +483,7 @@ is_missing(shipped_day) and promised_day < today()
 days_between(order_day, shipped_day) > 14
 ```
 
-- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, `minutes_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
+- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, `working_days_between`, `minutes_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
 - **An empty column fits no comparison**, except `!=`: a row without a state is not cancelled, so `state != "cancelled"` takes it.
 - **A yes or no that is empty counts as no:** `not is_test` and `is_test == false` take its rows. In a number of several sources they also take what finds no partner in the source that says it.
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
@@ -572,6 +572,7 @@ group by 1 order by 1
 | `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
 | `weekday(…)`, `month(…)`, `quarter(…)`, `day(…)`, `year(…)` | a group for each of these numbers: all Mondays together, every January together. See [days of the week](#days-of-the-week-and-months-of-every-year) |
 | `days_between(opened, closed)` | whole days |
+| `working_days_between(opened, closed)` | without the weekends, and without the days on which your company does not work ([how many working days](#how-many-working-days)) |
 | `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
 | `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
@@ -740,6 +741,43 @@ business_year: { begins_in: 10, called_after: end }
 - **An older Runtime** does not know the field and refuses a package that has it.
 
 This was tried with a program that works the days out on its own, for each month in which a year can begin, and with questions over two real databases. No real model was asked.
+
+### How many working days
+
+"How many working days until we answer?" is a question that `days_between` answers wrong: from Friday to Monday it gives 3. `working_days_between(ordered_on, shipped_on)` gives 1, in a query, in the formula and the condition of a number, and in the rows that a role sees.
+
+Which days those are, a word of the map says once:
+
+```yaml
+# ontology/words/working-day.yaml
+id: working-day
+title: Working day
+description: A day on which our warehouse in Berlin sends goods out.
+also: [business day]
+working_days: { week: [mon, tue, wed, thu, fri], holidays: de-be, days_off: [2026-12-24, 2026-12-31] }
+```
+
+`week` are the days of the week on which people work, Monday to Friday without it. `holidays` is the place whose public holidays are left out, one of those that [schedules](schedules.md#public-holidays) know: `at`, `de-be`, `fr-met`. `days_off` are more days on which the company is closed. In the company map it is the question **Does it say which days are working days?** in the form of a word.
+
+| From | To | `days_between` | `working_days_between` without such a word | With the word above |
+| --- | --- | --- | --- | --- |
+| Friday 2026-12-18 | Monday 2026-12-21 | 3 | 1 | 1 |
+| Monday 2026-12-21 | Friday 2026-12-18 | -3 | -1 | -1 |
+| Saturday 2026-12-19 | Sunday 2026-12-20 | 1 | 0 | 0 |
+| Wednesday 2026-12-23 | Monday 2027-01-04 | 12 | 8 | 4 |
+
+- **The first day does not count, and the last one does**, as with `days_between`. What is ordered and shipped on one day took 0 days.
+- **Without such a word, Monday to Friday count** and public holidays count like other days. The answer says so beside the number. With a word, the answer names it and says which days were counted.
+- **Every source counts by the same days.** The database works the number out itself, so a question over millions of rows brings no rows here. It is the same number in every kind of database, in documents, in files, and [between two systems](#a-number-over-several-sources) when the order lies in one and the parcel in the other.
+- **A time counts by its day where the company is**, by the clock of `time_zone`: an order of 23:30 UTC is one of the next day in Berlin.
+- **The map can have several**, such as the days of the office and those of the shop. When they differ, a query names the word that it means: `working_days_between(ordered_on, shipped_on, 'Shop day')`. One that names none is refused with what each of them says. So is a number, and its page in the company map says it.
+- **Whoever asks for working days and gets all days hears it.** An agent is told of `working_days_between` and of your word before it writes a query. In Ask, a question that speaks of working days, in one of many languages, and was counted with `days_between` goes back to the model once. When it stays so, the number says beside it that every day counts.
+- **How much there is per working day** ("orders per working day in December") needs the number of these days. In Ask the program counts them by your word and tells the model: "from 2026-12-01 to 2026-12-31 there are 20 working days", and which days a list has to leave out. The card says by which days it went.
+- **Public holidays are left out for the years 2000 to 2040**, from 2016 on as they were in that year and before by the rules of 2016. In other years only the days of the week and `days_off` count. A holiday of a single town, or one that a government named for one year, belongs into `days_off`.
+- **What it cannot say:** half days, the holidays of two places in one word, and hours of work. Write two words for two places. The time in which somebody has to answer [an approval](approvals.md#only-while-people-work) goes by the working time of the area, and not by this word.
+- **An older Runtime** does not know the field and refuses a package that has it.
+
+This was tried with a program that walks along the calendar day by day: each day from 2000 to 2040, in PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, MongoDB, in files, and in the SQL of SAP as far as another database can run it. Over 3 million rows in PostgreSQL it took less than a second. No real model was asked.
 
 ### How a question runs
 

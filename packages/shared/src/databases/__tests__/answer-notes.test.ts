@@ -200,6 +200,13 @@ const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [
   ['The lines are split by years of the calendar, and the business year of the company begins in October, so these are not its years.', 'The rows are split by years of the calendar. The business year begins in October, so these are not business years.'],
   ['The lines are split by quarters of the calendar, and the business year of the company begins in February, so these are not its quarters.', 'The rows are split by quarters of the calendar. The business year begins in February, so these are not its quarters.'],
 ];
+/** Of the days on which a company works (packages/agent-spec/src/working-days, apps/platform-api/src/company-map/ask/working-days.ts). Only the first one stands beside the number. */
+const OF_WORKING_DAYS: ReadonlyArray<[note: string, says: string]> = [
+  ['Working days are Monday to Friday here, and public holidays are counted like them: the company map does not say on which days nobody works.', 'Working days are Monday to Friday here, and public holidays count like other days. The company map does not say on which days nobody works.'],
+  ['Working days are counted as "Working day" says: Monday to Friday.', 'Working days as in “Working day”: Monday – Friday.'],
+  ['Working days are counted as "Working day" says: Monday to Friday, without the public holidays of Germany, Berlin (de-be) and without 2 days on which the company is closed.', 'Working days as in “Working day”: Monday – Friday, without public holidays (Germany, Berlin) and days on which the company is closed.'],
+  ['Working days are counted as "Day in the shop" says: Monday, Tuesday, and Thursday to Saturday, without one day on which the company is closed.', 'Working days as in “Day in the shop”: Monday, Tuesday, and Thursday – Saturday, without days on which the company is closed.'],
+];
 /** One number under two names, and a way round about (packages/agent-spec/src/asked/same-twice.ts, round-about.ts): beside the number too. */
 const OF_QUERY: ReadonlyArray<[note: string, says: string]> = [
   ['"First day" of "Contracts" is not looked at here, so what only begins later counts too.', '“First day” of “Contracts” is not looked at here. What only begins later counts too.'],
@@ -235,7 +242,7 @@ describe('what is said beside the rows', () => {
     const wrong: string[] = [];
     for (const [language, [open, close]] of Object.entries(MARKS)) {
       const own = (await Bun.file(resolve(import.meta.dir, `../../i18n/locales/${language}.json`)).json()) as Record<string, string>;
-      for (const [note] of [...NOTES, ...OF_YEAR, ...OF_QUERY]) {
+      for (const [note] of [...NOTES, ...OF_YEAR, ...OF_QUERY, ...OF_WORKING_DAYS]) {
         const says = notesForReaders([note]).map((one) => noteInWords(one, language, (key, values) => inWords(own, key, values)))[0]!;
         let depth = 0;
         // a rule of the map is quoted whole, and can quote a name itself
@@ -308,6 +315,10 @@ describe('a card', () => {
     const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has'), TWICE]);
     expect([ALWAYS, TWICE].map(isKnownNote)).toEqual([true, true]);
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('“Turnover” and “Claims”', '“Turnover”'), TWICE_SAYS], below: [NOTES[1]![1]], from: [] });
+  });
+  it.each(OF_WORKING_DAYS.map((one) => [...one] as const))('has below it, because it says how was counted: %s', (note, says) => {
+    expect(isKnownNote(note)).toBe(true);
+    expect(restsInWords(cardOf([note]), 'en', t)).toEqual({ beside: [], below: [says], from: [] });
   });
   it.each([...OF_YEAR, ...OF_QUERY].map((one) => [...one] as const))('has beside the number: %s', (note, says) => {
     expect(isKnownNote(note)).toBe(true);

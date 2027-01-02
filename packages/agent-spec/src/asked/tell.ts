@@ -13,6 +13,7 @@ import { sayStanding } from './standings.ts'
 import { columnsIn, type Meaning, type Meant } from './meant.ts'
 import { namesElsewhere, sayNames } from './names.ts'
 import { examplesText, fittingExamples, namedIn, type FittingExample } from './patterns.ts'
+import { speaksOfWorkingDays, tellWorkingDays } from '../working-days/index.ts'
 import { speaksOfYear, tellYear } from './business-year.ts'
 import { PERIOD_HELP } from './periods.ts'
 import { whomItCounts } from './whom.ts'
@@ -38,7 +39,7 @@ export const QUERY_RULES = [
   '- A number of the company is written as if it were a column: SELECT region, turnover FROM order GROUP BY region. It has its formula and its conditions already, so never write them again. Take it whenever it fits, and work out a sum of your own only when no number does.',
   '- Over many rows: sum, avg, min, max, count(*), count(DISTINCT x), each with FILTER (WHERE …), and round and + - * / between them. A part of a whole: 100 * sum(x) FILTER (WHERE …) / sum(x).',
   "- Of the lines: 100 * turnover / sum(turnover) OVER () is the share of each, sum(turnover) OVER (ORDER BY month) the sum so far. The best product of each region: GROUP BY region, product QUALIFY rank() OVER (PARTITION BY region ORDER BY turnover DESC) = 1. Also share > 5. One number of all lines: SELECT avg(turnover) FROM (SELECT date_trunc('month', order_day) AS month, turnover FROM order GROUP BY 1), also sum, min, max, median. SELECT median(x).",
-  "- For each row: + - * /, days_between(a, b), hours_between(a, b) and minutes_between(a, b) for two columns with a time, and CASE WHEN … THEN 'a text' … END for groups of your own. In conditions: = <> < > <= >=, NOT, IN (…), BETWEEN, IS NULL, LIKE, contains(x, 'text'), starts_with(x, 'text').",
+  "- For each row: + - * /, days_between(a, b), working_days_between, and hours_between or minutes_between for columns with a time, and CASE WHEN … THEN 'a text' … END for groups of your own. In conditions: = <> < > <= >=, NOT, IN (…), BETWEEN, IS NULL, LIKE, contains(x, 'text'), starts_with(x, 'text').",
   `- Days: during('last month') is a condition over the day of the number that you ask for, during(shipped_day, 'last month') over another one. The program knows which day it is, so write the words and never a day that you have worked out. 'last year' is all of that year, and 'last year to date' only as much of it as this year has had: take that one to compare the two, and not when somebody asks for last year. A number counts only the days that you name. When its line speaks of days that end with the one on which we count, such as an order in 90 days, name all of them, the first and the last one too: during('2026-10-03 to 2026-12-31') for 31 December. The words are ${PERIOD_HELP}`,
   "- Groups by time: date_trunc('month', order_day), also day, week, quarter, year. weekday(order_day) puts all Mondays together, as 1; month(…) and quarter(…) those of all years.",
   "- To compare two times, ask for both in one query, such as WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day). The answer then says the difference.",
@@ -103,6 +104,7 @@ export function tellTables(askable: Askable, words: readonly string[], most = MO
       ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others${isStrange ? '. No word of the question stands in any of them: it may be written in another language than the map. Search with words of the language that you see here, such as the thing that is counted.' : ' that fit less. Search with other words to see them.'}`}`] : []),
       ...ofNoTable(askable, question),
       ...codesIn(words, askable.tables),
+      ...(askable.workingDays || words.some(speaksOfWorkingDays) ? [tellWorkingDays(askable.workingDays)] : []),
       ...(askable.businessYears || words.some(speaksOfYear) ? [tellYear(askable.businessYears, told.map(({ table }) => table))] : []),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
       ...(meant ? [...settledInWords(meant.settled), ...clearInWords(meant.clear), ...askBack(meant.several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) })))] : doubts(askable, question)),

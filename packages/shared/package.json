@@ -124,6 +124,7 @@
     "./databases/given-numbers": "./src/databases/given-numbers.ts",
     "./databases/left-out-words": "./src/databases/left-out-words.ts",
     "./databases/missing": "./src/databases/missing.ts",
+    "./databases/working-days": "./src/databases/working-days.ts",
     "./databases/model-words": "./src/databases/model-words.ts",
     "./databases/offered": "./src/databases/offered.ts",
     "./databases/only-given": "./src/databases/only-given.ts",

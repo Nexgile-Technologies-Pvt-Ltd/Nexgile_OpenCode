@@ -182,6 +182,46 @@ test('a business year goes by the word of the map that says when it begins, as l
   for (const own of [{ state: 'draft' }, { valid: { from: '2027-01-01', until: '2027-05-31' } }]) await has(own, async () => { expect([own, await w.linesOf('olivia', turnover('last business year'))]).toEqual([own, expect.stringMatching(NOBODY)]) })
 })
 
+test('working days go by the word of the map that says which ones they are, as long as this word holds (#2215)', async () => {
+  const whole = w.package
+  const word = { id: 'working-day', title: 'Working day', description: 'The days on which our warehouse sends parcels.', working_days: { week: ['mon', 'tue', 'wed', 'thu'], days_off: ['2026-12-24', '2026-12-31'] }, state: 'approved', source: { kind: 'person', ref: 'The head of logistics' }, owner: 'role:finance-head', valid: { from: '2027-01-01', until: null } } as const
+  const query = `select order_no, working_days_between(order_day, shipped_day) as days from order where region = 'DACH' and shipped_day is not null order by order_no limit 500`
+  const answered = async (own: object | null) => {
+    w.package = own === null ? whole : { ...whole, words: { ...whole.words, 'working-day': { ...word, ...own } as never } }
+    w.restart()
+    try {
+      const { result, scope } = await w.ask('olivia', query)
+      expect([own, result.kind]).toEqual([own, 'done'])
+      return { lines: rowsOf(result), notes: (result as { notes?: string[] }).notes?.join(' ') ?? '', scope }
+    } finally { w.package = whole; w.restart() }
+  }
+  // somebody walks along the calendar on the wall, where the company is
+  const inHamburg = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' })
+  const walked = (isOpen: (day: string, weekday: number) => boolean) => w.rows.order
+    .filter(({ region, shipped_day }) => ['DE', 'AT', 'CH'].includes(region as string) && shipped_day !== null)
+    .map(({ order_no, order_day, shipped_day }) => {
+      let days = 0
+      for (let day = Date.parse(inHamburg.format(new Date(order_day as string))) + 86_400_000; day <= Date.parse(shipped_day as string); day += 86_400_000) if (isOpen(new Date(day).toISOString().slice(0, 10), new Date(day).getUTCDay())) days++
+      return [order_no as string, String(days)]
+    }).toSorted(([one], [other]) => (one! < other! ? -1 : 1)).slice(0, 500)
+
+  const ours = await answered({})
+  expect(ours.lines).toEqual(walked((day, weekday) => weekday >= 1 && weekday <= 4 && !['2026-12-24', '2026-12-31'].includes(day)))
+  expect(ours.lines.length).toBeGreaterThan(100)
+  expect(ours.notes).toContain('"Working day"')
+  // the database counts them, and the record says with which statement
+  expect((await w.asked(ours.scope))[0]!.sql).not.toContain('working_days_between')
+  // without such a word, and with one that nobody approved or that does not hold yet: Monday to Friday, and the answer says so
+  const usual = walked((_, weekday) => weekday >= 1 && weekday <= 5)
+  expect(usual).not.toEqual(ours.lines as string[][])
+  for (const own of [null, { state: 'draft' }, { valid: { from: '2027-07-01', until: null } }]) {
+    const { lines, notes } = await answered(own)
+    expect([own, lines]).toEqual([own, usual])
+    expect([own, notes]).toEqual([own, expect.stringContaining('Monday to Friday')])
+    expect(notes).not.toContain('"Working day"')
+  }
+})
+
 test('"last month" goes by the clock of the table: on the night after 29 February it is March in Berlin and still February in New York', async () => {
   const { clock } = w.people
   const [before, whole] = [clock.at, w.package]

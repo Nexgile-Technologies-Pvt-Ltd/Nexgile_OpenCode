@@ -12,7 +12,7 @@ import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
 import { askAcross } from '../../across/ask.ts'
 import { type AcrossWorld, acrossWorld, COMPLAINTS, ENTRIES, INVOICES } from '../../across/__tests__/across-world.ts'
 import { askTheMap } from '../answer.ts'
-import { WHAT_THEY_ARE } from '../working-days.ts'
+import { whatTheyAre } from '../working-days.ts'
 import { type Call, first, MODEL } from './ask-world.ts'
 
 let w: AcrossWorld
@@ -375,9 +375,10 @@ test('a question about working days: the model hears once that Saturdays and Sun
   expect([right.rounds, Number(right.card.value).toFixed(2), (right.card.says ?? []).includes(SAYS), (right.card.says ?? []).includes(ONLY)]).toEqual([2, Number(euros).toFixed(2), false, true])
   const stays = await ask('Turnover per business day in May 2026', each, each)
   expect([stays.rounds, (stays.card.says ?? []).includes(SAYS), (stays.card.says ?? []).includes(ONLY)]).toEqual([2, true, false])
-  // between two days nobody takes the weekends out: the model hears nothing that it cannot do, and the card says it
-  const lasts = await ask('How many working days lie between the invoice and today, on average?', "SELECT avg(days_between(sent_on, today())) AS days FROM invoice WHERE during(sent_on, '2026-05')")
-  expect([lasts.rounds, lasts.told.some((one) => one.includes('divide the number')), (lasts.card.says ?? []).includes(SAYS)]).toEqual([1, false, true])
+  // between two days there is nothing to divide: the model hears of the function that leaves the weekends out, and the card says it when it stays with every day
+  const between = "SELECT avg(days_between(sent_on, today())) AS days FROM invoice WHERE during(sent_on, '2026-05')"
+  const lasts = await ask('How many working days lie between the invoice and today, on average?', between, between)
+  expect([lasts.rounds, lasts.told.some((one) => one.includes('divide the number')), lasts.told.some((one) => one.includes('write working_days_between(first_day, last_day)')), (lasts.card.says ?? []).includes(SAYS)]).toEqual([2, false, true, true])
   expect((await ask('What is our turnover per day in May 2026?', each, each)).card.says ?? []).not.toContain(SAYS)
 })
 
@@ -410,12 +411,15 @@ test('what a working day is, is nothing to ask back and no reason to give up: th
   const asksBack: Call = ['ask_back', { question: 'How should the turnover per working day be counted?', options: ['Divided by the workdays of the month', 'Divided by the days that had turnover'] }]
   for (const open of [givesUp, asksBack]) {
     const { told, card, rounds } = await ask(question(), open, right)
-    expect([open[0], told[0], rounds]).toEqual([open[0], WHAT_THEY_ARE, 2])
+    expect([open[0], told[0], rounds]).toEqual([open[0], whatTheyAre()!, 2])
     expect(card.says ?? []).toContain('Working days are Monday to Friday here, and holidays are among them.')
     // who says it again is believed
     await expect(ask(question(), open, open)).rejects.toThrow(open[0] === 'ask_back' ? '"result":"which"' : '"result":"none"')
     expect(model.asked.length).toBe(2)
   }
+  // from one day to another there is a function for it
+  const between = await ask('How many working days lie between the invoice and today, on the average?', ['cannot_answer', { reasons: [{ why: 'meaning', of: 'working days' }] }], "SELECT avg(working_days_between(sent_on, today())) AS days FROM invoice")
+  expect([between.told[0], between.rounds]).toEqual([whatTheyAre()!, 2])
   // something else is open, or the question says nothing of working days
   await expect(ask(question(), ['ask_back', { question: 'Which turnover?', options: ['With tax', 'Without tax'] }])).rejects.toThrow('"result":"which"')
   expect(model.asked.length).toBe(1)

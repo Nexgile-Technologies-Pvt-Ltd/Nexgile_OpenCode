@@ -6,7 +6,7 @@ import { startOf } from '../cut/index.ts'
 import { parseDay } from '../expr/dates.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import type { RateType } from '../expr/rates.ts'
-import { allOf, type AskedNumber, changedInRow, columnOf, columnsIn, fixedRate, isOpenUnit, openUnit, partsOf, type RateAt, rightsOf, taxOf, type TaxSaid, type UnitOf, unitWith, withRates } from '../meanings/index.ts'
+import { allOf, type AskedNumber, changedInRow, columnOf, columnsIn, fixedRate, isInWorkingDays, isOpenUnit, openUnit, partsOf, type RateAt, rightsOf, taxOf, type TaxSaid, type UnitOf, unitWith, withRates } from '../meanings/index.ts'
 import type { Missing } from '../schema/missing.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { withTablesBeside } from './beside.ts'
@@ -19,6 +19,7 @@ import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll, ofTime } from './numbers.ts'
 import { fieldAt, type OverLines, overLinesOf, splitOff } from './over-lines.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, inUnits, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
+import { notesOfWorkingDays, type SaidDays } from '../working-days/index.ts'
 import { aboutYear } from './business-year.ts'
 import { askedByLines, handedOver } from './own-words.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
@@ -156,7 +157,7 @@ export interface CheckedQuestion {
   /** The day that "today" was, for a period and for the rows of a person. */
   today: string
   /** `partly`: the tables of which the person who asks may see only some rows. */
-  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[]; /** The words that say when the business year begins, when days rest on them. */ words?: string[] }
+  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[]; /** The words that say when the business year begins, when days rest on them. */ words?: string[]; /** The words by which working days are counted, when they are. Null among them: nobody has said which days those are. */ days?: Array<SaidDays | null> }
   /** The titles of its numbers that count every day there is, because nothing in it chooses a time. */
   allDays?: string[]
   /** For whoever reads the answer, and for the model. */
@@ -308,7 +309,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (options.isForShape) return checked
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...sameTwice(query, checked.question), ...saysRoundAbout(checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...notesOfWorkingDays(checked.question.used.days ?? []), ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...sameTwice(query, checked.question), ...saysRoundAbout(checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, asked: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
@@ -417,7 +418,7 @@ class Check {
       ok: true, always,
       question: withRatesOf(this.scope.ratesAt, {
         tables, where: both([where, this.pushed].filter((one) => one !== null)), ...(chosen.length > 0 && { chosen }), keys: this.keys, isGrouped, columns: withNamesFor(good, this.keys), having, order: sorted, limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) },
+        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed([this.rows, this.choices], this.numbers) },
         notes: [...this.notes, ...[...this.units.values()].flatMap(oneUnit), ...this.scope.unsaid, ...aboutUnits({ columns: good, keys: this.keys, order: sorted }, hidden, this.scope.used)],
       }),
     }
@@ -834,14 +835,14 @@ class Check {
    * whereas `l.pieces + p.price` takes the price again for each of them.
    */
   private repeated(value: Expr): string[] {
-    if (value.kind === 'math') {
+    if (value.kind === 'math' && !isInWorkingDays(value)) {
       const [left, right] = [this.repeated(value.left), this.repeated(value.right)]
       if (value.op !== '*' && value.op !== '/') return [...left, ...right]
       const isOfLine = (side: Expr) => columnsIn(side).some((path) => !this.multiplied.has(this.columnAt(path).used))
       return [...(isOfLine(value.right) ? [] : left), ...(isOfLine(value.left) ? [] : right)]
     }
     // the days from an order to one of its parcels belong to that parcel, also when the order has several
-    if (value.kind === 'call' && (value.name === 'days_between' || value.name === 'minutes_between') && columnsIn(value).some((path) => !this.multiplied.has(this.columnAt(path).used))) return []
+    if (((value.kind === 'call' && (value.name === 'days_between' || value.name === 'minutes_between')) || isInWorkingDays(value)) && columnsIn(value).some((path) => !this.multiplied.has(this.columnAt(path).used))) return []
     return columnsIn(value)
   }
   private once(used: UsedTable, how: string, spot: Spot): void {

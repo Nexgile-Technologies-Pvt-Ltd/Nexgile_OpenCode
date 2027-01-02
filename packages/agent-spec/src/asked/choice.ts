@@ -9,6 +9,7 @@ import type { CheckedChoice, CheckedTable } from './check.ts'
 import { partsOfAnd, textsIn } from './outside.ts'
 import { AS_THEY_STAND, type AskedExpr, type AskedJoin } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
+import type { SaidDays } from '../working-days/index.ts'
 import { both, compare, not, type PeriodUsed, Rows } from './rows.ts'
 import { type JoinedBy, partnerOf, refTo, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
 import { leadsToOne } from './ways.ts'
@@ -46,6 +47,7 @@ function whenOf(used: UsedTable, { field, equals }: { field: string; equals: str
 export class Choices {
   readonly periods: PeriodUsed[] = []
   readonly words = new Set<string>()
+  readonly workingDays = new Set<SaidDays | null>()
   private readonly scopes: Scope[] = []
   private readonly by: JoinedBy[] = []
   private readonly outside: Scope
@@ -129,6 +131,7 @@ export class Choices {
     this.by.push(by)
     this.periods.push(...rows.periods)
     for (const word of rows.words) this.words.add(word)
+    for (const one of rows.workingDays) this.workingDays.add(one)
     const on = onOf(this.outside.askable, own, by, [], spot)
     const tables = rooted([{ as: inner.used[0]!.as, id: inner.used[0]!.table.id, isOptional: false, on: null }, ...others], own.as, conditions)
     return { isNot, tables: [{ ...tables[0]!, on }, ...tables.slice(1)], where: both(conditions.map((one) => withRates(one, inner.ratesAt))) }

@@ -75,6 +75,8 @@ export function reshapeWords(t: TFunction, { name, args }: Call, words: (expr: E
     }
     case 'working_days_between': {
       const [other, holidays] = [words(args[1]!), args[2] && words(args[2])]
+      // over the rows of a company the map says which days those are, and a text is the title of the word that does
+      if (third !== null) return other && t('studio.words.shape.workingDaysAs', { value, other, word: third })
       return other === null || holidays === null ? null : saying(t('studio.words.shape.workingDays', { value, other }), [holidays !== undefined && t('studio.words.shape.holidays', { list: holidays })])
     }
     case 'format_date':

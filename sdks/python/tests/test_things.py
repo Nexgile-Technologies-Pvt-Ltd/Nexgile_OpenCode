@@ -73,6 +73,25 @@ def test_a_word_says_when_the_business_year_begins() -> None:
     assert "stands_for" not in year.value
 
 
+def test_a_word_says_on_which_days_the_company_works() -> None:
+    assert dict(things.working_days(week=["mon", "sat"], holidays="de-be", days_off=["2026-12-24"]).value) == {
+        "week": ["mon", "sat"],
+        "holidays": "de-be",
+        "days_off": ["2026-12-24"],
+    }
+    day = things.word(
+        "day",
+        title="Working day",
+        description="A day on which we send goods out.",
+        days=things.working_days(),
+        source=source("person", "The head of sales"),
+        owner=role("sales-head"),
+        valid_from="2027-01-01",
+    )
+    assert day.value["working_days"] == {}
+    assert "business_year" not in day.value
+
+
 def test_a_search_for_the_documents_of_a_customer_brings_the_thing_with_it() -> None:
     crm, owner, since = source("database", "crm"), role("sales-head"), "2027-01-01"
     account = business_object(

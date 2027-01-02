@@ -5,6 +5,7 @@
 
 import { lengthInWords, numberInWords } from './answer-words.ts';
 import { marked, markedList, markedWithin, unbroken } from './name-marks.ts';
+import { holidayPlaceInWords, workingDaysInWords } from './working-days.ts';
 
 type Values = Record<string, string | number>;
 type Translate = (key: string, values: Values) => string;
@@ -23,6 +24,14 @@ const anyOf = (text: string, language: string): string => markedList(text.slice(
 const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 /** `October`, as a program writes it. */
 const monthOf = (month: string, language: string): string => new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(new Date(`1 ${month} 2026 00:00 UTC`));
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** `Monday to Thursday and Saturday`, as `mon`, `tue` and so on. */
+const daysIn = (text: string): string[] => text.split(/, (?:and )?| and /).flatMap((run) => {
+  const [first, last = first] = run.split(' to ').map((day) => WEEKDAYS.indexOf(day));
+  return first === undefined || last === undefined || first < 0 ? [] : WEEKDAYS.slice(first, last + 1).map((day) => day.slice(0, 3).toLowerCase());
+});
+/** `Berlin` of `Germany, Berlin`. A German reads Bavaria by another name, and gets the code of it. */
+const regionIn = (place: string, language: string): string | undefined => (language.startsWith('de') ? undefined : /, (.+)$/.exec(place)?.[1]);
 /** `2026-12-31 06:40`, or only a day. It is the time of the company already. */
 const timeOf = (time: string, language: string): string => (time.length > 10 ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${time.slice(0, 10)}T${time.slice(11, 16)}:00Z`)) : dayOf(time, language));
 /** `"Turnover" 1200.5 EUR and "Orders" 3`, each number as the language writes it. */
@@ -83,6 +92,15 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   // the year by which a company counts (`business-year.ts` of agent-spec and of Ask)
   { key: 'dataAnswer.says.byCalendar', isBeside: true, is: /^The question speaks of a business year, and this is counted by the calendar: the company map does not say when the business year begins\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.notTheYear', isBeside: true, is: /^The question speaks of a business year, and these are not the days of one\.$/, read: () => ({}) },
+  // working days (`working-days` of agent-spec, `working-days.ts` of Ask)
+  { key: 'dataAnswer.says.noHolidays', is: /^Working days are Monday to Friday here, and public holidays are counted like them: the company map does not say on which days nobody works\.$/, read: () => ({}) },
+  {
+    key: 'dataAnswer.says.workingDays', is: /^Working days are counted as "(.+)" says: ((?:[A-Z][a-z]+day|, and | and |, | to )+?)(?:, without the public holidays of ([^()]+) \(([a-z]{2}(?:-[a-z]+)*)\))?((?:,| and) without (?:one day|\d+ days) on which the company is closed)?\.$/,
+    read: ([, word, week, called, place, closed], language, t) => ({
+      word: marked(word!, language),
+      days: workingDaysInWords({ week: daysIn(week!), holidays: place === undefined ? null : holidayPlaceInWords(place, language, regionIn(called!, language)), closed: closed === undefined ? null : [] }, language, t),
+    }),
+  },
   {
     key: 'dataAnswer.says.calendarQuarter', isBeside: true, is: /^"[^"]*" is counted by the calendar here\. The business year of the company begins in (\w+), and by that it would be (\S+) to (\S+)\.$/,
     read: ([, month, from, to], language) => ({ month: monthOf(month!, language), from: dayOf(from!, language), to: dayOf(to!, language) }),

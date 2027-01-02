@@ -11,7 +11,7 @@
  * Only the zone comes from the system. The library that Studio has for schedules leaves out an hour in autumn, and asked in that hour it gives
  * a time that is over: a start would come again and again.
  */
-import { holidayOn, type Words } from '../schedules/holidays.ts'
+import { holidayOn, type Words } from '@nexgile/agent-spec/holidays'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -21,7 +21,7 @@ const MOST_DAYS = 9 * 366
 
 /** Days on which a schedule starts nothing. */
 export interface DaysLeftOut {
-  /** Those of a place, such as `de-be` (`schedules/holidays.ts`). */
+  /** Those of a place, such as `de-be` (`@nexgile/agent-spec/holidays`). */
   holidays?: string
   /** Days of its own: `2026-12-31`. */
   days?: readonly string[]

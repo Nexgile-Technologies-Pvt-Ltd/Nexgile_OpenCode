@@ -78,7 +78,7 @@ export function ofToday(askable: Askable, number: AskableNumber | AskableAcross)
       begins.push(...days.filter(({ name }) => new RegExp(`${RegExp.escape(name)}\\s*(?:<=?|,)\\s*today\\(\\)`, 'u').test(condition)))
       // a question takes the day of a time by its name
       const times = new Set(days.filter(({ field }) => 'format' in field && field.format === 'date-time').map(({ name }) => name))
-      then.push(condition.replaceAll(/\btoday\(\)/g, LAST).replace(/\bdays_between\([^()]*\)/g, (call) => call.replace(NAME, (word) => (times.has(word) ? `date(${word})` : word))))
+      then.push(condition.replaceAll(/\btoday\(\)/g, LAST).replace(/\b(?:working_)?days_between\([^()]*\)/g, (call) => call.replace(NAME, (word) => (times.has(word) ? `date(${word})` : word))))
     } else if (missing !== undefined && days.length === 1 && !isUsual && !worksWith.has(missing)) {
       says(by)
       then.push(isNot ? `${missing} < ${NEXT}` : `(${missing} IS NULL OR ${missing} >= ${NEXT})`)

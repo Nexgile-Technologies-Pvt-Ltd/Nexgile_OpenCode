@@ -1,10 +1,11 @@
-/** The form of a word (CMP-4): that it is the business year of the company, and when that begins (#2215). What its two fields save is what the format takes. */
+/** The form of a word (CMP-4): that it is the business year of the company, and when that begins, or which days are its working days (#2215). What its fields save is what the format takes. */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { holidayCalendars } from '@nexgile/agent-spec/holidays'
 import { MapWordSchema } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n, SUPPORTED_LANGUAGE_CODES } from '@nexgile/shared/i18n'
-import { WordFields, withYear } from '../write/WordFields'
+import { WordFields, withDays, withYear } from '../write/WordFields'
 
 setupI18n()
 afterEach(async () => { await i18n.changeLanguage('en') })
@@ -25,6 +26,17 @@ describe('the month that somebody chose', () => {
     expect(withYear(entry, 1).business_year).toEqual({ begins_in: 1 })
     expect(withYear(entry, null)).toEqual(START)
   })
+})
+
+describe('the working days that somebody chose', () => {
+  const DAYS = { week: ['mon', 'tue', 'wed', 'thu', 'fri'], holidays: 'de-be', days_off: ['2026-12-24'] }
+  test('stand in the entry, and what the word stood for and its year are gone', () => {
+    const made = withDays({ ...START, stands_for: { number: 'turnover' }, business_year: { begins_in: 10 } }, DAYS)
+    expect(made).toEqual({ ...START, working_days: DAYS })
+    expect(MapWordSchema.safeParse({ ...WHOLE, ...made }).error?.issues ?? []).toEqual([])
+    expect(withDays(made, null)).toEqual(START)
+  })
+  test('a word that becomes the business year has none any more', () => expect(withYear({ ...START, working_days: DAYS }, 10)).toEqual({ ...START, business_year: { begins_in: 10 } }))
 })
 
 describe('the form', () => {
@@ -53,6 +65,32 @@ describe('the form', () => {
       const months = /<select[^>]*data-word-year=""[^>]*>(.*?)<\/select>/.exec(html)![1]!.match(/<option[^>]*>[^<]+</g)!
       expect([language, months.length, new Set(months).size]).toEqual([language, 13, 13])
       expect(html).not.toMatch(/companyMap\.|\{\{|Invalid/)
+    }
+  })
+  test('of the working days has the week, the place and the days on which the company is closed, and asks for nothing else', () => {
+    const html = draw({ ...START, working_days: { week: ['mon', 'tue', 'sat'], holidays: 'de-be', days_off: ['2026-12-24', '2026-12-31'] } })
+    expect([chosen(html, 'data-word-has-days'), chosen(html, 'data-word-holidays')]).toEqual(['Yes', 'Germany, Berlin'])
+    expect([...html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)].filter(([one]) => one.includes('checked=""')).map(([one]) => /aria-label="([^"]+)"/.exec(one)![1])).toEqual(['Monday', 'Tuesday', 'Saturday'])
+    expect(html).toContain('2026-12-24, 2026-12-31')
+    for (const other of ['data-word-year', 'data-change-group="stands_for"']) expect([other, html.includes(other)]).toEqual([other, false])
+    // without a word about the week it is the usual one, and the last day of a week cannot be taken out
+    expect([...draw({ ...START, working_days: {} }).matchAll(/checked=""/g)].length).toBe(5)
+    expect(/<input[^>]*aria-label="Sunday"[^>]*>/.exec(draw({ ...START, working_days: { week: ['sun'] } }))![0]).toContain('disabled=""')
+  })
+  test('of any other word asks once whether it says the working days, and of the business year it does not ask', () => {
+    expect(chosen(draw(START), 'data-word-has-days')).toBe('No')
+    expect(draw(START)).not.toContain('data-word-holidays')
+    expect(draw({ ...START, business_year: { begins_in: 10 } })).not.toContain('data-word-days')
+  })
+  test('has every country and region whose holidays are known once, in every language', async () => {
+    const known = holidayCalendars().flatMap(({ id, regions }) => (regions.length > 0 ? regions.map((region) => region.id) : [id])).sort()
+    for (const language of SUPPORTED_LANGUAGE_CODES) {
+      await i18n.changeLanguage(language)
+      const html = draw({ ...START, working_days: { holidays: 'at' } })
+      const places = [.../<select[^>]*data-word-holidays=""[^>]*>(.*?)<\/select>/.exec(html)![1]!.matchAll(/<option[^>]* value="([^"]+)"[^>]*>([^<]*)</g)]
+      expect([language, places.map(([, id]) => id).sort()]).toEqual([language, known])
+      expect([language, places.filter(([, id, name]) => name === '' || name === id)]).toEqual([language, []])
+      expect(html).not.toMatch(/companyMap\.|\{\{|Invalid|undefined/)
     }
   })
 })

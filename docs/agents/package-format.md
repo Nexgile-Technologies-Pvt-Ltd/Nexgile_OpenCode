@@ -1749,6 +1749,10 @@ approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0
 | `business_year` |  | fields | Only for the word of the company for its business year, such as "Fiscal year" or "Geschäftsjahr". With it a program knows the days of each of these years and of its quarters. An older Runtime does not know this field, and refuses a package that has it. |
 | `business_year.begins_in` | yes | whole number | The month in which it begins, on its first day: 10 is October. |
 | `business_year.called_after` |  | `start`, `end` | Which one people mean by "business year 2026": the one that begins in 2026 (`start`), or the one that ends in it (`end`). Without it the year has to be named with both numbers, "2025/26". |
+| `working_days` |  | fields | Only for the word of the company for its working days, such as "Working day" or "Arbeitstag". With it questions and numbers can count them: working_days_between(ordered_on, shipped_on). An older Runtime does not know this field, and refuses a package that has it. |
+| `working_days.week` |  | list: `mon`, `tue`, `wed`, `thu`, `fri`, `sat`, `sun` | The days of the week on which people work: [mon, tue, wed, thu, fri, sat]. Without it: Monday to Friday. |
+| `working_days.holidays` |  | text | The place whose public holidays are no working days: at, de-be, fr-met. Without it they are days like all others. |
+| `working_days.days_off` |  | list: text | More days on which the company is closed, whatever day of the week it is: [2026-12-24, 2026-12-31]. |
 | `company_map` |  | moment | This is a copy from the company map: the moment from which on this text counted there. Studio writes it, and nobody has to. Without it, the entry is one of this package alone. An older Runtime does not know this field, and refuses a package that has it. |
 
 <!-- end -->

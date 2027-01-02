@@ -16,6 +16,7 @@
  */
 import type { Message } from '@earendil-works/pi-ai'
 import { A_LINE, type CentsLimit, COUNTS_BACK, EACH_ALONE, isOnlyCredit, LIES_BELOW, LOOKED_IN_MORE, MOST_TOGETHER, ofOneLine, ofSameWeight, ONE_MORE, OTHER_LETTERS, SAME_NUMBER, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE, WRITTEN_ALIKE } from '@nexgile/agent-spec/asked'
+import { speaksOfWorkingDays } from '@nexgile/agent-spec/working-days'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -54,7 +55,7 @@ import { ofThemAll } from './only-some.ts'
 import * as asked from './store.ts'
 import { addsUp, alsoWrong, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookOnce, markOfMap, type SaidBefore, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksPerWorkingDay, LASTS, leavesDaysOut, perDay, speaksOfWorkingDays, WHAT_THEY_ARE, withoutWeekends } from './working-days.ts'
+import { byEachDay, LASTS, leavesDaysOut, perDay, whatTheyAre, withoutWeekends } from './working-days.ts'
 import { languageOf, monthsIn } from '@nexgile/shared/databases/asked-in'
 import { asksForOne, asksForPartOf, asksForShare, asksHowMany, asksMoreThanAt, asksWhichIsMore, asksWhichOnes, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
 import { secondAsked } from '@nexgile/shared/databases/second-asked'
@@ -460,7 +461,6 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfLimit = false
     let isToldOfKinds = false
     let isToldOfDay = false
-    let isToldOfWorkingDays = false
     let isToldOfPerDay = false
     let isToldOfGuess = false
     let isToldOfWords = false
@@ -486,6 +486,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfChosenBy = false
     let isToldOfOther = false
     let isToldOfYear = false
+    let isToldOfWorkingDays = false
     let isToldOfOthers = false
     let isToldOfMoney = false
     let isToldOfThrough = false
@@ -631,7 +632,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         const named = (Array.isArray(args.closest) ? args.closest : []).flatMap((n) => (typeof n === 'number' ? (nearestOnes[n - 1] ?? []) : []))
         const stopped = typeof args.stopped === 'string' && args.stopped.trim() !== '' ? sources.flatMap((source) => source.notes.map((note) => ({ note, source }))).find(({ note }) => note.stopped !== undefined && shortId(note.id) === shortId(args.stopped as string)) : undefined
         if (stopped) return { ending: endingOf(stopped) }
-        if (once.some(({ why, of }) => why !== 'hidden' && why !== 'future' && of !== null && speaksOfWorkingDays(of)) && whatTheyAre(isLast)) return { tell: WHAT_THEY_ARE }
+        const theyAre = once.some(({ why, of }) => why !== 'hidden' && why !== 'future' && of !== null && speaksOfWorkingDays(of)) ? whatTheyAreOnce(isLast) : null
+        if (theyAre !== null) return { tell: theyAre }
         const place = once.every(({ why }) => why === 'missing' || why === 'meaning') ? placeInMap(isLast) : null
         if (place !== null) return { tell: place }
         const another = map && !isLast && !isToldOfAnother && once.length > 0 && !once.some(({ why }) => why === 'other' || why === 'future') ? canBeCounted(map.text, question) : null
@@ -663,7 +665,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfLanguage = true
           return { tell: `The person wrote in ${wrote}, and your question is not. Ask the same once more in ${wrote}, with the options in ${wrote} too.` }
         }
-        if (speaksOfWorkingDays([args.question, ...options].join(' ')) && whatTheyAre(isLast)) return { tell: WHAT_THEY_ARE }
+        const theyAre = speaksOfWorkingDays([args.question, ...options].join(' ')) ? whatTheyAreOnce(isLast) : null
+        if (theyAre !== null) return { tell: theyAre }
         const place = placeInMap(isLast)
         if (place !== null) return { tell: place }
         // "Open claims exist only for today. What shall I compare instead?", where both days of a claim stand in the map
@@ -688,10 +691,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     }
 
     /** What a working day is, is nothing to ask back: said once, and not to somebody who has heard it. */
-    function whatTheyAre(isLast: boolean): boolean {
-      if (map === null || isLast || isToldOfWorkingDays || !asksPerWorkingDay(question)) return false
-      isToldOfWorkingDays = true
-      return true
+    function whatTheyAreOnce(isLast: boolean): string | null {
+      if (map === null || isLast || isToldOfWorkingDays || !speaksOfWorkingDays(question)) return null
+      const tell = whatTheyAre(map.workingDays)
+      isToldOfWorkingDays = tell !== null
+      return tell
     }
     /** "Poland is none of our regions. Which one do you mean?", where the map has the country of each customer: said once. */
     function placeInMap(isLast: boolean): string | null {
@@ -883,7 +887,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOther, isEveryLine, isOfToday: ofTodayAt, isEveryTime, isCameThen, isElsewhere, isUnclear, isPast, isMarked, isNothing, isTotal, isOtherWay, isBelow, isOfUnits, isPerMany, isAlike, isAgain, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, inDays, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOther, isEveryLine, isOfToday: ofTodayAt, isEveryTime, isCameThen, isElsewhere, isUnclear, isPast, isMarked, isNothing, isTotal, isOtherWay, isBelow, isOfUnits, isPerMany, isAlike, isAgain, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -937,6 +941,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (ofYear !== null) {
           isToldOfYear = true
           hints.push(ofYear)
+        }
+        const ofWorkingDays = isToldOfWorkingDays ? null : byEachDay(look.question, inDays, map!.workingDays ?? [])
+        if (ofWorkingDays !== null) {
+          isToldOfWorkingDays = true
+          hints.push(ofWorkingDays)
         }
         const last = otherTime(days, query)
         if (last !== null) hints.push(last)
@@ -1193,10 +1202,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfWorkingDays && stands.isOfEveryDay && !LASTS.test(query)) {
           // it says what to divide by, and who stays with their query after that hears nothing more about it
           isToldOfWorkingDays = isToldOfPerDay = true
-          hints.push(withoutWeekends(days, dayIn(now(), q.timeZone)))
+          hints.push(withoutWeekends(days, dayIn(now(), q.timeZone), map!.workingDays ?? []))
         } else if (!isToldOfPerDay && stands.perDay !== null && (stands.perDay.by === 'rows' || leavesDaysOut(stands.perDay, query, card.says ?? []))) {
           isToldOfPerDay = true
-          hints.push(perDay(stands.perDay, question, days, dayIn(now(), q.timeZone)))
+          hints.push(perDay(stands.perDay, question, days, dayIn(now(), q.timeZone), map!.workingDays ?? []))
         }
         if (!isToldOfInPlace && stands.inPlace !== null) {
           isToldOfInPlace = true

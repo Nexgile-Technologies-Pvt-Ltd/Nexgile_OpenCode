@@ -39,7 +39,7 @@ describe('a condition over the rows of a table', () => {
   })
 
   test('only what a database can say is possible', () => {
-    expect(said('len(region) == 2')).toEqual([`not_allowed: "len" is not possible in a condition over rows. There are ${ROW_FUNCTIONS.join(', ')}.`])
+    expect(said('len(region) == 2')).toEqual([`not_allowed: "len" is not possible in a condition over rows. There are ${ROW_FUNCTIONS.filter((name) => name !== 'working_days_between').join(', ')}.`])
     expect(said('matches(region, "D.")')[0]).toStartWith('not_allowed')
     expect(said('sum(net_amount) > 100').some((one) => one.includes('"sum"'))).toBeTrue()
     expect(Object.keys(ROW_HELP)).toEqual([...ROW_FUNCTIONS])

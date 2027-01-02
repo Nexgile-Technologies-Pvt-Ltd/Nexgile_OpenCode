@@ -11,9 +11,10 @@ import { heard } from '../across/heard.ts'
 import { WHY_NOT_HEARD } from '../across/say.ts'
 import { objectsOf as tablesIn } from '@nexgile/agent-spec/asked'
 import { commonNames, ownField, type KeyReading, type MapThing } from '@nexgile/agent-spec/schema'
+import { workingDaysIn } from '@nexgile/agent-spec/working-days'
 import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../entry/entry.ts'
 import { ConnectionLost, type TableName } from '../from-sql/describe.ts'
-import { askableMap, checkExampleEntry } from './examples.ts'
+import { askableMap, checkExampleEntry, wordsOfDays } from './examples.ts'
 import { foundInThing, type Found, type KeyAt } from './found.ts'
 import { checkLink, type LinkLook, type LinkNumbers } from './links.ts'
 import { checkLinkAcross, ruleAt, type PlaceNow } from './links-across.ts'
@@ -111,6 +112,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
   const thingOfSide = (link: EntryContent, side: string) => (link[side] as { thing?: unknown } | undefined)?.thing
   let asked: ReturnType<typeof askableMap> | undefined
   const askable = () => (asked ??= askableMap(map.entries))
+  const days = workingDaysIn(wordsOfDays(map.entries))
   /** What a number over a thing needs. */
   const across = new Map<EntryContent, ReadyAcross>(options.several ? wanted.filter(({ kind, content }) => kind === 'number' && namesThing(content)).map(({ content }) => [content, readyAcross(content, askable(), (id) => databasesOf(written.get(id)!).some((one) => databases.get(one)?.rows.lines !== undefined))]) : [])
   const tablesOfNumber = (ready: ReadyAcross | undefined): string[] => (ready ? [ready, ...ready.splits].flatMap(({ objects: ids }) => ids) : [])
@@ -223,7 +225,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     if (!table) return none({ ...result, name: 'formula', note: `"${object.title}" cannot be looked at. ${result.note ?? ''}`.trim() })
     const { rows, zone } = databases.get(name)!
     const personal = new Set(fieldsAt(objects.get(object.id)!).filter((field) => field.personal).map(({ field }) => field))
-    return checkNumberEntry(content, { object, personal, table, rows, zone }, today, options.examples)
+    return checkNumberEntry(content, { object, personal, table, rows, zone, days }, today, options.examples)
   }
 
   const lookAtThing = async ({ content }: MapEntry): Promise<ThingLook & { found: Found[] }> => {
