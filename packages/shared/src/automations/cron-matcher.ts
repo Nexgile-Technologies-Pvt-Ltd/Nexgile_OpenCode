@@ -17,16 +17,15 @@ const log = createLogger('cron-matcher');
  *
  * @param cronExpr - Cron expression in 5-field format (minute hour day-of-month month day-of-week)
  * @param timezone - Optional IANA timezone (e.g., "Europe/Budapest", "America/New_York")
+ * @param now - The moment whose minute is asked about; the current one without it
  * @returns true if the cron expression matches the current minute
  *
  * @example
  * matchesCron('* * * * *')                    // Matches every minute
  * matchesCron('0 9 * * *', 'Europe/Budapest') // Matches 9:00 AM Budapest time
  */
-export function matchesCron(cronExpr: string, timezone?: string): boolean {
+export function matchesCron(cronExpr: string, timezone?: string, now: Date = new Date()): boolean {
   try {
-    const now = new Date();
-
     // Get start of current minute (floored to :00 seconds). Not with `setSeconds`: in the hour that comes twice when the
     // clocks go back it answers with the first one, so a task of that hour ran twice where the process has that zone
     const startOfMinute = new Date(Math.floor(now.getTime() / 60_000) * 60_000);

@@ -88,6 +88,7 @@ import * as shellEnv from './session-manager/shell-env'
 import * as printedAnswer from './session-manager/printed-answer'
 import * as editor from './session-manager/editor'
 import * as automations from './session-manager/automations'
+import * as lateRuns from './session-manager/late-runs'
 import * as taskLimits from './session-manager/task-limits'
 import * as chatCostLimit from './session-manager/chat-cost-limit'
 import { checkStarts } from './session-manager/task-checks'
@@ -2020,6 +2021,16 @@ export class SessionManager implements ISessionManager {
   /** THR-20: one run of a scheduled task now (Run now, a wake link); a project's starts a thread while Threads is on. */
   runScheduledTask(input: import('@nexgile/server-core/handlers').RunScheduledTaskInput): Promise<import('@nexgile/server-core/handlers').RunScheduledTaskResult> {
     return automations.runScheduledTask.call(this, input)
+  }
+
+  /** RUN-08: the tasks whose time passed a moment ago, before the runner was up, run now. */
+  runLate(runs: ReadonlyArray<{ matcherId: string; due: number }>): Promise<void> {
+    return lateRuns.runLate.call(this, runs)
+  }
+
+  /** RUN-08: the history of each task says which of its times were left out. */
+  noteLeftOut(missed: ReadonlyArray<{ matcherId: string; due: string; count: number }>): Promise<void> {
+    return lateRuns.noteLeftOut.call(this, missed)
   }
 
   /** AUT-1: what the platform received for tasks of the workspace starts their runs, each start once. */

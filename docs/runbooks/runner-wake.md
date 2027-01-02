@@ -15,8 +15,9 @@ starting again by itself. How scheduled tasks behave for people is in
 How waking works, in short: PLT-07 stops a runner that has been idle for the workspace's `idle_stop_minutes` (no open
 connection, `busy: false`). It wakes a stopped one when a person connects (`connect`), presses Start (`api_start`), at
 the runner's `nextWakeAt` (`scheduled`: the next run of a scheduled task, less 60 s), for a GitHub event a task waits
-for (`github_event`) or for a platform call (`platform_call`). A scheduled time that passed while the runner was
-stopped is never run late: the runner counts it in `runner_schedule_missed_total` and logs `schedule.missed`.
+for (`github_event`) or for a platform call (`platform_call`). The latest time of a task that passed no longer than an
+hour ago runs when the runner is up (`schedule.late`). Any other one that passed while the runner was stopped is never
+run: the runner counts it in `runner_schedule_missed_total` and logs `schedule.missed`, and the task's runs say it.
 
 ## When to use it
 
@@ -42,7 +43,7 @@ stopped is never run late: the runner counts it in `runner_schedule_missed_total
      explicit time zone keeps it; one made in the cloud uses the workspace's `time_zone`.
    - `stopped` with `next_wake_at` in the past: the wake was refused. Loki
      `{service_name="nexgile-platform-api"} | event = "workspace_scheduled_wake_refused"` says why: the organisation's
-     running limit (it is tried again every 5 minutes), the owner left the organisation (never woken), a suspension.
+     running limit (it is tried again every 5 minutes; a place that is free within the hour still runs the task), the owner left the organisation (never woken), a suspension.
    - `starting` for longer than `RUNNER_START_TIMEOUT_SECONDS`: the start is stuck at the provider; it ends `failed`
      with `start_timeout` ([runner-failed.md](runner-failed.md)).
    - Woken on time, but the task did not run: the runner was up and its scheduler did not start the run. Is OPS-16's
@@ -53,7 +54,7 @@ stopped is never run late: the runner counts it in `runner_schedule_missed_total
    missing their times at once is the reconciler or the hosting: check `runner_reconcile_pass` durations (near
    `RUNNER_RECONCILE_INTERVAL_SECONDS` means it is behind) and `runner_provider_errors_total`.
 4. To run a missed task now, the person opens the workspace (which wakes it) and presses **Run now** on the task in
-   the project's schedules; missed times are not run late on purpose, so nothing else replays them.
+   the project's schedules; times that passed more than an hour ago are left out on purpose, so nothing else replays them.
 
 ## Threads resumed too often
 

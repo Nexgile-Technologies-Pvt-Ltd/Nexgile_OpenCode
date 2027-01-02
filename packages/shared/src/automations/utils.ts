@@ -166,18 +166,29 @@ export interface MatcherContext {
   matcherTimezone?: string;
 }
 
+/** The moment a SchedulerTick stands for: a minute that was passed over, or a run that starts late, is asked about as if it were then. */
+function tickTime(payload: Record<string, unknown>): Date {
+  const at = typeof payload.utcTime === 'string' ? Date.parse(payload.utcTime) : NaN;
+  return new Date(Number.isNaN(at) ? Date.now() : at);
+}
+
 /**
  * Base matcher predicate (enabled flag + regex/cron). Intentionally internal.
  *
  * Do not call directly from feature code. Use matcherMatchesWithContext()/adapters
  * so condition gating is never bypassed.
  */
-function matchesBasePredicate(matcher: AutomationMatcher, event: AutomationEvent, matchValue: string): boolean {
-  if (matcher.enabled === false) return false;
+function matchesBasePredicate(matcher: AutomationMatcher, event: AutomationEvent, { matchValue, payload }: MatcherContext): boolean {
+  const late = event === 'SchedulerTick' && Array.isArray(payload.lateFor) ? payload.lateFor : undefined;
+  // A Once task is off as soon as its time has come, also when a tick came between that and its late run
+  if (matcher.enabled === false && !(late && matcher.runAt)) return false;
   if (event === 'SchedulerTick') {
+    // Runs that start late: these tasks and no other, which may have had the same minute
+    if (late && !(matcher.id && late.includes(matcher.id))) return false;
+    const at = tickTime(payload);
     // A Once task runs in its own minute only (its cron has no year).
-    if (matcher.runAt) return isRunAtMinute(matcher.runAt);
-    return !!matcher.cron && matchesCron(matcher.cron, matcher.timezone);
+    if (matcher.runAt) return isRunAtMinute(matcher.runAt, at.getTime());
+    return !!matcher.cron && matchesCron(matcher.cron, matcher.timezone, at);
   }
   if (!matcher.matcher) return true; // No matcher means match all
   try {
@@ -195,12 +206,13 @@ export function matcherMatchesWithContext(
   event: AutomationEvent,
   context: MatcherContext,
 ): boolean {
-  if (!matchesBasePredicate(matcher, event, context.matchValue)) return false;
+  if (!matchesBasePredicate(matcher, event, context)) return false;
 
   if (matcher.conditions?.length) {
     return evaluateConditions(matcher.conditions, {
       payload: context.payload,
       matcherTimezone: context.matcherTimezone ?? matcher.timezone,
+      ...(event === 'SchedulerTick' ? { now: tickTime(context.payload) } : {}),
     });
   }
 
@@ -234,13 +246,13 @@ export function matcherMatchesSdk(matcher: AutomationMatcher, event: AgentEvent,
 // ============================================================================
 
 /** Keys skipped when iterating payload fields for env vars */
-const PAYLOAD_SKIP_KEYS = new Set(['sessionId', 'sessionName', 'workspaceId', 'timestamp']);
+const PAYLOAD_SKIP_KEYS = new Set(['sessionId', 'sessionName', 'workspaceId', 'timestamp', 'lateFor']);
 
 /**
  * The event's NEXGILE_* variables, shared by prompt, webhook and script actions:
  * event info, session metadata, scheduler time and payload fields, as raw text.
  */
-function buildBaseEventEnv(event: AutomationEvent, payload: BaseEventPayload): Record<string, string> {
+function buildBaseEventEnv(event: AutomationEvent, payload: BaseEventPayload, timezone?: string): Record<string, string> {
   const env: Record<string, string> = {
     NEXGILE_EVENT: event,
     NEXGILE_EVENT_DATA: JSON.stringify(payload),
@@ -258,13 +270,6 @@ function buildBaseEventEnv(event: AutomationEvent, payload: BaseEventPayload): R
     env.NEXGILE_SESSION_METADATA = JSON.stringify(sessionMetadata);
   }
 
-  // Local time for scheduler events
-  if (event === 'SchedulerTick') {
-    const now = new Date();
-    env.NEXGILE_LOCAL_TIME = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
-    env.NEXGILE_LOCAL_DATE = now.toISOString().split('T')[0]!;
-  }
-
   // Payload fields as NEXGILE_ vars
   for (const [key, value] of Object.entries(payload)) {
     if (PAYLOAD_SKIP_KEYS.has(key)) continue;
@@ -272,7 +277,25 @@ function buildBaseEventEnv(event: AutomationEvent, payload: BaseEventPayload): R
     env[envKey] = typeof value === 'string' ? value : String(value);
   }
 
+  // The time by the clock that the schedule follows; last, because the payload has the one of this computer
+  if (event === 'SchedulerTick') Object.assign(env, localTimeEnv(tickTime(payload as unknown as Record<string, unknown>), timezone));
+
   return env;
+}
+
+/** The date and the time that a clock in `timezone` shows, or this computer's without one or for a name that is no zone. */
+function localTimeEnv(at: Date, timezone: string | undefined): Record<string, string> {
+  const shown = (timeZone?: string) => new Intl.DateTimeFormat('en-CA', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(at);
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = shown(timezone);
+  } catch {
+    parts = shown();
+  }
+  const of = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return { NEXGILE_LOCAL_TIME: `${of.hour}:${of.minute}`, NEXGILE_LOCAL_DATE: `${of.year}-${of.month}-${of.day}` };
 }
 
 /**
@@ -283,10 +306,10 @@ function buildBaseEventEnv(event: AutomationEvent, payload: BaseEventPayload): R
  * environment — in the app it holds the connection's OAuth token or API key
  * (ClaudeAgent.postInit sets them), and `$CLAUDE_CODE_OAUTH_TOKEN` in a prompt
  * used to expand to the real token — and no NEXGILE_WH_* webhook secrets. Values are not shell-escaped: prompts are not a
- * shell (the old escaping put backslashes into session names and labels).
+ * shell (the old escaping put backslashes into session names and labels). `timezone` is the matcher's.
  */
-export function buildPromptEnv(event: AutomationEvent, payload: BaseEventPayload): Record<string, string> {
-  return buildBaseEventEnv(event, payload);
+export function buildPromptEnv(event: AutomationEvent, payload: BaseEventPayload, timezone?: string): Record<string, string> {
+  return buildBaseEventEnv(event, payload, timezone);
 }
 
 /** Prefix of user-defined webhook secret env vars. */
@@ -307,8 +330,8 @@ export const LEGACY_WEBHOOK_SECRET_PREFIX = 'CRAFT_WH_';
  *   "url": "${NEXGILE_WH_SLACK_URL}"
  *   "headers": { "Authorization": "Bearer ${NEXGILE_WH_DISCORD_TOKEN}" }
  */
-export function buildWebhookEnv(event: AutomationEvent, payload: BaseEventPayload): Record<string, string> {
-  const env = buildBaseEventEnv(event, payload);
+export function buildWebhookEnv(event: AutomationEvent, payload: BaseEventPayload, timezone?: string): Record<string, string> {
+  const env = buildBaseEventEnv(event, payload, timezone);
 
   // User-defined webhook secrets: only NEXGILE_WH_* from process.env.
   // Secrets still exported under the pre-rename prefix (CRAFT_WH_*, inherited
@@ -350,6 +373,8 @@ export interface ScriptEnvOptions {
   workspaceRootPath: string;
   /** Page slug when the script refreshes a page (adds NEXGILE_PAGE_* vars) */
   page?: string;
+  /** The time zone of the schedule, for NEXGILE_LOCAL_TIME and NEXGILE_LOCAL_DATE */
+  timezone?: string;
 }
 
 /** Platform essentials plus every NEXGILE_* var from process.env (see buildScriptEnv). */
@@ -421,7 +446,7 @@ export function buildScriptEnv(
   applyPlatformAndCraftEnv(env);
 
   // Event context wins over any same-named pass-through
-  Object.assign(env, buildBaseEventEnv(event, payload));
+  Object.assign(env, buildBaseEventEnv(event, payload, options.timezone));
 
   // Workspace/page context is applied last so an event payload can never
   // clobber NEXGILE_WORKSPACE_PATH / NEXGILE_PAGE_* (unchanged ordering).

@@ -171,6 +171,7 @@ export type RunnerLogEvent =
   | 'drain.started'
   | 'thread.auto_resumed'
   | 'schedule.missed'
+  | 'schedule.late'
   | 'code_completion'
   | 'runner.features'
   | 'runner.time_zone'

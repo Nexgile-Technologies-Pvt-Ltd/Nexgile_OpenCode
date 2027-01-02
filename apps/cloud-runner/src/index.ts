@@ -603,7 +603,7 @@ const [
   threadsPreviews,
   { specTaskRunsActive },
   { activeTaskRunCount },
-  { setSchedulerPaused, nextCronRun },
+  { setSchedulerPaused, setSchedulesCaredForUntil, nextCronRun },
   { RPC_CHANNELS },
   { createFileTransfers },
   { cloudBrowserProjectFolder },
@@ -1665,7 +1665,10 @@ const activity = new ActivityTracker({
 /** Scheduled runs wait while OPS-16 switched `cloud.tasks.start` off, while the runner drains and once it stops. */
 const tasksHeld = (): boolean => isFeatureDisabled(TASKS_START_FEATURE) || runnerState.draining === true || runnerState.stopping
 // MCH-2: the schedules of a workspace are not those of the machines of its threads
-const holdSchedules = (): void => setSchedulerPaused(tasksHeld() || guestSide !== null)
+/** Until the background work starts, nothing that a task needs is there, and what comes due meanwhile is `scheduleWatch`'s. */
+let areSchedulesReady = false
+const holdSchedules = (): void => setSchedulerPaused(!areSchedulesReady || tasksHeld() || guestSide !== null)
+holdSchedules()
 const reporter = new StatusReporter({
   activity,
   stopping: () => runnerState.stopping,
@@ -1696,12 +1699,20 @@ const autoResume = new AutoResume({
   // A thread is woken in its chat, which the engine may still be reading from disk just after a start (DSK-13)
   sessionsLoaded: async () => { await browserSessions?.waitForSessionsLoaded() },
 })
-// RUN-08 step 7: scheduled times that pass while the runner is stopped or switched off are counted, not run late
+// RUN-08 step 7: scheduled times that pass while the runner is stopped or switched off are counted; what passed a moment ago runs late.
+// The tasks that came along with the copy for a thread's machine are its workspace's
 const scheduleWatch = new ScheduleWatch({
   configDir: cfg.configDir,
-  matchers: () => threadsBackground.scheduledMatchers(),
+  matchers: () => (guestSide || building ? [] : [...threadsBackground.scheduledMatchers(), ...threadsBackground.pageRefreshes()]),
   nextCronRun,
   switchedOff: () => isFeatureDisabled(TASKS_START_FEATURE),
+  isEnding: () => runnerState.draining === true || runnerState.stopping,
+  runLate: runs => { void chats?.runLate(runs).catch((error: unknown) => logEvent('schedule.late', { result: 'not_started', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'error')) },
+  caredForUntil: at => {
+    setSchedulesCaredForUntil(at)
+    areSchedulesReady = true
+    holdSchedules()
+  },
 })
 
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
@@ -2605,7 +2616,6 @@ const instance = await boot.catch((error: unknown) => {
     },
   })
 }
-holdSchedules()
 {
   // OPS-16's `cloud.tasks.start` back on: the scheduler runs again and what waited for it is resumed
   let wasHeld = isFeatureDisabled(TASKS_START_FEATURE)
@@ -2625,6 +2635,8 @@ const background = await startBackgroundWork({
   scheduleWatch,
   autoResume,
 })
+const noteLeftOut = (): void => { void chats?.noteLeftOut(background.missed) }
+if (background.missed.length > 0) noteLeftOut()
 void background.settled.then(({ resumes }) => {
   if (resumes && (resumes.resumed.length > 0 || resumes.limited.length > 0 || resumes.notStarted.length > 0)) beatSoon?.()
 })

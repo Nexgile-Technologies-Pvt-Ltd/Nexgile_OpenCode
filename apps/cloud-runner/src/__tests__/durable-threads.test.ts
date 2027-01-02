@@ -15,7 +15,7 @@
  * the next one runs, and `nextWakeAt` is that time less 60 s; a runner killed mid-turn is resumed by itself at its
  * next start (the thread is told the runner stopped), finishes, and its record keeps the resume; a drain
  * (`desiredState: 'stopped'`) reports `draining`, refuses new connections with 403, exits 0 and the next start
- * resumes the thread it cut off, and a scheduled time while it was stopped is counted, never run late; a thread cut
+ * resumes the thread it cut off, and a scheduled time while it was stopped runs late, once; a thread cut
  * off 4 times is resumed 3 times, then `thread.resume_limit` reaches the platform and Resume is still offered.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
@@ -481,7 +481,7 @@ describe.skipIf(!!skipReason)('RUN-08 on a running runner', () => {
     await connectAll()
   }, 180_000)
 
-  it('a drain reports draining, refuses new connections, exits 0; the next start resumes its thread and counts the time it missed', async () => {
+  it('a drain reports draining, refuses new connections, exits 0; the next start resumes its thread and runs the task whose time passed meanwhile, once', async () => {
     const thread = await startThread('DRAIN')
     await until('its turn running', () => requestsOf('DRAIN').length, n => n > 0, 60_000)
     // A Once task in a minute the runner will be stopped for
@@ -505,10 +505,14 @@ describe.skipIf(!!skipReason)('RUN-08 on a running runner', () => {
     await until('the resumed request', () => requestsOf('DRAIN', true), r => r.length > 0, 60_000)
     const done = await until('the report', () => threads().find(t => t.id === thread.id), t => t?.lastReport?.report.outcome === 'finished', 30_000)
     expect(done!.autoResumes).toHaveLength(1)
-    expect(events(runner.output(), 'schedule.missed')).toContainEqual(expect.objectContaining({ matcherId: stoppedId, due: new Date(stoppedAt).toISOString(), count: 1, reason: 'stopped' }))
-    await Bun.sleep(3_000)
-    expect(scheduledRuns.filter(r => r.marker === 'SCHEDULED_STOPPED')).toEqual([])
+    await until('the run that starts late', () => scheduledRuns.filter(r => r.marker === 'SCHEDULED_STOPPED'), r => r.length > 0, 30_000)
+    expect(events(runner.output(), 'schedule.late')).toContainEqual(expect.objectContaining({ matcherId: stoppedId, due: new Date(stoppedAt).toISOString() }))
+    expect(events(runner.output(), 'schedule.missed').filter(e => e.matcherId === stoppedId)).toEqual([])
     await connectAll()
+    // Killed at once: the next start does not take the same time for one that passed
+    await restart('SIGKILL')
+    await Bun.sleep(3_000)
+    expect(scheduledRuns.filter(r => r.marker === 'SCHEDULED_STOPPED')).toHaveLength(1)
   }, 240_000)
 
   it('a thread cut off 4 times is resumed 3 times, then thread.resume_limit reaches the platform and Resume is still offered', async () => {

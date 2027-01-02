@@ -38,6 +38,8 @@ interface WebhookTask {
   /** Its place among the matcher's actions, for a later Retry */
   index: number;
   matcherId: string;
+  /** What its URL, headers and body may ask for (webhook-safe: no process.env leak) */
+  env: Record<string, string>;
 }
 
 // ============================================================================
@@ -149,17 +151,17 @@ export class WebhookHandler implements AutomationHandler {
     for (const matcher of matchers) {
       if (!matcherMatches(matcher, event, payload as unknown as Record<string, unknown>)) continue;
 
+      if (!matcher.actions.some(({ type }) => type === 'webhook')) continue;
+
+      const env = buildWebhookEnv(event, payload, matcher.timezone);
       matcher.actions.forEach((action, index) => {
-        if (action.type === 'webhook') webhookTasks.push({ action, index, matcherId: matcher.id ?? 'unknown' });
+        if (action.type === 'webhook') webhookTasks.push({ action, index, matcherId: matcher.id ?? 'unknown', env });
       });
     }
 
     if (webhookTasks.length === 0) return;
 
     log.debug(`[WebhookHandler] Processing ${webhookTasks.length} webhooks for ${event}`);
-
-    // Build environment variables for URL/body expansion (webhook-safe: no process.env leak)
-    const env = buildWebhookEnv(event, payload);
 
     // Apply per-endpoint rate limiting before execution.
     // Resolve URLs first (expand env vars) so rate limiting works on actual endpoints.
@@ -168,7 +170,7 @@ export class WebhookHandler implements AutomationHandler {
 
     for (let i = 0; i < webhookTasks.length; i++) {
       const task = webhookTasks[i]!;
-      const resolvedUrl = expandEnvVars(task.action.url, env);
+      const resolvedUrl = expandEnvVars(task.action.url, task.env);
 
       if (!this.rateLimiter.allow(resolvedUrl)) {
         log.debug(`[WebhookHandler] Rate-limited: ${redactUrl(resolvedUrl)}`);
@@ -188,9 +190,8 @@ export class WebhookHandler implements AutomationHandler {
 
     // Execute allowed webhook requests in parallel with retry for transient failures
     if (toExecute.length > 0) {
-      const webhookOpts = { env, retry: { maxAttempts: 2 } };
       const outcomes = await Promise.allSettled(
-        toExecute.map(({ task }) => executeWithRetry(task.action, webhookOpts))
+        toExecute.map(({ task }) => executeWithRetry(task.action, { env: task.env, retry: { maxAttempts: 2 } }))
       );
 
       for (let j = 0; j < outcomes.length; j++) {
@@ -232,7 +233,7 @@ export class WebhookHandler implements AutomationHandler {
         attempts: result.attempts,
         error: result.error,
         responseBody: result.responseBody,
-        replay: webhookReplay(task.action, task.index, env),
+        replay: webhookReplay(task.action, task.index, task.env),
       });
       try {
         await appendAutomationHistoryEntry(this.options.workspaceRootPath, entry);
@@ -245,8 +246,8 @@ export class WebhookHandler implements AutomationHandler {
       // Pre-expand the action so retries don't need the original event env.
       if (isTransientFailure(result)) {
         if (result.attempts && result.attempts > 1) {
-          const expandedAction = expandWebhookAction(task.action, env);
-          this.retryScheduler.enqueue(task.matcherId, expandedAction, result.url, result.error, webhookReplay(task.action, task.index, env))
+          const expandedAction = expandWebhookAction(task.action, task.env);
+          this.retryScheduler.enqueue(task.matcherId, expandedAction, result.url, result.error, webhookReplay(task.action, task.index, task.env))
             .catch(e => log.debug(`[WebhookHandler] Failed to enqueue for deferred retry: ${e}`));
         }
       }

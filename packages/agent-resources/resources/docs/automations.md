@@ -247,7 +247,7 @@ These are automatically set by the automation system based on the triggering eve
 | `PermissionModeChange` | `$NEXGILE_OLD_MODE`, `$NEXGILE_NEW_MODE` | Previous and new permission mode |
 | `FlagChange` | `$NEXGILE_IS_FLAGGED` | `true` or `false` |
 | `SessionStatusChange` | `$NEXGILE_OLD_STATE`, `$NEXGILE_NEW_STATE` | Previous and new status |
-| `SchedulerTick` | `$NEXGILE_LOCAL_TIME`, `$NEXGILE_LOCAL_DATE` | Current time (`14:30`) and date (`2026-03-09`) |
+| `SchedulerTick` | `$NEXGILE_LOCAL_TIME`, `$NEXGILE_LOCAL_DATE` | Time (`14:30`) and date (`2026-03-09`) in the automation's `timezone`, or on this computer without one |
 
 ### User-Defined Webhook Secrets (NEXGILE_WH_*)
 

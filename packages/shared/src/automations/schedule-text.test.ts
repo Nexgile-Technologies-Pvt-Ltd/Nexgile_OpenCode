@@ -113,6 +113,12 @@ describe('parseOnceText (one-time schedules)', () => {
     try {
       // 02:10 for the second time: half an hour later is 02:40 for the second time, not the one that has passed
       expect(parseOnceText('in 30 minutes check the build', new Date('2027-10-31T01:10:20Z'))!.runAt.toISOString()).toBe('2027-10-31T01:40:00.000Z');
+      // Days later it is the same time of day, though one of them had 25 hours, or 23; 24 hours later is 24 hours later
+      expect(parseOnceText('in 2 days follow up', new Date('2027-10-30T07:00:20Z'))!.runAt.toISOString()).toBe('2027-11-01T08:00:00.000Z');
+      expect(parseOnceText('in 1 day follow up', new Date('2027-03-27T08:00:20Z'))!.runAt.toISOString()).toBe('2027-03-28T07:00:00.000Z');
+      expect(parseOnceText('in 24 hours follow up', new Date('2027-03-27T08:00:20Z'))!.runAt.toISOString()).toBe('2027-03-28T08:00:00.000Z');
+      // The 31st and five days, over a month with 30 and the turn of a year
+      expect(parseOnceText('in 31 days follow up', new Date('2027-12-01T08:00:20Z'))!.runAt.toISOString()).toBe('2028-01-01T08:00:00.000Z');
     } finally {
       if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
     }

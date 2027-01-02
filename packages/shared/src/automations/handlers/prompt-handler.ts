@@ -59,6 +59,7 @@ export class PromptHandler implements AutomationHandler {
       projectId: string | undefined;
       runMode?: 'inside_thread';
       semanticCondition: AutomationMatcher['semanticCondition'];
+      timezone?: string;
       prompts: Array<{ prompt: PromptAction; labels?: string[]; permissionMode?: PermissionMode }>;
     }> = [];
 
@@ -78,6 +79,7 @@ export class PromptHandler implements AutomationHandler {
           projectId: matcher.projectId,
           ...(matcher.runMode === 'inside_thread' ? { runMode: 'inside_thread' as const } : {}),
           semanticCondition: matcher.semanticCondition,
+          ...(matcher.timezone ? { timezone: matcher.timezone } : {}),
           prompts,
         });
       }
@@ -88,13 +90,11 @@ export class PromptHandler implements AutomationHandler {
     const totalPrompts = matcherPrompts.reduce((s, m) => s + m.prompts.length, 0);
     log.debug(`[PromptHandler] Processing ${totalPrompts} prompts for ${event}`);
 
-    // Build environment variables
-    const env = buildPromptEnv(event, payload);
-
     // Process prompts per matcher
     const pendingPrompts: PendingPrompt[] = [];
 
-    for (const { matcherId, automationName, projectId, runMode, semanticCondition, prompts } of matcherPrompts) {
+    for (const { matcherId, automationName, projectId, runMode, semanticCondition, timezone, prompts } of matcherPrompts) {
+      const env = buildPromptEnv(event, payload, timezone);
       for (const { prompt, labels, permissionMode } of prompts) {
         // Expand environment variables in the prompt
         const expandedPrompt = expandEnvVars(prompt.prompt, env);

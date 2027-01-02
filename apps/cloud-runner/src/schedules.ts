@@ -3,14 +3,19 @@
  *
  * - `nextWakeAt`: the earliest next run of the workspace's enabled scheduled tasks (cron in each task's own time
  *   zone, or a Once task's `runAt`) and of thread retry waits, minus 60 s, so PLT-07 starts the runner in time.
- * - Missed runs: a scheduled time is never run late (the engine's scheduler matches the current minute only, and a
- *   Once task whose minute passed is turned off). What passed while the runner was stopped, or while OPS-16 switched
+ * - Late runs: a wake can take longer than that minute (no place free, a slow disk, a release of the runner), and the time
+ *   of the task passes meanwhile. The latest time of each task that passed no longer than `LATE_MS` ago runs now
+ *   (`schedule.late`), unless the next one is nearer. One run for each task, so a long stop never ends in a burst.
+ * - Missed runs: every other time is never run. What passed while the runner was stopped, or while OPS-16 switched
  *   `cloud.tasks.start` off, is counted: one `schedule.missed` line per task (`matcherId`, `due`, `count`, `total`)
- *   and `runner_schedule_missed_total` (RUN-12 exports it). A miss means a wake failed (OPS-04 alerts on it).
+ *   and `runner_schedule_missed_total` (RUN-12 exports it). A miss means a wake failed (OPS-04 alerts on it). What was
+ *   missed in a stop also stands in the task's history.
  *
- * `<config>/cloud-schedule-state.json` keeps the last minute the runner was up (`lastAliveAt`), written at start, 1.5 s
+ * `<config>/cloud-schedule-state.json` keeps the last minute the scheduler worked (`lastAliveAt`), written at start, 1.5 s
  * after each minute (once the scheduler's tick of that minute has run) and at the stop; a first start has none and
- * counts nothing. A runner killed in the 1.5 s after a minute's tick may count that minute's run as missed.
+ * counts nothing. A runner that drains starts nothing any more, so it writes none either: what comes due then is the
+ * next runner's. One killed in the 1.5 s after a minute's tick may take that minute's run for missed; whoever runs it
+ * late looks whether the task began since (`SessionManager.runLate`).
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,6 +29,10 @@ export const WAKE_LEAD_MS = 60_000
 export const MINUTE_TICK_LAG_MS = 1_500
 /** At most this many missed times are counted per task in one window (a runner stopped for months). */
 const MAX_MISSES_PER_TASK = 10_000
+/** A time that passed longer ago than this is not run any more. */
+export const LATE_MS = 60 * 60_000
+/** How far back the latest time of what is made good is looked for, step by step: a page that refreshes each minute has many in a week. */
+const BACK_MS = [60 * 60_000, 26 * 60 * 60_000, 32 * 86_400_000, 366 * 86_400_000]
 
 /** The parts of a `SchedulerTick` matcher this module reads. */
 export interface ScheduledMatcher {
@@ -33,6 +42,8 @@ export interface ScheduledMatcher {
   timezone?: string
   runAt?: string
   enabled?: boolean
+  /** It only brings something up to date: no runner is woken for it, and what passed is made good at the next start, once, however long ago. */
+  isMadeGood?: boolean
 }
 
 export interface ScheduleDeps {
@@ -95,14 +106,41 @@ export interface MissedRun {
   count: number
 }
 
-/** Logs and counts the runs of `matchers` due in `(after, until]`; returns them. `reason` says why they did not run. */
-export function countMissedRuns(matchers: ScheduledMatcher[], after: number, until: number, reason: 'stopped' | 'switched_off', deps: Pick<ScheduleDeps, 'nextCronRun'>): MissedRun[] {
+/** A run that starts after its time (epoch ms). */
+export interface LateRun {
+  matcherId: string
+  due: number
+}
+
+/**
+ * The latest time of `m` in `(after, until]` that is still worth a run at `until`: not longer ago than `LATE_MS`, and not
+ * farther away than the next one, which would only be the same work again. What is made good (`isMadeGood`) has no such
+ * bounds. Null for none.
+ */
+export function lateTimeOf(m: ScheduledMatcher, after: number, until: number, deps: Pick<ScheduleDeps, 'nextCronRun'>): number | null {
+  let latest: number | null = null
+  for (const back of m.isMadeGood ? BACK_MS : [LATE_MS]) {
+    for (let next = nextRunOf(m, Math.max(after, until - back - 1), deps); next !== null && next <= until; next = nextRunOf(m, next, deps)) latest = next
+    if (latest !== null || until - back <= after) break
+  }
+  if (latest === null || m.isMadeGood) return latest
+  const next = nextRunOf(m, until, deps)
+  return next === null || until - latest <= next - until ? latest : null
+}
+
+/**
+ * Logs and counts the runs of `matchers` due in `(after, until]`; returns them. `reason` says why they did not run. The
+ * times of `late` are not among them: they run now.
+ */
+export function countMissedRuns(matchers: ScheduledMatcher[], after: number, until: number, reason: 'stopped' | 'switched_off', deps: Pick<ScheduleDeps, 'nextCronRun'>, late: readonly LateRun[] = []): MissedRun[] {
   const missed: MissedRun[] = []
   for (const m of matchers) {
+    if (m.isMadeGood) continue
     const due = dueTimesIn(m, after, until, deps)
-    if (!due) continue
-    const total = incrementCounter('runner_schedule_missed_total', due.count)
-    const entry = { matcherId: (m.id ?? m.name ?? 'unnamed').slice(0, 100), due: new Date(due.first).toISOString(), count: due.count }
+    const count = (due?.count ?? 0) - (late.some(({ matcherId }) => matcherId === m.id) ? 1 : 0)
+    if (!due || count <= 0) continue
+    const total = incrementCounter('runner_schedule_missed_total', count)
+    const entry = { matcherId: (m.id ?? m.name ?? 'unnamed').slice(0, 100), due: new Date(due.first).toISOString(), count }
     missed.push(entry)
     logEvent('schedule.missed', { ...entry, reason, total }, 'warn')
   }
@@ -124,6 +162,12 @@ export interface ScheduleWatchOptions extends ScheduleDeps {
   intervalMs?: number
   /** Whether OPS-16 switched scheduled runs off now (`cloud.tasks.start`). */
   switchedOff: () => boolean
+  /** Whether this runner starts nothing any more because it is about to end. */
+  isEnding?: () => boolean
+  /** Runs these tasks now. Without it every time that passed is missed. */
+  runLate?: (runs: LateRun[]) => void
+  /** Times up to and with the minute of `at` are looked at here; the scheduler takes the ones after it. */
+  caredForUntil?: (at: number) => void
 }
 
 /** The file that keeps the last minute the runner was up. */
@@ -144,8 +188,9 @@ export function readLastAliveAt(configDir: string): number | null {
 }
 
 /**
- * Counts missed runs: at start, those between the last minute the runner was up and now; while running, those in
- * each minute the scheduler was switched off. Writes `lastAliveAt` each interval and at `stop`.
+ * Runs late what came due a moment ago, and counts missed runs: at start, those between the last minute the scheduler
+ * worked and now; while running, those in each minute the scheduler was switched off. Writes `lastAliveAt` each interval
+ * and at `stop`.
  */
 export class ScheduleWatch {
   private readonly now: () => number
@@ -185,15 +230,25 @@ export class ScheduleWatch {
     }
   }
 
-  /** At start: what was due while the runner was stopped. Returns the missed runs. */
+  /** At start: what was due while the runner was stopped. Starts what is not too late for, and returns the rest. */
   start(): MissedRun[] {
     const at = this.now()
     const lastAlive = readLastAliveAt(this.opts.configDir)
     // The scheduler's first tick is at the next minute, so a run due up to now does not run
     const until = at
-    const missed = lastAlive !== null ? countMissedRuns(this.matchers(), lastAlive, until, 'stopped', this.opts) : []
+    this.opts.caredForUntil?.(until)
+    const matchers = lastAlive !== null ? this.matchers() : []
+    const late = lastAlive !== null && this.opts.runLate && !this.opts.switchedOff() && !this.opts.isEnding?.()
+      ? matchers.flatMap((m): LateRun[] => {
+        const due = m.id ? lateTimeOf(m, lastAlive, until, this.opts) : null
+        return due === null ? [] : [{ matcherId: m.id!, due }]
+      })
+      : []
+    const missed = lastAlive !== null ? countMissedRuns(matchers, lastAlive, until, 'stopped', this.opts, late) : []
+    for (const { matcherId, due } of late) logEvent('schedule.late', { matcherId: matcherId.slice(0, 100), due: new Date(due).toISOString(), lateMs: until - due })
+    if (late.length > 0) this.opts.runLate!(late)
     this.lastCheck = Math.max(until, lastAlive ?? until)
-    this.write(at)
+    if (!this.opts.isEnding?.()) this.write(at)
     if (!this.running) {
       this.running = true
       this.arm()
@@ -203,6 +258,7 @@ export class ScheduleWatch {
 
   /** Each interval: counts the runs due while scheduled runs were switched off, and writes `lastAliveAt`. */
   tick(): MissedRun[] {
+    if (this.opts.isEnding?.()) return []
     const at = this.now()
     const missed = this.opts.switchedOff() ? countMissedRuns(this.matchers(), this.lastCheck, at, 'switched_off', this.opts) : []
     this.lastCheck = at
@@ -214,7 +270,7 @@ export class ScheduleWatch {
     this.running = false
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    this.write(this.now())
+    if (!this.opts.isEnding?.()) this.write(this.now())
   }
 
   private write(at: number): void {

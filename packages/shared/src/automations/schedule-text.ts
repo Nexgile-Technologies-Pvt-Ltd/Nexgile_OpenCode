@@ -174,7 +174,7 @@ export interface ParsedOnceText {
   scheduleText: string;
 }
 
-const ONCE_UNITS: Record<string, number> = { m: 60_000, min: 60_000, mins: 60_000, minute: 60_000, minutes: 60_000, h: 3_600_000, hr: 3_600_000, hrs: 3_600_000, hour: 3_600_000, hours: 3_600_000, d: 86_400_000, day: 86_400_000, days: 86_400_000 };
+const ONCE_UNITS: Record<string, number> = { m: 60_000, min: 60_000, mins: 60_000, minute: 60_000, minutes: 60_000, h: 3_600_000, hr: 3_600_000, hrs: 3_600_000, hour: 3_600_000, hours: 3_600_000 };
 
 /**
  * A one-time schedule at the start of `text`, on this computer's clock: `tomorrow` (9:00),
@@ -195,8 +195,11 @@ export function parseOnceText(input: string, now: Date = new Date()): ParsedOnce
   if (inMatch) {
     const amount = Number(inMatch[1]);
     if (amount < 1) return null;
+    const isDays = /^d/i.test(inMatch[2]!);
+    // Days later at the same time of day, also over a night when the clocks change
+    const then = isDays ? new Date(now).setDate(now.getDate() + amount) : now.getTime() + amount * ONCE_UNITS[inMatch[2]!.toLowerCase()]!;
     // Not with `setSeconds`: in the hour that comes twice when the clocks go back it answers with the first one
-    const at = new Date(Math.floor((now.getTime() + amount * ONCE_UNITS[inMatch[2]!.toLowerCase()]!) / 60_000) * 60_000);
+    const at = new Date(Math.floor(then / 60_000) * 60_000);
     return make(at, inMatch[0].length);
   }
 

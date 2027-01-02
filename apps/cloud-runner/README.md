@@ -530,12 +530,16 @@ file to reset the counts. **What does not:** a thread stopped by the person, the
 (`cost_limit`), a pause or an archive; chats outside threads, the Specs panel's Run all Tasks and Conductor workflow
 runs, which keep the engine's interrupted state for the person to continue.
 
-**Scheduled times missed** (`src/schedules.ts`). A scheduled time that passed while the runner was stopped (or while
-`cloud.tasks.start` was off) never runs late, so a stopped runner never fires a burst of old runs: each task's missed
-times are logged (`schedule.missed`, `matcherId`, `due`, `count`, `reason` `stopped` or `switched_off`) and added to
-`runner_schedule_missed_total`. `<config>/cloud-schedule-state.json` keeps the last minute the runner was up, written
-1.5 s after each minute's scheduler tick and at the stop (a kill within those 1.5 s may count that minute's run missed
-though it ran). PLT-07 wakes the runner at `nextWakeAt`, so a miss means a wake failed.
+**Scheduled times that passed** (`src/schedules.ts`). PLT-07 wakes the runner 60 s before a task (`nextWakeAt`), and a
+start can take longer. The latest time of each task that passed while the runner was stopped, no longer than an hour ago
+and nearer than the next one, runs at the start (`schedule.late`, `matcherId`, `due`, `lateMs`): one run for each task, so
+a stopped runner never fires a burst of old runs. `SessionManager.runLate` starts it as it would have run at its time,
+unless the task's history or its latest run says that it began since. All other times, and each one while
+`cloud.tasks.start` was off, are missed: they are logged (`schedule.missed`, `matcherId`, `due`, `count`, `reason`
+`stopped` or `switched_off`), added to `runner_schedule_missed_total` and, after a stop, written into the task's history.
+A miss means that a wake failed. The scheduler waits until the watch has looked, and then takes the minutes after that one.
+`<config>/cloud-schedule-state.json` keeps the last minute the scheduler worked, written 1.5 s after each minute's tick
+and at the stop. A runner that drains starts nothing and writes none, so what comes due until it ends is the next one's.
 
 **Notifications** (`src/notifications.ts`). Each thread notice is one runner event through the outbox (kept across
 restarts, sent in order, retried with the same `id`): `thread.finished`, `thread.needs_you`, `thread.failed`,
@@ -2496,7 +2500,7 @@ RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `activeClients`; `stop: idle` with `total`), `heartbeat.sent` (`state`, `busy`, `reasons`, `activeClients`, `nextWakeAt`,
 `status`), `drain.started` (`stopBy`, `stopInMs`), `thread.auto_resumed` (`result` `resumed`, `limit`, `not_started`,
 `refused`, `unreadable`, `held` or `counts_unreadable`, `threadId`, `count`), `schedule.missed` (`matcherId`, `due`, `count`,
-`reason`, `total`), `runner.features` (`disabled`, `before`, or `enabled`), `runner.time_zone` (`timeZone`, `from` `TZ` or
+`reason`, `total`), `schedule.late` (`matcherId`, `due`, `lateMs`), `runner.features` (`disabled`, `before`, or `enabled`), `runner.time_zone` (`timeZone`, `from` `TZ` or
 `process`), `runner.background_start` and `runner.idle_settings` (`idleStopMinutes`, `appliedBy`, `heartbeatSeconds`);
 MCH-7 adds `screen.started` (`ms`, `width`, `height`), `screen.ended` (`result`, `reason`, `how`, `said`), `screen.window_manager`
 (`result`, `restarts`), `screen.picture` (`result`, `reason`) and `screen.takeover` (`result`, `holderSub`);

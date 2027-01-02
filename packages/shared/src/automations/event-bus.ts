@@ -55,7 +55,10 @@ export interface SessionStatusChangePayload extends BaseEventPayload {
 /** Scheduler tick payload */
 export interface SchedulerTickPayload extends BaseEventPayload {
   localTime: string;
+  /** The moment whose times are due: now, or an earlier minute that is made up for. */
   utcTime: string;
+  /** Only the tasks with these ids: their time passed while nothing could start them, and they start late. */
+  lateFor?: readonly string[];
 }
 
 /** Label config change payload */

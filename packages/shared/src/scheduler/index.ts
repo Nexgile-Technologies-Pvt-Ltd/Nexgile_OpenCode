@@ -1,1 +1,1 @@
-export { SchedulerService, setSchedulerPaused, isSchedulerPaused, type SchedulerTickPayload } from './scheduler-service.ts';
+export { SchedulerService, setSchedulerPaused, isSchedulerPaused, setSchedulesCaredForUntil, type SchedulerTickPayload } from './scheduler-service.ts';

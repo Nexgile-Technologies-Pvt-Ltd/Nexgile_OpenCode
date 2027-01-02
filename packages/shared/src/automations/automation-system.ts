@@ -247,6 +247,10 @@ export class AutomationSystem implements AutomationsConfigProvider {
   // AutomationsConfigProvider Implementation
   // ============================================================================
 
+  get workspaceId(): string {
+    return this.options.workspaceId;
+  }
+
   getConfig(): AutomationsConfig | null {
     return this.config;
   }
@@ -351,6 +355,22 @@ export class AutomationSystem implements AutomationsConfigProvider {
 
     this.scheduler.start();
     log.debug(`[AutomationSystem] Scheduler started`);
+  }
+
+  /**
+   * Run these tasks as they would have run at `due`, a time that passed while nothing could start them: their conditions
+   * are asked about that moment, and the date and time in their prompts are those.
+   */
+  async runLate(due: number, matcherIds: readonly string[]): Promise<void> {
+    const at = new Date(due);
+    await this.eventBus.emit('SchedulerTick', {
+      workspaceId: this.options.workspaceId,
+      timestamp: Date.now(),
+      localTime: at.toTimeString().slice(0, 5),
+      utcTime: at.toISOString(),
+      lateFor: matcherIds,
+    });
+    this.retireDueOnceTasks();
   }
 
   /**

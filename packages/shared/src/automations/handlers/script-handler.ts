@@ -40,6 +40,7 @@ export interface ScriptHandlerOptions {
 interface MatcherScripts {
   matcherId: string;
   actions: ScriptAction[];
+  timezone?: string;
 }
 
 // ============================================================================
@@ -87,7 +88,7 @@ export class ScriptHandler implements AutomationHandler {
 
       const actions = matcher.actions.filter((a): a is ScriptAction => a.type === 'script');
       if (actions.length > 0) {
-        matched.push({ matcherId: matcher.id ?? 'unknown', actions });
+        matched.push({ matcherId: matcher.id ?? 'unknown', actions, ...(matcher.timezone ? { timezone: matcher.timezone } : {}) });
       }
     }
 
@@ -98,7 +99,7 @@ export class ScriptHandler implements AutomationHandler {
     const results: ScriptActionResult[] = [];
 
     await Promise.all(
-      matched.map(async ({ matcherId, actions }) => {
+      matched.map(async ({ matcherId, actions, timezone }) => {
         // Per-matcher concurrency lock: skip (and record) instead of piling up.
         if (this.inFlight.has(matcherId)) {
           log.debug(`[ScriptHandler] Skipping ${matcherId}: previous run still in progress`);
@@ -126,6 +127,7 @@ export class ScriptHandler implements AutomationHandler {
               const env = buildScriptEnv(event, payload, {
                 workspaceRootPath: this.options.workspaceRootPath,
                 page: action.page,
+                timezone,
               });
               const result = await executeScriptAction(action, {
                 workspaceRootPath: this.options.workspaceRootPath,

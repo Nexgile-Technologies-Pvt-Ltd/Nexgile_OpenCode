@@ -66,7 +66,7 @@ export {
 // Utilities
 // ============================================================================
 
-export { parsePromptReferences, buildScriptEnv, buildBaseScriptEnv, buildWebhookEnv, type ScriptEnvOptions } from './utils.ts';
+export { parsePromptReferences, expandEnvVars, buildPromptEnv, buildScriptEnv, buildBaseScriptEnv, buildWebhookEnv, type ScriptEnvOptions } from './utils.ts';
 
 // ============================================================================
 // Re-exports from sub-modules
@@ -111,7 +111,7 @@ export { matchesCron } from './cron-matcher.ts';
 
 // Background schedules (tray / menu bar): summary and app-wide pause
 export { summarizeSchedules, nextCronRun, type ScheduleSummary } from './schedule-summary.ts';
-export { setSchedulerPaused, isSchedulerPaused } from '../scheduler/scheduler-service.ts';
+export { setSchedulerPaused, isSchedulerPaused, setSchedulesCaredForUntil } from '../scheduler/scheduler-service.ts';
 
 // Event Bus
 export {

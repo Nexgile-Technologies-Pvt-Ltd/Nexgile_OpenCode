@@ -41,3 +41,14 @@ export function localTimeZone(): string | null {
     return null
   }
 }
+
+/** A zone by its current name, or null for what no clock knows: whatever somebody else sent. */
+export function knownTimeZone(name: unknown): string | null {
+  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/.test(name)) return null
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: name })
+    return currentZoneName(name)
+  } catch {
+    return null
+  }
+}

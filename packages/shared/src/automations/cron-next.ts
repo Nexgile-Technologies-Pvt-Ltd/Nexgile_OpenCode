@@ -38,6 +38,24 @@ function offsetAt(time: number, timezone: string | undefined): number {
   return Date.UTC(at.year!, at.month! - 1, at.day!, at.hour!, at.minute!, at.second!) - Math.floor(time / 1000) * 1000;
 }
 
+/**
+ * The moments at which a clock in the zone shows `wall`, a wall-clock time written as if it were UTC: one; two in the hour that comes twice; none in the
+ * missing one, and then `moved` is the time as much later as the clock jumped.
+ */
+function momentsOf(wall: number, timezone: string | undefined): { real: number[]; moved: number; offsets: [number, number] } {
+  const about = wall - offsetAt(wall, timezone);
+  const before = offsetAt(about - NEAR, timezone);
+  const later = offsetAt(about + NEAR, timezone);
+  const real = [...new Set([wall - before, wall - later])].filter((time) => time + offsetAt(time, timezone) === wall).sort((a, b) => a - b);
+  return { real, moved: wall - before, offsets: [before, later] };
+}
+
+/** The moment that somebody means with a date and time by the clock of their zone (`wall`, written as if it were UTC), by the same rule as a schedule's. */
+export function timeOfWallClock(wall: number, timezone: string | undefined): number {
+  const { real, moved } = momentsOf(wall, timezone);
+  return real[0] ?? moved;
+}
+
 /** Whether the hour is left open, so that the schedule follows the time that passes rather than the clock on the wall. */
 function runsEveryHour(cron: string): boolean {
   const fields = cron.trim().split(/\s+/);
@@ -63,15 +81,10 @@ export function nextCronTime(cron: string, timezone: string | undefined, from: D
     const next = wallClock.nextRun(new Date(wall));
     if (!next) break;
     wall = next.getTime();
-    const about = wall - offsetAt(wall, timezone);
-    const offsetBefore = offsetAt(about - NEAR, timezone);
-    const offsetLater = offsetAt(about + NEAR, timezone);
+    const { real, moved, offsets: [offsetBefore, offsetLater] } = momentsOf(wall, timezone);
     if (soonest !== null && wall - Math.max(offsetBefore, offsetLater) >= soonest) break;
-    const real = [...new Set([wall - offsetBefore, wall - offsetLater])]
-      .filter((time) => time + offsetAt(time, timezone) === wall)
-      .sort((a, b) => a - b);
     // The missing hour: as much later as the clock jumped. The repeated one: its first pass, or both.
-    const times = real.length === 0 ? [wall - offsetBefore] : everyHour ? real : real.slice(0, 1);
+    const times = real.length === 0 ? [moved] : everyHour ? real : real.slice(0, 1);
     for (const time of times) if (time > after && (soonest === null || time < soonest)) soonest = time;
     if (soonest !== null && offsetBefore === offsetLater) break;
   }

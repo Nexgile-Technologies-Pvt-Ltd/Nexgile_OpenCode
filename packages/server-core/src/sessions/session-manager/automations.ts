@@ -16,7 +16,7 @@ import { checkAutomationCondition } from '../../decisions/automation-condition'
 import { startOfTitle } from '../../domain'
 import { ensureLabelsExist } from '@nexgile/shared/labels/crud'
 import { AUTOMATIONS_HISTORY_FILE } from '@nexgile/shared/automations/constants'
-import { createPromptHistoryEntry, appendAutomationHistoryEntry, summarizeSchedules, type PendingPrompt, type ScheduleSummary } from '@nexgile/shared/automations'
+import { createPromptHistoryEntry, appendAutomationHistoryEntry, buildPromptEnv, expandEnvVars, summarizeSchedules, type PendingPrompt, type SchedulerTickPayload, type ScheduleSummary } from '@nexgile/shared/automations'
 import { sessionLog, sessionRuntimeHooks } from './runtime'
 import { runEventOf } from '@nexgile/shared/threads/github-events'
 import { runsBeforeWords } from '@nexgile/shared/threads/runs-before'
@@ -289,8 +289,11 @@ async function runTask(this: SessionManager, input: RunScheduledTaskInput): Prom
   if (!task) throw new ScheduledTaskRefusal('task_gone', 'Scheduled task not found')
   if (input.trigger !== 'run_now' && task.enabled === false) throw new ScheduledTaskRefusal('task_off', 'The scheduled task is switched off')
   const action = (Array.isArray(task.actions) ? task.actions as Array<Record<string, unknown>> : []).find(a => a?.type === 'prompt')
-  const prompt = typeof action?.prompt === 'string' ? action.prompt : ''
-  if (!prompt.trim()) throw new ScheduledTaskRefusal('failed', 'The scheduled task has no prompt to run')
+  const written = typeof action?.prompt === 'string' ? action.prompt : ''
+  if (!written.trim()) throw new ScheduledTaskRefusal('failed', 'The scheduled task has no prompt to run')
+  // `$NEXGILE_LOCAL_DATE` and the like, as in a run at its time
+  const now = new Date()
+  const prompt = expandEnvVars(written, buildPromptEnv('SchedulerTick', { workspaceId: workspace.id, timestamp: now.getTime(), utcTime: now.toISOString() } as SchedulerTickPayload, typeof task.timezone === 'string' ? task.timezone : undefined))
   // limits that cannot be read are no reason to run without any
   if (task.limits !== undefined && !chosenTaskLimitsSchema.safeParse(task.limits).success) throw new ScheduledTaskRefusal('failed', 'The limits of the task in automations.json cannot be read')
   const name = typeof task.name === 'string' && task.name.trim() ? task.name.trim() : 'Scheduled task'

@@ -13,7 +13,7 @@
  * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake); `readChangedPullRequests`: those that the platform names.
  * - `followRenamedRepository`, `followRenamedDefaultBranch`: a repository's PRs at their new addresses after it got another name or place, and the base of its threads and the starts of its tasks after its default branch did.
  * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
- *   runs missed while the runner was stopped.
+ *   runs missed while the runner was stopped. `pageRefreshes`: the pages that refresh by the clock.
  * - `startableTasks`: the same tasks as the platform knows them, so that something from outside can start one (AUT-1).
  * - `localTimeZone` and `runScheduleTool`: the zone the coordinator's `schedule_task` stores and the tool itself
  *   (the runner's time zone check).
@@ -22,6 +22,7 @@ import { existsSync, readFileSync, statSync } from '@nexgile/shared/utils/guarde
 import { join } from 'node:path'
 import { loadAutomationsConfigLenient, resolveAutomationsConfigPath } from '@nexgile/shared/automations'
 import { getThreadsSettings, getWorkspaces } from '@nexgile/shared/config'
+import { buildPageRefreshMatchers } from '@nexgile/shared/pages'
 import { loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
 import { fieldsAskedFor, TASK_START_FIELD_NAME_MAX, type StartableTask } from '@nexgile/shared/threads/task-starts'
 import { threadQuestionNow } from '@nexgile/shared/threads/approvals'
@@ -389,6 +390,17 @@ export function scheduledMatchers(): ScheduledMatcherInfo[] {
     }
   }
   return out
+}
+
+/** The pages of every workspace that refresh by the clock: no workspace is woken for one, and its next start brings them up to date. */
+export function pageRefreshes(): Array<ScheduledMatcherInfo & { isMadeGood: true }> {
+  return getWorkspaces().flatMap(({ rootPath }) => {
+    try {
+      return buildPageRefreshMatchers(rootPath).map(({ id, cron, timezone }) => ({ id, cron, ...(timezone ? { timezone } : {}), isMadeGood: true as const }))
+    } catch {
+      return []
+    }
+  })
 }
 
 /**

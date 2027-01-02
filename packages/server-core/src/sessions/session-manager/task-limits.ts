@@ -212,6 +212,12 @@ export class WorkspaceLimits {
     }
   }
 
+  /** When the latest run of a task began (ms), or null: as its threads and chats say, whatever the ledger had time to write. */
+  beganAt(taskId: string): number | null {
+    const task = limitedTasks(this.workspace.rootPath)?.find(({ id }) => id === taskId)
+    return task ? this.past(task).places.at(-1)?.at ?? null : null
+  }
+
   private async switchOff(taskId: string): Promise<void> {
     const { updateAutomationsFile } = await import('../../handlers/rpc/automations')
     await updateAutomationsFile(this.workspace.rootPath, config => {
