@@ -608,7 +608,7 @@ It follows these documents, read on 2026-12-28: [developers.google.com/identity/
 | `POST /_dev/google/lifetime` | `{ "seconds": 5 }` gives the access tokens from now on that lifetime (3599 at the start) |
 | `POST /_dev/google/expire_tokens` | nothing: every access token ends now, refresh tokens stay |
 | `POST /_dev/google/topic` | { "name": "mail", "gmail_may_write"?: false, "push_to"?: "http://127.0.0.1:4150/…", "audience"?: "…", "unsigned"?: true }: a topic to which Gmail may write, with a subscription of the same name. With `push_to` it sends each message there with a signed token, without it the messages wait until the app asks (pull) |
-| `POST /_dev/google/mail` | { "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" \| "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "sealed"?: "signed" \| "encrypted" }: a mail arrives |
+| `POST /_dev/google/mail` | { "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" \| "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "sealed"?: "signed" \| "encrypted" }: a mail arrives |
 | `POST /_dev/google/raw_mail` | { "to": "mia", "base64": "…" }: a mail arrives exactly as these bytes, for one that a mail program wrote badly |
 | `POST /_dev/google/touch` | { "person": "mia", "message": "<id>", "add"?: ["STARRED"], "remove"?: ["UNREAD"], "delete"?: true }: the person changes a mail in Gmail |
 | `POST /_dev/google/forget_history` | { "person": "mia" }: what changed until now is forgotten. A `startHistoryId` of before answers 404, and the app reads everything once |
