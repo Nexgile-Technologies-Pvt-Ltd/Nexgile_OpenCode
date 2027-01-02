@@ -1617,9 +1617,18 @@ starts:
         request: { method: GET, path: /query, query: { q: "SELECT Id, Name, CreatedDate, LastModifiedDate FROM Machine__c WHERE LastModifiedDate >= 2027-03-30T09:58:00Z ORDER BY LastModifiedDate ASC" }, headers: { sforce-query-options: batchSize=200 } }
         answer: *a13
       output: { record: a01000000000001AAA, name: Printer X-17, madeAt: "2027-03-30T10:00:00.123Z", changedAt: "2027-03-30T10:00:00.123Z" }
+  records-merged:
+    - input: { object: Contact }
+      ask:
+        request: { method: GET, path: /queryAll, query: { q: "SELECT Id, MasterRecordId, MasterRecord.Name, SystemModstamp FROM Contact WHERE IsDeleted = true AND MasterRecordId != null AND SystemModstamp >= 2027-03-30T09:58:00Z ORDER BY SystemModstamp ASC LIMIT 101" }, headers: { Sforce-Query-Options: batchSize=200 } }
+        answer: { totalSize: 1, done: true, records: [{ attributes: { type: Contact, url: /services/data/v69.0/sobjects/Contact/003000000000001AAA }, Id: "003000000000001AAA", MasterRecordId: "003000000000002AAA", MasterRecord: { attributes: { type: Contact, url: /services/data/v69.0/sobjects/Contact/003000000000002AAA }, Name: Kim Kunde }, SystemModstamp: "2027-03-30T10:00:00.000+0000" }] }
+        nothing: { totalSize: 0, done: true, records: [] }
+      output: { object: Contact, gone: "003000000000001AAA", record: "003000000000002AAA", name: Kim Kunde, mergedAt: "2027-03-30T10:00:00.000Z" }
 tasks:
   - { language: en, text: open cases of a customer in Salesforce, finds: find-cases }
   - { language: de, text: Reklamation in Salesforce aufnehmen, finds: make-case }
   - { language: de, text: dem Kunden per Mail antworten Vorgang, finds: answer-case }
   - { language: en, text: move a deal to the next stage, finds: change-opportunity }
   - { language: en, text: attach a file to a case, finds: add-file }
+  - { language: en, text: Start when somebody merges two contacts in Salesforce, finds: records-merged }
+  - { language: de, text: "Starte, wenn in Salesforce Dubletten zusammengeführt werden", finds: records-merged }

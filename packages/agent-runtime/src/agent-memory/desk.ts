@@ -15,6 +15,7 @@ import { type BegunDeletion, beginDeletion } from './deletions.ts'
 import { kindsHiddenFrom, kindsOfArea, mayHave, NOBODY, type Viewer } from './kinds.ts'
 import { type AgentMemoryOptions, HIDDEN, LONG, subjectOutside, subjectsOf, writeEntry } from './memory.ts'
 import type { MemoryRules } from './owners.ts'
+import { type Moved, moveSubject, type NotMoved } from './moves.ts'
 import { memoriesLike } from './same-subject.ts'
 import type { FoundEntry, OnlyWords } from './search.ts'
 import { monthsBefore, yearBefore } from './times.ts'
@@ -247,6 +248,11 @@ export class MemoryDesk {
     }, 'memory.same_subject')
     if (!memories) return 'gone'
     return (await beginDeletion(this.options, areaId, { memories }, { what: 'subject', reason, actor })) ?? 'gone'
+  }
+
+  /** Brings everything that any agent and any program remembers about the same subject to another one: two records of one customer were made one. */
+  moveSubject(areaId: string, id: string, what: { to: string; reason: string }, actor: AreaActor & { id: string }): Promise<Moved | NotMoved> {
+    return moveSubject(this.options, this.sealer, areaId, id, what, actor)
   }
 
   /** What is being deleted at this moment. */

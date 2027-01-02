@@ -53,7 +53,7 @@ describe('what an agent can do after a call that did not go through', () => {
 
   const ALL: ReadonlyArray<readonly [string, Way, boolean]> = [
     ['bad_input', 'input', true], ['too_many_rows', 'less', true], ['not_found', 'absent', true], ['server_error', 'once_more', true], ['day_used_up', 'not_now', true], ['in_use', 'in_use', true],
-    ['system_away', 'silent', false], ['read_only', 'closed', true], ['bad_secret', 'repair', false], ['server_refused', 'look', true],
+    ['system_away', 'silent', false], ['read_only', 'closed', true], ['bad_secret', 'repair', false], ['server_refused', 'look', true], ['merged_into', 'merged', true],
   ]
   test.each(ALL)('%s is %s', (code, way, hasWords) => {
     expect([wayOf(code), afterFailure(code, 'read').hasWords]).toEqual([way, hasWords])
@@ -62,7 +62,7 @@ describe('what an agent can do after a call that did not go through', () => {
   test('each of them says something else, and none asks for a thing that an agent does not have', () => {
     const says = ALL.flatMap(([code]) => [afterFailure(code, 'read').says, afterFailure(code, 'action').says])
     // what is not there is not there, whether it was to be read or changed
-    expect(new Set(says).size).toBe(19)
+    expect(new Set(says).size).toBe(21)
     for (const one of says) expect(one).not.toMatch(/setting|administrator|operator|Console|package|Runtime/)
   })
 

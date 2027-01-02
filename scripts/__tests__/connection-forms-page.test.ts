@@ -195,7 +195,7 @@ describe('the web', () => {
     // what a workbench may reach is asked at once as well (TOL-4)
     expect(placesOf({}, 'first')).toEqual(['search', 'sites', 'browser', 'programs', 'packages'])
     expect(placesOf({}, 'more')).toEqual(['never', 'inside'])
-    expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'never', 'inside', 'country', 'language', 'at_once', 'per_second'])
+    expect(placesOf({ search: 'brave' }, 'more')).toEqual(['url', 'tls', 'never', 'inside', 'country', 'language', 'at_once', 'per_second', 'per_day'])
     // Perplexity has a model of its own for questions, so naming one is what few need
     expect(placesOf({ search: 'perplexity' }, 'first')).not.toContain('model')
     expect(placesOf({ search: 'perplexity' }, 'more')).toContain('model')

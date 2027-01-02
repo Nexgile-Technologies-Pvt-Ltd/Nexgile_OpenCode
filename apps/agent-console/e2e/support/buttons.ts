@@ -4244,6 +4244,20 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(page.getByLabel(/, or the number of a customer$/)).toBeVisible(), count: async () => ((await get(`memory?search=${value}`)).memories.length === 0 ? 1 : 0) }
     },
   },
+  'everything about a number that is brought to another one': {
+    route: 'memory.move',
+    hears: /^2 entries are at C-\S+ now\.$/,
+    async open(bench, context) {
+      const [value, to] = [unique('S'), unique('C')]
+      const { id } = await bench.tell('remembered', { area: 'annals', field: 'employee_id', value, name: 'travel', agent: 'trip-booker', texts: ['Travels by train.'] })
+      await bench.tell('remembered', { area: 'annals', field: 'employee_id', value, name: 'expenses', agent: 'receipt-reader', texts: ['Pays late.'] })
+      const { page, get } = await at(bench, context, 'annals', `memory/${id}`, ['operator'])
+      await settled(page)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Bring to another number' }), 'Why?', 'Bring it there')
+      await dialog(page).getByLabel('Number, name or address of the record that is left').fill(to)
+      return { page, ...form, shows: () => expect(main(page).getByText(`employee_id ${to}`).first()).toBeVisible(), count: async () => (await get(`memory?search=${to}`)).memories.length / 2 }
+    },
+  },
   'entries that nobody has used for a year, deleted together': {
     route: 'memory.delete_unused',
     hears: /^(\d+ entr(y is|ies are) deleted\.|What nobody has used is deleted\.$)/,

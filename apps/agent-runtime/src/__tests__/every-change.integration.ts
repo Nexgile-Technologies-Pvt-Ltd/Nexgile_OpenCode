@@ -70,6 +70,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'memory.delete_unused': 'memory.deleted_together',
   'memory.give_service_key': 'memory.service_key_stored',
   'memory.give_up_service': 'memory.service_given_up',
+  'memory.move': 'memory.brought_over',
   'memory.settle_differences': 'memory.sent_again',
   'my_channel_links.claim': 'channel.linked',
   'my_channel_links.undo': 'channel.unlinked',

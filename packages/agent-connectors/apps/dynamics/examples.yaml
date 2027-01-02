@@ -861,9 +861,18 @@ starts:
         answer: *a17
       made: { number: new_machineid, called: new_name, page: new_machine }
       output: { record: "68ad32fa-53c1-4ddd-a71e-4e1ee6af2f91", name: X-18, link: "https://fabrikam.crm4.dynamics.com/main.aspx?pagetype=entityrecord&etn=new_machine&id=68ad32fa-53c1-4ddd-a71e-4e1ee6af2f91", madeAt: "2027-03-30T10:00:00Z", changedAt: "2027-03-30T10:00:00Z" }
+  records-merged:
+    - input: { object: contacts }
+      ask:
+        request: { method: GET, path: /contacts, query: { "$select": "contactid,_masterid_value,modifiedon", "$filter": "merged eq true and _masterid_value ne null and modifiedon ge 2027-03-30T09:58:00Z", "$orderby": modifiedon asc } }
+        answer: { "@odata.context": "https://fabrikam.crm4.dynamics.com/api/data/v9.2/$metadata#contacts", value: [{ "@odata.etag": "W/\"1256\"", contactid: 1bd0e005-152a-4855-aa6b-862346b6a68b, _masterid_value: 026b6684-c73a-4d14-aea6-6a84f42970d7, "_masterid_value@OData.Community.Display.V1.FormattedValue": Kim Kunde, modifiedon: "2027-03-30T10:00:00Z" }] }
+        nothing: { value: [] }
+      output: { object: contacts, gone: 1bd0e005-152a-4855-aa6b-862346b6a68b, record: 026b6684-c73a-4d14-aea6-6a84f42970d7, name: Kim Kunde, mergedAt: "2027-03-30T10:00:00.000Z" }
 tasks:
   - { language: en, text: open cases of a customer in Dynamics, finds: find-cases }
   - { language: de, text: Reklamation in Dynamics aufnehmen, finds: make-case }
   - { language: de, text: dem Kunden per Mail antworten Vorgang Dynamics, finds: answer-case }
   - { language: en, text: win a deal in Dynamics, finds: close-opportunity }
   - { language: en, text: resolve a case in Dynamics, finds: resolve-case }
+  - { language: en, text: Start when two accounts are merged in Dynamics, finds: records-merged }
+  - { language: de, text: "Starte, wenn in Dynamics Dubletten zusammengeführt werden", finds: records-merged }

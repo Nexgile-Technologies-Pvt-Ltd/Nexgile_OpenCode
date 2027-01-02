@@ -914,6 +914,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listAgentsWithMemory: { call: (tx) => store.listAgentsWithMemory(tx), answer: [] },
   deleteMemoryEntry: { call: (tx) => store.deleteMemoryEntry(tx, 'memory-of-sales', 1), answer: false },
   deleteMemory: { call: (tx) => store.deleteMemory(tx, 'memory-of-sales'), answer: { entries: 0, held: 0 } },
+  moveMemory: { call: (tx) => store.moveMemory(tx, 'memory-of-sales', 'memory-of-sales', new Date('2026-01-01')), answer: null },
   deleteOldMemory: { call: (tx) => store.deleteOldMemory(tx, new Date('2031-01-01')), answer: 0 },
   // memory-search.ts
   addMemoryWords: { call: (tx) => store.addMemoryWords(tx, [{ ...UNREAD, version: 1, words: ['x'] }]), answer: undefined },

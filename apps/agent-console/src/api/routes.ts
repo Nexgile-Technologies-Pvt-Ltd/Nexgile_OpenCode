@@ -19206,6 +19206,24 @@ export interface ApiRoutes {
       left: number
     }
   }
+  /** Brings everything that any agent and any program of the area remembers about the subject of this memory to another one: a system has made two records of one customer into one. Every entry keeps its text, its history and its age. All of it goes, or nothing. */
+  'memory.move': {
+    params: {
+      area: string
+      memory: string
+    }
+    query: undefined
+    body: {
+      to: string
+      reason: string
+    }
+    answer: {
+      memory: string
+      memories: number
+      entries: number
+      proposals: number
+    }
+  }
   /** Keeps what this agent remembers about this subject for a legal case: from now on nothing deletes it, not by hand, not after its time and not with the personal data of a case. Agents read it as long as before. */
   'memory.hold': {
     params: {
@@ -37707,6 +37725,7 @@ memory.list 1memory ou
 .delete_entry +5delete o
 .delete +3* o
 .delete_subject +3* o
+.move +3* o
 .hold +3* o
 .end_hold +4end o
 .growth 1memory-growth ou
