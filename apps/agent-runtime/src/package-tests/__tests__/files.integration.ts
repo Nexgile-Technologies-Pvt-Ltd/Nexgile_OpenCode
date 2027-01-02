@@ -14,7 +14,11 @@ let world: BenchWorld
 let bench: ProgramBench | null = null
 let heard: Asked[] = []
 /** What stands behind the input, in the first message. */
-const letterIn = ({ asked }: Asked): string => asked[0]!.slice(asked[0]!.indexOf('source="the file'))
+/** The letter as the agent reads it, without what the agent hears after it, such as which day it is. */
+const letterIn = ({ asked }: Asked): string => {
+  const from = asked[0]!.slice(asked[0]!.indexOf('source="the file'))
+  return from.slice(0, from.indexOf('>', from.indexOf('</data-')) + 1)
+}
 
 beforeAll(async () => {
   world = await startBenchWorld()
