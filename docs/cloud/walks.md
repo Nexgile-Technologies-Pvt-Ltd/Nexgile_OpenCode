@@ -8,6 +8,7 @@ shows that the parts work together, how long each takes, and that nothing stays 
 | From a message outside to a merged pull request | `apps/web/e2e/walks/outside-to-merge.nightly.e2e.ts` | [Below](#from-a-message-outside-to-a-merged-pull-request) |
 | The same with a real model | `apps/web/e2e/walks/real-model.nightly.e2e.ts` | [Below](#the-same-with-a-real-model) |
 | A day with the machines | `apps/web/e2e/walks/machine-day.nightly.e2e.ts` | [Below](#a-day-with-the-machines) |
+| The machines with a real model | `apps/web/e2e/walks/real-machines.nightly.e2e.ts` | [Below](#the-machines-with-a-real-model) |
 | The first day of somebody new | `apps/web/e2e/walks/first-day.nightly.e2e.ts` | [Below](#the-first-day-of-somebody-new) |
 | A company sets its rules, and everybody tries to get around them | `apps/web/e2e/walks/strict-company.e2e.ts` | [Doors and rules](../security/doors-and-rules.md#the-long-walk) |
 | The same day where machines are rented | `apps/platform-api/test/machine-day.integration.ts` | The platform with its own adapter, against the doubles of Fly.io and of a Kubernetes cluster |
@@ -105,6 +106,19 @@ With the doubles, which need only PostgreSQL:
 ```sh
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:platform test/machine-day
 ```
+
+### The machines with a real model
+
+`real-machines` looks whether a real model finds its way on such a machine. One person writes one message in everyday words with four jobs: a report that counts wrong (it needs the
+[database](databases-in-a-workspace.md)), a page that should start from a [container image](docker-in-a-workspace.md), a typing mistake on a button of a program with a
+[window](screen.md), and a wrong sum. Nobody tells it that there is a database, a Docker or a screen, or that each job is a thread. Each job has to end with a pull request of its own, and
+what is right is tried on the files of that pull request: the report is asked, the image is built and its page opened.
+
+```sh
+(cd apps/web && NEXGILE_DEV_RUNNERS=provider NEXGILE_E2E_REUSE_STACK=1 NEXGILE_E2E_MODEL_API_KEY=… NEXGILE_E2E_PICTURES=/tmp/walk bun run test:walk real-machines)
+```
+
+It needs a key and costs a few cents. `real-machines-tools.txt`, beside its page, has every tool that the model called and what came back: read there where it lost its way.
 
 ## The first day of somebody new
 

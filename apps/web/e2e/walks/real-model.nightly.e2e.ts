@@ -7,18 +7,15 @@
  *
  * It asks for what is right in the end, and never for the words of the model. Everything that people read is on the page of the walk and in the output, so that somebody can judge it.
  */
-import { execFileSync } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
 import type { CoworkThread } from '@nexgile/platform-client'
-import { costOf, pricesOf } from '../specs/support/run-numbers.ts'
-import { expect, test, type FakeGithubHelpers, type RealModel } from '../support/fixtures.ts'
+import { pricesOf } from '../specs/support/run-numbers.ts'
+import { expect, test, type FakeGithubHelpers } from '../support/fixtures.ts'
 import { MADE_UP_CHATS } from '../support/made-up-chats.ts'
 import { commentAt } from '../support/previews.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { runs, spentWith } from './commit.ts'
 import { DOOR_NAMES, openDoor } from './doors.ts'
 import { everybodyLeaves, openShop, shots, type Shop } from './shop.ts'
 import { wrongIn } from './steps.ts'
@@ -95,29 +92,6 @@ console.log(JSON.stringify(right))
 process.exit(right.every(Boolean) ? 0 : 1)
 `
 
-/** Runs a file of node over the files of a commit, in a container without a network: they are a model's. */
-function runs(files: Readonly<Record<string, string>>, ...args: string[]): { isFine: boolean; says: string } {
-  const folder = mkdtempSync(join(tmpdir(), 'walk-commit-'))
-  try {
-    chmodSync(folder, 0o755)
-    for (const [path, text] of Object.entries(files)) {
-      mkdirSync(dirname(join(folder, path)), { recursive: true })
-      writeFileSync(join(folder, path), text)
-    }
-    const image = execFileSync('docker', ['ps', '--filter', 'name=^nexgile-runner-', '--format', '{{.Image}}'], { encoding: 'utf8' }).split('\n')[0]
-    try {
-      const says = execFileSync('docker', ['run', '--rm', '--network', 'none', '--volume', `${folder}:/commit:ro`, '--workdir', '/commit', '--entrypoint', 'node', image || 'nexgile/cloud-runner:dev', ...args], { encoding: 'utf8', timeout: MINUTES, stdio: 'pipe' })
-      return { isFine: true, says }
-    } catch (error) {
-      const { stdout, stderr } = error as { stdout?: string; stderr?: string }
-      if (stdout === undefined) throw error
-      return { isFine: false, says: stdout || stderr || '' }
-    }
-  } finally {
-    rmSync(folder, { recursive: true, force: true })
-  }
-}
-
 /** What the Git host does by itself for a pull request: it says that somebody pushed, and runs its check for the newest commit. */
 class Host {
   readonly checks: Array<{ sha: string; isFine: boolean; says: string }> = []
@@ -138,11 +112,6 @@ class Host {
     this.checks.push({ sha, isFine, says })
     return isFine
   }
-}
-
-const spentWith = ({ provider, proxy }: RealModel): number => {
-  const prices = pricesOf(provider)!
-  return proxy.responses.reduce((sum, { usage }) => sum + (usage ? costOf(usage, prices) : 0), 0)
 }
 
 /** The one thread of the organisation; it ends the walk when it cannot go on by itself. */

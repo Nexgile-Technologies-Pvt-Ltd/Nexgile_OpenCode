@@ -28,6 +28,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { TILL } from '../support/screen.ts'
 import { askedBy, cardState, startThreadsWithoutAsking, threadCard } from '../support/scripted.ts'
 import { asOwner, deleteWorkspaces, trustAndOpen } from '../support/workspace.ts'
+import { builtAhead, imageScript } from './machines.ts'
 import { wrongIn, type Left } from './steps.ts'
 import { Walk } from './walk.ts'
 
@@ -37,19 +38,11 @@ const FLAGS = ['cloud.environments', 'cloud.thread_machines', 'cloud.side_servic
 const STEPS = 90
 const NAME = 'A day'
 
-/** An image out of the workspace's own Python, so that nothing has to be fetched. Its container serves the folder that it starts in. */
-const IMAGE = `set -e
-cd "$(mktemp -d "$HOME/.cache/image.XXXX")"
-{ command -v python3 | xargs realpath; python3 -c 'import sys, sysconfig; print(sysconfig.get_path("stdlib"))'; } > names
-ldd "$(head -1 names)" $(find "$(tail -1 names)/lib-dynload" -name '*.so') | grep -oE '/[^ ]+\\.so[^ ]*' | sort -u >> names
-tar -chf - --exclude=test --exclude=__pycache__ --exclude=site-packages -T names 2> /dev/null | docker import -c "ENTRYPOINT [\\"$(head -1 names)\\"]" - shop:test
-`
-
 const SHOP: Record<string, string> = {
   '.gitignore': 'node_modules/\nwalk-*.txt\ntill.log\n',
   'total.test.cjs': "if (require('ready') !== 'installed ahead') process.exit(1)\nconsole.log('1 passed')\n",
   'till.py': TILL,
-  'image.sh': IMAGE,
+  'image.sh': imageScript('shop:test'),
   'site/index.html': '<title>Shop</title><h1>Shop in a container</h1>\n',
   'db/seed.sql': "CREATE TABLE lamps (name text);\nINSERT INTO lamps VALUES ('Moon'), ('Sun');\n",
   '.nexgile/environment.yaml': `services:
@@ -172,18 +165,6 @@ interface Story {
   model: { baseUrl: string; model: string }
   fakeGithub: FakeGithubHelpers
 }
-
-/** An environment for the repository, as soon as its first version is good. */
-const builtAhead = (org: TestOrg, repositoryId: string): Promise<string> => asOwner(org, async (client) => {
-  const params = { orgId: org.id }
-  const { environment } = await client.call('environments.create', { params, body: { repositoryId } })
-  const of = { ...params, environmentId: environment.id }
-  // the number of the version that is good, or why the first one is not
-  const made = async () => (await client.call('environments.get', { params: of })).environment.used?.number ?? (await client.call('environments.builds.get', { params: { ...of, number: 1 } })).build.failure
-  await expect.poll(made, { timeout: 300_000, intervals: [500] }).not.toBeNull()
-  expect(await made()).toBe(1)
-  return environment.id
-})
 
 /** A new workspace, as soon as the tests of the project pass in it: what they need is from the environment. */
 async function startedFrom(org: TestOrg, repository: Story['repository'], resourceClass: 'small' | 'medium'): Promise<{ id: string }> {
