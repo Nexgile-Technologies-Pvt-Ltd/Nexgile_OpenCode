@@ -44,8 +44,8 @@ function expectNoSecrets(output: string, devToken?: string) {
   if (devToken) expect(output).not.toContain(devToken)
 }
 
-/** Bun needs longer for its start on a small Windows or Mac. */
-const ENDS_WITHIN_MS = process.platform === 'linux' ? 2_000 : 6_000
+/** Bun needs longer for its start on a small Windows or Mac: 8 seconds once, on GitHub's Mac with a simulator beside it. */
+const ENDS_WITHIN_MS = process.platform === 'linux' ? 2_000 : 15_000
 
 describe('configuration errors exit 78 within 2 s, naming the variable, and create nothing', () => {
   const cases: Array<[string, (d: ReturnType<typeof runnerDirs>) => Record<string, string | undefined>, string]> = [

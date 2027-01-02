@@ -135,8 +135,10 @@ describe.skipIf(!!oneRunnerSkip)(`a thread on ${SYSTEM}, without a container`, (
   }, 120_000, SYSTEM !== 'windows')
 
   step('the app runs in the simulator', async () => {
-    const said = await tell('RUN zsh simulator.zsh', 600_000)
+    // each call waits for a minute and a half: a small Mac needs several minutes until a simulator runs
+    let said = ''
+    for (let i = 0; i < 10 && !said.includes('it ended with'); i++) said = await tell('RUN zsh simulator.zsh', 180_000)
     expect(said).toMatch(/the picture has \d+ bytes/)
     expect(Number(/the picture has (\d+) bytes/.exec(said)?.[1])).toBeGreaterThan(10_000)
-  }, 660_000, SYSTEM !== 'macos' || process.env.NEXGILE_TEST_SIMULATOR !== '1')
+  }, 1_000_000, SYSTEM !== 'macos' || process.env.NEXGILE_TEST_SIMULATOR !== '1')
 })

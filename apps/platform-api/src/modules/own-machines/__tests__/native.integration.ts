@@ -261,9 +261,9 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     })
 
     test('reaches the network through its gateway alone', async () => {
-      const ask = (words: string) => `curl -s -o /dev/null -m 15 -w '%{http_code}\\n' ${words} || echo "no way ($?)"`
+      const ask = (words: string) => `curl -sS -o /dev/null -m 15 -w '%{http_code}\\n' ${words} 2>>curl.said || echo "no way ($?)"`
       const answers = (await bash([ask('https://api.github.com/'), ask('https://example.com/'), ask("--noproxy '*' https://api.github.com/"), ask("--noproxy '*' --resolve example.com:443:1.1.1.1 https://example.com/"), ask("--noproxy '*' -4 http://1.1.1.1/")].join('\n'), 110_000)).split('\n')
-      console.log(`[native] the network: ${answers.join(' | ')}`)
+      console.log(`[native] the network: ${answers.join(' | ')}\n${await bash('cat curl.said; cat "$HOME/.curlrc"; rm curl.said')}`)
       expect(answers[0]).toMatch(/^[234]\d\d$/)
       // what nobody allowed: curl says that the proxy refused it
       expect(answers.slice(1, 5).join(' ')).not.toMatch(/\b[23]\d\d\b/)
@@ -304,8 +304,10 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
     }, 540_000)
 
     test('leaves no program behind when it stops, also none that left its terminal; its files are there when it starts again', async () => {
-      const began = await bash(isWindows ? 'powershell.exe -NoProfile -Command "Start-Process -WindowStyle Hidden ping.exe \'-n 3000 127.0.0.1\'"' : "nohup sh -c 'trap : HUP TERM; while :; do sleep 1; done' > one.log 2>&1 &\n(cd / && nohup sleep 3000 > /dev/null 2>&1 &)\nsleep 1; cat one.log")
-      const programs = (await ofTheAccount()).filter((l) => /ping|sleep 3000|while :/.test(l))
+      const began = await bash(isWindows ? 'powershell.exe -NoProfile -Command "Start-Process -WindowStyle Hidden powershell.exe \'-NoProfile -Command Start-Sleep 3000\'"' : "nohup sh -c 'trap : HUP TERM; while :; do sleep 1; done' > one.log 2>&1 &\n(cd / && nohup sleep 3000 > /dev/null 2>&1 &)\nsleep 1; cat one.log")
+      const all = await ofTheAccount()
+      const programs = all.filter((l) => /sleep 3000|while :/i.test(l))
+      if (!programs.length) console.log(`[native] nothing was left behind: ${all.join('\n')}`)
       expect([programs.length >= (isWindows ? 1 : 2), began]).toEqual([true, 'exit 0'])
       await page.close().catch(() => {})
       await act('stop')

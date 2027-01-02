@@ -19,6 +19,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'packages/db/src/__tests__', keeps: 'migration files: numbers without a gap, names, additive changes' },
   { path: 'scripts/__tests__/waited-for-refusals.test.ts', keeps: 'every expect(…).rejects and expect(…).resolves of a test has its "await": from Bun 1.5 on nothing else waits for it' },
   { path: 'apps/agent-console/src/__tests__/it-is-built.test.ts', keeps: 'the Console can be built: its start with the largest page fits into its budget, also with what others have added today' },
+  { path: 'apps/cloud-runner/src/__tests__/check-imports.test.ts', keeps: 'a package that the workspace program loads names what it imports in its own package.json: the image has nothing else' },
   { path: 'scripts/__tests__/whole-signs.test.ts', keeps: 'the Runtime, its Console and Studio cut a text with startOf, endOf and shortText (@nexgile/agent-spec/cut): never through the middle of an emoji' },
   { path: 'scripts/__tests__/looked-for.test.ts', keeps: 'every search field finds a text with and without its marks: lists and pickers take `holdsWords`' },
   { path: 'scripts/__tests__/press-when-let-go.test.ts', keeps: 'a button, a link and an option act when they are let go, and not while the button is still down' },

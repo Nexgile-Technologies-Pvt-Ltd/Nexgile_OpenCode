@@ -3,7 +3,6 @@
  * brought the branch up to date with a rebase at its host. The app brings that into the thread's worktree before the turn where nothing of the
  * thread's own is in the way, and the thread hears what is new or what it has to do.
  */
-import { startOf } from '@nexgile/agent-spec/cut'
 
 export interface BranchCommit { commit: string; subject: string; author: string }
 
@@ -24,7 +23,8 @@ export type BranchChange = {
 
 export const BRANCH_COMMITS_SHOWN = 10
 
-const oneLine = (text: string, max: number) => startOf(text.replace(/[\s`\u0000-\u001f]+/g, ' ').trim(), max)
+/** In one line, and no emoji is cut in half: a provider refuses the whole request for half of one. */
+const oneLine = (text: string, max: number) => text.replace(/[\s`\u0000-\u001f]+/g, ' ').trim().slice(0, max).replace(/[\ud800-\udbff]$/, '')
 
 /** What the thread is told with the message that begins its turn. */
 export function branchChangeNote(branch: string, change: BranchChange): string {

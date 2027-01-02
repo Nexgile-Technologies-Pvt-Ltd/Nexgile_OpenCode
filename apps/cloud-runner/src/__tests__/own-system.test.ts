@@ -1,13 +1,13 @@
 /** MCH-11: a runner on a company's own Windows or Mac, without a container: where its folders are, when it leaves, and what it never offers. */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, normalize } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { readRunnerConfig, RunnerConfigError } from '../config.ts'
 import { WITHOUT_PLATFORM, WorkspaceMachine } from '../containers/index.ts'
 import { credentialHelperValue } from '../github/gitconfig.ts'
-import { ownPaths, prepareOwnFolders, setWorkspacePlace } from '../own-system.ts'
+import { goOnWithoutRevocationLists, ownPaths, prepareOwnFolders, setWorkspacePlace } from '../own-system.ts'
 import { createSandboxLauncher } from '../sandbox-launcher.ts'
 import { followParent } from '../shutdown.ts'
 
@@ -69,6 +69,25 @@ it('a start has an empty folder for temporary files, and keeps the home folder',
   // never one of a person of this computer
   expect(existsSync(elsewhere)).toBe(false)
   if (process.platform !== 'win32') expect(statSync(join(homeDir, '.nexgile')).mode & 0o777).toBe(0o700)
+})
+
+it('on Windows a list of called-back certificates that cannot be reached stops nobody, and what somebody has set stays', () => {
+  const home = folder()
+  const env: NodeJS.ProcessEnv = {}
+  goOnWithoutRevocationLists(home, env)
+  goOnWithoutRevocationLists(home, env)
+  expect(readdirSync(home)).toEqual(['.curlrc'])
+  // `curl` takes each line but the comment as an option
+  expect(readFileSync(join(home, '.curlrc'), 'utf8').split('\n').filter((line) => line && !line.startsWith('#'))).toEqual(['ssl-revoke-best-effort'])
+  expect(env).toEqual({ CARGO_HTTP_CHECK_REVOKE: 'false', NUGET_CERT_REVOCATION_MODE: 'offline' })
+
+  for (const name of ['.curlrc', '_curlrc']) {
+    const own = folder()
+    writeFileSync(join(own, name), 'silent\n')
+    const set: NodeJS.ProcessEnv = { CARGO_HTTP_CHECK_REVOKE: 'true', NUGET_CERT_REVOCATION_MODE: 'online' }
+    goOnWithoutRevocationLists(own, set)
+    expect([readdirSync(own), readFileSync(join(own, name), 'utf8'), set]).toEqual([[name], 'silent\n', { CARGO_HTTP_CHECK_REVOKE: 'true', NUGET_CERT_REVOCATION_MODE: 'online' }])
+  }
 })
 
 it('the runner leaves once when the program of the machine is gone', async () => {

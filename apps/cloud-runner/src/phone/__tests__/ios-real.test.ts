@@ -49,21 +49,31 @@ describe.skipIf(!hasXcode)('with Apple\'s own simulator', () => {
       console.log(`[iphone] ${command}\n${text}`)
       return text
     }
+    const pictureTo = async (name: string) => {
+      const { picture } = await tool.run('chat', { command: 'screenshot' }, { goOn: () => true, fileOf: () => null, filmFolder: folder })
+      if (picture && process.env.NEXGILE_TEST_PICTURES) writeFileSync(join(process.env.NEXGILE_TEST_PICTURES, name), Buffer.from(picture.data, 'base64'))
+      return picture?.data.length ?? 0
+    }
     let started = await run('start')
     for (let i = 0; i < 2 && started.includes('still starts'); i++) started = await run('start')
     // a second "start", while it still starts, finds it running
     expect(started).toMatch(/iPhone (?:has started|runs) as phone-1/)
     expect(await run(`install ${join(folder, 'Notes.app')}`)).toContain('Installed com.example.notes')
     expect(await run('open com.example.notes')).toBe('Opened com.example.notes.')
-    const parts = await run('wait text "No notes yet" 30000; snapshot')
+    // on a small Mac that has just started its simulator, the first app needs its time as well; what is there meanwhile is for whoever reads this
+    let parts = ''
+    for (let i = 0; i < 10; i++) {
+      parts = await run('wait text "No notes yet" 30000; snapshot')
+      if (parts.includes('No notes yet" is there')) break
+      await run('snapshot')
+      if (i % 3 === 0) await pictureTo(`iphone-${i}.jpg`)
+    }
     const ref = (id: string) => new RegExp(`(@e\\d+) .* #${id}`).exec(parts)?.[1] ?? `no ${id}`
     expect(await run(`fill ${ref('title')} Grüße`)).toContain('Filled')
     await run(`click ${ref('add')}`)
     expect(await run('wait text "1: Grüße" 10000')).toContain('is there')
     await run('emulate-media --color-scheme dark; turn; snapshot; home; console 20 info --app com.example.notes')
-    const { picture } = await tool.run('chat', { command: 'screenshot' }, { goOn: () => true, fileOf: () => null, filmFolder: folder })
-    expect(picture?.data.length).toBeGreaterThan(5_000)
-    if (process.env.NEXGILE_TEST_PICTURES) writeFileSync(join(process.env.NEXGILE_TEST_PICTURES, 'iphone.jpg'), Buffer.from(picture!.data, 'base64'))
+    expect(await pictureTo('iphone.jpg')).toBeGreaterThan(5_000)
     await run('stop')
   }, 1_300_000)
 })

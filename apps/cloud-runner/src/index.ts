@@ -94,7 +94,7 @@ import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { WORKSPACE_OWN_FOLDERS } from './own-folders.ts'
 import { NO_PHONES_ON_WINDOWS, noPhones } from './phone/none.ts'
 import { ownSystem } from '@nexgile/shared/sandbox/own-system'
-import { ownPaths, prepareOwnFolders, setWorkspacePlace } from './own-system.ts'
+import { goOnWithoutRevocationLists, ownPaths, prepareOwnFolders, setWorkspacePlace } from './own-system.ts'
 import { leaveOutOfSearches, SEARCH_IGNORE_FILE } from './search-ignore.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
 import { createShutdown, followParent, installSignalHandlers } from './shutdown.ts'
@@ -135,6 +135,7 @@ if (cfg.testProviderStandIns.size > 0) globalThis.fetch = withStandIns(globalThi
 if (cfg.mode === 'platform' && process.getuid?.() === 0) fail('the runner must not run as root')
 if (cfg.system) {
   prepareOwnFolders(cfg)
+  if (cfg.system === 'windows') goOnWithoutRevocationLists(cfg.homeDir)
   setWorkspacePlace(cfg.workspaceRoot)
   setRedactedWorkspace(cfg.workspaceRoot)
 }

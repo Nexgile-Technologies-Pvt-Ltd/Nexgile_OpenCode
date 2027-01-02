@@ -19,6 +19,8 @@ let asked: AskedRequest[]
 let done: Array<UsedTokens | null>
 let next: (request: AskedRequest, signal: AbortSignal) => Promise<SpendPass>
 const seen: Array<{ headers: Headers; path: string }> = []
+/** `/v1/open` keeps its last words until this. */
+let lastWords = Promise.withResolvers<void>()
 
 beforeAll(async () => {
   upstream = Bun.serve({
@@ -40,7 +42,7 @@ beforeAll(async () => {
       switch (pathname) {
         case '/v1/messages': return stream(WHOLE, (controller) => controller.close())
         case '/v1/stuck': return stream(WHOLE.slice(0, 2), () => {})
-        case '/v1/open': return stream(WHOLE, () => {})
+        case '/v1/open': return stream(WHOLE.slice(0, -1), (controller) => void lastWords.promise.then(() => controller.enqueue(new TextEncoder().encode(WHOLE.at(-1)))))
         case '/v1/broken': return stream(WHOLE.slice(0, 2), (controller) => controller.error(new Error('gone')))
         case '/v1/zip': return new Response(Bun.gzipSync(new TextEncoder().encode(JSON.stringify({ usage: { prompt_tokens: 7, completion_tokens: 3 } }))), { headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' } })
         case '/v1/busy': return Response.json({ usage: { prompt_tokens: 7, completion_tokens: 3 } }, { status: 529 })
@@ -57,7 +59,7 @@ afterAll(async () => {
   await upstream.stop(true)
 })
 beforeEach(() => {
-  asked = []; done = []; seen.length = 0
+  asked = []; done = []; seen.length = 0; lastWords = Promise.withResolvers()
   next = async () => ({ state: 'go', sent: { input: 40, cacheRead: 0, cacheWrite: 0 }, done: (used) => done.push(used) })
 })
 
@@ -78,10 +80,11 @@ describe('a request that is counted', () => {
     const stop = new AbortController()
     const reader = (await send('/v1/open', { signal: stop.signal })).body!.getReader()
     let text = ''
-    while (!text.includes('message_stop')) {
-      text += new TextDecoder().decode((await reader.read()).value)
-      if (!text.includes('message_stop')) expect(done).toEqual([])
-    }
+    const until = async (words: string) => { while (!text.includes(words)) text += new TextDecoder().decode((await reader.read()).value) }
+    await until('message_delta')
+    expect(done).toEqual([])
+    lastWords.resolve()
+    await until('message_stop')
     expect(done).toEqual([{ input: 25, output: 90, cacheRead: 1_000, cacheWrite: 0 }])
     stop.abort()
     await reader.read().catch(() => {})

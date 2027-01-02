@@ -4,7 +4,7 @@
  * In a container every workspace lies at `/data/workspace`, and the platform names folders by that place wherever it speaks of one: in the list of repositories,
  * in the folder of a new thread, in what an agent job checks out. Here the workspace lies elsewhere, so what the platform sends is put at its real place as it comes in.
  */
-import { mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { removeFolderNow } from '@nexgile/shared/utils/remove-folder'
 import type { RunnerConfig } from './config.ts'
@@ -46,4 +46,18 @@ export function prepareOwnFolders({ homeDir, dataDir }: Pick<RunnerConfig, 'home
     }
   }
   for (const folder of [homeDir, join(homeDir, '.nexgile'), env.APPDATA, env.LOCALAPPDATA]) if (folder?.startsWith(dataDir)) mkdirSync(folder, { recursive: true, mode: 0o700 })
+}
+
+/** What `curl` reads at its start. */
+const CURL_SETTINGS = ['.curlrc', '_curlrc']
+
+/**
+ * Programs that leave TLS to Windows (the `curl` of Windows and that of Git) ask it whether a certificate was called back, and give up when they get no answer. Windows
+ * fetches that list by itself, past the gateway, and the firewall lets nobody out there: `curl` ended with 35 at each address of `https://`. Now a list that cannot be
+ * reached is no reason to stop, as in a browser and in every container. Who has a file of their own for `curl`, or has set one of the variables, keeps it.
+ */
+export function goOnWithoutRevocationLists(homeDir: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (!CURL_SETTINGS.some((name) => existsSync(join(homeDir, name)))) writeFileSync(join(homeDir, '.curlrc'), '# The lists of called-back certificates cannot be reached from a workspace\nssl-revoke-best-effort\n')
+  env.CARGO_HTTP_CHECK_REVOKE ??= 'false'
+  env.NUGET_CERT_REVOCATION_MODE ??= 'offline'
 }

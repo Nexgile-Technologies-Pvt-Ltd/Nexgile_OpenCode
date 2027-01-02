@@ -73,6 +73,8 @@ export function renderGitConfig(opts: GitConfigOptions): string {
     '\tquotePath = false',
     // Git for Windows changes line endings unless it is told not to, and fails with paths over 260 characters (MCH-11)
     ...(process.platform === 'win32' ? ['\tautocrlf = false', '\tlongpaths = true'] : []),
+    // Where Git leaves TLS to Windows: the lists of called-back certificates cannot be reached from a workspace (`goOnWithoutRevocationLists`)
+    ...(process.platform === 'win32' ? ['[http]', '\tschannelCheckRevoke = false'] : []),
     '[credential]',
     '\thelper =',
     `\thelper = ${q(helper)}`,
