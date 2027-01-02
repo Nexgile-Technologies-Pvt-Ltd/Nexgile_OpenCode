@@ -139,9 +139,9 @@ test('a run that repeats another one, or was started by one, is followed up with
     const sql = sqlOf(tx)
     // the table is small here, and reading it whole once would be right
     await sql`select set_config(name, 'off', true) from unnest(array['enable_seqscan', 'enable_hashjoin', 'enable_mergejoin']) name`
-    const count = async () => (await sql<Array<{ n: number }>>`select (pg_stat_get_xact_tuples_returned('runs'::regclass) + pg_stat_get_xact_tuples_fetched('runs'::regclass))::int as n`)[0]!.n
+    const count = async () => (await sql<{ n: number }>`select (pg_stat_get_xact_tuples_returned('runs'::regclass) + pg_stat_get_xact_tuples_fetched('runs'::regclass))::int as n`)[0]!.n
     const before = await count()
-    const family = await sql<Array<{ id: string }>>`with recursive ${runFamily(tx, below)} select id from family`
+    const family = await sql<{ id: string }>`with recursive ${runFamily(tx, below)} select id from family`
     return { family: family.map(({ id }) => id).sort(), read: (await count()) - before }
   })
   expect(family).toEqual([first, again, below].sort())
