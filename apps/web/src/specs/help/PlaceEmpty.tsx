@@ -14,12 +14,13 @@ import { WordTip } from '../components/WordTip'
 import { PlaceWordContext } from './place-word'
 import { EMPTY_PLACES, type EmptyPlace } from './places'
 import { goodExample } from './words'
+import './place-empty.css'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
 const isWay = (way: PieceAction | false | null | undefined): way is PieceAction => Boolean(way)
 
 /** What a page offers to somebody who begins, with the card of the page's word beside it. `mayMake`: this person may make one. */
-export function BesideWord({ mayMake, children }: { mayMake: boolean; children: ReactNode }) {
+export function BesideWord({ mayMake, children, intro = false }: { mayMake: boolean; children: ReactNode; intro?: boolean }) {
   const about = useContext(PlaceWordContext)
   const onEmpty = about?.onEmpty
   useBeforePaint(() => {
@@ -29,8 +30,8 @@ export function BesideWord({ mayMake, children }: { mayMake: boolean; children: 
   const isOpen = about?.tip.isOpen
   return (
     <div className="@container min-w-0">
-      <div className={`grid min-w-0 items-start gap-4 ${isOpen ? '@2xl:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}>
-        {isOpen && <WordTip tip={about.tip} words={about.words} />}
+      <div className={intro ? 'place-empty-layout' : `grid min-w-0 items-start gap-4 ${isOpen ? '@2xl:grid-cols-[17rem_minmax(0,1fr)]' : ''}`}>
+        {isOpen && <WordTip tip={about.tip} words={about.words} illustrated={intro} />}
         {children}
       </div>
     </div>
@@ -58,7 +59,7 @@ export function PlaceEmpty({ place, ways, mayMake, heading: ownHeading, sentence
   const example: PieceAction = { label: t('specs.pieces.tip.example'), href: goodExample(word) }
   return (
     <div className="min-w-0" data-place-empty={place}>
-      <BesideWord mayMake={may}>
+      <BesideWord mayMake={may} intro>
         <EmptyWays icon={icon} heading={ownHeading ?? t(heading)} sentence={sentence ?? t(usual)} note={onlyRead ?? (may ? undefined : note ?? t('specs.help.empty.who'))} main={main ?? example} others={others.slice(0, 3) as unknown as OtherWays} />
       </BesideWord>
     </div>

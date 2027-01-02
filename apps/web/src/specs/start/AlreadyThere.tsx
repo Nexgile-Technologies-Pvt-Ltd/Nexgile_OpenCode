@@ -39,9 +39,10 @@ const CHOICES = [
   { value: 'documents', name: 'specs.start.already.documents', does: 'specs.start.already.documentsDoes', Icon: FileText },
 ] as const
 
-export function AlreadyThere({ value, disabled, hasPlaces, onChange }: {
+export function AlreadyThere({ value, disabled, hasPlaces, isAlone, onChange }: {
   value: readonly Already[]
   disabled: boolean
+  isAlone: boolean
   /** Pages of a document system can be read where they are. */
   hasPlaces: boolean
   onChange(value: readonly Already[]): void
@@ -53,16 +54,16 @@ export function AlreadyThere({ value, disabled, hasPlaces, onChange }: {
       <div>
         {CHOICES.map(({ value: one, name, does, Icon }) => {
           const isOn = one === null ? value.length === 0 : value.includes(one)
+          const hint = one === 'documents' && !hasPlaces ? 'specs.start.already.filesDoes' : does
           return (
             <button
               key={name} type="button" aria-pressed={isOn} data-already={one ?? 'idea'}
               onClick={() => onChange(one === null ? [] : isOn ? value.filter(other => other !== one) : [...value, one])}
             >
-              {isOn ? <Check aria-hidden="true" className="size-4" /> : <Icon aria-hidden="true" className="size-4" />}
-              <span>
-                <b>{t(name)}</b>
-                <small>{t(one === 'documents' && !hasPlaces ? 'specs.start.already.filesDoes' : does)}</small>
-              </span>
+              <Icon aria-hidden="true" className="size-4" />
+              <b>{t(name)}</b>
+              {isOn && <Check aria-hidden="true" className="spec-checked" />}
+              <small>{isAlone ? t(hint, { context: 'noAi' }) : t(hint)}</small>
             </button>
           )
         })}

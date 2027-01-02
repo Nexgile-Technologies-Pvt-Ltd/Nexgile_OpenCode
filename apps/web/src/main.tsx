@@ -46,7 +46,7 @@ import { NAMES_IN_PLACE, namesInPlace } from './names-in-place'
 import { installOpensLater } from './opens-later'
 import { installPressAfterDrag } from './press-after-drag'
 import { installSecondHalf } from './second-half'
-import { installPressFocus } from './press-focus'
+import { installFieldFocus, installPressFocus } from './press-focus'
 import { installRoomWhileTyping } from './room-while-typing'
 import { installSteadyPlaces } from './steady-place'
 import { installStrayLetters } from './stray-letters-first'
@@ -102,6 +102,7 @@ const cleanupNumberWheel = installNumberWheel()
 const cleanupPressAfterDrag = installPressAfterDrag()
 const cleanupSecondHalf = installSecondHalf()
 const cleanupPressFocus = installPressFocus()
+const cleanupFieldFocus = installFieldFocus()
 const cleanupPressThatMoved = installPressThatMoved()
 // Before what looks at a press and does something with it: one that waits comes a second time
 const cleanupOpensLater = installOpensLater()
@@ -132,6 +133,7 @@ if (import.meta.hot) import.meta.hot.dispose(cleanupFinger)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressAfterDrag)
 if (import.meta.hot) import.meta.hot.dispose(cleanupSecondHalf)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressFocus)
+if (import.meta.hot) import.meta.hot.dispose(cleanupFieldFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupPressThatMoved)
 if (import.meta.hot) import.meta.hot.dispose(cleanupOpensLater)
 if (import.meta.hot) import.meta.hot.dispose(cleanupRoom)

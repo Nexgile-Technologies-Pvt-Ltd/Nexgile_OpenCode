@@ -8,6 +8,24 @@
  */
 const PRESSED = 'button, a[href], input:is([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="color"])'
 
+/** Text fields match :focus-visible even after a click. Keep typing from changing the
+ * weight of the field edge and restore the stronger indicator for keyboard navigation. */
+export function installFieldFocus(root = document.documentElement): () => void {
+  const pointer = () => root.toggleAttribute('data-pointer-focus', true)
+  const keyboard = (event: KeyboardEvent) => {
+    if (event.key === 'Tab' || event.key === 'Enter' || event.key === 'Escape' || event.ctrlKey || event.metaKey || event.altKey) {
+      root.removeAttribute('data-pointer-focus')
+    }
+  }
+  window.addEventListener('pointerdown', pointer, true)
+  window.addEventListener('keydown', keyboard, true)
+  return () => {
+    window.removeEventListener('pointerdown', pointer, true)
+    window.removeEventListener('keydown', keyboard, true)
+    root.removeAttribute('data-pointer-focus')
+  }
+}
+
 export function installPressFocus(isSafari = navigator.vendor.startsWith('Apple')): () => void {
   if (!isSafari) return () => {}
   let isMouse = false

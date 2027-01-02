@@ -223,7 +223,7 @@
   }
 }
 
-[data-project-page] [data-empty-ways]:not(:has(div[data-new-change])) {
+[data-project-page] [data-empty-ways]:not(:has(div[data-new-change]), .place-empty-layout > *) {
   container: empty-options / inline-size;
   gap: .75rem;
   padding: clamp(1rem, 4dvh, 2.25rem) 1rem;

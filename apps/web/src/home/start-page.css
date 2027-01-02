@@ -1,60 +1,111 @@
-/* Where one begins in Specs and in Studio. The tint stands beside the question, and the page itself stays light. */
-.start { --area: var(--product-specs); --tint: var(--product-specs-tint); display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 79rem; gap: 2.125rem; margin-inline: auto; padding: clamp(1.5rem, 5vh, 3rem) clamp(1rem, 3vw, 2rem) 2rem; overflow-wrap: break-word; }
+/* Specs and Studio start with a question above a form and its companion panel. */
+.start {
+  --area: var(--product-specs);
+  --tint: var(--product-specs-tint);
+  --panel-padding: clamp(1rem, 1.6vw, 1.5rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 100%;
+  gap: 1.25rem;
+  padding: clamp(1.25rem, 3.5vh, 2.25rem) clamp(1rem, 3vw, 2rem);
+  overflow-wrap: anywhere;
+}
 .start[data-area='studio'] { --area: var(--product-studio); --tint: var(--product-studio-tint); }
 :has(> * > * > .start) { background: color-mix(in srgb, var(--surface-sunken) 38%, var(--background)); }
-.start-top { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 2.75rem; }
-.start h1 { max-width: 18ch; font-size: clamp(2rem, 4.4vw, 3.375rem); font-weight: 650; line-height: 1.08; letter-spacing: -.045em; outline: none; text-wrap: balance; }
-.start-line { margin-top: .875rem; color: var(--text-secondary); font-size: clamp(1rem, 1.5vw, 1.1875rem); line-height: 1.5; }
+.start-top { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.start-main { min-width: 0; }
+.start h1 { font-size: clamp(1.5rem, 2.25vw, 2rem); font-weight: 600; line-height: 1.25; letter-spacing: -.03em; outline: none; text-wrap: balance; }
+.start-line { margin-top: .375rem; color: var(--text-secondary); font-size: var(--fs-copy); line-height: 1.5; }
+.start-box, .start-aside, .start-panel {
+  min-width: 0;
+  padding: var(--panel-padding);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface-raised);
+  box-shadow: 0 2px 5px rgb(18 38 48 / .04);
+}
+.start-panel h2 { font-size: 1.25rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.015em; }
+.start-aside h2 { font-size: 1.125rem; font-weight: 600; line-height: 1.5; letter-spacing: -.02em; }
+.start-box { display: flex; flex-direction: column; margin-top: 1.25rem; container: start-form / inline-size; }
+@media (width > 60rem) {
+  .start-top { grid-template-columns: minmax(0, 1.8fr) minmax(20rem, 1fr); row-gap: 0; }
+  .start[data-area='studio'] .start-top { grid-template-columns: minmax(0, 1.65fr) minmax(22rem, 1fr); }
+  .start-main { display: contents; }
+  .start-main > :is(h1, .start-line) { grid-column: 1 / -1; }
+  .start-aside { margin-top: 1.25rem; }
+  .start-box, .start-top:has(.start-box) .start-aside { align-self: stretch; }
+}
 
-.start-box { overflow: hidden; margin-top: 1.75rem; border: 1px solid var(--border-control); border-radius: 1.5rem; background: var(--surface-raised); box-shadow: 0 18px 44px -22px rgb(18 38 48 / .28); }
-.start-box:focus-within { border-color: var(--area); }
-/* The box is the field of Studio's start: its edge can be seen while it is empty, and it says when one writes in it. */
-.start[data-area='studio'] .start-box:has(> textarea:focus-visible) { outline: 2px solid var(--area); outline-offset: -1px; }
-@media (forced-colors: active) { .start-box:focus-within { outline: 2px solid Highlight; } }
-.start-box textarea { display: block; width: 100%; min-height: 8.5rem; max-height: 22rem; padding: 1.5rem 1.5rem 1rem; resize: none; background: transparent; font-size: 1.25rem; line-height: 1.9375rem; outline: none; field-sizing: content; }
-.start-box textarea::placeholder { color: var(--text-secondary); opacity: 1; }
-.start-foot { display: grid; gap: 1.125rem; padding: 1.125rem 1.5rem 1.25rem; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface-raised)); }
-.start-go { display: flex; align-items: center; justify-content: space-between; gap: 1rem 1.25rem; }
-.start-go > :first-child { min-width: 0; color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; overflow-wrap: anywhere; }
-.start-button { display: inline-flex; min-height: 3rem; flex: none; align-items: center; justify-content: center; gap: .625rem; padding: .5rem 1.25rem; border-radius: .875rem; background: var(--accent-solid); color: var(--on-accent); forced-color-adjust: none; font-size: var(--fs-copy); font-weight: 600; }
+/* Specs and Studio both have several controls in one card. Only the active field gets a ring. */
+.start-box > textarea {
+  display: block;
+  flex: 1 0 auto;
+  width: 100%;
+  min-height: 7rem;
+  max-height: 22rem;
+  padding: .875rem 1rem;
+  resize: none;
+  field-sizing: content;
+  border: 1px solid var(--border-control);
+  border-radius: .625rem;
+  background: var(--background);
+  font-size: 1rem;
+  line-height: 1.5;
+  &::placeholder { color: var(--text-tertiary); opacity: 1; }
+  &[aria-invalid=true] { border-color: var(--destructive); }
+}
+.start-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: 1.125rem; }
+.start-go {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.start-go > p {
+  display: flex;
+  align-items: start;
+  gap: .5rem;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-label-sm);
+  line-height: 1.25rem;
+  svg { margin-top: .125rem; flex: none; }
+}
+.start-button {
+  display: inline-flex;
+  min-height: 2.625rem;
+  max-width: 100%;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: .625rem;
+  padding: .5rem 1rem;
+  border-radius: .625rem;
+  background: var(--accent-solid);
+  color: var(--on-accent);
+  forced-color-adjust: none;
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
 .start-button:hover:not(:disabled) { filter: brightness(.93); }
 .start-button:disabled { opacity: .5; }
 @media (forced-colors: active) { .start-button:disabled { border: 1px solid GrayText; background: ButtonFace; color: GrayText; opacity: 1; } }
 .start-button:focus-visible, .start-chip:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-.start-field { display: grid; gap: .375rem; }
+.start-field { display: grid; min-width: 0; align-content: start; gap: .375rem; }
 .start-field > label, .start-label { font-size: var(--fs-label); font-weight: 600; line-height: 1.25rem; }
-.start-field input, .start-field select { width: 100%; min-height: 2.75rem; padding-inline: .875rem; border: 1px solid var(--border-control); border-radius: .75rem; background: var(--surface-raised); font-size: var(--fs-copy); }
-.start-field input:focus-visible, .start-field select:focus-visible { border-color: var(--area); outline: 2px solid var(--area); outline-offset: -1px; }
+.start-field input, .start-field select { width: 100%; min-height: 2.625rem; padding-inline: .875rem; border: 1px solid var(--border-control); border-radius: .625rem; background: var(--surface-raised); font-size: var(--fs-copy); }
 .start-field small { color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.125rem; }
 
-.start-aside { padding: 1.75rem; border-radius: 1.5rem; background: var(--tint); }
-.start-aside > p:first-child { color: var(--text-secondary); font-size: var(--fs-label); }
-.start-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1.25rem; counter-reset: step; }
-.start-steps li { position: relative; display: flex; gap: 1.125rem; counter-increment: step; }
-.start-steps li::before { display: grid; width: 2.25rem; height: 2.25rem; flex: none; place-items: center; border: 1px solid var(--area); border-radius: 999px; background: var(--surface-raised); color: var(--area); font-weight: 600; content: counter(step); }
-.start-steps li:not(:last-child)::after { position: absolute; top: 2.25rem; bottom: -1.5rem; inset-inline-start: 1.125rem; border-inline-start: 1px solid color-mix(in srgb, var(--area) 28%, transparent); content: ""; }
-.start-steps li > div { min-width: 0; }
-.start-steps b { display: block; font-size: 1.125rem; font-weight: 600; line-height: 1.625rem; }
-.start-steps p { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
-.start-steps small { display: flex; align-items: center; gap: .5rem; margin-top: .25rem; font-size: var(--fs-label); line-height: 1.375rem; }
-.start-steps svg { flex: none; color: var(--area); }
-
-.start-examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .625rem; margin-top: 1.125rem; color: var(--text-secondary); font-size: var(--fs-label); }
-.start-chip { min-height: 2.75rem; padding-inline: 1rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: 999px; background: var(--surface-raised); color: var(--foreground); font-weight: var(--font-weight-medium, 500); }
-.start-chip:hover { border-color: var(--area); }
-
-.start-panel { border: 1px solid var(--border); border-radius: 1.5rem; background: var(--surface-raised); padding: 1.625rem 2rem 1rem; }
-.start-panel h2 { font-size: 1.25rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.015em; }
-
-@media (max-width: 60rem) {
-  .start-top { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+@media (pointer: coarse) {
+  .start-field :is(input, select), .start-button, .start-chip { min-height: 2.75rem; }
 }
 @media (max-width: 43rem) {
-  .start { gap: 1.25rem; padding: 1.25rem .875rem 1.5rem; }
-  .start-top { gap: 1.25rem; }
-  .start-box { margin-top: 1.25rem; border-radius: 1.25rem; }
-  .start-box textarea { min-height: 6.5rem; padding: 1.125rem 1.125rem .75rem; font-size: 1.125rem; line-height: 1.6875rem; }
-  .start-foot { padding: 1rem 1.125rem 1.125rem; }
-  .start-go { flex-direction: column; align-items: stretch; }
-  .start-aside, .start-panel { padding: 1.25rem 1.125rem; border-radius: 1.25rem; }
+  .start { padding: 1rem .875rem 1.5rem; }
+  .start-box { margin-top: 1rem; }
+  .start-box > textarea { min-height: 6.5rem; padding: .75rem; }
+  .start-foot { margin-top: .875rem; gap: .875rem; }
+  .start-go { flex-direction: column; align-items: stretch; gap: .75rem; padding-top: .875rem; }
 }

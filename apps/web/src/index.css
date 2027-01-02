@@ -267,6 +267,24 @@ html {
   }
 }
 
+/* Mouse and touch already point to the field. Keep the full keyboard indicator for
+ * shortcuts, tabbing, programmatic focus and high contrast. */
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  :root[data-pointer-focus] { --field-focus-width: 1px; }
+}
+
+/* A Tailwind inset ring normally sits inside the gray border, making a double edge.
+ * Paint one outline over the border instead, leaving non-ring shadows intact. */
+@media (forced-colors: none) {
+  :is(input, textarea, select).border:not([type=checkbox], [type=radio], [type=file], [type=submit], [type=button]):is(.focus-visible\:ring-2:focus-visible, .focus\:ring-2:focus),
+  .border.focus-within\:ring-2:has(input:focus, textarea:focus, select:focus):not(:has(input[type=checkbox]:focus, input[type=radio]:focus, input[type=file]:focus)) {
+    --tw-ring-shadow: 0 0 #0000;
+    --tw-ring-offset-shadow: 0 0 #0000;
+    outline: var(--field-focus-width, 2px) solid var(--tw-ring-color, var(--focus-ring));
+    outline-offset: calc(-1 * var(--field-focus-width, 2px));
+  }
+}
+
 /* The shell's own pages (Specs, settings): a field that draws no focus state of its own shows the focus ring. Their
  * filters, a work item's fields and the settings pages' selects are plain inputs, selects and textareas, not packages/ui's
  * `.field-surface`, and base.css takes the outline off text entry, so a keyboard user could not see which one had the
@@ -305,8 +323,8 @@ html {
       [class*="focus-visible:border"],
       [class*="focus:border"]
     ):focus-within {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 1px;
+    outline: var(--field-focus-width, 2px) solid var(--focus-ring);
+    outline-offset: calc(-1 * var(--field-focus-width, 2px));
   }
 }
 

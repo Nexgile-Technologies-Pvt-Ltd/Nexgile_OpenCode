@@ -600,7 +600,7 @@
     padding-inline: .5rem .1875rem;
 
     /* Seven buttons of 44 pixels stand in 320 */
-    @media (pointer: coarse) { gap: .125rem; padding-inline: 0; & > .map-bar-word { margin-inline-start: 0; } }
+    @media (pointer: coarse) { gap: .125rem; padding-inline: 0; }
   }
 }
 .map-back {
@@ -677,12 +677,13 @@
 
 /* The (i) beside the name (HLP-3). As in the page bar it waits for the pointer in the bar, where there is one */
 .map-bar-word {
-  margin-inline-start: -.375rem;
   padding: 0;
   border-color: transparent;
+  border-radius: 50%;
   background: none;
   color: var(--text-secondary);
 
+  &:hover, &[aria-expanded=true] { background: var(--product-specs-tint); color: var(--product-specs); }
   @media (hover: hover) and (pointer: fine) { :root:not([data-finger]) .map-bar:not(:hover) > &:not(:focus, [aria-expanded=true]) { opacity: 0; } }
 }
 

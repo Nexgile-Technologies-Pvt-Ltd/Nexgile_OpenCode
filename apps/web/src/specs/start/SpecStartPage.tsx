@@ -10,7 +10,7 @@
  * The project and what is there already are made ready here, and the project's page **New change** goes on with the
  * words and the files that were read (HLP-2): the agent proposes the page there, and none is made before the person agrees.
  */
-import { ArrowRight, ClipboardList, GitMerge, Layers, ListChecks, LoaderCircle, Rocket, UserCheck } from 'lucide-react'
+import { ArrowRight, ClipboardList, Eye, Layers, ListChecks, LoaderCircle, Rocket, UserCheck } from 'lucide-react'
 import { Suspense, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/lib/host-toast'
@@ -54,10 +54,10 @@ import './spec-start.css'
 const ChoosePlaceDialog = lazyPart(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
 
 const NEXT = [
-  { name: 'specs.start.next.requirements', does: 'specs.start.next.requirementsDoes', person: 'specs.start.next.approves', Icon: ClipboardList },
-  { name: 'specs.start.next.design', does: 'specs.start.next.designDoes', person: 'specs.start.next.approves', Icon: Layers },
-  { name: 'specs.start.next.tasks', does: 'specs.start.next.tasksDoes', person: 'specs.start.next.approves', Icon: ListChecks },
-  { name: 'specs.start.next.build', does: 'specs.start.next.buildDoes', person: 'specs.start.next.merges', Icon: Rocket },
+  { name: 'specs.start.next.requirements', does: 'specs.start.next.requirementsDoes', Icon: ClipboardList },
+  { name: 'specs.start.next.design', does: 'specs.start.next.designDoes', Icon: Layers },
+  { name: 'specs.start.next.tasks', does: 'specs.start.next.tasksDoes', Icon: ListChecks },
+  { name: 'specs.start.next.build', does: 'specs.start.next.buildDoes', Icon: Rocket },
 ] as const
 
 /** So long a file that is missing is told: long enough to read, and gone from the pages that the person goes on to. */
@@ -234,22 +234,19 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
 
   const aside = (
     <>
-      <p>{t('specs.start.next.title')}</p>
+      <h2>{t('specs.start.next.title')}</h2>
       <ol className="start-steps">
         {NEXT.map(({ Icon, ...step }) => (
           <li key={step.name}>
             <span className="spec-step-icon"><Icon aria-hidden="true" className="size-5" /></span>
             <div>
               <b>{t(step.name)}</b>
-              <p>{t(step.does)}</p>
-              <small>
-                {step.person === 'specs.start.next.merges' ? <GitMerge aria-hidden="true" className="size-4" /> : <UserCheck aria-hidden="true" className="size-4" />}
-                {t(step.person)}
-              </small>
+              <p>{isAlone ? t(step.does, { context: 'noAi' }) : t(step.does)}</p>
             </div>
           </li>
         ))}
       </ol>
+      <p className="spec-review"><UserCheck aria-hidden="true" className="size-5" />{t('specs.start.next.review')}</p>
     </>
   )
   if (isRead && !mayCreate && projects.length === 0) {
@@ -279,7 +276,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
         />
         <div className="start-foot">
           {missing === 'text' && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive">{t('specs.start.textMissing')}</p>}
-          <AlreadyThere value={already} disabled={busy} hasPlaces={hasPlaces} onChange={setAlready} />
+          <AlreadyThere value={already} disabled={busy} hasPlaces={hasPlaces} isAlone={isAlone} onChange={setAlready} />
           {hasCode && <CodeThere client={client} project={project ?? null} value={repository} onChange={setRepository} disabled={busy} />}
           {hasDocuments && (
             <DocumentsThere
@@ -338,6 +335,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
           {connect.problem && <SpecsProblemNotice problem={{ key: connect.problem }} />}
           <div className="start-go">
             <p role="status" data-spec-start-step={step?.at ?? ''}>
+              {!step && <Eye aria-hidden="true" className="size-4" />}
               {step ? stepWords(step) : project && !org.personal ? (project.visibility === 'private' ? t('specs.start.seenByMembers') : t('specs.start.seenByAll')) : t('specs.start.seenByYou')}
             </p>
             <button ref={go} type="submit" className="start-button" disabled={busy || !isRead} data-spec-start-go="">

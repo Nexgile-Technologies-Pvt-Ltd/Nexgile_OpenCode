@@ -1,6 +1,6 @@
 /** UIK-3: a small card that explains one word of the product, and the (i) that opens it again after it was closed. */
 import { useId } from 'react'
-import { Info, X } from 'lucide-react'
+import { CirclePlus, CircleSlash, CornerDownRight, ExternalLink, Info, MapPin, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { PieceText, SENTENCE_LIMIT, TITLE_LIMIT } from './piece-text'
 import type { WordTipState } from './word-tips'
@@ -22,13 +22,13 @@ export interface WordTipWords {
 }
 
 const RULES = [
-  { of: 'makeNew', lead: 'specs.pieces.tip.makeNew' },
-  { of: 'putUnder', lead: 'specs.pieces.tip.putUnder' },
-  { of: 'useThere', lead: 'specs.pieces.tip.useThere' },
-  { of: 'doNot', lead: 'specs.pieces.tip.doNot' },
+  { of: 'makeNew', lead: 'specs.pieces.tip.makeNew', Icon: CirclePlus },
+  { of: 'putUnder', lead: 'specs.pieces.tip.putUnder', Icon: CornerDownRight },
+  { of: 'useThere', lead: 'specs.pieces.tip.useThere', Icon: MapPin },
+  { of: 'doNot', lead: 'specs.pieces.tip.doNot', Icon: CircleSlash },
 ] as const
 
-export function WordTip({ tip, words }: { tip: WordTipState; words: WordTipWords }) {
+export function WordTip({ tip, words, illustrated = false }: { tip: WordTipState; words: WordTipWords; illustrated?: boolean }) {
   const { t } = useTranslation()
   const questionId = useId()
   if (!tip.isOpen) return null
@@ -36,13 +36,17 @@ export function WordTip({ tip, words }: { tip: WordTipState; words: WordTipWords
     <div id={tip.cardId} role="note" aria-labelledby={questionId} data-word-tip={tip.word} className="relative flex min-w-0 flex-col gap-1.5 rounded-lg border border-accent/30 bg-raised px-4 py-3 text-label-sm text-foreground wrap-anywhere">
       <p id={questionId} className="pe-6 font-semibold max-sm:pe-9"><PieceText limit={TITLE_LIMIT}>{words.question}</PieceText></p>
       <p><PieceText limit={SENTENCE_LIMIT}>{words.answer}</PieceText></p>
-      {RULES.map(({ of, lead }) => words[of] && (
+      {RULES.map(({ of, lead, Icon }) => words[of] && (
         <p key={of} data-word-tip-rule={of}>
+          {illustrated && <Icon size={16} aria-hidden="true" />}
           <b className="font-semibold">{t(lead)}</b> <PieceText limit={SENTENCE_LIMIT}>{words[of]}</PieceText>
         </p>
       ))}
       {/* a new tab: what the person is making stays where it is, also in a dialog */}
-      {words.example && <a href={words.example} target="_blank" rel="noopener" className="flex w-fit items-center font-medium text-accent underline-offset-2 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11" data-word-tip-example="">{t('specs.pieces.tip.example')}<span className="sr-only"> {t('specs.sources.newTab')}</span></a>}
+      {words.example && <a href={words.example} target="_blank" rel="noopener" className="flex w-fit items-center font-medium text-accent underline-offset-2 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11" data-word-tip-example="">
+        {t('specs.pieces.tip.example')}<span className="sr-only"> {t('specs.sources.newTab')}</span>
+        {illustrated && <ExternalLink size={14} aria-hidden="true" />}
+      </a>}
       <button type="button" onClick={tip.close} aria-label={t('specs.pieces.tip.close')} title={t('specs.pieces.tip.close')} data-word-tip-close="" className="absolute end-1.5 top-1.5 grid size-7 place-items-center rounded-md text-tertiary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:size-11 pointer-coarse:size-11">
         <X aria-hidden="true" className="size-4" />
       </button>

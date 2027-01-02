@@ -1,0 +1,148 @@
+/* The project menu and agent drawer can both change the available width. */
+[data-place-empty] .place-empty-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block: clamp(.25rem, 1cqi, .75rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface-raised);
+  box-shadow: 0 3px 12px -6px rgb(18 38 48 / .12);
+
+  [data-word-tip] {
+    gap: .875rem;
+    padding: clamp(1.125rem, 2.5cqi, 2rem);
+    border: 0;
+    border-block-end: 1px solid var(--border);
+    border-radius: 1rem 1rem 0 0;
+    background: color-mix(in srgb, var(--accent-text) 4%, var(--surface-raised));
+    line-height: 1.55;
+
+    & > p:first-child { font-size: 1.0625rem; line-height: 1.35; letter-spacing: -.015em; }
+    & > p:nth-child(2) {
+      margin-block-start: -.5rem;
+      padding-block-end: 1rem;
+      border-block-end: 1px solid var(--border);
+      font-size: var(--fs-label);
+      color: var(--text-secondary);
+    }
+    [data-word-tip-rule] {
+      position: relative;
+      padding-inline-start: 1.5rem;
+      color: var(--text-secondary);
+      b { color: var(--foreground); }
+      svg { position: absolute; inset-inline-start: 0; top: .125rem; color: var(--accent-text); }
+    }
+    [data-word-tip-example] {
+      max-width: 100%;
+      gap: .5rem;
+      padding: .375rem .5rem;
+      margin-inline-start: -.5rem;
+      border-radius: .5rem;
+      svg { flex: none; }
+    }
+    [data-word-tip-close] { top: .625rem; inset-inline-end: .625rem; }
+  }
+
+  [data-empty-ways] {
+    container: place-actions / inline-size;
+    align-self: center;
+    justify-content: center;
+    max-width: 43rem;
+    padding: clamp(1.5rem, 3.5cqi, 3rem) clamp(1rem, 3cqi, 2rem);
+    gap: .75rem;
+    & > span[aria-hidden] {
+      width: 3.5rem;
+      height: 3.5rem;
+      margin-block-end: .375rem;
+      border-radius: 1rem;
+      background: var(--accent-tint);
+      svg { width: 1.75rem; height: 1.75rem; stroke-width: 1.65; }
+    }
+    & > h2 { font-size: clamp(1.25rem, 5cqi, 1.625rem); line-height: 1.25; letter-spacing: -.025em; }
+    & > p { max-width: 29rem; line-height: 1.55; text-wrap: balance; }
+    & > div:last-of-type {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: .625rem;
+      padding-block-start: .625rem;
+      [data-piece-action] {
+        min-height: 2.625rem;
+        max-width: 100%;
+        padding-inline: .875rem;
+        white-space: normal;
+        text-wrap: balance;
+        border-radius: .625rem;
+        line-height: 1.4;
+      }
+      [data-piece-action=main] { grid-column: 1 / -1; justify-self: center; min-width: min(12rem, 100%); font-weight: 600; }
+      [data-piece-action=quiet] {
+        color: var(--text-secondary);
+        font-size: var(--fs-label-sm);
+        &:hover:not(:disabled) { border-color: var(--accent-text); background: var(--accent-tint); color: var(--accent-text); }
+      }
+      @media (width < 40rem), (pointer: coarse) {
+        [data-piece-action] { min-height: 2.75rem; }
+      }
+    }
+  }
+}
+
+@container (min-width: 42rem) {
+  [data-place-empty] .place-empty-layout:has(> div[data-word-tip]) {
+    grid-template-columns: clamp(17rem, 35%, 25rem) minmax(0, 1fr);
+    [data-word-tip] {
+      justify-content: center;
+      border-block-end: 0;
+      border-inline-end: 1px solid var(--border);
+      border-radius: 0;
+      border-start-start-radius: 1rem;
+      border-end-start-radius: 1rem;
+    }
+  }
+}
+
+/* Keep all secondary actions together, including links and buttons in the same group. */
+@container place-actions (min-width: 28rem) {
+  [data-place-empty] [data-empty-ways] > div:last-of-type:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container place-actions (min-width: 30rem) {
+  [data-place-empty] [data-empty-ways] > div:last-of-type:has(> :nth-child(4)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container place-actions (width < 30rem) {
+  [data-place-empty] [data-empty-ways] > div:last-of-type:has(> :nth-child(4)) {
+    [data-piece-action] { width: 100%; }
+  }
+}
+
+@container place-actions (width < 28rem) {
+  [data-place-empty] [data-empty-ways] > div:last-of-type {
+    width: 100%;
+    [data-piece-action] { width: 100%; }
+  }
+}
+
+@container (width < 42rem) {
+  [data-place-empty] .place-empty-layout [data-word-tip] {
+    gap: .625rem;
+    padding: 1rem;
+    & > p:first-child { padding-inline-end: 2.25rem; }
+    & > p:nth-child(2) { padding-block-end: .625rem; margin-block-start: -.25rem; }
+    [data-word-tip-close] { top: .25rem; inset-inline-end: .25rem; }
+  }
+}
+
+@container (width < 28rem) {
+  [data-place-empty] .place-empty-layout [data-empty-ways] {
+    gap: .625rem;
+    padding: 1.25rem 1rem;
+    & > span[aria-hidden] { width: 2.5rem; height: 2.5rem; margin: 0; border-radius: .75rem; }
+    & > span[aria-hidden] svg { width: 1.375rem; height: 1.375rem; }
+    & > div:last-of-type { padding-top: .25rem; }
+  }
+}

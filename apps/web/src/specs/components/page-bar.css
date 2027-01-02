@@ -229,9 +229,9 @@
    focus: a page at rest shows no control more (UIK-5). A finger finds it always. */
 .page-bar-word {
   width: 1.75rem;
-  margin-inline-start: -.375rem;
   padding: 0;
   border-color: transparent;
+  border-radius: 50%;
   background: transparent;
   color: var(--text-secondary);
 

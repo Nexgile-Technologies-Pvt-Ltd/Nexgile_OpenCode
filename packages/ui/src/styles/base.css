@@ -317,8 +317,8 @@ html[data-font="inter"] {
   .field-surface:has(:focus-visible),
   .field-surface[data-state="open"] {
     outline: none;
-    /* two pixels: the edge alone in another colour does not say enough to whoever sees no colours */
-    box-shadow: inset 0 0 0 2px var(--focus-ring), 0 0 0 3px var(--accent-tint);
+    /* Keep a wider edge for keyboard navigation. */
+    box-shadow: inset 0 0 0 var(--field-focus-width, 2px) var(--focus-ring);
   }
   .field-surface[aria-invalid="true"] {
     box-shadow: inset 0 0 0 1px var(--destructive-text), 0 0 0 3px var(--destructive-tint);
