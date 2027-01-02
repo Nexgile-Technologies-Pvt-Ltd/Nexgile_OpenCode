@@ -54,7 +54,7 @@ export async function readWhole(file: FileBytes, type: ReadableContentType, cutt
   if (type === 'application/pdf') {
     const { read, pages, pictures, noticed: onTop, files, days } = await countPdf(file, { mostMs: MOST_PDF_MS })
     const noticed: Noticed[] = pictures.length > 0 ? [...onTop, { code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : onTop
-    return { ...told(read, noticed, { ...(pages > 0 && { pages }), ...(files.length > 0 && { files: files.length }) }, cutting), beside: besideOf(type, noticed, {}), ...withDays(days) }
+    return { ...told(read, noticed, { ...(pages > 0 && { pages }), ...(files.length > 0 && { files: files.length }) }, cutting, besideOf(type, noticed, {})), ...withDays(days) }
   }
   let opened: OpenFile
   let modern: Awaited<ReturnType<typeof readableFile>>
@@ -81,7 +81,7 @@ export async function readWhole(file: FileBytes, type: ReadableContentType, cutt
   const charts = isOfficeType(modern.contentType) ? chartsIn(modern.bytes) : 0
   const inPage = type === 'text/html' ? picturesInPage(wholeOf(file)) : 0
   const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : []), ...(inPage > 0 ? [{ code: 'pictures' as const, count: inPage, places: [] }] : [])]
-  return { ...told(blocksOf(text, modern.contentType), noticed, holds, cutting), beside: besideOf(modern.contentType, noticed, holds, seenAnyway), ...withDays(daysOf(modern, whole.markdown)) }
+  return { ...told(blocksOf(text, modern.contentType), noticed, holds, cutting, besideOf(modern.contentType, noticed, holds, seenAnyway)), ...withDays(daysOf(modern, whole.markdown)) }
 }
 
 function daysOf({ bytes, contentType }: { bytes: FileBytes; contentType: string }, markdown: string): OwnDays {
@@ -104,10 +104,11 @@ function blocksOf(text: string, type: string): Converted {
   return { ...read, blocks: read.blocks.map(({ line: _, ...block }) => ({ ...block, text: plain(block.text) })), ...(read.tables && { tables: read.tables.map(plain) }) }
 }
 
-function told(read: Converted, noticed: readonly Noticed[], holds: AboutFile['holds'], cutting: Cutting | undefined): WholeFile {
+function told(read: Converted, noticed: readonly Noticed[], holds: AboutFile['holds'], cutting: Cutting | undefined, beside: BesidePages[]): WholeFile {
   const about = { holds, noticed: noticed.map(({ code, count }) => ({ code, count })) }
-  if (read.kind !== 'text') return { ...read, about }
-  return { ...cut({ ...read, notes: [...noticed.map(sentenceOf), ...read.notes] }, cutting), about }
+  // of one that did not open nobody knows that there is nothing
+  if (read.kind !== 'text') return { ...read, about, ...(read.why !== 'password' && read.why !== 'damaged' && { beside }) }
+  return { ...cut({ ...read, notes: [...noticed.map(sentenceOf), ...read.notes] }, cutting), about, beside }
 }
 
 const isOfficeType = (type: string): boolean => type.startsWith('application/vnd.openxmlformats-officedocument.')
