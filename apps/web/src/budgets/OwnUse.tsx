@@ -60,11 +60,12 @@ function Sign({ orgId, slug, works, isCompact = false, isWorking = false, classN
   // on a phone it stands between the buttons of the field: there is room for an amount, not for two words
   const shown = isCompact ? left : sign.isEnd ? t('web.budgets.sign.none') : t('web.budgets.sign.short', { left })
   // the name of a link holds the words that are seen on it, so that it can be pressed by saying them
-  const name = words.includes(shown) ? words : t('web.budgets.sign.named', { shown, words })
+  // (the 0 that is left is not the one of 12:00)
+  const name = ` ${words} `.includes(` ${shown} `) ? words : t('web.budgets.sign.named', { shown, words })
   return (
     <ShellLink
       href={`/account/usage?space=${encodeURIComponent(slug)}`}
-      className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-caption font-medium tabular-nums no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${sign.isEnd ? 'bg-destructive/10 text-destructive' : 'bg-info/10 text-foreground'} ${className}`}
+      className={`inline-flex h-7 shrink-0 pointer-coarse:min-h-11 items-center gap-1 rounded-full px-2 text-caption font-medium tabular-nums no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${sign.isEnd ? 'bg-destructive/10 text-destructive' : 'bg-info/10 text-foreground'} ${className}`}
       title={words}
       aria-label={t('web.budgets.sign.open', { words: name })}
       data-use-sign={sign.isEnd ? 'end' : 'warned'}

@@ -333,7 +333,7 @@ export default function MembersPage() {
       </>
     )
   }
-  const itsYou = <span className="ml-2 rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>
+  const itsYou = <span className="ml-2 inline-block whitespace-nowrap rounded-sm bg-sunken px-1.5 py-0.5 text-caption text-secondary">{t('web.settings.members.you')}</span>
 
   const seesRightsOf = (m: Member): boolean => !m.accountDeleted && ownRolesOn && maySeeRightsOf(org, userId, m)
   /** The role, to choose where somebody may, with the roles of the organisation's own and the rights on top of it. */

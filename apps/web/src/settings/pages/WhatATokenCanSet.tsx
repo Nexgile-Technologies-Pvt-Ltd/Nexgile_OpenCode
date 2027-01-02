@@ -22,7 +22,7 @@ import { AREA_KEYS, areasOf, NOT_SHOWN } from './token-settings-model'
 const LINK = 'font-medium text-accent underline underline-offset-4'
 const CELL = 'px-2 py-2.5 text-start align-top sm:px-3'
 /** The last column. On a phone its text stands below the name instead (`Below`), so that the table needs no scrolling sideways. */
-const WHY = `${CELL} hidden text-label-sm text-secondary wrap-anywhere sm:table-cell`
+const WHY = `${CELL} hidden text-label-sm text-secondary wrap-anywhere @lg:table-cell`
 const BADGE = 'inline-flex min-h-6 items-center rounded-full px-2.5 text-caption font-medium'
 
 function Says({ can }: { can: boolean }) {
@@ -32,7 +32,7 @@ function Says({ can }: { can: boolean }) {
     : <span className={`${BADGE} bg-destructive-tint text-destructive`}>{t('web.settings.apiTokens.canSet.no')}</span>
 }
 
-const Below = ({ children }: { children: string }) => <span className="block pt-1 text-label-sm text-secondary sm:hidden">{children}</span>
+const Below = ({ children }: { children: string }) => <span className="block pt-1 text-label-sm text-secondary @lg:hidden">{children}</span>
 
 export function CanSetTable({ catalogue, personal }: { catalogue: SettingsCatalogue; personal: boolean }) {
   const { t, i18n } = useTranslation()

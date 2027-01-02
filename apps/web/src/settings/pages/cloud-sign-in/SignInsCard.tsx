@@ -62,7 +62,7 @@ export function SignInsCard({ list, shownId, isFull, mayChange, onShow, onAdd, o
     {
       key: 'do',
       header: <span className="sr-only">{t('web.settings.cloudSignIn.column.actions')}</span>,
-      className: 'whitespace-nowrap py-1 text-end align-top',
+      className: 'py-1 text-end align-top sm:whitespace-nowrap',
       cell: ({ id, name }) => (
         <>
           <button type="button" className={`${ICON_BUTTON} aria-pressed:bg-accent-tint aria-pressed:text-accent`} aria-pressed={id === shownId} aria-label={t('web.settings.cloudSignIn.showOf', { name })} title={t('web.settings.cloudSignIn.show')} onClick={() => act.current.onShow(id)} data-sign-in-show={name}>

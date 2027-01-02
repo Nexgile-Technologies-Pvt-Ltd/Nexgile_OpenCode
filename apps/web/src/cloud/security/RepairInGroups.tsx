@@ -114,8 +114,8 @@ export function RepairInGroups({ client, orgId, read, className = '', onSaid, on
           {offer.items.map((group) => {
             const words = groupWords(t, group)
             return (
-              <li key={group.key} className="flex min-w-0 items-center justify-between gap-4 border-b border-border py-2" data-group={group.key}>
-                <span className="flex min-w-0 flex-1 flex-col">
+              <li key={group.key} className="flex min-w-0 items-center justify-between gap-x-4 gap-y-2 border-b border-border py-2 max-[16rem]:flex-wrap" data-group={group.key}>
+                <span className="flex min-w-0 flex-1 flex-col max-[16rem]:basis-full">
                   <span dir="auto" className="text-label font-medium wrap-anywhere">{words}</span>
                   <span dir="auto" className="text-label-sm text-secondary wrap-anywhere">{closesWords(t, group.closes)}</span>
                 </span>

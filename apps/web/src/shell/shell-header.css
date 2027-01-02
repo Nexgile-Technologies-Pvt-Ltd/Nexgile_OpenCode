@@ -183,6 +183,8 @@
   .shell-brand a, .shell-tools :is([data-notification-bell], .shell-bell-place, [data-help-menu], [data-org-switcher]) { height: 2.75rem; min-width: 2.75rem; }
   .shell-tools { gap: 0; }
   @media (max-width: 43rem) { .shell-bar { padding-block: .3125rem; } }
+  /* A thumb does not grow with the letters: with letters of twice the size the controls stay in one line with the sign of the product */
+  @media (max-width: 16rem) { .shell-brand a, .shell-tools :is([data-notification-bell], .shell-bell-place, [data-help-menu], [data-org-switcher]) { min-width: 44px; } }
 }
 
 @media (max-width: 24rem) {

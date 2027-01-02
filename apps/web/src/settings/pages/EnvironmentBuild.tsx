@@ -423,7 +423,7 @@ function Versions({ environment, shown, mayManage, busy, onShow, onPin, onUnpin 
               >
                 {b.number}
               </button>
-              <span className="min-w-0 flex-1 text-secondary [overflow-wrap:anywhere]">
+              <span className="min-w-0 flex-1 basis-32 text-secondary [overflow-wrap:anywhere]">
                 {t(cause.key, cause.values)}
                 {b.endedAt && <time className="block text-caption text-tertiary" dateTime={b.endedAt} title={formatShortDateTime(b.endedAt, locale) ?? undefined}>{builtText(b.endedAt, serverNow(), locale)}</time>}
               </span>

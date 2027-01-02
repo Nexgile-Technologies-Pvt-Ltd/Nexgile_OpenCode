@@ -47,6 +47,7 @@ import type { Props } from './DirectChatMenu'
 import type ConnectHere from './ConnectHere'
 import { NewInCowork } from '../tours'
 import { UseSign } from '../../budgets/OwnUse'
+import { useMedia } from '../../specs/hooks/use-media'
 import './home-chat.css'
 
 // USE-10: an answer of the company map, with its texts, for whoever asks for a number
@@ -73,6 +74,7 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
   const both = useRef<HTMLDivElement>(null)
   const [hasCode, setHasCode] = useState(false)
   const [isNarrow, setIsNarrow] = useState(false)
+  const isPhone = useMedia('(max-width: 40rem)')
   const hasHints = useSetFlag('cloud.prompt_hints', orgId)
   const dictation = useMemo(() => orgDictation(orgId), [orgId])
   const thread = book.current()
@@ -228,7 +230,8 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
   const toggle = (key: NonNullable<typeof panel>) => setPanel(panel === key ? null : key)
   const repositoryName = repository?.fullName ?? t('cloud.cowork.direct.workspace')
   const toolbar = <>
-    <button type="button" className="direct-action" aria-label={t('cloud.cowork.direct.settings')} title={t('cloud.cowork.direct.settings')}
+    {/* the smallest phone has no room for it, and the button beside it opens the same */}
+    <button type="button" className="direct-action max-[21rem]:hidden!" aria-label={t('cloud.cowork.direct.settings')} title={t('cloud.cowork.direct.settings')}
       disabled={busy} onClick={() => toggle('repository')}><DatabaseZap /></button>
     <button type="button" className="direct-action min-w-0" disabled={busy} onClick={() => toggle('repository')}
       aria-label={t('cloud.cowork.direct.repositoryNow', { name: repositoryName })} title={t('cloud.cowork.repository')} aria-expanded={panel === 'repository'}>
@@ -240,7 +243,7 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
       <Terminal /><span className="hidden sm:inline">{t('cloud.cowork.direct.run')}</span>
     </button>}
     <div className="flex-1" />
-    <UseSign orgId={orgId} slug={slug} works={['chat']} isWorking={busy} />
+    <UseSign orgId={orgId} slug={slug} works={['chat']} isCompact={isPhone} isWorking={busy} />
     <button type="button" className="direct-action shrink-0 !text-accent" disabled={busy} aria-expanded={panel === 'mode'}
       onClick={() => toggle('mode')}><ShieldCheck />{t(repository ? 'cloud.cowork.direct.code' : 'cloud.cowork.direct.auto')}</button>
     {!repository && <button type="button" className="direct-action max-w-[46%] max-[16rem]:max-w-full" disabled={busy} onClick={() => toggle('model')}
@@ -264,7 +267,7 @@ export default function DirectChat({ book, org, orgId, userId, slug, mayCreate, 
           if (workspaceVisibility.isActive() && transcript.current) navigateShell(workspacePath(slug, workspace.id))
         }} />
       {looksInCode && <LookIn key={orgId} orgId={orgId} slug={slug} look={look} onChange={next => book.chooseLook(next)} onReady={setHasCode} isBusy={busy} />}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col [@media(max-height:32rem)]:min-h-40 in-[.has-keyboard]:min-h-0!">
         <div ref={transcript} className="min-h-0 flex-1 overflow-y-auto" onPointerDown={() => setPanel(null)}
           onScroll={e => { const el = e.currentTarget; follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72 }}>
           {!thread && !busy && <div className="relative h-full min-h-52">

@@ -87,7 +87,7 @@ export function RulesCard({ orgId, list, onRefresh, onRule, onGone, onShowHits, 
     {
       key: 'do',
       header: <span className="sr-only">{t('web.settings.messages.column.actions')}</span>,
-      className: 'whitespace-nowrap py-1 text-end align-top',
+      className: 'py-1 text-end align-top sm:whitespace-nowrap',
       cell: ({ id, name, what }) => (
         <>
           {what.kind === 'service' && (
