@@ -53,7 +53,7 @@ const NEEDED: Record<string, readonly string[]> = {
   'knowledge_bases.compare': ['limit'], 'knowledge_facts.of_document': ['limit', 'state'], 'memory.findings': [], 'events.follow': [],
 }
 /** Lists of which a page has fifty, whoever asks. */
-const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs', 'rechecks', 'recheck_runs', 'danger_reports', 'person_asks', 'promises'])
+const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs', 'rechecks', 'recheck_runs', 'danger_reports', 'person_asks', 'promises', 'start_lists'])
 /** What lies in these is encrypted for the one row alone, and nobody can read the one beside it. */
 const WITH_KEYS = new Set(['conversations', 'person_requests', 'said_no', 'said_no_marks', 'said_no_prints'])
 /** What no request brings about without a model or days of time: rows of these tables, each from one that is there. */

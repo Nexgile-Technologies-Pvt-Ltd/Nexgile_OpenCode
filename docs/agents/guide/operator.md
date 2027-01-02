@@ -25,6 +25,19 @@ An agent that calls a business system needs somebody who answers for it. Until t
 
 A program that starts cases, such as the one that reads your mailbox, gets a key there too: **Make an access key**, with the role **Builder**. The key is shown once. Whoever made it cannot approve what is started with it, so let somebody make it who is not the approver.
 
+## The same work for a whole table
+
+Somebody gives you a list of 300 orders, and the same workflow shall run for each of them. This needs the part **A run for each line of a table**, which an administrator turns on.
+
+1. Open **Starts**, press **Start** at the workflow, and then **For each line of a table**.
+2. Choose the Excel file, or paste the cells that you have copied. Look whether each field comes from the right column.
+3. Read under **What would begin** how many runs would begin and which lines do not fit. Put them right there, or leave them out.
+4. Let a few begin first, and press **Start … runs**. Look at these runs, and then press **Go on** on the page of the list.
+
+The page of the list says at any time what came of each line, and gives you the table back. When ten runs fail one after the other, the list waits for you.
+
+More: [A run for each line of a table](../start-lists.md).
+
 ## Every morning
 
 Open **Problems**. Each line says what is wrong and leads to the place.

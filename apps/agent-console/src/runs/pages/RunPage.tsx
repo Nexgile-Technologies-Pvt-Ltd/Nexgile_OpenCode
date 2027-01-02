@@ -36,6 +36,7 @@ import type { StepLine } from '../steps.ts'
 import { lineAbout, storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
 import type { RechecksOfRunProps } from '../../rechecks/RechecksOfRun.tsx'
+import type { ListsOfRunProps } from '../../start-lists/ListsOfRun.tsx'
 import { nameIn } from '../types.ts'
 import { eachOnce } from '../used.ts'
 import { beganAfterWait } from '../waited.ts'
@@ -95,6 +96,7 @@ const READ = { path: 'runs/file-read', load: async () => (await import('./FileIs
 /** Only while a run waits for a budget. */
 const HELD = { path: 'runs/held-by-budget', load: async () => (await withLateTexts(import('./HeldByBudget.tsx'), 'runs.budget', 'runs.head')).HeldByBudget }
 /** Only where somebody has looked at it again, or is about to. */
+const LISTS = { path: 'runs/start-lists', load: async () => (await withLateTexts(import('../../start-lists/ListsOfRun.tsx'), 'lists')).ListsOfRun }
 const RECHECKS = { path: 'runs/rechecks/of-run', load: async () => (await withLateTexts(import('../../rechecks/RechecksOfRun.tsx'), 'rechecks')).RechecksOfRun }
 /** Only those who may put words on a run, and it stands below what everybody reads first. */
 const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import('./RunTags.tsx'), 'runs.tags')).RunTags }
@@ -213,6 +215,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           {(depth === '' || isPrint) && run.cameAgain !== null && <OpenPage<CameLaterProps> page={CAME_LATER} area={area} run={run.id} stand={run.cameAgain} times={times} isPrint={isPrint} refresh={changed} isQuiet />}
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
+          {!isPrint && !isPicture && isHere({ feature: 'start_lists' }, area) && <OpenPage<ListsOfRunProps> page={LISTS} area={area.id} run={run.id} isQuiet />}
           {!isPrint && !isPicture && run.endedAt !== null && seesAllRuns(area.roles) && isHere({ feature: 'runs' }, area) && <OpenPage<RechecksOfRunProps> page={RECHECKS} area={area.id} run={run.id} moment={times.moment} isQuiet />}
           {!isPrint && !isPicture && run.facts?.tags && maySee({ needs: 'runs.tag' }, area.roles) && <OpenPage<RunTagsProps> page={TAGS} area={area} known={known} />}
           {isPrint && <NoRealWork />}

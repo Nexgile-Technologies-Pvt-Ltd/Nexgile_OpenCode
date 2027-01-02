@@ -57,7 +57,7 @@ export interface Places {
 }
 export const waiting = (): Places['looked'] => {
   const waits = (): LookedPlace => ({ state: 'waits', at: null })
-  return { cases: waits(), memory: waits(), kept: waits(), bases: waits(), channels: waits(), messages: waits() }
+  return { cases: waits(), memory: waits(), kept: waits(), bases: waits(), channels: waits(), messages: waits(), starts: waits() }
 }
 
 /** What was found, as the page calls it. */
@@ -75,6 +75,8 @@ export type About =
   | { in: 'channel'; kind: string; name: string; hasAccount: boolean; at: string }
   /** What another system has sent, as it came. `address`: where it came to. `arrival`: its line in what arrived there. */
   | { in: 'message'; address: string; arrival: string | null; at: string }
+  /** A line of a list of starts, whose run has not begun or was refused. `name`: what the list is called. */
+  | { in: 'line'; list: string; name: string; line: number; package: string; workflow: string; waits: boolean; at: string }
 
 export interface ShownFind {
   place: FindPlace

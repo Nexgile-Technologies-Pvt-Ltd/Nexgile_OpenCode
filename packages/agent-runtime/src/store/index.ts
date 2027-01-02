@@ -191,6 +191,7 @@ export { type BuildOptions, buildSearchIndexes, type IndexBuild, type IndexProgr
 export { countTables } from './count-tables.ts'
 export { type IndexesMade, MOST_NUMBERS, vectorSizeOf } from './vector-indexes.ts'
 export * from './sources.ts'
+export * from './start-lists.ts'
 export * from './starts.ts'
 export * from './stops.ts'
 export * from './held-runs.ts'

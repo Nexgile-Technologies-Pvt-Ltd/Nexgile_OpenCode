@@ -68,7 +68,7 @@ export type FileDesk = Files & {
   office: RemoteOffice | null
   /** The photos, scans and PDFs in a file, also in an archive, or on an email or a PDF. */
   papers: PapersOfFiles
-  documents: Pick<DocumentReader, 'begin' | 'lines'>
+  documents: Pick<DocumentReader, 'begin' | 'lines' | 'starts'>
   /** The runs that wait until the pages of a long scan are read (STP-7). */
   waits: PageWaits
   /** How many pages that are pictures are read of one file. */

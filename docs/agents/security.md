@@ -177,6 +177,7 @@ An administrator turns the [parts of an area](new-parts.md) on, one by one. Each
 
 | Part | What it opens | Before you switch it on |
 | --- | --- | --- |
+| [A run for each line of a table](start-lists.md) | Nothing new. Whoever may start a workflow by hand begins many runs with one press, perhaps with the wrong table (O6, D3) | Give the start a [limit](starts.md#limits-and-the-line) in an hour and the area a [budget](budgets.md). The page proposes to begin with five lines |
 | [Addresses for events on a page](event-addresses.md) | Another system can start work, and whoever has its secret can do the same (E1) | A secret for each sender. A limit for the runs that an event starts |
 | [Alerts](alerts.md) | Names of agents and numbers go to a mailbox or a chat (S5) | Name addresses that belong to a team, and not to one person who may leave |
 | [Business systems as tables](app-sources.md) | Agents ask Salesforce, SAP, ServiceNow or Dynamics 365 for records, always with the account of the connection (R3, S3), and each question takes some of the calls that your company has for a day (D3) | An account that only displays, and only the objects that agents need. Few calls for one question (`most_calls`) |

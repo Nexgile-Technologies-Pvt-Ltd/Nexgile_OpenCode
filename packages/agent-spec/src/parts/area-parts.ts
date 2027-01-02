@@ -277,6 +277,12 @@ export const AREA_PARTS = {
     tried: { with: 'program', on: '2026-12-28', how: { en: 'With the real Studio and the real Runtime on one machine, and a made-up model.', de: 'Mit dem echten Studio und der echten Runtime auf einem Rechner und einem nachgebauten Modell.' } },
     guide: 'connect-studio',
   },
+  start_lists: {
+    title: { en: 'A run for each line of a table', de: 'Ein Lauf für jede Zeile einer Tabelle' },
+    does: { en: 'Somebody who may start a workflow by hand gives a table, from Excel for example, and a run begins for each of its lines. Before that they see which lines do not fit and why. Afterwards one page shows how each line stands, and the table comes back with what came of it.', de: 'Wer einen Ablauf von Hand starten darf, gibt eine Tabelle an, zum Beispiel aus Excel, und für jede ihrer Zeilen beginnt ein Lauf. Vorher steht da, welche Zeilen nicht passen und warum. Danach zeigt eine Seite, wie es um jede Zeile steht, und die Tabelle kommt mit dem Ergebnis zurück.' },
+    tried: { with: 'program', on: '2027-01-02', how: { en: 'With the real Runtime and its database, with tables of up to 2,000 lines.', de: 'Mit der echten Runtime und ihrer Datenbank, mit Tabellen von bis zu 2.000 Zeilen.' } },
+    guide: 'start-lists',
+  },
   tours: {
     title: { en: 'Short tours', de: 'Kurze Rundgänge' },
     does: { en: 'The first time somebody opens a larger part, a card offers to show it in a few steps. It stands under Help afterwards.', de: 'Wer einen größeren Teil zum ersten Mal öffnet, dem bietet eine Karte an, ihn in wenigen Schritten zu zeigen. Danach steht er unter Hilfe.' },

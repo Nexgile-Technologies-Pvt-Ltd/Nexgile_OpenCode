@@ -9,7 +9,7 @@ import { DANGER_STATES, getActiveRelease, listActiveReleases, talkersOfRuns } fr
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, cursorOf, Day, Id, reason, Time } from '../http/fields.ts'
+import { cursorOf, Day, Id, reason, Time, UuidCursor } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { DANGER_READERS } from '../inbox/danger.ts'
 import type { Runtime } from '../runtime.ts'
@@ -79,7 +79,7 @@ export const dangerRoutes = [
     who: READERS,
     feature: FEATURE,
     summary: 'Letters, messages and forms that may say that somebody was hurt, or can be. A program has found them, and a person looks after each. Of those that are open the oldest letter in front, of the others the newest, 50 at a time.',
-    query: z.object({ state: z.enum(DANGER_STATES).default('open'), after: Cursor.optional() }),
+    query: z.object({ state: z.enum(DANGER_STATES).default('open'), after: UuidCursor.optional() }),
     answer: z.object({
       reports: z.array(z.object(Report)),
       next: z.string().nullable(),

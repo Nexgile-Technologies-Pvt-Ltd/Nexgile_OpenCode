@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { caseTestsAre } from '../case-tests-part.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, cursorOf, Id, Name, RunNames, runNames, Search, Time } from '../http/fields.ts'
+import { cursorOf, Id, Name, RunNames, runNames, Search, Time, UuidCursor } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { mayGiveOut } from '../runs/case-tests-of.ts'
@@ -271,7 +271,7 @@ export const caseSetRoutes = [
     feature: FEATURE,
     who: READERS,
     summary: 'The sets of tests that were made out of runs of this area, the newest first, 50 at a time: all, those with this in their name, those of a state, or those out of a round of judging.',
-    query: z.object({ search: Search.optional(), state: z.enum(CASE_SET_STATES).optional(), round: z.uuid().optional(), before: Cursor.refine(({ id }) => z.uuid().safeParse(id).success, 'is not one that a list has given').optional() }),
+    query: z.object({ search: Search.optional(), state: z.enum(CASE_SET_STATES).optional(), round: z.uuid().optional(), before: UuidCursor.optional() }),
     answer: z.object({ timeZone: z.string(), caseTests: z.enum(['on', 'off', 'no_studio']), sets: z.array(CaseSet), next: z.string().nullable() }),
     async handle({ runtime, area, query: { search, state, round, before } }) {
       await runtime.areaSettings.look()

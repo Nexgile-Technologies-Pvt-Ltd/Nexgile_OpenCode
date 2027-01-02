@@ -34,7 +34,7 @@ import { readStoppedForNow } from '../stops/for-new.ts'
 import { setStopIn } from '../stops/switches.ts'
 import { asJson, lastMoment, seriesOf, type TryAgainSetting, whyNotBegins } from '../series/setting.ts'
 import {
-  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, cameAgainOf, countCameAgain, endTimeOfCase, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, holdRun, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, lockStops, lookAtYesOfCase, madeFor, MOST_CAME_AGAIN, releaseOfRun, startOfRun, tellAskedOfCase, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addSeries, addStart, addStartRounds, addTrouble, type AreaTx, asRuntime, cameAgainOf, countCameAgain, endTimeOfCase, endTriggerEvent, type FileGiver, type FileOfField, type FileRow, findCase, findDoneAbout, findDoneThings, findHeldCases, findTriggers, forgetHiddenValues, getRun, getTriggerEvent, giveFilesToRun, holdNamedRun, holdRelease, holdRun, IN_CIRCLES, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, lockStops, lookAtYesOfCase, madeFor, MOST_CAME_AGAIN, releaseOfRun, startOfRun, tellAskedOfCase, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type RepeatOf, RUNTIME_FULL, type SenderDoubt, senderDoubtIn, type TriggerEventRow, type TriggerKind,
 } from '../store/index.ts'
 import { caseOfPlanned, checkedStart, classOfCase, type CheckedStart, type CheckedTrigger, inputOfPlanned, triggerOf } from './checked-start.ts'
@@ -42,7 +42,7 @@ import { fieldCode, type FieldCode } from './field-code.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn, type WrongHeader } from './passed-on.ts'
 import { AUTOMATIC_IN_A_ROW, type Row, rowOf, timeBefore, USUAL_IN_A_ROW, whyHeld } from './rounds.ts'
 import { areaPartOf, hasLimit, inARowOf, isOpenToOne, nameInFile, scheduleOf } from './rows.ts'
-import type { AppStart, EventStart, ScheduleStart, StartForm, StartNow, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
+import type { AppStart, EventStart, LookedAt, ScheduleStart, StartForm, StartNow, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
 const MOST_TRIES = 5
@@ -296,6 +296,38 @@ export class Starts {
       stopped: stoppedNow({ releaseId: row.releaseId, workflow: workflow.id, agents: agentsAtWork(found.pkg, workflow.id) }),
       needsPerson: this.options.others ? await this.options.others.personNeed(areaId, found.pkg, workflow.id) : personNeedOf(found.pkg, workflow.id), examples: examplesOf(found.pkg).examples.flatMap(({ workflow: of, ...example }) => (of === workflow.id ? [example] : [])),
     }
+  }
+
+  /**
+   * What a start with each of these inputs would come to, before any of them begins (docs/agents/start-lists.md): what does not fit the workflow, or which case it
+   * is and whether that has its run already. Nothing is written down, and no check of the content is asked: that happens when each of them begins. `inputsFor`: makes them for
+   * the workflow as its active release has it. `openTo`: as in `start`.
+   */
+  async lookAt(areaId: string, trigger: string, inputsFor: (workflow: { input: ObjectData; timeZone: string }) => readonly JsonObject[], openTo?: readonly string[]): Promise<StartRefused | { looked: LookedAt[] }> {
+    const { store, clock } = this.options
+    const [row] = await store.inArea(areaId, (tx) => findTriggers(tx, { id: trigger }), 'starts.look_at')
+    if (!row) return noSuchStart()
+    if (openTo && !isOpenToOne(row, openTo)) return refused('not_open', NOT_OPEN)
+    if (row.kind !== 'manual') return refused('not_started_this_way', `The workflow "${row.workflow}" has no start "${nameInFile(row)}" of the kind "manual".`)
+    const found = await this.read({ areaId, by: { kind: 'person', id: '' } }, row)
+    if ('kind' in found) return found
+    const { workflow } = found.start
+    const at = clock.now()
+    const all = inputsFor({ input: workflow.input, timeZone: workflow.time_zone }).map((given): { problems: LookedAt['problems']; key: string | null } => {
+      const input = plainData(workflow.input, given) as JsonObject
+      const problems = checkData(workflow.input, input).map((one) => ({ field: one.path.join('.'), code: fieldCode(workflow.input, input, one) }))
+      if (problems.length > 0) return { problems, key: null }
+      const run = { id: Bun.randomUUIDv7(), caseId: null, startedAt: at.toISOString(), timeZone: workflow.time_zone }
+      const key = evaluate(found.trigger.key, { input, run })
+      const text = key.ok ? nameOfCase(key.value) : ''
+      if (text !== '') return { problems, key: shortened(text) }
+      const empty = emptyFieldsOf(found.trigger.key, input)
+      return { problems: empty.length > 0 ? empty.map(({ path }) => ({ field: path.join('.'), code: 'missing' as const })) : [{ field: '', code: 'not_possible' }], key: null }
+    })
+    const keys = [...new Set(all.flatMap(({ key }) => (key === null ? [] : [key])))]
+    // whoever may not see a case hears that it has its run, as from a start by hand
+    const held = await asRuntime(() => store.inArea(areaId, (tx) => findHeldCases(tx, { package: row.package, workflow: row.workflow, keys, at }), 'starts.look_at'))
+    return { looked: all.map(({ problems, key }) => ({ problems, key, isThere: key !== null && held.has(key) })) }
   }
 
   /** An event that is not even an input. The operators of the area see it with the other refusals. */

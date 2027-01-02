@@ -31,6 +31,8 @@ export const Cursor = z.string().max(300).transform((text, ctx) => {
   }
   return { at, id }
 })
+/** Of a list whose entries have a UUID in the database, which says no to every other text. */
+export const UuidCursor = Cursor.refine(({ id }) => z.uuid().safeParse(id).success, 'is not one that a list has given')
 export const cursorOf = (at: Date, id: string): string => `${at.toISOString()}~${id}`
 
 type Named = { id: string }

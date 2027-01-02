@@ -644,6 +644,8 @@ The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, 
 
 The code is `src/starts`, and that of the files is `src/files`: `sending.ts` brings them to the Runtime, and `FileField.tsx` is the field. The field for everything else (`src/ui/FormField.tsx`) is that of a question in the inbox.
 
+**For each line of a table.** Where the area has the part [`start_lists`](start-lists.md), the page of a start leads to `starts/<package>.<workflow>.<start>/table`: the table, its columns beside the fields of the form, what would begin, and the button. `starts/lists` has the lists that were begun, and `starts/lists/<list>` one of them, with how far it is, why it waits, and what came of each line (`?state=failed` for some of them). The page of a run says for which line of which list it began. The code is `src/start-lists`: `table.ts` brings the table of a person to the lines that the Runtime gets, and `reasons.ts` says what does not fit.
+
 ## Changed tools
 
 The page **Changed tools** (`areas/<area>/tools`) lists the tools of MCP servers that are not the approved ones any more, with the read or the action that waits for them ([mcp.md](mcp.md#when-a-tool-changes)). One of them (`tools/<package>/<kind>/<entry>`) shows the old and the new name, description and schemas side by side, with the changed words marked. Signs that a server can hide in a text are written out, such as `[U+202E]`. Only the owner of the entry gets the button to confirm. When the tool changes while somebody reads, the text on the page stays as it is, and the confirmation is refused, because it is for the text that was read.

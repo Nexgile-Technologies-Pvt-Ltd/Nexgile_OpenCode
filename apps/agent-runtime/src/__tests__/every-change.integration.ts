@@ -119,6 +119,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.use_computer': 'computer.acted',
   'runs.use_workbench': 'workbench.did',
   'secrets.test': 'secret.new_tested',
+  'start_lists.hold': 'start_list.held',
   'stops.cases_by_hand': 'stop.cases_by_hand',
   'stops.cases_go': 'stop.cases_go_on',
   'studio.agree_key': 'studio.key_trusted',
@@ -194,6 +195,7 @@ const ONLY_ASKS = new Set([
   'memory.service_talks', 'memory.service_tools', 'memory.try', 'memory.try_service', 'models.look_again', 'models.look_at_maker', 'models.run_tests',
   'models.test', 'models.test_search', 'models.try_model', 'other_agents.for_package', 'other_agents.look', 'other_agents.look_again',
   'outside_places.try', 'page_reading.try', 'pages.find', 'quality_rounds.look', 'ready_tool.agent', 'ready_tool.workflow', 'rechecks.look', 'schedules.look',
+  'start_lists.check', 'start_lists.read',
 ])
 
 const REASONS = [...[LINE_WHEN_THERE_IS_SOMETHING, STANDS_IN_THE_ROW].flatMap((list) => Object.keys(list)), ...[THEIR_OWN, ON_THE_WAY].flatMap((list) => Object.values(list).flat()), ...ONLY_ASKS]

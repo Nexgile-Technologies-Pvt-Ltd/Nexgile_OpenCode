@@ -10,9 +10,9 @@ import { all, sqlOf, type AreaTx } from './internal.ts'
 
 /**
  * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave or that signs the calls to an address, the `account` of a person or of
- * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, a `run_question` of a person, who asks in a `person_request`, the `guard_map` of a talk of a program, the key of a `run_file` that somebody saves, the key of an `event_message`, the `source_marker` where a listing of a document system goes on, the `session` of a person and the key for `studio`. A `setting` of the Console, what people decided about Studio (`studio_trust`) and the changes of the rules of the whole organisation (`organization_rules`) are sealed with it, and a `forgotten_action` and the parts of a text with a class (`class_print`) are known only with it.
+ * the area at a business system, the `worker_call` of a function, a `channel_text` that waits, the key of a `file`, the `outside_link` of somebody who is asked by email, a `run_question` of a person, who asks in a `person_request`, the `guard_map` of a talk of a program, the key of a `run_file` that somebody saves, that of a `start_list` whose lines wait, the key of an `event_message`, the `source_marker` where a listing of a document system goes on, the `session` of a person and the key for `studio`. A `setting` of the Console, what people decided about Studio (`studio_trust`) and the changes of the rules of the whole organisation (`organization_rules`) are sealed with it, and a `forgotten_action` and the parts of a text with a class (`class_print`) are known only with it.
  */
-export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'run_question' | 'run_file' | 'connection_check' | 'guard_map' | 'person_request' | 'source_marker' | 'document_record' | 'session' | 'studio' | 'studio_trust' | 'organization_rules' | 'setting' | 'event_message' | 'forgotten_action' | 'class_print'
+export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'file' | 'outside_link' | 'run_question' | 'run_file' | 'start_list' | 'connection_check' | 'guard_map' | 'person_request' | 'source_marker' | 'document_record' | 'session' | 'studio' | 'studio_trust' | 'organization_rules' | 'setting' | 'event_message' | 'forgotten_action' | 'class_print'
 
 export interface KeyUseRow {
   keyId: string
@@ -59,6 +59,7 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'setting' from area_settings where area_id = ${tx.area}
         union all select key_id, 'run_question' from run_questions where area_id = ${tx.area}
         union all select key_id, 'run_file' from run_files where area_id = ${tx.area}
+        union all select key_id, 'start_list' from start_lists where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'connection_check' from connection_checks where area_id = ${tx.area}
         union all select key_id, 'guard_map' from guard_maps where area_id = ${tx.area}
         union all select key_id, 'person_request' from person_requests where area_id = ${tx.area} and key_id is not null

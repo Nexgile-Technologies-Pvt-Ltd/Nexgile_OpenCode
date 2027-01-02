@@ -126,6 +126,7 @@ These are all routes of the Runtime that can be asked about one person, and thos
 | `GET runs/numbers`, `GET runs/uses` with `who` or `startedBy` | 403 with the reason `people`, except for the person who asks |
 | `POST run-files`, `POST run-questions` with such a filter | 403 with the reason `people` |
 | `POST rechecks/look`, `POST rechecks`, `POST quality/rounds/look`, `POST quality/rounds`, `POST case-sets/look`, `POST case-sets` with such a filter | 403 with the reason `people`. `runs` with single ids is taken |
+| `GET start-lists`, `GET start-lists/{list}`, `GET runs/{run}/start-lists` | No change: the numbers are those of one [list of starts](start-lists.md), and who began it stands there as at a run |
 | `POST run-views`, `PUT run-views/{view}` | No change: a name for a filter has no numbers |
 | `GET runs`, `GET runs/rows` with `who` or `startedBy` | The list, without sums |
 | `GET guard/use` | One line for all people. 403 with `by` and a person |

@@ -66,6 +66,14 @@ export async function findCase(tx: AreaTx, by: { package: string; workflow: stri
     where area_id = ${tx.area} and package = ${by.package} and workflow = ${by.workflow} and key = ${by.key} and (data_key_destroyed_at is null or key_until > ${by.at})`)
 }
 
+/** The runs that hold these keys now: for many starts at once, before any of them begins. */
+export async function findHeldCases(tx: AreaTx, { package: name, workflow, keys, at }: { package: string; workflow: string; keys: readonly string[]; at: Date }): Promise<Map<string, string>> {
+  const rows = keys.length === 0 ? [] : await sqlOf(tx)<{ key: string; runId: string }>`
+    select key, run_id as "runId" from cases where area_id = ${tx.area} and package = ${name} and workflow = ${workflow} and key_until > ${at}
+      and key = any(array(select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)))`
+  return new Map(rows.map(({ key, runId }) => [key, runId]))
+}
+
 /**
  * The next start of the case is a run of a new case, so that its actions are new ones too and not those of before. The case that was there
  * keeps its run, and its key says until when it had the name.

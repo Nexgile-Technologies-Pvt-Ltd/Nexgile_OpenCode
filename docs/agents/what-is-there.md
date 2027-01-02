@@ -24,11 +24,11 @@ How much it carries, and what was broken on purpose meanwhile, stands in [How la
 
 ## What is off, and why
 
-A new area and a new organisation begin with nothing. An administrator turns on each of the 38 parts of an area on the page [New parts](new-parts.md#turn-a-part-on-and-off) of the Console, and reads there first what can leave the network. Nexgile opens each of the 17 groups of Studio for an organisation, and its owners turn them on.
+A new area and a new organisation begin with nothing. An administrator turns on each of the 39 parts of an area on the page [New parts](new-parts.md#turn-a-part-on-and-off) of the Console, and reads there first what can leave the network. Nexgile opens each of the 17 groups of Studio for an organisation, and its owners turn them on.
 
 | Why it is off | Parts of an area | Groups of Studio | What has to happen |
 | --- | --- | --- | --- |
-| Nothing is missing. It waits for the word of the owner | 12 | 5 | [Below](#what-only-the-owner-can-do), the first line |
+| Nothing is missing. It waits for the word of the owner | 13 | 5 | [Below](#what-only-the-owner-can-do), the first line |
 | The customer decides, because texts go somewhere or people may do something new | 17 | 10 | An administrator turns it on, with a reason |
 | Something has to be set up | 4 | 1 | The service of the [sealed boxes](sealed-box.md), or an index |
 | Nobody has tried it with a real system | 5 | 1 | A try with a real account, [below](#what-only-the-owner-can-do) |
@@ -52,7 +52,7 @@ In the order in which it helps most. The steps of each stand in [the issue for t
 
 | | What | What it opens | How long |
 | --- | --- | --- | --- |
-| 1 | Say which parts are [on from the start](new-parts.md#on-from-the-start), and with which release | 12 parts and 5 groups for every new customer, without a press. Existing customers keep what they have | A decision |
+| 1 | Say which parts are [on from the start](new-parts.md#on-from-the-start), and with which release | 13 parts and 5 groups for every new customer, without a press. Existing customers keep what they have | A decision |
 | 2 | A key for a model, with a small limit of money, for the tests that measure how good an agent is | The numbers of quality with a real model: judges, rules in words, topics, skills, the proposed model. Until then they were measured with open models of ours, or not at all | An hour |
 | 3 | Test accounts at Microsoft 365 and Google Workspace | The systems that most companies ask for first, and the knowledge bases that read them | A day |
 | 4 | Test accounts at the other systems, most of them free: Jira, Confluence, Salesforce, HubSpot, GitHub, Slack, Asana, Trello, Notion, Telegram, Discord | Their pages lose "Tried with a made-up service" | A day, one command each |

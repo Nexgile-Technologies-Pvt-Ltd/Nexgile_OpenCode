@@ -111,7 +111,7 @@ export const STUDIO_GROUPS: Readonly<Record<StudioPartsGroup, StudioGroup>> = {
   flw: {
     title: 'More for workflows',
     does: 'Steps that rank, plan and reshape data, all kinds of decision tables with a library, workflows that use another project, a project as a file, and the design of the emails in which agents ask people.',
-    parts: ['flows', 'schedules', 'event_addresses'],
+    parts: ['flows', 'schedules', 'event_addresses', 'start_lists'],
     tried: { with: 'program', on: '2026-12-29', how: 'With the real Studio and the real Runtime. Emails went to a made-up mail server.' },
     off: 'No form offers the new steps, nobody changes the library of decision tables or a design of emails, and no project is downloaded as a file.',
     guide: 'reshape-data',

@@ -62,7 +62,7 @@ export interface RouteFixture {
   saysNo?: true | 'to_all' | 'to_auditor' | 'to_readers'
   /** The call ends the session that it comes with. */
   endsSession?: true
-  /** `roles`: those of the caller in the area `finance`. `caller`: for what is only theirs, such as a file that they have handed in. Without one, it is somebody's. */
+  /** `roles`: those of the caller in the area `finance`. `caller`: for what is only theirs, such as a file that they have handed in. Without one, it is somebody's. That of a part is also asked where the part is off and no engine is open (features.integration.ts), so its run comes from `recordedRun` and not from `startTestRun`. */
   request(program: Program, roles: readonly string[], caller?: TestCaller): Promise<{ path: string; body?: unknown; headers?: Record<string, string> }>
 }
 
@@ -84,6 +84,20 @@ const savedRuns = (path = '', lot?: { count: number; word: string }) => async ({
   if (file === 'too_many') throw new Error('too many files on their way')
   while ((await runFiles.get('finance', owner, file.id))?.state !== 'done') if ((await runFiles.work('finance', new AbortController().signal)) === 'none') await Bun.sleep(5)
   return { path: `/api/v1/areas/finance/run-files/${file.id}${path}` }
+}
+
+const START_LISTS = '/api/v1/areas/finance/start-lists'
+/** Three new cases for the workflow that whoever works there starts by hand. */
+const linesOfOrders = () => ({ start: 'orders.returns.by-hand', columns: ['order'], lines: [2, 3, 4].map((line) => ({ line, cells: [crypto.randomUUID()] as string[] })) })
+/** A list that the caller has begun and that waits for them. Its first line can have a run. */
+const startList = (path = '', body?: object) => async (program: Program, _?: unknown, caller?: TestCaller) => {
+  await ordersIn(program)
+  const [id, { start, columns, lines }] = [crypto.randomUUID(), linesOfOrders()]
+  const by = caller?.headers.cookie ? caller.id : (await addPerson(program, 'Olga', { finance: ['operator'] })).id
+  const begun = await program.runtime.startLists.begin('finance', { start, columns, lines, taken: null, writing: null }, { id, name: 'Returns of December', by, first: 1, leavesOut: false, inTheirName: false, class: undefined, connections: undefined, package: 'orders', workflow: 'returns' })
+  if ('reason' in begun || begun.kind !== 'begun') throw new Error(`No list was begun: ${JSON.stringify(begun)}`)
+  await program.runtime.startLists.hold('finance', id, by)
+  return { path: `${START_LISTS}/${id}${path}`, ...(body && { body }) }
 }
 
 /** With a boundary that stands in its type, as `fetch` would write it. */
@@ -1255,6 +1269,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.rows': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/rows?rows=conversation&sort=tokens&last=30d') },
   'runs.uses': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/uses?last=30d') },
   'runs.choices': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/runs/choices?last=90d') },
+  'start_lists.read': { who: 'any_role', keys: false, status: 200, request: async () => ({ path: `${START_LISTS}/read?name=returns.csv`, body: new Blob(['Order;Amount\r\n4711;12,50\r\n'], { type: 'text/csv' }) }) },
+  'start_lists.check': { who: 'any_role', onlyFor: ['operator', 'builder'], saysNo: true, keys: false, status: 200, request: async (program) => (await ordersIn(program), { path: `${START_LISTS}/check`, body: linesOfOrders() }) },
+  'start_lists.begin': { who: 'any_role', onlyFor: ['operator', 'builder'], saysNo: true, keys: false, status: 201, request: async (program) => (await ordersIn(program), { path: START_LISTS, body: { id: crypto.randomUUID(), name: 'Returns of December', first: 1, ...linesOfOrders() } }) },
+  'start_lists.list': { who: 'any_role', keys: false, status: 200, request: at(START_LISTS) },
+  'start_lists.of_run': { who: 'any_role', keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/start-lists` }) },
+  'start_lists.get': { who: 'any_role', keys: false, status: 200, request: startList() },
+  'start_lists.lines': { who: 'any_role', keys: false, status: 200, request: startList('/lines') },
+  'start_lists.hold': { who: 'any_role', keys: false, status: 200, request: startList('/hold') },
+  'start_lists.go_on': { who: 'any_role', keys: false, status: 200, request: startList('/go-on') },
+  'start_lists.stop': { who: 'any_role', keys: false, status: 200, request: startList('/stop') },
+  'start_lists.file': { who: 'any_role', keys: false, status: 200, request: startList('/file') },
   'rechecks.look': { who: KEEP_RECHECKS, keys: false, status: 200, request: async (program) => ({ path: `${RECHECKS}/look`, body: { runs: [await recordedRun(program)] } }) },
   'rechecks.begin': { who: KEEP_RECHECKS, keys: false, status: 201, request: async (program) => ({ path: RECHECKS, body: { ...WRONG_WEEK, runs: [await recordedRun(program)] } }) },
   'rechecks.list': { who: EVERY_ROLE, status: 200, request: at(RECHECKS) },

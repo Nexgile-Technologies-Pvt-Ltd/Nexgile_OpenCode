@@ -14,7 +14,7 @@ export type CameBy = (typeof CAME_BY)[number]
 export const PROVEN_HOW = ['signed_in', 'known_contact', 'paper', 'in_person', 'agent_paper'] as const
 export type ProvenHow = (typeof PROVEN_HOW)[number]
 /** The places in which the program looks and deletes by itself. */
-export const FIND_PLACES = ['cases', 'memory', 'kept', 'bases', 'channels', 'messages'] as const
+export const FIND_PLACES = ['cases', 'memory', 'kept', 'bases', 'channels', 'messages', 'starts'] as const
 export type FindPlace = (typeof FIND_PLACES)[number]
 export const FIND_STATES = ['found', 'delete', 'gone', 'right', 'stays', 'not_them'] as const
 export type FindState = (typeof FIND_STATES)[number]

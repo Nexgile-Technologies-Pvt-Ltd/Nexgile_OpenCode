@@ -160,6 +160,7 @@ export const LATE = [
   'judged',
   'keeps',
   'keys',
+  'lists',
   'look',
   'made',
   'mcp',

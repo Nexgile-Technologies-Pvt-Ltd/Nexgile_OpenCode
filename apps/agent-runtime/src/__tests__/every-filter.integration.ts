@@ -19,6 +19,7 @@ const ELSEWHERE: Readonly<Record<string, string>> = {
   'conversations.events': 'a stream or a list of the same',
   'stops.cases': 'one of two lists, or ticked ones of it: `stop-for-days.integration.ts`',
   'events.follow': 'a stream: `follow.integration.ts`',
+  'start_lists.lines': 'most of its states are those of the runs of one list: `start-lists.integration.ts`',
   'visitors.messages': 'the site on which the window stands',
   'visitors.follow': 'the same',
 }

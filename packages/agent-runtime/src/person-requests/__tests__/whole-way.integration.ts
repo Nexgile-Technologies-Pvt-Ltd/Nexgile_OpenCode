@@ -485,6 +485,39 @@ describe('a request about the data of a person', () => {
       ['m-1', 'm-2', 'm-3', 'm-4'].map((id) => ['petra', 'shop', id, `request ${number}`]))
   }, 60_000)
 
+  test('the lines of a list of starts that wait for their run are found, are in the copy, and never begin once they are deleted', async () => {
+    const [list, lost] = ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002']
+    // more lines than the program reads at once, and the last one is hers
+    await x.addList(list, 'Refunds of May', [{ customer: 'Ada Example' }, ...Array.from({ length: 200 }, (_, n) => ({ customer: `Customer ${n}` })), { order: 'R-7', note: ['call ada@example.test'] }])
+    await x.addList(lost, 'Refunds of June', [{ customer: 'Ada Example' }, { customer: 'Bo Example' }])
+    await x.w.sql`update start_lists set key_id = 'lost' where id = ${lost}::text::uuid`
+    // one that was refused has only the words of the check of the area
+    await x.w.sql`update start_list_lines set state = 'refused', input = null, reason = 'check', says = 'Ada Example has an order that is open.', tried_at = now() where list_id = ${list}::text::uuid and line = 5`
+
+    const number = await x.add()
+    await prove(number)
+    await x.round()
+    expect(await x.finds(number)).toEqual(Array.from({ length: 3 }, () => 'starts found: Refunds of May'))
+    expect((await x.get(number)).places!.looked.starts).toMatchObject({ state: 'looked', notRead: 2 })
+    const found = (await x.desk.finds(AREA, number, { place: 'starts', state: null, after: null, limit: 10 }, asAda))!.map(({ about }) => about)
+    expect(found.map((about) => about?.in === 'line' && [about.line, about.waits]).toSorted()).toEqual([[2, true], [203, true], [5, false]])
+
+    const lines: Array<Record<string, unknown>> = []
+    await x.desk.copy(AREA, number, asAda, ACTOR, (line) => void lines.push(JSON.parse(line) as Record<string, unknown>))
+    expect(lines.filter(({ kind }) => kind === 'line-of-a-start-list').map(({ list: name, line, input, text }) => [name, line, input, text]).toSorted()).toEqual([
+      ['Refunds of May', 2, { customer: 'Ada Example' }, null], ['Refunds of May', 203, { order: 'R-7', note: ['call ada@example.test'] }, null],
+      ['Refunds of May', 5, null, 'Ada Example has an order that is open.'],
+    ])
+
+    await deleteAll(number)
+    await x.round()
+    expect(await x.finds(number)).toEqual(Array.from({ length: 3 }, () => 'starts gone: Refunds of May'))
+    const left = async () => (await x.w.sql`select line, state, input is null and says is null as "isEmpty" from start_list_lines where list_id = ${list}::text::uuid and (line in (2, 5, 203) or state <> 'waiting') order by line`) as unknown[]
+    expect(await left()).toEqual([{ line: 2, state: 'left_out', isEmpty: true }, { line: 5, state: 'refused', isEmpty: true }, { line: 203, state: 'left_out', isEmpty: true }])
+    expect((await x.events()).filter(({ type }) => type === 'start_list.line_deleted').map(({ actor, details }) => [actor, details.list, details.line, details.reason]).toSorted()).toEqual(
+      [2, 203, 5].map((line) => ['petra', list, line, `request ${number}`]))
+  }, 60_000)
+
   test('a request that is older than a place in which the program looks is looked for there too, before it can be done', async () => {
     const number = await x.add()
     await prove(number)

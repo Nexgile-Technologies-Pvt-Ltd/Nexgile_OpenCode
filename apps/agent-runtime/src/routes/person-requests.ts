@@ -9,7 +9,7 @@ import { notedAs, OWN_DATA_ASKS } from '@nexgile/agent-spec/own-data'
 import { z } from 'zod'
 import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, cursorOf, Day, Id, Name, Search, Time } from '../http/fields.ts'
+import { cursorOf, Day, Id, Name, Search, Time, UuidCursor } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
 import type { Caller } from '../http/caller.ts'
@@ -104,16 +104,18 @@ const Find = z.object({
   id: z.string(),
   /** Null: it is a document that this person may not see. Somebody with the role `owner` has to decide about it. */
   what: z.object({
-    kind: z.enum(['case', 'memory', 'proposal', 'kept', 'entry', 'document', 'question', 'channel', 'message']),
+    kind: z.enum(['case', 'memory', 'proposal', 'kept', 'entry', 'document', 'question', 'channel', 'message', 'line']),
     /** What it is called: the key of a case, the title of a document, the name of a value. Null: a memory has none. */
     name: z.string().nullable(),
     package: z.string().nullable(),
     /** The workflow or the agent, or the knowledge base. */
     of: z.string().nullable(),
-    /** For the address of its page: the memory, the value, the knowledge base, or the address for events. */
+    /** For the address of its page: the memory, the value, the knowledge base, the address for events, or the list of starts. */
     id: z.string().nullable(),
     /** Of a message: its line in what arrived at the address. */
     arrival: z.string().nullable(),
+    /** Of a list of starts: its line. */
+    line: z.number().int().nullable(),
     /** Since when it is there, or when it was used last. */
     at: Time.nullable(),
     /** A run of the case is not over. */
@@ -132,7 +134,7 @@ const Find = z.object({
   changedAt: Time,
 })
 function whatOf(about: About): NonNullable<z.input<typeof Find>['what']> {
-  const none = { name: null, package: null, of: null, id: null, arrival: null, at: null, isOpen: false, isAbout: false, where: [] }
+  const none = { name: null, package: null, of: null, id: null, arrival: null, line: null, at: null, isOpen: false, isAbout: false, where: [] }
   switch (about.in) {
     case 'case': return { ...none, kind: 'case', name: about.key, package: about.package, of: about.workflow, at: new Date(about.to), isOpen: about.openRuns > 0, where: about.where }
     case 'memory': return { ...none, kind: 'memory', package: about.package, of: about.agent, id: about.memory, at: new Date(about.at), isAbout: about.isSubject }
@@ -143,6 +145,7 @@ function whatOf(about: About): NonNullable<z.input<typeof Find>['what']> {
     case 'question': return { ...none, kind: 'question', name: about.question, of: about.baseTitle, id: about.base }
     case 'channel': return { ...none, kind: 'channel', name: about.name, of: about.kind, at: new Date(about.at) }
     case 'message': return { ...none, kind: 'message', name: about.address, id: about.address, arrival: about.arrival, at: new Date(about.at) }
+    case 'line': return { ...none, kind: 'line', name: about.name, package: about.package, of: about.workflow, id: about.list, line: about.line, at: new Date(about.at) }
   }
 }
 const findOf = ({ about, by, changedAt, ...rest }: ShownFind, names: ReadonlyMap<string, string>) => ({ ...rest, what: about && whatOf(about), by: by === null ? null : { id: by, name: names.get(by) ?? null }, changedAt })
@@ -470,7 +473,7 @@ export const personRequestRoutes = [
     who: READERS,
     feature: FEATURE,
     summary: 'Sentences in letters, messages and forms with which somebody may have asked about their own data. A program has found them, and a person says whether it is a request. The oldest letter in front, 50 at a time.',
-    query: z.object({ state: z.enum(ASK_STATES).default('open'), after: Cursor.optional() }),
+    query: z.object({ state: z.enum(ASK_STATES).default('open'), after: UuidCursor.optional() }),
     answer: z.object({
       asks: z.array(z.object(Ask)),
       next: z.string().nullable(),

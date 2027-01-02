@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react'
 import { pathTo as addressPath } from '../../event-addresses/asked.ts'
 import { areaPath } from '../../state/address.ts'
+import { listPath } from '../../start-lists/paths.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import type { Texts } from '../../i18n/index.ts'
 import { addressOf } from '../../runs/filter.ts'
@@ -160,6 +161,7 @@ function Finds({ area, request, refresh, place: { place }, mayDecide }: Omit<Par
 /** What it is, and what it is called there: `Case 4711`. A document of others has no name for this person. */
 function nameOf(t: Texts['t'], { what, owner }: Find): string {
   if (what === null) return owner === null ? t('requests.find.closed') : t('requests.find.closed.owner', { owner: visible(owner) })
+  if (what.kind === 'line') return t('requests.find.line', { list: visible(what.name ?? ''), line: what.line ?? 0 })
   return what.name === null ? t(`requests.find.kind.${what.kind}`) : t('requests.find.name', { kind: t(`requests.find.kind.${what.kind}`), name: visible(what.name) })
 }
 
@@ -167,12 +169,13 @@ function FindName({ area, find: { what, state }, name }: { area: PartProps['area
   const to = what === null || state === 'gone' ? null : wayTo(area.id, what)
   return to === null ? <bdi>{name}</bdi> : <Link to={to} className="underline underline-offset-2"><bdi>{name}</bdi></Link>
 }
-function wayTo(area: string, { kind, name, package: packageId, id, arrival }: NonNullable<Find['what']>): string | null {
+function wayTo(area: string, { kind, name, package: packageId, id, arrival, line }: NonNullable<Find['what']>): string | null {
   switch (kind) {
     case 'case': return areaPath(area, 'runs') + addressOf({ ...(packageId !== null && { package: packageId }), ...(name !== null && { case: name }) })
     case 'memory': case 'proposal': return id === null ? null : areaPath(area, 'memory', id)
     case 'entry': return id === null ? null : areaPath(area, 'memory', 'values', id)
     case 'document': case 'question': return id === null ? null : areaPath(area, 'knowledge-bases', id)
+    case 'line': return id === null || line === null ? null : listPath(area, id, line > 1 ? { after: String(line - 1) } : {})
     case 'message': return id === null ? null : addressPath(area, { open: { kind: 'address', address: id, event: arrival ?? '' } })
     default: return null
   }

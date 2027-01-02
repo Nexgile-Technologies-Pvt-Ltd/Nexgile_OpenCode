@@ -350,6 +350,9 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `task_line_ended` | warn | The line over which another agent follows its task ended | Nothing. It comes again ([asked-by-others.md](asked-by-others.md)) |
 | `public_agents_not_looked_at`, `visitors_not_deleted` | warn | The look at agents for everybody did not work, or old visitors are still there | Nothing |
 | `decision_without_package` | warn | The page of an answer for a program shows less, because its release was not read | Nothing |
+| `start_list_waits` | warn | The next line of a [list of starts](start-lists.md) could not begin: `area`, `list`. It is tried again in a moment | Nothing. When it comes again and again, `code` says why |
+| `start_lists_wait` | warn | The lists of an `area` could not be looked at | Nothing |
+| `start_list_unreadable` | warn | The lines of a list cannot be read, because the `encryptionKeys` of the settings have no key for them. The list waits | Put the key back into the settings ([change-secrets.md](change-secrets.md)). Without it, somebody stops the list and begins another one with the table |
 
 ## Files and documents
 

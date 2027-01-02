@@ -61,6 +61,10 @@ Whoever has only such a role
 
 For operators and builders nothing changes: they use every start of the kind `manual`. An approver, an auditor or an administrator who has the role too sees all runs of the area as before, and what they start works in their name. An access key belongs to a program and starts what has a start of the kind `api`, whatever stands in `open_to`. When a new release names the role no more, the start ends for its people at once, and the runs that they have started stay theirs to read.
 
+### For each line of a table
+
+Where the area has the part `start_lists`, the page of a start has the button **For each line of a table**. A person gives an Excel file, a CSV or copied cells, says which column fills which field, and sees what would begin and what does not fit. Then a run begins for each line, one after the other, as if they had pressed **Start** for each of them ([start-lists.md](start-lists.md)).
+
 ## A person or a program over the API
 
 ```sh

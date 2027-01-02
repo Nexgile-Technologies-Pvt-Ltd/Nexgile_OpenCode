@@ -34,7 +34,7 @@ export interface ApiRoutes {
           studio?: boolean
           help?: boolean
         }
-        features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench">
+        features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "start_lists" | "tours" | "translations" | "usage" | "web" | "workbench">
         classes?: Array<{
           id: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
           name: string
@@ -615,7 +615,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "places" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench">
+      features?: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "start_lists" | "tours" | "translations" | "usage" | "web" | "workbench">
       firstSteps?: {
         hasOperator: boolean
         hasModel: boolean
@@ -11163,7 +11163,7 @@ export interface ApiRoutes {
       notedAt: string
       places: {
         looked: Array<{
-          place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
+          place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages" | "starts"
           state: "waits" | "looks" | "looked" | "failed"
           at: string | null
           seen: number | null
@@ -11200,22 +11200,23 @@ export interface ApiRoutes {
       request: number
     }
     query: {
-      place?: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
+      place?: "cases" | "memory" | "kept" | "bases" | "channels" | "messages" | "starts"
       state?: "found" | "delete" | "gone" | "right" | "stays" | "not_them"
       after?: string
     }
     body: undefined
     answer: {
       finds: Array<{
-        place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
+        place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages" | "starts"
         id: string
         what: {
-          kind: "case" | "memory" | "proposal" | "kept" | "entry" | "document" | "question" | "channel" | "message"
+          kind: "case" | "memory" | "proposal" | "kept" | "entry" | "document" | "question" | "channel" | "message" | "line"
           name: string | null
           package: string | null
           of: string | null
           id: string | null
           arrival: string | null
+          line: number | null
           at: string | null
           isOpen: boolean
           isAbout: boolean
@@ -11269,7 +11270,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       version: number
-      place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages"
+      place: "cases" | "memory" | "kept" | "bases" | "channels" | "messages" | "starts"
       ids: Array<string> | null
       as: "delete" | "right" | "stays" | "not_them" | "found"
     }
@@ -22493,11 +22494,11 @@ export interface ApiRoutes {
     answer: {
       timeZone: string
       parts: Array<{
-        name: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench"
+        name: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "start_lists" | "tours" | "translations" | "usage" | "web" | "workbench"
         state: "on" | "off" | "waits"
         from: "file" | "page" | "start" | "nobody"
         fixed: "in_file" | "locked" | null
-        lacks: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench">
+        lacks: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "start_lists" | "tours" | "translations" | "usage" | "web" | "workbench">
         needs: Array<{
           kind: "model" | "box" | "browser_box" | "computer_box" | "workbench_box" | "studio" | "mail" | "office" | "closed_process"
           must: boolean
@@ -22521,7 +22522,7 @@ export interface ApiRoutes {
           reason: string
         } | null
       }>
-      began: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench">
+      began: Array<"a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "start_lists" | "tours" | "translations" | "usage" | "web" | "workbench">
       isForTests: boolean
       waiting: Array<{
         id: string
@@ -22545,7 +22546,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       parts: Array<{
-        part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench"
+        part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "start_lists" | "tours" | "translations" | "usage" | "web" | "workbench"
         on: boolean
         replaces: number | null
       }>
@@ -22567,7 +22568,7 @@ export interface ApiRoutes {
       area: string
     }
     query: {
-      part?: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench"
+      part?: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "start_lists" | "tours" | "translations" | "usage" | "web" | "workbench"
       before?: number
       limit?: number
     }
@@ -22595,7 +22596,7 @@ export interface ApiRoutes {
   'new_parts.stops': {
     params: {
       area: string
-      part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "tours" | "translations" | "usage" | "web" | "workbench"
+      part: "a2a" | "across" | "alerts" | "answer_sources" | "app_sources" | "budgets" | "changes_overview" | "channels" | "chat" | "computers" | "connections" | "event_addresses" | "files" | "flows" | "hosted" | "knowledge" | "knowledge_facts" | "mcp" | "memory" | "model_choice" | "models" | "organization_rules" | "outside_index" | "programs" | "public_agents" | "quality" | "questions" | "run_questions" | "runs" | "schedules" | "sealed_box" | "settings" | "signs" | "start_lists" | "tours" | "translations" | "usage" | "web" | "workbench"
     }
     query: undefined
     body: undefined
@@ -31228,6 +31229,511 @@ export interface ApiRoutes {
       recheck: string
     }
     query: {
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
+    body: undefined
+    answer: unknown
+  }
+  /** The tables in a file, sheet by sheet: the headings and up to 2,000 lines of each, for whoever wants a run for each line. Excel files, OpenDocument tables, CSV, and cells that somebody has copied (as text/plain). Nothing of it is kept. */
+  'start_lists.read': {
+    params: {
+      area: string
+    }
+    query: {
+      name?: string
+      headings?: "yes" | "no"
+    }
+    body: Blob
+    answer: {
+      sheets: Array<{
+        name: string | null
+        columns: Array<string>
+        lines: Array<{
+          line: number
+          cells: Array<string | {
+            shown: string
+            is: string
+          }>
+          isHidden?: true
+          isTooLong?: true
+        }>
+        more: number
+      }>
+      most: number
+    }
+  }
+  /** What a run for each line of a table would come to, before anything begins: which column fills which field, which lines do not fit and why, which belong to the same case, which have their run already, and what a run of this workflow has cost lately. */
+  'start_lists.check': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      start: string
+      columns: Array<string>
+      lines: Array<{
+        line: number
+        cells: Array<string | {
+          shown: string
+          is: string
+        }>
+        isHidden?: true
+        isTooLong?: true
+      }>
+      fields?: Record<string, {
+        column: string
+      } | {
+        always: unknown
+      }>
+      writing?: {
+        decimal: "." | ","
+        days: "ymd" | "dmy" | "mdy"
+      }
+    }
+    answer: {
+      fields: Array<{
+        id: string
+        title: string
+        required: boolean
+        type: string
+        isFile: boolean
+        hasRows: boolean
+      }>
+      taken: Record<string, {
+        column: string
+      } | {
+        always: unknown
+      }>
+      writing: {
+        decimal: "." | ","
+        days: "ymd" | "dmy" | "mdy"
+        isSure: {
+          decimal: boolean
+          days: boolean
+        }
+      }
+      problems: Array<{
+        field: string
+        why: "no_such_field" | "no_such_column" | "is_file" | "has_rows" | "missing"
+      }>
+      fits: number
+      wrong: Array<{
+        line: number
+        problems: Array<{
+          field: string
+          code: string
+        }>
+      }>
+      twice: Array<Array<number>>
+      there: Array<number>
+      first: Array<{
+        line: number
+        input: Record<string, unknown>
+      }>
+      cost: {
+        runs: number
+        halfUsd: string
+        highestUsd: string
+      } | null
+    }
+  }
+  /** Begins a run for each line of a table, up to 2,000, one after the other in the background. Each of them is started as `runs.start` would do it for the caller, with the roles that they have at that moment: it counts in every budget and limit, and asks for its own approvals. */
+  'start_lists.begin': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      start: string
+      columns: Array<string>
+      lines: Array<{
+        line: number
+        cells: Array<string | {
+          shown: string
+          is: string
+        }>
+        isHidden?: true
+        isTooLong?: true
+      }>
+      fields?: Record<string, {
+        column: string
+      } | {
+        always: unknown
+      }>
+      writing?: {
+        decimal: "." | ","
+        days: "ymd" | "dmy" | "mdy"
+      }
+      id: string
+      name: string
+      first?: number
+      leavesOut?: boolean
+      connections?: Record<string, string>
+      class?: "unofficial" | "official" | "official-sensitive" | "protected" | "secret" | "top-secret"
+      inMyName?: boolean
+    }
+    answer: {
+      id: string
+      name: string
+      start: string
+      package: string
+      workflow: string
+      workflowTitle: string | null
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      inTheirName: boolean
+      columns: Array<{
+        field: string
+        column: string
+      }>
+      lines: number
+      hidden: number
+      counts: {
+        not_begun: number
+        working: number
+        waits: number
+        done: number
+        failed: number
+        canceled: number
+        refused: number
+        left_out: number
+      }
+      first: number | null
+      state: "going" | "held" | "over"
+      why: "first" | "person" | "no_right" | "unreadable" | "refused" | "many_refused" | "many_failed" | "restored" | "stopped" | "too_long" | null
+      refusal: string | null
+      since: string
+      changedBy: {
+        id: string
+        name: string | null
+      } | null
+      endsAt: string | null
+      may: Array<"hold" | "go_on" | "stop">
+    }
+  }
+  /** The lists of starts, the newest first, with how their lines stand: all of the area for whoever sees all of its runs, and else those that the caller has begun. */
+  'start_lists.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "over"
+      mine?: "true"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      lists: Array<{
+        id: string
+        name: string
+        start: string
+        package: string
+        workflow: string
+        workflowTitle: string | null
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        inTheirName: boolean
+        columns: Array<{
+          field: string
+          column: string
+        }>
+        lines: number
+        hidden: number
+        counts: {
+          not_begun: number
+          working: number
+          waits: number
+          done: number
+          failed: number
+          canceled: number
+          refused: number
+          left_out: number
+        }
+        first: number | null
+        state: "going" | "held" | "over"
+        why: "first" | "person" | "no_right" | "unreadable" | "refused" | "many_refused" | "many_failed" | "restored" | "stopped" | "too_long" | null
+        refusal: string | null
+        since: string
+        changedBy: {
+          id: string
+          name: string | null
+        } | null
+        endsAt: string | null
+        may: Array<"hold" | "go_on" | "stop">
+      }>
+      timeZone: string
+      next: string | null
+    }
+  }
+  /** Of which line of which list a run is, the newest list first. */
+  'start_lists.of_run': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      lists: Array<{
+        id: string
+        name: string
+        line: number
+        wasThere: boolean
+      }>
+    }
+  }
+  /** One list of starts: how many of its lines are done, work, wait or were refused, whether it goes on, and why it does not. */
+  'start_lists.get': {
+    params: {
+      area: string
+      list: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      list: {
+        id: string
+        name: string
+        start: string
+        package: string
+        workflow: string
+        workflowTitle: string | null
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        inTheirName: boolean
+        columns: Array<{
+          field: string
+          column: string
+        }>
+        lines: number
+        hidden: number
+        counts: {
+          not_begun: number
+          working: number
+          waits: number
+          done: number
+          failed: number
+          canceled: number
+          refused: number
+          left_out: number
+        }
+        first: number | null
+        state: "going" | "held" | "over"
+        why: "first" | "person" | "no_right" | "unreadable" | "refused" | "many_refused" | "many_failed" | "restored" | "stopped" | "too_long" | null
+        refusal: string | null
+        since: string
+        changedBy: {
+          id: string
+          name: string | null
+        } | null
+        endsAt: string | null
+        may: Array<"hold" | "go_on" | "stop">
+      }
+      timeZone: string
+    }
+  }
+  /** The lines of a list in the order of its table: the run of each and how it stands, or why none began. */
+  'start_lists.lines': {
+    params: {
+      area: string
+      list: string
+    }
+    query: {
+      state?: string
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      lines: Array<{
+        line: number
+        state: "not_begun" | "working" | "waits" | "done" | "failed" | "canceled" | "refused" | "left_out"
+        run: string | null
+        caseKey: string
+        subject: string | null
+        repeat: string | null
+        wasThere: boolean
+        endedAt: string | null
+        costUsd: string | null
+        reason: string | null
+        problems: Array<{
+          field: string
+          code: string
+        }>
+        says: string | null
+      }>
+      next: number | null
+    }
+  }
+  /** Nothing of the list begins until somebody lets it go on. The runs that are there go on. After 30 days without a word it is over. */
+  'start_lists.hold': {
+    params: {
+      area: string
+      list: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      start: string
+      package: string
+      workflow: string
+      workflowTitle: string | null
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      inTheirName: boolean
+      columns: Array<{
+        field: string
+        column: string
+      }>
+      lines: number
+      hidden: number
+      counts: {
+        not_begun: number
+        working: number
+        waits: number
+        done: number
+        failed: number
+        canceled: number
+        refused: number
+        left_out: number
+      }
+      first: number | null
+      state: "going" | "held" | "over"
+      why: "first" | "person" | "no_right" | "unreadable" | "refused" | "many_refused" | "many_failed" | "restored" | "stopped" | "too_long" | null
+      refusal: string | null
+      since: string
+      changedBy: {
+        id: string
+        name: string | null
+      } | null
+      endsAt: string | null
+      may: Array<"hold" | "go_on" | "stop">
+    }
+  }
+  /** The next lines begin. What had failed or was refused before does not hold the list again. Runs in the name of a person go on when that person says so. */
+  'start_lists.go_on': {
+    params: {
+      area: string
+      list: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      start: string
+      package: string
+      workflow: string
+      workflowTitle: string | null
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      inTheirName: boolean
+      columns: Array<{
+        field: string
+        column: string
+      }>
+      lines: number
+      hidden: number
+      counts: {
+        not_begun: number
+        working: number
+        waits: number
+        done: number
+        failed: number
+        canceled: number
+        refused: number
+        left_out: number
+      }
+      first: number | null
+      state: "going" | "held" | "over"
+      why: "first" | "person" | "no_right" | "unreadable" | "refused" | "many_refused" | "many_failed" | "restored" | "stopped" | "too_long" | null
+      refusal: string | null
+      since: string
+      changedBy: {
+        id: string
+        name: string | null
+      } | null
+      endsAt: string | null
+      may: Array<"hold" | "go_on" | "stop">
+    }
+  }
+  /** The lines that have not begun never will, and what stood in them is deleted now. The runs that are there go on: each of them is canceled by itself. */
+  'start_lists.stop': {
+    params: {
+      area: string
+      list: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      start: string
+      package: string
+      workflow: string
+      workflowTitle: string | null
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      inTheirName: boolean
+      columns: Array<{
+        field: string
+        column: string
+      }>
+      lines: number
+      hidden: number
+      counts: {
+        not_begun: number
+        working: number
+        waits: number
+        done: number
+        failed: number
+        canceled: number
+        refused: number
+        left_out: number
+      }
+      first: number | null
+      state: "going" | "held" | "over"
+      why: "first" | "person" | "no_right" | "unreadable" | "refused" | "many_refused" | "many_failed" | "restored" | "stopped" | "too_long" | null
+      refusal: string | null
+      since: string
+      changedBy: {
+        id: string
+        name: string | null
+      } | null
+      endsAt: string | null
+      may: Array<"hold" | "go_on" | "stop">
+    }
+  }
+  /** The table back, with what came of each line: what its run began with, how it stands, what it has given at its end, and the address of its page. What the caller may not read stays empty. */
+  'start_lists.file': {
+    params: {
+      area: string
+      list: string
+    }
+    query: {
+      as?: "csv" | "xlsx"
       language?: "en" | "de"
       separator?: "comma" | "semicolon" | "semicolon_point"
     }
@@ -41240,6 +41746,17 @@ rechecks.look +1rechecks/* oa
 .end +3* oa
 .again +3* oa
 .file 3* bpoua
+start_lists.read +1start-lists/* * application/octet-stream
+.check +2*
+.begin +2
+.list 2
+.of_run 1runs/{run}/start-lists
+.get 1start-lists/{list}
+.lines 3*
+.hold +3*
+.go_on +3*
+.stop +3*
+.file 3*
 approvals.asked_often 1* boua
 runs.rows 1runs/*
 run_files.list 1run-files

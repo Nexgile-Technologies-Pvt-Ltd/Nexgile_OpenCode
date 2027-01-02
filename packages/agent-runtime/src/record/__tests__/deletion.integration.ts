@@ -228,6 +228,9 @@ async function judged({ areaId, runId, caseId }: RunScope, reason: string, why: 
   const desk = new DangerDesk({ store, clock: w.clock, keys: w.keys })
   for (const { id, runId: of } of (await desk.list(areaId, { state: 'open', after: null, limit: 50 })).reports) if (of === runId) await desk.decide(areaId, id, { was: 'open', state: 'looked_after', note: 'I have called Kay Lamont.' }, { kind: 'person', id: 'sam' })
   // somebody has looked at it again and wrote what they did (#2215)
+  const list = crypto.randomUUID()
+  await w.sql`insert into start_lists (area_id, id, name, start, package, workflow, made_by, made_at, in_their_name, columns, lines, state, since, next_at) values (${areaId}, ${list}::uuid, 'Letters of December', 'refunds.refund.by-hand', 'refunds', 'refund', 'sam', ${w.clock.now()}, false, '[]', 1, 'over', ${w.clock.now()}, ${w.clock.now()})`
+  await w.sql`insert into start_list_lines (area_id, list_id, line, state, run_id, tried_at) values (${areaId}, ${list}::uuid, 2, 'begun', ${runId}, ${w.clock.now()})`
   const recheck = crypto.randomUUID()
   await w.sql`insert into rechecks (area_id, id, name, why, made_by, made_at, chosen, runs) values (${areaId}, ${recheck}, 'Letters of December', 'The answers named a wrong day.', 'sam', ${at}, '{}', 1)`
   await w.sql`insert into recheck_runs (area_id, recheck_id, run_id, place, outcome, note, decided_by, decided_at) values (${areaId}, ${recheck}, ${runId}, 1, 'repaired', ${await closeWords(store.objects, { areaId, runId }, { recheck }, await readKey(), ABOUT.recheck)}, 'sam', ${at})`
@@ -361,6 +364,7 @@ async function fullRun(): Promise<RunScope> {
 
 /** The tables that hold what a run or a case did, with the column that leads there. */
 const TABLES: Record<string, string> = {
+  start_list_lines: 'x.run_id = $run',
   cases: 'x.id = $case',
   hidden_values: 'x.case_id = $case',
   case_classes: 'x.case_id = $case',
@@ -732,6 +736,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'run_news_unnumbered.*': 'as run_news, with the digest that the event has in the record and how it ended',
   'things_done.*': 'a digest with a key of the installation of what an action has worked on in another system, numbers and times: it goes after a day',
   'start_rounds.*': 'as things_done, of what the start is about',
+  'start_list_lines.*': 'of which line of a table it is the run: a number. What stood in the line is deleted when its run begins',
   'run_releases.*': 'which releases of other packages the run uses, and in our words why there is none',
   'run_webhooks.*': 'the address of the program that wants to hear of the run',
   'webhook_calls.*': 'which event a program was told of, and what its server answered: a number or a word of ours',
@@ -1150,7 +1155,7 @@ describe('the time that records stay', () => {
     const rows = await rowsOf(old)
     // of an event, only that it came: its message and its id are gone, and the line itself goes after 30 days (cleaning.ts)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'danger_places', 'danger_reports', 'event_arrivals', 'kept_entries', 'person_asks', 'recheck_runs', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_calls', 'agent_memory_entries', 'agent_memory_proposals', 'case_classes', 'case_signs', 'cases', 'danger_places', 'danger_reports', 'event_arrivals', 'kept_entries', 'person_asks', 'recheck_runs', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'start_list_lines', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, agent_memory_proposals: waiting, ...others } = rows
     expect([remembered, waiting]).toEqual([[expect.any(String)], [expect.any(String)]])

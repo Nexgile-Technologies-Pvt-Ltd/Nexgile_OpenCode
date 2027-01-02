@@ -98,6 +98,16 @@ export interface StartForm {
   examples: Array<{ id: string; title: string; input: Record<string, unknown> }>
 }
 
+/** What a start with one input would come to (`Starts.lookAt`). */
+export interface LookedAt {
+  /** What does not fit the workflow: `customer.country`, or an empty place when its case cannot be named for another reason. */
+  problems: Array<{ field: string; code: FieldCode }>
+  /** Of its case. Two inputs with the same one are one case. Null: it has problems. */
+  key: string | null
+  /** The case has its run already. */
+  isThere: boolean
+}
+
 export type StartResult =
   /** `isNew: false`: the case has this run already, and nothing was started. */
   | {

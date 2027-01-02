@@ -9,7 +9,7 @@ import { PROMISE_LISTS, PROMISE_STATES, talkersOfRuns } from '@nexgile/agent-run
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, cursorOf, Day, Time } from '../http/fields.ts'
+import { cursorOf, Day, Time, UuidCursor } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
@@ -83,7 +83,7 @@ export const promiseRoutes = [
     who: READERS,
     feature: FEATURE,
     summary: 'The days that somebody outside counts on: what agents have promised ("A colleague will call you on Friday"), and what letters want of us ("If we do not hear from you by 12 January"). `nobody`: nothing was done since in the same case, or the case waits for a person. `held`: a run of the case is at work, or something was done. `over`: a person has decided. The nearest day first, 50 at a time.',
-    query: z.object({ list: z.enum(PROMISE_LISTS).default('nobody'), /** `us`: what agents have promised. `them`: what a letter wants by a day. Left out: both. */ of: z.enum(['us', 'them']).optional(), after: Cursor.optional() }),
+    query: z.object({ list: z.enum(PROMISE_LISTS).default('nobody'), /** `us`: what agents have promised. `them`: what a letter wants by a day. Left out: both. */ of: z.enum(['us', 'them']).optional(), after: UuidCursor.optional() }),
     answer: z.object({
       promises: z.array(z.object(Promised)),
       next: z.string().nullable(),

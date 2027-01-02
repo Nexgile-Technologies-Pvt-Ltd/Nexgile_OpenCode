@@ -110,6 +110,7 @@ import { scheduleCallRoutes } from './schedule-calls.ts'
 import { scheduleRoutes } from './schedules.ts'
 import { signInRoutes } from './sign-in.ts'
 import { sourceRoutes } from './sources.ts'
+import { startListRoutes } from './start-lists.ts'
 import { startRoutes } from './starts.ts'
 import { helpDoorRoutes } from './help-doors.ts'
 import { heldCaseRoutes } from './held-cases.ts'
@@ -250,6 +251,7 @@ export const ROUTES: readonly Route[] = [
   ...runRoutes,
   ...findRunRoutes,
   ...recheckRoutes,
+  ...startListRoutes,
   ...askedOftenRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,

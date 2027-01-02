@@ -46,6 +46,7 @@ import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
 import type { RecheckDesk } from '@nexgile/agent-runtime/rechecks'
+import type { StartListDesk } from '@nexgile/agent-runtime/start-lists'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { ReadingTests } from '@nexgile/agent-runtime/recognition'
 import type { RingPages } from './page-reading/part.ts'
@@ -338,6 +339,8 @@ export interface Runtime {
   readonly caseTests: CaseTestDesk
   /** Many of them in one go (EVA-6). */
   readonly caseSets: CaseSetDesk
+  /** A run for each line of a table. */
+  readonly startLists: StartListDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */

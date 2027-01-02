@@ -54,6 +54,8 @@ const LISTS = {
   // --- Work on runs ------------------------------------------------------------------------------------------------------------------------------
   qualityRounds: (part) => part`exists (select 1 from quality_rounds w where w.area_id = a.id and w.state = 'working')`,
   caseSets: (part) => part`exists (select 1 from case_sets w where w.area_id = a.id and w.state in ('making', 'agreed'))`,
+  // one that waits for somebody is ended after a month
+  startLists: (part, now) => part`exists (select 1 from start_lists w where w.area_id = a.id and ((w.state = 'going' and w.next_at <= ${now}) or (w.state = 'held' and w.since < ${now}::timestamptz - interval '30 days')))`,
   runFiles: (part) => part`exists (select 1 from run_files w where w.area_id = a.id and w.state in ('waiting', 'working'))`,
   runQuestions: (part, now) => part`exists (select 1 from run_questions w where w.area_id = a.id and w.state = 'works' and w.taken_until <= ${now})`,
   budgetRests: (part) => part`exists (select 1 from budget_rests w where w.area_id = a.id)`,

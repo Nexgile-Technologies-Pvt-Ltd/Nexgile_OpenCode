@@ -14,6 +14,7 @@ export { type InsideOf, nameOfPage, type Paper, paperOf } from './whole/papers.t
 export { type AboutFile, NOTHING_ABOUT, type WholeFile } from './whole/read-whole.ts'
 export { CHANGED_THERE, isTable, LOST, NO_FILES_HERE, NO_TABLE, NOT_GIVEN, notRead, type RowsOrder, sheetOfText } from './whole/table.ts'
 export type { LinesOfFile, LinesOrder } from './whole/lines.ts'
+export type { StartCell, StartLine, StartSheet, StartTableOrder, StartTableRead } from './whole/start-table.ts'
 export type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'
 export type { FoundSheet, TablesOfFile, TablesOrder } from './whole/tables.ts'
 export { LEFT_OUT, type NoteCode } from './whole/said.ts'

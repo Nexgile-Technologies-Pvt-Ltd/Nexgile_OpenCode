@@ -95,7 +95,7 @@ const Webhook = z.strictObject({
 })
 
 /** Which starts a caller may use. Null: every one. The others are open to a person by a role that the start itself names (`open_to`), never to an access key. */
-function openFor(caller: Caller, area: string): readonly string[] | null {
+export function openFor(caller: Caller, area: string): readonly string[] | null {
   const roles = rolesOf(caller, area)
   if (isProgramKey(caller) || MAY_START.some((role) => roles.has(role))) return null
   if (caller.kind !== 'person') throw new HttpError('forbidden', `This needs the role ${MAY_START.join(' or ')} in this area.`)
