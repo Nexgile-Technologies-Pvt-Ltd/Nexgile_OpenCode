@@ -9915,6 +9915,7 @@
   "dataAnswer.says.nobodys": "Ce qui n’a pas de {{of}} n’apparaît pas ici : {{values}}.",
   "dataAnswer.says.noneInAYear": "« {{of}} » n’a aucune ligne des 12 derniers mois (« {{field}} »), donc rien de plus récent n’est compté ici.",
   "dataAnswer.says.noneInAYearSeen": "Parmi les lignes de « {{of}} » que vous pouvez voir, aucune ne date des 12 derniers mois (« {{field}} »), donc rien de plus récent n’est compté ici.",
+  "dataAnswer.says.notNamed": "Votre question dit « {{said}} », et ce qui a été compté ne le nomme pas. Vérifiez comment le comptage a été fait avant d’utiliser ce nombre.",
   "dataAnswer.says.notOfTime": "La question nomme {{time}}, et ce nombre ne correspond pas à ce moment. Il compte ce qui existe actuellement.",
   "dataAnswer.says.notSeen": "Lorsqu’une ligne de « {{of}} » n’a pas de « {{partner}} » ici, il peut y en avoir une que vous ne voyez pas : vous ne voyez qu’une partie des lignes de « {{partner}} ».",
   "dataAnswer.says.notTheSame": "Toutes les lignes comptent dans {{every}}, et seules celles que vous pouvez voir comptent dans {{some}}. Elles ne portent donc pas sur la même chose, et ce qui est calculé à partir des deux peut être faux.",

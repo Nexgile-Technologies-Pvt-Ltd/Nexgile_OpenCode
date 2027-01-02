@@ -1,7 +1,7 @@
 /** What an answer says beside its rows, for whoever reads it (ACR-6): in the language of the app, without what only an agent has to hear, and nothing twice on a card. */
 import { describe, expect, it } from 'bun:test';
 import { resolve } from 'node:path';
-import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
+import { databaseHides, databaseMayHide, databaseShows, isBesideNote, isKnownNote, neverLeftOut, neverThere, noLineFor, notNamed, noteInWords, notesForReaders, notesInWords, notOfTime, onlyOne } from '../answer-notes.ts';
 import { makeAnswer } from '../answer.ts';
 import { type AnswerMissing, type AnswerNotCounted, missingText, missingWords, notCountedInWords, notCountedText, restsInWords } from '../missing.ts';
 
@@ -68,6 +68,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [notOfTime('2024, 2025'), 'The question names 2024 and 2025, and this number is not of that time. It counts what is there now.'],
   [neverThere('Product names', 'L-20', 'Name'), 'Nothing in “Product names” has “L-20” as “Name”. That is why it counts to 0.'],
   [neverLeftOut('Order', 'cancelled', 'Status'), 'Nothing in “Order” has “cancelled” as “Status”. So leaving it out changed nothing.'],
+  [notNamed('L-20'), 'Your question says “L-20”, and what was counted does not name it. Look at how it was counted before you use this number.'],
   [noLineFor(['Birch Trade', 'Oak, Ash and Sons']), 'Nothing was found for Birch Trade and Oak, Ash and Sons.'],
   ['Nothing was found for "2026-12-01".', 'Nothing was found for 2026-12-01.'],
   ['Nothing was found for 1363 of 1461 from "2023-01-01" to "2026-12-31", so they have no line.', 'From 2023-01-01 to 2026-12-31, 1,363 of 1,461 have no line, because nothing was found for them.'],

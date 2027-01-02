@@ -8973,6 +8973,7 @@
   "dataAnswer.says.nobodys": "没有 {{of}} 的内容不会显示在这里：{{values}}。",
   "dataAnswer.says.noneInAYear": "“{{of}}”在最近 12 个月内没有行（“{{field}}”），因此这里不统计更新的内容。",
   "dataAnswer.says.noneInAYearSeen": "在你能看到的“{{of}}”各行中，最近 12 个月内没有行（“{{field}}”），因此这里不统计更新的内容。",
+  "dataAnswer.says.notNamed": "你的问题里说“{{said}}”，但统计的内容并没有指明它。使用这个数字前，请先看看它是怎么统计的。",
   "dataAnswer.says.notOfTime": "问题提到的是 {{time}}，而这个数字不属于那个时间。它统计的是现在的情况。",
   "dataAnswer.says.notSeen": "如果“{{of}}”的某一行在这里没有“{{partner}}”，可能有一行你看不到：你只能看到“{{partner}}”的部分行。",
   "dataAnswer.says.notTheSame": "{{every}} 计入所有行，{{some}} 只计入你能看到的行。因此两者说的不是同一批数据，由两者算出的结果可能有误。",

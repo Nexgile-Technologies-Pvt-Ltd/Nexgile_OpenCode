@@ -10,7 +10,7 @@ import type { OrgTx } from '@nexgile/db'
 import { DATA_LIMITS, DATA_REASONS, type DataAnswerCard, type DataAnswerLook, type DataNoAnswer, type DataReason } from '@nexgile/platform-client'
 import { bytesOf, sourcesOf, usdOf } from '@nexgile/shared/databases'
 import { ANSWER_LIMITS, type AnswerCard, type AnswerSource, makeAnswer } from '@nexgile/shared/databases/answer'
-import { notOfTime, onlyOne } from '@nexgile/shared/databases/answer-notes'
+import { notNamed, notOfTime, onlyOne } from '@nexgile/shared/databases/answer-notes'
 import { isInTime } from '@nexgile/shared/databases/answer-words'
 import { yearOverIn } from '@nexgile/shared/databases/model-words'
 import { NO_NUMBER, notesNow, whyNoAnswer } from '../../data-connections/answers.ts'
@@ -114,7 +114,8 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   if (isCount && look.unit !== null && isInCurrency(look.unit)) return { no: { why: 'other', message: ROWS_ARE_NO_AMOUNT(look.unit, asked.answer.rows.length) }, isForModel: true }
   if (isNoCount(asked, isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true }
   if (checked && isNoCount(checked, other?.isCount)) return { no: { why: 'other', message: TOO_MANY }, isForModel: true, isOfCheck: true }
-  const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, notes: asked.answer.notes, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
+  const numbers = asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [id] : []))
+  const stands = await whatStandsThere(env, asking, { query: asked.question.question, asking: look.question, numbers, notes: asked.answer.notes, seen }, (small) => lookInMap(env, asking, { title: `${title} (what stands there)`, query: small }, signal))
   const beside = isCount ? null : numbersBeside(asked.answer, look, query, isAgain)
   const byName = withNames(look, asked, checked)
   const named = { ...(isCount ? { ...look, valueColumn: HOW_MANY, labelColumn: null, seriesColumn: null, row: 'last' as const } : byName), checkColumn: checked && (other?.isCount ? HOW_MANY : byName.checkColumn) }
@@ -132,7 +133,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const shownOne = made.card.look?.valueColumn ?? null
   const at = isCount || beside !== null || shownOne === null ? -1 : columns.findIndex(({ title }) => title === shownOne)
   const others = at < 0 ? [] : columns.filter(({ from, title, kind }) => !('key' in from) && (kind === 'number' || kind === 'whole') && title !== shownOne)
-  const [days, numbers] = [daysOf(asked.answer), asked.question.uses.flatMap(({ kind, id }) => (kind === 'number' ? [id] : []))]
+  const days = daysOf(asked.answer)
   const isZero = made.card.kind === 'number' && Number(made.card.value) === 0
   if (isZero) {
     const begins = await beginsLater(env, asking, { title, question: asked.question.question, numbers, days }, signal)
@@ -141,7 +142,7 @@ export async function askMapForAnswer(env: DataEnv, asking: AskingMap, { title, 
   const over = isOfSomeTime(query) ? null : yearOverIn(look.question, new Date(env.now()).toISOString())
   const never = isZero ? await neverThere(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal)) : []
   const leftIn = isZero ? [] : await neverLeft(env, asking, asked.question.question, (small) => lookInMap(env, asking, { title: `${title} (what its words are)`, query: small }, signal))
-  const says = [...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...stands.named.map((one) => one.says)]
+  const says = [...(stands.unsaid === null ? [] : [notNamed(stands.unsaid)]), ...(others.length > 0 ? [onlyOne(called(columns[at]!), others.map(called))] : []), ...(over === null ? [] : [notOfTime(over)]), ...never, ...leftIn, ...withoutLine(query, asked.answer), ...stands.named.map((one) => one.says)]
   // the sources say it with their names before it, and the card says it as of one source (ACR-5)
   const card = { ...(isCount || beside !== null ? made.card : withTheRest(made.card, columns, source.rows.rows)), ...(says.length > 0 && { says: [...says, ...(made.card.says ?? [])].slice(0, 20) }), connection: made.card.connection.slice(0, 200), ...(part.length > 0 && { ownRows: true as const }) } as DataAnswerCard
   // a page that asks again finds the same row, and puts its numbers below each other again

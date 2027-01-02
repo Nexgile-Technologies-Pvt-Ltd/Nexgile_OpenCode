@@ -8973,6 +8973,7 @@
   "dataAnswer.says.nobodys": "{{of}}がないものはここに表示されません: {{values}}。",
   "dataAnswer.says.noneInAYear": "「{{of}}」に過去 12 か月の行はありません（「{{field}}」）。そのため、より新しい内容はここでは数えません。",
   "dataAnswer.says.noneInAYearSeen": "閲覧できる「{{of}}」の行に過去 12 か月の行はありません（「{{field}}」）。そのため、より新しい内容はここでは数えません。",
+  "dataAnswer.says.notNamed": "質問には「{{said}}」とありますが、集計結果にはその名前がありません。この数値を使う前に、集計方法を確認してください。",
   "dataAnswer.says.notOfTime": "質問は{{time}}を挙げていますが、この数値はその時点のものではありません。現在あるものを数えた値です。",
   "dataAnswer.says.notSeen": "「{{of}}」の行にここで「{{partner}}」がない場合、見えないだけの行がある可能性があります。「{{partner}}」の行は一部しか見えていません。",
   "dataAnswer.says.notTheSame": "{{every}} ではすべての行を数え、{{some}} では見える行だけを数えます。対象が同じではないため、両方から計算した結果が誤っている可能性があります。",

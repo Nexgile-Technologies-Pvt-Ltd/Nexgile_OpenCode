@@ -9915,6 +9915,7 @@
   "dataAnswer.says.nobodys": "Ciò che non ha {{of}} non è mostrato qui: {{values}}.",
   "dataAnswer.says.noneInAYear": "«{{of}}» non ha righe degli ultimi 12 mesi («{{field}}»), quindi qui non viene conteggiato nulla di più recente.",
   "dataAnswer.says.noneInAYearSeen": "Tra le righe di «{{of}}» che puoi vedere non ce n'è nessuna degli ultimi 12 mesi («{{field}}»), quindi qui non viene conteggiato nulla di più recente.",
+  "dataAnswer.says.notNamed": "La tua domanda dice «{{said}}», ma ciò che è stato conteggiato non lo nomina. Controlla come è stato conteggiato prima di usare questo numero.",
   "dataAnswer.says.notOfTime": "La domanda indica {{time}}, e questo numero non si riferisce a quel momento. Conta quello che c'è adesso.",
   "dataAnswer.says.notSeen": "Dove una riga di «{{of}}» non ha qui un «{{partner}}», può essercene una che non vedi: di «{{partner}}» vedi solo alcune righe.",
   "dataAnswer.says.notTheSame": "In {{every}} contano tutte le righe, in {{some}} solo quelle che puoi vedere. Quindi non parlano della stessa cosa, e ciò che si ricava da entrambe può essere sbagliato.",

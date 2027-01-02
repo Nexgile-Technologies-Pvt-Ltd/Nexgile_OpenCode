@@ -8,6 +8,7 @@ import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { AcrossAnswer } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
+import { notWritten } from './not-written.ts'
 import type { AskingMap } from './with-map.ts'
 
 /** So many columns are looked at for one answer, and no more: each is a question to a source. */
@@ -32,6 +33,8 @@ export interface StandsThere {
   named: Array<{ says: string; tell: string }>
   /** Kinds of which none is a word of the question: it may mean one of them in another language. */
   open: string[]
+  /** "L-20" and "14 days" that the question says, and neither the query nor a number of the company in it. Whoever asked heard it once, and the card says it when it stays so. */
+  unsaid: string | null
 }
 /** What was seen of a column. The same is not asked again when a model counts once more. */
 export type SeenThere = Map<string, readonly string[] | null>
@@ -42,18 +45,20 @@ const text = (value: string): string => `'${value.replaceAll("'", "''")}'`
 const areWords = (values: readonly string[]): boolean => values.length > 1 && values.every((value) => /\p{L}{3}/u.test(value))
 
 /** `asking`: what the person wrote. `ask` puts one small question. */
-export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: AskingMap, { query, asking, notes, seen }: { query: string; asking: string; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
+export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: AskingMap, { query, asking, numbers, notes, seen }: { query: string; asking: string; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
   const found = await env.db.withOrg(orgId, async (tx) => {
     const standing = await memberNow(tx, userId)
     if (!standing) return null
-    const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
-    const checked = checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1 })
+    const { askable, counting } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
+    const today = new Date(env.now()).toISOString().slice(0, 10)
+    const unsaid = notWritten(asking, query, counting.filter(({ kind, id }) => kind === 'number' && numbers.includes(id)).map(({ content }) => JSON.stringify(content)), today)?.said ?? null
+    const checked = checkQuestion(query, askable, { today, limit: 1 })
     if (!checked.ok) return null
     const left = wordsLeft(asking, query, checked.question, askable)
     const apart = wordsApart(asking, query, checked.question, askable)
-    return { amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    return { unsaid, amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { currencies: [], named: [], open: [] }
+  const all: StandsThere = { currencies: [], named: [], open: [], unsaid: found?.unsaid ?? null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {

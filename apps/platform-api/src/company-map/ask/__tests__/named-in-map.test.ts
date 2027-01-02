@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numberOfAll, onlyThrough, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -197,4 +197,29 @@ test('a span of days that begins with something the query never reads', () => {
   expect([begins('Days from the patient to the bill', 'days', ['bill', 'card'])[1], begins('Days from the card to the bill', 'days', ['bill', 'patient'])[1]]).toEqual([null, null])
   // no days are counted, nothing is meant that the map has, or it only names whose days these are
   for (const [question, unit] of [['Money from visits in May', 'EUR'], ['Bills after a visit', null], ['Days from May to June', 'days'], ['How many days does a patient wait for the bill of a visit?', 'days'], ['How many days until the visit?', 'days'], ['', 'days']] as const) expect(begins(question, unit, ['bill'])).toEqual([question, null])
+})
+
+test('a plain count of a table whose rows a number of the company counts finds that number', () => {
+  const tables = [
+    { name: 'patient', words: ['patient', 'Patient'], parts: ['person', 'card'] }, { name: 'person', words: ['person', 'Person in the practice'], parts: [] }, { name: 'card', words: ['card'], parts: [] }, { name: 'visit', words: ['visit'], parts: [] }, { name: 'room', words: ['room'], parts: [] },
+  ]
+  const told = `## visit: Visit
+- patient_no (text; show, join): Patient.
+Numbers of the company:
+- new_patients (in patients): New patients. Who came for the first time.
+- patients (in patients): Patients. Whoever came in the last two years. It is count_different(patient_no) of the rows with not is_test.
+- visits: Visits. It is count() of the rows with not is_cancelled, by came_on.
+## room: Room
+Numbers of the company:
+- rooms: Rooms. It is count(), and it has no day of its own.`
+  const all = (query: string) => numberOfAll(told, tables, query)
+  for (const query of ['SELECT count(*) AS how_many FROM patient', 'select count(distinct p.card_no) n from person p where not p.is_test', "SELECT count(*) FROM patient WHERE region = 'North'"]) expect([query, all(query)?.name]).toEqual([query, 'patients'])
+  expect(all('SELECT count(*) AS n FROM person')).toEqual({ table: 'person', title: 'Patients', name: 'patients', line: expect.stringMatching(/^patients \(in patients\): Patients\. Whoever .* not is_test\.$/) })
+  expect(all('SELECT count(*) AS n FROM visit')?.name).toBe('visits')
+  // the number counts just these rows
+  expect(all('SELECT count(*) AS n FROM room')).toBeNull()
+  // rows chosen over another table, a list, something else, and a table that the map does not have
+  for (const query of ['SELECT count(*) FROM patient p WHERE EXISTS (SELECT 1 FROM visit v WHERE v.patient_no = p.no)', 'SELECT count(*) FROM patient p JOIN visit v ON v.patient_no = p.no', 'SELECT region, count(*) FROM patient GROUP BY region', 'SELECT sum(fee) FROM visit', 'SELECT count(*) FROM doctor', 'SELECT patients FROM patient', ''])
+    expect([query, all(query)]).toEqual([query, null])
+  expect(numberOfAll('', tables, 'SELECT count(*) FROM patient')).toBeNull()
 })

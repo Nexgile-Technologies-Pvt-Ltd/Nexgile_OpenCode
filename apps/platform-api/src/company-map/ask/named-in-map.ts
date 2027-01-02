@@ -77,6 +77,31 @@ export function numberAsked(told: string, question: string): string | null {
   return null
 }
 
+/** `SELECT count(*) AS n FROM client c`, with or without conditions, and nothing beside it. */
+const PLAIN_COUNT = /^\s*select\s+count\s*\(\s*(?:\*|distinct\s+[\w".]+)\s*\)(?:\s+(?:as\s+)?[\w"]+)?\s+from\s+"?([\p{L}\p{N}_]+)"?(?!.*\b(?:join|exists|group\s+by|having|select)\b)/isu
+/**
+ * "Combien de clients avons-nous ?" counted as all rows of a table called "client", where the company has a number "Customers" that says who is one: in another language than that of the map, no word of
+ * the question leads there. Of a table, or of the thing that it is a part of. Null: something else is counted, or no number is called like what it counts, or it
+ * counts the same.
+ */
+export function numberOfAll(told: string, tables: readonly TableNames[], query: string): { table: string; title: string; line: string; name: string } | null {
+  const table = PLAIN_COUNT.exec(query)?.[1]
+  const own = tables.find(({ name }) => name.toLowerCase() === table?.toLowerCase())
+  if (own === undefined) return null
+  const called = tables.filter(({ name }) => wholeOf(tables, own.name).includes(name)).flatMap(({ words }) => words.map(wordsOf).filter((all) => all.length === 1).map(([only]) => only!))
+  let [isNumber, of] = [false, '']
+  for (const line of told.split('\n')) {
+    of = /^## ([\p{L}\p{N}_]+)/u.exec(line)?.[1] ?? of
+    if (!line.startsWith('- ')) { isNumber = line.startsWith('Numbers of the company'); continue }
+    // all rows of this table are what was counted
+    if (of === own.name && / It is count\(\)(?! of the rows with)/.test(line)) continue
+    const [, name, , title] = (isNumber && /^- ([\p{L}\p{N}_]+)(?: \(in ([^)]*)\))?: ([^.]{1,200})\./u.exec(line)) || []
+    const words = wordsOf(title ?? '')
+    if (name !== undefined && words.length === 1 && called.some((one) => isSame(one, words[0]!))) return { table: own.name, title: title!, line: line.slice(2), name }
+  }
+  return null
+}
+
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
 export function askedAbout(tables: readonly TableNames[], question: string): string | null {
   const said = wordsOf(question)

@@ -48,6 +48,13 @@ describe('a page over two sources', () => {
     expect(await k.a.x.audits(k.a.crm.id)).toContainEqual(expect.objectContaining({ action: 'data.page_kept', outcome: 'success', details: { connection: 'CRM', sources: 2, page: page.id, opens_with: 'again' } }))
   })
 
+  test('says each time that what the question names is not in what was counted', async () => {
+    const page = await k.keep({ look: { ...LOOK, question: 'What was the turnover with C-20 last month?' } })
+    const says = 'The question says "C-20", and what was counted never names it.'
+    expect(page.kept.says).toContain(says)
+    expect((await k.open(page.id)).card.says).toContain(says)
+  })
+
   test('is found beside the pages of one database, by its title and by the name of each of its sources', async () => {
     const page = await k.keep()
     expect(await list(k.a.editor)).toEqual([page.id])

@@ -712,15 +712,22 @@ describe('a model that gives up before it has tried', () => {
     const [all, one] = ['', ` WHERE c.account_no = '${accountNo(20)}'`].map((where) => withMap({ query: `SELECT turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no${where}` }))
     const ofOne = euros(INVOICES.filter(({ customer }) => customer === 20).reduce((sum, { cents }) => sum + cents, 0))
     model.reset(first([all!], [one!]))
-    expect((await ask('What is the turnover of C-20?')).answer!.card).toMatchObject({ value: ofOne })
+    const named = (await ask('What is the turnover of C-20?')).answer!.card!
+    expect([named.value, named.says ?? []]).toEqual([ofOne, []])
     expect(told()).toContain('The question says "C-20", and query never uses it: it counts everything, also what is outside of "C-20". Write it into WHERE too, as a value of the column that has it.')
     model.reset(first([one!]))
     expect((await ask('Turnover of customer C-20, please')).answer!.card).toMatchObject({ value: ofOne })
     expect(model.asked).toHaveLength(1)
-    // who stays with it is taken at its word, and is not told twice
+    // who stays with it is not told twice, and the card says it: the number can be the one of everything
     model.reset(first([all!], [all!]))
-    expect((await ask('What is the turnover of complaints that came within 14 days?')).answer!.card).toMatchObject({ value: ALL })
+    const stays = (await ask('What is the turnover of complaints that came within 14 days?')).answer!.card!
+    expect(stays).toMatchObject({ value: ALL })
+    expect(stays.says![0]).toBe('The question says "14 days", and what was counted never names it.')
     expect(told()).toContain('The question says "14 days", and query never uses it: it counts everything, also what is outside of "14 days". Write it into WHERE too: between two days of a row it is days_between(first_day, last_day) <= 14, and up to today during(\'last 14 days\'). When query has it in other words')
+    // the same words again cost no model, and the card still says it
+    model.reset()
+    expect((await ask('What is the turnover of complaints that came within 14 days?')).answer).toMatchObject({ isAgain: true, card: { value: ALL, says: [stays.says![0]] } })
+    expect(model.asked).toHaveLength(0)
   })
   test('hears once that its number is of complaints, where it says itself that customers are counted', async () => {
     await w.write('number/received', { title: 'Received', object: 'complaint', formula: 'count()', unit: 'complaints' })
@@ -737,6 +744,21 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([withMap({ query: 'SELECT received FROM complaint', unit: 'complaints' })]))
     expect((await ask('How many complaints are there?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length) })
     expect(model.asked).toHaveLength(1)
+  })
+  test('hears once that the company has a number for how many customers there are, in whatever language somebody asks', async () => {
+    await w.write('number/customers', { title: 'Customers', description: 'Whoever we deliver to in the North.', object: 'account', formula: 'count()', where: "region == 'North'", unit: 'customers' })
+    await w.approve('number/customers')
+    // over since yesterday: the tests behind this one count customers by hand
+    onTestFinished(async () => { await w.change('number/customers', { valid: { from: '2026-01-01', until: new Date(w.x.w.clock.now - 86_400_000).toISOString().slice(0, 10) } }) })
+    const [byHand, own] = ['SELECT count(*) AS n FROM account', 'SELECT customers FROM account'].map((query) => withMap({ query, no_check: 'One way.', unit: 'customers' }))
+    const north = Array.from({ length: CUSTOMERS }, (_, at) => regionOf(at + 1)).filter((region) => region === 'North').length
+    model.reset(first([byHand!], [own!]))
+    expect((await ask('Combien de clients avons-nous ?')).answer!.card).toMatchObject({ value: String(north), checkedNumber: 'customers' })
+    expect(told()).toContain('query counts the rows of account by hand, and the company has a number for how many Customers there are: customers')
+    // whoever means each row of it stays with it, and hears it once
+    model.reset(first([byHand!], [byHand!]))
+    expect((await ask('Combien de clients avons-nous en tout ?')).answer!.card).toMatchObject({ value: String(CUSTOMERS) })
+    expect(model.asked).toHaveLength(2)
   })
   test('hears once that its number is no money, where the question asks for euros', async () => {
     const complaints = withMap({ query: 'SELECT count(*) AS n FROM complaint', no_check: 'One way.', unit: 'complaints' })
@@ -869,6 +891,9 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([day], [withMap({ query: "SELECT lately FROM invoice WHERE during('last 90 days')", row: 'last' })]))
     expect((await ask('How many bills are sent lately?')).answer).toMatchObject({ result: 'card' })
     expect(told()).toContain('lately counts over 90 days, as its sentence says, and query asks for a single day')
+    // the 90 days stand in the sentence of the number, so what was counted names them
+    model.reset(first([withMap({ query: 'SELECT lately FROM invoice', row: 'last' })], [withMap({ query: 'SELECT lately FROM invoice', row: 'last' })]))
+    expect(JSON.stringify((await ask('How many bills were sent in the 90 days before today?')).answer!.card!.says ?? [])).not.toContain('never names it')
     // a span of days is what it asks for, and a number without such a sentence has any day
     for (const [at, query] of ["SELECT lately FROM invoice WHERE during('2026-10-01 to 2026-12-15')", "SELECT turnover FROM invoice WHERE during('2026-12-15')"].entries()) {
       model.reset(first([withMap({ query, row: 'last' })], [withMap({ query, row: 'last' })]))
