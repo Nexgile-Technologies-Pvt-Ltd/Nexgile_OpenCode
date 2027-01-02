@@ -1808,7 +1808,7 @@ message Approval {
   message Unfinished {
     repeated string path = 1;
     // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters, promised,
-    // for_colleagues, known, signed, human, not_attached, form_of_you.
+    // for_colleagues, known, signed, human, not_attached, form_of_you, wrong_amount.
     string kind = 2;
     string written = 3;
     optional string read = 4;
@@ -1816,6 +1816,8 @@ message Approval {
     optional string language = 6;
     repeated string theirs = 7;
     optional bool in_field = 8;
+    // One of: without_tax, in_cents, other_currency.
+    optional string amount_is = 9;
   }
 
   message Papers {

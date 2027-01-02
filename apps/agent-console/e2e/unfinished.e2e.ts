@@ -321,6 +321,44 @@ test('whoever is asked reads what in the letter is for colleagues, with where th
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'for_colleagues', read: 'do not tell customers', inField: false }, { kind: 'for_colleagues', read: 'purchase_price', inField: true }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })
 
+test('whoever is asked reads that the tax is not in the amount, with the field and the right one, and writes it', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Dear Anna,\n\nyour lamp has come back to us. You get 84.03 euros back within five days.\n\nKind regards\nYour lamp shop'
+  const unfinished = [{ kind: 'wrong_amount', path: '/text', written: '84.03 euros', amountIs: 'without_tax', read: 'net_amount', is: '100.00 EUR' }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-10', title: 'Write to the customer L-10', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  const title = main.getByText('An amount is another one than it says', { exact: true })
+  await expect(title).toBeVisible()
+  await expect(main.getByText('text says “84.03 euros”. Where the agent has read it, the tax is not in it. That is the field “net_amount”. With the tax it is EUR 100.00.')).toBeVisible()
+  await expect(main.getByText('The text is not finished', { exact: true })).toHaveCount(0)
+  const change = main.getByRole('button', { name: 'Change the text' })
+  expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/right-amounts-desk.png`, fullPage: true })
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Ein Betrag ist ein anderer, als hier steht', { exact: true })).toBeVisible()
+  await expect(main.getByText('text sagt „84.03 euros“. Wo der Agent das gelesen hat, ist die Steuer nicht dabei. Das ist das Feld „net_amount“. Mit der Steuer sind es 100,00 EUR.')).toBeVisible()
+  await fits(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/right-amounts-phone.png`, fullPage: true })
+  await page.getByLabel('Sprache').selectOption('en')
+
+  await change.click()
+  const right = text.replace('84.03', '100.00')
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(main.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'wrong_amount', amountIs: 'without_tax', is: '100.00 EUR' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
+})
+
 test('whoever is asked reads that the letter is in German and the customer writes in Polish, and says no with the language', async ({ context, bench }) => {
   const role = `writers-${crypto.randomUUID().slice(0, 8)}`
   const text = 'Guten Tag Anna Nowak,\n\nIhre Lampe ist seit Montag unterwegs und kommt morgen bei Ihnen an. Bitte nennen Sie uns den номер, wenn sie nicht kommt.\n\nFreundliche Grüße\nIhr Lampenladen'

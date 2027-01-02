@@ -96,6 +96,7 @@ import { type AmountGiven, amountsIn, moneyIn } from './said-amounts.ts'
 import { lettersIn, SPEAKS_FOR, speaksForDetails, type SpeaksForFit, type SpeaksForLook, tellChanges, tellGivesAway, tellSpeaksFor } from '../speaks-for/index.ts'
 import { NOT_ATTACHED, notAttachedIn, type SeenNothing, seenNothingDetails, tellNotAttached, tellSeenNothing } from '../not-attached/index.ts'
 import { CONFIRMS_PROMISE, confirmedDetails, type ConfirmedFit } from './confirmed.ts'
+import { tellOfAmounts } from './told-of-amounts.ts'
 import { tellConfirmed } from './told-of-promises.ts'
 import { asTexts, colleaguesDetails, FOR_COLLEAGUES, forTheOneWhoDecides, type InTheLetter, tellOfColleagues } from './for-colleagues.ts'
 import { asUnfinished, OF_SOMEBODY_ELSE, type OfOthers, othersDetails, tellOfOthers } from './of-others.ts'
@@ -126,6 +127,7 @@ import { type PhonesOfAction, phonesFrom } from '../telephones/index.ts'
 import { addressesRefused, asMeant } from './recipients.ts'
 import { languageRefused } from './their-language.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
+import { amountsAsTexts, amountsDetails, type AmountsOfAction, WRONG_AMOUNT } from './right-amounts.ts'
 import { isSignInRefused } from './sign-ins.ts'
 import { type AsksFirst, type Asking, type Back, errorName, NO_SUCH_FILE, type NotSeen, personOf, type Seen, type SentLetter, Systems, writeWithinMs } from './systems.ts'
 import { givenToUndo } from './undo-input.ts'
@@ -304,6 +306,7 @@ interface Odd {
   speaksFor: SpeaksForFit | null
   papers: FoundPapers | null
   promised: PromisedFit | null
+  amounts: AmountsOfAction | null
   otherDay: OfAnotherDay | null
   cameIn: CameInFit | null
   appointment: AskedAppointment | null
@@ -855,13 +858,14 @@ export class Gateway implements ActionGateway {
     // a text that nobody has finished. Whoever was asked has read the same
     const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, dayOf(this.parts.clock.now(), who.timeZone), request.nowhere)) ?? []) : []
     // what an agent hears before a person is asked, all of it at once. Whoever was asked has the last word about the same
-    const { several, ofOthers, inside, confirmed, seenNothing, speaksFor, papers, promised, otherDay, cameIn, appointment, asksFirst, inLanguage, ahead, cut, told } = await this.odd(p, tool, input, who, documents, phones.unread, own)
+    const { several, ofOthers, inside, confirmed, seenNothing, speaksFor, papers, promised, amounts, otherDay, cameIn, appointment, asksFirst, inLanguage, ahead, cut, told } = await this.odd(p, tool, input, who, documents, phones.unread, own)
     if (told.length > 0) throw allAtOnce(cut ? [...told, cut] : told)
     const asksSeveral = several !== null && (several.asks || request.approvalId !== undefined)
     const asksPromised = promised !== null && (promised.asks || request.approvalId !== undefined)
     if (ofOthers) unfinished.push(...asUnfinished(ofOthers))
     if (inside) unfinished.push(...forTheOneWhoDecides(inside))
     if (confirmed) unfinished.push(...confirmed.all)
+    if (amounts) unfinished.push(...amountsAsTexts(amounts.all))
     if (seenNothing?.isForPerson) unfinished.push(...seenNothing.all)
     // words of its texts that are right only for some days, such as "tomorrow"
     const moving = p.undoes === null ? await this.moving(p, tool, input, who.timeZone) : null
@@ -1586,16 +1590,17 @@ export class Gateway implements ActionGateway {
   }
 
   /** `ActionGateway.wrongForReader`. Whoever cannot be asked now is asked when the action is. */
-  async wrongForReader({ scope, tool: ref, input, agentId, observationIds }: Parameters<NonNullable<ActionGateway['wrongForReader']>>[0]): Promise<UnfinishedText[]> {
+  async wrongForReader({ scope, tool: ref, input, agentId, observationIds, chosenByAi }: Parameters<NonNullable<ActionGateway['wrongForReader']>>[0]): Promise<UnfinishedText[]> {
     const { run, release } = await this.begin(scope)
     const tool = release.tool(ref)
     if (tool?.kind !== 'action') return []
     const by = { kind: 'workflow', id: run.workflowId } as const
-    const request: ActionRequest = { scope, requestKey: '', tool: ref, input, agentId: null, forPerson: null, observationIds, aiWords: true }
+    const request: ActionRequest = { scope, requestKey: '', tool: ref, input, agentId: null, forPerson: null, observationIds, aiWords: true, ...(chosenByAi && { chosenByAi }) }
     const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal: undefined, first: null, accounts: new Map(), isLook: true }
     const inside = await this.forColleagues(passage, tool, { value: input, shown: input }, agentId)
     const spoken = await this.speaksFor({ ...passage, request: { ...request, agentId } }, tool, { shown: input })
-    return [...(spoken?.fit?.given ?? []).map(({ path, written, whose }): UnfinishedText => ({ kind: 'of_another', path, written, ...(whose && { read: whose }) })), ...(await this.inTheirLanguage(passage, tool, { value: input, shown: input }, agentId)), ...(inside ? asTexts(inside.all) : [])]
+    const amounts = await this.rightAmounts(passage, tool, { value: input, shown: input }, this.moneyOfAi(passage, tool, { shown: input }), agentId)
+    return [...(spoken?.fit?.given ?? []).map(({ path, written, whose }): UnfinishedText => ({ kind: 'of_another', path, written, ...(whose && { read: whose }) })), ...(await this.inTheirLanguage(passage, tool, { value: input, shown: input }, agentId)), ...(inside ? asTexts(inside.all) : []), ...(amounts ? amountsAsTexts(amounts.all) : [])]
   }
 
   /** `ActionGateway.heardFirst`. Whatever else stands in the way of this action, such as a stop, the agent hears when it asks for it. */
@@ -1627,7 +1632,7 @@ export class Gateway implements ActionGateway {
    */
   private async odd(p: Passage, tool: PreparedAction, input: Pick<CheckedInput, 'value' | 'shown'>, who: Pick<Who, 'person' | 'timeZone'>, documents: DocumentReads, unread: readonly UnreadAddress[], claim: Claim | null): Promise<Odd> {
     const { request, run } = p
-    if (p.undoes !== null) return { several: null, ofOthers: null, inside: null, confirmed: null, seenNothing: null, speaksFor: null, papers: null, promised: null, otherDay: null, cameIn: null, appointment: null, asksFirst: [], inLanguage: [], ahead: [], cut: null, told: [] }
+    if (p.undoes !== null) return { several: null, ofOthers: null, inside: null, confirmed: null, seenNothing: null, speaksFor: null, papers: null, promised: null, amounts: null, otherDay: null, cameIn: null, appointment: null, asksFirst: [], inLanguage: [], ahead: [], cut: null, told: [] }
     const mayHear = request.agentId !== null && request.approvalId === undefined
     const first = new HeardFirst()
     const meant = { value: asMeant(input.value, unread), shown: asMeant(input.shown, unread) }
@@ -1657,6 +1662,9 @@ export class Gateway implements ActionGateway {
     const money = this.moneyOfAi(p, tool, input)
     const promised = money.length > 0 ? await this.saidPromised(p, money) : null
     if (promised?.asks && mayHear && !promised.isHeard) first.add(new Refused(ONLY_PROMISED, tellPromised(promised), promisedDetails(promised)))
+    // "84.03 euros back", and that is without the tax
+    const amounts = await this.rightAmounts(p, tool, meant, money)
+    if (amounts && mayHear && !amounts.isHeard) first.add(new Refused(WRONG_AMOUNT, tellOfAmounts(amounts.all), amountsDetails(amounts)))
     // a period, a price or a right out of terms that hold on other days than the one that the case is of
     const otherDay = await this.ofAnotherDay(p, tool, input, documents, who.timeZone)
     if (otherDay && mayHear && !otherDay.isHeard) first.add(new Refused(ANOTHER_DAY, tellOtherDay(otherDay.shown), detailsOfOtherDay(otherDay.shown)))
@@ -1676,7 +1684,7 @@ export class Gateway implements ActionGateway {
     if (cuts.length > 0 && !(await this.parts.keptBefore!.isTold(request.scope, request.requestKey, tool.id, fields))) {
       cut = new Refused(WOULD_BE_CUT, tellOfCut(cuts.map(({ field, by, letters, lastAt }) => ({ field, by: by!, letters, day: dayOf(lastAt, who.timeZone) }))), { action: tool.id, fields })
     }
-    return { several, ofOthers, inside, confirmed, seenNothing, speaksFor, papers, promised, otherDay, cameIn, appointment, asksFirst, inLanguage, ahead, cut, told: first.told }
+    return { several, ofOthers, inside, confirmed, seenNothing, speaksFor, papers, promised, amounts, otherDay, cameIn, appointment, asksFirst, inLanguage, ahead, cut, told: first.told }
   }
 
   /**
@@ -1841,7 +1849,7 @@ export class Gateway implements ActionGateway {
 
   /** The amounts of money that a model has given. What a step takes from a system or from its start, no model has chosen. */
   private moneyOfAi({ undoes, request: { agentId, chosenByAi = [] } }: Passage, tool: PreparedAction, input: Pick<CheckedInput, 'shown'>): AmountGiven[] {
-    if (undoes !== null || !this.parts.promised || (agentId === null && chosenByAi.length === 0)) return []
+    if (undoes !== null || (agentId === null && chosenByAi.length === 0)) return []
     return amountsIn(tool.input, input.shown).filter(({ field }) => agentId !== null || chosenByAi.includes(field))
   }
 
@@ -1940,6 +1948,16 @@ export class Gateway implements ActionGateway {
     return this.parts.forColleagues.look({
       scope, requestKey, tool, input: shown, value, observationIds, told: p.release.told(writer), isTheirs: this.isTheirs(p), isNamed: (address) => p.release.says(address), isAnswer: () => this.systems.answers(this.asking(p), tool),
       isVisitor: agentId !== null && p.release.forVisitors(agentId) !== null, isAnswered: approvalId !== undefined, ...(agentId === null && chosenByAi && { fields: chosenByAi }),
+    })
+  }
+
+  /** Amounts in its texts and in the money that it moves that are without the tax, in cents or in another currency where they were read (`RightAmounts`). */
+  private async rightAmounts(p: Passage, tool: PreparedAction, { value, shown }: Pick<CheckedInput, 'value' | 'shown'>, money: readonly AmountGiven[], writer = p.request.agentId): Promise<AmountsOfAction | null> {
+    const { scope, requestKey, agentId, observationIds, chosenByAi, approvalId } = p.request
+    if (!this.parts.rightAmounts || p.by.kind === 'person' || (writer === null && !chosenByAi?.length)) return null
+    return this.parts.rightAmounts.look({
+      scope, requestKey, tool, input: shown, value, money, observationIds, told: p.release.told(writer), isTheirs: this.isTheirs(p), isNamed: (address) => p.release.says(address), isAnswer: () => this.systems.answers(this.asking(p), tool),
+      isAnswered: approvalId !== undefined, ...(agentId === null && chosenByAi && { fields: chosenByAi }),
     })
   }
 

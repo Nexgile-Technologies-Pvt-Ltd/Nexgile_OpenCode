@@ -8,7 +8,7 @@ import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spe
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import { countryIn } from '@nexgile/agent-spec/telephones'
 import type { News } from '../came-again/index.ts'
-import type { ApprovalRequest, AskReason, Json, JsonObject, KeptHow, LetterDanger, OddPhone, PhoneReached, ShownBefore } from '../contracts/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject, KeptHow, LetterDanger, OddPhone, PhoneReached, ShownBefore, UnfinishedText } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import { endOf } from '../gateway/text-end.ts'
 import type { LimitLeft } from '../ledger/index.ts'
@@ -173,6 +173,10 @@ function keptLine({ field, how, by, times, lastAt }: NonNullable<ApprovalRequest
 const DAYS_OF_THE_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const DANGER_WORDS: Readonly<Record<LetterDanger, string>> = { hurt: 'somebody was hurt', gas: 'it smells of gas', fire: 'something burnt or burst', shock: 'somebody got an electric shock', could: 'something can hurt somebody', data: 'data came into the wrong hands' }
 type IsUnfinished = NonNullable<ApprovalRequest['unfinished']>[number]
+const AMOUNT_IS = { without_tax: 'without the tax', in_cents: 'in cents', other_currency: 'in another currency' } as const
+/** "Another amount than it says: text. “84.03 euros” is without the tax in the field “net_amount”. It is 100.00 EUR." */
+const wrongAmountLine = ({ path, written, read, is, amountIs = 'without_tax' }: Pick<UnfinishedText, 'path' | 'written' | 'read' | 'is' | 'amountIs'>): string =>
+  `Another amount than it says: ${line(path.slice(1))}. “${line(written)}” is ${AMOUNT_IS[amountIs]} ${read === undefined ? 'where the agent has read it' : `in the field “${line(read)}”`}.${is == null ? '' : ` ${amountIs === 'without_tax' ? 'With the tax it' : 'It'} is ${line(is)}.`}`
 const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) => string> = {
   gap: () => 'A gap that nobody has filled in', attachment: () => 'It speaks of an attachment, and nothing is attached', to_us: () => 'Said to whoever works with the agent, and not to whoever gets it',
   nowhere: () => 'It stands in nothing that the agent has read', salutation: () => 'Nothing that the agent has read says whether that is a man or a woman',
@@ -181,6 +185,7 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   of_another: () => 'It belongs to somebody who does not get this', for_colleagues: () => 'It is for colleagues, and somebody outside gets this',
   language: () => 'In another language than the one of whoever gets it', letters: () => 'In other letters than the rest of the text', promised: () => 'Only somebody who wants something says that this was promised',
   known: () => 'It asks for something that they have written already', signed: () => 'Signed by a name that stands in nothing that the agent has read', human: () => 'It says that a human being has written it, and an agent has', form_of_you: () => 'It says the wrong one of the two words for “you”',
+  wrong_amount: () => 'The agent has read this amount, and it is another one than it says',
   not_attached: () => 'It reads as if they had attached it, and nothing came with their letter',
 }
 
@@ -329,7 +334,11 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   if (request.cameIn) lines.push(...cameInLines(request.cameIn))
   if (request.appointment) lines.push(...appointmentLines(request.appointment))
-  for (const { kind, path, written, read, is, inField } of request.unfinished ?? []) {
+  for (const { kind, path, written, read, is, inField, amountIs } of request.unfinished ?? []) {
+    if (kind === 'wrong_amount') {
+      lines.push(wrongAmountLine({ path, written, read, is, amountIs }))
+      continue
+    }
     lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : kind === 'known' ? 'Asks for what they have written' : kind === 'signed' || kind === 'human' ? 'Who has written it' : kind === 'form_of_you' ? 'The wrong word for “you”' : kind === 'not_attached' ? 'Speaks of a file that did not come' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'signed' ? `Signed by whoever gets it: it begins with “${line(read)}”` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : kind === 'form_of_you' && inField ? `“${line(read)}” stands in the same text` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }
   if (request.papers && (request.papers.isMixed || request.papers.parts.length === 1)) {

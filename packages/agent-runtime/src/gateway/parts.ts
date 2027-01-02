@@ -28,6 +28,7 @@ import type { SaidAmounts } from './said-amounts.ts'
 import type { NightRests } from '../night-rest/index.ts'
 import type { Telephones } from '../telephones/index.ts'
 import type { Recipients } from './recipients.ts'
+import type { RightAmounts } from './right-amounts.ts'
 import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { LettersWithoutFile } from '../not-attached/index.ts'
@@ -432,6 +433,8 @@ export interface GatewayParts {
   ofOthers?: Pick<LettersOfOthers, 'look'>
   /** Without it, nobody hears that a letter to a customer holds what was read as a note for colleagues. */
   forColleagues?: Pick<LettersForColleagues, 'look'>
+  /** Without it, nobody hears that an amount is without the tax, in cents or in another currency where it was read. */
+  rightAmounts?: Pick<RightAmounts, 'look'>
   /** Out of which papers of a scan the values of an action are. Without it, nobody looks. */
   papers?: Pick<ValuesOfPapers, 'look' | 'left'>
   /** Without it, nobody hears that an amount stands only where somebody writes that we have promised it. */

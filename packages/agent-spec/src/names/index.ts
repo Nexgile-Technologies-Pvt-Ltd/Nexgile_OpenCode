@@ -57,3 +57,4 @@ export function isExchangeRate(column: string, beside: readonly string[]): boole
 }
 
 export { isUnitColumn, looksLikeUnits, measuredIn, namesAmount, namesItsUnit, unitColumnOf, unitInName } from './units.ts'
+export { DISCOUNT, GROSS, isTaxItself, NET, OF_TAX_DENSE, taxSaid } from './tax.ts'

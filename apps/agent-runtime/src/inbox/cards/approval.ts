@@ -127,9 +127,10 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
   const fromTo = (before: string, after: string): string => say('from_to', { before, now: after })
   const came = cameOnCard(view.cameAgain, writer)
   const openIn = (isOfThese: (one: ApprovalView['unfinished'][number]) => boolean): string[] =>
-    view.unfinished.filter(isOfThese).map(({ path, kind, written: there, read, is, language = '', theirs = [], inField }) => {
+    view.unfinished.filter(isOfThese).map(({ path, kind, written: there, read, is, language = '', theirs = [], inField, amountIs = 'without_tax' }) => {
       const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
       if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
+      if (kind === 'wrong_amount') return [say(`open_wrong_amount_${amountIs}`, words), ...(read === null ? [] : [say('open_wrong_amount_field', { read: written(read) })]), ...(is === null ? [] : [say(amountIs === 'without_tax' ? 'open_wrong_amount_with_tax' : 'open_wrong_amount_right', { is: rightAmount(is, writer) })])].join(' ')
       if (kind === 'for_colleagues' && read !== null) return say(inField ? 'open_for_colleagues_field' : 'open_for_colleagues_read', { ...words, read: written(read) })
       if (kind === 'form_of_you' && read !== null) return say(inField ? 'open_form_of_you_field' : 'open_form_of_you_read', { ...words, read: written(read) })
       return say(read === null ? `open_${kind}` : kind === 'of_another' ? 'open_of_another_read' : kind === 'known' ? 'open_known_read' : kind === 'signed' ? 'open_signed_read' : 'open_salutation_read', { ...words, read: written(read ?? ''), language: writer.languageName(language || 'und'), theirs: writer.either(theirs.map((one) => writer.languageName(one))) })
@@ -198,6 +199,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.speaksFor === null ? [] : [speaksForOnCard(view.speaksFor, writer)]),
       ...(view.promised === null ? [] : [promisedOnCard(view.promised, writer)]),
       ...openIn(({ kind }) => kind === 'promised'),
+      ...openIn(({ kind }) => kind === 'wrong_amount'),
       ...(view.otherDay === null ? [] : [otherDayOnCard(view.otherDay, writer)]),
       ...(view.notAttached === null ? [] : [notAttachedOnCard(view.notAttached, writer)]),
       ...openIn(({ kind }) => kind === 'not_attached'),
@@ -217,7 +219,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
-      ...openIn(({ kind }) => !['of_another', 'for_colleagues', 'promised', 'not_attached'].includes(kind)),
+      ...openIn(({ kind }) => !['of_another', 'for_colleagues', 'promised', 'not_attached', 'wrong_amount'].includes(kind)),
       ...view.farAbove.map(({ what, before, highest, half, since }) => {
         const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
@@ -262,6 +264,12 @@ function keptOnCard({ field, how, by, stays }: ApprovalView['keepsOtherwise'][nu
 }
 /** So much of the end shows where it is. */
 const LETTERS_OF_END = 30
+
+/** "100.00 EUR", as the language writes it. */
+function rightAmount(is: string, writer: CardWriter): string {
+  const [value = '', currency] = is.split(' ')
+  return currency === undefined ? writer.decimal(value) : writer.money({ value, currency })
+}
 
 /** It would change back what somebody has changed since. */
 function changedBackOnCard({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNullable<ApprovalView['putsBack']>, inputFields: Fields, writer: CardWriter): string[] {

@@ -141,6 +141,10 @@ Three customers are called Anna Miller, and the action names one of them. When n
 
 The agent has read the price that you pay yourself, or a note "do not tell customers", and it stands in its letter to a customer. It hears that before its letter goes out. What it sends again all the same, a person reads first, with where it stood. What is found, and what is not, stands in [something for colleagues in a letter to a customer](for-colleagues.md).
 
+## A right number that is the wrong amount
+
+Anna has paid 100 euros, and the agent writes "You get 84.03 euros back", because it has read the amount without the tax. The same happens with cents that are taken for euros, and with francs that are. The agent hears that before its letter or the money goes out. What it stays with, a person decides, with the field in which it stood and how much it is. What is found, and what is not, stands in [a right number that is the wrong amount](right-amounts.md).
+
 ## Something of another customer in a letter
 
 The letter goes to Anna, and the account in it is Ben's: the agent has looked at five orders and has taken a line of the wrong one. It hears that before its letter goes out. What it sends again all the same, and what a step of the workflow sends with its words in it, a person reads first, with whose it is. What is found, and what is not, stands in [something of another customer in a letter](of-somebody-else.md).

@@ -545,6 +545,22 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card that an amount is without the tax, in cents or in another currency, and how much it is', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'letter-check', input: { text: 'You get 1,084.03 euros back.' },
+      unfinished: [{ kind: 'wrong_amount', path: '/text', written: '1,084.03 euros', amountIs: 'without_tax', read: 'net_amount', is: '1290.00 EUR' }, { kind: 'wrong_amount', path: '/text', written: '8,403 euros', amountIs: 'in_cents', read: 'total_cents', is: '84.03' }, { kind: 'wrong_amount', path: '/text', written: '120 euros', amountIs: 'other_currency', is: null }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([
+      'text says “1,084.03 euros”. Where the agent has read that, the tax is not in it. That is the field “net_amount”. With the tax it is EUR\u00a01,290.00.', 'text says “8,403 euros”. Where the agent has read that, it is counted in cents. That is the field “total_cents”. It is 84.03.', 'text says “120 euros”. Where the agent has read that, it has another currency.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text sagt „1,084.03 euros“. Wo der Agent das gelesen hat, ist die Steuer nicht dabei. Das ist das Feld „net_amount“. Mit der Steuer sind es 1.290,00\u00a0EUR.', 'text sagt „8,403 euros“. Wo der Agent das gelesen hat, sind es Cent. Das ist das Feld „total_cents“. Es sind 84,03.', 'text sagt „120 euros“. Wo der Agent das gelesen hat, ist es eine andere Währung.',
+    ])
+  })
+
   test('whoever is asked reads on the card what the text asks for although they have written it', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

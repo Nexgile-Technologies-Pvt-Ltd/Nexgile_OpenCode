@@ -23,7 +23,7 @@ export { salutationBeginsAt } from './salutations.ts'
 export { signedBeginsAt } from './signed.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'form_of_you'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation', 'sum', 'weekday', 'of_another', 'language', 'letters', 'promised', 'for_colleagues', 'known', 'signed', 'human', 'not_attached', 'form_of_you', 'wrong_amount'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -43,9 +43,10 @@ export interface Unfinished {
    * For `of_another`, which `ofSomebodyElse` of `../claims` finds: whose it is. For `for_colleagues`, which `forColleagues` finds there: where it stood.
    * For `known`: what they have written already, and the text asks them for it. For `signed`: how the text greets whoever gets it, when it is signed by the same name.
    * For `form_of_you`: what says the other of the two words for "you".
+   * For `wrong_amount`, which `AmountsRead` finds there: the field in which the agent has read it.
    */
   read?: string
-  /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
+  /** Of a sum what comes out, in the way of the text. Of a day of the week the number of the right one, from 1 for Monday on. Of a `wrong_amount` how much it is. Null: nobody can say. */
   is?: string | null
   /** For `form_of_you`: `read` stands in the same text. Left out: in what its writer has read. */
   inField?: boolean

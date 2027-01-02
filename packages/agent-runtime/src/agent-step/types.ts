@@ -324,8 +324,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   /** Looks at an answer that has its shape: what is wrong with it, in words for the model, which then answers once more. The same answer always gets the same. */
   accepts?(answer: Json): string | null
   /**
-   * For an answer that a later step sends as it stands: its texts that are in another language than the one of whoever gets them, or hold what is for
-   * colleagues. `observationIds`: what the agent has read. Left out: no step sends it.
+   * For an answer that a later step sends as it stands: its texts that are in another language than the one of whoever gets them, hold what is for
+   * colleagues, or an amount that is another one than it says. `observationIds`: what the agent has read. Left out: no step sends it.
    */
   sentLater?(answer: Json, observationIds: readonly string[]): Promise<UnfinishedText[]>
   /** A person can end this work alone while others go on. Left out: only a stop holds it. */

@@ -171,7 +171,7 @@
     "Approval.Appointment": [[1,"from","string","r"],[2,"until","string","r"],[3,"isSeries","bool","r"],[4,"timeZone","string","r"],[5,"taken",".Approval.Appointment.Taken","lr"],[6,"more","int64","r"],[7,"isPast","bool","r"],[8,"free",".Approval.Appointment.Free","lr"]],
     "Approval.Appointment.Taken": [[1,"of","string","onr"],[2,"kind","string","r"],[3,"from","string","r"],[4,"until","string","r"],[5,"isOurs","bool","r"]],
     "Approval.Appointment.Free": [[1,"from","string","r"],[2,"until","string","r"]],
-    "Approval.Unfinished": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"],[4,"read","string","onr"],[5,"is","string","onr"],[6,"language","string","o"],[7,"theirs","string","l"],[8,"inField","bool","o"]],
+    "Approval.Unfinished": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"],[4,"read","string","onr"],[5,"is","string","onr"],[6,"language","string","o"],[7,"theirs","string","l"],[8,"inField","bool","o"],[9,"amountIs","string","o"]],
     "Approval.Papers": [[1,"file","string","r"],[2,"documents","int64","r"],[3,"isMixed","bool","r"],[4,"parts",".Approval.Papers.Part","lr"]],
     "Approval.Papers.Part": [[1,"from","int64","r"],[2,"to","int64","r"],[3,"fields","Value","or"]],
     "Approval.Phone": [[1,"path","string","lr"],[2,"country","string","onr"],[3,"kind","string","onr"],[4,"isHome","bool","r"],[5,"from",".Approval.Phone.From","nr"]],

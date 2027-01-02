@@ -20,6 +20,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'each-moment': () => import('./each-moment.integration.ts'),
   'files-of-calls': () => import('./files-of-calls.integration.ts'),
   'for-colleagues': () => import('./for-colleagues.integration.ts'),
+  'right-amounts': () => import('./right-amounts.integration.ts'),
   gateway: () => import('./gateway.integration.ts'),
   helpers: () => import('./helpers.integration.ts'),
   'kept-otherwise': () => import('./kept-otherwise.integration.ts'),

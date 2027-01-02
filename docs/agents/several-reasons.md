@@ -26,6 +26,7 @@ In the order in which a person reads it:
 | Several records fit, and nothing says which one is meant | Yes | [One of several](one-of-several.md) |
 | Something in the text belongs to somebody else | Yes | [Of somebody else](of-somebody-else.md) |
 | Something in the text is for colleagues, such as the price that you pay yourself | Yes | [For colleagues](for-colleagues.md) |
+| An amount is without the tax, in cents or in another currency, and the text does not say so | Yes | [Right amounts](right-amounts.md) |
 | Only the letter itself says that you have promised it | Yes | [Said to be promised](said-to-be-promised.md) |
 | The text says "as my colleague promised you", and only the customer says so | Yes | [Said to be promised](said-to-be-promised.md) |
 | A period, a price or a right is out of terms that hold on other days | Yes | [When terms hold](which-day-counts.md) |

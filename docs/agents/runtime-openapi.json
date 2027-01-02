@@ -263892,7 +263892,8 @@
                               "signed",
                               "human",
                               "not_attached",
-                              "form_of_you"
+                              "form_of_you",
+                              "wrong_amount"
                             ]
                           },
                           "written": {
@@ -263921,6 +263922,14 @@
                           },
                           "inField": {
                             "type": "boolean"
+                          },
+                          "amountIs": {
+                            "type": "string",
+                            "enum": [
+                              "without_tax",
+                              "in_cents",
+                              "other_currency"
+                            ]
                           }
                         },
                         "required": [
@@ -270094,7 +270103,8 @@
                                   "signed",
                                   "human",
                                   "not_attached",
-                                  "form_of_you"
+                                  "form_of_you",
+                                  "wrong_amount"
                                 ]
                               },
                               "written": {
@@ -270123,6 +270133,14 @@
                               },
                               "inField": {
                                 "type": "boolean"
+                              },
+                              "amountIs": {
+                                "type": "string",
+                                "enum": [
+                                  "without_tax",
+                                  "in_cents",
+                                  "other_currency"
+                                ]
                               }
                             },
                             "required": [
@@ -275282,7 +275300,8 @@
                                   "signed",
                                   "human",
                                   "not_attached",
-                                  "form_of_you"
+                                  "form_of_you",
+                                  "wrong_amount"
                                 ]
                               },
                               "written": {
@@ -275311,6 +275330,14 @@
                               },
                               "inField": {
                                 "type": "boolean"
+                              },
+                              "amountIs": {
+                                "type": "string",
+                                "enum": [
+                                  "without_tax",
+                                  "in_cents",
+                                  "other_currency"
+                                ]
                               }
                             },
                             "required": [
@@ -280469,7 +280496,8 @@
                                   "signed",
                                   "human",
                                   "not_attached",
-                                  "form_of_you"
+                                  "form_of_you",
+                                  "wrong_amount"
                                 ]
                               },
                               "written": {
@@ -280498,6 +280526,14 @@
                               },
                               "inField": {
                                 "type": "boolean"
+                              },
+                              "amountIs": {
+                                "type": "string",
+                                "enum": [
+                                  "without_tax",
+                                  "in_cents",
+                                  "other_currency"
+                                ]
                               }
                             },
                             "required": [
@@ -285657,7 +285693,8 @@
                                   "signed",
                                   "human",
                                   "not_attached",
-                                  "form_of_you"
+                                  "form_of_you",
+                                  "wrong_amount"
                                 ]
                               },
                               "written": {
@@ -285686,6 +285723,14 @@
                               },
                               "inField": {
                                 "type": "boolean"
+                              },
+                              "amountIs": {
+                                "type": "string",
+                                "enum": [
+                                  "without_tax",
+                                  "in_cents",
+                                  "other_currency"
+                                ]
                               }
                             },
                             "required": [

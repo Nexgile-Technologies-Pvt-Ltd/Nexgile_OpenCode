@@ -82,6 +82,7 @@ import { letterInWords, lettersIn } from '../speaks-for/letters.ts'
 import { answerGivesAway, TELL_VISITOR, tellSpeaksFor } from '../speaks-for/told.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
 import { colleaguesInAnswer, TalkInside } from './for-colleagues.ts'
+import { amountsInAnswer, TalkAmounts } from './right-amounts.ts'
 import { languageInAnswer, TalkLanguage } from './language.ts'
 import { AddressesRead, inActions, inTexts, type PhonesHere, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
 import { callTool, heardOf, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
@@ -1442,6 +1443,13 @@ class AgentStep {
     return (this.talkInside ??= new TalkInside({ told: [agent.role, agent.instructions], said: [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text], read: this.toldByTools }))
   }
   private talkInside: TalkInside | null = null
+  /** Which amounts in its answers are others than they say. Null: nobody talks with it. */
+  private get amounts(): TalkAmounts | null {
+    const { agent, chat } = this.request
+    if (!chat) return null
+    return (this.talkAmounts ??= new TalkAmounts({ told: [agent.role, agent.instructions], said: [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text], read: this.toldByTools }))
+  }
+  private talkAmounts: TalkAmounts | null = null
 
   /** The same with its instructions, for what it may not write from memory. Null: it has seen something that no program can compare. */
   private get wasGiven(): Given | null {
@@ -2053,8 +2061,9 @@ class AgentStep {
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
     const later = reading.ok && !cut && this.mayHearOfOpen ? await this.wrongForReader(reading.value) : []
     const [spokenFor, other] = [later.filter(({ kind }) => kind === 'of_another'), later.filter(({ kind }) => kind !== 'of_another')]
-    const [inside, ofLanguage] = [other.filter(({ kind }) => kind === 'for_colleagues'), other.filter(({ kind }) => kind !== 'for_colleagues')]
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, spokenFor.length > 0 ? answerGivesAway(spokenFor.map(({ path, written, read }) => ({ path: path === '' ? '/' : path, written, kind: null, whose: read ?? null }))) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.seesNothingIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
+    const [inside, amounts] = [other.filter(({ kind }) => kind === 'for_colleagues'), other.filter(({ kind }) => kind === 'wrong_amount')]
+    const ofLanguage = other.filter(({ kind }) => kind !== 'for_colleagues' && kind !== 'wrong_amount')
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, spokenFor.length > 0 ? answerGivesAway(spokenFor.map(({ path, written, read }) => ({ path: path === '' ? '/' : path, written, kind: null, whose: read ?? null }))) : null, amounts.length > 0 ? amountsInAnswer(amounts) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts), await this.seesNothingIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -2160,7 +2169,7 @@ class AgentStep {
     const takesIt = () => this.takeWords(answer)
     if (!this.mayHearOfOpen) return takesIt()
     const open = { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: [...this.guessedIn(answer.text), ...this.formsIn(answer.text)], worked: workedOutWrongly(answer.text, this.today), known: this.knownIn(answer.text) }
-    const hears = [open.fromMemory.length + open.guessed.length + open.worked.length + open.known.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), this.inside?.wrongIn(answer.text) ?? null, await this.confirmsIn([{ path: '', text: answer.text }]), await this.seesNothingIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
+    const hears = [open.fromMemory.length + open.guessed.length + open.worked.length + open.known.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), this.inside?.wrongIn(answer.text) ?? null, this.amounts?.wrongIn(answer.text) ?? null, await this.confirmsIn([{ path: '', text: answer.text }]), await this.seesNothingIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
     if (hears.length === 0) return takesIt()
     // it writes the whole answer again
     this.said = ''
@@ -2217,10 +2226,11 @@ class AgentStep {
     const form = this.wasGiven && formWaitsFrom(text, this.wasGiven)
     // "that is 149" can go on with ".70", and a line can say at its end that this is a mistake
     const inside = this.inside?.waitsFrom(text) ?? null
-    const [kept, notYet] = [inside?.isForGood === true ? [inside.at] : [], inside?.isForGood === false ? inside.at : null]
+    const held = [inside, this.amounts?.waitsFrom(text) ?? null].filter((one) => one !== null)
+    const [kept, notYet] = [held.flatMap(({ at, isForGood }) => (isForGood ? [at] : [])), held.flatMap(({ at, isForGood }) => (isForGood ? [] : [at]))]
     const forGood = [...kept, ...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...(this.without.length > 0 ? saysSeen(text, kindsOf(this.without)).map(({ start }) => start) : []), ...asksAgain(text, this.wasGiven?.ofCase ?? []).map(({ start }) => start), ...(form?.isForGood ? [form.at] : []), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
     if (forGood.length > 0) return { at: Math.min(...forGood, ...wrong), isForGood: true }
-    const waiting = [contactBeginsAt(text), open, notYet, form?.at ?? null, ...wrong].filter((at) => at !== null)
+    const waiting = [contactBeginsAt(text), open, ...notYet, form?.at ?? null, ...wrong].filter((at) => at !== null)
     return waiting.length === 0 ? null : { at: Math.min(...waiting), isForGood: false }
   }
   private get mayHearOfOpen(): boolean {

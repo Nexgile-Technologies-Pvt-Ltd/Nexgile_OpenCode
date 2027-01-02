@@ -1,9 +1,9 @@
 /**
  * What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another
- * customer, something for colleagues, another language, a promise that nobody has made, a writer who does not exist,
+ * customer, something for colleagues, an amount without the tax, another language, a promise that nobody has made, a writer who does not exist,
  * thanks for a file that did not come, "du" where "Sie" belongs.
  */
-import { nameOf, wayOf } from '@nexgile/agent-spec/values'
+import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -23,6 +23,8 @@ export const NotForThem = ({ view }: OpenTextsProps) => (
 export const Confirms = ({ view }: OpenTextsProps) => <Together all={view.unfinished.filter(({ kind }) => kind === 'promised')} says="inbox.far.confirms" view={view} />
 /** "Thank you for the photo", and none came with the letter. */
 export const SeesNothing = ({ view }: OpenTextsProps) => <Together all={view.unfinished.filter(({ kind }) => kind === 'not_attached')} says="inbox.far.seesNothing" view={view} />
+/** "84.03 euros", and that is without the tax. */
+export const OtherAmount = ({ view }: OpenTextsProps) => <Together all={view.unfinished.filter(({ kind }) => kind === 'wrong_amount')} says="inbox.far.amounts" view={view} />
 /** So many notices are in all of them. */
 export const noticesIn = (all: readonly Open[]): number => new Set(all.map(({ kind }) => (HAS_ITS_OWN.includes(kind) ? kind : 'text'))).size
 
@@ -40,9 +42,9 @@ export function OpenTexts({ view }: OpenTextsProps) {
 }
 
 /** What no agent has left open by mistake in its writing stands in a notice of its own. */
-const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['not_attached', 'promised', 'of_another', 'for_colleagues', 'language']
+const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['not_attached', 'promised', 'wrong_amount', 'of_another', 'for_colleagues', 'language']
 
-function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.seesNothing' | 'inbox.far.confirms' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.language'> {
+function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.seesNothing' | 'inbox.far.confirms' | 'inbox.far.amounts' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.language'> {
   const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
   return has('salutation') ? 'inbox.far.salutation' : has('known') ? 'inbox.far.known' : has('signed', 'human') ? 'inbox.far.writer' : has('form_of_you') ? 'inbox.far.form' : has('nowhere', 'letters', 'salutation', 'signed') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
@@ -50,6 +52,7 @@ function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.se
 const ASKS = {
   'inbox.far.seesNothing': ['inbox.far.seesNothing.agent', 'inbox.far.seesNothing.step'],
   'inbox.far.confirms': ['inbox.far.confirms.agent', 'inbox.far.confirms.step'],
+  'inbox.far.amounts': ['inbox.far.amounts.agent', 'inbox.far.amounts.step'],
   'inbox.far.ofAnother': ['inbox.far.ofAnother.agent', 'inbox.far.ofAnother.step'],
   'inbox.far.forColleagues': ['inbox.far.forColleagues.agent', 'inbox.far.ofAnother.step'],
   'inbox.far.language': ['inbox.far.language.agent', 'inbox.far.language.step'],
@@ -63,12 +66,27 @@ const ASKS = {
   'inbox.far.open': ['inbox.far.open.agent', null],
 } as const
 
-function wordsOf({ kind, read, is, inField }: Open) {
+function wordsOf({ kind, read, is, inField, amountIs = 'without_tax' }: Open) {
+  if (kind === 'wrong_amount') return AMOUNTS[amountIs]
   if (kind === 'sum' || kind === 'weekday') return is === null ? (`inbox.far.open.${kind}.unknown` as const) : (`inbox.far.open.${kind}` as const)
   if (read === null) return `inbox.far.open.${kind}` as const
   if (kind === 'for_colleagues') return inField ? 'inbox.far.open.for_colleagues.field' : 'inbox.far.open.for_colleagues.read'
   if (kind === 'form_of_you') return inField ? 'inbox.far.open.form_of_you.field' : 'inbox.far.open.form_of_you.read'
   return kind === 'of_another' ? 'inbox.far.open.of_another.read' : kind === 'known' ? 'inbox.far.open.known.read' : kind === 'signed' ? 'inbox.far.open.signed.read' : 'inbox.far.open.salutation.read'
+}
+
+const AMOUNTS = { without_tax: 'inbox.far.open.wrong_amount.without_tax', in_cents: 'inbox.far.open.wrong_amount.in_cents', other_currency: 'inbox.far.open.wrong_amount.other_currency' } as const
+/** In which field it stood, and how much it is. */
+function MoreOfAmount({ one: { read, is, amountIs } }: { one: Open }) {
+  const { t, language } = useTexts()
+  const [value = '', currency] = (is ?? '').split(' ')
+  const right = is === null ? null : currency === undefined ? decimalIn(language, value) : moneyIn(language, { value, currency })
+  return (
+    <>
+      {read !== null && ` ${t('inbox.far.open.wrong_amount.field', { read: visible(read) })}`}
+      {right !== null && ` ${t(amountIs === 'without_tax' ? 'inbox.far.open.wrong_amount.with_tax' : 'inbox.far.open.wrong_amount.right', { is: visible(right) })}`}
+    </>
+  )
 }
 
 function Together({ all, says, view: { inputFields, agent } }: { all: readonly Open[]; says: keyof typeof ASKS; view: Pick<Approval, 'inputFields' | 'agent'> }) {
@@ -86,6 +104,7 @@ function Together({ all, says, view: { inputFields, agent } }: { all: readonly O
               is: one.is === null ? '' : one.kind === 'weekday' ? weekdayIn(language, `2024-01-0${one.is}`) : visible(one.is),
               language: languageOf(one.language ?? 'und'), theirs: new Intl.ListFormat(language, { type: 'disjunction' }).format((one.theirs ?? []).map(languageOf)),
             })}
+            {one.kind === 'wrong_amount' && <MoreOfAmount one={one} />}
           </li>
         ))}
       </ul>

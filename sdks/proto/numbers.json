@@ -1594,7 +1594,8 @@
       "is_what": [5,"string"],
       "language": [6,"string"],
       "theirs": [7,"list string"],
-      "in_field": [8,"bool"]
+      "in_field": [8,"bool"],
+      "amount_is": [9,"string"]
     },
     "Approval.ReadsAlike": {
       "at": [1,"string"],

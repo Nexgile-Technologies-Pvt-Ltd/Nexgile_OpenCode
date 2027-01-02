@@ -95,6 +95,17 @@ test('"du" and "Sie" in one letter, or the one that the company does not use', (
   expect(read('en', open(two, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
 })
 
+test('an amount that is another one than it says stands by itself, with the field and how much it is', () => {
+  const amount = { kind: 'wrong_amount' as const, path: ['text'] }
+  const net = { ...amount, written: '1,084.03 euros', amountIs: 'without_tax' as const, read: 'net_amount', is: '1290.00 EUR' }
+  expect(read('en', open(net))).toBe('An amount is another one than it says The letter says “1,084.03 euros”. Where the agent has read it, the tax is not in it. That is the field “net_amount”. With the tax it is EUR 1,290.00. Say yes only when it is meant as it stands. Otherwise change it, or say no and write which amount is right. Then the agent can write it anew.')
+  expect(read('de', { ...open(net), agent: null })).toBe('Ein Betrag ist ein anderer, als hier steht The letter sagt „1,084.03 euros“. Wo der Agent das gelesen hat, ist die Steuer nicht dabei. Das ist das Feld „net_amount“. Mit der Steuer sind es 1.290,00 EUR. Sagen Sie nur Ja, wenn es so gemeint ist, wie es dasteht.')
+  expect(read('en', open({ ...amount, written: '8,403 euros', amountIs: 'in_cents', is: '84.03' }))).toContain('The letter says “8,403 euros”. Where the agent has read it, it is counted in cents. It is 84.03.')
+  expect(read('en', open({ ...amount, written: '120 euros', amountIs: 'other_currency' }))).toContain('The letter says “120 euros”. Where the agent has read it, it has another currency. Say yes')
+  // beside what nobody has finished it is a notice of its own
+  expect(read('en', open(net, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^An amount is another one than it says .* The text is not finished/u)
+})
+
 test('something for colleagues stands by itself, with where the agent has read it', () => {
   const price = { kind: 'for_colleagues' as const, path: ['text'], written: '31.20 EUR', read: 'purchase_price', inField: true }
   const march = { kind: 'for_colleagues' as const, path: ['text'], written: 'the batch of March was faulty', read: 'do not tell customers', inField: false }

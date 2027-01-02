@@ -62,6 +62,17 @@ const TO_SUPPLIER = /(?<!\p{L})(?:suppliers?|vendors?|carriers?|lieferant(?:en|i
 /** "Post a message in the channel": the address of the customer in another field of it says about whom it is. */
 const IN_HOUSE = /(?<!\p{L})(?:channels?|kan[aä]le?|canal|canaux|canale|canales|teams?|colleagues?|kolleg\p{L}*|staff|slack|mattermost)(?!\p{L})/iu
 
+/** Whether somebody reads it who is none of the company. */
+export async function isForOutside(store: Store, { scope: { areaId }, tool, input, value, isNamed, isAnswer }: Pick<ForColleaguesAsked, 'scope' | 'tool' | 'input' | 'value' | 'isNamed' | 'isAnswer'>): Promise<boolean> {
+  const all = addressesAt(value).filter(({ path }) => !IN_HOUSE.test(tool.title) || getsIt({ path: path.split('/').slice(1), inList: false }))
+  const addresses = all.flatMap(({ address }) => (isNamed(address) ? [] : [address]))
+  const ours = addresses.length === 0 ? [] : await store.inArea(areaId, (tx) => whoIsOurs(tx, addresses), 'gateway.ours')
+  if (addresses.some((address) => !ours.includes(address) && !ours.includes(address.slice(address.lastIndexOf('@'))))) return true
+  // a telephone number
+  if (recipientsIn(value).some((forms) => !forms.some((form) => form.includes('@')))) return true
+  return all.length === 0 && (((TO_CUSTOMER.test(tool.title) || TO_SUPPLIER.test(tool.title)) && goesOut(tool, input)) || (await isAnswer()))
+}
+
 export class LettersForColleagues {
   constructor(private readonly parts: ForColleaguesParts) {}
 
@@ -70,7 +81,7 @@ export class LettersForColleagues {
     const { scope, tool, input, value, fields, observationIds, told, isVisitor, isAnswered } = asked
     const { texts: all } = textsOfInput({ id: tool.id, title: tool.title, description: tool.action.description }, tool.input, input)
     const texts = (fields === undefined ? all : all.filter(({ path }) => fields.includes(path.split('/')[1] ?? ''))).filter(({ text }) => /\s/u.test(text.trim()))
-    if (texts.length === 0 || staysHere(tool) || staysInside(input) || !(await this.isForOutside(asked))) return null
+    if (texts.length === 0 || staysHere(tool) || staysInside(input) || !(await isForOutside(this.parts.store, asked))) return null
 
     const last = observationIds.slice(-MOST_ANSWERS)
     const [answers, theirs] = [[] as Json[], [] as Json[]]
@@ -83,17 +94,6 @@ export class LettersForColleagues {
     // a field that holds nothing else is a form and no letter
     const found = new KeptForColleagues({ answers, theirs, told, said: isVisitor ? said : [], ...(isSupplier && { to: 'supplier' }) }).in(texts).filter(({ path, written }) => texts.some((text) => text.path === path && text.text.trim() !== written))
     return found.length === 0 ? null : { all: found, isHeard: !isAnswered && (await this.isHeard(asked, found)) }
-  }
-
-  /** Whether somebody reads it who is none of the company. */
-  private async isForOutside({ scope: { areaId }, tool, input, value, isNamed, isAnswer }: ForColleaguesAsked): Promise<boolean> {
-    const all = addressesAt(value).filter(({ path }) => !IN_HOUSE.test(tool.title) || getsIt({ path: path.split('/').slice(1), inList: false }))
-    const addresses = all.flatMap(({ address }) => (isNamed(address) ? [] : [address]))
-    const ours = addresses.length === 0 ? [] : await this.parts.store.inArea(areaId, (tx) => whoIsOurs(tx, addresses), 'gateway.ours')
-    if (addresses.some((address) => !ours.includes(address) && !ours.includes(address.slice(address.lastIndexOf('@'))))) return true
-    // a telephone number
-    if (recipientsIn(value).some((forms) => !forms.some((form) => form.includes('@')))) return true
-    return all.length === 0 && (((TO_CUSTOMER.test(tool.title) || TO_SUPPLIER.test(tool.title)) && goesOut(tool, input)) || (await isAnswer()))
   }
 
   private async isHeard(asked: ForColleaguesAsked, all: readonly ForColleagues[]): Promise<boolean> {

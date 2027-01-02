@@ -16,7 +16,7 @@ export interface TalkInsideParts {
 
 /** What the model gets of a system stands between two marks (`markAsData`), and inside them is often the JSON of it. */
 const MARKS = /<(data-[\da-f]{16}) source="[^"]*">\n(.*?)\n<\/\1>/gsu
-function withoutMarks(text: string): string[] {
+export function withoutMarks(text: string): string[] {
   const inside = [...text.matchAll(MARKS)].map(([, , one]) => one!)
   return inside.length === 0 ? [text] : inside
 }

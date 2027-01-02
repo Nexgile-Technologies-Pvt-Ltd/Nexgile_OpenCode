@@ -176,14 +176,16 @@ export interface ActionGateway {
   act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult>
   /**
    * Which texts of an action that a later step asks for whoever gets it should not get like this: in another language than theirs, or with something in them
-   * that is for colleagues, or, of the kind `of_another`, something of a customer for whom whoever gets it only speaks. Nothing is done and nothing is written down:
+   * that is for colleagues, or, of the kind `of_another`, something of a customer for whom whoever gets it only speaks, or with an
+   * amount that is another one than it says, also where it moves that money. `chosenByAi`: its fields into which the later step puts
+   * something of that answer. Nothing is done and nothing is written down:
    * the agent that has just written them can write them anew. Left out, or nobody can tell: an empty list.
    *
    * - Repeat: asks the same again, and can find something else when people have decided something meanwhile.
    * - Restart: nothing is kept, so it is asked again.
    * - Cancel: it reads only, and is short. Nothing has to be taken back.
    */
-  wrongForReader?(request: Pick<ActionRequest, 'scope' | 'tool' | 'input' | 'agentId' | 'observationIds'>): Promise<UnfinishedText[]>
+  wrongForReader?(request: Pick<ActionRequest, 'scope' | 'tool' | 'input' | 'agentId' | 'observationIds' | 'chosenByAi'>): Promise<UnfinishedText[]>
   /**
    * What `act` would tell an agent about this action before a person is asked, for whoever has found something in it already and sends it back to the agent
    * without asking here: that it takes one record of several with the same name, names something of another customer, goes to an address that nobody has read.
@@ -241,6 +243,7 @@ export const REFUSALS = {
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
   of_somebody_else: 'Something in its text belongs to somebody who does not get it',
   for_colleagues: 'Something in its text is for colleagues, and somebody outside gets it',
+  wrong_amount: 'An amount in it is without the tax, in cents or in another currency where it was read, and it does not say so',
   only_promised: 'The amount stands only where somebody writes that we have promised it, and nothing that we have said ourselves names it',
   changed_since: 'The same was done here before, and it was changed since then',
   confirms_promise: 'The text of the action tells somebody that we have promised them something, and only they say so',
