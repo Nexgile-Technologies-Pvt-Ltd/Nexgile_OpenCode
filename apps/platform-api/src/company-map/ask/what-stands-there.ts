@@ -16,7 +16,7 @@ import { leftOut, saysWhoCounts } from './named-in-map.ts'
 import { noneLeftOut } from './none-of-it.ts'
 import { type NotYetBegun, notYetBegun } from './not-yet-begun.ts'
 import { notWritten, restAsked } from './not-written.ts'
-import { partLeftOut } from './only-some.ts'
+import { partLeftOut, secondLeftOut } from './only-some.ts'
 import type { AskingMap } from './with-map.ts'
 import { dividesByWhat, type PerDay, speaksOfWorkingDays, takesEveryDay, takesMondayToFriday } from './working-days.ts'
 
@@ -68,7 +68,7 @@ export interface StandsThere {
   /** What runs until today counts, and nobody looks at whether it has begun: contracts of next year among those that run. */
   begun: NotYetBegun | null
   /** The same of a part of the rows, such as "forklifts only", where the query takes all of them. `at`: where a source has a value that is called so. */
-  part: { said: string; isSure: boolean; at?: string } | null
+  part: { said: string; isSure: boolean; isBeside?: true; at?: string } | null
   /** Everything of somebody counts, such as each invoice of a customer with a lift, and the question does not name them. `says` is for whoever reads the answer. */
   theirs: (AllOfTheirs & { says: string }) | null
   /** By way of which table something is looked for, though the map has a link without it. */
@@ -196,7 +196,8 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
     const unsaid = (notWritten(asking, query, [...ofNumbers, ...limits.turned], today) ?? restAsked(asking, query, ofNumbers))?.said ?? none ?? (isOfToday ? null : timeLeftOut(asking, query, today)) ?? leftOut(linesOfWhom(askable), asking, query)?.title ?? null
     const partly = unsaid === null ? partLeftOut(asking, query, checked.question, askable, unit) : null
     // "per working day" is no part of the rows
-    const part = partly !== null && speaksOfWorkingDays(partly.said) ? null : partly
+    const second = unsaid === null && partly === null ? secondLeftOut(asking, query, checked.question, askable, unit) : null
+    const part: StandsThere['part'] = second !== null ? { said: second, isSure: false, isBeside: true } : partly !== null && speaksOfWorkingDays(partly.said) ? null : partly
     const leftOf = (text: string, words = asking): string[] => wordsLeft(words, text, checked.question, askable).filter((word) => !namesSource(words, word, askable.tables))
     const left = leftOf(query)
     const apart = wordsApart(asking, query, checked.question, askable)
@@ -238,9 +239,10 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, readers, ma
   }
   // a source that has a value of this name says for certain that it is a part, in whatever language the map is written
   if (all.part !== null) {
-    const { said } = all.part
+    const { said, isBeside } = all.part
     const there = (await Promise.all(found.elsewhere.map(async (kind) => ({ kind, value: valueSaid(said, wordsOf(said), kind.known ?? (await valuesOf(kind))?.map((value) => ({ value, word: value })) ?? []) })))).find(({ value }) => value !== null)
-    if (there) all.part = { said, isSure: true, at: `${there.kind.column} of ${there.kind.table} has the value ${text(there.value!.value)}` }
+    if (there) all.part = { said, isSure: true, ...(isBeside && { isBeside }), at: `${there.kind.column} of ${there.kind.table} has the value ${text(there.value!.value)}` }
+    else if (isBeside) all.part = null
   }
   /** The query chooses by this word elsewhere, and the rows that are counted say it themselves. */
   const isCounted = ({ table, column }: KindColumn): boolean => found.counted.kinds.some((one) => one.table === table && one.column === column)

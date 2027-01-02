@@ -82,7 +82,10 @@ export function partsAsked(question: string): Array<{ said: string; words: strin
 }
 
 /** "Customers who rented a crane", until the sentence goes on: who they are, and what is said of them. */
-const WHOM = new RegExp(String.raw`(?<!\p{L})(?:customers?|clients?|buyers?|debtors?|companies|firms|kunden|kundinnen|firmen|debitoren|clientes|empresas|entreprises|clienti|aziende)(?:\s*,)?\s+(?:who|that|which|whose|having|die|deren|denen|welche|qui|dont|ayant|que|cuy[oa]s?|quienes|che|cui|cuj[oa]s?)\s+([^,;:.?!]+)`, 'iu')
+const THEM = 'customers?|clients?|buyers?|debtors?|companies|firms|kunden|kundinnen|firmen|debitoren|clientes|empresas|entreprises|clienti|aziende'
+const WHOM = new RegExp(String.raw`(?<!\p{L})(?:${THEM})(?:\s*,)?\s+(?:who|that|which|whose|having|die|deren|denen|welche|qui|dont|ayant|que|cuy[oa]s?|quienes|che|cui|cuj[oa]s?)\s+([^,;:.?!]+)`, 'iu')
+/** "Customers from Switzerland who rented one": where they are, or the verb, stands between. */
+const WHOM_LATER = new RegExp(String.raw`(?<!\p{L})(?:${THEM})(?:\s+[\p{L}\p{M}\p{N}.'’-]+){1,5}?(?:,\s*(?:die|deren|denen|welche)|,?\s+(?:who|whose|qui|dont|que|cuy[oa]s?|quienes|che|cui|cuj[oa]s?))\s+([^,;:.?!]+)`, 'iu')
 /** "A crane" behind it is something that they have or did, and one word is enough. */
 const ONE_OF = /(?<!\p{L})(?:an?|any|ein(?:e[nmrs]?)?|une?|una|uno|uma?)\s+([\p{L}\p{M}'’-]+(?:\s+[\p{L}\p{M}'’-]+)?)/giu
 /** "Customers who bought the most" chooses nobody by what they bought: it puts them in order. */
@@ -142,6 +145,20 @@ export function ofThemAll(asking: string, told: string): string {
 /** "Mit Kunden, die …" names them by what comes behind it. */
 const isOnlyThem = (asking: string, whom: RegExpExecArray, said: string): boolean => asking.slice(0, whom.index + whom[0].search(/[\s,]/u)).endsWith(said)
 
+const isSomeChosen = (text: string, question: CheckedQuestion, askable: Askable): boolean => {
+  const ids = new Set(question.used.numbers)
+  return choosesSome(text, question, askable, [...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ id }) => ids.has(id)).map(({ written }) => written.where ?? ''))
+}
+/** Whether a word of the question is said nowhere in the query, and can name a part of the rows. */
+function openWords(asking: string, text: string, question: CheckedQuestion, askable: Askable, unit: string | null): (word: string) => boolean {
+  const left = new Set(wordsLeft(asking, text, question, askable))
+  const counted = wordsOf(unit ?? '')
+  const times = new Set([...timesIn(asking), ...monthsIn(asking).map(({ said }) => said)].flatMap(wordsOf))
+  return (word) => left.has(word) && !isNoPart(word) && !times.has(word) && !counted.some((one) => isFormOf(one, word))
+}
+/** "Rented a crane" and "rented cranes" name something, and "bought in 2026" does not. */
+const namesSome = (said: string, isOpen: (word: string) => boolean): boolean => [...said.matchAll(ONE_OF)].some(([, named]) => wordsOf(named!).some(isOpen)) || new Set(wordsOf(said).filter((word) => isOpen(word) && !DID.has(word) && !BESIDE.has(word))).size > 1
+
 /**
  * The part that the question names and the query never takes, as it was said. `unit`: what the answer says that it counts, in the language of the question. Null: there is none, or the query takes some
  * part. `isSure`: whoever reads the answer hears it too. "Sterne für die Reklamationen" over a map in English is the same as its claims, and no program sees that, so only the model is asked about it.
@@ -149,18 +166,22 @@ const isOnlyThem = (asking: string, whom: RegExpExecArray, said: string): boolea
 export function partLeftOut(asking: string, text: string, question: CheckedQuestion, askable: Askable, unit: string | null = null): { said: string; isSure: boolean } | null {
   const [parts, whom] = [partsAsked(asking), WHOM.exec(asking)]
   if (parts.length === 0 && whom === null) return null
-  const ids = new Set(question.used.numbers)
-  if (choosesSome(text, question, askable, [...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ id }) => ids.has(id)).map(({ written }) => written.where ?? ''))) return null
-  const left = new Set(wordsLeft(asking, text, question, askable))
-  const counted = wordsOf(unit ?? '')
-  const times = new Set([...timesIn(asking), ...monthsIn(asking).map(({ said }) => said)].flatMap(wordsOf))
-  const isOpen = (word: string): boolean => left.has(word) && !isNoPart(word) && !times.has(word) && !counted.some((one) => isFormOf(one, word))
+  if (isSomeChosen(text, question, askable)) return null
+  const isOpen = openWords(asking, text, question, askable, unit)
   // "turnover with customers who rented a tower crane" came as the turnover of everybody (#2558)
   if (whom !== null && !IN_ORDER.test(whom[1]!)) {
-    const isOne = [...whom[1]!.matchAll(ONE_OF)].some(([, named]) => wordsOf(named!).some(isOpen))
-    if (isOne || new Set(wordsOf(whom[1]!).filter((word) => isOpen(word) && !DID.has(word) && !BESIDE.has(word))).size > 1) return { said: whom[0].trim(), isSure: true }
+    if (namesSome(whom[1]!, isOpen)) return { said: whom[0].trim(), isSure: true }
   }
   // "only forklift revenue": the revenue is counted, and one word that nothing has is enough
   const part = parts.find(({ said, words }) => !(whom !== null && isOnlyThem(asking, whom, said)) && words.some(isOpen))
   return part === undefined ? null : { said: part.said, isSure: part.isSure }
+}
+/**
+ * "Turnover with customers from Switzerland who rented mobile cranes" came as the turnover of everybody in Switzerland (#2558): the query chooses by one of the two, and nothing said that the other one is
+ * missing. What they did or have, as it was said. Whether it names a part only the source knows, which has the word as a value: a query can say the same by a code.
+ */
+export function secondLeftOut(asking: string, text: string, question: CheckedQuestion, askable: Askable, unit: string | null = null): string | null {
+  const [, said] = WHOM.exec(asking) ?? WHOM_LATER.exec(asking) ?? []
+  if (said === undefined || IN_ORDER.test(said) || !isSomeChosen(text, question, askable)) return null
+  return namesSome(said, openWords(asking, text, question, askable, unit)) ? said.trim() : null
 }

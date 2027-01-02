@@ -188,6 +188,26 @@ test('a share of the whole, as most models write it: (SELECT sum(…) …) in a 
   expect(await shares('What share of our invoices has each machine, in percent?', `SELECT k.sort, 100 * sum(i.amount) / sum(i.amount) OVER () AS share ${rows} GROUP BY k.sort`)).toEqual([crane!, lift!])
   expect(await shares(`What share of our invoices has each machine with more than ${INVOICES.length / 2} of them, in percent?`, `WITH whole AS (SELECT sum(i.amount) AS w ${rows}) SELECT k.sort, 100 * sum(i.amount) / (SELECT w FROM whole) AS share ${rows} GROUP BY k.sort HAVING count(*) > ${INVOICES.length / 2}`)).toEqual([crane!])
 })
+test('who chooses twice and counts once hears of the second part, when a source has the word for it, and the card says it when it stays so (#2558)', async () => {
+  await contracts()
+  const fields = { contract: { type: 'integer', title: 'Number', agents_may: ['show', 'join'] }, customer_no: field('Customer', { agents_may: ['show', 'group', 'join'] }) }
+  await w.change('object/contract', { fields: { ...fields, sort: field('Kind of machine') } })
+  onTestFinished(() => w.change('object/contract', { fields: { ...fields, sort: field('Machine') } }))
+  const once = 'SELECT sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE i.amount > 0'
+  const both = `${once} AND EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = d.customer_no AND k.sort = 'lift')`
+  const asked = 'What did we charge debtors of ours who have a lift?'
+  const right = await ask(asked, once, both)
+  expect(right.told[0]).toContain("The question says \"have a lift\", and what query chooses is something else. sort of contract has the value 'lift'. Follow the links of the map from what is counted to there, and choose it in WHERE, such as with EXISTS, beside what query chooses already, and say so in title.")
+  const isSaid = ({ says }: { says?: string[] }): boolean => says?.includes('The question says "have a lift", and what was counted never names it.') ?? false
+  expect([right.rounds, isSaid(right.card)]).toEqual([2, false])
+  const stays = await ask(asked.replace('of ours', 'on our books'), once, once)
+  expect([stays.rounds, isSaid(stays.card)]).toEqual([2, true])
+  // no source has the word, or the query says it by another one
+  for (const [question, query] of [['What did we charge debtors of ours who have a boat?', once], ['What did we charge debtors of ours who have a lift?', both.replace("k.sort = 'lift'", 'k.contract > 0')]] as const) {
+    const { told, card } = await ask(question, query, query)
+    expect([question, told.join('\n').includes('what query chooses is something else'), card.says?.some((one) => one.startsWith('The question says')) ?? false]).toEqual([question, false, false])
+  }
+})
 test('"with lifts only" counts every invoice of each customer with a lift: the model hears what leads there, and the card says it when it stays so', async () => {
   await contracts()
   const theirs = "SELECT sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = d.customer_no AND k.sort = 'lift')"

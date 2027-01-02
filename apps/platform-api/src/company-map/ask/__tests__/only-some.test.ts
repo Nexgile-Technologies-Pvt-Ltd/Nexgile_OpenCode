@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import { askableOf, checkQuestion } from '@nexgile/agent-spec/asked'
 import { link, number, object, thing } from '../../../../../../packages/agent-spec/src/meanings/across/__tests__/company.ts'
-import { ofThemAll, partLeftOut, partsAsked } from '../only-some.ts'
+import { ofThemAll, partLeftOut, partsAsked, secondLeftOut } from '../only-some.ts'
 
 type Field = Parameters<typeof object>[3][string]
 const code = { type: 'string', agents_may: ['show', 'group', 'join'] } as Field
@@ -113,4 +113,22 @@ test('a refusal that writes the number by its lines is none for everything of so
   }
   for (const asking of ['Turnover by quarter with cranes', 'Turnover with cranes of customers who bought in our town', 'Turnover by class with customers who bought the most', 'Turnover by class of machine']) expect([asking, ofThemAll(asking, message)]).toEqual([asking, message])
   expect(ofThemAll('Turnover with customers who rented a crane', 'There is no column "class" in bill.')).toBe('There is no column "class" in bill.')
+})
+
+/** A query that chooses a town and nothing else. */
+const IN_TOWN = "SELECT turnover FROM customer WHERE customer.town = 'Bern' AND customer.grp <> 'X' AND during('2026')"
+function second(asking: string, query = IN_TOWN): string | null {
+  const found = checkQuestion(query, askable, { today: '2026-12-31', limit: 500, overLines: 1_000 })
+  if (!found.ok) throw new Error(`${query}: ${found.problems[0]!.message}`)
+  return secondLeftOut(asking, query, found.question, askable)
+}
+test.each([
+  ['Umsatz 2026 mit Kunden aus Bern, die Mobilkrane gemietet haben', 'Mobilkrane gemietet haben'], ['Umsatz 2026 mit Kunden in Bern, die einen Kran haben', 'einen Kran haben'], ['Wie viel Umsatz haben wir mit Berner Kunden gemacht, die einen Kran gemietet haben?', 'einen Kran gemietet haben'],
+  ['Turnover in 2026 with customers from Bern who rented a crane', 'rented a crane'], ['Turnover in Bern with customers who rented a crane', 'rented a crane'], ["Chiffre d'affaires 2026 des clients de Berne qui ont loué une grue", 'ont loué une grue'], ['Ventas de 2026 a clientes de Berna que alquilaron una grúa', 'alquilaron una grúa'],
+])('%s: the second part that is chosen is found beside the first one (#2558)', (asking, said) => { expect(second(asking)).toBe(said) })
+test('the second part is none where the query has it, where nothing is chosen at all, and where it only says when or how much', () => {
+  const both = IN_TOWN.replace(' AND during', " AND EXISTS (SELECT 1 FROM bill b WHERE b.buyer = customer.id AND b.kind = 'crane') AND during")
+  expect(second('Turnover in 2026 with customers from Bern who had a crane', both)).toBeNull()
+  expect(second('Turnover in 2026 with customers from Bern who rented a crane', "SELECT turnover FROM customer WHERE during('2026')")).toBeNull()
+  for (const asking of ['Turnover with customers from Bern who bought in 2026', 'Umsatz mit Kunden aus Bern, die 2026 gekauft haben', 'Turnover with customers from Bern who bought the most cranes', 'Turnover in Bern with cranes', 'Umsatz mit Kunden aus Bern']) expect([asking, second(asking)]).toEqual([asking, null])
 })
