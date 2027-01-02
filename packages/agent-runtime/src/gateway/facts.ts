@@ -5,7 +5,7 @@ import type { ActionRequest, RunScope, SeenThrough, Time } from '../contracts/in
 import { baseOfAccount, groupOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes, talkersOf } from '../observations/index.ts'
 import { personIn } from '../people/testers.ts'
-import { type AreaTx, basesOfGroup, beginningOf, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listChangedBehind, listConnections, listEntryStates, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, basesOfGroup, beginningOf, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listChangedBehind, listConnections, listEntryStates, listPiles, listRunsAround, listStarters, listTalkers, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import { reasonOfTool } from '../watch/words.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
@@ -19,7 +19,7 @@ export class StoredFacts implements GatewayFacts {
     return this.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       if (!run) return null
-      const [area, release, startedBy, isMarked, afterRestore, first, around] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startersOf(tx, runId), isRunMarked(tx, runId), getRecovery(tx), run.repeats && getRun(tx, run.repeats.origin.runId), run.parentRunId === null ? [] : listRunsAround(tx, runId)])
+      const [area, release, startedBy, isMarked, afterRestore, first, around, piles] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startersOf(tx, runId), isRunMarked(tx, runId), getRecovery(tx), run.repeats && getRun(tx, run.repeats.origin.runId), run.parentRunId === null ? [] : listRunsAround(tx, runId), listPiles(tx, runId)])
       if (!area || !release) return null
       return {
         workflowId: run.workflow,
@@ -32,6 +32,7 @@ export class StoredFacts implements GatewayFacts {
         isTalk: [run, ...around].some(({ workflow }) => chatAgentOf(workflow) !== null),
         isCall: release.isCall,
         isMarked,
+        piles,
         isOver: (FINAL_RUN_STATES as readonly RunState[]).includes(run.state),
         passOn: run.passOn,
         connections: run.connections,

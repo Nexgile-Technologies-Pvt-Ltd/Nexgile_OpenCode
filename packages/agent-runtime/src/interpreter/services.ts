@@ -3,7 +3,7 @@ import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CallRoom, CallsAtWork, CaseFiles, CasePictures, PapersOfValues, RulesInUse, SharedBudget, TopicsByMeaning } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { Calculations } from '../calculations/index.ts'
 import type { PictureModels } from '../pictures/index.ts'
@@ -406,6 +406,8 @@ export interface InterpreterServices {
   bases?: BaseDesk
   /** The files of a case with their bytes, for whoever takes them out of it. Left out: no step puts a file into a knowledge base. */
   filesToSend?: FilesToSend
+  /** Out of which papers of a scan the values of an agent's answer are. Left out: nobody looks. */
+  papers?: PapersOfValues
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
   /** Those that steps have written from data. Left out: a step `write-file` fails here. */

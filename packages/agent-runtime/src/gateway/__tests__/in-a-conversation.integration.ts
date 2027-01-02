@@ -33,6 +33,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'of-others': () => import('./of-others.integration.ts'),
   'other-agents': () => import('./other-agents.integration.ts'),
   'own-documents': () => import('./own-documents.integration.ts'),
+  papers: () => import('./papers.integration.ts'),
   'person-access': () => import('./person-access.integration.ts'),
   pinned: () => import('./pinned.integration.ts'),
   'reads-alike': () => import('./reads-alike.integration.ts'),

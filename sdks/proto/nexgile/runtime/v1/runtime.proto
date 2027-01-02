@@ -1280,6 +1280,7 @@ message Approval {
   Elsewhere elsewhere = 75;
   repeated OneOf one_of = 76;
   NotNow not_now = 77;
+  Papers papers = 78;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1600,6 +1601,19 @@ message Approval {
     string written = 3;
     optional string read = 4;
     optional string is_what = 5 [json_name = "is"];
+  }
+
+  message Papers {
+    string file = 1;
+    int64 documents = 2;
+    bool is_mixed = 3;
+    repeated Part parts = 4;
+
+    message Part {
+      int64 from_where = 1 [json_name = "from"];
+      int64 to = 2;
+      google.protobuf.Value fields = 3;
+    }
   }
 
   message Answered {

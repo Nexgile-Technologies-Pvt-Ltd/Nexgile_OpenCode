@@ -118,6 +118,18 @@ export interface SaidOutside {
   answer?: JsonObject
 }
 
+/** Where the values of an action stand in the scan of a pile, in which several papers lie one behind the other (docs/agents/files.md). */
+export interface OutOfPapers {
+  /** The number of the file. */
+  file: string
+  /** So many papers lie in it. */
+  documents: number
+  /** No single one of them has all values: the amount is out of one, and the account out of another. */
+  isMixed: boolean
+  /** The papers in which they stand, by their pages: what a paper calls itself can be something that the rules of the area hide. `paths`: `/amount`, `/lines/1/account`. */
+  parts: Array<{ from: number; to: number; paths: string[] }>
+}
+
 /** Something in a text of an input that nobody has finished. `unfinishedIn` of `@nexgile/agent-spec/unfinished` finds it. */
 export interface UnfinishedText {
   /**
@@ -262,6 +274,8 @@ export interface ApprovalRequest {
    * `letter-check` when a person is asked because of it alone.
    */
   unfinished?: UnfinishedText[]
+  /** Its values stand in the scan of a pile. `askedBy` is `papers-check` when a person is asked because of it alone, and they are out of several papers. */
+  papers?: OutOfPapers
   /**
    * Records of the input that stood beside others that fit just as well. `askedBy` is `one-of-several-check` when a person is asked because of it alone.
    */

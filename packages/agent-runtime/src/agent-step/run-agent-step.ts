@@ -23,7 +23,7 @@ import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
 import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, textsOfInput, type Unfinished, workedOutWrongly } from '@nexgile/agent-spec/unfinished'
-import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool, type UnreadAddress } from '../contracts/index.ts'
+import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool, type UnreadAddress } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
 import { CALCULATE, CALCULATED, type FolderFile, ON_WORKBENCH } from '../calculations/index.ts'
@@ -53,6 +53,7 @@ import { FILE, fileTool, openFile } from './file-step.ts'
 import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
+import { answerOfSeveral } from './papers.ts'
 import { saidOfNothing } from './nothing-found.ts'
 import { aboutOwnData, aboutPromises, buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
@@ -99,6 +100,8 @@ const WITHOUT_IT = 'A program looks for it in every answer, so the same words ar
 const READS_AT_ONCE = 8
 /** So often a helper may be asked the same and give the same answer, while nothing new comes in between. */
 const MOST_CIRCLES = 3
+/** So often an agent hears of one action that its values are out of several papers. */
+const MOST_OF_PAPERS = 3
 /** A model can write anything as the name of a tool. The record, which is not encrypted there, keeps only what can be a name. */
 const NAME = /^[A-Za-z0-9_:.-]{1,100}$/
 /** What a model may write about one source, also when the answers of the agent are short. */
@@ -295,6 +298,10 @@ class AgentStep {
   /** What was looked for and not found, and how else a system can have it: the model hears that once. */
   private readonly otherWays = new Set<string>()
   private readonly toldUnfinished = new UnfinishedTold()
+  /** By the action: the inputs of which it was told that they are out of several papers of one scan. The same again, or a fourth one, is for a person. */
+  private readonly heardOfPapers = new Map<string, Set<string>>()
+  /** Its files in which several papers lie one behind the other. */
+  private readonly piles = new Set<string>()
   /** It was told that its own answer is not finished. */
   private hasHeardOpen = false
   /** How many answers of the model have asked for something. */
@@ -671,7 +678,7 @@ class AgentStep {
           const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
           if (note.found.length > 0) await files.noteFound?.(scope, file.id, note.found.map(({ kind }) => kind))
-          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }), ...(marks && { hasUnseen: true }) }
+          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }), ...(marks && { hasUnseen: true }), ...(kept?.about?.holds.documents !== undefined && { isPile: true }) }
         },
       )
       if (kept === null) {
@@ -683,8 +690,9 @@ class AgentStep {
         this.ending = { kind: 'failed', code: 'content_refused', message: (read as { refused: string }).refused, attemptId: null }
         return null
       }
-      const { pictures: seen = [], hasUnseen = false, ...text } = read as unknown as SourceText & { pictures?: ModelPicture[]; hasUnseen?: boolean }
+      const { pictures: seen = [], hasUnseen = false, isPile, ...text } = read as unknown as SourceText & { pictures?: ModelPicture[]; hasUnseen?: boolean; isPile?: true }
       this.hasUnseen ||= hasUnseen || text.unread === true
+      if (isPile) this.piles.add(file.id)
       left -= text.text.length
       const some = seen.slice(0, MOST_PICTURES - shown)
       shown += some.length
@@ -1239,8 +1247,12 @@ class AgentStep {
     const isAction = tool.kind === 'action'
     const unread = isAction ? this.addresses.unreadIn(input) : []
     const insists = isAction && this.addresses.hasHeard(tool.id, input)
-    const outcome = await callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(nowhere && { nowhere }), ...(pinned && { pinned }), ...(unread.length > 0 && { unread }), ...(insists && { insists }) } })
+    const heard = this.heardOfPapers.get(tool.id) ?? new Set<string>()
+    const asked = JSON.stringify(input)
+    const hearsPapers = isAction && heard.size < MOST_OF_PAPERS && !heard.has(asked)
+    const outcome = await callTool({ ctx, gateway, stops, workflowId, until, ...(agent.lists && { lists: agent.lists }), ...(reader && { enough: reader.enough }), ...(ends && { isEnded: () => hasEnded(ends) }), ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...asHelper(this.request), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(nowhere && { nowhere }), ...(hearsPapers && { hearsPapers }), ...(pinned && { pinned }), ...(unread.length > 0 && { unread }), ...(insists && { insists }) } })
     if (isAction && outcome.kind === 'told' && outcome.ofAddresses) this.addresses.hears(tool.id, input)
+    if (hearsPapers && outcome.kind === 'told' && outcome.text.startsWith('Refused (mixed_papers)')) this.heardOfPapers.set(tool.id, heard.add(asked))
     return outcome
   }
 
@@ -1883,7 +1895,7 @@ class AgentStep {
     // once: whoever gives the same answer again means it, and a letter with a gap is no reason to fail
     const given = reading.ok && !cut ? this.wasGiven : null
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null].filter((one) => one !== null).join('\n\n') : ''
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value)].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -1891,6 +1903,20 @@ class AgentStep {
       : reading.ok ? '' : reading.message
     this.askAgain(message, cut ? 'answer_cut' : 'answer_invalid', message)
   }
+
+  /** What it hears when the values of its answer are out of several papers of one scan. Null: they are out of one, or nothing of them stands in a scan. */
+  private async outOfPapers(value: Json): Promise<string | null> {
+    const { ctx, content, papers } = this.services
+    const { key, scope, agent } = this.request
+    if (!papers || !agent.output || this.piles.size === 0 || typeof value !== 'object' || value === null || Array.isArray(value)) return null
+    const { output } = agent
+    return ctx.step(`${key}/papers-${++this.lookedInPapers}`, async (): Promise<string | null> => {
+      const { value: known } = await content.reveal({ areaId: scope.areaId, caseId: scope.caseId, value, kinds: KINDS_FOR_WORK })
+      const found = await papers.look(scope, [...this.piles], output, known, this.receipts)
+      return found?.isMixed ? answerOfSeveral(found) : null
+    }, TOOL_OPTIONS)
+  }
+  private lookedInPapers = 0
 
   private async takeAnswer(value: Json, given: Given | null): Promise<void> {
     const { agent } = this.request

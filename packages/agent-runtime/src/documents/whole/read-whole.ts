@@ -30,7 +30,7 @@ const MOST_PDF_MS = 45_000
 
 /** What a list and the record say about a file. It holds numbers, and no word of the file. */
 export interface AboutFile {
-  holds: Holds & { pages?: number }
+  holds: Holds & { pages?: number; /** Papers, one behind the other, in the scan of a pile. */ documents?: number }
   noticed: Array<Pick<Noticed, 'code' | 'count'>>
 }
 export type WholeFile = ReadFile & {
@@ -47,8 +47,8 @@ export type WholeFile = ReadFile & {
 
 /** The files on an email are read one by one (`look-inside.ts`), so the email leaves none out but an empty one. So are those of a PDF. */
 const READ_BESIDE = { typeOf: () => 'file', max: Infinity }
-const NOTHING: AboutFile = { holds: {}, noticed: [] }
-const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING })
+export const NOTHING_ABOUT: AboutFile = { holds: {}, noticed: [] }
+const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING_ABOUT })
 
 export async function readWhole(file: FileBytes, type: ReadableContentType, cutting?: Cutting): Promise<WholeFile> {
   if (type === 'application/pdf') {

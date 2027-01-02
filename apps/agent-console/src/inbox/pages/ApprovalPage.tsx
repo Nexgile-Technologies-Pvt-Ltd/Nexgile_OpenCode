@@ -41,6 +41,7 @@ import type { OnChangeProps } from './OnChange.tsx'
 import type { OnComputerProps } from './OnComputer.tsx'
 import type { OnWorkbenchProps } from './OnWorkbench.tsx'
 import { NowOfAll, useNowOf } from './Now.tsx'
+import { PageOfPaper } from './PageOfPaper.tsx'
 import { AllSeen, WhyAsked } from './Reasons.tsx'
 import type { ReadInProps } from './ReadIn.tsx'
 import { Undo } from './Undo.tsx'
@@ -193,6 +194,7 @@ function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view
       {view.files.length > 0 && (
         <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>
+          <PageOfPaper view={view} />
           <FilesBehind area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
         </Section>
       )}

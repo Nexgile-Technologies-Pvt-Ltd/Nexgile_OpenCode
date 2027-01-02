@@ -254877,6 +254877,60 @@
                         ]
                       }
                     },
+                    "papers": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "file": {
+                          "type": "string"
+                        },
+                        "documents": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isMixed": {
+                          "type": "boolean"
+                        },
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "from": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "to": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "fields": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "required": [
+                              "from",
+                              "to",
+                              "fields"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "file",
+                        "documents",
+                        "isMixed",
+                        "parts"
+                      ]
+                    },
                     "answered": {
                       "type": "array",
                       "items": {
@@ -256152,6 +256206,7 @@
                     "cameAgain",
                     "oneOf",
                     "unfinished",
+                    "papers",
                     "answered",
                     "isAnswer",
                     "unread",
@@ -259894,6 +259949,60 @@
                             ]
                           }
                         },
+                        "papers": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "file": {
+                              "type": "string"
+                            },
+                            "documents": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isMixed": {
+                              "type": "boolean"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "to": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "fields": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "fields"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "documents",
+                            "isMixed",
+                            "parts"
+                          ]
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -261169,6 +261278,7 @@
                         "cameAgain",
                         "oneOf",
                         "unfinished",
+                        "papers",
                         "answered",
                         "isAnswer",
                         "unread",
@@ -263924,6 +264034,60 @@
                             ]
                           }
                         },
+                        "papers": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "file": {
+                              "type": "string"
+                            },
+                            "documents": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isMixed": {
+                              "type": "boolean"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "to": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "fields": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "fields"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "documents",
+                            "isMixed",
+                            "parts"
+                          ]
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -265199,6 +265363,7 @@
                         "cameAgain",
                         "oneOf",
                         "unfinished",
+                        "papers",
                         "answered",
                         "isAnswer",
                         "unread",
@@ -267935,6 +268100,60 @@
                             ]
                           }
                         },
+                        "papers": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "file": {
+                              "type": "string"
+                            },
+                            "documents": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isMixed": {
+                              "type": "boolean"
+                            },
+                            "parts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "from": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "to": {
+                                    "type": "integer",
+                                    "format": "int64"
+                                  },
+                                  "fields": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "from",
+                                  "to",
+                                  "fields"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "file",
+                            "documents",
+                            "isMixed",
+                            "parts"
+                          ]
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -269210,6 +269429,7 @@
                         "cameAgain",
                         "oneOf",
                         "unfinished",
+                        "papers",
                         "answered",
                         "isAnswer",
                         "unread",

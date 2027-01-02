@@ -32752,6 +32752,16 @@ export interface ApiRoutes {
         read: string | null
         is: string | null
       }>
+      papers: {
+        file: string
+        documents: number
+        isMixed: boolean
+        parts: Array<{
+          from: number
+          to: number
+          fields: Array<Array<string>>
+        }>
+      } | null
       answered: Array<{
         by: string | null
         at: string
@@ -33541,6 +33551,16 @@ export interface ApiRoutes {
           read: string | null
           is: string | null
         }>
+        papers: {
+          file: string
+          documents: number
+          isMixed: boolean
+          parts: Array<{
+            from: number
+            to: number
+            fields: Array<Array<string>>
+          }>
+        } | null
         answered: Array<{
           by: string | null
           at: string
@@ -34199,6 +34219,16 @@ export interface ApiRoutes {
           read: string | null
           is: string | null
         }>
+        papers: {
+          file: string
+          documents: number
+          isMixed: boolean
+          parts: Array<{
+            from: number
+            to: number
+            fields: Array<Array<string>>
+          }>
+        } | null
         answered: Array<{
           by: string | null
           at: string
@@ -34855,6 +34885,16 @@ export interface ApiRoutes {
           read: string | null
           is: string | null
         }>
+        papers: {
+          file: string
+          documents: number
+          isMixed: boolean
+          parts: Array<{
+            from: number
+            to: number
+            fields: Array<Array<string>>
+          }>
+        } | null
         answered: Array<{
           by: string | null
           at: string

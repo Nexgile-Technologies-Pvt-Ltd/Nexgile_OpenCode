@@ -4,6 +4,18 @@ import { all, type AreaTx, sqlOf } from './internal.ts'
 
 type Reading = Extract<RunEvent, { type: 'file.read'; v: 2 }>
 
+/** An action looks into so many of them, those that were read last. */
+const MOST_PILES = 5
+
+/** The files of the case of this run in which an agent found several papers, one behind the other. */
+export async function listPiles(tx: AreaTx, runId: string): Promise<string[]> {
+  const rows = all(await sqlOf(tx)<{ file: string }>`
+    select e.details ->> 'file' as file from runs one join runs r on r.area_id = one.area_id and r.case_id = one.case_id join run_events e on e.area_id = r.area_id and e.run_id = r.id
+    where one.area_id = ${tx.area} and one.id = ${runId} and e.type = 'file.read' and e.details -> 'holds' @> '[{"what":"documents"}]'::jsonb
+    group by 1 order by max(e.at) desc, 1 limit ${MOST_PILES}`)
+  return rows.map(({ file }) => file)
+}
+
 /** By the number of the file. Of a case with several runs, the last one that read it counts. A file that no agent has got yet is not there. */
 export async function readingsOf(tx: AreaTx, files: ReadonlyArray<{ id: string; caseId: string | null }>): Promise<Map<string, Reading>> {
   const cases = [...new Set(files.flatMap(({ caseId }) => caseId ?? []))]

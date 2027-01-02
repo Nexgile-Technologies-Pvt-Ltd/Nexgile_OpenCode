@@ -18,10 +18,11 @@ import type { Approval } from '../words.ts'
 import { OneOfSeveral } from './OneOfSeveral.tsx'
 import { OpenTexts } from './OpenTexts.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
+import { MixedPapers } from './MixedPapers.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'papers' | 'files' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
   /** They may say that a message does not wait for the morning. Left out: no way leads from here to the page of the run. */
   mayLetOut?: boolean
@@ -60,6 +61,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
         </Notice>
       ))}
       {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
+      <MixedPapers view={view} />
       <OpenTexts view={view} />
       {unread.map(({ path, address, near }) => (
         <Notice key={path.join('/')} title={t('inbox.far.unread', { field: visible(nameOf(wayOf(path), inputFields)) })}>

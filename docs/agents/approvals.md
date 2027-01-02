@@ -117,6 +117,10 @@ Three customers are called Anna Miller, and the action names one of them. When n
 
 The letter goes to Anna, and the account in it is Ben's: the agent has looked at five orders and has taken a line of the wrong one. It hears that before its letter goes out. What it sends again all the same, and what a step of the workflow sends with its words in it, a person reads first, with whose it is. What is found, and what is not, stands in [something of another customer in a letter](of-somebody-else.md).
 
+## Values out of two documents of one scan
+
+Five invoices lie in one scan, and the agent takes the amount of one and the account of the next. It hears that first. What it asks for again all the same, a person decides, also where the package asks nobody, and reads which value stands on which page. When all of it stands in one of the documents, the page says above the file on which page. How the Runtime finds the documents, and what it does not see, stands in [several documents in one scan](files.md#several-documents-in-one-scan). For a program, it is `papers` of `GET /approvals/{approval}`.
+
 ## What a system asks for by itself
 
 Some changes wait for a person, also where the package asks for no approval: a post that everybody can see, a mail to many people, something that is gone for good. The [description of the ready connection](ready-connections.md#a-person-says-yes-first) says which ones and why, and the page of the approval tells the reason. The people who approve this action otherwise decide. Where the package names nobody, those who answer for the action (`owner`) are asked. An administrator can write actions that need no yes in this area into the settings of the connection (`asks_nobody`). Whoever takes something back has decided it themselves, so nobody else is asked for that reason.

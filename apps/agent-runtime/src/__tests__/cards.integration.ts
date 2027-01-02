@@ -371,6 +371,19 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card that the values are out of two papers of one scan, and on which page all of them stand', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const notesOf = async (papers: NonNullable<ApprovalRequest['papers']>, language: 'en' | 'de' = 'en') =>
+      open(await look(mia, await askApproval(program, { run: await openRun(program), role, input: { amount: '1190.00', account: 'DE02' }, papers }), { language })).card.notes.filter((note) => /Scan|scan/u.test(note))
+    const mixed = { file: 'file-1', documents: 5, isMixed: true, parts: [{ from: 1, to: 2, paths: ['/amount'] }, { from: 3, to: 3, paths: ['/account'] }] }
+    expect(await notesOf(mixed)).toEqual(['A scan holds 5 documents, one behind the other, and what this request says is out of several of them. On pages 1 to 2: amount. On page 3: account.'])
+    expect(await notesOf(mixed, 'de')).toEqual(['In einem Scan liegen 5 Dokumente hintereinander, und was diese Anfrage sagt, steht in mehreren davon. Auf den Seiten 1 bis 2: amount. Auf Seite 3: account.'])
+    expect(await notesOf({ ...mixed, isMixed: false, parts: [{ from: 3, to: 3, paths: ['/amount', '/account'] }] })).toEqual(['On page 3: amount and account. A scan holds 5 documents, one behind the other.'])
+    // a list of payments takes each row out of another paper
+    expect(await notesOf({ ...mixed, isMixed: false })).toEqual([])
+  })
+
   test('whoever is asked reads on the card what was done for a number that reads like this one', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

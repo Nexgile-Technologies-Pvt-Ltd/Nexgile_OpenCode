@@ -28,6 +28,8 @@ export interface ActionRequest extends AskedAsHelper {
   nowhere?: readonly UnfinishedText[]
   /** For an action that a step asks for: the fields of its input in which something stands that a model has given, such as the customer whom an agent has chosen. */
   chosenByAi?: readonly string[]
+  /** For an action of an agent that has not heard yet out of which papers of a scan its values are: it hears that before a person is asked. */
+  hearsPapers?: true
   /** The agent that asks; null: a step of the workflow asks itself. */
   agentId: string | null
   /**
@@ -190,6 +192,7 @@ export const REFUSALS = {
   not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
   not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, names a telephone number or a link that the agent has read nowhere, addresses somebody as Mr or Ms without having read it, or has worked out a sum or a day of the week wrongly',
   not_complete: 'The text of the action is for whoever asked, and leaves out something that they asked for',
+  mixed_papers: 'The values of the action stand in several documents that lie one behind the other in the same file, such as invoices in one scan',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',

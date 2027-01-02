@@ -509,6 +509,35 @@ With five pages or more that nobody has read yet, the run does not hold a worker
 
 Whoever looks sees how far it is: the page of the run says "Reading "plans-hall-2.pdf"", "Page 212 of 640" and that the run waits, with a bar, and so does the answer in a [conversation](conversations.md). The lists of runs say the same in one line. For a program, `waitsFor` of `GET /runs/{run}` has an entry with `about: file` and `pages: { read, of }`, and an answer of a conversation has `reads`. Who may not see the values of the run sees the numbers without the name of the file.
 
+### Several documents in one scan
+
+Somebody lays the post of a morning into the scanner, and one file comes out of it with five invoices. To an agent this is one text. It can take the amount of the first invoice and the account of the second, and both stand in "the file".
+
+So a program looks where one document ends and the next one begins. No model is asked, and it is always on, also for a PDF that is no scan. It goes by what the pages say:
+
+- **how they count themselves**: "Page 1 of 2", "Seite 1 von 2", "Strona 1 z 2" and the same in about 25 languages, and "1/2" in a line of its own. When the count begins again, a new document does;
+- **the number of the document**: of an invoice, of a credit note, and in a pile without both of a delivery note. Another number is another document. `RE-2O27-O8I5` of a scan is `RE-2027-0815`.
+
+Then the agent reads at the top of the file how many documents lie in it and on which pages each one stands, and in the text it reads at each first page that another document begins there. A page that a document counts and that is not in the file is named too: "page 2 of 3 is not in this file". In the list **Files** of the run it says "5 documents", and "Look" where a page is missing.
+
+**When it mixes two of them all the same**, nothing is done yet. Before an action, the gateway holds each value of it that says by itself where it is from against the pages of each document: amounts, accounts, email addresses, the number of the document and other numbers of five signs or more. Where no single document has them all:
+
+1. **The agent hears it first**, with the pages: "amount" on page 1, "account" on page 2. It can take all of it from one of them. In the record this is the refusal `mixed_papers`. When an agent gives the values in its answer and a step behind it acts, it hears the same about its answer.
+2. **What it asks for again all the same, a person decides**, and what a step of the workflow asks for, they decide at once. The page of the request says above the buttons which value stands on which pages, and so do the cards in Slack, Teams and an email. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
+
+When all of it stands in one document and a person is asked anyway, the page says above the file on which page that is, so nobody looks for it.
+
+Nothing is asked about:
+
+- a list, such as the payments of a week, of which each row is out of another document. What stands above the rows has to be in the same one as each of them;
+- a value that a business system has said in this case, such as the account of the supplier in the ERP;
+- a value of which the first document names none of its own, such as the number of the delivery note behind an invoice;
+- days, names and sentences, and amounts of fewer than three digits. They stand on many papers by chance.
+
+**What to do for a pile.** A start for each invoice is better than one for the pile, because each one gets its own run, its own limits and its own key. Where your scanner can cut a pile at blank sheets or at a barcode, let it. Where it cannot, give the agent a list as its output with a row for each document, and let the steps behind it work on each row by itself, with [`each`](interpreter.md#what-each-kind-does).
+
+**What it does not see:** two letters without a number and without a count of their pages are one document. So are two invoices that lie on one page. A document of other kinds, such as a contract, is found only by the count of its pages. And a page whose text nobody could read belongs to the document before it.
+
 ### A person says what a word is
 
 **Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages. The page of a question has it at each file that the text of the question names, so whoever is asked whether the numbers are right puts a wrong one right on the photo itself.

@@ -26,6 +26,7 @@ import type { Recipients } from './recipients.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
+import type { ValuesOfPapers } from './papers.ts'
 import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
 
@@ -47,6 +48,8 @@ export interface RunFacts {
   isCall: boolean
   /** A check found something in this run that looks like a hidden order: what it changes waits for a person. */
   isMarked: boolean
+  /** Files of its case in which several papers lie one behind the other. */
+  piles?: readonly string[]
   /** It has its end. What it asked for may still be on its way. */
   isOver: boolean
   /** Headers from its start, for the connections whose settings take them. */
@@ -394,6 +397,8 @@ export interface GatewayParts {
   several?: Pick<SeveralRecords, 'look'>
   /** Without it, nobody hears that a letter to one customer holds what belongs to another one. */
   ofOthers?: Pick<LettersOfOthers, 'look'>
+  /** Out of which papers of a scan the values of an action are. Without it, nobody looks. */
+  papers?: Pick<ValuesOfPapers, 'look'>
   clock: Clock
   log: GatewayLog
 }

@@ -12,7 +12,7 @@ import { isJsonName } from '@nexgile/agent-spec/own-tables'
 import { mediaTypeOf } from '@nexgile/agent-spec/schema'
 import { PICTURE_TYPES } from '@nexgile/text-recognition/picture'
 import { AtOnce } from '../clock/index.ts'
-import type { CaseFiles, FileOfCase, PicturesOfFile, RowsOfCase } from '../agent-step/index.ts'
+import { type CaseFiles, type FileOfCase, type PicturesOfFile, type RowsOfCase, withDocuments } from '../agent-step/index.ts'
 import { type BesidePages, type ContentKind, type ContentOf, isHiddenFromAgents, type LinkedSystems, type RunScope } from '../contracts/index.ts'
 import type { GivenTables, GivenTablesQuestion, ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, CHANGED_THERE, createDocumentReader, type DocumentReader, type Form, FORM_BY_TYPE, formOf, isTable, LOST, NO_FILES_HERE, NO_TABLE, NOT_GIVEN, notRead, type Paper, readerTypeOf, type RowsOrder, sheetOfText, type TablesOfFile, type WholeFile, WHY_UNREADABLE } from '../documents/index.ts'
@@ -96,7 +96,12 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     }
   }
 
-  private async readFor({ areaId, caseId, releaseDigest }: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
+  private async readFor(scope: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
+    const file = await this.textOf(scope, id, by, signal, forWork)
+    return file && withDocuments(file)
+  }
+
+  private async textOf({ areaId, caseId, releaseDigest }: ScopeOfFile, id: string, by: Waiting | null, signal?: AbortSignal, forWork?: 'for work'): Promise<FileOfCase | null> {
     const { store, pictures } = this.deps
     const found = await store.inArea(areaId, (tx) => fileOfCase(tx, caseId, id), 'files.read')
     if (found === null) return null

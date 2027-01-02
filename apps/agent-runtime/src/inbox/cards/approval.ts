@@ -56,10 +56,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, unread, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, papers, unread, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, unfinished, ...(papers ? [papers] : []), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain),
   ])
 }
 
@@ -182,6 +182,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
         return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })
       }),
+      ...papersOnCard(view, writer),
       say(view.effect),
       ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),
@@ -262,6 +263,19 @@ function inFileOnCard({ name: said, found, beside, isUnread }: ApprovalView['inF
 }
 /** Of an archive with many files. The Console says all of it. */
 const MOST_BESIDE = 6
+
+const MOST_ON_CARD = 8
+/** On which page of the scan of a pile it stands, or that it is out of two papers of it. A list whose rows are out of a paper each says nothing here. */
+function papersOnCard({ papers, files, inputFields }: Pick<ApprovalView, 'papers' | 'files' | 'inputFields'>, writer: CardWriter): string[] {
+  if (papers === null || (!papers.isMixed && papers.parts.length > 1)) return []
+  const say = writer.say.bind(writer)
+  const parts = papers.parts.slice(0, MOST_ON_CARD).map(({ from, to, fields }) => {
+    const names = [...new Set(fields.map((way) => written(nameOf(wayOf(way), inputFields))))].slice(0, MOST_ON_CARD)
+    return say(from === to ? 'papers_page' : 'papers_pages', { from: writer.number(String(from)), to: writer.number(String(to)), fields: writer.list(names) })
+  })
+  const name = files.find(({ id }) => id === papers.file)?.name
+  return [say(papers.isMixed ? 'papers_mixed' : 'papers_one', { name: name === undefined ? say('papers_file') : say('papers_named', { name: written(name) }), count: writer.number(String(papers.documents)), parts: parts.join(' ') })]
+}
 
 /** The sentence that is against a rule in words, and why a model thinks so: the one who decides has to read the sentence, not only the name of the rule. */
 const againstRule = (name: string, reason: string | null, { question, severity, sentence }: NonNullable<ApprovalView['checks'][number]['judged']>, writer: CardWriter): string[] => [

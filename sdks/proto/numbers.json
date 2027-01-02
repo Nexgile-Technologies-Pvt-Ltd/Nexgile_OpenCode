@@ -846,7 +846,8 @@
       "unread": [74,"list .Approval.Unread"],
       "elsewhere": [75,".Approval.Elsewhere"],
       "one_of": [76,"list .Approval.OneOf"],
-      "not_now": [77,".Approval.NotNow"]
+      "not_now": [77,".Approval.NotNow"],
+      "papers": [78,".Approval.Papers"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1666,6 +1667,17 @@
       "count": [2,"int64"],
       "names": [3,"list string"],
       "inside": [4,"string"]
+    },
+    "Approval.Papers": {
+      "file": [1,"string"],
+      "documents": [2,"int64"],
+      "is_mixed": [3,"bool"],
+      "parts": [4,"list .Approval.Papers.Part"]
+    },
+    "Approval.Papers.Part": {
+      "from_where": [1,"int64"],
+      "to": [2,"int64"],
+      "fields": [3,"Value"]
     }
   },
   "calls": {

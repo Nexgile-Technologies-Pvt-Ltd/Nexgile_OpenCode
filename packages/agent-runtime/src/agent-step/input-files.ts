@@ -8,6 +8,7 @@ import type { BesidePages, ContentKind, Json, RunEvent, RunScope, OpenedMark } f
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import { shorten } from './data-text.ts'
+import { beginningsIn, type DocumentOfFile } from './documents-of-file.ts'
 import type { SourceText } from './prompt.ts'
 
 /** What a package can count on: a letter, a contract, a long email with all that was quoted in it. */
@@ -62,7 +63,7 @@ const WHY_NOT_HERE: Readonly<Record<NotHere, string>> = {
 const whyNot = (why: Unreadable | NotHere): string => (why in WHY_NOT_HERE ? WHY_NOT_HERE[why as NotHere] : WHY_UNREADABLE[why as Unreadable])
 
 /** `about`: what is in it and what is missing, where every kind of file is read (FIL-3). */
-export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | NotHere })
+export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }>; /** Of the scan of a pile: where each paper begins and ends, and which of its pages are not there. */ documents?: readonly DocumentOfFile[] } | { kind: 'no_text'; why: Unreadable | NotHere })
 
 /** `givenTables`: those in the CSV, Excel and JSON files that a person has added, for an agent that is asked about them (DAT-6). */
 /** `opened`: a step has opened the file with a key of the area, so what stands in it is hidden in the run. */
@@ -144,7 +145,7 @@ export function textOfFile(of: InputFile, file: FileOfCase | null, most: number)
   const source = `the file "${file.name}" ${placeOf(of)}`
   if (file.kind === 'no_text') return { source, text: noText(file), unread: true }
   const texts: string[] = file.notes.map((note) => `[${note}]`)
-  const parts = withPlaces(file.parts)
+  const parts = withPlaces(file.parts, beginningsIn(file))
   let from = 0
   const files = (file.files ?? [{ name: '', parts: parts.length }]).map(({ name, parts: count }) => ({ name, texts: parts.slice(from, (from += count)) }))
   const shares = sharesOf(files.map(({ texts }) => lengthOf(texts)), most, file.files ? MOST_OF_A_FILE : most)
@@ -172,11 +173,12 @@ export function onBench(of: InputFile, file: FileOfCase | null): SourceText | nu
 
 const noText = ({ why }: Extract<FileOfCase, { kind: 'no_text' }>): string => `[No text of this file is here. ${whyNot(why)} When you need it, say so. Do not guess what stands in it.]`
 
-/** Where a page or a chapter begins, its name stands above it. */
-function withPlaces(parts: readonly Part[]): string[] {
+/** Where a page or a chapter begins, its name stands above it. `beginnings`: what else is said there. */
+function withPlaces(parts: readonly Part[], beginnings: ReadonlyMap<string, string>): string[] {
   let last = ''
   return parts.map(({ place, text }) => {
-    const said = place !== '' && place !== last ? `[${place}]\n${text}` : text
+    const begins = beginnings.get(place)
+    const said = place !== '' && place !== last ? `[${place}${begins === undefined ? '' : ` · ${begins}`}]\n${text}` : text
     last = place
     return said
   })
@@ -188,7 +190,7 @@ export function textFrom(file: FileOfCase, from: number, most: number): SourceTe
   if (file.kind === 'no_text') return from === 1 ? { source, text: noText(file) } : null
   const all = file.parts.length
   if (from > Math.max(all, 1)) return null
-  const texts = withPlaces(file.parts.slice(from - 1))
+  const texts = withPlaces(file.parts.slice(from - 1), beginningsIn(file))
   let left = most
   // one part is always there, or nobody would come to the next one
   const end = texts.findIndex((text, index) => (left -= text.length) < 0 && index > 0)
