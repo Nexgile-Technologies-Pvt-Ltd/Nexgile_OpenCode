@@ -465,6 +465,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfUnits = false
     let isToldOfPer = false
     let isToldOfAlike = false
+    let isToldOfAgain = false
     let isToldOfOff = false
     const seenThere: SeenThere = new Map()
     let isToldOfSplit = false
@@ -843,7 +844,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         wrongChecks += 1
         return { tell: `query was understood, and nothing has to be changed in it. What is wrong stands in check_query: ${told ?? 'it could not be counted.'} When there is no second way, send query alone, and say in no_check why.` }
       }
-      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOther, isEveryLine, isOfToday: ofTodayAt, isEveryTime, isElsewhere, isUnclear, isPast, isMarked, isNothing, isTotal, isOtherWay, isOfUnits, isPerMany, isAlike, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
+      const { card, numbers, besides, isOfLine, days, isTimed, isOfYear, isMore, isAlways, isChosenBy, isEach, isTwice, isOne, unlike, isInOrder, isUnsorted, isGone, isOther, isEveryLine, isOfToday: ofTodayAt, isEveryTime, isElsewhere, isUnclear, isPast, isMarked, isNothing, isTotal, isOtherWay, isOfUnits, isPerMany, isAlike, isAgain, isOffTwice, isByUnit, isInCents, ownNumber, never, leftIn, hasNoCheck, reads, stands } = counted
       // what can be wrong with it is said all at once: a round for each of them leaves none for the answer
       const hints: string[] = []
       if (!isLast) {
@@ -1156,6 +1157,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfAlike && isAlike.length > 0) {
           isToldOfAlike = true
           hints.push(`${isAlike.join(' ')} Take off what counts the other way round, such as credit notes, money that went back, or the other side of an account: sum(amount) FILTER (WHERE kind <> 'credit_note') - sum(amount) FILTER (WHERE kind = 'credit_note'), also in check_query. What is in a warehouse is what came in less what went out. When the question is about one side only, choose it in WHERE and say so in the title. When both are really meant to be added up, count again as it is.`)
+        }
+        if (!isToldOfAgain && isAgain.length > 0) {
+          isToldOfAgain = true
+          hints.push(`${isAgain.join(' ')} What came and what was planned, an offer with its order and its invoice, and two versions of one budget are no one number. Choose one of them in WHERE, also in check_query, and say it in the title: what came, and for a turnover the invoices, unless the question asks for the plan, the offers or the orders. A question about two of them needs a number for each: sum(amount) FILTER (WHERE …). When nobody has said which version counts, GROUP BY it with row all, so that there is a row for each. When all of them are really meant to be added up, count again as it is.`)
         }
         if (!isToldOfPer && isPerMany.length > 0) {
           isToldOfPer = true

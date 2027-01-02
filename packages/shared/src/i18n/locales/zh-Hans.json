@@ -9104,6 +9104,8 @@
   "dataAnswer.says.quartersOf": "在{{year}}财年中，{{first}}是第1季度，{{second}}是第2季度，{{third}}是第3季度，{{fourth}}是第4季度。",
   "dataAnswer.says.rowOfToday": "“{{of}}”为每个时间段各有一行，例如某个地址从何时到何时有效。此处计入今天有效的那一行。",
   "dataAnswer.says.rowsWith": "“{{of}}”中你只能看到满足 {{rule}} 的行，这个答案只涉及这些行。",
+  "dataAnswer.says.sameAgain": "“{{of}}”的“{{amount}}”是按“{{place}}”的“{{by}}”的所有取值一起相加的。同一件事可能被算了多次，例如计划和实际，或者报价单和它的发票。",
+  "dataAnswer.says.sameAgainSome": "“{{of}}”的“{{amount}}”是按“{{place}}”的“{{by}}”的所有取值一起相加的。同一件事可能被算了多次，例如计划和实际，或者报价单和它的发票。这里计入的行：{{values}}。",
   "dataAnswer.says.sameName.counted": "“{{of}}”中有多个对象的“{{field}}”相同，而这里每个名称只计一次。",
   "dataAnswer.says.sameName.lines": "“{{of}}”中有多个对象的“{{field}}”相同：{{values}}。这里每个名称只占一行，包含所有同名对象的全部数据。",
   "dataAnswer.says.sameWeight": "在这个平均值中，每个值的权重相同，而每个值本身就是一个占比或平均值。因此，把所有数据放在一起计算的数字可能会不同。",

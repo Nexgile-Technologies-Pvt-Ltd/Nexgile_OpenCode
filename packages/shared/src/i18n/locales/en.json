@@ -9612,6 +9612,8 @@
   "dataAnswer.says.quartersOf": "In the business year {{year}}, {{first}} is the 1st quarter, {{second}} the 2nd, {{third}} the 3rd and {{fourth}} the 4th.",
   "dataAnswer.says.rowOfToday": "“{{of}}” has one row for each period, such as from when to when an address was valid. The row that is valid today counts here.",
   "dataAnswer.says.rowsWith": "Of “{{of}}” you may see only the rows with {{rule}}, and this answer is about those alone.",
+  "dataAnswer.says.sameAgain": "“{{amount}}” of “{{of}}” was added up over every “{{by}}” of “{{place}}”. The same can be in it more than once, such as a plan beside what came, or an offer beside its invoice.",
+  "dataAnswer.says.sameAgainSome": "“{{amount}}” of “{{of}}” was added up over every “{{by}}” of “{{place}}”. The same can be in it more than once, such as a plan beside what came, or an offer beside its invoice. The rows counted here: {{values}}.",
   "dataAnswer.says.sameName.counted": "Several of “{{of}}” have the same “{{field}}”, and each name counts here only once.",
   "dataAnswer.says.sameName.lines": "Several of “{{of}}” have the same “{{field}}”: {{values}}. Each of these names stands here in one line, with everything of all who have it.",
   "dataAnswer.says.sameWeight": "Each of these values counts the same in this average, although each is a share or an average itself. So the number for everything together can be different.",

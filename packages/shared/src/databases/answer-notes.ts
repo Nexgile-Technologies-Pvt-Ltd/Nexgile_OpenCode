@@ -215,6 +215,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, amount, of, by, place, values], language) => ({ amount: amount!, of: of!, by: by!, place: place!, ...(values !== undefined && { values: countsIn(values, language) }) }),
   },
   {
+    key: ([, , , , , values]) => (values === undefined ? 'dataAnswer.says.sameAgain' : 'dataAnswer.says.sameAgainSome'), isBeside: true,
+    is: /^"(.+?)" of "(.+?)" is added up over every "(.+?)" of "(.+?)", and the same can be in it more than once(?:: (".*" \d+))?\.$/,
+    read: ([, amount, of, by, place, values], language) => ({ amount: amount!, of: of!, by: by!, place: place!, ...(values !== undefined && { values: countsIn(values, language) }) }),
+  },
+  {
     key: () => 'dataAnswer.says.takenOffTwice', isBeside: true,
     is: /^"(.+?)" of "(.+?)" is taken off here, although it is below zero already\.$/,
     read: ([, amount, of]) => ({ amount: amount!, of: of! }),

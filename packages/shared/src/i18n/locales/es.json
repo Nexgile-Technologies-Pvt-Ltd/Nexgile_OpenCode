@@ -10044,6 +10044,8 @@
   "dataAnswer.says.quartersOf": "En el ejercicio {{year}}, {{first}} es el 1.er trimestre, {{second}} el 2.º, {{third}} el 3.º y {{fourth}} el 4.º.",
   "dataAnswer.says.rowOfToday": "«{{of}}» tiene una fila por cada período, como desde cuándo hasta cuándo fue válida una dirección. Aquí cuenta la fila que es válida hoy.",
   "dataAnswer.says.rowsWith": "De «{{of}}» solo puedes ver las filas con {{rule}}, y esta respuesta trata solo de esas.",
+  "dataAnswer.says.sameAgain": "«{{amount}}» de «{{of}}» se ha sumado para todos los valores de «{{by}}» de «{{place}}». Lo mismo puede estar varias veces, por ejemplo el plan junto a lo real, o una oferta junto a su factura.",
+  "dataAnswer.says.sameAgainSome": "«{{amount}}» de «{{of}}» se ha sumado para todos los valores de «{{by}}» de «{{place}}». Lo mismo puede estar varias veces, por ejemplo el plan junto a lo real, o una oferta junto a su factura. Las filas contadas aquí: {{values}}.",
   "dataAnswer.says.sameName.counted": "Varios de «{{of}}» tienen lo mismo en «{{field}}», y cada nombre cuenta aquí solo una vez.",
   "dataAnswer.says.sameName.lines": "Varios de «{{of}}» tienen lo mismo en «{{field}}»: {{values}}. Cada uno de estos nombres está aquí en una sola línea, con todo lo de quienes lo llevan.",
   "dataAnswer.says.sameWeight": "Cada uno de estos valores cuenta lo mismo en este promedio, aunque cada uno es a su vez un porcentaje o un promedio. Por eso, la cifra del conjunto puede ser distinta.",

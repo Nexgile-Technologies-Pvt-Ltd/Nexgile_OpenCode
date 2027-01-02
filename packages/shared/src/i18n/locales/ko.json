@@ -9104,6 +9104,8 @@
   "dataAnswer.says.quartersOf": "회계연도 {{year}}에서 {{first}}은(는) 1분기, {{second}}은(는) 2분기, {{third}}은(는) 3분기, {{fourth}}은(는) 4분기입니다.",
   "dataAnswer.says.rowOfToday": "“{{of}}”에는 주소가 유효했던 기간처럼 기간마다 행이 하나씩 있습니다. 여기서는 오늘 유효한 행을 셉니다.",
   "dataAnswer.says.rowsWith": "“{{of}}” 중 {{rule}}인 행만 볼 수 있으며, 이 답변은 그 행만 다룹니다.",
+  "dataAnswer.says.sameAgain": "“{{of}}”의 “{{amount}}”은(는) “{{place}}”의 “{{by}}”에 있는 모든 값에 걸쳐 합산되었습니다. 계획과 실적, 견적서와 청구서처럼 같은 것이 여러 번 들어 있을 수 있습니다.",
+  "dataAnswer.says.sameAgainSome": "“{{of}}”의 “{{amount}}”은(는) “{{place}}”의 “{{by}}”에 있는 모든 값에 걸쳐 합산되었습니다. 계획과 실적, 견적서와 청구서처럼 같은 것이 여러 번 들어 있을 수 있습니다. 여기서 센 행: {{values}}.",
   "dataAnswer.says.sameName.counted": "“{{of}}”의 여러 항목이 “{{field}}” 값이 같으며, 여기서는 각 이름을 한 번만 셉니다.",
   "dataAnswer.says.sameName.lines": "“{{of}}”의 여러 항목이 “{{field}}” 값이 같습니다: {{values}}. 이 이름들은 여기서 각각 한 줄로 합쳐져 있으며, 같은 이름을 가진 모두의 값이 들어 있습니다.",
   "dataAnswer.says.sameWeight": "이 평균에서는 각 값이 같은 비중으로 계산됩니다. 각 값 자체가 비율이거나 평균이므로 전체를 합쳐 계산한 수치는 다를 수 있습니다.",
