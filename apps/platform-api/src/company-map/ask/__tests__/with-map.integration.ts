@@ -722,6 +722,18 @@ describe('a model that gives up before it has tried', () => {
     expect((await ask('How many complaints are there?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length) })
     expect(model.asked).toHaveLength(1)
   })
+  test('hears once that its number is no money, where the question asks for euros', async () => {
+    const complaints = withMap({ query: 'SELECT count(*) AS n FROM complaint', no_check: 'One way.', unit: 'complaints' })
+    model.reset(first([complaints], [['cannot_answer', { reasons: [{ why: 'missing', of: null }], closest: [] }]]))
+    expect((await ask('What did complaints cost us, in euros?')).answer).toMatchObject({ result: 'none', reasons: [{ why: 'missing' }] })
+    expect(told()).toContain('The question says "in euros", and the number counts complaints: that is no money, and a number near it would be wrong.')
+    // who stays with it is taken at its word, and the card says what was counted
+    model.reset(first([complaints], [complaints]))
+    expect((await ask('What did complaints cost us, in euros?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length), unit: 'complaints' })
+    model.reset(first([withMap({ query: 'SELECT turnover FROM invoice', unit: 'EUR' })]))
+    expect((await ask('What is our turnover, in euros?')).answer!.card).toMatchObject({ value: ALL })
+    expect(model.asked).toHaveLength(1)
+  })
   test('asks back in the language of the person, and is told once when it does not', async () => {
     const back = (question: string, ...options: string[]): Call => ['ask_back', { question, options }] as Call
     const [german, english] = [back('Sollen nur die Kunden gezählt werden, die eine offene Reklamation haben?', 'Ja, nur die', 'Nein, alle'), back('Which customers do you mean, those with an open complaint?', 'Only those', 'All of them')]

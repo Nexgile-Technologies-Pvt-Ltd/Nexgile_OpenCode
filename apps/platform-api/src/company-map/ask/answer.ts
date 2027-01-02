@@ -41,6 +41,7 @@ import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime, looksInAllDays } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows, notKnownBefore } from './since.ts'
+import { moneyNotCounted } from './money-asked.ts'
 import { askedAbout, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
 import { notWritten } from './not-written.ts'
 import * as asked from './store.ts'
@@ -414,6 +415,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfMissing = false
     let isToldOfSaid = false
     let isToldOfOthers = false
+    let isToldOfMoney = false
     let isToldOfThrough = false
     let isToldOfInside = false
     let isToldOfJoin = false
@@ -763,6 +765,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (others !== null) {
           isToldOfOthers = true
           hints.push(`unit says "${others.said}", and query counts ${others.counted}: one of ${others.wanted} can have several of them. When ${others.said} are asked for, count these: SELECT count(*) FROM ${others.wanted} WHERE EXISTS (…). When ${others.counted} are, count again as it is, with that unit.`)
+        }
+        const money = isToldOfMoney ? null : moneyNotCounted(look.question, card.unit)
+        if (money !== null) {
+          isToldOfMoney = true
+          hints.push(`The question says "${money}", and the number counts ${card.unit}: that is no money, and a number near it would be wrong. Look whether the map has an amount for it, such as a price for each piece, and count that, with a currency as unit. When nothing in the map says what it is worth, end with cannot_answer, missing. When ${card.unit} are meant after all, count again as it is.`)
         }
         const explained = isToldOfWord ? null : explainedInMap(map!, look.question, query, numbers)
         if (explained !== null) {
