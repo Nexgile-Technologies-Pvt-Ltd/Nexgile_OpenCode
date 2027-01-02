@@ -64,8 +64,8 @@ export const WAYS_OF_KIND: Readonly<Record<string, readonly WhenThere[]>> = { sh
 
 /**
  * What is known of a file there, for the output of a read. `file` is the file itself: where the output has this field, its bytes come. The digest is
- * known when they do.
+ * known when they do. `whole` is false while somebody still writes it, and a list with this field shows such a file too.
  */
-export const FILE_THERE = { file: 'file', id: 'string', name: 'string', type: 'string', size: 'integer', sha256: 'string', folder: 'string', address: 'string', changed_at: 'time', version: 'string' } as const
+export const FILE_THERE = { file: 'file', id: 'string', name: 'string', type: 'string', size: 'integer', sha256: 'string', folder: 'string', address: 'string', changed_at: 'time', version: 'string', whole: 'boolean' } as const
 /** What an action says of the file or the folder. `is_new`: false when it was there already. */
 export const FILE_DONE = { id: 'string', name: 'string', size: 'integer', sha256: 'string', folder: 'string', address: 'string', version: 'string', is_new: 'boolean' } as const

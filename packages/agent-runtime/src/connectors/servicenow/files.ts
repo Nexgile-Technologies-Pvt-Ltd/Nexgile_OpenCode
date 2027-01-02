@@ -130,8 +130,9 @@ export class RecordFiles implements Keeper {
     return this.folder()
   }
 
-  async remove(file: There): Promise<void> {
+  async remove(file: There): Promise<string[]> {
     await this.open_.ask(this.request('DELETE', `/${file.id}`), async (response) => void (await response.body?.cancel()), { mayRepeat: true, takesStatus: [404] })
+    return []
   }
 
   async labelOf(place: FilePlace): Promise<string> {

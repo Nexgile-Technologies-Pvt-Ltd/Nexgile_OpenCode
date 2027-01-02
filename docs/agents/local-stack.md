@@ -383,7 +383,7 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
 
 ### A server for files
 
-`bun infra/dev/fake-sftp.ts` is a server for files over SFTP on port 4158, for the kind `sftp` of [a connection](file-places.md#sftp). `agents:dev` does not start it. It prints the fingerprint of its key, which is new at each start, and the name of its made-up account. The password stands in `DEV_SFTP` in that file. Its files lie in memory. It begins with one empty folder, `/home/desk`.
+`bun infra/dev/fake-sftp.ts` is a server for files over SFTP on port 4158, for the kind `sftp` of [a connection](file-places.md#sftp). `agents:dev` does not start it. It prints the fingerprint of its key, which is new at each start, and the name of its made-up account. The password stands in `DEV_SFTP` in that file. Its files lie in memory. It begins with one empty folder, `/home/desk`. With `--slowly 60`, somebody writes `/home/desk/arrivals/payments.csv` there for 60 seconds, again and again, so you can look how [a run waits for it](file-places.md#a-file-that-is-still-being-written).
 
 ## The made-up outside services
 
