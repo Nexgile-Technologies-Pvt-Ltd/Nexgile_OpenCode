@@ -2270,7 +2270,8 @@ async function executeSingleCommand(args: {
       rendered = result;
     } else {
       try {
-        rendered = JSON.stringify(result, null, 2);
+        // Nothing at all for `undefined`, which most scripts that change something answer with
+        rendered = JSON.stringify(result, null, 2) ?? String(result);
       } catch {
         rendered = String(result);
       }
