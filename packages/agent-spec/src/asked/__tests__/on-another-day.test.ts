@@ -94,6 +94,12 @@ describe('the same number with a time that is over', () => {
     // those of one month and those of more than 30 days are asked for as they are
     for (const where of ["during(begins_on, '2026-06')", "begins_on >= '2026-06-01' AND begins_on < '2026-07-01'", "begins_on < today() - interval '30 day'", "begins_on < '2026-12-31'"]) expect([where, notes(`SELECT contract_fees FROM contract WHERE ${where}`)]).toEqual([where, []])
   })
+  test('and when only what began on one day is taken: 6 machines were "on rent on 31 December", and 185 are (#2432)', () => {
+    const FEES = ['"Contract fees" goes by "First day" and "Last day" as it is today. The time here goes by "First day".']
+    for (const where of ["during(begins_on, '2026-06-30')", "begins_on = '2026-06-30'", "begins_on >= '2026-06-30' AND begins_on <= '2026-06-30'", "during(begins_on, '2026-06-30') AND contract_no <> 'A-1'"]) expect([where, notes(`SELECT contract_fees FROM contract WHERE ${where}`)]).toEqual([where, FEES])
+    // today itself is no day that is over, and a day of the other column is the day on which it ended
+    for (const where of ["during(begins_on, '2026-12-31')", "begins_on = today()"]) expect([where, notes(`SELECT contract_fees FROM contract WHERE ${where}`)]).toEqual([where, []])
+  })
   test('is as of today too when the month stands beside it, and the rest in the number', () => {
     const CLAIM = ['"Claim" goes by "Closed at" as it is today. The time here goes by "Written at".']
     for (const open of ['closed_at IS NULL', "closed_at IS NULL OR closed_at >= '2027-01-01'", "closed_at >= '2026-12-31' OR closed_at IS NULL"]) for (const where of ['', " WHERE during(written_at, '2026')"]) {
