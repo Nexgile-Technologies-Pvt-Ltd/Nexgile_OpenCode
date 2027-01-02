@@ -53,6 +53,7 @@ export class RoundMoney {
       ...(client.hasModel && { hasModel: (request) => client.hasModel!(request) }),
       ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       ...(client.takeRepair && { takeRepair: (run) => client.takeRepair!(run) }),
+      ...(client.comesBackIn && { comesBackIn: (request) => client.comesBackIn!(request) }),
       highestCost: (request) => client.highestCost(request),
       call: async (request, signal = NEVER, watch) => {
         const most = await client.highestCost(request)

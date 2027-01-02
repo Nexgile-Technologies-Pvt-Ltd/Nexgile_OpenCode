@@ -26,21 +26,27 @@ const MINUTE_S = 60
 /** In a second. The smallest accounts take three questions in a minute, and less than one in a minute is none. */
 const LEAST = 1 / MINUTE_S
 const LEAST_AT_FIRST = 0.1
+const FASTEST = 1_000
 /** Nobody has asked for so many seconds: then so many of their questions may go at once. */
 const SAVED_S = 5
-/** While the speed is looked for, it doubles in so many seconds. */
-const DOUBLES_S = 5
+/** While the speed is looked for, it doubles in so many seconds, and with no less than some questions. After the first no there, it looks once more, slowly. */
+const DOUBLES_S = { fast: 5, slow: 40 }
+const DOUBLES_WITH = 2
 /** How much the speed rises in a second, by how long nothing was refused. An account that takes more than before is found out in some minutes. */
 const RISES = [{ afterMs: 300_000, by: 0.02 }, { afterMs: 120_000, by: 0.005 }, { afterMs: 0, by: 0.0005 }]
 /** What is left of the speed after a question was refused, and when the one before it was refused just now. */
+const SLOWER_FIRST = { fast: 0.5, slow: 0.8 }
 const SLOWER = 0.9
 const SLOWER_AGAIN = 0.7
 const JUST_NOW_MS = 15_000
 /** Of five turns, one is for the work that nobody looks at. */
 const PEOPLE_IN_A_ROW = 4
 
-/** Whoever does not wait here comes back after this. */
-const BACK = { leastMs: 1_000, mostMs: 10 * 60_000, whileLookingMs: 20_000, earlierMs: 15_000 }
+/** Whoever does not wait here comes back after this. No more than ten come back in a second, however many wait, and each of them within the hour: the account may take more by then. */
+const BACK = { leastMs: 1_000, mostMs: 10 * 60_000, longestMs: 60 * 60_000, apartMs: 100, whileLookingMs: 20_000, earlierMs: 15_000 }
+/** Who is not back so long after their time does not come any more. */
+const GONE_AFTER_MS = 2 * 60_000
+const FORGETS_EVERY_MS = 10_000
 
 export interface Asks {
   /** The run that asks. Their names have the order in which they began. */
@@ -105,6 +111,58 @@ class LastMinute {
   }
 }
 
+/** Who does not stand here, and comes back for their turn: by workflow, the runs in the order in which they began. Many thousands can wait, and each one that asks looks at all of them. */
+class ComingBack {
+  size = 0
+  private readonly lines = new Map<string, { runs: string[]; at: Map<string, number[]> }>()
+  private lookedAt = 0
+
+  add(whom: string, run: string, at: number): void {
+    const line = this.lines.get(whom) ?? { runs: [], at: new Map<string, number[]>() }
+    this.lines.set(whom, line)
+    line.runs.splice(this.upTo(whom, run), 0, run)
+    // one run can ask several questions at once
+    line.at.set(run, [...(line.at.get(run) ?? []), at].sort((one, other) => one - other))
+    this.size++
+  }
+
+  /** One question of this run is here again, if it was away. */
+  take(whom: string, run: string): void {
+    const line = this.lines.get(whom)
+    const at = line?.at.get(run)
+    if (!line || !at) return
+    at.shift()
+    if (at.length === 0) line.at.delete(run)
+    line.runs.splice(this.upTo(whom, run) - 1, 1)
+    if (line.runs.length === 0) this.lines.delete(whom)
+    this.size--
+  }
+
+  /** So many of a workflow began before this run, or are its own. */
+  upTo(whom: string, run: string): number {
+    const runs = this.lines.get(whom)?.runs ?? []
+    let [from, to] = [0, runs.length]
+    while (from < to) {
+      const middle = (from + to) >> 1
+      if (runs[middle]! <= run) from = middle + 1
+      else to = middle
+    }
+    return from
+  }
+
+  *each(): Iterable<[whom: string, count: number]> {
+    for (const [whom, { runs }] of this.lines) yield [whom, runs.length]
+  }
+
+  /** Who did not come back does not need their turn any more: their run was ended, or another program has it. */
+  forget(now: number): void {
+    if (this.size === 0 || Math.abs(now - this.lookedAt) < FORGETS_EVERY_MS) return
+    this.lookedAt = now
+    const gone = [...this.lines].flatMap(([whom, { at }]) => [...at].flatMap(([run, all]) => all.filter((one) => now - one > GONE_AFTER_MS).map(() => [whom, run] as const)))
+    for (const [whom, run] of gone) this.take(whom, run)
+  }
+}
+
 /** What others may know of it. */
 export interface PaceNow {
   /** About so many questions in a minute. */
@@ -117,11 +175,15 @@ export interface PaceNow {
 
 export class Pace {
   private readonly sent = new LastMinute()
+  /** How many were not refused since the last time that the speed fell. */
+  private sentSince = { count: 0, from: 0 }
   /** In a second. Null: no question was refused, so there is no line. */
   private speed: number | null = null
   /** The speed has to be measured, as soon as all answers to the questions of before are there. */
   private isMeasured = true
-  private isLooking = false
+  private looks: 'fast' | 'slow' | null = null
+  /** The speed is no higher than this while it is looked for. */
+  private looksUpTo = 0
   /** Until when the speed has risen. */
   private risenUntil = 0
   /** Turns that nobody has taken. Never more than those of some seconds. */
@@ -137,8 +199,7 @@ export class Pace {
   private readonly people: Waiting[] = []
   private readonly work = new ByTurns<Waiting>()
   private peopleInARow = 0
-  private readonly backAt = new Map<string, { run: string; whom: string; at: number }>()
-  private backs = 0
+  private readonly away = new ComingBack()
   private since: number | null = null
   private isGiving = false
   private notBefore = 0
@@ -163,7 +224,7 @@ export class Pace {
   comesBackIn(asks: Asks): number | null {
     if (this.speed === null) return null
     const [now, whom] = [this.now(), forWhom()]
-    this.isBack(asks, whom)
+    if (asks.run !== null) this.away.take(whom, asks.run)
     const ms = this.waitOf(asks, whom, now)
     const turn = ms > asks.patienceMs ? this.later(asks, whom, ms, now) : null
     return turn?.kind === 'waits' ? turn.ms : null
@@ -173,7 +234,7 @@ export class Pace {
   state(): PaceNow | null {
     const now = this.now()
     this.forgetThoseGone(now)
-    const waiting = this.here() + this.backAt.size
+    const waiting = this.here() + this.away.size
     return this.speed === null || waiting === 0 || this.since === null ? null : { perMinute: Math.round(this.speedAt(now) * MINUTE_S), waiting, since: new Date(this.since) }
   }
 
@@ -181,10 +242,10 @@ export class Pace {
   async turn(asks: Asks, signal?: AbortSignal): Promise<Turn> {
     if (signal?.aborted) return { kind: 'left' }
     const now = this.now()
-    if (this.speed !== null && this.here() === 0 && this.backAt.size === 0 && now - this.lastRefused > FORGOTTEN_MS) this.forget()
+    if (this.speed !== null && this.here() === 0 && this.away.size === 0 && now - this.lastRefused > FORGOTTEN_MS) this.forget()
     if (this.speed === null) return { kind: 'goes', mine: this.mine(now) }
     const whom = forWhom()
-    this.isBack(asks, whom)
+    if (asks.run !== null) this.away.take(whom, asks.run)
     const ms = this.waitOf(asks, whom, now)
     if (ms > asks.patienceMs) return this.later(asks, whom, ms, now)
     this.since ??= now
@@ -219,18 +280,19 @@ export class Pace {
         }
         this.takeOut(next)
         this.saved--
+        this.looksUpTo *= 2 ** (1 / DOUBLES_WITH)
         next.tell({ kind: 'goes', mine: this.mine(now) })
       }
     } finally {
       this.isGiving = false
-      if (this.backAt.size === 0) this.since = null
+      if (this.away.size === 0) this.since = null
     }
   }
 
   private async rest(ms: number): Promise<void> {
     this.resting = new AbortController()
     // the speed rises meanwhile, and whoever looks for it does not sleep through that
-    const rested = this.isLooking ? Math.min(ms, 1_000) : ms
+    const rested = this.looks ? Math.min(ms, 1_000) : ms
     const until = this.now() + rested
     const isWhole = await pause(this.clock, rested, this.resting.signal).then(() => true, (error: unknown) => {
       if (!this.resting.signal.aborted) throw error
@@ -266,8 +328,9 @@ export class Pace {
     if (now < this.shutUntil) return this.shutUntil - now
     if (!this.isMeasured) {
       this.isMeasured = true
-      this.isLooking = true
+      this.looks = 'fast'
       this.speed = Math.max(LEAST_AT_FIRST, this.sent.count(now) / MINUTE_S)
+      this.looksUpTo = this.speed * 2
       this.risenUntil = now
       this.sendAway(now)
     }
@@ -289,8 +352,9 @@ export class Pace {
     const seconds = Math.max(0, now - this.risenUntil) / 1000
     this.risenUntil = now
     if (this.here() === 0) return this.speed!
-    const rise = this.isLooking ? Math.LN2 / DOUBLES_S : RISES.find(({ afterMs }) => now - this.lastRefused >= afterMs)!.by
-    this.speed = Math.min(1_000, this.speed! * Math.exp(rise * seconds))
+    const rise = this.looks ? Math.LN2 / DOUBLES_S[this.looks] : RISES.find(({ afterMs }) => now - this.lastRefused >= afterMs)!.by
+    const most = this.looks ? Math.max(this.speed!, this.looksUpTo) : FASTEST
+    this.speed = Math.min(most, this.speed! * Math.exp(rise * seconds))
     return this.speed
   }
 
@@ -318,6 +382,7 @@ export class Pace {
         }
         sentAt = this.now()
         this.sent.add(sentAt, 1)
+        this.sentSince.count++
         return true
       },
       taken: () => {
@@ -331,6 +396,7 @@ export class Pace {
         isRefused = true
         this.said = said
         this.sent.add(sentAt, -1)
+        if (sentAt >= this.sentSince.from) this.sentSince.count--
         this.isRefused(sentAt, askedMs)
       },
       ends: () => void ends(),
@@ -341,16 +407,22 @@ export class Pace {
     const now = this.now()
     // what went out before the last no says nothing new of the speed
     const isNews = sentAt >= this.lastRefused
-    const ms = askedMs ?? PAUSES_MS[Math.min(this.inARow, PAUSES_MS.length - 1)]! * (0.75 + this.random() * 0.5)
+    const own = PAUSES_MS[Math.min(this.inARow, PAUSES_MS.length - 1)]! * (0.75 + this.random() * 0.5)
+    // a maker that counts this question too has nothing yet when it says that it has, so the second time it is not taken at its word
+    const ms = this.inARow === 0 ? (askedMs ?? own) : Math.max(askedMs ?? 0, own)
     if (isNews) {
-      this.inARow++
+      const isFirst = this.inARow++ === 0
       if (this.speed === null) {
         this.speed = LEAST_AT_FIRST
         this.isMeasured = false
-      } else if (this.isMeasured) {
+        this.sentSince = { count: 0, from: now }
+      } else if (this.isMeasured && isFirst) {
         const wasJustNow = now - this.lastRefused < JUST_NOW_MS
-        this.speed = Math.max(LEAST, this.speedAt(now) * (this.isLooking ? 0.5 : wasJustNow ? SLOWER_AGAIN : SLOWER))
-        this.isLooking = false
+        const slower = this.speedAt(now) * (this.looks ? SLOWER_FIRST[this.looks] : wasJustNow ? SLOWER_AGAIN : SLOWER)
+        this.speed = Math.max(LEAST, Math.min(slower, this.mostBySeen(now)))
+        this.sentSince = { count: 0, from: now }
+        this.looks = this.looks === 'fast' ? 'slow' : null
+        this.looksUpTo = this.speed * 2
       }
       this.lastRefused = now
     }
@@ -361,6 +433,13 @@ export class Pace {
     this.savedAt = this.shutUntil
     this.sendAway(now)
     this.wake()
+  }
+
+  /** An account that takes three in a minute refuses each second question, and is no faster for that. Where somebody has waited all the time, the speed is not far above what it took. */
+  private mostBySeen(now: number): number {
+    const from = Math.max(this.sentSince.from, this.since ?? now)
+    if (now - from >= MINUTE_S * 1000) return (2 * 1000 * this.sentSince.count) / (now - from)
+    return this.since !== null && now - this.since >= MINUTE_S * 1000 ? (2 * this.sent.count(now)) / MINUTE_S : FASTEST
   }
 
   /** Those who would have to wait much longer than they wanted to come back later. */
@@ -397,13 +476,13 @@ export class Pace {
     if (!isWatched) {
       this.forgetThoseGone(now)
       const lines = new Map<string, number>()
-      let older = 0
-      const count = (whose: string, other: string | null): void => {
-        if (whose !== whom) lines.set(whose, (lines.get(whose) ?? 0) + 1)
-        else if (!isOlder(run, other)) older++
+      let older = run === null ? 0 : this.away.upTo(whom, run)
+      for (const [whose, count] of this.away.each()) if (whose !== whom) lines.set(whose, count)
+      for (const [whose, things] of this.work.each()) {
+        const here = things.filter((one) => !one.isGone && (whose !== whom || !isOlder(run, one.run))).length
+        if (whose === whom) older += here
+        else lines.set(whose, (lines.get(whose) ?? 0) + here)
       }
-      for (const [whose, things] of this.work.each()) for (const one of things) if (!one.isGone) count(whose, one.run)
-      for (const one of this.backAt.values()) count(one.whom, one.run)
       before += older
       // each of the others has its turns meanwhile
       for (const theirs of lines.values()) before += Math.min(older + 1, theirs)
@@ -417,24 +496,21 @@ export class Pace {
     this.since ??= now
     // whoever comes back a little early stands in the line at the right moment. Of a long time nobody knows much, so they ask again at its half
     const half = ms <= 2 * BACK.earlierMs + 10_000 ? ms - BACK.earlierMs : ms / 2
-    const back = Math.round(Math.min(Math.max(BACK.leastMs, half), this.isLooking || !this.isMeasured ? BACK.whileLookingMs : BACK.mostMs))
-    if (asks.run !== null && !asks.isWatched) this.backAt.set(`${asks.run}/${++this.backs}`, { run: asks.run, whom, at: now + back })
+    const apartMs = BACK.apartMs * this.away.size
+    const most = this.looks === 'fast' || !this.isMeasured ? Math.max(BACK.whileLookingMs, apartMs) : Math.max(BACK.mostMs, apartMs)
+    const back = Math.round(Math.min(Math.max(BACK.leastMs, half), most, BACK.longestMs))
+    if (asks.run !== null && !asks.isWatched) this.away.add(whom, asks.run, now + back)
     return { kind: 'waits', ms: back }
   }
 
-  private isBack({ run }: Asks, whom: string): void {
-    for (const [key, one] of this.backAt) if (one.run === run && one.whom === whom) return void this.backAt.delete(key)
-  }
-
-  /** Who did not come back does not need their turn any more: their run was ended, or another program has it. */
   private forgetThoseGone(now: number): void {
-    for (const [key, { at }] of this.backAt) if (now - at > 2 * 60_000) this.backAt.delete(key)
-    if (this.here() === 0 && this.backAt.size === 0) this.since = null
+    this.away.forget(now)
+    if (this.here() === 0 && this.away.size === 0) this.since = null
   }
 
   private forget(): void {
     this.speed = null
-    this.isLooking = false
+    this.looks = null
     this.inARow = 0
     this.look = null
   }

@@ -1,6 +1,7 @@
 /** The models of a Runtime (RTM-5): the customer's own connections, their prices, and a tested reserve. See docs/agents/models.md. */
 export { createModelClient, type HeardAnswer, pricesFor, type LevelsQuestion, type ModelClientParts, type ModelNotice, type ReserveQuestion } from './client.ts'
 export { CostsBesideRuns, type CostsBesideRunsOptions } from './beside-runs.ts'
+export { callInItsTurn } from './in-line.ts'
 export { azureTokens, type AzureTokens, signedInAs } from './azure.ts'
 export { tellOperators } from './operators.ts'
 export { type ListedModel, listedModel, listedModels, type ModelOfList, PRICE_LIST } from './price-list.ts'
