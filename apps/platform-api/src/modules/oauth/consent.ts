@@ -79,6 +79,7 @@ export function consentView(request: ConsentRequest, places: ToolPlaces = NOWHER
     ...(!firstParty && r.scopes.some(isMapOAuthScope) ? { mapIn: r.scopes.some((scope) => isMapOAuthScope(scope) && places.mapScopes.includes(scope)) ? places.map.slice(0, COWORK_IN_MAX) : [] } : {}),
     resources: [...r.resources],
     ...(device ? { device } : {}),
+    covered: false,
     expiresAt: r.expiresAt.toISOString(),
   }
 }

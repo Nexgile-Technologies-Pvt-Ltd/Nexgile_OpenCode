@@ -15,6 +15,8 @@
  * 4. The expand-and-contract rules between the two releases (`migrate verify --base-dir`, which cloud-ci.yml runs
  *    on every pull request) hold.
  *
+ * Then it looks whether the pages that are open while the release goes out can go on asking and reading (open-pages.ts), which needs no database.
+ *
  * The scratch database is dropped at the end, also on failure. Exit 0 when every step holds, 1 otherwise.
  */
 import { spawnSync } from 'node:child_process'
@@ -25,6 +27,7 @@ import { SQL } from 'bun'
 import { MIGRATIONS_DIR, migrationStatus, readMigrationFiles, runMigrations, verifyMigrations } from '../../packages/db/src/migrate.ts'
 import { dropDatabase, testAdminUrl } from '../../packages/db/src/testing.ts'
 import { withCredentials } from '../../packages/db/src/url.ts'
+import { openPages } from './open-pages.ts'
 
 export const ROOT = resolve(import.meta.dir, '..', '..')
 
@@ -113,7 +116,10 @@ export async function main(argv: string[], env: Record<string, string | undefine
     const result = await migrateForward({ adminUrl: testAdminUrl(env), baseDir, dir })
     for (const problem of result.problems) console.error(`problem: ${problem}`)
     console.log(result.ok ? `Migrations forward from ${ref}: passed` : `Migrations forward from ${ref}: ${result.problems.length} problems`)
-    return result.ok ? 0 : 1
+    const pages = openPages(ref)
+    for (const finding of pages) console.error(`problem: ${finding}`)
+    console.log(pages.length === 0 ? `Pages that were open before, from ${ref}: passed` : `Pages that were open before, from ${ref}: ${pages.length} problems (scripts/deploy/open-pages.ts says what to do)`)
+    return result.ok && pages.length === 0 ? 0 : 1
   } catch (error) {
     console.error(`error: ${(error as Error).message}`)
     return 1

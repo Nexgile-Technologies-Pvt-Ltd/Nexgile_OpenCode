@@ -121,6 +121,8 @@ describe('the consent view', () => {
         { scope: 'specs:write', granted: false },
       ],
       resources: ['/mcp'],
+      // a page of a release before cannot read the answer without it, and must never allow anybody by itself
+      covered: false,
       expiresAt: '2026-12-02T10:10:00.000Z',
     })
   })

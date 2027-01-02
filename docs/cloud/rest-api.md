@@ -169,6 +169,11 @@ each and `If-Match` for each change, and `POST …/config/check`, which says wha
   says **The app was updated** with **Reload** (`apps/web/src/shell/newer-app.ts`); its other pages work on. When the
   answer to a change cannot be read, the change was made all the same: the page says that it was done, and not that it
   went wrong (`wasDoneUnread` in `apps/web/src/shell/errors.ts`).
+- **A field of an answer goes in two steps.** A page from before needs it: without it, it cannot read the whole answer.
+  So the schema makes it optional and the platform sends it on, with a value that is safe for a page that still reads
+  it. Once every release that needs it is out of use, it goes. In the same way a question may ask for a new field, and
+  needs it only one release later. `bun scripts/deploy/open-pages.ts --base-ref <release>` finds what was forgotten,
+  and runs before each deploy.
 - **A breaking change** gets a new route id and path (PLT-13); the old route keeps working until its sunset.
 - **A route on its way out** declares `deprecated: { since, sunset, link }`. Every answer of it carries:
   - `Deprecation: @<unix seconds>` (RFC 9745, a Structured Field Date);

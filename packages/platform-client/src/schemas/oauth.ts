@@ -266,6 +266,11 @@ export const OAuthConsentRequest = z.strictObject({
     askedAt: Timestamp,
     program: z.string().max(200).nullable(),
   }).optional(),
+  /**
+   * Nothing reads it any more, and the platform always says false: nobody is allowed without a press. A page of a release until 1 January 2027 cannot
+   * read the answer without it (scripts/deploy/open-pages.ts), so nobody could allow a program while the next release goes out.
+   */
+  covered: z.boolean().optional(),
   expiresAt: Timestamp,
 })
 export type OAuthConsentRequest = z.infer<typeof OAuthConsentRequest>

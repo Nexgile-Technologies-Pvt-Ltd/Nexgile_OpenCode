@@ -93,6 +93,8 @@ policy). Read one with `readSetting` (`apps/platform-api/src/stored-setting.ts`)
 knows is left out, and the rest of the setting holds. So a new field that only narrows what the others allow is read by
 one release before the next one writes it.
 The payload of a job is read in the same way: its schema is a `z.object`, never a `z.strictObject`.
+And for the questions and answers of the API: [a field that an answer had](rest-api.md#versioning-and-deprecation) is
+sent on for the pages that are open.
 
 `migrate:check` (`bun src/migrate.ts verify`, PLT-02's lint of row-level security, grants and global tables) also
 checks the files this change adds (`packages/db/src/migration-rules.ts`):
@@ -245,6 +247,16 @@ TEST_DATABASE_URL=<admin url> bun scripts/deploy/migrations-forward.ts --base-re
 3. The previous release reads the newer schema, as during a rolling update and after a rollback: nothing of its own
    is pending or changed, and it accepts the newer files as a newer release's.
 4. The expand-and-contract rules hold between the two (`migrate verify --base-dir`).
+5. The pages that are open while the release goes out can go on asking and reading: `open-pages.ts` compares the routes
+   of both releases. It needs no database, so it also runs alone and before a push:
+
+   ```bash
+   bun scripts/deploy/open-pages.ts --base-ref origin/main
+   ```
+
+   A field that the older release needs in an answer and that is not sent any more, a field that a question needs from
+   now on, and a route that is gone without having been `deprecated` stop the deploy. The
+   [rules for the routes](rest-api.md#versioning-and-deprecation) say how each is done in two steps.
 
 The scratch database is dropped at the end, also on failure. Its test is
 `scripts/deploy/__tests__/migrations-forward.integration.ts` (`bun run test:platform`).
