@@ -324,7 +324,7 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const aboveHome = (foldersAboveHome(here, normalizeFolderPath(homedir())) ?? 0) > 0;
     let namesFolder = false;
     for (const [index, word] of argv.slice(1).entries()) {
-      if (scripts?.has(index) || container?.settled.has(index)) continue;
+      if (scripts?.has(index) || container?.settled.has(index) || isWindowsSwitch(name, word, platform)) continue;
       const libraries = classPaths?.get(index);
       if (libraries) {
         for (const library of libraries) {
@@ -381,6 +381,19 @@ const MSBUILD_COMMANDS = new Set(['dotnet', 'msbuild', 'vstest.console']);
 
 /** MSBuild's switches that need no value: `/m`, `/nologo`. */
 const MSBUILD_BARE_SWITCH = /^\/(?:[?h]|help|nologo|m|maxcpucount|r|restore|ds|detailedsummary|bl|binarylogger|fl[1-9]?|filelogger[1-9]?|noconlog|noconsolelogger|err|warnaserror|low|lowpriority|graph|graphbuild|isolate|isolateprojects|q|question|ver|version|tl|terminallogger|noautorsp|noautoresponse|interactive|ts|targets|pp|preprocess|dl|orc|irc)$/i;
+
+/** Programs of Windows that take switches with a slash and no file in them. */
+const WINDOWS_PROGRAMS = new Set(['cmd', 'tasklist', 'taskkill', 'xcopy', 'robocopy', 'reg', 'schtasks', 'icacls', 'attrib', 'findstr', 'where', 'timeout', 'choice', 'fc', 'sc', 'net',
+  'forfiles', 'takeown', 'systeminfo', 'ipconfig', 'whoami', 'cscript', 'wscript', 'msiexec', 'gpresult', 'certutil', 'cl', 'link', 'lib', 'csc', 'vbc', 'nmake', 'devenv', 'signtool']);
+
+/**
+ * `cmd.exe //d //c "total.cmd 3"` asked as "Writes outside the connected folders (D:\d, D:\c)", so a thread on a Windows computer waited for a person. Git Bash makes the
+ * folder `C:\` of `/c`, so a switch is written with two slashes there. The Command Prompt's own are none with one slash either: whoever begins it from PowerShell writes `/c`.
+ */
+function isWindowsSwitch(name: string, word: string, platform: NodeJS.Platform): boolean {
+  if (platform !== 'win32' || !WINDOWS_PROGRAMS.has(name)) return false;
+  return /^\/\/[a-z?][a-z\d-]*$/i.test(word) || (name === 'cmd' && /^\/{1,2}(?:[a-z](?::\w+)?\/)*[a-z?](?::\w+)?$/i.test(word));
+}
 
 /**
  * What a word of a `dotnet`, `msbuild` or `vstest.console` line names in the file system. Their switches may start
