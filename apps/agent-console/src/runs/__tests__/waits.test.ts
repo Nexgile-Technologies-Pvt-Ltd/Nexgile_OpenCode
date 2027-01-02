@@ -73,4 +73,10 @@ test('a call that is made again says why: somebody has it open there, or the sys
   ])
 })
 
+test('its turn to ask a model, of which nobody has to do anything', () => {
+  const line = one('model', { id: 'draft/model-2', until: null })
+  expect(say('en', line)).toEqual(['Waits since Monday for its turn to ask a model: the account there takes only so many questions in a minute. It goes on by itself'])
+  expect(say('de', line)).toEqual(['Wartet seit Monday, bis es ein Modell fragen darf: Das Konto dort nimmt nur so viele Fragen in der Minute an. Es geht von selbst weiter'])
+})
+
 test('nothing is waited for', () => expect(say('en')).toEqual([]))

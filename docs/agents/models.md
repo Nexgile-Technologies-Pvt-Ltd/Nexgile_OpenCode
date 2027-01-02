@@ -288,7 +288,7 @@ models:
 | --- | --- |
 | `away` | No connection, an error of the server (5xx), or an answer that breaks off |
 | `slow` | No first word after `slowAfter` seconds. The call that is given up may cost something, and the record keeps it |
-| `limit` | Its vendor takes no more requests for now (429) |
+| `limit` | Its vendor takes no more requests for now (429), or others [wait for their turn](#so-many-questions-in-a-minute) there |
 
 Never because an answer is bad: the [tests](test-report.md) are for that. When a person [stopped](stops.md) a model, the next one answers only when the person allowed it with the stop. A wrong key, a model that does not exist any more or a request that a vendor refuses is a mistake to repair, and at the first model nobody steps in for it. When the second one has such a mistake, the third one is asked.
 
@@ -739,13 +739,14 @@ What a vendor has kept stands as [Tokens from the cache](#how-long-a-model-takes
 
 | What happens | What the Runtime does |
 | --- | --- |
-| No connection, 429, or an error of the server (5xx, or no answer in time) | Asks up to three times, after about 1 and 4 seconds, or after the time that the vendor names, up to 20 seconds. A vendor that said nothing at all until its time was over is asked once. Then the reserve, if it may. In a role with a [list](#models-in-their-order), the first call that gets no answer asks once more after a second, and then the next model. All other calls go to the next model at once. Else the step [waits and tries again later](agent-step.md#a-model-that-is-away), if need be for hours. After five minutes without an answer, `away`: an entry for the operators, also when the reserve does the work. Whoever wants to hear of it by mail or in a chat makes [an alert](alerts.md#what-an-alert-can-ask) (`model_away`) |
+| No connection, or an error of the server (5xx, or no answer in time) | Asks up to three times, after about 1 and 4 seconds, or after the time that the vendor names, up to 20 seconds. A vendor that said nothing at all until its time was over is asked once. Then the reserve, if it may. In a role with a [list](#models-in-their-order), the first call that gets no answer asks once more after a second, and then the next model. All other calls go to the next model at once. Else the step [waits and tries again later](agent-step.md#a-model-that-is-away), if need be for hours. After five minutes without an answer, `away`: an entry for the operators, also when the reserve does the work. Whoever wants to hear of it by mail or in a chat makes [an alert](alerts.md#what-an-alert-can-ask) (`model_away`) |
+| 429: no more questions for now | While the vendor takes others, each question [waits for its turn](#so-many-questions-in-a-minute). When it has taken none for two minutes, or when its account has no money left, it is treated as a model that is away |
 | The answer breaks off in the middle | Is not repeated here, because it may have cost something. The step decides |
 | The answer does not end | Is cut off after 10 MB and 1,000 bytes for each token that the model may write, and counts as one that broke off. The library of AWS reads the answers of Amazon Bedrock by itself, without this limit |
 | 401, 403, or an error of the sign-in of AWS, Azure or Google | `not_allowed`, and an entry for the operators. The step [waits](agent-step.md#a-model-that-is-away) for a key that is taken, and asks again after 10 seconds, a minute, and then every 5 to 30 minutes. So it does for the next two |
 | The vendor does not have the model any more | `model_gone`, and an entry for the operators |
 | The role has no model in this area | `not_set_up`, and an entry for the operators |
-| The text is too long, the vendor's filter refuses, or the request is wrong | `too_long`, `filtered` or `bad_request`. Never the reserve |
+| The text is too long, the vendor's filter refuses, or the request is wrong | `too_long`, `filtered` or `bad_request`. Never the reserve. A 429 that says that this one question is larger than what the account takes in a minute is `too_long`, because it would never come through |
 | A person [stopped](stops.md) the model or its connection | `stopped`, and the step waits. The reserve or the next model answers only when the person allowed it with the stop |
 | The first model lacks a [label](#labels) that the agent asks for, or [the rules of the organization](content-rules.md) do not allow it | `not_for_agent`, and an entry for the operators. Nothing was sent, and the step waits |
 
@@ -756,6 +757,33 @@ Every request that was sent is in the record with its model, also the ones that 
 **An answer in pieces.** Every vendor sends its answer piece by piece, and the Runtime waits for the whole one. Only where a [person reads along](conversations.md#while-the-answer-is-written) does it pass the pieces on as they come. A reader can also say that it has read enough: the call ends then, what came is counted by its length, and the record has it as an answer that was ended. A call of which something was shown is not made again by itself.
 
 An entry for the operators is one row in the table `troubles` for each connection and model. When the same happens again, the row counts it. An operator takes note of it; when it happens after that, it is new again. [runtime.md](runtime.md#what-an-operator-has-to-repair) has the routes.
+
+## So many questions in a minute
+
+Every vendor takes only so many questions, and so many tokens, in a minute, and refuses the rest with 429. How many, depends on the account, and the vendor may change it without a word. So nobody writes it down here: the Runtime finds it out.
+
+- **Until the first 429, nothing waits.** After it, the questions to this model go out one after the other, no faster than the account takes them. The Runtime begins with the speed of the last minute, goes up fast until the next 429, and then slowly. A few questions are still refused now and then, and that is how it notices that the account takes more or less than before. An hour after the last 429 nothing waits any more.
+- **Who waits for an answer in front of a screen is first:** a conversation, or a question about a run. After four of these, one question of the other work goes, so that this does not stand still.
+- **Of the other work, each workflow has its turn,** and in each of them the oldest run goes first. So 5,000 letters do not hold up three refunds.
+- **A run that waits for its turn holds nothing:** no place of a run at work, no budget, and no time of its step. Only the `deadline` of its workflow goes on. It is not a failure either, so no `on_failure` and no `retry` begins for it.
+- **Nobody in front of a screen waits longer than 20 seconds** for a turn. Then they hear that the model takes no more questions now, and can ask again.
+- **With a [list](#models-in-their-order) or a reserve** nobody waits long: the next model of the list answers at once when its `when` has `limit`, and the reserve after 5 seconds.
+
+| Where you see it | What it says |
+| --- | --- |
+| The page of a run, the list of runs, and [`waitsFor`](console.md#runs) in the interface | "Waits since 9:05 for its turn to ask a model". In the interface: `about: "model"` |
+| **Problems**, when questions have waited for five minutes without a break | `model.takes_turns`: about how many questions the account takes in a minute, and how many wait. Nothing is broken. When it comes often, ask the vendor for a higher limit, put a second model in the list, or let the work that has time begin at night |
+
+Each program of the Runtime counts for itself. Three copies with the same account find out together what it takes, because each one is refused when all of them are too fast. That takes some more refused questions, and the turns of people and workflows hold within one copy.
+
+Measured against a made-up vendor that takes 60 questions in a minute. 1,000 cases with three questions each began at the same time, which needs 49 minutes whatever anybody does, and somebody in a conversation asked a question every two minutes:
+
+| | Each question for itself, as it was before | With turns |
+| --- | --- | --- |
+| The last case is done after | 101 to 104 minutes | 50 minutes |
+| Questions that the vendor refused | 27,000 | 145 |
+| The person in the conversation | No answer to 5 of 30 questions, and to the others after 1 to 23 seconds | Each answer after 1 to 2.5 seconds |
+| Of 300 cases whose step has an `on_failure` | 196 took that way, though the vendor was there | None |
 
 ## What a vendor would refuse
 

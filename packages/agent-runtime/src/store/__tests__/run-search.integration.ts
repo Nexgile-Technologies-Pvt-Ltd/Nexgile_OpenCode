@@ -246,6 +246,27 @@ test('what a run waits for when it is no person: events with their key, the time
   expect((await of('outside'))[0]).toMatchObject({ about: 'time', id: 'sleep/0', until: minute(60) })
 })
 
+test('a run that comes back for its turn at a model says so once for each run, since it waited the first time for this answer', async () => {
+  for (const id of ['in line', 'answered', 'in line, and over']) await run(id, id)
+  const wait = (runId: string, name: string | null, opened: number, ended: number | null = null) =>
+    owner`insert into agent_engine.waits ${owner({ run_id: runId, wait_key: `${name}#${opened}`, signal_name: name, until: minute(90), opened_at: minute(opened), ...(ended !== null && { outcome: 'deadline', decided_at: minute(ended) }) })}`
+  // the answer of before is there, and for the next one it comes back the third time
+  await wait('in line', 'line:draft/model-1', 1, 2)
+  for (const [opened, ended] of [[3, 4], [4, 5], [5, null]] as const) await wait('in line', 'line:draft/model-2', opened, ended)
+  // another step, and waits that are no line: a sleep, and an answer of somebody
+  await wait('in line', 'line:check/model-1', 6)
+  await wait('in line', null, 2)
+  await wait('in line', 'outline:draft', 2)
+  await wait('answered', 'line:draft/model-1', 1, 2)
+  await wait('in line, and over', 'line:draft/model-1', 1)
+  await owner`update runs set state = 'canceled', ended_at = now() where id = 'in line, and over'`
+  expect(await t.store.inArea('finance', (tx) => listWaitsFor(tx, ['in line', 'answered', 'in line, and over']))).toEqual([
+    { runId: 'in line', about: 'model', id: 'draft/model-2', role: null, standIn: null, people: [], name: null, key: null, pages: null, since: minute(3), until: null },
+  ])
+  // nobody of another area hears of it
+  expect(await t.store.inArea('support', (tx) => listWaitsFor(tx, ['in line']))).toEqual([])
+})
+
 test('what is known of a run before its events: its release, how many there are, what was deleted, and its own runs', async () => {
   await run('mother', 'mother')
   await run('child 1', 'child 1', { parentRunId: 'mother', at: minute(1) })

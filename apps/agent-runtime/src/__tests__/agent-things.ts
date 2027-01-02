@@ -208,7 +208,7 @@ export function startOutsideOfBookings(): OutsideOfBookings {
       if (pathname === '/v1/chat/completions') {
         const asked = (await request.json()) as { messages: Array<{ role: string; content: unknown }> }
         const refused = [...refuses, ...modelRefuses].find(([invoiceId]) => JSON.stringify(asked).includes(invoiceId))
-        return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1] }) : modelAnswer(asked)
+        return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1], ...(refused[1] === 429 && { headers: { 'retry-after': '30' } }) }) : modelAnswer(asked)
       }
       if (outside.says !== null) return Response.json({ error: outside.words }, { status: outside.says })
       if (pathname === '/ledgerly/refunds' && request.method === 'POST') {

@@ -69786,6 +69786,7 @@
   "studio.runtimes.trouble.model.not_for_agent": "A model isn't allowed for the work of an agent",
   "studio.runtimes.trouble.model.not_set_up": "A model is not set up",
   "studio.runtimes.trouble.model.not_tested": "A model in a list has no good test",
+  "studio.runtimes.trouble.model.takes_turns": "Questions to a model wait for their turn",
   "studio.runtimes.trouble.other": "Something has to be repaired ({{code}})",
   "studio.runtimes.trouble.outside.closed": "Somebody outside typed too many wrong codes, and the link was closed",
   "studio.runtimes.trouble.outside.not_asked": "Somebody outside could not be asked",

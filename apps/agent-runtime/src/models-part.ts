@@ -1,6 +1,7 @@
 /** The way to the outside and to the models, with the connections and the keys that the settings name. */
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { clockOutside } from '@nexgile/agent-runtime/clock'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
 import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, type CostsBesideRuns, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
@@ -115,7 +116,7 @@ function ofEveryCall({ settings, areaSettings, secrets, network, azure, store, s
     classes,
     stops,
     tell: tellOperators({ store, clock }),
-    clock: machineClock,
+    clock: clockOutside(machineClock),
     staysAtItsAddress: isOfArea(settings),
   } satisfies Partial<ModelClientParts>
 }

@@ -140,7 +140,7 @@ With `sources`, each sentence of the answer is then [held against what the agent
 
 ## A model that is away
 
-A vendor can be away for hours: no connection, 429, or errors of the server. Where the role has [a list of models](models.md#models-in-their-order), the next one answers at once, and all of this holds only when none of them can. A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
+A vendor can be away for hours: no connection, errors of the server, or 429 for every question. A vendor that refuses only what is too much for this minute is not away: the step [waits for its turn](models.md#so-many-questions-in-a-minute), tries as often as it has to, and nothing of this section begins. Where the role has [a list of models](models.md#models-in-their-order), the next one answers at once, and all of this holds only when none of them can. A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
 
 | Step | What it does |
 | --- | --- |

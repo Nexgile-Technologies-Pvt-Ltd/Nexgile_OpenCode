@@ -1261,7 +1261,7 @@ class RunRowWaitsForPages(TypedDict):
 class RunRowWaitsFor(TypedDict):
     """Of `runs.list`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file", "stop"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file", "stop", "model"] | str
     id: str
     role: str | None
     people: list[str]
@@ -1362,7 +1362,7 @@ class RunInfoWaitsForPages(TypedDict):
 class RunInfoWaitsFor(TypedDict):
     """Of `runs.get`."""
 
-    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file", "stop"] | str
+    about: Literal["approval", "question", "event", "time", "worker", "agent", "connection", "file", "stop", "model"] | str
     id: str
     role: str | None
     people: list[str]

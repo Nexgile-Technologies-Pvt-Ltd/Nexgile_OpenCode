@@ -90,6 +90,8 @@ export interface ModelRequest {
   onePaid?: true
   /** Whoever ends the call by its signal wants to know what it has used until then: the answer is a failure `canceled` that says it, and no error. */
   tellsWhenCut?: true
+  /** Somebody sits in front of a screen and waits for the answer: where the maker takes only so many questions in a minute, this one goes before the others. */
+  isWatched?: true
   /** Of whoever asks the same again after a while: since when nothing has answered. It is for the operators, and no vendor sees it. */
   awaySince?: Date
   /**
@@ -264,6 +266,8 @@ type AnswerOfOne =
       message: string
       /** How long the vendor asks to wait, or null. */
       retryAfterMs: number | null
+      /** For `rate_limited`: nothing was sent in the end, because the vendor takes the questions of others meanwhile, as many as it can. The turn of this one comes in about `retryAfterMs`. */
+      inLine?: true
       model: ModelName | null
       /** What was used all the same, or null when the vendor did no work. */
       usage: ModelUsage | null
@@ -295,6 +299,12 @@ export type OfTexts = Pick<ModelRequest, 'runId' | 'textsOf' | 'ofClass'>
 export type WhyNotTo = (areaId: string, of: OfTexts, system: string) => Promise<string | null>
 
 /** Calls a model (RTM-5). Which one, with which key and at which price, stands in the settings of the area, not in a package. */
+/** The wait of a run for its turn at a vendor that takes only so many questions in a minute has this name, and behind it the key of the step. No signal ends it: it is over at its time. */
+export const IN_LINE = 'line:'
+
+/** Is told that a question waits now for its turn at a vendor that takes only so many in a minute, and that it does not wait any more: that is no time of whoever asks. */
+export type TellsOfLine = (isWaiting: boolean) => void
+
 export interface ModelClient {
   /**
    * The most that this call can cost, for the check of a budget before it is made. `price_unknown` when the settings hold no price: an agent
@@ -337,6 +347,16 @@ export interface ModelClient {
   levelsFor?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'releaseDigest' | 'role' | 'labels'> & { agentId: string }): Promise<{ hasHard: boolean; sureFrom: number } | null>
 
   /**
+   * The vendor takes only so many questions in a minute, and others stand before this one: the turn of this one comes in about so many milliseconds, and whoever can wait without
+   * holding anything asks then. Null: it can be asked now, and waits some seconds at the most. Without this method: null.
+   *
+   * - Repeat: another number each time.
+   * - Restart: nothing is kept. Who asks again stands in the line by the age of their run.
+   * - Cancel: who does not come back is forgotten after two minutes.
+   */
+  comesBackIn?(request: ModelRequest): Promise<number | null>
+
+  /**
    * This run has waited for somebody to repair what the settings say of its models. It began with others than those that hold now, and from
    * here on it works with the ones that hold now. Without this method, the run has them already.
    *
@@ -350,10 +370,12 @@ export interface ModelClient {
    * One call. A failure is an answer, not an exception; it rejects only for a cancel. It repeats what may pass (429, 5xx, no connection) by
    * itself for a short time, and takes another model of the list, or the reserve, only when the settings and the release allow it.
    *
+   * `inLine`: hears that the question waits for its turn.
+   *
    * - Repeat: a second call costs money again. The caller keeps the answer as a durable step.
    * - Restart: an answer that was not kept is lost and paid.
    * - Cancel: ends the call at the vendor and rejects with the reason of `signal`. With `tellsWhenCut`, it answers with the failure `canceled`, and
    *   `tries` is empty when nothing was sent.
    */
-  call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer>
+  call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch, inLine?: TellsOfLine): Promise<ModelAnswer>
 }
