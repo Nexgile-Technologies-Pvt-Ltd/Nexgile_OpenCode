@@ -62,11 +62,11 @@ export async function takeBackThere(runtime: Runtime, { areaId, channel, personI
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, keepsOtherwise, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, keepsOtherwise, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, notAttached, cameIn, speaksFor, appointment, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], putsBack && [putsBack.at, putsBack.fields], ...(keepsOtherwise.length > 0 ? [keepsOtherwise.map(({ field, how, by }) => [field, how, by])] : []), elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
     // a card of Monday says what "tomorrow" means on Monday: on Wednesday nobody may say yes with it
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), ...(notAttached ? [notAttached] : []), ...(cameIn ? [cameIn] : []), ...(speaksFor ? [speaksFor] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), ...(notAttached ? [notAttached] : []), ...(cameIn ? [cameIn] : []), ...(speaksFor ? [speaksFor] : []), ...(appointment ? [appointment] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ...aboutWanted(wanted),
   ])
 }
@@ -202,6 +202,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.notAttached === null ? [] : [notAttachedOnCard(view.notAttached, writer)]),
       ...openIn(({ kind }) => kind === 'not_attached'),
       ...(view.cameIn === null ? [] : [cameInOnCard(view.cameIn, view.inputFields, writer)]),
+      ...(view.appointment === null ? [] : [oddTimeOnCard(view.appointment, writer)]),
       ...papersOnCard(view, writer),
       ...movedOf(view.moving).map(({ path, written: there, says, writtenOn, meant, reads }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there ?? ''), from: writer.weekday(writtenOn), on: writer.weekday(view.moving!.on) }
@@ -332,6 +333,20 @@ function cameInOnCard({ says, late, came }: NonNullable<ApprovalView['cameIn']>,
     ...says.map(({ path, written: text, day }) => (text === null ? say('came_field', { field: written(nameOf(wayOf(path), fields)), day: writer.longDay(day) }) : say('came_text', { written: written(text), day: writer.longDay(day) }))),
     ...(says.length > 0 ? [say('came_counts')] : []),
     ...late.map((text) => say('came_late', { written: written(text) })),
+  ].join(' ')
+}
+
+/** Something else stands in the calendar then, or it is over. */
+function oddTimeOnCard({ from, until, isSeries, timeZone, taken, more, isPast, free }: NonNullable<ApprovalView['appointment']>, writer: CardWriter): string {
+  const say = writer.say.bind(writer)
+  const busy = taken.map((one) => `${one.of === null ? say('time_this') : written(one.of)}: ${writer.span(one.from, one.until)}${one.isOurs ? ` (${say('time_ours')})` : ''}`)
+  return [
+    say(isPast ? 'time_past' : 'time_taken', { when: writer.span(from, until), zone: written(timeZone) }),
+    ...(isSeries ? [say('time_series')] : []),
+    ...(busy.length > 0 ? [say('time_busy', { busy: busy.join('; ') })] : []),
+    ...(more > 0 ? [say('time_more', { count: writer.number(String(more)) })] : []),
+    ...(free.length > 0 ? [say('time_free', { free: free.map((one) => writer.span(one.from, one.until)).join('; ') })] : []),
+    ...(busy.length > 0 ? [say('time_look')] : []),
   ].join(' ')
 }
 

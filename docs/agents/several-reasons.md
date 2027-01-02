@@ -32,6 +32,7 @@ In the order in which a person reads it:
 | Somebody writes for a customer, nothing says that they may, and this tells them something about the customer or changes something | Yes | ["I am writing for my mother"](for-somebody-else.md) |
 | The text speaks of a photo or a receipt as if it were here, and it did not come with the letter | Yes | ["The receipt is attached", and it is not](not-attached.md) |
 | It says that something came in on another day than the one on which it did | Yes | [The day on which something came in](came-in.md) |
+| Something else stands in the calendar at the time of an appointment, or that time is over | Yes | [Appointments](appointments.md) |
 | The values stand in several documents of one scan | Yes | [Files](files.md#several-documents-in-one-scan) |
 | "Tomorrow" is another day by the time it goes out | Yes, by itself | [Days that move](days-that-move.md) |
 | A day, a time or a number reads in two ways | No. A person decides | [Two ways to read it](approvals.md#a-day-or-a-number-that-can-be-read-in-two-ways) |

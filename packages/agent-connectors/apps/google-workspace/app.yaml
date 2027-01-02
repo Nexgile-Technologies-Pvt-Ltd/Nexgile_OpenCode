@@ -39,6 +39,11 @@ settings:
     example: mx.gateway.example
     pattern: '^[A-Za-z0-9]([A-Za-z0-9._-]{0,250}[A-Za-z0-9])?$'
     optional: true
+  many_at_once:
+    title: { en: "Calendars in which several appointments may stand at the same time, such as that of a whole team: their addresses, with a comma between them. \"own\" is the one of the account itself", de: "Kalender, in denen mehrere Termine zur selben Zeit stehen dürfen, etwa der eines ganzen Teams: ihre Adressen, mit einem Komma dazwischen. \"own\" ist der des Kontos selbst" }
+    example: own, team@example.com
+    pattern: '^(own|[^\s@,]+@[^\s@,]+\.[^\s@,]+)(, ?(own|[^\s@,]+@[^\s@,]+\.[^\s@,]+)){0,49}$'
+    optional: true
 # each person has a limit of their own for each service: https://developers.google.com/workspace/gmail/api/reference/quota
 pace: { at_once: 5 }
 
@@ -510,6 +515,7 @@ actions:
     repeat: key
     asks_first: [{ because: strangers, when: { see_each_other: [guests] } }]
     right: &events_write https://www.googleapis.com/auth/calendar.events
+    right_too: https://www.googleapis.com/auth/calendar.freebusy
     input:
       type: object
       properties:
@@ -529,6 +535,7 @@ actions:
       required: [title, from, until]
     output: *event
     bounds: { guests: { of: mail_domains } }
+    appointment: new-time
     code: make-event
 
   change-event:
@@ -547,6 +554,7 @@ actions:
     asks_first: [{ because: strangers, when: { see_each_other: [addGuests] } }]
     right: *events_write
     record: "event/{event}"
+    right_too: https://www.googleapis.com/auth/calendar.freebusy
     input:
       type: object
       properties:
@@ -563,6 +571,7 @@ actions:
       required: [event]
     output: *event
     bounds: { addGuests: { of: mail_domains } }
+    appointment: moved-time
     code: change-event
 
   cancel-event:

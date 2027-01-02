@@ -234,6 +234,7 @@ export const REFUSALS = {
   mixed_papers: 'The values of the action stand in several documents that lie one behind the other in the same file, such as invoices in one scan',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
+  odd_time: 'Something else stands in the calendar at this time, or the time is over, or nobody works then',
   another_day: 'It takes something from a document that holds on other days than the one that the case is of',
   came_earlier: 'It says another day than the one on which something came in',
   days_moved: 'It goes out on another day than it was written, and a word of its text such as "tomorrow" means another day by then',

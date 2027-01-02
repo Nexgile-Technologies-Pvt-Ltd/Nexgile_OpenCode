@@ -2,6 +2,7 @@
 import { BadInput } from '../calls/fill.ts'
 import type { JsonObject } from '../json.ts'
 import { addressesIn, timeIn } from './asking.ts'
+import { isText } from './common.ts'
 import { DAY, dateOf, dayAt, MINUTE, minuteIn, momentAt, weekday, written, zoneIn } from './clock.ts'
 
 const WORK_DAYS = [1, 2, 3, 4, 5]
@@ -68,6 +69,14 @@ export function freeTimes({ zone, open, length }: Pick<AskedTimes, 'zone' | 'ope
 /** Nobody is free only because nobody can see their calendar. */
 export function mustKnow(wrong: readonly string[]): void {
   if (wrong.length > 0) throw new BadInput(`Nobody knows when everybody is free. ${wrong.slice(0, 5).join('; ')}.`)
+}
+
+/** From when until when an event would be, in thousandths of a second. */
+export const newSpan = (input: JsonObject): readonly [from: number, until: number] => [timeIn(input.from, 'from'), timeIn(input.until, 'until')]
+/** The same of one that is there. One that only begins at another time stays as long as it was. */
+export function movedSpan(input: JsonObject, [begins, ends]: readonly [from: number, until: number]): readonly [from: number, until: number] {
+  const from = isText(input.from) ? timeIn(input.from, 'from') : begins
+  return [from, isText(input.until) ? timeIn(input.until, 'until') : from + (ends - begins)]
 }
 
 /** A whole series changes its hours only. With another first day the dates before it would be gone, and one of every week would still come on its old day. */

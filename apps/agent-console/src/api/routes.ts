@@ -33931,6 +33931,25 @@ export interface ApiRoutes {
         isTheirs: boolean
         why: "none" | "unknown" | "link"
       } | null
+      appointment: {
+        from: string
+        until: string
+        isSeries: boolean
+        timeZone: string
+        taken: Array<{
+          of: string | null
+          kind: "calendar" | "guest" | "room"
+          from: string
+          until: string
+          isOurs: boolean
+        }>
+        more: number
+        isPast: boolean
+        free: Array<{
+          from: string
+          until: string
+        }>
+      } | null
       unfinished: Array<{
         path: Array<string>
         kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you"
@@ -34891,6 +34910,25 @@ export interface ApiRoutes {
           isTheirs: boolean
           why: "none" | "unknown" | "link"
         } | null
+        appointment: {
+          from: string
+          until: string
+          isSeries: boolean
+          timeZone: string
+          taken: Array<{
+            of: string | null
+            kind: "calendar" | "guest" | "room"
+            from: string
+            until: string
+            isOurs: boolean
+          }>
+          more: number
+          isPast: boolean
+          free: Array<{
+            from: string
+            until: string
+          }>
+        } | null
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you"
@@ -35715,6 +35753,25 @@ export interface ApiRoutes {
           more: number
           isTheirs: boolean
           why: "none" | "unknown" | "link"
+        } | null
+        appointment: {
+          from: string
+          until: string
+          isSeries: boolean
+          timeZone: string
+          taken: Array<{
+            of: string | null
+            kind: "calendar" | "guest" | "room"
+            from: string
+            until: string
+            isOurs: boolean
+          }>
+          more: number
+          isPast: boolean
+          free: Array<{
+            from: string
+            until: string
+          }>
         } | null
         unfinished: Array<{
           path: Array<string>
@@ -36543,6 +36600,25 @@ export interface ApiRoutes {
           isTheirs: boolean
           why: "none" | "unknown" | "link"
         } | null
+        appointment: {
+          from: string
+          until: string
+          isSeries: boolean
+          timeZone: string
+          taken: Array<{
+            of: string | null
+            kind: "calendar" | "guest" | "room"
+            from: string
+            until: string
+            isOurs: boolean
+          }>
+          more: number
+          isPast: boolean
+          free: Array<{
+            from: string
+            until: string
+          }>
+        } | null
         unfinished: Array<{
           path: Array<string>
           kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human" | "not_attached" | "form_of_you"
@@ -37367,6 +37443,25 @@ export interface ApiRoutes {
           more: number
           isTheirs: boolean
           why: "none" | "unknown" | "link"
+        } | null
+        appointment: {
+          from: string
+          until: string
+          isSeries: boolean
+          timeZone: string
+          taken: Array<{
+            of: string | null
+            kind: "calendar" | "guest" | "room"
+            from: string
+            until: string
+            isOurs: boolean
+          }>
+          more: number
+          isPast: boolean
+          free: Array<{
+            from: string
+            until: string
+          }>
         } | null
         unfinished: Array<{
           path: Array<string>

@@ -333,6 +333,27 @@ export interface OtherDay {
 }
 
 /**
+ * Why an appointment cannot be when it is asked for, as far as the calendars say it (docs/agents/appointments.md). There are only times in it: what somebody does
+ * then is theirs.
+ */
+export interface OddAppointment {
+  /** When it would be. Of a series, its first date. */
+  from: Time
+  until: Time
+  isSeries: boolean
+  /** By the clock of which place people read these times. */
+  timeZone: string
+  /** What stands there already, the first ones. `of`: whose calendar it is, by the address. Null: the one into which it goes. `isOurs`: another action of an agent takes it in this moment. */
+  taken: Array<{ of: string | null; kind: 'calendar' | 'guest' | 'room'; from: Time; until: Time; isOurs?: true }>
+  /** How many more of them there are. */
+  more: number
+  /** The time is over already. */
+  isPast: boolean
+  /** When all of them are free, near to it. */
+  free: Array<{ from: Time; until: Time }>
+}
+
+/**
  * A word of an input that holds only for some days: "tomorrow", "on Friday", "until 8 January", or a field that is a day. `movingWordsIn` of
  * `@nexgile/agent-spec/claims` finds them, and `@nexgile/agent-spec/moved-days` says what each of them is on another day.
  */
@@ -443,6 +464,8 @@ export interface ApprovalRequest {
   cameIn?: CameIn
   /** What it takes from documents that hold on other days than the one that its case is of. `askedBy` is `day-check` when a person is asked because of that alone. */
   otherDay?: OtherDay
+  /** What stands in the calendars at the time of the appointment that it makes or moves. `askedBy` is `time-check` when a person is asked because of that alone. */
+  appointment?: OddAppointment
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */

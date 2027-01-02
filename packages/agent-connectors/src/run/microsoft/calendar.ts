@@ -9,7 +9,8 @@ import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { asText } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { addressesIn, type Asks, each, got, instant, sent, timeIn } from '../asking.ts'
-import { asPage, askedTimes, freeTimes, mustKeepDay, mustKnow } from '../calendars.ts'
+import { type Appointment, type AppointmentParts, appointmentTimes, DAYS_OF_SERIES, datesOf, lookAround, lookedAt, mayBeShared, MOST_DATES, MOST_ENTRIES, MOST_LOOKED_AT as MOST_OTHERS, movedDates, type Span, withAdded } from '../appointments.ts'
+import { asPage, askedTimes, freeTimes, movedSpan, mustKeepDay, mustKnow, newSpan } from '../calendars.ts'
 import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteAt, momentAt, weekday, written } from '../clock.ts'
 import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
@@ -34,6 +35,8 @@ interface Event {
   isOnlineMeeting?: boolean
   onlineMeeting?: { joinUrl?: string } | null
   sensitivity?: string
+  showAs?: string
+  responseStatus?: { response?: string } | null
   location?: Place
   locations?: Place[]
   attendees?: Attendee[]
@@ -85,13 +88,17 @@ interface Schedule { scheduleId: string; availabilityView?: string; scheduleItem
 /** Somebody who works in another place is there. */
 const IS_FREE = ['free', 'workingElsewhere']
 
+const groupsOf = <One>(all: readonly One[]): One[][] => Array.from({ length: Math.ceil(all.length / MOST_AT_ONCE) }, (_, n) => all.slice(n * MOST_AT_ONCE, (n + 1) * MOST_AT_ONCE))
+/** Somebody who shows nothing to others has an entry without a word about it. */
+const isSeen = ({ error, availabilityView, scheduleItems = [] }: Schedule): boolean => error === undefined && (isText(availabilityView) || scheduleItems.length > 0)
+
 const findFreeTimes: AppFunction = async (parts) => {
   const asked = await askedTimes(parts.input, async () => 'UTC', { calendars: MOST_CALENDARS, who: 'this search' })
   const { people, from, until } = asked
   // a person sees more in their own name than in that of a shared mailbox, and a program has no name of its own
   const box = parts.isProgram ? boxOf(parts.input) : boxOf({})
   const spans = Array.from({ length: Math.ceil((until - from) / (MOST_DAYS * DAY)) }, (_, n) => [from + n * MOST_DAYS * DAY, Math.min(until, from + (n + 1) * MOST_DAYS * DAY)] as const)
-  const groups = Array.from({ length: Math.ceil(people.length / MOST_AT_ONCE) }, (_, n) => people.slice(n * MOST_AT_ONCE, (n + 1) * MOST_AT_ONCE))
+  const groups = groupsOf(people)
   const answers = await each(spans.flatMap((span) => groups.map((group) => [span, group] as const)), async ([[begins, ends], group]) => {
     const time = (at: number): JsonObject => ({ dateTime: instant(at).slice(0, 19), timeZone: 'UTC' })
     const { value } = await sent(parts, 'POST', `${box.path}/calendar/getSchedule`, { values: box.values, body: { schedules: group, startTime: time(begins), endTime: time(ends), availabilityViewInterval: SLOT } })
@@ -99,7 +106,7 @@ const findFreeTimes: AppFunction = async (parts) => {
     return group.map((mail) => ({ mail, begins, ends, one: all.find(({ scheduleId }) => sameMail(scheduleId, mail)) }))
   }, 2)
   const all = answers.flat()
-  const isKnown = ({ one }: (typeof all)[number]): boolean => one !== undefined && one.error === undefined && (isText(one.availabilityView) || (one.scheduleItems ?? []).length > 0)
+  const isKnown = ({ one }: (typeof all)[number]): boolean => one !== undefined && isSeen(one)
   mustKnow([...new Set(all.filter((entry) => !isKnown(entry)).map(({ mail, one }) => `${mail}: ${one?.error?.message ?? 'this account may not see when they are busy'}`))])
   return { times: freeTimes(asked, all.flatMap(({ one, begins, ends }) => busyIn(one!, begins, ends)), parts.limit) }
 }
@@ -206,7 +213,7 @@ const makeEvent: AppFunction = async (parts) => {
   const box = boxOf(input)
   const [guests, rooms] = [addressesIn(input.guests), addressesIn(input.rooms)]
   if (guests.length + rooms.length > MOST_GUESTS) throw new BadInput(`An event has at most ${MOST_GUESTS} guests.`)
-  const [from, until] = [timeIn(input.from, 'from'), timeIn(input.until, 'until')]
+  const [from, until] = newSpan(input)
   const isAllDay = input.isAllDay === true
   const every = isText(input.every) ? input.every : null
   if (every === null && isText(input.lastDay)) throw new BadInput('"lastDay" is for an event that is repeated. Say in "every" how often.')
@@ -277,9 +284,7 @@ function changesOf(event: Event, input: JsonObject, { add, away, rooms }: { add:
   if (isText(input.from) || isText(input.until)) {
     const { from: begins, until: ends } = shown(event) as { from: string; until: string }
     const [first, last] = [Date.parse(begins), Date.parse(ends)]
-    const from = isText(input.from) ? timeIn(input.from, 'from') : first
-    // one that only begins at another time stays as long as it was
-    const until = isText(input.until) ? timeIn(input.until, 'until') : from + (last - first)
+    const [from, until] = movedSpan(input, [first, last])
     const isSeries = event.type === 'seriesMaster'
     if (isSeries) {
       mustKeepDay(first, from, zone)
@@ -361,6 +366,97 @@ const findPeople: AppFunction = async (parts) => {
   })
   return { people: all.map(({ id, displayName, mail, userPrincipalName }) => ({ person: id, name: displayName ?? userPrincipalName ?? '', mail: mail ?? null })) }
 }
+
+// ── Whether its time is free ─────────────────────────────────────────────────────────────────────────────────
+
+/** Only the times. */
+const TIMES_ONLY = { $select: 'id,start,end,showAs,isCancelled,responseStatus,seriesMasterId,transactionId' }
+const spanOf = ({ start, end }: Event): Span => [momentIn(start), momentIn(end)]
+
+/** When somebody is busy in the calendar into which it goes. Null: several may stand there at the same time. */
+async function busyThere(parts: AppointmentParts, box: Box, mailbox: string | null, [from, until]: Span, isOwn: (event: Event) => boolean): Promise<Span[] | null> {
+  if (mayBeShared(parts, mailbox, mailbox === null)) return null
+  const { all } = await listed<Event>(parts, `${box.path}/calendarView`, MOST_ENTRIES, { values: box.values, query: { startDateTime: instant(from), endDateTime: instant(until), ...TIMES_ONLY, $orderby: 'start/dateTime' } })
+  return all.filter((event) => event.isCancelled !== true && event.responseStatus?.response !== 'declined' && !IS_FREE.includes(event.showAs ?? '') && !isOwn(event)).map(spanOf)
+}
+/** No is an answer here: an account of a person for themselves has no colleagues, and nobody knows when a customer is busy. */
+const NOT_SEEN = [400, 403, 404, 501]
+async function busyOthers(parts: AppointmentParts, people: ReadonlyArray<{ of: string; kind: 'guest' | 'room' }>, [from, until]: Span): Promise<Array<{ of: string; kind: 'guest' | 'room'; busy: Span[] }>> {
+  // as in `find-free-times`: a person sees more in their own name
+  const box = parts.isProgram ? boxOf(parts.input) : boxOf({})
+  const time = (at: number): JsonObject => ({ dateTime: instant(at).slice(0, 19), timeZone: 'UTC' })
+  const found = await each(groupsOf(people), async (group) => {
+    const { status, value } = await sent(parts, 'POST', `${box.path}/calendar/getSchedule`, {
+      values: box.values, body: { schedules: group.map(({ of }) => of), startTime: time(from), endTime: time(until), availabilityViewInterval: SLOT }, how: { takes: NOT_SEEN },
+    })
+    if (NOT_SEEN.includes(status)) return []
+    const { value: all } = value as unknown as { value: Schedule[] }
+    return group.flatMap((one) => {
+      const there = all.find(({ scheduleId }) => sameMail(scheduleId, one.of))
+      return there === undefined || !isSeen(there) ? [] : [{ ...one, busy: busyIn(there, from, until) }]
+    })
+  }, 2)
+  return found.flat()
+}
+
+const mailboxOf = ({ mailbox }: JsonObject): string | null => (isText(mailbox) ? mailbox.trim() : null)
+const guestsAndRooms = (guests: readonly string[], rooms: readonly string[]): Array<{ of: string; kind: 'guest' | 'room' }> => [
+  ...guests.filter((mail) => !rooms.some((room) => sameMail(room, mail))).map((of) => ({ of, kind: 'guest' as const })), ...rooms.map((of) => ({ of, kind: 'room' as const })),
+]
+
+const newTime: Appointment = async (parts) => {
+  const { input, run } = parts
+  // a note for a whole day stands beside what happens on that day
+  if (input.isAllDay === true) return null
+  const [from, until] = newSpan(input)
+  if (until <= from) return null
+  const box = boxOf(input)
+  const zone = zoneFor(input)
+  const dates = datesOf([from, until], { every: isText(input.every) ? input.every : null, lastDay: isText(input.lastDay) ? input.lastDay : null, zone })
+  const looked = lookAround(dates, zone)
+  // the try before this one may have made it
+  const isOwn = (event: Event): boolean => isText(run.uuid) && event.transactionId === run.uuid
+  const rooms = addressesIn(input.rooms)
+  return appointmentTimes(parts, {
+    dates, zone, looked, calendar: mailboxOf(input), busy: await busyThere(parts, box, mailboxOf(input), looked, isOwn), invited: [...addressesIn(input.guests), ...rooms], others: await busyOthers(parts, guestsAndRooms(lookedAt(input, 'guests'), rooms), looked),
+  })
+}
+
+const movedTime: Appointment = async (parts) => {
+  const { input } = parts
+  const box = boxOf(input)
+  const [add, away] = [addressesIn(input.addGuests), addressesIn(input.removeGuests)]
+  const rooms = Array.isArray(input.rooms) ? addressesIn(input.rooms) : null
+  if (!isText(input.from) && !isText(input.until) && add.length === 0 && rooms === null) return null
+  const event = await eventWith(parts, box, input.event!)
+  // what cannot be changed, the change itself says
+  if (event.isCancelled === true || event.isOrganizer === false || event.isAllDay === true) return null
+  const was = spanOf(event)
+  const will = movedSpan(input, was)
+  const isSame = will[0] === was[0] && will[1] === was[1]
+  const people = (event.attendees ?? []).filter(({ status }) => status?.response !== 'declined').flatMap(({ type, emailAddress }) => (isText(emailAddress?.address) ? [{ of: emailAddress.address, kind: type === 'resource' ? ('room' as const) : ('guest' as const) }] : []))
+  const thereAlready = (mail: string): boolean => people.some(({ of }) => sameMail(of, mail))
+  const roomsThen = rooms ?? people.filter(({ kind }) => kind === 'room').map(({ of }) => of)
+  const guests = withAdded(people.filter(({ kind }) => kind === 'guest').map(({ of }) => of), add, away)
+  const come = { guests: isSame ? add.filter((mail) => !thereAlready(mail)) : guests, rooms: isSame ? roomsThen.filter((mail) => !thereAlready(mail)) : roomsThen }
+  if (will[1] <= will[0] || (isSame && come.guests.length + come.rooms.length === 0)) return null
+  const zone = zoneOf(event)
+  const before = event.type === 'seriesMaster' ? await datesThere(parts, box, event.id, was) : [was]
+  const dates = movedDates(before, was, will)
+  const looked = lookAround(dates, zone)
+  const isOwn = (one: Event): boolean => one.id === event.id || one.seriesMasterId === event.id
+  const others = await busyOthers(parts, guestsAndRooms(come.guests.length > MOST_OTHERS ? [] : come.guests, come.rooms), looked)
+  return appointmentTimes(parts, { dates, before, come: [...come.guests, ...come.rooms].filter((mail) => !thereAlready(mail)), zone, looked, calendar: mailboxOf(input), busy: isSame ? null : await busyThere(parts, box, mailboxOf(input), looked, isOwn), invited: [...come.guests, ...come.rooms], others })
+}
+/** The next dates of a series that is there. Without one, its first. */
+async function datesThere(parts: AppointmentParts, box: Box, event: string, first: Span): Promise<Span[]> {
+  const now = parts.now().getTime()
+  const { all } = await listed<Event>(parts, `${box.path}/events/{event}/instances`, MOST_DATES, { values: { ...box.values, event }, query: { startDateTime: instant(now), endDateTime: instant(now + DAYS_OF_SERIES * DAY), ...TIMES_ONLY } })
+  const dates = all.filter(({ isCancelled }) => isCancelled !== true).map(spanOf)
+  return dates.length === 0 ? [first] : dates.sort(([a], [b]) => a - b)
+}
+
+export const APPOINTMENTS: Readonly<Record<string, Appointment>> = { 'new-time': newTime, 'moved-time': movedTime }
 
 export const RUN: Readonly<Record<string, AppFunction>> = {
   'find-free-times': findFreeTimes, 'find-events': findEvents, 'read-event': readEvent, 'make-event': makeEvent, 'change-event': changeEvent, 'cancel-event': cancelEvent, 'find-rooms': findRooms, 'find-people': findPeople,

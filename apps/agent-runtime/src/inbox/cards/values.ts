@@ -79,6 +79,12 @@ export class CardWriter {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${moment.slice(0, 19)}Z`))
   }
 
+  /** The same from one time until another one: "Friday, 8 January 2027, 15:00–16:00". */
+  span(from: string, until: string): string {
+    const [begins, ends] = [from, until].map((one) => new Date(`${one.slice(0, 19)}Z`))
+    return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).formatRange(begins!, ends!)
+  }
+
   /** With its weekday: "Friday, 1 January 2027". */
   weekday(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))

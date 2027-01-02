@@ -292,6 +292,7 @@ const GUARD_CALL: store.GuardCallRow & { day: string; took: number } = {
 /** A key that somebody took back after a copy of the database was made. */
 const CHANGE_SINCE = { life: 'life', event: 1, at, type: 'key.revoked', actor: { kind: 'person', id: PERSON }, details: { id: 'key-of-sales', reason: 'Lost.' } } as const
 const SAID_NO: Parameters<typeof store.addSaidNo>[1] = { what: 'write', request: null, notedBy: PERSON, at, marks: () => [{ kind: 'email', prints: ['print'], written: { ciphertext: new Uint8Array([1]), keyId: 'k1' } }] }
+const HOURS = { prints: ['calendar of sales'], hours: [{ from: '2026-12-04T09:00:00Z', until: '2026-12-04T10:00:00Z' }], at }
 const PROMISE = { id: '01950000-0000-7000-8000-00000000a5d1', what: 'answer', madeAt: at, dueOn: '2026-12-04', saysDay: true, attemptId: null, plannedBy: null, prints: ['print-of-sales'], said: new Uint8Array([1, 2]) } as const
 const LETTER = { connection: 'mail', place: 'place-of-sales', at, prints: ['address-of-sales'] } as const
 const DANGER = {
@@ -945,6 +946,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addHeardEvents: { call: (tx, ids) => store.addHeardEvents(tx, 'heard', [{ runId: ids.runId, step: 'wait' }], at), answer: 'refused' },
   listHeardEvents: { call: (tx) => store.listHeardEvents(tx, ['heard-of-sales']), answer: [] },
   dropHeardEvent: { call: (tx, ids) => store.dropHeardEvent(tx, { id: 'heard-of-sales', runId: ids.runId, step: 'wait' }), answer: undefined },
+  addHours: { call: (tx, ids) => store.addHours(tx, { ...HOURS, attemptId: ids.attemptId }), answer: 'refused' },
+  hoursTaken: {
+    call: (tx) => store.hoursTaken(tx, { ...HOURS, mayRepeat: [], before: [], since: new Date(0), lookedAt: new Date(0), unseen: new Date(0), own: { runId: 'run', requestKey: 'key' }, known: [] }),
+    answer: [],
+  },
+  lockHours: { call: (tx) => store.lockHours(tx, HOURS.prints), answer: undefined },
+  deleteOldHours: { call: (tx) => store.deleteOldHours(tx, new Date('2030-01-01')), answer: undefined },
   deleteOldHeardEvents: { call: (tx) => store.deleteOldHeardEvents(tx, new Date('2030-01-01')), answer: 0 },
   deleteEventWaits: { call: (tx, ids) => store.deleteEventWaits(tx, ids.runId), answer: undefined },
   // agent-memory.ts
@@ -3427,6 +3435,7 @@ beforeAll(async () => {
     await store.writePackageUses(tx, [{ package: 'refunds', used: 'credit-check', range: '^3.2', releaseId }])
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
     await store.addAttempt(tx, attemptIn(runId, 'attempt'))
+    await store.addHours(tx, { ...HOURS, attemptId: 'attempt' })
     await store.addLetterOut(tx, { ...LETTER, attemptId: 'attempt', runId, lookAt: at })
     await store.letterCameBack(tx, 'attempt', { isLate: false, why: 'no_address', at, prints: LETTER.prints, said: new Uint8Array([1, 2]), lookAt: null })
     await store.addMessagesTo(tx, { attemptId: 'attempt', prints: ['print'], answers: null, at })
