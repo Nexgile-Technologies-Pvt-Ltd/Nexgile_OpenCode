@@ -12,7 +12,7 @@ import { RequestError } from '../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
 import { SettingsCard } from '../settings/components/SettingsCard'
-import { isHandledBySession } from '../shell/errors'
+import { codeOf, isHandledBySession } from '../shell/errors'
 import { platform } from '../shell/platform'
 import { spaceName } from '../shell/spaces'
 import { useStillHere } from '../shell/use-still-here'
@@ -26,10 +26,12 @@ const STATE_KEYS: Record<Exclude<PlaceState, 'works'>, string> = {
   closed: 'web.account.gitAccounts.commits.closed',
 }
 
-export function CommitAccounts({ org, onStart, onUnlinked, onStale }: {
+export function CommitAccounts({ org, onStart, onNotNeeded, onUnlinked, onStale }: {
   org: PersonGitOrganisation
   /** The person goes to link an account: what an earlier link said is not news any more. */
   onStart(): void
+  /** No account can be linked there any more: the server was taken out, our bot took all commits back, or the person left. */
+  onNotNeeded(): void
   onUnlinked(): void
   /** What stands here about the person's key is not so any more. */
   onStale(): void
@@ -53,7 +55,9 @@ export function CommitAccounts({ org, onStart, onUnlinked, onStale }: {
       if (!url) throw new Error('not an address')
       window.location.assign(url)
     } catch (error) {
-      if (!isHandledBySession(error)) setProblem(gitAccountsProblem(error))
+      // nothing was unlinked here, as "already unlinked" would say, and this card may go with the list that is read again
+      if (codeOf(error) === 'not_found') onNotNeeded()
+      else if (!isHandledBySession(error)) setProblem(gitAccountsProblem(error))
       setGoingTo(null)
     }
   }
