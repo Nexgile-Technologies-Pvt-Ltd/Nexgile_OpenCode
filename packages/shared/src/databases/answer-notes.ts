@@ -13,6 +13,8 @@ const listed = (text: string, language: string): string => new Intl.ListFormat(l
 /** `"ERP" and "CRM"`, without the quotation marks. */
 const quotedList = (text: string, language: string): string => new Intl.ListFormat(language).format(text.slice(1, -1).split(/", "|" and "/));
 const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+/** `2026-12-31 06:40`, or only a day. It is the time of the company already. */
+const timeOf = (time: string, language: string): string => (time.length > 10 ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${time.slice(0, 10)}T${time.slice(11, 16)}:00Z`)) : dayOf(time, language));
 /** `"Turnover" 1200.5 EUR and "Orders" 3`, each number as the language writes it. */
 const numbersIn = (text: string, language: string): string => {
   const all = text.split(/, (?=")| and (?=")/).map((one) => /^"(.+)" (-?\d+(?:\.\d+)?)(?: (.+))?$/.exec(one));
@@ -65,6 +67,15 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, columns, of], language) => ({ columns: quotedList(columns!, language), of: of! }),
   },
   { key: 'dataAnswer.says.notOfTime', isBeside: true, is: /^The question names (.+), and nothing here is of that time: it counts what is there now\.$/, read: ([, time], language) => ({ time: listed(time!, language) }) },
+  {
+    key: ([, , , seen]) => (seen === undefined ? 'dataAnswer.says.endsAt' : 'dataAnswer.says.endsAtSeen'), isBeside: true,
+    is: /^The newest "(.+?)" of the rows of "(.+?)"( that this person may see)? is (\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d)?)\S*, so (?:there is none of|the \d+ (?:days|hours) after it are not in this answer\.).*$/,
+    read: ([, field, of, , time], language) => ({ field: field!, of: of!, time: timeOf(time!, language) }),
+  },
+  {
+    key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.noneInAYear' : 'dataAnswer.says.noneInAYearSeen'), isBeside: true, is: /^No row of "(.+?)"( that this person may see)? has a "(.+?)" in the last 12 months, so there is none of .*$/,
+    read: ([, of, , field]) => ({ of: of!, field: field! }),
+  },
   { key: 'dataAnswer.says.neverThere', isBeside: true, is: /^No row of "(.+)" has "(.+)" as "(.+)", and so this counts to 0\.$/, read: ([, of, text, field]) => ({ of: of!, text: text!, field: field! }) },
   { key: 'dataAnswer.says.noLineFor', isBeside: true, is: /^Nothing was found for (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
   {

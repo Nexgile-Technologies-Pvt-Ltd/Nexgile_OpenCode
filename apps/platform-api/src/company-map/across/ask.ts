@@ -23,7 +23,7 @@ import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/nu
 import { type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { type NoPairs, type PartnersFound, runPlan, sayNoPairs } from '@nexgile/data-across/run'
 import { isDbUnavailable, type OrgTx, patiently } from '@nexgile/db'
-import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState } from '@nexgile/platform-client'
+import { DATA_ACROSS_LIMITS, DATA_DEFAULTS, DATA_LIMITS, type DataAcrossNumber, type DataAcrossReason, type DataQuestionState, isDataApp } from '@nexgile/platform-client'
 import { type AnswerFrom, type AnswerInstead, withoutText } from '@nexgile/shared/databases/missing'
 import { memberNow } from '../../authz/own-roles.ts'
 import { memberAllows } from '../../authz/policy.ts'
@@ -43,6 +43,7 @@ import { acrossById, acrossGoesOn, type AcrossRow, endAcross, insertAcross, type
 import { type OpenMap, objectsOf, openMap, type Rests, restsOn, sayTheSame, stillSay, stoppedIn, whyStopped } from './map.ts'
 import { type PairsEnv, pairsOnce, withPartners } from './pairs.ts'
 import { type AskOfPart, linesAtOnce, linesOfPart, NoPart, type PartsSource, type PersonAsks, type Place, partsSource, recordOf, statementOf } from './parts.ts'
+import { sumsIn, untilWhen } from './until.ts'
 import { aloneOf, fromOf, type Missing, missingOf, noNumber, sayMissing } from './partners.ts'
 import { describeTable } from './source.ts'
 
@@ -285,7 +286,8 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       plan: question.across ? tellPlans(begun.map(({ plan, records: own }) => ({ plan, isAsked: (part) => records.includes(own.get(part)!) })), nameOf) : tellPlan(begun[0]!.plan, nameOf, (part) => records.includes(begun[0]!.records.get(part)!)),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
-    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...(await sayMany(question, lines, beside === null ? plain : await lookFurther(beside, all.rows, plain))) }
+    const [said, until] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun)])
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes] }
   } catch (error) {
     no = await whyNot(error)
   } finally {
@@ -373,6 +375,30 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     }
   }
 
+  /** Up to when the tables go by whose days it asks. A map that is only tried says nothing about a job that fills them. */
+  async function upToWhen(question: CheckedQuestion, begun: readonly Planned[]): Promise<string[]> {
+    if (asking.map || asking.mapAt !== undefined) return []
+    const isIn = (table: AskableTable, { id: object }: { id: string }): boolean => object === table.id || (table.thing?.parts.some((part) => part.table.id === object) ?? false)
+    return untilWhen(env, {
+      ...(isAcross(question) ? { questions: sumsIn(begun.flatMap(({ plan }) => plan.parts)), tables: tablesOfSums(map.askable.tables) } : { questions: [question], tables: map.askable.tables }),
+      today: question.today, key: [orgId, userId, asking.readers ?? null, asking.isForOthers ?? false, map.version?.at ?? null], signal,
+      seesSome: (table) => begun.some(({ plan, source }) => plan.parts.some((part) => part.tables.some((one) => isIn(table, one) && source.seesSome(part, one)))),
+      ask: async (asks, until) => {
+        const plan = ready.planOf(asks)
+        const [part] = plan.parts
+        const { row } = places.get(part!.connection)!
+        // an app is asked as it is at this moment, and no job fills it
+        if (plan.parts.length > 1 || plan.last !== null || isDataApp(row.system)) throw new NotWritten('Nobody asks this for its newest row.')
+        // its line stands in the record of the source, and not among the parts of the question: it says nothing about what was asked
+        const own = new Map([[part!.id, recordOf(part!, places, plan.parts)]])
+        const name = `p${named++}`
+        const one: Planned = { plan, records: own, isBegun: true, source: partsSource({ env, places, records: own, person, onChange: () => undefined, ask: (more, ends) => askPart({ ...more, part: name }, ends) }) }
+        further.push(one)
+        await whatIsGiven([one])
+        return (await one.source.alone(part!, until)).rows
+      },
+    })
+  }
   /** What is said of fields over many records, out of the numbers of the last count, and a total with the other value where nobody has decided. Nothing of it takes the answer away. */
   async function sayMany(question: CheckedQuestion, { columns, rows }: Pick<Lines, 'columns' | 'rows'>, { isSaid = false, ...kept }: Further & { isSaid?: boolean }): Promise<Further> {
     const { said, open } = await env.db.withOrg(orgId, (tx) => sayFields(env, tx, who, {

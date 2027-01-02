@@ -36,6 +36,8 @@ const MOST_FIELDS = 2
 export const LOOKS_BACK = 366
 /** From so many rows one sees how often something happens. */
 const ROWS_LOOKED_AT = 100
+/** From so many days with rows one sees it too, where many rows are of one day. */
+const DAYS_OF_A_HABIT = 3
 /** A day typed wrong makes no plan. */
 const ROWS_OF_A_PLAN = 3
 const [HOUR, DAY] = [60, 1440]
@@ -47,7 +49,7 @@ const SHARE = 0.05
 
 /** The fields by whose days it chooses or makes its lines, and that are to go up to today or to a day of the last year. */
 export function reachesOf(question: CheckedQuestion): Reach[] {
-  if (question.isFirstDay) return []
+  if (question.isFirstDay || question.isOfRates) return []
   const { today, where, chosen = [] } = question
   const every = everyTableOf(question)
   const conditions = [where, ...every.map(({ on }) => on?.only ?? null), ...chosen.map((one) => one.where)].filter((one) => one !== null)
@@ -107,16 +109,17 @@ function beginOfLine(part: DayPart, last: string): string {
 /** Whether somebody who asks may read the newest day of it. The day on which a person was born is nothing to tell, and where only groups may be made there is no hour. */
 export const mayBeTold = (field: ObjectField | undefined): boolean => field !== undefined && field.personal !== true && !isKept(field)
 
-/** The newest times of the field up to today, or with `isLater` those behind it. The rows are those that the person may see. */
-export function questionOfNewest({ path, id }: Pick<Reach, 'path' | 'id'>, { today }: Pick<CheckedQuestion, 'today'>, { fields }: Pick<QuestionTable, 'fields'>, isLater = false): CheckedQuestion {
+/** The newest times of the field up to today or up to another day (`until`), or those behind today (`later`). The rows are those that the person may see. */
+export type Which = 'newest' | 'later' | { until: string }
+export function questionOfNewest({ path, id }: Pick<Reach, 'path' | 'id'>, { today }: Pick<CheckedQuestion, 'today'>, { fields }: Pick<QuestionTable, 'fields'>, which: Which = 'newest'): CheckedQuestion {
   const field = fields[path.slice(path.indexOf('.') + 1)]
   const kind = field?.type === 'string' && field.format === 'date-time' && rightsOf(field).includes('show') ? 'time' : 'day'
   const column: CheckedColumn = { title: 'newest', isOwnTitle: false, how: null, kind, unit: null, digits: null, isPersonal: false, number: null, from: { key: 0 } }
-  const [first, last] = isLater ? [dayAfter(today), dayAfter(today, LOOKS_BACK)] : [dayAfter(today, -LOOKS_BACK), today]
+  const [first, last] = which === 'later' ? [dayAfter(today), dayAfter(today, LOOKS_BACK)] : [dayAfter(today, -LOOKS_BACK), which === 'newest' ? today : which.until]
   return {
     tables: [{ as: path.slice(0, path.indexOf('.')), id, isOptional: false, on: null }],
     where: { kind: 'logic', op: 'and', left: compared('>=', path, first), right: compared('<=', path, last), from: 0, to: 0 },
-    keys: [kind === 'time' ? { kind: 'field', field: path } : { kind: 'part', part: 'day', field: path }], isGrouped: false, columns: [column], having: null, order: [{ by: { key: 0 }, isDescending: true }], limit: isLater ? ROWS_OF_A_PLAN : ROWS_LOOKED_AT,
+    keys: [kind === 'time' ? { kind: 'field', field: path } : { kind: 'part', part: 'day', field: path }], isGrouped: false, columns: [column], having: null, order: [{ by: { key: 0 }, isDescending: true }], limit: which === 'later' ? ROWS_OF_A_PLAN : ROWS_LOOKED_AT,
     today, used: { numbers: [], links: [], periods: [], partly: [] }, notes: [],
   }
 }
@@ -124,6 +127,14 @@ const compared = (op: '>=' | '<=', path: string, day: string): Expr =>
   ({ kind: 'compare', op, left: { kind: 'reference', reference: { root: 'row', path: [path] }, from: 0, to: 0 }, right: { kind: 'literal', type: 'date', value: day, from: 0, to: 0 }, from: 0, to: 0 })
 /** Of the lines that come back. */
 export const isPlan = (lines: number): boolean => lines >= ROWS_OF_A_PLAN
+
+/**
+ * Up to which day to look once more. An invoice run writes a thousand rows on one day, and then the newest hundred say nothing of how often there is one. Null: they say enough, or there are no others.
+ */
+export function olderThan(times: readonly string[]): string | null {
+  const days = [...new Set(times.map((time) => time.slice(0, 10)))].sort()
+  return times.length < ROWS_LOOKED_AT || days.length >= DAYS_OF_A_HABIT ? null : dayAfter(days[0]!, -1)
+}
 
 /** What is missing of the time that was asked for, or null when the table goes far enough. `zone`: the clock by which the company counts its days. */
 export interface Missing {

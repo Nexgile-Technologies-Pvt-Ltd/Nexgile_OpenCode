@@ -40,7 +40,7 @@ import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
 import { isOfSomeTime, looksInAllDays } from './its-time.ts'
-import { beginOf, dayIn as firstDayOf, notKnownBefore } from './since.ts'
+import { dayIn as dayOf, daysOfRows, notKnownBefore } from './since.ts'
 import { askedAbout, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
 import * as asked from './store.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
@@ -316,15 +316,17 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain, isOutsideMap: hasMap }, signal), { forMs: OUTAGE_MS })
     const counted = await throughOutage(count, { forMs: OUTAGE_MS })
     if (!('card' in counted)) return counted
-    const begins = counted.card.kind === 'number' && Number(counted.card.value) === 0 ? beginOf(plan.statement) : null
-    if (begins !== null) {
-      // nothing in 2025 is no 0 when the first row is of 2026
-      const { answer } = await patiently(() => ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: `${plan.look.question.slice(0, DATA_LIMITS.titleChars - 30)} (since when there are rows)`, statement: begins.first, waitsForPlaceMs: 10_000 }, signal), { forMs: OUTAGE_MS })
-      const first = firstDayOf(answer?.rows[0]?.[0])
-      if (first !== null && begins.last < first) return { no: { why: 'no_rows', message: notKnownBefore(first) }, reason: null, isBefore: true }
+    const days = counted.card.kind === 'number' && Number(counted.card.value) === 0 ? daysOfRows(plan.statement) : null
+    let ends: string | null = null
+    if (days !== null) {
+      // nothing in 2025 is no 0 when the first row is of 2026, and nothing today is none of the day when nobody has filled the table since
+      const { answer } = await patiently(() => ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: `${plan.look.question.slice(0, DATA_LIMITS.titleChars - 40)} (from when to when there are rows)`, statement: days.asks, waitsForPlaceMs: 10_000 }, signal), { forMs: OUTAGE_MS })
+      const [first, end] = [0, 1].map((at) => dayOf(answer?.rows[0]?.[at]))
+      if (first && days.last !== null && days.last < first) return { no: { why: 'no_rows', message: notKnownBefore(first) }, reason: null, isBefore: true }
+      if (end) ends = days.saysEnd(end, dayIn(now(), q.timeZone), counted.part.length > 0)
     }
     q.onPart?.(counted.part)
-    return { ...counted, card: oneNumber(counted.card) }
+    return { ...counted, card: oneNumber(ends === null ? counted.card : { ...counted.card, says: [ends, ...(counted.card.says ?? [])] }) }
   }
 
   /** The same through the map: as many sources as it needs, each with the rights of this person. */

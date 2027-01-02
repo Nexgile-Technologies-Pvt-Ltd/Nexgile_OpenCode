@@ -155,6 +155,9 @@ A count of 0 is looked at once more. When a condition has a word that nobody saw
 column first. With the map the source itself is asked whether any row has the word (`ask/never-there.ts`), for three words at most. When none has it, such as "L-20" where the name is "Lamp L-20", the
 model hears it, and who stays with 0 gets the reason beside it. After that 0 is an answer like any other.
 
+A 0 for today can also mean that last night nobody filled the table. Then the card says beside it [up to when the table goes](questions-over-several-sources.md#what-stands-with-each-answer). Without a
+map this is asked of the source only after a 0, and only when the statement is one SELECT that names its days, such as `sold_on >= '2027-01-02'`.
+
 When five customers are listed and four lines come, because the fifth has sent no claim, the card says for whom nothing was found. It says so where a column shows others of the same list and no line was
 cut off.
 

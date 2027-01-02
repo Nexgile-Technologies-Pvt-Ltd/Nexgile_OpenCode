@@ -177,10 +177,10 @@ export function questionOf(part: PartQuestion, around: Around): CheckedQuestion 
 export function questionOfRates({ object, rates: { currency, since, rate }, where, currencies, from, to }: RatesQuestion, around: Around): CheckedQuestion {
   const pathOf = (field: string): string => `t0.${field}`
   const keys: CheckedKey[] = [{ kind: 'field', field: pathOf(currency) }, { kind: 'part', part: 'day', field: pathOf(since) }, { kind: 'field', field: pathOf(rate) }]
-  return asked([{ as: 't0', id: object, isOptional: false, on: null }], around, {
+  return { ...asked([{ as: 't0', id: object, isOptional: false, on: null }], around, {
     where: together([...(where === null ? [] : [mapColumns(where, ([, field]) => [pathOf(field!)])]), call('one_of', [ref(pathOf(currency)), ...currencies.map((one) => literal('text', one))]), ...between(pathOf(since), from, to)]),
     keys, isGrouped: false, columns: [column('text', { key: 0 }), column('day', { key: 1 }), column('number', { key: 2 }, EVERY_DIGIT)],
-  })
+  }), isOfRates: true }
 }
 
 /** Its only column: the first day in a table. */

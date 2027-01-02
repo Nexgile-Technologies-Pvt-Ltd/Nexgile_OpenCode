@@ -469,7 +469,8 @@ wrong for the person. So when a question asks for days up to today, or for days 
 > last filling failed. Say up to when the numbers go. Do not say that nothing happened since: that is not known here.
 
 - **When it is said.** Nothing at all of a time that was asked for is there, such as today or this week. Or a part is missing: more than three hours that are at least a twentieth of that time, or more than
-  three days, and more than is usual between the newest hundred rows of this table. So a list of contracts with one in ten days is not called old after a week. In an answer with a line for each month or
+  three days, and more than is usual between the newest hundred rows of this table. So a list of contracts with one in ten days is not called old after a week. Where these rows are all of one or two
+  days, such as those of an invoice run, up to two more questions look at the days before. In an answer with a line for each month or
   week, the last line counts as such a time. "This month" and "the month before" in one question are two of them.
 - **Which day counts** is the field by which the question chooses its rows or makes its lines, such as the day of the order. Of a field for which there are rows behind today, such as a day of delivery, nothing is
   said: people plan with it. What another table of the question lacks is not said either, unless the question names a day of it.

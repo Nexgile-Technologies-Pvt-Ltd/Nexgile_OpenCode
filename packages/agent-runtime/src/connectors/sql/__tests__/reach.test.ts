@@ -19,14 +19,14 @@ const operation = (query: string, { role = 'all', email = 'mia@acme.test' } = {}
 }
 const TODAY = "select count(*) as n from orders where ordered_at >= '2027-01-20'"
 
-function world(newest: (isLater: boolean) => string[] | Error) {
+function world(newest: (isLater: boolean, until: string) => string[] | Error) {
   let now = new Date('2027-01-20T14:00:00Z')
   const asked: CheckedQuestion[] = []
   const known = new KnownReaches(() => now)
   return {
     asked, later: (minutes: number) => { now = new Date(now.getTime() + minutes * 60_000) },
     ask: (of: AskedOperation) => endingIn(of, known, (question) => {
-      const found = newest(asked.push(question) > 0 && question.limit === 3)
+      const found = newest(asked.push(question) > 0 && question.limit === 3, JSON.stringify(question.where).match(/\d{4}-\d\d-\d\d/g)![1]!)
       return found instanceof Error ? Promise.reject(found) : Promise.resolve(found.map((time) => [time]))
     }),
   }
@@ -56,6 +56,24 @@ describe('up to when a table goes', () => {
     times = ['2027-01-20 14:01']
     expect(await ask(operation(TODAY))).toEqual([])
     expect(asked).toHaveLength(3)
+  })
+  test('a run that writes a thousand rows on one day of each month is not late after two weeks, and is after two months', async () => {
+    const run = (days: string[]) => world((isLater, until) => { const day = isLater ? undefined : days.find((one) => one <= until); return day === undefined ? [] : Array.from({ length: 100 }, () => `${day} 02:00`) })
+    const month = operation("select count(*) as n from orders where ordered_at >= '2027-01-01'")
+    const usual = run(['2027-01-05', '2026-12-05', '2026-11-05', '2026-10-05'])
+    expect(await usual.ask(month)).toEqual([])
+    // the run before says how often there is one
+    expect(usual.asked).toHaveLength(2)
+    expect(await usual.ask(month)).toEqual([])
+    expect(usual.asked).toHaveLength(2)
+    expect(await run(['2026-11-05', '2026-10-05', '2026-09-05']).ask(operation("select count(*) as n from orders where ordered_at >= '2026-11-01'"))).toEqual([expect.stringContaining('is 2026-11-05 02:00, so the 76 days after it are not in this answer')])
+    // the first run of all: nobody knows when there is another one
+    expect(await run(['2027-01-05']).ask(month)).toEqual([expect.stringContaining('is 2027-01-05 02:00, so the 15 days after it')])
+  })
+  test('two questions at the same moment ask it once', async () => {
+    const { asked, ask } = world((isLater) => (isLater ? [] : ['2027-01-18 01:58']))
+    expect((await Promise.all([ask(operation(TODAY)), ask(operation(TODAY))])).map(({ length }) => length)).toEqual([1, 1])
+    expect(asked).toHaveLength(2)
   })
   test('a day for which somebody plans is none on which a table ends', async () => {
     const { asked, ask } = world((isLater) => (isLater ? ['2027-02-03 10:00', '2027-02-02 10:00', '2027-01-29 10:00'] : ['2027-01-18 01:58']))

@@ -1224,6 +1224,17 @@ test('nothing before the first row of a source is no 0, and nothing after it is 
     expect([days, (await ask(`How many invoices were there in ${days}, ${at}?`)).answer!.card?.value]).toEqual([days, value])
   }
 })
+test('0 for the last days says up to when the table goes, in one way and in two, and says it once', async () => {
+  const query = "SELECT count(*) AS n FROM invoice i WHERE during(i.sent_on, 'this week')"
+  // the newest invoice is of 15 December 2026
+  const ends = /^(?:The newest "sent_on" of the rows of "Invoice" is 2026-12-15, so there is none of|No row of "Invoice" has a "sent_on" in the last 12 months, so there is none of) /
+  for (const way of [{ no_check: 'One way.' }, { check_query: "SELECT count(i.no) AS n FROM invoice i WHERE during(i.sent_on, 'this week')" }]) {
+    await w.sql`delete from company_map_asked`
+    model.reset(first([withMap({ query, ...way })]))
+    const { card } = (await ask('How many invoices are there this week?')).answer!
+    expect([card?.value, (card?.says ?? []).filter((one) => ends.test(one)).length]).toEqual(['0', 1])
+  }
+})
 describe('two numbers of which one has no day', () => {
   const ASKED = 'How much did each region buy in December 2026, and how many complaints did they have?'
   const REGIONS = ` FROM customer GROUP BY region`
