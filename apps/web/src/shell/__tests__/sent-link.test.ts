@@ -16,6 +16,8 @@ const DOC = '/o/acme/specs/SHOP/s/saved-basket/requirements'
 const LINKS = [
   '/o/acme/specs/SHOP', DOC, `${DOC}#2.1`, `${DOC}#session-timeout`, `${DOC}?thread=${ID}`, `${DOC}?thread=${ID}#2`, '/o/acme/specs/SHOP/items/SHOP-12', '/o/acme/specs/SHOP/items?view=all&status=backlog,ready',
   '/o/acme/specs/SHOP/items?sheet=item:SHOP-1', `/o/acme/specs/SHOP/knowledge/${ID}`, `/shared/acme/${ID}`, '/o/acme/settings/members', `/o/acme/agents/w/${ID}`,
+  `/o/acme/agents/w/${ID}?route=projects%2Fproject%2Fweb-shop`, `/o/acme/agents/w/${ID}?route=projects%2Fproject%2Fweb-shop&thread=thr_7f3a`, `/o/acme/agents/w/${ID}?route=projects%2Fproject%2Fweb-shop&show=goal`,
+  `/o/acme/agents/w/${ID}?route=automations%2Fautomation%2F0b1f9a`, `/o/acme/agents/w/${ID}?route=allSessions/session/260102-calm-river`,
 ]
 const SIGNS = ['.', ',', ')', ').', '>', '%3E', '"', '”', '’', "'", '%27', ';', ':', '!', '?', '…', '*', '**', '~', '`', '|', ']', '}', '»', '%20', '%0A', '%0D%0A', '%C2%A0', '%E2%80%8B', '。', '）', '、', '」', '&gt;', '&quot;', '&amp;gt;', '&gt;.']
 
@@ -31,7 +33,7 @@ describe('what stands behind a link', () => {
   test('stays where a person typed it, or where something is called so', () => {
     for (const link of [
       '/o/acme/specs/search?q=why?', '/o/acme/specs/SHOP/items?q=ready.', '/o/acme/specs/SHOP/items?label=urgent!', '/o/acme/specs/SHOP/uses?name=pay()', '/o/acme/specs/SHOP/database/1?file=a/b.sql.',
-      '/o/acme/specs/SHOP/design?part=name:v2.', '/o/acme/specs/SHOP/design/components/Basket.', '/o/acme/agents/new?prompt=Repair%20it.', '/o/acme/agents/new?prompt=Go!', '/o/acme/specs/SHOP/history?note=two%20words.',
+      '/o/acme/specs/SHOP/design?part=name:v2.', '/o/acme/specs/SHOP/design/components/Basket.', '/o/acme/agents/new?prompt=Repair%20it.', '/o/acme/agents/new?prompt=Go!', `/o/acme/agents/w/${ID}?route=action%2Fnew-session&input=Repair%20it.`, `/o/acme/agents/w/${ID}?route=action%2Fnew-session%3Finput%3DRepair%2520it.`, '/o/acme/specs/SHOP/history?note=two%20words.',
     ]) expect(mendedAddress(at(link))).toBeNull()
     expect(read('/o/acme/specs/SHOP/design/components/Basket.)')).toBe('/o/acme/specs/SHOP/design/components/Basket.')
     // in the middle it is not at the end

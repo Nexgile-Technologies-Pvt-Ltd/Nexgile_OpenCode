@@ -20,6 +20,7 @@ import { platform } from './platform'
 import { useShellPath } from './router'
 import { useKnownSession } from './session'
 import { ShellLink } from './ShellLink'
+import { bySlug } from './slug-of-today'
 import { spaceName } from './spaces'
 import { useShellTitle } from './titles'
 
@@ -35,9 +36,9 @@ export default function KeyRefusedPage({ slug, refusal }: { slug: string; refusa
   const [typed] = useState(() => wordsOfGone(path))
   const { session } = useKnownSession()
   const memberships = session?.memberships ?? []
-  const member = memberships.find((one) => one.slug === slug)
+  const member = bySlug(memberships, slug)
   const orgId = member?.orgId
-  const others = memberships.filter((one) => one.slug !== slug && !one.suspended)
+  const others = memberships.filter((one) => one.orgId !== orgId && !one.suspended)
   const organisation = shortName(refusal.organisation || member?.name || slug, 80)
   const since = refusal.since ? dateTimeFormat(i18n.language || 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(refusal.since)) : ''
 

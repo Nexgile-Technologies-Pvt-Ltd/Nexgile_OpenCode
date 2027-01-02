@@ -407,6 +407,16 @@ describe('starting a sign-in through an organisation (steps 5; acceptance criter
     expect(landed.person).not.toBeNull()
   })
 
+  test('the tile of the company\'s own portal goes on leading to its sign-in after the organisation changed its URL name', async () => {
+    const o = await ssoOrg()
+    await activated(o)
+    const before = `before-${Date.now().toString(36)}`
+    const starts = async () => (await app.fetch(`${BASE}/api/v1/auth/sso/${before}`, { redirect: 'manual' })).headers.get('location') ?? ''
+    expect(await starts()).toBe('/sign-in?error=sso_unavailable')
+    await w.t.admin`insert into org_slugs (slug, org_id, released_at) values (${before}, ${o.org.id}, now())`
+    expect(await starts()).toStartWith(`${idp.issuer}/authorize`)
+  })
+
   test('somebody the provider let in and nobody added is told so where they would find nothing, and goes on to a page of their own', async () => {
     const o = await ssoOrg()
     await activated(o)

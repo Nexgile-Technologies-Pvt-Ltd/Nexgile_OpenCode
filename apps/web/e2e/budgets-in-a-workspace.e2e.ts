@@ -174,7 +174,7 @@ test('a chat at the end of a budget waits, and goes on by itself, with a free mo
 
   // what the pages say: four answers at one dollar were paid: one, two, three and seven
   await expect.poll(async () => (await usedOf(org)).month.usedUsd, { timeout: 30_000 }).toBeCloseTo(4, 1)
-  await page.goto('/account/usage')
+  await page.goto(`/account/usage?space=${org.slug}`)
   await expect(page.locator(`[data-account-usage-of="${org.slug}"] [data-use-by="work"] [data-use-line="chat"]`)).toContainText('4')
 })
 

@@ -115,7 +115,8 @@ The base tables:
   `users` has a read-only `org_members_read` policy for the members of `app.org_id`, so a member list shows names
   inside `withOrg`. `memberships.studio_approver` and `memberships.auditor` say that an administrator lets the member approve in
   Studio or read the audit log whatever their role ([extra rights](organisations-and-roles.md#extra-rights)). Finding an invitation by its token,
-  before the person is a member, is the system task `invitations.lookup`. `org_slugs` holds every slug in use and those given up by a rename (reserved for 30 days):
+  before the person is a member, is the system task `invitations.lookup`. `org_slugs` holds every slug in use and those given up by a rename (reserved for 30 days, kept for a year so that old links lead on; the read-only
+  policy `own_orgs_read` shows a person those of the organisations they are a member or a guest of):
   its primary key keeps a slug unique across organisations whatever row-level security shows. See
   [organisations-and-roles.md](organisations-and-roles.md).
 - `join_requests`: somebody with an address at a confirmed domain asks to be let in

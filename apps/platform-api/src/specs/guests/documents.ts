@@ -4,7 +4,7 @@
  * shows nothing else; only where an approval stands is read in the organisation's (`readGuestSigning`), for the
  * documents the database says are theirs.
  */
-import type { Db } from '@nexgile/db'
+import type { Db, Tx } from '@nexgile/db'
 import { GUEST_LIMITS, type GuestApprovalState, type GuestDocument, type GuestDocumentDetail, type GuestDocuments, type GuestOrgs } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { guestDocuments, guestOrgIds, guestRoleProjects, type GuestDocument as Given } from '../../authz/guest.ts'
@@ -16,9 +16,13 @@ import { aroundOf, isOnePage, linksToOwn, placesOf, type Placed } from './places
 import { lastDayOf } from './store.ts'
 import { compareNames } from '../../text-search/name-order.ts'
 
+/** The URL names that the organisations of a guest had before, the last one first: a link with one of them leads on. */
+const formerSlugs = (tx: Tx) => tx.named('guests.former_slugs')<{ orgId: string; slug: string }>`
+  select org_id as "orgId", slug::text as slug from org_slugs where released_at is not null and org_id in (select g.org_id from guest_orgs() g) order by released_at desc limit 200`
+
 /** The organisations somebody is a guest of now. */
 export async function readGuestOrgs(db: Db, userId: string): Promise<GuestOrgs> {
-  const [ids, projects] = await db.withUser(userId, async (tx) => [await guestOrgIds(tx), await guestRoleProjects(tx)] as const, { name: 'guests.orgs' })
+  const [ids, projects, former] = await db.withUser(userId, async (tx) => [await guestOrgIds(tx), await guestRoleProjects(tx), await formerSlugs(tx)] as const, { name: 'guests.orgs' })
   const items: GuestOrgs['items'] = []
   for (const orgId of ids.slice(0, 100)) {
     const [org] = await db.withGuest(orgId, userId, (tx) => tx.named('guests.org_name')<{ orgId: string; slug: string; name: string }>`
@@ -26,7 +30,8 @@ export async function readGuestOrgs(db: Db, userId: string): Promise<GuestOrgs> 
     const given = projects.filter((p) => p.orgId === orgId).map(({ orgId: _orgId, ...p }) => p).slice(0, 100)
     const off = given.length > 0 ? await switchedOffOf(db, orgId, given.map((p) => p.id)) : null
     const theirs = given.map((p) => ({ ...p, ...offOn(off?.get(p.id), commentsInDocuments(p.role)) }))
-    if (org) items.push({ ...org, ...(theirs.length > 0 ? { projects: theirs } : {}) })
+    const before = former.filter((s) => s.orgId === orgId).map((s) => s.slug).slice(0, 20)
+    if (org) items.push({ ...org, ...(before.length > 0 ? { formerSlugs: before } : {}), ...(theirs.length > 0 ? { projects: theirs } : {}) })
   }
   return { items: items.sort((a, b) => compareNames(a.name, b.name) || a.orgId.localeCompare(b.orgId)) }
 }

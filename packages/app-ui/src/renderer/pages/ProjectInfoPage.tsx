@@ -133,7 +133,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
       const result = await window.electronAPI.getProject(workspaceId, projectSlug)
       if (!isToShow()) return
       if (!result) {
-        setError(t('projectInfo.notFound'))
+        // Deleted, or the link of somebody else's workspace: no failure, the page says it (`empty`)
         setProject(null)
         shownSlug.current = null
         return
@@ -153,7 +153,7 @@ export default function ProjectInfoPage({ projectSlug }: ProjectInfoPageProps) {
     } finally {
       if (isToShow()) setLoading(false)
     }
-  }, [workspaceId, projectSlug, begin, t])
+  }, [workspaceId, projectSlug, begin])
 
   useEffect(() => {
     loadProject()

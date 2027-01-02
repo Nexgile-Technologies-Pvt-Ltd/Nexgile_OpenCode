@@ -97,7 +97,7 @@ import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
 import { GoalPage, GoalSide } from '@/components/projects/goal/GoalPage'
 import { useWorkstreamGoal } from '@/components/projects/goal/use-goal'
-import { addressWithoutThread, asksForChanges, useGoalOfAddress, useThreadOfAddress } from './thread-in-address'
+import { addressWithoutThread, asksForChanges, projectOfAddress, useGoalOfAddress, useThreadOfAddress } from './thread-in-address'
 import { ProjectRunBar } from '@/components/projects/ProjectEnvironment'
 import { ProjectLibrarySection } from '@/components/projects/ProjectLibrary'
 import { ProjectArtifactLinks, ProjectArtifactsGrid } from '@/components/projects/ProjectArtifacts'
@@ -416,13 +416,26 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const threadMachines = useMemo(() => (state?.machines ? { offer: state.machines, worksOn: projectThreadSettings(project.config).worksOn } : null), [state?.machines, project.config])
   // The address names one of this project's threads: it opens beside the chat as soon as the threads are here
   const threadAsked = useThreadOfAddress()
+  const [lookedAgainFor, setLookedAgainFor] = useState<string | null>(null)
   useEffect(() => {
-    // Not one of these: the address may lead to another project, whose page is not here yet
-    if (!threadAsked || !threadsById.has(threadAsked)) return
+    if (!threadAsked) return
+    if (!threadsById.has(threadAsked)) {
+      // Another project's, whose page is not here yet, or this one's threads are not
+      const named = projectOfAddress(window.location.search)
+      if (!state || error || (named !== slug && named !== project.config.id)) return
+      // It may have been started a moment ago, and the list on the screen is older: only a new one tells that it is gone
+      if (lookedAgainFor !== threadAsked) {
+        void reload().then(() => setLookedAgainFor(threadAsked))
+        return
+      }
+      window.history.replaceState(window.history.state, '', addressWithoutThread(window.location.href))
+      toast.info(t('threads.notHere'), { duration: 10_000 })
+      return
+    }
     const changes = asksForChanges(window.location.search)
     window.history.replaceState(window.history.state, '', addressWithoutThread(window.location.href))
     openThread(threadAsked, false, changes)
-  }, [threadAsked, threadsById, openThread])
+  }, [threadAsked, threadsById, openThread, state, error, lookedAgainFor, reload, slug, project.config.id, t])
   const goalAsked = useGoalOfAddress()
   useEffect(() => {
     if (!goalAsked || (goalAsked !== slug && goalAsked !== project.config.id)) return

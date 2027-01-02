@@ -25,6 +25,7 @@ const HTML_AT_THE_END = /(?:&(?:amp;)?(?:gt|lt|quot|apos|nbsp);[.,;:!?)\]}'*]*)+
 const TYPED = new Set(['q', 'label', 'name', 'file', 'match', 'table', 'column', 'repository', 'system', 'testAddress', 'part', 'section', 'block', 'place'])
 /** What the app itself chose: an id, a key, a number, words of a list. */
 const CHOSEN = /^(?:[a-z0-9_:,-]|%2C|%3A)+$/i
+const PLACE = /^(?:[a-z0-9_/-]|%2F)+$/i
 /** Added by programs that count who comes from where; no page of the app reads them. */
 const COUNTED = /^(?:utm_[a-z_]+|fbclid|gclid|msclkid|mc_[ce]id|_hs(?:enc|mi)|mkt_tok|igshid)$/
 
@@ -33,6 +34,9 @@ const MENDED = /^\/(?:o|shared|answer|f|p|previews)\//
 const MENDED_ALONE = /^\/(?:sign-in|invite|guest-invite|setup-step|way-back|unsubscribe|legal\/[a-z-]+(?:\/[a-z-]+)?|account(?:\/[a-z-]+)*)\/?(?![\w/-])/
 /** Where the query holds nothing but choices, apart from `TYPED`. A new chat of Cowork can have its first words in the address. */
 const QUERY_MENDED = /^\/(?:o\/[^/]+\/specs|shared)(?:\/|$)/
+/** In a workspace of Cowork: which workstream, chat or scheduled task, which of its threads, and what of it. */
+const WORKSPACE = /^\/o\/[^/]+\/agents\/w\/[^/]+$/
+const WITHIN_WORKSPACE = new Set(['route', 'thread', 'show'])
 
 /** `coded` without the signs at its end, whether they are written as they are or in percent. */
 function withoutEnd(coded: string, atTheEnd = AT_THE_END): string {
@@ -82,9 +86,10 @@ export function mendedAddress(at: Address): string | null {
   const all = search.split('&')
   const asked = all.filter(part => !COUNTED.test(part.split('=', 1)[0]!))
   const last = asked.at(-1)
-  if (hash === '' && last && last === all.at(-1) && QUERY_MENDED.test(path)) {
+  if (hash === '' && last?.includes('=') && last === all.at(-1)) {
     const [name, value] = [last.split('=', 1)[0]!, withoutEnd(last.slice(last.indexOf('=') + 1).replace(/\/+$/, ''))]
-    if (!TYPED.has(name) && last.includes('=') && CHOSEN.test(value)) asked[asked.length - 1] = `${name}=${value}`
+    const isMeant = QUERY_MENDED.test(path) ? !TYPED.has(name) && CHOSEN.test(value) : WORKSPACE.test(path) && WITHIN_WORKSPACE.has(name) && PLACE.test(value)
+    if (isMeant) asked[asked.length - 1] = `${name}=${value}`
   }
   search = asked.filter(Boolean).join('&')
   if (search === '' && hash === '') {

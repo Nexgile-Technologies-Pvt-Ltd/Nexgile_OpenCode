@@ -10,6 +10,7 @@ import { registerPlatformJobs } from '../src/jobs/platform-jobs.ts'
 import { JobRegistry } from '../src/jobs/registry.ts'
 import { startWorker } from '../src/jobs/worker.ts'
 import { registerOnOrgDeleted } from '../src/modules/orgs/hooks.ts'
+import { cleanupSlugReservations } from '../src/modules/orgs/store.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { addMember, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person } from './helpers/two-orgs.ts'
 
@@ -209,6 +210,31 @@ describe('rename and slug reservation', () => {
     const later = await w.signIn(other.email)
     const taken = await w.call(later, 'POST', '/api/v1/orgs', { name: 'Squat', slug: oldSlug })
     expect(taken.status).toBe(201)
+  })
+
+  test('/me tells its members which slugs it had before, until somebody else has the slug or a year has passed; nobody else hears of them', async () => {
+    const [owner, member, stranger] = [await w.signIn(uniqueEmail('moved')), await w.signIn(uniqueEmail('moved-member')), await w.signIn(uniqueEmail('moved-stranger'))]
+    const [first, second, third] = [slug('moved-a'), slug('moved-b'), slug('moved-c')]
+    const org = await createOrg(w, owner, 'Moved', first)
+    await addMember(w, org.id, member, 'viewer')
+    await createOrg(w, stranger, 'Stranger', slug('stranger'))
+    const told = async (who: { email: string }) => ((await w.call(await w.signIn(who.email), 'GET', '/api/v1/me')).body.memberships as Array<{ orgId: string; formerSlugs?: string[] }>).map((m) => [m.orgId === org.id, m.formerSlugs])
+    expect(await told(member)).toEqual([[true, undefined]])
+    for (const next of [second, third]) {
+      w.clock.now += 1000
+      expect((await w.call(owner, 'PATCH', `/api/v1/orgs/${org.id}`, { slug: next })).status).toBe(200)
+    }
+    for (const who of [owner, member]) expect(await told(who)).toEqual([[true, [second, first]]])
+    expect(await told(stranger)).toEqual([[false, undefined]])
+
+    w.clock.now += 31 * DAY
+    await cleanupSlugReservations(w.t.db, w.clock.now)
+    expect(await told(member)).toEqual([[true, [second, first]]])
+    expect((await w.call(await w.signIn(stranger.email), 'POST', '/api/v1/orgs', { name: 'Takes it', slug: first })).status).toBe(201)
+    expect(await told(member)).toEqual([[true, [second]]])
+    w.clock.now += 335 * DAY
+    await cleanupSlugReservations(w.t.db, w.clock.now)
+    expect(await told(member)).toEqual([[true, undefined]])
   })
 
   test('an organisation takes its own released slug back; another organisation cannot take a slug in use; no change writes no audit row', async () => {

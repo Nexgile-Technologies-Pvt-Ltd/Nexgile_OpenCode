@@ -21,6 +21,7 @@ import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { sessionStore, useSession } from '../shell/session'
 import { SessionErrorScreen } from '../shell/SignedInRoute'
+import { bySlug, useSlugOfToday } from '../shell/slug-of-today'
 import { GuestOfOrg } from '../specs/personal-data/PersonalDataHint'
 import { GuestChangePage } from './GuestChangePage'
 import { GuestDocumentPage } from './GuestDocumentPage'
@@ -36,7 +37,8 @@ export default function GuestPages({ params }: ShellPageProps) {
   const state = useGuestOrgs(true)
   const [asked, setAsked] = useState<string | null>(null)
   const org = guestOrgs.bySlug(slug)
-  const member = session?.memberships.find(m => m.slug === slug)
+  const member = bySlug(session?.memberships, slug)
+  useSlugOfToday(slug, org)
 
   // what the tab knows may be older than the invitation: asked once more before the page says that nothing is here
   const missing = !org && !member && state.status === 'ready' && asked !== slug

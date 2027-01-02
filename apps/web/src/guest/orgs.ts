@@ -12,11 +12,14 @@ import type { z } from 'zod'
 import { PersonList, usePersonList, type PersonListState } from '../shell/person-list'
 import { platform } from '../shell/platform'
 import { sessionStore, type SessionStore } from '../shell/session'
+import { bySlug } from '../shell/slug-of-today'
 
 export interface GuestOrg {
   orgId: string
   slug: string
   name: string
+  /** The URL names that it had before. */
+  formerSlugs?: readonly string[]
   /** SGN-10: the projects they have a role on there, by name; absent without one. */
   projects?: readonly GuestOrgProject[]
 }
@@ -31,7 +34,7 @@ export class GuestOrgsStore extends PersonList<GuestOrg> {
   }
 
   bySlug(slug: string): GuestOrg | undefined {
-    return this.snapshot().items.find(org => org.slug === slug)
+    return bySlug(this.snapshot().items, slug)
   }
 
   byId(orgId: string): GuestOrg | undefined {

@@ -42,6 +42,7 @@ import { useKnownSession } from './session'
 import { ShellFrame } from './ShellFrame'
 import { ShellHeaderEnd } from './ShellHeaderEnd'
 import { SignedInRoute } from './SignedInRoute'
+import { bySlug } from './slug-of-today'
 import { useShellTheme } from './theme'
 import { ROUTE_TITLE_KEYS, ShellTitle } from './titles'
 
@@ -94,9 +95,9 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
   const path = useShellPath()
   const retained = retainedWorkspacePath(path)
   const workspace = inWorkspace ? route : retained ? matchShellRoute(retained, routes) : null
-  const membership = session?.memberships.find(item => item.slug === workspace?.params.orgSlug)
+  const membership = bySlug(session?.memberships, workspace?.params.orgSlug)
   const entryPath = membership && !membership.suspended ? (inWorkspace ? path : retained) : undefined
-  const here = session?.memberships.find(item => item.slug === route.params.orgSlug)
+  const here = bySlug(session?.memberships, route.params.orgSlug)
   useEffect(() => watchSecondClick(), [])
   useEffect(() => watchMovedUnder(), [])
   // CTL-10: a company's own installation sends nothing home, from its browsers neither

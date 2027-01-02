@@ -10,6 +10,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { platform } from '../../shell/platform'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import { useSession } from '../../shell/session'
+import { bySlug, useSlugOfToday } from '../../shell/slug-of-today'
 import { guestQuestionsPath, isGuestDocumentId } from '../../guest/paths'
 import { useOrgPeople } from '../hooks/useOrgPeople'
 import { AnswerSheet, type AnswerSource } from './AnswerSheet'
@@ -32,7 +33,8 @@ export default function MemberAnswerPage({ params }: ShellPageProps) {
   const slug = params.orgSlug ?? ''
   const setId = params.setId ?? ''
   const isId = isGuestDocumentId(setId)
-  const org = session?.memberships.find((m) => m.slug === slug)
+  const org = bySlug(session?.memberships, slug)
+  useSlugOfToday(slug, org)
   const isOutside = session !== null && !org && isId
   useEffect(() => {
     if (isOutside) navigateShell(guestQuestionsPath(slug, setId.toLowerCase()), { replace: true })

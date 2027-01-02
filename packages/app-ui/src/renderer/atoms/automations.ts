@@ -16,6 +16,12 @@ import type { AutomationListItem } from '../components/automations/types'
 export const automationsAtom = atom<AutomationListItem[]>([])
 
 /**
+ * Whose automations `automationsAtom` holds, and whether the server told them. Before that an automation which is not among them (a link of
+ * an email opens one) is not known to be gone.
+ */
+export const automationsReadAtom = atom<{ workspaceId: string; isTold: boolean } | null>(null)
+
+/**
  * Problems in automations.json that no listed automation shows (the whole file
  * isn't valid JSON, an event value isn't a list, …). Row-level problems ride on
  * AutomationListItem.issues. The list panel shows these in its banner.
