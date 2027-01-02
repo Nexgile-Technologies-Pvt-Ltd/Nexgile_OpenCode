@@ -388,6 +388,7 @@ message CameCount {
   int64 came = 1;
   int64 read = 2;
   string run = 3;
+  int64 to_read = 4;
 }
 
 message Names {
@@ -1159,6 +1160,7 @@ message CameAgain {
     bool waits = 5;
     DiffersList differs = 6;
     bool has_more = 7;
+    bool only_thanks = 8;
 
     message Differ {
       repeated string path = 1;

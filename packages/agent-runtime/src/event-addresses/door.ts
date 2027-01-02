@@ -104,7 +104,7 @@ interface Known {
 
 const STATUS: Record<StartRefusal, number> = {
   no_such_workflow: 404, not_started_this_way: 409, not_open: 403, case_taken: 409, say_which: 422, release_revoked: 409, release_unusable: 409, no_connection: 409, input_wrong: 422, no_case_key: 422, case_key_hidden: 422,
-  content_refused: 422, header_wrong: 422, no_json: 400, choice_wrong: 422, other_choice: 409, other_input: 409, busy: 503, files_wait: 503, budget_over: 429, tries_wrong: 422, runtime_full: 503,
+  content_refused: 422, header_wrong: 422, no_json: 400, choice_wrong: 422, other_choice: 409, other_input: 409, busy: 503, files_wait: 503, budget_over: 429, tries_wrong: 422, runtime_full: 503, only_thanks: 202,
 }
 /** The sender comes again with the same event, and then it may go. */
 const isForLater = (status: number): boolean => status === 429 || status === 503
@@ -262,8 +262,10 @@ export class AddressDoor {
       ...(key && { headers: new Headers([...arrived.headers]) }),
       ...(address.case === 'each_event' && { ownCase: `${nameInFile(row).slice(1)} ${id}` }),
       onSameEvent: () => void (isSame = true),
+      ...(about.againOf !== null && { evenThanks: true }),
       alsoWrite: (tx, runId) => this.put(tx, trigger, keeping, lineOf(lineId, { ...hello(null, ok), outcome: 'started', runId, ...about, ...named }, keeping, now)),
     })
+    if (result.kind === 'refused' && result.reason === 'only_thanks') return write({ ...hello('only_thanks', ok), outcome: 'not_wanted' })
     if (result.kind === 'refused') return write(refusedStart(result, address))
     const { runId, isNew, waitsFor, cameAs } = result
     if (isNew) {

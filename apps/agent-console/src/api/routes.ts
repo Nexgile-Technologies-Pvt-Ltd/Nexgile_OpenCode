@@ -24043,6 +24043,10 @@ export interface ApiRoutes {
           runs: number
           since: string
         }>
+        thanks: {
+          letters: number
+          lastAt: string | null
+        } | null
         event: {
           address: string
           proof: "signature" | "access_key"
@@ -30174,6 +30178,7 @@ export interface ApiRoutes {
         came: number
         read: number
         run: string
+        toRead: number
       } | null
       isSettled: boolean
       events: number
@@ -32720,6 +32725,7 @@ export interface ApiRoutes {
         came: number
         read: number
         run: string
+        toRead: number
         things: Array<{
           number: number
           at: string
@@ -32736,6 +32742,7 @@ export interface ApiRoutes {
             now?: unknown
           }> | null
           hasMore: boolean
+          onlyThanks: boolean
         }>
         fields: {
           titles: Record<string, string>
@@ -32773,6 +32780,7 @@ export interface ApiRoutes {
         came: number
         read: number
         run: string
+        toRead: number
         things: Array<{
           number: number
           at: string
@@ -32789,6 +32797,7 @@ export interface ApiRoutes {
             now?: unknown
           }> | null
           hasMore: boolean
+          onlyThanks: boolean
         }>
         fields: {
           titles: Record<string, string>
@@ -33759,6 +33768,7 @@ export interface ApiRoutes {
             now?: unknown
           }> | null
           hasMore: boolean
+          onlyThanks: boolean
         }
         fields: {
           titles: Record<string, string>
@@ -34692,6 +34702,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -35490,6 +35501,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -36290,6 +36302,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -37088,6 +37101,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -37796,6 +37810,7 @@ export interface ApiRoutes {
             now?: unknown
           }> | null
           hasMore: boolean
+          onlyThanks: boolean
         }
         fields: {
           titles: Record<string, string>
@@ -38088,6 +38103,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>

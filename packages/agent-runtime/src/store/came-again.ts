@@ -6,6 +6,7 @@ import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import { tellOfAsked } from './inbox.ts'
 import { isLastWord } from './inbox-for.ts'
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { toReadOf } from './only-thanks.ts'
 
 /** So many things are kept for one case while it has its run. A program that sends each change of an order would fill the record of that run otherwise. */
 export const MOST_CAME_AGAIN = 100
@@ -15,18 +16,21 @@ export interface CameAgain {
   came: number
   /** Up to this number, somebody has read them. */
   read: number
+  /** The last one that somebody has to read: all that came after it says nothing but thanks (`../came-again/only-thanks.ts`). 0: nobody has to read anything. */
+  toRead: number
 }
 
-/** Counts one more, and gives its number. Null: there are `MOST_CAME_AGAIN` already. */
-export async function countCameAgain(tx: AreaTx, caseId: string): Promise<number | null> {
+/** Counts one more, and gives its number. Null: there are `MOST_CAME_AGAIN` already. `isThanks`: it says nothing but thanks, and nobody has to read it. */
+export async function countCameAgain(tx: AreaTx, caseId: string, isThanks = false): Promise<number | null> {
   return one(await sqlOf(tx)<{ number: number }>`
-    update cases set came_again = came_again + 1 where area_id = ${tx.area} and id = ${caseId} and came_again < ${MOST_CAME_AGAIN} returning came_again as number`)?.number ?? null
+    update cases set came_again = came_again + 1, thanks_to = case when ${isThanks} then came_again + 1 end, thanks_from = case when ${isThanks} then case when thanks_to = came_again then thanks_from else came_again + 1 end end
+    where area_id = ${tx.area} and id = ${caseId} and came_again < ${MOST_CAME_AGAIN} returning came_again as number`)?.number ?? null
 }
 
 /** For the case of this run, with the run that has the case now: another one when it was repeated, or when that one has started this one. Null: there is no such run. */
 export async function cameAgainOf(tx: AreaTx, runId: string): Promise<(CameAgain & { caseId: string; runId: string }) | null> {
   return one(await sqlOf(tx)<CameAgain & { caseId: string; runId: string }>`
-    select c.id as "caseId", c.run_id as "runId", c.came_again as came, c.came_read as read from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}`)
+    select c.id as "caseId", c.run_id as "runId", c.came_again as came, c.came_read as read, ${toReadOf(tx)} as "toRead" from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}`)
 }
 
 /** Somebody has read up to this number. False: somebody had read it before. */
@@ -36,12 +40,12 @@ export async function readCameAgain(tx: AreaTx, caseId: string, upTo: number): P
 
 /**
  * Where the last `limit` things stand in the record, the newest first, or who has looked at them. The run is another one when it was repeated in between. Ask for no more than `cameAgainOf`
- * counts: what stands before them came for an earlier run of the case.
+ * counts: what stands before them came for an earlier run of the case. `after`: so many of the newest ones are left out.
  */
-export async function listCameAgain(tx: AreaTx, caseId: string, limit: number, type: 'case.came_again' | 'case.looked_at' = 'case.came_again'): Promise<Array<{ runId: string; number: number; at: Date }>> {
+export async function listCameAgain(tx: AreaTx, caseId: string, limit: number, type: 'case.came_again' | 'case.looked_at' = 'case.came_again', after = 0): Promise<Array<{ runId: string; number: number; at: Date }>> {
   return all(await sqlOf(tx)<{ runId: string; number: number; at: Date }>`
     select e.run_id as "runId", e.number, e.at from runs r join run_events e on e.area_id = r.area_id and e.run_id = r.id and e.type = ${type}
-    where r.area_id = ${tx.area} and r.case_id = ${caseId} and r.parent_run_id is null order by e.at desc, e.run_id desc, e.number desc limit ${limit}`)
+    where r.area_id = ${tx.area} and r.case_id = ${caseId} and r.parent_run_id is null order by e.at desc, e.run_id desc, e.number desc limit ${limit} offset ${after}`)
 }
 
 /**
@@ -70,7 +74,7 @@ export async function saidBeforeNews(tx: AreaTx, approvalId: string): Promise<bo
     select exists (
       select 1 from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id join cases c on c.area_id = r.area_id and c.id = r.case_id
       join decisions d on d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes' and ${isLastWord(partOf(tx))}
-      where a.area_id = ${tx.area} and a.id = ${approvalId} and d.came_again < c.came_again) as is`)[0]!.is
+      where a.area_id = ${tx.area} and a.id = ${approvalId} and d.came_again < ${toReadOf(tx)}) as is`)[0]!.is
 }
 
 /** This run of the case is over, and the next start of the case begins a new one in it. False: another run has the case. */
@@ -79,4 +83,4 @@ export async function endTimeOfCase(tx: AreaTx, { caseId, runId }: { caseId: str
 }
 
 /** Something came for the case of this run, and nobody has read it. Only the run that has the case now, and none that another run has started. */
-export const hasUnread = (tx: AreaTx, runId: SqlFragment): SqlFragment => partOf(tx)`exists (select 1 from cases c where c.area_id = ${tx.area} and c.run_id = ${runId} and c.came_again > c.came_read)`
+export const hasUnread = (tx: AreaTx, runId: SqlFragment): SqlFragment => partOf(tx)`exists (select 1 from cases c where c.area_id = ${tx.area} and c.run_id = ${runId} and c.came_again > c.came_read and ${toReadOf(tx)} > c.came_read)`

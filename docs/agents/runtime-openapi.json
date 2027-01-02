@@ -187549,6 +187549,29 @@
                               ]
                             }
                           },
+                          "thanks": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "letters": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "lastAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "letters",
+                              "lastAt"
+                            ]
+                          },
                           "event": {
                             "type": [
                               "object",
@@ -187781,6 +187804,7 @@
                           "limit",
                           "line",
                           "held",
+                          "thanks",
                           "event",
                           "schedule",
                           "app"
@@ -235612,12 +235636,17 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200
+                        },
+                        "toRead": {
+                          "type": "integer",
+                          "format": "int64"
                         }
                       },
                       "required": [
                         "came",
                         "read",
-                        "run"
+                        "run",
+                        "toRead"
                       ]
                     },
                     "isSettled": {
@@ -255922,6 +255951,10 @@
                           "minLength": 1,
                           "maxLength": 200
                         },
+                        "toRead": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
                         "things": {
                           "type": "array",
                           "items": {
@@ -255992,6 +256025,9 @@
                               },
                               "hasMore": {
                                 "type": "boolean"
+                              },
+                              "onlyThanks": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -256001,7 +256037,8 @@
                               "by",
                               "waits",
                               "differs",
-                              "hasMore"
+                              "hasMore",
+                              "onlyThanks"
                             ]
                           }
                         },
@@ -256102,6 +256139,7 @@
                         "came",
                         "read",
                         "run",
+                        "toRead",
                         "things",
                         "fields",
                         "looked"
@@ -256283,6 +256321,10 @@
                           "minLength": 1,
                           "maxLength": 200
                         },
+                        "toRead": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
                         "things": {
                           "type": "array",
                           "items": {
@@ -256353,6 +256395,9 @@
                               },
                               "hasMore": {
                                 "type": "boolean"
+                              },
+                              "onlyThanks": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -256362,7 +256407,8 @@
                               "by",
                               "waits",
                               "differs",
-                              "hasMore"
+                              "hasMore",
+                              "onlyThanks"
                             ]
                           }
                         },
@@ -256463,6 +256509,7 @@
                         "came",
                         "read",
                         "run",
+                        "toRead",
                         "things",
                         "fields",
                         "looked"
@@ -262553,6 +262600,9 @@
                             },
                             "hasMore": {
                               "type": "boolean"
+                            },
+                            "onlyThanks": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -262562,7 +262612,8 @@
                             "by",
                             "waits",
                             "differs",
-                            "hasMore"
+                            "hasMore",
+                            "onlyThanks"
                           ]
                         },
                         "fields": {
@@ -268466,6 +268517,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -268475,7 +268529,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -273365,6 +273420,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -273374,7 +273432,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -278263,6 +278322,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -278272,7 +278334,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -283162,6 +283225,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -283171,7 +283237,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -287732,6 +287799,9 @@
                             },
                             "hasMore": {
                               "type": "boolean"
+                            },
+                            "onlyThanks": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -287741,7 +287811,8 @@
                             "by",
                             "waits",
                             "differs",
-                            "hasMore"
+                            "hasMore",
+                            "onlyThanks"
                           ]
                         },
                         "fields": {
@@ -289663,6 +289734,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -289672,7 +289746,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {

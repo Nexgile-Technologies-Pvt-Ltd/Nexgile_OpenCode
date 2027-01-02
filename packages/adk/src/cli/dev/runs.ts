@@ -444,6 +444,7 @@ export class Runs {
         return event.as === run.id ? `is try ${event.number} of the run ${event.run}${from && `, from the step ${from}`}` : `is tried again${from && ` from the step ${from}`}, as the run ${event.as}`
       }
       case 'case.came_again':
+        if (event.v === 2) return `a letter came for this case that says nothing but thanks: ${valueText(event.input)}`
         return `something else came for this case: ${valueText(event.input)}${event.waits ? '. The run waits until somebody has read it in the Console' : ''}`
       case 'case.looked_at':
         return `${people[event.person as string] ?? event.person} has read what came`

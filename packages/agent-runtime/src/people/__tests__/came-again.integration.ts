@@ -1,6 +1,6 @@
 /** Something else came for the case before somebody said yes, or after it (#2215): nobody says yes without having read it, and a yes from before it does not count any more. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { lookAtNews, NEWS_KEEPER, NEWS_WAITS } from '../../came-again/index.ts'
+import { lookAtNews, NEWS_KEEPER, NEWS_WAITS, newsOf } from '../../came-again/index.ts'
 import type { ApprovalRequest, JsonObject, ShownBefore } from '../../contracts/index.ts'
 import { setStopIn } from '../../stops/switches.ts'
 import { cameAgainOf, countCameAgain, getRun, listDecisions, listOpenStops, lookAtYesOfCase, releaseOfRun } from '../../store/index.ts'
@@ -28,15 +28,15 @@ async function asked(change: Partial<ApprovalRequest> = {}, runId?: string): Pro
   return { id: (await w.approvals.ask(request)).approvalId, runId: run, request }
 }
 /** As a start writes it (`triggers/starts.ts`). */
-async function comes(runId: string, input: JsonObject, { waits = false }: { waits?: boolean } = {}): Promise<number> {
+async function comes(runId: string, input: JsonObject, { waits = false, isThanks = false }: { waits?: boolean; isThanks?: boolean } = {}): Promise<number> {
   return inFinance('finance', async (tx) => {
     const { caseId } = (await getRun(tx, runId))!
-    await lookAtYesOfCase(tx, caseId, w.clock.now())
-    const number = (await countCameAgain(tx, caseId))!
+    if (!isThanks) await lookAtYesOfCase(tx, caseId, w.clock.now())
+    const number = (await countCameAgain(tx, caseId, isThanks))!
     if (waits) await setStopIn(tx, w.clock, { covers: 'run', id: runId, form: 'pause', reason: NEWS_WAITS }, { kind: 'server', name: NEWS_KEEPER })
     await w.record.appendIn(tx, {
       scope: { areaId: 'finance', runId, caseId, releaseDigest: (await releaseOfRun(tx, runId))! }, eventKey: `case.came_again:${number}`, actor: { kind: 'system' },
-      event: { type: 'case.came_again', v: 1, number, start: 'refunds.refund.by-mail', startedBy: { kind: 'event', id: 'refunds.refund.by-mail' }, input, changed: Object.keys(input), waits },
+      event: { type: 'case.came_again', ...(isThanks ? { v: 2, waits: false } : { v: 1, waits }), number, start: 'refunds.refund.by-mail', startedBy: { kind: 'event', id: 'refunds.refund.by-mail' }, input, changed: Object.keys(input) },
     })
     return number
   })
@@ -183,5 +183,47 @@ describe('after the yes', () => {
       if (said.kind === 'taken') expect(events.indexOf('approval.said')).toBeLessThan(events.indexOf('case.came_again'))
       else expect(codeOf(said)).toBe('came_again')
     }
+  })
+})
+
+describe('nothing but thanks', () => {
+  const thanks = (runId: string) => comes(runId, { note: 'Thank you very much!' }, { isThanks: true })
+
+  test('holds back no yes, and nobody says that they have read it', async () => {
+    const a = await asked()
+    expect(await thanks(a.runId)).toBe(1)
+    expect([codeOf(await say(a, 'ada', 'yes')), told(a), await stand(a)]).toEqual(['taken', ['given'], [1, 0]])
+    expect(await typesOf(a.runId)).not.toContain('case.looked_at')
+  })
+
+  test('takes no yes back that waits for its time, and none that waits for a second person', async () => {
+    const later = await asked({ effect: 'compensated', waitsUntil: null })
+    await say(later, 'ada', 'yes', undefined, { goesAt: new Date(w.clock.at + 5 * HOUR).toISOString() })
+    const two = await asked({ twoPeople: true })
+    await say(two, 'ada', 'yes')
+    await thanks(later.runId)
+    await thanks(two.runId)
+    await clockwork.lookAt('finance')
+    expect((await w.approvals.get('finance', later.id))!.state).toBe('open')
+    expect(await say(two, 'ben', 'yes')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
+  })
+
+  test('hides nothing that came before it: that one has to be read, and who has read it needs no more', async () => {
+    const a = await asked()
+    await comes(a.runId, { amount: '80.00' }, { waits: true })
+    await thanks(a.runId)
+    expect(await inFinance('finance', (tx) => newsOf(w.deps, tx, a.runId))).toMatchObject({ came: 1, read: 0, last: { number: 1, input: { amount: '80.00' }, isThanks: false } })
+    expect([codeOf(await say(a, 'ada', 'yes')), await openStops(a.runId)]).toEqual(['came_again', 1])
+    expect([codeOf(await say(a, 'ada', 'yes', 1)), await openStops(a.runId), await stand(a)]).toEqual(['taken', 0, [2, 1]])
+  })
+
+  test('on the page of the run, too: what they have read counts, and the thanks after it do not', async () => {
+    const runId = await w.newRun()
+    await comes(runId, { amount: '80.00' }, { waits: true })
+    const look = (upTo: number) => inFinance('finance', (tx) => lookAtNews(tx, w.deps, { runId, person: 'sam', upTo }))
+    await thanks(runId)
+    expect([await look(1), await openStops(runId), await look(2)]).toEqual([{ kind: 'read' }, 0, { kind: 'known' }])
+    await comes(runId, { amount: '90.00' })
+    expect(await look(2)).toEqual({ kind: 'more', came: 3 })
   })
 })

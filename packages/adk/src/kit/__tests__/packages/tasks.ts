@@ -148,6 +148,7 @@ const afterATask = workflow(
         // the same task finished again and again, as a program does it that goes wrong
         from: '${input.task}',
         limit: { atOnce: 5, perHour: 200, inARow: 10, perSender: 20 },
+        thanks: 'begin',
         tryAgain: { times: 3 },
       },
       { id: 'by-hand', kind: 'manual' },

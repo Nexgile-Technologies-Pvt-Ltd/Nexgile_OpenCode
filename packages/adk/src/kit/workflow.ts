@@ -30,7 +30,7 @@ import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 import { givenByWriting, WRITTEN_FIELDS, writtenFields, type FileFromRows, type FileOfData, type FileWithPlaces, type WrittenFile } from './written-files.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'openTo', 'budget', 'onFailure', 'safeAgain', 'decidesAbout'] as const
-export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'about', 'from', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input', 'tryAgain'] as const
+export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'about', 'from', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input', 'thanks', 'tryAgain'] as const
 export const TRY_AGAIN_FIELDS = ['times', 'pause', 'longer', 'notAfter', 'errors', 'tellEach'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
@@ -93,7 +93,7 @@ type Trigger =
       limit?: { atOnce?: number; perHour?: number }
     }
   | { id: string; title?: string; kind: 'api'; caseKey?: string; /** What a start is about, such as the number of the order: '${input.order}'. */ about?: string; /** Who has sent it: '${input.email}'. Runs that wait in line take turns by it. */ from?: string; limit?: { atOnce?: number; perHour?: number; /** The most runs in a row about the same thing. */ inARow?: number; /** The most starts in an hour from the same sender. Those after them are held until a person has looked. */ perSender?: number } }
-  | { id: string; title?: string; kind: 'event'; /** How the sender shows who it is. */ proof: 'signature' | 'access_key'; caseKey?: string; /** As for a start of the kind "api". */ about?: string; from?: string; limit?: { atOnce?: number; perHour?: number; inARow?: number; perSender?: number }; tryAgain?: TryAgain }
+  | { id: string; title?: string; kind: 'event'; /** How the sender shows who it is. */ proof: 'signature' | 'access_key'; caseKey?: string; /** As for a start of the kind "api". */ about?: string; from?: string; /** What becomes of a letter that says nothing but "Thank you!": 'nothing' begins no run with it, and the page Starts counts it. */ thanks?: 'begin' | 'nothing'; limit?: { atOnce?: number; perHour?: number; inARow?: number; perSender?: number }; tryAgain?: TryAgain }
   | {
       id: string
       title?: string
@@ -114,6 +114,8 @@ type Trigger =
       about?: string
       /** As for a start of the kind "api". For an email the Runtime knows it by itself. */
       from?: string
+      /** As for a start of the kind "event". */
+      thanks?: 'begin' | 'nothing'
       limit?: { atOnce?: number; perHour?: number; inARow?: number; perSender?: number }
       tryAgain?: TryAgain
     }
@@ -709,13 +711,13 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
 function triggerOf(trigger: Trigger, index: number): unknown {
   if (!isGroup(trigger)) throw new DescriptionError(`triggers[${index}] says what starts the workflow: { id: 'by-hand', kind: 'manual' }.`)
   only(trigger, 'A trigger', TRIGGER_FIELDS)
-  const { id, title, kind, openTo, caseKey, about, from, limit, proof, cron, timeZone, whenMissed, connection, start, version, with: chosen, input: given, tryAgain } = trigger as Record<string, unknown>
+  const { id, title, kind, openTo, caseKey, about, from, limit, proof, cron, timeZone, whenMissed, connection, start, version, with: chosen, input: given, thanks, tryAgain } = trigger as Record<string, unknown>
   if (limit !== undefined) only(limit as object, 'The limit of a trigger', ['atOnce', 'perHour', 'inARow', 'perSender'])
   const { atOnce, perHour, inARow, perSender } = (limit ?? {}) as { atOnce?: number; perHour?: number; inARow?: number; perSender?: number }
   const where = `triggers[${index}].input`
   const input = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ output: root('output', undefined, 'what has happened') }), (value) => passedOn(value, where)) : given
   return said({
-    id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour, in_a_row: inARow, per_sender: perSender }), about, from, proof, cron, time_zone: timeZone, when_missed: whenMissed,
+    id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour, in_a_row: inARow, per_sender: perSender }), about, from, thanks, proof, cron, time_zone: timeZone, when_missed: whenMissed,
     connection, start, version, with: chosen === undefined ? undefined : passedOn(chosen, `triggers[${index}].with`), input: input === undefined ? undefined : passedOn(input, where), try_again: tryAgain === undefined ? undefined : againOf(tryAgain),
   })
 }

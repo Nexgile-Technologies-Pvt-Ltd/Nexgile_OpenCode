@@ -61,6 +61,8 @@ export type StartRefusal =
   | 'budget_over'
   /** What the request says about tries (`StartRequest.tryAgain`) cannot be: the area has none, or the package calls this way to begin them not safe. */
   | 'tries_wrong'
+  /** An event, or an entry of a ready connection, says nothing but thanks, and the package says that it begins no run then (`thanks: nothing`). It is counted, and nobody has to do anything. */
+  | 'only_thanks'
   /** The storage of the whole Runtime is full, where it has a limit. */
   | 'runtime_full'
 
@@ -186,6 +188,8 @@ export interface EventStart {
   connections?: NamedChoices
   /** Every event is a case of its own, with this name. */
   ownCase?: string
+  /** A person wants it read once more: then it begins a run also where the package leaves out what says nothing but thanks. */
+  evenThanks?: boolean
   /** `StartRequest.alsoWrite` */
   alsoWrite?: StartRequest['alsoWrite']
   /** The same event was here before: the answer is the run of then, or why it cannot be said. */

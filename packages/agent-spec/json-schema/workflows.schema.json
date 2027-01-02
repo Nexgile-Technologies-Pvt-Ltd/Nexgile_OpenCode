@@ -525,6 +525,14 @@
               "maxLength": 2000,
               "description": "Who has sent what begins the run: \"${input.email}\". Runs that wait in line take turns by it, so that one sender with very many holds up nobody else. For an email of a ready connection the Runtime knows it by itself."
             },
+            "thanks": {
+              "type": "string",
+              "enum": [
+                "begin",
+                "nothing"
+              ],
+              "description": "What becomes of a letter that says nothing but \"Thank you!\". \"nothing\": it begins no run, and the page Starts counts it. \"begin\": it begins one, like any other. \"begin\" when nothing is written."
+            },
             "try_again": {
               "$ref": "#/$defs/TryAgain"
             },
@@ -611,6 +619,14 @@
               "minLength": 1,
               "maxLength": 2000,
               "description": "Who has sent what begins the run: \"${input.email}\". Runs that wait in line take turns by it, so that one sender with very many holds up nobody else. For an email of a ready connection the Runtime knows it by itself."
+            },
+            "thanks": {
+              "type": "string",
+              "enum": [
+                "begin",
+                "nothing"
+              ],
+              "description": "What becomes of a letter that says nothing but \"Thank you!\". \"nothing\": it begins no run, and the page Starts counts it. \"begin\": it begins one, like any other. \"begin\" when nothing is written."
             },
             "try_again": {
               "$ref": "#/$defs/TryAgain"

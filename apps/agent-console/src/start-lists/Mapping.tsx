@@ -66,12 +66,12 @@ export function Mapping({ schema, checked, columns, sample, taken, draft, proble
             <Row key={field.id} data-taken={field.id}>
               <RowName><span className="font-medium">{visible(nameOf(field.id))}</span>{!field.required && <span className="text-secondary"> {t('inbox.field.optional')}</span>}</RowName>
               <Cell of="from">
-                <select aria-label={t('lists.fields.from.of', { field: visible(nameOf(field.id)) })} aria-invalid={lacks} className={FIELD} value={chosen(field.id)} disabled={isOff} onChange={({ target }) => choose(field.id, target.value)}>
+                <select aria-label={t('lists.fields.from.of', { field: visible(nameOf(field.id)) })} aria-invalid={lacks} aria-describedby={lacks ? `${id}-lacks-${field.id}` : undefined} className={FIELD} value={chosen(field.id)} disabled={isOff} onChange={({ target }) => choose(field.id, target.value)}>
                   <option value={NOTHING}>{t('lists.fields.nothing')}</option>
                   <option value={ALWAYS}>{t('lists.fields.always')}</option>
                   <optgroup label={t('lists.fields.columns')}>{columns.map((column, at) => <option key={column} value={at}>{visible(column)}</option>)}</optgroup>
                 </select>
-                {lacks && <p className="mt-1 font-medium text-destructive">{t('lists.fields.missing')}</p>}
+                {lacks && <p id={`${id}-lacks-${field.id}`} className="mt-1 font-medium text-destructive">{t('lists.fields.missing')}</p>}
               </Cell>
               <Cell of="first">{typeof from === 'object' ? <bdi className="wrap-anywhere">{visible(textOf(sample?.cells[columns.indexOf(from.column)]))}</bdi> : null}</Cell>
             </Row>

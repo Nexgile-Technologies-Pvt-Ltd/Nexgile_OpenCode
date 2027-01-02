@@ -118,7 +118,7 @@ export const FINDER = {
    * over several sources, `sources_refused`: one that got no answer, `sources_unmatched`: an answer in which too much found no partner. `left`: it ended in the middle, no other run goes on with it,
    * and something that it has done in another system stands there (`runs.left`). `half_done`: it is open, and something that it has done there stands already. These two find the run that has started the
    * others, and not each of them. `answers_unsourced`: an answer went on with sentences that no source says, `answers_untrue`: one that says that something was done or will be
-   * done, and nothing shows it, `answers_incomplete`: one that leaves out something that was asked. `came_again`: something else came for its case, such as a second letter about the same invoice, and nobody has read it
+   * done, and nothing shows it, `answers_incomplete`: one that leaves out something that was asked. `came_again`: something else came for its case, such as a second letter about the same invoice, and nobody has read it. One that says nothing but thanks is none
    * (`runs.came_again`). Of several, all have to hold, and `-` in front of one says that it has none: `file,-wait`.
    */
   has: several(Has).optional(),

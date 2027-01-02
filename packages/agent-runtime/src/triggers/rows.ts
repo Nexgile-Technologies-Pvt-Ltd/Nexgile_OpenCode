@@ -31,6 +31,7 @@ export function packageSettings(trigger: Trigger, zone: string, pkg: AgentPackag
     ...(trigger.kind === 'event' && { proof: trigger.proof }),
     ...(trigger.kind === 'app' && { app: appIn(trigger, pkg) as unknown as JsonObject }),
     ...(trigger.kind === 'schedule' && { cron: trigger.cron, timeZone: trigger.time_zone ?? zone, whenMissed: trigger.when_missed ?? 'once' }),
+    ...('thanks' in trigger && trigger.thanks === 'nothing' && { thanks: trigger.thanks }),
     ...('try_again' in trigger && trigger.try_again && { tryAgain: ofPackage(trigger.try_again) }),
   }
 }

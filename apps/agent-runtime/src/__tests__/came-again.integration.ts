@@ -69,7 +69,7 @@ test('a second letter with another amount: it starts nothing, whoever decides re
   const { cameAgain, state: stand } = await approvalOf(run)
   const differs = [{ path: ['amount'], before: '900.00', now: '80.00' }, { path: ['note'], before: 'It came broken.', now: 'Only the lid was broken.' }, { path: ['sentAt'], now: '2027-01-02' }]
   expect([stand, cameAgain]).toEqual(['open', {
-    came: 1, read: 0, run, last: { number: 1, at: expect.any(String), start: 'bookings.tells.by-program', by: { kind: 'api', id: expect.any(String), name: expect.any(String) }, waits: false, differs, hasMore: false },
+    came: 1, read: 0, run, last: { number: 1, at: expect.any(String), start: 'bookings.tells.by-program', by: { kind: 'api', id: expect.any(String), name: expect.any(String) }, waits: false, differs, hasMore: false, onlyThanks: false },
     fields: { titles: { invoiceId: 'Invoice', amount: 'Amount', note: 'What they wrote', sentAt: 'Sent at' }, forms: { amount: { format: 'decimal', currency: 'EUR', currencyField: null } } },
   }])
 
@@ -78,7 +78,7 @@ test('a second letter with another amount: it starts nothing, whoever decides re
     const refused = await decide(entry.id, { answer: 'yes', ...more })
     expect([refused.status, refused.body.outcome, refused.body.problem.code, refused.body.approval.state, refused.body.approval.cameAgain.came]).toEqual([200, 'refused', 'came_again', 'open', 1])
   }
-  expect([(await get(`runs/${run}`)).cameAgain, outside.booked.get(invoiceId)]).toEqual([{ came: 1, read: 0, run }, undefined])
+  expect([(await get(`runs/${run}`)).cameAgain, outside.booked.get(invoiceId)]).toEqual([{ came: 1, read: 0, toRead: 1, run }, undefined])
   const found = async (has: string) => (await get(`runs?with=facts&has=${has}`)).runs.map(({ id }: { id: string }) => id)
   expect([(await found('came_again')).includes(run), (await found('-came_again')).includes(run)]).toEqual([true, false])
 
@@ -86,12 +86,37 @@ test('a second letter with another amount: it starts nothing, whoever decides re
   await until('it is paid', async () => (await state(run)) === 'done')
   expect(outside.booked.get(invoiceId)).toBe('900.00')
   // the yes was the look, and the record says who it was
-  expect((await get(`runs/${run}`)).cameAgain).toEqual({ came: 1, read: 1, run })
+  expect((await get(`runs/${run}`)).cameAgain).toEqual({ came: 1, read: 1, toRead: 1, run })
   expect((await get(`runs/${run}/came-again`)).cameAgain.looked).toEqual({ at: expect.any(String), person: { id: who.lea.id, name: 'Lea' }, upTo: 1 })
   expect((await found('came_again')).includes(run)).toBe(false)
   const { events } = await get(`runs/${run}/events?limit=200`)
   const order = events.map(({ event }: any) => event.type).filter((type: string) => type.startsWith('case.') || type === 'approval.said')
   expect(order).toEqual(['case.came_again', 'case.looked_at', 'approval.said'])
+})
+
+test('a letter that says nothing but thanks: it stands with the run, and a yes that has not seen it counts', async () => {
+  const invoiceId = invoice()
+  const { body: { runId: run } } = await start('tells', { invoiceId, amount: '900.00', note: 'It came broken.' }, who.key)
+  const entry = await waiting(run)
+  expect((await start('tells', { invoiceId, amount: '900.00', note: 'Thank you for the quick help!' }, who.key)).body).toEqual({ runId: run, isNew: false, cameAs: 1 })
+  expect([(await waiting(run)).hasCameAgain, (await approvalOf(run)).cameAgain, (await get(`runs/${run}`)).cameAgain]).toEqual([false, null, { came: 1, read: 0, toRead: 0, run }])
+  expect((await get(`runs/${run}/came-again`)).cameAgain).toMatchObject({ came: 1, read: 0, toRead: 0, looked: null, things: [{ number: 1, onlyThanks: true, waits: false, differs: [{ path: ['note'], before: 'It came broken.', now: 'Thank you for the quick help!' }] }] })
+  const unread = async () => (await get('runs?with=facts&has=came_again')).runs.some(({ id }: { id: string }) => id === run)
+  expect([await unread(), (await ask(who.olga, 'POST', `runs/${run}/came-again/read`, { upTo: 1 })).body.outcome]).toEqual([false, 'known'])
+
+  // something that asks for more comes before the next thank-you: that one has to be read, and not what came after it
+  await start('tells', { invoiceId, amount: '80.00', note: 'Only the lid was broken.' }, who.key)
+  await start('tells', { invoiceId, amount: '80.00', note: 'Thanks!' }, who.key)
+  const { cameAgain } = await approvalOf(run)
+  // it names the amount of the letter before it, and no word of its own about one
+  expect((await get(`runs/${run}/came-again`)).cameAgain.things.map(({ differs }: any) => differs.map(({ path: [name] }: any) => name))).toEqual([['note'], ['amount', 'note'], ['note']])
+  expect([await unread(), (await get(`runs/${run}`)).cameAgain, cameAgain.came, cameAgain.last.number, cameAgain.last.onlyThanks]).toEqual([true, { came: 3, read: 0, toRead: 2, run }, 2, 2, false])
+  expect((await decide(entry.id, { answer: 'yes' })).body.problem.code).toBe('came_again')
+  // and one more thank-you, while they have the page open, holds nothing up
+  await start('tells', { invoiceId, amount: '80.00', note: 'Thanks a lot!' }, who.key)
+  expect((await decide(entry.id, { answer: 'yes', cameAgain: 2 })).body).toMatchObject({ outcome: 'taken', problem: null })
+  await until('it is paid', async () => (await state(run)) === 'done')
+  expect([outside.booked.get(invoiceId), await unread(), (await get(`runs/${run}`)).cameAgain]).toEqual(['900.00', false, { came: 4, read: 2, toRead: 2, run }])
 })
 
 test('a no needs no look, and says nothing about one', async () => {
@@ -100,7 +125,7 @@ test('a no needs no look, and says nothing about one', async () => {
   const { id } = await waiting(run)
   await start('tells', { invoiceId, amount: '901.00' })
   expect((await decide(id, { answer: 'no', reason: 'It is paid already.' })).body.outcome).toBe('taken')
-  expect((await get(`runs/${run}`)).cameAgain).toEqual({ came: 1, read: 0, run })
+  expect((await get(`runs/${run}`)).cameAgain).toEqual({ came: 1, read: 0, toRead: 1, run })
 })
 
 test('who reads what: the values only who sees them, and that somebody has read it only an operator says', async () => {
@@ -173,7 +198,7 @@ test('a workflow that begins anew after its end: another run of the same case, a
   const { body: { runId: over } } = await start('tells', { invoiceId: other, amount: '12.00' })
   await until('it is paid', async () => (await state(over)) === 'done')
   expect((await start('tells', { invoiceId: other, amount: '13.00' })).body).toEqual({ runId: over, isNew: false, cameAs: 1 })
-  expect((await get(`runs/${over}`)).cameAgain).toEqual({ came: 1, read: 0, run: over })
+  expect((await get(`runs/${over}`)).cameAgain).toEqual({ came: 1, read: 0, toRead: 1, run: over })
 })
 
 test('whoever is asked a question reads it there too, and answers as before', async () => {

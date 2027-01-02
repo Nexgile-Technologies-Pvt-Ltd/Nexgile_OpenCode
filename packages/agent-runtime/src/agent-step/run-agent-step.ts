@@ -57,7 +57,7 @@ import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-st
 import { askRule, type StepRule } from './own-tools.ts'
 import { answerOfSeveral, hasList, leftAfterAction, leftInAnswer } from './papers.ts'
 import { saidOfNothing } from './nothing-found.ts'
-import { ABOUT_PROMISES, aboutPromises, buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, withPeople, type WrittenName } from './prompt.ts'
+import { ABOUT_PROMISES, ABOUT_THANKS, aboutPromises, buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, withPeople, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { textsIn as textsToWorkOn } from '../person-requests/letters.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
@@ -536,10 +536,10 @@ class AgentStep {
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder(), ...(draws !== null && { writing: { ...(this.parts.writing ?? NOTHING_TO_WRITE), draws } }) }
       this.collect(serverPrompts, files.texts, older)
       const { text, shared } = buildInstructions({ ...parts, ...(await this.findPhonesHome()) })
-      const { chat } = this.request
+      const { chat, onlyThanks } = this.request
       const { promised } = this.toKnow
       const people = withPeople(this.toKnow)
-      const own = [...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files))].map((one) => `\n\n${one}`).join('')
+      const own = [...(people === null ? [] : [people]), ...(onlyThanks ? [ABOUT_THANKS] : []), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : []), ...(await this.tellOfNotAttached(files))].map((one) => `\n\n${one}`).join('')
       this.system = `${[text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : [])].join('\n\n')}${own}`
       this.ofRuntime = own.length
       this.shared = shared

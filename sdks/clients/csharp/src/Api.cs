@@ -742,6 +742,13 @@ public sealed record StartInfoHeld
 }
 
 /// <summary>Of <c>starts.list</c>.</summary>
+public sealed record StartInfoThanks
+{
+    [JsonPropertyName("letters")] public long Letters { get; init; }
+    [JsonPropertyName("lastAt")] public DateTimeOffset? LastAt { get; init; }
+}
+
+/// <summary>Of <c>starts.list</c>.</summary>
 public sealed record StartInfoEvent
 {
     [JsonPropertyName("address")] public string Address { get; init; } = null!;
@@ -818,6 +825,7 @@ public sealed record StartInfo
     [JsonPropertyName("limit")] public StartInfoLimit Limit { get; init; } = null!;
     [JsonPropertyName("line")] public StartInfoLine? Line { get; init; }
     [JsonPropertyName("held")] public IReadOnlyList<StartInfoHeld> Held { get; init; } = null!;
+    [JsonPropertyName("thanks")] public StartInfoThanks? Thanks { get; init; }
     [JsonPropertyName("event")] public StartInfoEvent? Event { get; init; }
     [JsonPropertyName("schedule")] public StartInfoSchedule? Schedule { get; init; }
     [JsonPropertyName("app")] public StartInfoApp? App { get; init; }
@@ -1595,6 +1603,7 @@ public sealed record RunInfoCameAgain
     [JsonPropertyName("came")] public long Came { get; init; }
     [JsonPropertyName("read")] public long Read { get; init; }
     [JsonPropertyName("run")] public string Run { get; init; } = null!;
+    [JsonPropertyName("toRead")] public long ToRead { get; init; }
 }
 
 /// <summary>Of <c>runs.get</c>.</summary>

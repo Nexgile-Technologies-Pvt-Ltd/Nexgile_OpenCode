@@ -126,6 +126,7 @@ export type RunEvent =
   | OtherAgentAnswered
   | ConversationHeard
   | CaseCameAgain
+  | CaseCameWithThanks
   | CaseLookedAt
   | CaseGivenOut
   | CaseGivenOutWithNote
@@ -2053,6 +2054,11 @@ interface CaseCameAgain {
   /** The run waits since then until somebody has looked. */
   waits: boolean
 }
+/** It says nothing but thanks (`../came-again/only-thanks.ts`): nobody has to read it, and nothing waits for it. */
+interface CaseCameWithThanks extends Omit<CaseCameAgain, 'v' | 'waits'> {
+  v: 2
+  waits: false
+}
 /** A person has read what came for the case, up to this number. */
 interface CaseLookedAt {
   type: 'case.looked_at'
@@ -2315,7 +2321,7 @@ export const RUN_EVENTS = {
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],
-  'case.came_again': [1],
+  'case.came_again': [1, 2],
   'case.looked_at': [1],
   'case.given_out': [1, 2],
   'case.kept_back': [1],

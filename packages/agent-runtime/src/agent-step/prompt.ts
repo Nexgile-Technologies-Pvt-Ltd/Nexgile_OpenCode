@@ -302,6 +302,11 @@ export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says
 export const withPeople = ({ danger = [], ownData = [] }: { danger?: readonly Danger[] | undefined; ownData?: readonly OwnDataAsk[] | undefined }): string | null =>
   danger.length + ownData.length === 0 ? null : ['# What people of the company look after', ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(ownData.length > 0 ? [toldToAgent(ownData)] : [])].join('\n\n')
 
+/** The letter with which the run began says nothing but thanks. An agent that answers each letter would thank for the thanks, and a person would find a task where there is none. */
+export const ABOUT_THANKS = `# Nobody asks for anything
+
+What this work began with says nothing but thanks. Nobody waits for an answer, and nothing has to be done because of it: change nothing in any system, ask nobody, and promise nothing. Write no answer, unless your instructions say that you answer such a letter too. Where your result needs a text all the same, one short and friendly sentence is enough.`
+
 /** Somebody writes that we have promised something. */
 export const ABOUT_PROMISES = `# What somebody says that we have promised\n\n${PROMISED_THERE}`
 
