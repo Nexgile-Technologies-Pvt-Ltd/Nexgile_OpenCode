@@ -489,6 +489,31 @@ describe('RoutedClient with a cloud workspace (HND-05)', () => {
     expect(cb).toHaveBeenCalledWith(true)
   })
 
+  it('tells a runner that has forgotten the window its workspace again, before the page reads anew; one that still knows it, or one that was left, hears nothing', async () => {
+    const cloud = cloudStub()
+    const { routed } = routedWithCloud(cloud)
+    made.push(routed)
+    const order: string[] = []
+    routed.on('__transport:reconnected', () => order.push('the page reads anew'))
+    await routed.invoke(SWITCH_CHANNEL, LOCAL_ID)
+    await Bun.sleep(5)
+    const ask = cloud.invoke
+    const told = () => (ask as ReturnType<typeof mock>).mock.calls.filter(([channel]) => channel === SWITCH_CHANNEL)
+    expect(told()).toEqual([[SWITCH_CHANNEL, ENGINE_ID]])
+
+    cloud.invoke = mock(async (channel: string, ...args: any[]) => { if (channel === SWITCH_CHANNEL) order.push('told'); return ask(channel, ...args) }) as never
+    order.length = 0
+    ;(cloud as any)._emit('__transport:reconnected', true)
+    expect(order).toEqual(['told', 'the page reads anew'])
+    expect(told()).toHaveLength(2)
+    ;(cloud as any)._emit('__transport:reconnected', false)
+    expect(told()).toHaveLength(2)
+
+    await routed.invoke(SWITCH_CHANNEL, 'ws-on-this-computer')
+    ;(cloud as any)._emit('__transport:reconnected', true)
+    expect(told()).toHaveLength(2)
+  })
+
   it('replaces the connection 60 s before its token ends: the new one is swapped in once connected, the old one drains', async () => {
     const first = cloudStub()
     const second = cloudStub()

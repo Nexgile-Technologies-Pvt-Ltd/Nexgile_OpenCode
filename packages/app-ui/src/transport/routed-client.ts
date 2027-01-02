@@ -379,6 +379,12 @@ export class RoutedClient implements RpcClient {
       if (made === this.workspaceClient) this.scheduleRefresh(expiresAt)
     })
     made = client
+    // A runner that has forgotten this window (a computer that slept, a runner that restarted) takes it for a new one without a workspace, and tells it of nothing that happens there:
+    // it hears the workspace again, before the page reads anew. In the browser `create-web-host.ts` does the same (WEB-05).
+    client.on('__transport:reconnected', (isStale: boolean) => {
+      const remoteId = this.workspaceIdMapping?.remoteId
+      if (isStale && remoteId && client === this.workspaceClient) client.invoke(RPC_CHANNELS.window.SWITCH_WORKSPACE, remoteId).catch(() => {})
+    })
     return client
   }
 
