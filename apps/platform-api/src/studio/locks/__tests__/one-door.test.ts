@@ -3,7 +3,7 @@
  * begins to write versions or files of its own, or when that place no longer asks.
  */
 import { expect, test } from 'bun:test'
-import { join, resolve } from 'node:path'
+import { join, posix, resolve } from 'node:path'
 
 const SRC = resolve(import.meta.dir, '../../..')
 const sources = async (): Promise<Map<string, string>> => {
@@ -21,7 +21,7 @@ test('versions and files of projects are written in one file, which only the ser
   const writers = /import \{[^}]*\b(insertVersion|advanceProject|writeFiles|takeAgain)\b[^}]*\} from '([^']*)'/
   const ofProjects = [...all].filter(([path, text]) => {
     const from = writers.exec(text)?.[2]
-    return from !== undefined && join(path, '..', from) === 'studio/projects/store.ts'
+    return from !== undefined && posix.join(path, '..', from) === 'studio/projects/store.ts'
   })
   expect(ofProjects.map(([path]) => path)).toEqual(['studio/projects/service.ts'])
 })

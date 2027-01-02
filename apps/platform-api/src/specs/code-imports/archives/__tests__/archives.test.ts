@@ -471,7 +471,8 @@ describe('Git itself takes what comes out', () => {
     symlinkSync('src/main.c', join(folder, 'proj/link'))
     return folder
   }
-  const whole = { 'docs/ü.md': 'ü', link: '-> src/main.c', 'run.sh': '*run', 'src/main.c': files['proj/src/main.c']! }
+  // Windows has no right to run a file, so the programs there find none to write
+  const whole = { 'docs/ü.md': 'ü', link: '-> src/main.c', 'run.sh': process.platform === 'win32' ? 'run' : '*run', 'src/main.c': files['proj/src/main.c']! }
   for (const [what, tool, ...command] of [
     ['tar', 'tar', 'tar', '-cf', 'out', 'proj'],
     ['tar in the pax format', 'tar', 'tar', '--format=pax', '-cf', 'out', 'proj'],
