@@ -261,10 +261,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'theme:collectFrameFormState': { host: 'web', status: 'available', kind: 'invoke', note: 'Typed values are not kept across versions in the browser yet; it answers no state, which the viewer handles (WEB-13).' },
   'theme:restoreFrameFormState': { host: 'web', status: 'available', kind: 'invoke', note: 'Typed values are not kept across versions in the browser yet; it answers that nothing was restored (WEB-13).' },
 
-  // system (3): The runner's own values.
+  // system (4): The runner's own values.
   'system:versions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s own values.' },
   'system:homeDir': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s own values.' },
   'system:isDebugMode': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s own values.' },
+  'system:getBrokenFiles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Names of the workspace\'s own files that could not be read, never what is in them.' },
 
   // update (11): App updates are deploys in the cloud.
   'update:check': { host: 'none', status: 'available', kind: 'invoke', note: 'The web app updates with each deploy and the runner with its image (RUN-02).' },

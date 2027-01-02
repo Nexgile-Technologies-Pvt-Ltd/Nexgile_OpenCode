@@ -26,6 +26,7 @@ import { FocusProvider } from '@/context/FocusContext'
 import { ModalProvider } from '@/context/ModalContext'
 import { ExtensionPrompts } from '@/components/extensions/ExtensionPrompts'
 import { DismissibleLayerProvider } from '@/context/DismissibleLayerContext'
+import { useBrokenFiles } from '@/hooks/useBrokenFiles'
 import { useInputSettings } from '@/hooks/useInputSettings'
 import { useKeptRead } from '@/hooks/useKeptRead'
 import { useWindowCloseHandler } from '@/hooks/useWindowCloseHandler'
@@ -447,6 +448,7 @@ export default function App() {
 
   const [menuNewChatTrigger, setMenuNewChatTrigger] = useState(0)
   // Permission requests per session (queue to handle multiple concurrent requests)
+  useBrokenFiles(appState === 'ready' ? windowWorkspaceId : null)
   const { pendingPermissions, setPendingPermissions, removePermission } = usePendingInputs(appState === 'ready', windowWorkspaceId)
   // Set below, once the send handler exists: sends a message queued with Ctrl+Enter
   const sendQueuedMessageRef = useRef<((sessionId: string, message: QueuedMessage) => Promise<void> | void) | null>(null)
