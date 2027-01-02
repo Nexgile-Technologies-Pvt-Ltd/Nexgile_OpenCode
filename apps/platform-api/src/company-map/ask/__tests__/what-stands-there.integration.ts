@@ -205,6 +205,12 @@ test('the time of the question stands at another number, or the last month stand
   expect((await ask('How many invoices did we send in 2026?', beside, beside, beside)).card.says).toContain(counted)
   const both = count("SELECT count(*) AS sent_2026, sum(amount) AS t FROM invoice WHERE during(sent_on, '2026')", { value_column: 'sent_2026' })
   expect((await ask('How many invoices were sent in 2026?', both, both, both)).card.says).not.toContain(counted)
+  // two of them beside each other, and the name of the one says what it is not
+  const two = (first: string) => count(`SELECT ${first}, count(*) FILTER (WHERE during(sent_on, '2025')) AS sent_2025 FROM invoice`, { row: 'all' })
+  const named = '"sent december 2026" counts all days here: only another number of this answer has the time of the question.'
+  const [all, december] = [two('count(*) AS sent_december_2026'), two("count(*) FILTER (WHERE during(sent_on, '2026-12')) AS sent_december_2026")]
+  expect((await ask('How many invoices did we send in December 2026, and how many in 2025?', all, all, all)).card.says).toContain(named)
+  expect((await ask('How many invoices were sent in December 2026, and how many in 2025?', december, december, december)).card.says ?? []).not.toContain(named)
   const months = count("SELECT date_trunc('month', sent_on) AS month, count(*) AS n FROM invoice WHERE during(sent_on, '2026') GROUP BY 1 ORDER BY 1", { label_column: 'month', value_column: 'n' })
   const last = 'The number here is of "2026-12" alone, the last of these lines, and the question asks for one number of all.'
   const { card } = await ask('How many invoices did we have in 2026?', months, months, months)
