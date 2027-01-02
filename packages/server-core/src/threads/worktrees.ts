@@ -647,25 +647,28 @@ export class ThreadWorktrees {
    * In the cloud runner a command launcher is set (RUN-16): the command then runs as it says (in
    * bubblewrap and `limit-run`, the worktree writable, with the environment it builds), and a launcher
    * that refuses fails the setup with its reason. The desktop sets none.
+   *
+   * `signal`: whoever stops the thread ends the command too, which then has failed.
    */
-  async runSetup(command: string, cwd: string, setupEnv: Record<string, string>, timeoutMs = THREAD_SETUP_TIMEOUT_MS): Promise<ThreadSetup> {
+  async runSetup(command: string, cwd: string, setupEnv: Record<string, string>, timeoutMs = THREAD_SETUP_TIMEOUT_MS, signal?: AbortSignal): Promise<ThreadSetup> {
     const { env, mask } = commandSecrets(setupEnv)
-    const setup = await this.launchSetup(command, cwd, env, timeoutMs)
+    const setup = await this.launchSetup(command, cwd, env, timeoutMs, signal)
     return mask && setup.output ? { ...setup, output: mask(setup.output) } : setup
   }
 
-  private launchSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number): Promise<ThreadSetup> {
+  private launchSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number, signal?: AbortSignal): Promise<ThreadSetup> {
     const launcher = getCommandLauncher()
-    if (!launcher) return this.spawnSetup(command, cwd, env, timeoutMs)
+    if (!launcher) return this.spawnSetup(command, cwd, env, timeoutMs, signal)
     const full: Record<string, string> = {}
     for (const [key, value] of Object.entries({ ...process.env, ...env })) if (typeof value === 'string') full[key] = value
     return launcher({ command, shell: true, cwd, env: full, purpose: 'setup', writable: [cwd] }).then(
-      plan => this.spawnSetup(command, cwd, env, timeoutMs, plan),
+      plan => this.spawnSetup(command, cwd, env, timeoutMs, signal, plan),
       (error: unknown) => ({ state: 'failed' as const, output: error instanceof Error ? error.message : String(error), at: new Date().toISOString() }),
     )
   }
 
-  private spawnSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number, plan?: LaunchPlan): Promise<ThreadSetup> {
+  private spawnSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number, signal?: AbortSignal, plan?: LaunchPlan): Promise<ThreadSetup> {
+    if (signal?.aborted) return Promise.resolve({ state: 'failed', at: new Date().toISOString() })
     return new Promise((done) => {
       let output = ''
       let timedOut = false
@@ -674,6 +677,7 @@ export class ThreadWorktrees {
         if (finished) return
         finished = true
         clearTimeout(timer)
+        signal?.removeEventListener('abort', stop)
         done({ state, output: outputTail(output), at: new Date().toISOString() })
       }
       let child: ReturnType<typeof spawn>
@@ -692,20 +696,29 @@ export class ThreadWorktrees {
       }
       child.stdout?.setEncoding('utf8').on('data', add)
       child.stderr?.setEncoding('utf8').on('data', add)
-      const kill = () => {
+      const kill = (how: 'SIGTERM' | 'SIGKILL' = 'SIGTERM') => {
         try {
-          if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGTERM')
+          if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, how)
           // On Windows killing cmd.exe leaves what it started running: end the whole tree
           else if (process.platform === 'win32' && child.pid) {
             execFile(programOnPath('taskkill'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, (error) => { if (error) child.kill('SIGTERM') })
           } else child.kill('SIGTERM')
         } catch { /* already gone */ }
       }
+      const end = (state: ThreadSetup['state']) => {
+        kill()
+        setTimeout(() => {
+          if (finished) return
+          kill('SIGKILL')
+          finish(state)
+        }, SETUP_KILL_GRACE_MS).unref?.()
+      }
       const timer = setTimeout(() => {
         timedOut = true
-        kill()
-        setTimeout(() => finish('timed_out'), SETUP_KILL_GRACE_MS).unref?.()
+        end('timed_out')
       }, timeoutMs)
+      const stop = () => end('failed')
+      signal?.addEventListener('abort', stop, { once: true })
       child.on('error', (error) => {
         add(`${childStartFailure(error, cwd)}\n`)
         finish('failed')
