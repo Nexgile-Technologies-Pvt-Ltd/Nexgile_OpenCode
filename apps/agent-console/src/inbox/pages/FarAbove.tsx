@@ -36,7 +36,8 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
       </Notice>
     )
   })
-  const isMadeUp = unfinished.every(({ kind }) => kind === 'nowhere')
+  const isMadeUp = unfinished.every(({ kind }) => kind === 'nowhere' || kind === 'salutation')
+  const isAddressed = unfinished.every(({ kind }) => kind === 'salutation')
   return (
     <>
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
@@ -57,11 +58,11 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
       ))}
       {oneOf.map((one) => <OneOfSeveral key={one.paths.join(' ')} one={one} times={times} />)}
       {unfinished.length > 0 && (
-        <Notice title={t(isMadeUp ? 'inbox.far.nowhere' : 'inbox.far.open')}>
+        <Notice title={t(isAddressed ? 'inbox.far.salutation' : isMadeUp ? 'inbox.far.nowhere' : 'inbox.far.open')}>
           <ul className="list-disc ps-5">
-            {unfinished.map(({ path, kind, written }) => (
+            {unfinished.map(({ path, kind, written, read }) => (
               <li key={`${kind} ${path.join('/')} ${written}`} className="break-words">
-                {t(`inbox.far.open.${kind}`, { field: visible(nameOf(wayOf(path), inputFields)), written: visible(written) })}
+                {t(read === null ? `inbox.far.open.${kind}` : 'inbox.far.open.salutation.read', { field: visible(nameOf(wayOf(path), inputFields)), written: visible(written), read: visible(read ?? '') })}
               </li>
             ))}
           </ul>

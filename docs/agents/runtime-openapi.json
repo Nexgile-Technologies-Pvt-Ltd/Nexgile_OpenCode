@@ -252603,17 +252603,25 @@
                               "gap",
                               "attachment",
                               "to_us",
-                              "nowhere"
+                              "nowhere",
+                              "salutation"
                             ]
                           },
                           "written": {
                             "type": "string"
+                          },
+                          "read": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
                           "path",
                           "kind",
-                          "written"
+                          "written",
+                          "read"
                         ]
                       }
                     },
@@ -257516,17 +257524,25 @@
                                   "gap",
                                   "attachment",
                                   "to_us",
-                                  "nowhere"
+                                  "nowhere",
+                                  "salutation"
                                 ]
                               },
                               "written": {
                                 "type": "string"
+                              },
+                              "read": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
-                              "written"
+                              "written",
+                              "read"
                             ]
                           }
                         },
@@ -261442,17 +261458,25 @@
                                   "gap",
                                   "attachment",
                                   "to_us",
-                                  "nowhere"
+                                  "nowhere",
+                                  "salutation"
                                 ]
                               },
                               "written": {
                                 "type": "string"
+                              },
+                              "read": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
-                              "written"
+                              "written",
+                              "read"
                             ]
                           }
                         },
@@ -265349,17 +265373,25 @@
                                   "gap",
                                   "attachment",
                                   "to_us",
-                                  "nowhere"
+                                  "nowhere",
+                                  "salutation"
                                 ]
                               },
                               "written": {
                                 "type": "string"
+                              },
+                              "read": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "kind",
-                              "written"
+                              "written",
+                              "read"
                             ]
                           }
                         },

@@ -80,6 +80,8 @@ export type HeardOfHelper = Pick<AgentStepResult, 'costUsd' | 'models' | 'observ
   /** What its answer names and it was given nowhere, and the addresses in it that it has read nowhere. */
   nowhere: readonly string[]
   unread?: AgentStepResult['unread']
+  /** "Herr Kim" in its answer, where nothing that it was given says so. */
+  salutations?: AgentStepResult['salutations']
   /** The time of the run is over, and it says so. */
   overdue: string | null
 }

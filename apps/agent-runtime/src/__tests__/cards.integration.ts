@@ -334,16 +334,18 @@ describe('what stands on a card', () => {
     const mia = await addPerson(program, 'Mia', { finance: [role] })
     const text = 'Sure! Here is the letter:\nDear [Name], the label is attached.'
     const id = await askApproval(program, {
-      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }, { kind: 'nowhere', path: '/text', written: '0800 123 4567' }],
+      run: await openRun(program), role, input: { text }, unfinished: [{ kind: 'gap', path: '/text', written: '[Name]' }, { kind: 'attachment', path: '/text', written: 'the label is attached.' }, { kind: 'to_us', path: '/text', written: 'Sure! Here is the letter:' }, { kind: 'nowhere', path: '/text', written: '0800 123 4567' }, { kind: 'salutation', path: '/text', written: 'Mr Kim', read: 'gender: female' }, { kind: 'salutation', path: '/text', written: 'Mr Lee' }],
     })
     const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text /u.test(note))
     expect(await notes('en')).toEqual([
       'text is not finished: “[Name]” is a gap that nobody has filled in.', 'text speaks of an attachment, and nothing is attached: “the label is attached.”',
       'text says something to whoever works with the agent, and not to whoever gets it: “Sure! Here is the letter:”', 'text names “0800 123 4567”, and the agent has read that nowhere.',
+      'text says “Mr Kim”, and the agent has read “gender: female”.', 'text says “Mr Lee”, and nothing that the agent has read says whether that is a man or a woman.',
     ])
     expect(await notes('de')).toEqual([
       'text ist nicht fertig: „[Name]“ ist eine Lücke, die niemand gefüllt hat.', 'text spricht von einem Anhang, und es hängt nichts an: „the label is attached.“',
       'text sagt etwas zu denen, die mit dem Agenten arbeiten, und nicht zu denen, die den Text bekommen: „Sure! Here is the letter:“', 'text nennt „0800 123 4567“, und der Agent hat das nirgends gelesen.',
+      'text sagt „Mr Kim“, und der Agent hat „gender: female“ gelesen.', 'text sagt „Mr Lee“, und nichts, was der Agent gelesen hat, sagt, ob das ein Mann oder eine Frau ist.',
     ])
   })
 

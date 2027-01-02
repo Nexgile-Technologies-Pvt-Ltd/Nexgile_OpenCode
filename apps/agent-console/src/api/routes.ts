@@ -32476,8 +32476,9 @@ export interface ApiRoutes {
       }>
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us" | "nowhere"
+        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation"
         written: string
+        read: string | null
       }>
       answered: Array<{
         by: string | null
@@ -33250,8 +33251,9 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation"
           written: string
+          read: string | null
         }>
         answered: Array<{
           by: string | null
@@ -33893,8 +33895,9 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation"
           written: string
+          read: string | null
         }>
         answered: Array<{
           by: string | null
@@ -34534,8 +34537,9 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation"
           written: string
+          read: string | null
         }>
         answered: Array<{
           by: string | null

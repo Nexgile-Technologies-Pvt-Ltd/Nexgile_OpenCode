@@ -4,6 +4,7 @@
  */
 import type { Stretch } from '../claims/sentences.ts'
 import { withoutCode } from './gaps.ts'
+import { SaidOfPeople } from './salutations.ts'
 
 export type ContactKind = 'phone' | 'account' | 'mail' | 'link'
 export interface Contact extends Stretch {
@@ -86,8 +87,11 @@ export class Given {
   private digits: string | null = null
   private plain: string | null = null
   private links: { places: Set<string>; begins: string[]; hosts: Set<string> } | null = null
+  /** What stands there about how somebody is addressed. */
+  readonly people: SaidOfPeople
   constructor(texts: readonly string[]) {
     this.texts = texts
+    this.people = new SaidOfPeople(texts)
   }
 
   /** `isKnownSite`: the page of a link is new, and its site is one that stands there. */

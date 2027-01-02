@@ -22,7 +22,7 @@ import { fitData, listFormAt, type ListForm, type Workbench } from '@nexgile/age
 import { holdsRows, type ReadList } from '@nexgile/agent-spec/short-table'
 import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, textsIn } from '@nexgile/agent-spec/claims'
-import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, textsOfInput } from '@nexgile/agent-spec/unfinished'
+import { type Contact, contactBeginsAt, contactsIn, Given, nowhereIn, salutationBeginsAt, salutationsOfTexts, textsOfInput, type Unfinished } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToolRef, type UsedTool, type UnreadAddress } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
@@ -348,6 +348,7 @@ class AgentStep {
   /** What its helpers have written and were given nowhere: that they have said it makes it no better. */
   private readonly helpersNowhere = new Set<string>()
   private nowhere: readonly string[] = []
+  private salutations: NonNullable<AgentStepResult['salutations']> = []
   /** Every call of a tool with what it gave, as digests, and how often each came again since the last one that was new. */
   private readonly known = new Set<string>()
   /** By an action and its input: how often this step has done it. */
@@ -527,6 +528,7 @@ class AgentStep {
       deeds: this.deeds,
       helpersDid: this.helpersDid,
       nowhere: this.nowhere,
+      ...(ending.kind === 'done' && this.salutations.length > 0 && { salutations: this.salutations }),
       ...(ending.kind === 'done' && this.unread.length > 0 && { unread: this.unread }),
     }
   }
@@ -1181,7 +1183,7 @@ class AgentStep {
       call: (requestKey, given, observationIds) => asks && (this.wrongQueries.get(name) ?? 0) > MOST_CORRECTIONS ? Promise.resolve(NO_MORE_CORRECTIONS) : this.told(requestKey, ref, title ?? ref.id, (onWait) => {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
-        const open = ref.kind === 'action' ? this.toldUnfinished.look({ id: ref.id, name, title: title ?? ref.id, description, input }, given, this.rounds, this.wasGiven) : null
+        const open = ref.kind === 'action' ? this.toldUnfinished.look({ id: ref.id, name, title: title ?? ref.id, description, input }, given, this.rounds, this.wasGiven, this.use.modelCalls + 2 <= this.request.agent.limits.modelCalls + this.readingCalls) : null
         if (open !== null && open.text !== null) return this.notFinished(requestKey, ref.id, given, open.text)
         const more = open !== null && open.nowhere.length > 0 && { nowhere: open.nowhere }
         if (ref.kind === 'action' && (this.request.agent.sources?.deeds ?? this.request.agent.sources?.asks) !== undefined) return this.actWithText({ ref, name, input, title: title ?? ref.id }, requestKey, given, observationIds, { ...more, ...(onWait && { onWait }) })
@@ -1703,7 +1705,7 @@ class AgentStep {
       for (const id of heard.observationIds) this.seen.add(id)
       this.receipts.push(...heard.receipts)
       this.helpersDid.push(...heard.did)
-      for (const one of [...heard.nowhere, ...(heard.unread ?? []).map(({ address }) => address)]) this.helpersNowhere.add(one)
+      for (const one of [...heard.nowhere, ...(heard.salutations ?? []).map(({ written }) => written), ...(heard.unread ?? []).map(({ address }) => address)]) this.helpersNowhere.add(one)
       this.deeds.push(...heard.deeds)
       // those that it was given it knows already
       if (this.collects) this.things.push(...heard.things.filter((one) => !this.things.includes(one) && one.kind !== 'package'))
@@ -1889,7 +1891,9 @@ class AgentStep {
     if (settled.kind === 'decided') {
       const checked = await this.checkAnswer(value)
       if (checked.why === null) {
-        this.nowhere = given === null ? [] : nowhereIn(textsOfInput({ id: agent.id, title: '' }, agent.output, checked.output).texts, given).map(({ written }) => written)
+        const { texts } = textsOfInput({ id: agent.id, title: '' }, agent.output, checked.output)
+        this.nowhere = given === null ? [] : nowhereIn(texts, given).map(({ written }) => written)
+        this.salutations = given === null ? [] : salutationsOfTexts(texts, given).map(({ written, read }) => ({ written, ...(read !== undefined && { read }) }))
         this.unread = this.addresses.unreadIn(checked.output)
         await this.settle(checked.output)
       } else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
@@ -1922,11 +1926,11 @@ class AgentStep {
       return this.askAgain(madeUp, 'answer_invalid', madeUp)
     }
     const takesIt = () => this.takeWords(answer)
-    const fromMemory = this.mayHearOfOpen ? this.fromMemory(answer.text) : []
-    if (fromMemory.length === 0) return takesIt()
+    const [fromMemory, guessed] = this.mayHearOfOpen ? [this.fromMemory(answer.text), this.guessedIn(answer.text)] : [[], []]
+    if (fromMemory.length + guessed.length === 0) return takesIt()
     // it writes the whole answer again
     this.said = ''
-    this.tellOfOpen(notFromMemory(fromMemory.map(({ written }) => written)), takesIt)
+    this.tellOfOpen(notFromMemory(fromMemory.map(({ written }) => written), guessed), takesIt)
   }
 
   private async takeWords(answer: ChatAnswer): Promise<void> {
@@ -1948,12 +1952,21 @@ class AgentStep {
     })
   }
 
+  /** How it addresses the person, or somebody else, where nothing that it has read says so. */
+  private guessedIn(text: string): Unfinished[] {
+    const given = this.wasGiven
+    return given === null ? [] : salutationsOfTexts([{ path: '', text }], given)
+  }
+
   /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, and one that is not whole yet. */
   private waitsFrom(text: string): { at: number; isForGood: boolean } | null {
-    const [first] = this.fromMemory(text)
-    if (first) return { at: first.start, isForGood: true }
-    const at = contactBeginsAt(text)
-    return at === null ? null : { at, isForGood: false }
+    // "Herr Ki" is no name yet
+    const open = salutationBeginsAt(text)
+    const guessed = this.guessedIn(text.slice(0, open ?? text.length)).map(({ written }) => text.indexOf(written))
+    const forGood = [...this.fromMemory(text).map(({ start }) => start), ...guessed]
+    if (forGood.length > 0) return { at: Math.min(...forGood), isForGood: true }
+    const waiting = [contactBeginsAt(text), open].filter((at) => at !== null)
+    return waiting.length === 0 ? null : { at: Math.min(...waiting), isForGood: false }
   }
   private get mayHearOfOpen(): boolean {
     return !this.hasHeardOpen && this.repairs < MOST_REPAIRS

@@ -7,12 +7,14 @@ import { sentencesOf, type Stretch } from '../claims/sentences.ts'
 import { speaksOfAttachments } from './attachments.ts'
 import { type Contact, contactsIn, type Given } from './contacts.ts'
 import { gapsIn, withoutCode } from './gaps.ts'
+import { salutationsIn } from './salutations.ts'
 import { saidToUs } from './to-us.ts'
 
 export { type Contact, contactBeginsAt, contactsIn, Given } from './contacts.ts'
+export { salutationBeginsAt } from './salutations.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere', 'salutation'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -27,6 +29,8 @@ export interface Unfinished {
   path: string
   /** As it stands in the text. A long sentence is cut. */
   written: string
+  /** For `salutation`: what stands in what the writer was given, when that says the other, such as "gender: female". Left out: nothing there says anything. */
+  read?: string
 }
 export interface AroundIt {
   /** `none`: nothing goes along with it. `unknown`: nobody can tell, so nothing is said about it. */
@@ -76,6 +80,30 @@ export function contactsOfTexts(texts: readonly WrittenText[], isMeant: (written
   return all.slice(0, MOST_UNFINISHED)
 }
 export const nowhereIn = (texts: readonly WrittenText[], given: Given): Unfinished[] => contactsOfTexts(texts, (_written, contact) => !given.holds(contact).isThere)
+
+/**
+ * "Herr Kim" and "Lieber Andrea" where nothing that the writer was given says so. Mistaken ones are worth a question to a person only when something there says
+ * the other: one that was only guessed is right more often than not.
+ */
+export function salutationsOfTexts(texts: readonly WrittenText[], given: Given): Unfinished[] {
+  const all: Unfinished[] = []
+  for (const { path, text } of texts) {
+    const own = withoutOlder(text)
+    for (const { start, end, written, form, names: read, isByEnding } of salutationsIn(own)) {
+      // the field for the name holds nothing else
+      if (!/\p{L}/u.test(own.slice(0, start) + own.slice(end)) && read.length > 0) continue
+      const { names, stands } = given.people.namesOf(read)
+      if (isByEnding && !stands) continue
+      const { isThere, instead } = given.people.holds(form, names)
+      const last = names.at(-1)
+      const whole = cut(last === undefined ? written : written.slice(0, written.indexOf(last) + last.length))
+      if (!isThere && !all.some((one) => one.path === path && one.written === whole)) all.push({ kind: 'salutation', path, written: whole, ...(instead !== undefined && { read: cut(instead) }) })
+    }
+  }
+  return all.slice(0, MOST_UNFINISHED)
+}
+/** Whether a person is asked because of it, when nobody asks for another reason. */
+export const asksPerson = ({ kind, read }: Pick<Unfinished, 'kind' | 'read'>): boolean => kind !== 'salutation' || read !== undefined
 
 /** What was written before and stands below the letter: whoever wrote that has sent it already. */
 const OLDER = /^(?:>.*|-{2,}\s*(?:original message|ursprüngliche nachricht|message d'origine|mensaje original|messaggio originale|oorspronkelijk bericht|mensagem original|forwarded message|weitergeleitete nachricht)\s*-{2,}|(?:on|am|le|el|il|op|em) .{4,120}(?:wrote|schrieb|a écrit|escribió|ha scritto|schreef|escreveu).{0,80}:\s*)$/imu

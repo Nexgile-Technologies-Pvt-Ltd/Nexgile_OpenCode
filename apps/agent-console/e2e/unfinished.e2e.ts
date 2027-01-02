@@ -74,3 +74,24 @@ test('whoever is asked reads which number the agent has read nowhere', async ({ 
   await expect(main.getByText('Etwas im Text ist vielleicht erfunden', { exact: true })).toBeVisible()
   await fits(page)
 })
+
+test('whoever is asked reads that the case says "Frau" and the letter "Herr"', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Sehr geehrter Herr Weber,\n\nIhre Lampe kommt am Montag.'
+  const unfinished = [{ kind: 'salutation', path: '/text', written: 'Herr Weber', read: 'Frau Kim Weber' }, { kind: 'salutation', path: '/text', written: 'Frau von Hohenstein-Wittgenstein-Berleburg' }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-4', title: 'Write to the customer L-4', input: { text, invoiceId: 'INV-4' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  await expect(main.getByText('Somebody may be addressed in the wrong way', { exact: true })).toBeVisible()
+  await expect(main.getByText('text says “Herr Weber”, and the agent has read “Frau Kim Weber”.')).toBeVisible()
+  await expect(main.getByText('text says “Frau von Hohenstein-Wittgenstein-Berleburg”, and nothing that the agent has read says whether that is a man or a woman.')).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Change the text' })).toBeVisible()
+  await expectAccessible(page)
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Jemand wird vielleicht falsch angeredet', { exact: true })).toBeVisible()
+  await fits(page)
+})

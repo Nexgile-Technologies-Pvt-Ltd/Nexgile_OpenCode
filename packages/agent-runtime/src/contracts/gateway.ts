@@ -24,7 +24,7 @@ export interface ActionRequest extends AskedAsHelper {
    * An agent that asks writes its input itself, and nobody has to say it.
    */
   aiWords?: true
-  /** For an action: telephone numbers, accounts, addresses and links in its texts that stand in nothing that the agent who wrote them was given (docs/agents/unfinished-letters.md). */
+  /** For an action: telephone numbers, accounts, addresses and links in its texts that stand in nothing that the agent who wrote them was given, and "Mr" or "Ms" where it has only guessed (docs/agents/unfinished-letters.md). */
   nowhere?: readonly UnfinishedText[]
   /** For an action that a step asks for: the fields of its input in which something stands that a model has given, such as the customer whom an agent has chosen. */
   chosenByAi?: readonly string[]
@@ -178,7 +178,7 @@ export const REFUSALS = {
   key_reused: 'The same key was used with another input',
   approval_refused: 'The approval was refused, is over, or belongs to something else',
   not_true: 'The text of the action says that something was done or will be done, and nothing shows it',
-  not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, or names a telephone number or a link that the agent has read nowhere',
+  not_finished: 'The text of the action is not finished: it has a gap, speaks of an attachment that is not there, says something to whoever works with the agent, names a telephone number or a link that the agent has read nowhere, or addresses somebody as Mr or Ms without having read it',
   not_complete: 'The text of the action is for whoever asked, and leaves out something that they asked for',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',

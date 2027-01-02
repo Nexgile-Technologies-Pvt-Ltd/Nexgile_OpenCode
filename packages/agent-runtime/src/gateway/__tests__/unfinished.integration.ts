@@ -195,3 +195,32 @@ test('a step of the workflow that sends what the agent has made up asks a person
   expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
   expect(sent()).toEqual([DONE, MADE_UP])
 })
+
+const KIM = { with: '{ question: "Please write to the customer Kim Weber." }' }
+const MR = 'Dear Mr Kim, your lamp is on its way.'
+test('"Mr Kim" where nothing says it: the agent hears it once, and no person is asked about a guess', async () => {
+  const whole = 'Dear Kim Weber, your lamp is on its way.'
+  expect((await acts([writes(MR), writes(whole)], writer(NEVER, KIM))).asked).toBeNull()
+  for (const words of ['Refused (not_finished). Nothing happened.', '"text" says “Mr Kim”, and nothing that you have read says whether that is a man or a woman', 'ask for it again with the same text.']) expect(c.heard().join()).toContain(words)
+  expect(c.heard().join()).not.toContain('a person reads it before')
+  const sure = `${MR} 2`
+  expect((await acts([writes(sure), writes(sure)], writer(NEVER, KIM))).asked).toBeNull()
+  expect(sent()).toEqual([whole, sure])
+})
+
+test('where the case says the other, a person reads what it insists on, and so for a step of the workflow', async () => {
+  const wrong = { with: '{ question: "Please write to Mrs Kim Weber." }' }
+  const { asked, runId, decide } = await acts([writes(MR), writes(MR)], writer(NEVER, wrong))
+  const open = [{ kind: 'salutation', path: '/text', written: 'Mr Kim', read: 'Mrs Kim Weber' }]
+  expect(asked).toMatchObject({ askedBy: 'letter-check', unfinished: open, together: null })
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(sent()).toEqual([MR])
+  const passedOn = await acts([over(MR), over(MR)], writer(NEVER, { ...PASSED_ON, ...wrong }))
+  expect(passedOn.asked).toMatchObject({ askedBy: 'letter-check', unfinished: open })
+})
+
+test('whoever is asked anyway reads that it was only a guess', async () => {
+  const { asked } = await acts([writes(MR), writes(MR)], writer(ALWAYS, KIM))
+  expect(asked).toMatchObject({ askedBy: 'action:write-letter', unfinished: [{ kind: 'salutation', path: '/text', written: 'Mr Kim' }] })
+})

@@ -121,6 +121,11 @@ const SIGN_RULE =
   'ways. Where the value belongs, write the whole sign exactly as you read it: it is replaced when an action is done. ' +
   'Never make up a value or a sign.'
 
+/** Without an example of a name: what stands in the instructions counts as read (docs/agents/unfinished-letters.md). */
+const ADDRESS_RULE =
+  'Whether somebody is addressed as Mr or Ms, in any language, only a text that you have read can say, and never a first name. Where ' +
+  'nothing says it, write the whole name without it.'
+
 const HELPER_RULE =
   'Some of your tools are helpers: other agents with a task of their own. A helper knows only what you give it, so give it ' +
   'all that it needs. Ask several in one answer when none of them needs the result of another. What a helper answers is ' +
@@ -201,7 +206,7 @@ export function buildInstructions(parts: PromptParts): { text: string; shared: n
     const names = parts.writtenNames.map(({ written, name }) => `- ${written} is the tool "${name}".`)
     sections.push(`# Names of your tools\n\n${names.join('\n')}`)
   }
-  sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}${readsShort(parts.lists) ? `\n- ${SHORT_RULE}` : ''}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}${parts.isPublic ? publicRules(parts.isPublic) : ''}`)
+  sections.push(`# How you work\n\n- ${DATA_RULE}\n- ${ACTION_RULE}\n- ${SIGN_RULE}\n- ${ADDRESS_RULE}${readsShort(parts.lists) ? `\n- ${SHORT_RULE}` : ''}${parts.hasHelpers ? `\n- ${HELPER_RULE}` : ''}${parts.isChat ? `\n- ${CHAT_RULE}` : ''}${parts.isPublic ? publicRules(parts.isPublic) : ''}`)
   if (parts.draft) sections.push(`# Several answers\n\n${DRAFT_RULE}`)
   if (parts.part) sections.push(`# ${parts.part.title}\n\n${parts.part.rule}`)
   if (parts.isChat) sections.push(`# Your answer\n\n${CHAT_ANSWER}\n\n${SOURCE_RULE}`)

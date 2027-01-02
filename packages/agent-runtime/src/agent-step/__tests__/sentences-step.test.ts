@@ -8,7 +8,7 @@ import { calls, fails, KeptRecord, nothingKept, PlayedGateway, PlayedQuestions, 
 
 const LETTER = 'Dear Ms Weber,\n\nwe pay back EUR 129.00 for invoice R-1. The money is there within two days.\n\nKind regards'
 const OUTPUT = { type: 'object', properties: { letter: { type: 'string' } }, required: ['letter'], additionalProperties: false } as unknown as ObjectData
-const invoice = { number: 'R-1', customer: 'Petra Weber', total: '129.00', currency: 'EUR', state: 'the goods came back' }
+const invoice = { number: 'R-1', customer: 'Ms Petra Weber', total: '129.00', currency: 'EUR', state: 'the goods came back' }
 const gateway = () => new PlayedGateway({ 'get-invoice': () => ({ kind: 'done', output: invoice, receipt: 'seen-1' }) as never })
 const KNOWS: Knows = { 'we pay back': ['129.00', 'came back'], 'The money is there': null }
 const read = says('', calls(['get-invoice', { number: 'R-1' }]))
@@ -56,7 +56,7 @@ describe('the sentences of an answer', () => {
     const { texts, sentences, passages, sources } = event!.output
     expect(texts).toEqual([{ field: 'letter', text }])
     expect(sentences.map(({ start, end, is }) => [text.slice(start, end), is])).toEqual([['We pay back EUR 129.00 for invoice R-1.', 'held'], ['Kind regards', 'nothing']])
-    expect(sentences[0]!.by.map((at) => passages[at]!.quote)).toEqual(['number: R-1, customer: Petra Weber, total: 129.00, currency: EUR, state: the goods came back'])
+    expect(sentences[0]!.by.map((at) => passages[at]!.quote)).toEqual(['number: R-1, customer: Ms Petra Weber, total: 129.00, currency: EUR, state: the goods came back'])
     expect(sources).toEqual([{ kind: 'read', title: 'get-invoice: R-1', tool: 'read:get-invoice', receipt: 'seen-1' }])
   })
 

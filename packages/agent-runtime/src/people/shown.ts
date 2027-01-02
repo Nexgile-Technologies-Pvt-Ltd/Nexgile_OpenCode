@@ -126,7 +126,7 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
 
 const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number]['kind'], string> = {
   gap: 'A gap that nobody has filled in', attachment: 'It speaks of an attachment, and nothing is attached', to_us: 'Said to whoever works with the agent, and not to whoever gets it',
-  nowhere: 'It stands in nothing that the agent has read',
+  nowhere: 'It stands in nothing that the agent has read', salutation: 'Nothing that the agent has read says whether that is a man or a woman',
 }
 
 function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
@@ -188,7 +188,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     lines.push(`Read in two ways: ${line(path.slice(1))}. “${line(there)}” in a text can be ${took} or ${other}, and this has ${took}. ${tells === 'text' ? `“${line(by ?? '')}” in the same text speaks for the other one.` : tells === 'area' ? 'By the settings of the area it is the other one.' : tells === 'language' ? `The text is written in the language ${line(by ?? '')}, where the day comes first.` : 'Nothing says which one is meant.'}`)
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
-  for (const { kind, path, written } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${UNFINISHED_WORDS[kind]}: ${line(written)}`)
+  for (const { kind, path, written, read } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind] : `The agent has read “${line(read)}”`}: ${line(written)}`)
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)

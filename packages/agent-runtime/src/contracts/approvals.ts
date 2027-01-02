@@ -122,13 +122,16 @@ export interface SaidOutside {
 export interface UnfinishedText {
   /**
    * `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it.
-   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given.
+   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given. `salutation`: "Herr Kim", where
+   * nothing that the agent was given says so, or something there says the other.
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
   written: string
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. */
+  read?: string
 }
 
 /** An address that stands in nothing that the agent was told. `path`: where it is in the input, such as `/to/0`. `near`: what it has read and looks like it, the most alike first. */
@@ -252,7 +255,7 @@ export interface ApprovalRequest {
   unread?: UnreadAddress[]
   /**
    * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
-   * model for whoever works with it, a telephone number that the agent has read nowhere. `askedBy` is `letter-check` when a person is asked because of it alone.
+   * model for whoever works with it, a telephone number that the agent has read nowhere, a wrong "Mr". `askedBy` is `letter-check` when a person is asked because of it alone.
    */
   unfinished?: UnfinishedText[]
   /**

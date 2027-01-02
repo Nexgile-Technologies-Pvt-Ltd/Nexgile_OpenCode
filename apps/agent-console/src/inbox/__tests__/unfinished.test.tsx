@@ -16,7 +16,7 @@ import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
 const view = { farAbove: [], cameAgain: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
-const open = (...unfinished: Approval['unfinished']) => ({ ...view, unfinished })
+const open = (...unfinished: Array<Omit<Approval['unfinished'][number], 'read'> & { read?: string }>) => ({ ...view, unfinished: unfinished.map((one) => ({ read: null, ...one })) })
 
 function read(language: Language, of: typeof view): string {
   const memory = createMemory()
@@ -46,6 +46,13 @@ test('a number that the agent has read nowhere is no gap: whoever knows it can s
   expect(read('en', { ...open(number), agent: null })).toEndWith('nowhere. Say yes only when you know that it is right.')
 })
 
+test('somebody who may be addressed in the wrong way', () => {
+  const wrong = { kind: 'salutation' as const, path: ['text'], written: 'Herr Kim', read: 'gender: female' }
+  expect(read('en', open(wrong))).toBe('Somebody may be addressed in the wrong way The letter says “Herr Kim”, and the agent has read “gender: female”. Say yes only when you know that it is right. Otherwise change the text, or say no and write what belongs there.')
+  expect(read('de', open({ kind: 'salutation', path: ['text'], written: 'Herr Kim' }))).toStartWith('Jemand wird vielleicht falsch angeredet The letter sagt „Herr Kim“, und nichts, was der Agent gelesen hat, sagt, ob das ein Mann oder eine Frau ist.')
+  expect(read('en', open(wrong, { kind: 'nowhere', path: ['text'], written: '0800 123 4567' }))).toStartWith('Something in the text may be made up')
+})
+
 test('a word that turns the text around does nothing here', () => {
   expect(read('en', open({ kind: 'gap', path: ['text'], written: '[\u202eemaN]' }))).not.toContain('\u202e')
 })
@@ -61,7 +68,7 @@ test('an address that the agent has read nowhere stands there, with the one that
 
 test('the text with the open place can be changed there, also where its system shows nothing of it', () => {
   const input = { text: 'Dear [Name]', invoiceId: 'INV-3', lines: [{ note: 'For [Name]' }] }
-  const of = { agent: 'writer', takesBack: false, input, shows: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]' }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]' }] } as Parameters<typeof textsOf>[0]
+  const of = { agent: 'writer', takesBack: false, input, shows: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null }] } as Parameters<typeof textsOf>[0]
   expect(textsOf(of)).toEqual(['text'])
   expect([textsOf({ ...of, unfinished: [] }), textsOf({ ...of, agent: null }), textsOf({ ...of, takesBack: true })]).toEqual([[], [], []])
 })
