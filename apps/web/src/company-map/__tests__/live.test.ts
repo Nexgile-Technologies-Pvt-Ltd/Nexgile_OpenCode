@@ -165,7 +165,8 @@ describe('the stream of the map', () => {
     await settle()
     expect([opened.length, new Set(opened.map(({ page }) => page)).size, opened[0]!.page]).toEqual([5, 1, expect.any(String)])
 
-    const older = server([no(400)])
+    // a release is taken back, and the newer one comes again: dead lines would be counted there without the name
+    const older = server([no(400), () => undefined as never, no(400)])
     older.live.subscribe(() => {})
     await settle()
     expect([older.asked, older.opened.length]).toEqual([[expect.any(String), null], 1])
@@ -173,7 +174,12 @@ describe('the stream of the map', () => {
     await settle()
     jest.advanceTimersByTime(3_000)
     await settle()
-    expect(older.asked.slice(2)).toEqual([null])
+    expect(older.asked.slice(2)).toEqual([older.asked[0]!, null])
+    older.opened[1]!.end()
+    await settle()
+    jest.advanceTimersByTime(3_000)
+    await settle()
+    expect([older.asked.slice(4), older.opened.length]).toEqual([[older.asked[0]!], 3])
     const other = server()
     other.live.subscribe(() => {})
     await settle()

@@ -48,8 +48,8 @@ export class MapLive {
   private ends: (() => void)[] = []
   /** Runs while there is no stream that says something. */
   private blind: ReturnType<typeof setTimeout> | null = null
-  /** Null: the platform is an older one that does not know the word, as when a release is taken back, or the browser makes no such names (no HTTPS). */
-  private page: string | null = globalThis.crypto?.randomUUID?.() ?? null
+  /** Null: the browser makes no such names (no HTTPS). */
+  private readonly page: string | null = globalThis.crypto?.randomUUID?.() ?? null
 
   constructor(
     private readonly open: (of: { lastEventId: string | null; window: string; page: string | null }, signal: AbortSignal) => Promise<Response>,
@@ -158,10 +158,9 @@ export class MapLive {
   }
 
   /** True: there is no use in asking again. */
-  private async read(mine: AbortController): Promise<boolean> {
+  private async read(mine: AbortController, page = this.page): Promise<boolean> {
     // the next try finds out whether streams come through by then
     if (this.way.isHeld()) return false
-    const { page } = this
     try {
       // a new name for each: what the service still hears of an old one says nothing about this one
       const window = crypto.randomUUID()
@@ -184,10 +183,8 @@ export class MapLive {
       }, mine.signal)
       return false
     } catch (error) {
-      if (statusOf(error) === 400 && page !== null && this.stream === mine) {
-        this.page = null
-        return this.read(mine)
-      }
+      // an older platform. The next stream asks with the name again: by then it may be the newer one, which counts dead lines without it (#2563)
+      if (statusOf(error) === 400 && page !== null && this.stream === mine) return this.read(mine, null)
       return isOver(error)
     }
   }
