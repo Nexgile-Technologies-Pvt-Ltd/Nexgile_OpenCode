@@ -17,6 +17,9 @@ export type Place =
  */
 const ID_AND_MORE = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:[\s.,;:!'"“”„‘’«»()[\]{}>*_|\\]*|[?&#<].*)$/is
 const idIn = (part: string): string => ID_AND_MORE.exec(part)?.[1]!.toLowerCase() ?? part
+/** The same for the name of an area or of a page: no such name has other signs than these. */
+const NAME_AND_MORE = /^([a-z][a-z0-9-]*)(?:[\s.,;:!'"“”„‘’«»()[\]{}>*_|\\]*|[?&#<].*)$/is
+const nameIn = (part: string): string => NAME_AND_MORE.exec(part)?.[1]!.toLowerCase() ?? part
 
 /** `path` as the browser has it, `base` the path of the Runtime with a slash at its end, `fragment` with its "#". */
 export function placeOf(path: string, base: string, fragment = ''): Place {
@@ -29,11 +32,13 @@ export function placeOf(path: string, base: string, fragment = ''): Place {
   } catch {
     return { kind: 'unknown' }
   }
-  const [first, area, page = '', ...rest] = parts
+  const [first, whose, which = '', ...rest] = parts
   if (first === undefined) return { kind: 'start' }
+  const [area, page] = [whose && nameIn(whose), nameIn(which)]
   if (first === 'areas' && area !== undefined) return { kind: 'area', area, page, rest: rest.map(idIn) }
   if (first === 'work') return { kind: 'work', area: area ?? '', page, rest: rest.map(idIn) }
-  if (parts.length === 2 && first === 'answer') return { kind: 'outside', area: area!, link: fragment.slice(1) }
+  // a program that writes the address anew can write the "#" as `%23`, and then the link comes with the path
+  if (parts.length === 2 && first === 'answer') return { kind: 'outside', area: area!, link: fragment.slice(1) || /^[^#]*#(.*)$/s.exec(whose!)?.[1] || '' }
   if (parts.length === 1 && first === 'signed-in') return { kind: 'signed_in' }
   return { kind: 'unknown' }
 }

@@ -631,6 +631,16 @@ describe('the address', () => {
     for (const parts of [['finance', 'inbox', 'a/b?c#d'], ['ä ö', 'runs', '100%']]) expect(placeOf(`/agents/${areaPath(parts[0]!, ...parts.slice(1))}`, '/agents/')).toEqual({ kind: 'area', area: parts[0]!, page: parts[1]!, rest: parts.slice(2) })
   })
 
+  test('a program that wrote the address anew: a sign behind the area or the page, capital letters, words that count, and a "#" that came with the path', () => {
+    const inbox = { kind: 'area' as const, area: 'finance', page: 'inbox', rest: [] }
+    for (const more of ['.', ').', '%3E', '”', '%C2%A0', '%3Futm_source%3Dmail', '&amp;x=1']) expect([more, placeOf(`/areas/finance/inbox${more}`, '/')]).toEqual([more, inbox])
+    for (const more of [',', '%3F', '%22']) expect(placeOf(`/areas/finance${more}`, '/')).toEqual({ ...inbox, page: '' })
+    expect(placeOf('/areas/Finance/INBOX', '/')).toEqual(inbox)
+    const answer = { kind: 'outside' as const, area: 'finance', link: 'a-1.1.b_2.yes' }
+    for (const path of ['finance%23a-1.1.b_2.yes', 'finance%23a-1.1.b_2.yes/']) expect(placeOf(`/agents/answer/${path}`, '/agents/')).toEqual(answer)
+    expect(placeOf('/agents/answer/finance', '/agents/', '#a-1.1.b_2.yes')).toEqual(answer)
+  })
+
   test('on the pages for employees, each way of the Console leads to the same thing there, or nowhere', () => {
     const leads = (path: string) => pathAtWork(path, 'finance')
     expect(['/', 'areas/finance', 'areas/finance/inbox', 'areas/finance/inbox/i1?x=1', 'areas/finance/runs/r1', 'areas/finance/runs?state=done', 'areas/finance/starts/refunds.desk', 'areas/finance/conversations/c%2F1'].map(leads)).toEqual([

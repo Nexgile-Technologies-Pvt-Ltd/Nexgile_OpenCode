@@ -116,6 +116,7 @@
     "./pale-parts": "./src/lib/pale-parts.ts",
     "./jumps": "./src/lib/jumps.ts",
     "./opens-again": "./src/lib/opens-again.ts",
+    "./opened-first": "./src/lib/opened-first.ts",
     "./writes-on": "./src/lib/writes-on.ts",
     "./from-above": "./src/lib/from-above.ts",
     "./budget-ended": "./src/lib/budget-ended.ts",
