@@ -2,12 +2,14 @@
  * "How many repairs did the workshop open?" counted every job, because nobody had written down that a job can be an inspection too, and "What did we charge for transport?" added francs to euros
  * (#2519). Which columns a query did not look at, the map says. What stands there, only the sources say. They are asked like by any other question, with the rights of whoever asks.
  */
-import { asItStandsIn, checkQuestion, inPlaceOfNames, type InPlaceOf, type KindColumn, kindsIn, type OtherDay, otherDayIn, valueSaid, wordsApart, wordsLeft } from '@nexgile/agent-spec/asked'
+import { asItStandsIn, checkQuestion, type FlagColumn, flagsUnsaid, inPlaceOfNames, type InPlaceOf, isFormOf, type KindColumn, kindsIn, type OtherDay, otherDayIn, valueSaid, wordsApart, wordsLeft, wordsOf } from '@nexgile/agent-spec/asked'
 import { ofItsKind } from '@nexgile/shared/databases/answer-notes'
+import { judgedIn } from '@nexgile/shared/databases/asked-in'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { DataEnv } from '../../data-connections/env.ts'
 import type { AcrossAnswer } from '../across/ask.ts'
 import { openMap } from '../across/map.ts'
+import { type CountingEntry, countingEntries } from '../counting.ts'
 import { notWritten } from './not-written.ts'
 import type { AskingMap } from './with-map.ts'
 
@@ -39,6 +41,10 @@ export interface StandsThere {
   day: string | null
   /** A list by something else than what the question names, because the names of that are closed: teams in place of technicians. */
   inPlace: string | null
+  /** "Best" and "large" in the question, of which neither the query, nor what the map says of its tables and numbers, nor a word of the company says what it means. */
+  judged: string | null
+  /** Columns with yes or no by which the query chooses, and of which the question says no word. */
+  flags: FlagColumn[]
 }
 /** What was seen of a column. The same is not asked again when a model counts once more. */
 export type SeenThere = Map<string, readonly string[] | null>
@@ -47,6 +53,16 @@ const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 const text = (value: string): string => `'${value.replaceAll("'", "''")}'`
 /** "AN" and "10" stand for something, and "repair" says it. */
 const areWords = (values: readonly string[]): boolean => values.length > 1 && values.every((value) => /\p{L}{3}/u.test(value))
+
+/** Whether a text has these words, also in another form. */
+export const hasWords = (text: string, words: string): boolean => {
+  const all = wordsOf(text)
+  const own = wordsOf(words)
+  return own.length > 0 && own.every((one) => all.some((other) => other === one || isFormOf(other, one)))
+}
+/** What the words of the company say that the question has: "Grands comptes" is no word of the column "Key account", and somebody can have written down that it means it. */
+const meantBy = (asking: string, words: readonly CountingEntry[]): string[] =>
+  words.filter(({ title, content }) => [title, ...((content.also as string[] | undefined) ?? [])].some((name) => hasWords(asking, name))).map(({ content }) => JSON.stringify(content))
 
 /** `asking`: what the person wrote. `ask` puts one small question. */
 export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: AskingMap, { query, asking, numbers, notes, seen }: { query: string; asking: string; /** The ids of the numbers of the company that it uses. */ numbers: readonly string[]; /** What the answer says already. That some amounts are added up as they stand is in it only when they are in several currencies. */ notes: readonly string[]; seen: SeenThere }, ask: (query: string) => Promise<{ answer: AcrossAnswer | null }>): Promise<StandsThere> {
@@ -60,9 +76,15 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     if (!checked.ok) return null
     const left = wordsLeft(asking, query, checked.question, askable)
     const apart = wordsApart(asking, query, checked.question, askable)
-    return { unsaid, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
+    const [judges, yes] = [judgedIn(asking), flagsUnsaid(asking, query, checked.question, askable)]
+    const meant = judges === null && yes.length === 0 ? [] : meantBy(asking, (await countingEntries(tx, { userId, standing, isPerson: false }, { now: env.now(), kinds: ['word'], ...(mapAt !== undefined && { at: mapAt }) })).entries)
+    const flags = yes.filter(({ column, title }) => !meant.some((text) => hasWords(text, column.replaceAll('_', ' ')) || hasWords(text, title)))
+    const ids = new Set([...checked.question.tables, ...(checked.question.chosen ?? []).flatMap(({ tables }) => tables)].map(({ id }) => id))
+    const told = judges === null ? [] : [query, ...counting.filter(({ kind, id }) => (kind === 'number' ? numbers.includes(id) : (kind === 'object' || kind === 'thing') && ids.has(id))).map(({ content }) => JSON.stringify(content)), ...meant]
+    const judged = judges === null || told.some((text) => hasWords(text, judges)) ? null : judges
+    return { unsaid, judged, flags, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { currencies: [], named: [], open: [], unsaid: found?.unsaid ?? null, day: found?.day ? tellDay(found.day) : null, inPlace: found?.inPlace ? tellInPlace(found.inPlace) : null }
+  const all: StandsThere = { currencies: [], named: [], open: [], unsaid: found?.unsaid ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], day: found?.day ? tellDay(found.day) : null, inPlace: found?.inPlace ? tellInPlace(found.inPlace) : null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {

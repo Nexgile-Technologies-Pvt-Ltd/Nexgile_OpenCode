@@ -37,6 +37,7 @@ const MARK = word(
   'blocked', 'block', 'gesperrt', 'sperre', 'sperrkennzeichen', 'bloqu(?:e|é)e?', 'bloquead[oa]', 'bloccat[oa]', 'locked', 'inactive', 'inaktiv', 'active', 'aktiv', 'actif', 'activ[oa]', 'attiv[oa]', 'ativ[oa]', 'disabled', 'deactivated', 'archived?', 'archiviert',
   'test', 'internal', 'intern', 'intercompany', 'dummy', 'hidden', 'invalid', 'ung(?:ue|ü)ltig', 'valid', 'g(?:ue|ü)ltig', 'obsolete', 'flag', 'kennzeichen', 'kennz', 'kz',
 )
+const TODAY = word('current', 'latest', 'newest', 'last', 'aktuell', 'neueste[rs]?', 'actuel(?:le)?', 'actual', 'attuale', 'atual', 'open', 'offen', 'ouvert[e]?', 'abiert[oa]', 'apert[oa]', 'abert[oa]')
 /** The day on which it was over. Not the day on which it was done: an invoice that is paid is an invoice. */
 const LEFT = word(
   'outgoing', 'disposal', 'disposed', 'deleted', 'deletion', 'removed', 'removal', 'leaving', 'exit', 'terminated', 'termination', 'cancell?ed', 'cancellation', 'retired', 'scrapped', 'deactivated', 'archived',
@@ -55,6 +56,8 @@ const ADDRESS = word('zip', 'zip_?code', 'postcode', 'postal(?:_?code)?', 'plz',
 /** `orderState` has the word "state" in it. */
 const apart = (name: string): string => name.replace(/(\p{Ll}|\d)(\p{Lu})/gu, '$1 $2')
 export const isState = (name: string, field: ObjectField): boolean => says(STATE, name, field)
+/** That a row is over, a mistake or the one that counts today: whoever asks says nothing of it, and every good query looks at it. */
+export const isMark = (name: string, field: ObjectField): boolean => says(MARK, name, field) || says(TODAY, name, field)
 const says = (of: RegExp, name: string, { title }: ObjectField): boolean => of.test(apart(name)) || (title !== undefined && of.test(apart(title)))
 /** "AN", "ST" and "X" stand for something, and "open" and "cancelled" say it. */
 const areCodes = (values: readonly unknown[]): boolean => values.every((value) => String(value).length <= CODE)

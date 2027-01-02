@@ -6,7 +6,7 @@ import { rightsOf } from '../meanings/index.ts'
 import { isCurrency, nameWords } from '../names/index.ts'
 import type { Askable, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
-import { isNamed, isState, lookedAt } from './unexplained.ts'
+import { isMark, isNamed, isState, lookedAt } from './unexplained.ts'
 import { isFormOf, isWordFor, wasDone, wordsOf } from './words.ts'
 
 const KINDS = new Set((
@@ -60,6 +60,30 @@ export function wordsLeft(asking: string, text: string, question: CheckedQuestio
     ...[...numbers, ...(overThings?.numbers ?? [])].filter(({ id }) => ofNumbers.has(id)).flatMap((one) => [...names(one), one.description ?? '']),
   ].flatMap(wordsOf)
   return [...new Set(wordsOf(asking))].filter((word) => word.length > 2 && !said.some((one) => isSame(one, word)))
+}
+
+export interface FlagColumn extends Omit<KindColumn, 'known'> {
+  description: string | null
+}
+/**
+ * The columns with yes or no of which a query takes only the rows with yes, and of which the question says no word: "Combien de gros clients avons-nous ?" came as the 292 key accounts. "Large" is not
+ * "key account", and "grands comptes" is: which of the two it is only whoever asked knows, and nothing on the card said that there was a choice.
+ */
+export function flagsUnsaid(asking: string, text: string, question: CheckedQuestion, askable: Askable): FlagColumn[] {
+  const ids = new Set([...question.tables, ...(question.chosen ?? []).flatMap(({ tables }) => tables)].map(({ id }) => id))
+  const tables = askable.tables.filter(({ id }) => ids.has(id))
+  const said = wordsOf(asking)
+  const isSaid = (words: string): boolean => wordsOf(words).some((word) => word.length > 2 && said.some((one) => isIn(one, word)))
+  // "the customers with a person of their own" says nothing of the customers
+  const names = tables.flatMap(({ name, title, also }) => [name, title, ...also]).flatMap(wordsOf)
+  const own = (description: string): string => wordsOf(description).filter((word) => word.length > 3 && !names.some((name) => isSame(name, word))).join(' ')
+  const plain = text.replace(/'(?:[^']|'')*'/g, "''").replaceAll('"', '')
+  return tables.flatMap((table) => Object.entries(table.fields).flatMap(([column, field]): FlagColumn[] => {
+    if (field.type !== 'boolean' || isMark(column, field)) return []
+    const isChosen = new RegExp(`\\b(?:where|and|or|on|when)\\s+\\(*\\s*(?:\\w+\\.)?${column}\\b(?!\\s*(?:=\\s*false|=\\s*0|<>|!=|is\\s+(?:not\\s+true|null|false|not\\s+null)))`, 'iu').test(plain)
+    if (!isChosen || [column.replaceAll('_', ' '), field.title ?? '', ...(field.also ?? []), own(field.description ?? '')].some(isSaid)) return []
+    return [{ table: table.name, column, title: field.title ?? column, of: table.title, description: field.description ?? null }]
+  }))
 }
 
 /** What a query calls a column of its answer, or a table. */

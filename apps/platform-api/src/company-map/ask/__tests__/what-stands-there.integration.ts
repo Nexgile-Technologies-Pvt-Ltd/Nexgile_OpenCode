@@ -24,8 +24,8 @@ const fieldsOf = (entry: string): object => (ENTRIES[entry] as { fields: object 
 
 beforeAll(async () => {
   w = await acrossWorld(async ({ crmShop, erpShop }) => {
-    await crmShop.admin.query(`alter table sales.complaints add column kind text, add column sort text, add column code text, add column note_kind text;
-      update sales.complaints set kind = (array['damage', 'late delivery', 'repair', 'recall'])[1 + id % 4], sort = (array['Reparatur', 'Wartung'])[1 + id % 2], code = (array['R', 'W'])[1 + id % 2], note_kind = 'note ' || id`)
+    await crmShop.admin.query(`alter table sales.complaints add column kind text, add column sort text, add column code text, add column note_kind text, add column vip boolean;
+      update sales.complaints set kind = (array['damage', 'late delivery', 'repair', 'recall'])[1 + id % 4], sort = (array['Reparatur', 'Wartung'])[1 + id % 2], code = (array['R', 'W'])[1 + id % 2], note_kind = 'note ' || id, vip = id % 3 = 0`)
     await erpShop.admin.query(`alter table sales.invoices add column net_ct int, add column currency text, add column home text, add column half text, add column paid_on date, add column rate numeric(9, 4);
       update sales.invoices set paid_on = sent_on + 40, net_ct = (amount * 100)::int, currency = case when no % 10 = 0 then 'CHF' else 'EUR' end, home = 'EUR', half = case when no % 3 = 0 then '' when no % 3 = 1 then 'EUR' end, rate = case when no % 10 = 0 then 1.05 else 1 end;
       create table sales.invoice_items (no int, pos int, item_ct int, primary key (no, pos));
@@ -181,4 +181,32 @@ test('whoever asks by another door hears it too, and only when there are two', a
   // and what it asked beside is no part of the question
   const [last] = await w.sql`select parts from data_questions_across order by asked_at desc limit 1`
   expect((last!.parts as unknown[]).length).toBe(1)
+})
+
+test('the query takes only the rows with yes at a column that the question does not name: the model hears it once, and whoever stays with it says so on the card', async () => {
+  await complaints({ vip: { type: 'boolean', title: 'Key account', description: 'Marked by the head of sales.', agents_may: ['show', 'group'] } })
+  const marked = String(COMPLAINTS.filter((_, n) => (n + 1) % 3 === 0).length)
+  const [VIP, says] = [`${EACH} WHERE vip = TRUE`, 'Only rows with yes at "Key account" of "Complaint" are counted, and the question does not name it.']
+  const stays = await ask('Combien de réclamations de clients stratégiques ?', VIP, VIP)
+  expect(stays.told[0]).toContain('query takes only the rows with yes at vip of complaint ("Key account": Marked by the head of sales.), and the question does not name it. When the question says just this in its own language or words, count again as it is.')
+  expect([stays.rounds, stays.card.value, stays.card.says]).toEqual([2, marked, [says]])
+  // named in the question, or the rows without it
+  for (const [question, query] of [['How many complaints of key accounts?', VIP], ['How many complaints of the others?', `${EACH} WHERE NOT vip`]] as const) expect([question, ((await ask(question, query)).card.says ?? []).includes(says)]).toEqual([question, false])
+})
+test('a word by which somebody judges has no meaning until the company has written it down: the model hears it once, and whoever stays with it says so on the card', async () => {
+  await complaints({ vip: { type: 'boolean', title: 'Key account', agents_may: ['show', 'group'] } })
+  const VIP = `${EACH} WHERE vip = TRUE`
+  const says = (said: string): string => `The question says "${said}", and nothing that was counted says what it means.`
+  const stays = await ask('Combien de réclamations de gros clients ?', VIP, VIP)
+  expect(stays.told[0]).toContain('The question says "gros", and nobody has written down what that means here. query takes only the rows with yes at vip of complaint ("Key account"), and the question does not name it. Each person has another picture of it')
+  expect([stays.rounds, stays.card.says]).toEqual([2, [says('gros'), 'Only rows with yes at "Key account" of "Complaint" are counted, and the question does not name it.']])
+  const best = 'SELECT name, turnover FROM customer GROUP BY name ORDER BY turnover DESC LIMIT 5'
+  const list = count(best, { row: 'all', value_column: 'turnover', label_column: 'name' })
+  expect((await ask('Who are our best customers?', list, list)).card.says).toContain(says('best'))
+  // the question says it itself
+  expect((await ask('Who are our best customers by turnover?', list)).card.says ?? []).not.toContain(says('best'))
+  // the company has written down what its people call them
+  await w.write('word/grand-compte', { title: 'Grand compte', description: 'Whoever is marked as a key account.', also: ['gros client'] })
+  await w.approve('word/grand-compte')
+  for (const question of ['Combien de réclamations de nos gros clients ?', 'Les réclamations des grands comptes ?']) expect([question, (await ask(question, VIP, VIP)).card.says ?? []]).toEqual([question, []])
 })

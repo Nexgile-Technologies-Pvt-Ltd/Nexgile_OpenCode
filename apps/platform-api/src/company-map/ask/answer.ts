@@ -49,7 +49,7 @@ import { countryInMap, countryOfNobody } from './countries.ts'
 import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numberOfAll, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
 import { noneFits, notWritten } from './not-written.ts'
 import * as asked from './store.ts'
-import type { SeenThere } from './what-stands-there.ts'
+import { hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
 import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
@@ -417,6 +417,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfKinds = false
     let isToldOfDay = false
     let isToldOfInPlace = false
+    let isToldOfFlags = false
     let isToldOfCurrency = false
     const seenThere: SeenThere = new Map()
     let isToldOfSplit = false
@@ -903,6 +904,15 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfInPlace && stands.inPlace !== null) {
           isToldOfInPlace = true
           hints.push(`${stands.inPlace} When the question wants one of them, or a line for each, nobody can give a name: call cannot_answer with why "hidden", and not with something else in its place. When it asks for what query groups by, in its own words or language, count again as it is.`)
+        }
+        const judged = stands.judged !== null && !map!.notes.items.some(({ term, note }) => hasWords(`${term} ${note}`, stands.judged!)) ? stands.judged : null
+        if (!isToldOfFlags && (judged !== null || stands.flags.length > 0)) {
+          isToldOfFlags = true
+          const all = stands.flags.slice(0, 3).map(({ table, column, title, description }) => `${column} of ${table} ("${title}"${description === null ? '' : `: ${description.slice(0, 200)}`})`)
+          const only = all.length === 0 ? '' : ` query takes only the rows with yes at ${all.join(' and ')}, and the question does not name it.`
+          hints.push(judged !== null
+            ? `The question says "${judged}", and nobody has written down what that means here.${only} Each person has another picture of it, so a number would be a guess: end with cannot_answer, meaning. When the question itself says by what, count again as it is.`
+            : `${only.trim()} When the question says just this in its own language or words, count again as it is. When its word is another one, nobody has said that it means this: end with cannot_answer, meaning.`)
         }
         if (!isToldOfCurrency && stands.currencies.length > 0) {
           isToldOfCurrency = true

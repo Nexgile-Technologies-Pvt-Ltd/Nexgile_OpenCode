@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, flagsUnsaid, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
 
 type Field = Record<string, unknown>
 const text = (title?: string, more: Field = {}): Field => ({ type: 'string', ...(title && { title }), agents_may: ['show', 'group'], ...more })
@@ -150,4 +150,25 @@ test('a value is said too by what somebody did', () => {
   ] as const) expect([asking, said(asking, value)]).toEqual([asking, true])
   // a product is no production, and our customers have nothing to do with the customs. Four letters in common are too few to be sure
   for (const [asking, value] of [['how many products', 'production'], ['the product', 'production'], ['our customers', 'customs'], ['what was used', 'usage'], ['who was asked', 'assembly'], ['rented cranes', 'rental']] as const) expect([asking, said(asking, value)]).toEqual([asking, false])
+})
+
+describe('a column with yes or no that the question does not name', () => {
+  const flag = (title: string, more: Field = {}): Field => ({ type: 'boolean', title, agents_may: ['show', 'group'], ...more })
+  const askable = world({ machine: { on_loan: flag('On loan'), covered: flag('With a service plan', { description: 'Machines whose owner pays by the month.', also: ['contrat'] }), is_active: flag('In use'), newest: flag('Current row') } })
+  const flags = (asking: string, where: string): string[] => { const query = `select count(*) from machine m where ${where}`; return flagsUnsaid(asking, query, checked(query, askable), askable).map(({ column }) => column) }
+  test('is found, however it is written', () => {
+    for (const where of ['covered', 'm.covered', 'covered = true', "maker = 'X' and (covered = TRUE)", "maker = 'covered' or m.covered is true", 'exists (select 1 from job j where j.machine_no = m.machine_no) and m.covered']) expect([where, flags('Combien de bonnes machines ?', where)]).toEqual([where, ['covered']])
+    const query = 'select count(*) filter (where covered) from machine'
+    expect(flagsUnsaid('How many good machines?', query, checked(query, askable), askable)).toEqual([{ table: 'machine', column: 'covered', title: 'With a service plan', of: 'Machines', description: 'Machines whose owner pays by the month.' }])
+    expect(flags('How many good machines?', 'covered and on_loan')).toEqual(['on_loan', 'covered'])
+  })
+  test('is not when the question says it, by its title, another word for it or its sentence', () => {
+    for (const asking of ['How many machines have a service plan?', 'Combien de machines sous contrat ?', 'How many machines do we have that are paid for by month?', 'Machines covered?']) expect([asking, flags(asking, 'covered')]).toEqual([asking, []])
+    expect(flags('How many good machines?', 'on_loan')).toEqual(['on_loan'])
+    expect(flags('How many machines are on loan?', 'on_loan')).toEqual([])
+  })
+  test('is not when the query takes those with no, shows it or groups by it, or when the column says which rows count at all', () => {
+    for (const where of ['not covered', 'covered = false', 'covered is null', 'covered is not true', 'not (covered)', "maker = 'covered'", 'is_active', 'newest = true', "maker = 'X'"]) expect([where, flags('How many good machines?', where)]).toEqual([where, []])
+    for (const query of ['select covered, count(*) from machine group by covered', 'select count(*) from machine order by 1']) expect([query, flagsUnsaid('How many good machines?', query, checked(query, askable), askable)]).toEqual([query, []])
+  })
 })
