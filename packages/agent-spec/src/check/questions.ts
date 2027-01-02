@@ -275,7 +275,7 @@ export function checkExamples({ pkg }: Known, add: Add): void {
   const seen = new Map<string, string>()
   for (const { id, question, query } of examples) {
     const file = filePath('examples', id)
-    const all = maps.map((askable) => checkQuestion(query, askable, { today: ANY_DAY, limit: 1 }))
+    const all = maps.map((askable) => checkQuestion(query, askable, { today: ANY_DAY, limit: 1, overLines: 1 }))
     if (!all.some(({ ok }) => ok)) {
       // the one with the fewest mistakes has the tables that were meant
       const [best] = all.flatMap((one) => (one.ok ? [] : [one.problems])).sort((a, b) => a.length - b.length)

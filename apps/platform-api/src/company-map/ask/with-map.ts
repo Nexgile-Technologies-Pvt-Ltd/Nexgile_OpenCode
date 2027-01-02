@@ -205,11 +205,17 @@ function fewerThan(notes: readonly string[]): string | null {
 /** A line for each text of a CASE: how many there are says what the query wrote, and no source. A CASE inside of a sum makes up none. What nobody can read may make up some. */
 function makesUpRows(query: string): boolean {
   if (!/\bcase\b/i.test(query)) return false
-  const parsed = parseQuery(query, { mayChoose: true })
-  return !parsed.ok || [...parsed.query.items.map(({ expr }) => expr), ...parsed.query.groupBy].some(({ kind }) => kind === 'case')
+  const parsed = parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  return !parsed.ok || parsed.query.around !== undefined || [...parsed.query.items.map(({ expr }) => expr), ...parsed.query.groupBy].some(({ kind }) => kind === 'case')
+}
+/** `SELECT avg(turnover) FROM (SELECT …)`: one line, made of all lines of the query inside. */
+function isOfLines(query: string): boolean {
+  if (!/\bfrom\s*\(|^\s*with\b|\bmedian\b|\bpercentile_/i.test(query)) return false
+  const parsed = parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  return parsed.ok && parsed.query.around !== undefined
 }
 /** One line with numbers of everything, as a query without GROUP BY gives it. It is the answer itself, also when somebody said that its lines are to be counted: there is always one. */
-const isOneLine = ({ question: { question }, answer }: AskedAcross): boolean => answer !== null && !/\bgroup\s+by\b/i.test(question) && answer.columns.every(({ from }) => !('key' in from))
+const isOneLine = ({ question: { question }, answer }: AskedAcross): boolean => answer !== null && answer.columns.every(({ from }) => !('key' in from)) && (!/\bgroup\s+by\b/i.test(question) || isOfLines(question))
 
 /** "The five largest": whoever asks for five gets all that they asked for, also when there are more. */
 const isWhole = ({ question: { question }, answer }: AskedAcross): boolean => answer!.rows.length >= Number(/\blimit\s+(\d{1,6})\s*;?\s*$/i.exec(question)?.[1] ?? Infinity)
@@ -286,14 +292,14 @@ const noted = ({ answer }: AskedAcross, ...begins: string[]): string | null => a
 const allNoted = ({ answer }: AskedAcross, ...begins: string[]): string | null => answer?.notes.filter((note) => begins.some((begin) => note.startsWith(begin))).join(' ') || null
 /** The columns beside the numbers of a query that says nothing of GROUP BY, or that asks for one number all the same. Rows in an order are wanted as they are. */
 function eachIn(query: string, numbers: readonly string[], isOfOne: boolean): string[] {
-  const parsed = parseQuery(query, { mayChoose: true })
-  if (!parsed.ok || (parsed.query.groupBy.length > 0 && !isOfOne) || parsed.query.isDistinct || parsed.query.orderBy.length > 0) return []
+  const parsed = parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  if (!parsed.ok || parsed.query.around || (parsed.query.groupBy.length > 0 && !isOfOne) || parsed.query.isDistinct || parsed.query.orderBy.length > 0) return []
   return parsed.query.items.flatMap(({ expr }) => (expr.kind !== 'name' || numbers.includes(expr.name.toLowerCase()) ? [] : [expr.table === null ? expr.name : `${expr.table}.${expr.name}`]))
 }
 /** What the query itself calls its columns, in their order. */
 function namesIn(query: string): Array<string | null> {
-  const parsed = parseQuery(query, { mayChoose: true })
-  return parsed.ok ? parsed.query.items.map(({ as, expr }) => as ?? (expr.kind === 'name' ? expr.name : null)) : []
+  const parsed = parseQuery(query, { mayChoose: true, mayWorkOn: true })
+  return parsed.ok ? (parsed.query.around ?? parsed.query.items).map(({ as, expr }) => as ?? (expr.kind === 'name' ? expr.name : null)) : []
 }
 /** What each row is does not have to be said: these are the columns by which the question groups. Of two, one is the colour. */
 function withNames(look: DataAnswerLook, { answer: given, question: { question } }: AskedAcross, check: AskedAcross | null): DataAnswerLook {

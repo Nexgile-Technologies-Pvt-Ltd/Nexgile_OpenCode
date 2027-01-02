@@ -9005,6 +9005,8 @@
   "dataAnswer.says.orderedByAllDays": "행의 순서는 모든 날짜를 기준으로 정해집니다: {{numbers}}. 표시된 값만 질문의 기간에 해당합니다.",
   "dataAnswer.says.orderedOnly": "모든 날짜를 기준으로 집계했습니다: {{numbers}}. 질문의 기간은 행의 순서만 정합니다.",
   "dataAnswer.says.otherWay": "“{{number}}”는 회사 맵에 따르면 {{links}}를 통해 “{{of}}”를 찾습니다.",
+  "dataAnswer.says.outOfLines": "이 값을 계산하는 데 쓰인 행 수: {{number}}.",
+  "dataAnswer.says.outOfLinesEach": "{{keys}}마다 하나의 값에서 계산했습니다: {{number}}개.",
   "dataAnswer.says.overToo": "“{{of}}”의 “{{field}}”은(는) 이미 없거나 끝난 것을 나타냅니다. 여기서는 그것도 함께 셉니다.",
   "dataAnswer.says.ownNames": "“{{field}}”의 이름은 “{{of}}”에서 가져온 것입니다. “{{where}}”의 “{{other}}”에서는 같은 항목을 {{names}} 등 다른 이름으로 부릅니다.",
   "dataAnswer.says.partOf": "“{{part}}”가 {{of}}에 대해 말하는 내용은 여기서 볼 수 있는 행에 대해서만 있습니다. 나머지 행에서는 비어 있습니다.",

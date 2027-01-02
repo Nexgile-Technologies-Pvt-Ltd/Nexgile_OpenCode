@@ -9521,6 +9521,8 @@
   "dataAnswer.says.orderedByAllDays": "The order of the rows goes by all days: {{numbers}}. Only what is shown is of the period in the question.",
   "dataAnswer.says.orderedOnly": "Counted over all days: {{numbers}}. The period in the question only decides the order of the rows.",
   "dataAnswer.says.otherWay": "“{{number}}” finds its “{{of}}” over {{links}}, as the company map says.",
+  "dataAnswer.says.outOfLines": "Number of rows that this is worked out of: {{number}}.",
+  "dataAnswer.says.outOfLinesEach": "Worked out of one value for each {{keys}}: {{number}}.",
   "dataAnswer.says.overToo": "“{{field}}” of “{{of}}” says which ones are gone or over. They count here too.",
   "dataAnswer.says.ownNames": "The names under “{{field}}” come from “{{of}}”. “{{other}}” of “{{where}}” has its own names for the same ones, such as {{names}}.",
   "dataAnswer.says.partOf": "What “{{part}}” says about {{of}} stands here only for the rows that you may see there. For the others it is empty.",

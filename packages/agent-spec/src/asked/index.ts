@@ -12,6 +12,7 @@ export type { AskedAcross, CheckedChoice, CheckedColumn, CheckedKey, CheckedQues
 export { columnsFor, type AskedOnce } from './columns.ts'
 export { factsOf, type AnswerLine } from './facts.ts'
 export { inTitles } from './in-titles.ts'
+export { OUT_OF_LINES, type OverLines, TooManyLines, type WorkedOn, workOnLines } from './over-lines.ts'
 export { timesWithoutLine } from './no-lines.ts'
 export { OWN_DAY } from './outside.ts'
 export { calledIn } from './numbers.ts'

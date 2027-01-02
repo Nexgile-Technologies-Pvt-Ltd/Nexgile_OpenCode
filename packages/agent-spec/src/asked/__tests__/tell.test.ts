@@ -100,7 +100,9 @@ describe('what a model is told', () => {
       "SELECT order_no FROM order WHERE during(shipped_day, 'last month') AND NOT contains(order_no, 'X') AND region IN ('DE') AND net_amount BETWEEN 1 AND 2 AND shipped_day IS NOT NULL AND starts_with(order_no, 'A') AND order_no LIKE 'A%'",
       "SELECT CASE WHEN net_amount > 100 THEN 'large' ELSE 'small' END AS size, count(*), avg(net_amount), min(net_amount), max(net_amount), count(DISTINCT customer), round(sum(net_amount), 0) FROM order GROUP BY 1",
       'SELECT year(order_day), quarter(order_day), month(order_day), weekday(order_day), turnover FROM order GROUP BY 1, 2, 3, 4',
-    ]) { const found = checkQuestion(query, ASKABLE, { today: TODAY, limit: 100 }); expect([query, found.ok ? [] : found.problems]).toEqual([query, []]) }
+      "SELECT date_trunc('month', order_day) AS month, turnover, 100 * turnover / sum(turnover) OVER () AS share, sum(turnover) OVER (ORDER BY month) AS so_far FROM order GROUP BY 1",
+      "SELECT avg(turnover) FROM (SELECT date_trunc('month', order_day) AS month, turnover FROM order GROUP BY 1)", 'SELECT median(net_amount) FROM order',
+    ]) { const found = checkQuestion(query, ASKABLE, { today: TODAY, limit: 100, overLines: 100 }); expect([query, found.ok ? [] : found.problems]).toEqual([query, []]) }
     expect(QUERY_RULES.length).toBeLessThan(4_000)
   })
 })

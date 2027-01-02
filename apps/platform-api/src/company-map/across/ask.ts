@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums, timesWithoutLine } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
@@ -159,6 +159,8 @@ export async function askerNow(tx: OrgTx, { userId, isHere, readers }: Pick<Aski
 /** What is known before anything is asked. */
 interface Ready {
   question: CheckedQuestion
+  /** What a program works out of the lines at the end. The question and its plans know nothing of it. */
+  over: OverLines | undefined
   askable: OpenMap['askable']
   /** An answer about single records, of which other systems have a field too. Its plan has the keys of the records behind the columns. */
   beside: BesideHere | null
@@ -276,13 +278,14 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
   try {
     const first = [...planned.values()]
     await begins(first)
-    const { question, beside } = ready
-    const { partners: found, ...all } = isAcross(question) ? await numbers(question) : asking.isForCount ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
+    const { question, over, beside } = ready
+    const { partners: found, ...all } = isAcross(question) ? await numbers(question) : asking.isForCount || over?.isOfAll ? await everyOneOf(first[0]!, question.limit) : await linesOf(first[0]!)
     const begun = [...planned.values()].filter(({ isBegun }) => isBegun)
     const nameOf = (connection: string): string => places.get(connection)!.row.name
     const partners = missingOf(found, nameOf)
     const none = noNumber(partners, found)
     if (none !== null) throw new No('refused', 'no_partner', [`${none.message}${SAY_SO}`, ...sayNoPairs(withoutPairs)].join(' '), none.instead)
+    const worked = over ? workOnLines({ ...question, over }, all.rows, all.isCut) : null
     const width = question.columns.length
     const lines = beside === null ? all : { ...all, columns: all.columns.slice(0, width), rows: all.rows.map((row) => row.slice(0, width)) }
     const plain = {
@@ -291,8 +294,10 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
     const [said, until, needless] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), inOneCurrency(question)])
+    // what has no line is not in the average either
     const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
     answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes.filter((note) => !needless.includes(note)), ...gone] }
+    if (worked) answer = { ...answer, columns: [...worked.question.columns], rows: worked.rows, isCut: worked.more, facts: factsOf(worked.question, worked.rows, worked.more), orderedBy: orderOf(worked.question), notes: [...worked.notes, ...answer.notes] }
   } catch (error) {
     no = await whyNot(error)
   } finally {
@@ -515,6 +520,7 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     if (stop.signal.aborted && !outside.aborted) return new No('stopped', 'rights', NO_RIGHT)
     if (outside.aborted) return stopped()
     if (error instanceof No) return error
+    if (error instanceof TooManyLines) return new No('over_limit', 'too_much', error.message)
     if (error instanceof NoMatch) return noPairs(error, records)
     if (error instanceof NoNumber) return error.why === 'too_much' ? new No('over_limit', 'too_much', error.message) : new No('refused', 'not_possible', error.message)
     await settled()
@@ -601,7 +607,7 @@ const lowNames = (names: readonly string[]): Set<string> => new Set(names.map((n
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
   const { askable } = map
-  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax), isCounted: asking.isForCount === true }
+  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax), isCounted: asking.isForCount === true, overLines: DATA_LIMITS.rowsMax }
   const checked = checkQuestion(asking.question, askable, how)
   if (!checked.ok) {
     // it can name something that gives no answer since its source changed: that is no mistake in the question
@@ -628,8 +634,10 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   }, { name: 'data_across.places' })
 
   // an answer that somebody reads has no more lines than the smallest of its sources gives at once: one less, because one more says whether there are others
-  const lines = asking.isForCount ? checked.question.limit : Math.min(...[...found.values()].flatMap(({ row }) => (row ? [Math.max(1, row.limits.rows - 1)] : [])), checked.question.limit)
-  const question: CheckedQuestion = { ...checked.question, limit: lines }
+  // (when something is worked out of the lines, all of them are needed, and nobody reads them)
+  const { over, ...whole } = checked.question
+  const lines = asking.isForCount || over ? whole.limit : Math.min(...[...found.values()].flatMap(({ row }) => (row ? [Math.max(1, row.limits.rows - 1)] : [])), whole.limit)
+  const question: CheckedQuestion = { ...whole, limit: lines }
   const rowsOf = (object: string): number | null => [...found.values()].map(({ tables }) => tables.get(object)?.rows ?? null).find((rows) => rows !== null) ?? null
   const places = new Map<string, Place>()
   const placeIn = (connection: string): Place => { const { row, tables } = found.get(connection)!; return { row: row!, tables: new Map([...tables].flatMap(([id, table]) => (table ? [[id, table.described] as const] : []))) } }
@@ -661,7 +669,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   }
   /** A table in a source that can be asked. */
   const tableIn = (object: string) => [...found.values()].flatMap(({ row, tables }) => (row ? (tables.get(object) ?? []) : []))[0] ?? null
-  let beside = isAcross(question) || asking.isForCount ? null : besideHere(question, askable.tables, (object) => { const table = tableIn(object); return table && { table: table.described, hidden: table.hidden } })
+  let beside = isAcross(question) || asking.isForCount || over ? null : besideHere(question, askable.tables, (object) => { const table = tableIn(object); return table && { table: table.described, hidden: table.hidden } })
   if (beside) {
     // what cannot be asked with the keys of its records is asked as it was written
     try { planOf(beside.question) } catch (error) { if (!(error instanceof No)) throw error; beside = null }
@@ -670,7 +678,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   const plans = new Map(first.map((one) => [JSON.stringify(one), planOf(one)]))
   for (const { connection } of beside?.parts ?? []) places.set(connection, placeIn(connection))
   const instead: Ready['instead'] = []
-  for (const one of asking.map || isAcross(question) ? [] : otherLeads(question, map, who)) {
+  for (const one of asking.map || isAcross(question) || over ? [] : otherLeads(question, map, who)) {
     const other = checkQuestion(asking.question, one.askable, how)
     // where the other system cannot be asked the same, the answer stands alone
     try { if (other.ok) instead.push({ ...one, question: other.question, plan: planOf({ ...other.question, limit: lines }, one.askable.tables, { isOther: true }) }) } catch (error) { if (!(error instanceof No)) throw error }
@@ -683,7 +691,7 @@ async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userI
   const rests = restsOn(map, question, asked, byMatch)
   const inThings = new Set(rests.flatMap(({ kind, id }) => (kind === 'thing' ? (askable.tables.find((table) => table.id === id)?.thing?.parts.map(({ table }) => table.id) ?? []) : [])))
   const uses = rests.slice(0, DATA_ACROSS_LIMITS.uses).map((one): UseRecord => ({ kind: one.kind, id: one.id, title: one.title.slice(0, 300), on: liesIn(map, one, places), approvedAt: one.approvedAt, ...(one.kind === 'object' && inThings.has(one.id) && { isPart: true }), ...saidBy(askable, one, question, asked) }))
-  return { question, askable, beside, instead, plans, planOf, places, connectionOf: (source) => found.get(source)?.row?.id ?? null, rests, uses, person: { id: userId, email }, manages: who.manages }
+  return { question, over, askable, beside, instead, plans, planOf, places, connectionOf: (source) => found.get(source)?.row?.id ?? null, rests, uses, person: { id: userId, email }, manages: who.manages }
 }
 
 /** The connection of a source for this person. `row` null: there is none, and `name` is the sentence that says so. */

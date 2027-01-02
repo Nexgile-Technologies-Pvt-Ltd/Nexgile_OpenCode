@@ -56,7 +56,7 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     const { askable, counting } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
     const today = new Date(env.now()).toISOString().slice(0, 10)
     const unsaid = notWritten(asking, query, counting.filter(({ kind, id }) => kind === 'number' && numbers.includes(id)).map(({ content }) => JSON.stringify(content)), today)?.said ?? null
-    const checked = checkQuestion(query, askable, { today, limit: 1 })
+    const checked = checkQuestion(query, askable, { today, limit: 1, overLines: 1 })
     if (!checked.ok) return null
     const left = wordsLeft(asking, query, checked.question, askable)
     const apart = wordsApart(asking, query, checked.question, askable)

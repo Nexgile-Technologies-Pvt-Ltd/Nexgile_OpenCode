@@ -89,7 +89,8 @@ export type Made = { ok: true; operation: AskedOperation; question: CheckedQuest
 
 /** `today`: the day by a clock, or by that of the area. `places`: where those of the tables lie that came as files into the case. */
 export function askedOperation(asks: Asks, askable: Askable, query: AskedQuery, asker: Asker, today: (zone: string | null) => string, places: AskableGiven['places'] = new Map()): Made {
-  const options = { today, limit: asks.limit }
+  // a source gives no more lines than the read lets through, also when a program makes one number of them
+  const options = { today, limit: asks.limit, overLines: asks.limit }
   const found = checkQuestion(query.true, askable, options)
   if (!found.ok) return { ok: false, message: wrongIn(query, found.problems, () => checkQuestion(query.shown, askable, options)) }
   const { question } = found

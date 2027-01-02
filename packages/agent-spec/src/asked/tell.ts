@@ -30,14 +30,15 @@ const MOST_NAMES = 200
 const MOST_OF_NO_TABLE = 20
 
 export const QUERY_RULES = [
-  'You ask with one SELECT over the names below. A program holds it against the map of the company, puts in the rows that the person may see, and writes the query of the database. Nothing else can be asked, and what you write never changes anything.',
-  '- One SELECT with FROM, JOIN, WHERE, GROUP BY, HAVING, ORDER BY and LIMIT. No SELECT inside of another one, no WITH, no UNION, no window functions, and no *: name the columns.',
-  '- A number of the company is written as if it were a column: SELECT region, turnover FROM order GROUP BY region. It has its formula and its conditions already, so never write them again. Take it whenever it fits the question, and work out a sum of your own only when no number does.',
+  'You ask with one SELECT over the names below. A program holds it against the map of the company, puts in the rows that the person may see, and writes the query of the database. Nothing else can be asked or changed.',
+  '- One SELECT with FROM, JOIN, WHERE, GROUP BY, HAVING, ORDER BY and LIMIT. No UNION, and no *: name the columns. Another SELECT stands only behind FROM, as below.',
+  '- A number of the company is written as if it were a column: SELECT region, turnover FROM order GROUP BY region. It has its formula and its conditions already, so never write them again. Take it whenever it fits, and work out a sum of your own only when no number does.',
   '- Over many rows: sum, avg, min, max, count(*), count(DISTINCT x), each with FILTER (WHERE …), and round and + - * / between them. A part of a whole: 100 * sum(x) FILTER (WHERE …) / sum(x).',
+  "- Of the lines: 100 * turnover / sum(turnover) OVER () is the share of each, sum(turnover) OVER (ORDER BY month) the sum so far. One number of all lines: SELECT avg(turnover) FROM (SELECT date_trunc('month', order_day) AS month, turnover FROM order GROUP BY 1), also sum, min, max, median. SELECT median(x) too.",
   "- For each row: + - * /, days_between(a, b), hours_between(a, b) and minutes_between(a, b) for two columns with a time, and CASE WHEN … THEN 'a text' … END for groups of your own. In conditions: = <> < > <= >=, AND, OR, NOT, IN (…), BETWEEN, IS NULL, LIKE, contains(x, 'text'), starts_with(x, 'text').",
   `- Days: during('last month') is a condition over the day of the number that you ask for, during(shipped_day, 'last month') over another one. The program knows which day it is, so write the words and never a day that you have worked out. 'last year' is all of that year, and 'last year to date' only as much of it as this year has had: take that one to compare it with this year, and not when somebody asks for last year. A number counts only the days that you name. When its line speaks of days that end with the one on which we count, such as an order in 90 days, name all of them, the first and the last one too: during('2026-10-03 to 2026-12-31') for 31 December. The words are ${PERIOD_HELP}`,
   "- Groups by time: date_trunc('month', order_day), also with day, week, quarter and year. year(…), quarter(…), month(…) and weekday(…) bring the same month of several years together.",
-  "- To compare two times, ask for both in one query, such as WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day). The answer then says the difference between them, so you never work it out yourself.",
+  "- To compare two times, ask for both in one query, such as WHERE during('this year to date', 'last year to date') GROUP BY date_trunc('month', order_day). The answer then says the difference, so you never work it out yourself.",
   '- JOIN only along the links below. After "show" a column can stand in the answer, after "group" one line for each of its values, after "add up" its sum. Everything else is refused. For "which customers bought the most", a number of the customer that may only be joined is no group: JOIN the table of the customers and group by their name.',
   '- Rows that the person may not see are left out by the program. Never write a condition for that. When the answer comes with a note that they see only some rows of a table, say so beside the numbers.',
   '- When a query is refused, you are told why. Put it right and ask again, twice at most.',
@@ -48,7 +49,7 @@ export const QUERY_RULES = [
 /** The same for tables that lie in several sources. */
 const ACROSS_RULES = [
   '- The tables lie in several systems, and one query may bring them together along the links. A program asks each system for its part. Where a table says that it brings several systems together, take it and not the table of one of them.',
-  "- When rows of another table only say which ones are meant, such as customers with an open complaint, write WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open'), with the link between the two and conditions about the tables inside. NOT EXISTS takes those that have none. A JOIN would make several lines of one customer. It is the only SELECT that may stand inside of the query, and it stands alone or with AND.",
+  "- When rows of another table only say which ones are meant, such as customers with an open complaint, write WHERE EXISTS (SELECT 1 FROM complaint t WHERE t.customer = c.number AND t.state = 'open'), with the link between the two and conditions about the tables inside. NOT EXISTS takes those that have none. A JOIN would make several lines of one customer. It stands alone or with AND.",
 ].join('\n')
 /** Only where the company has numbers that are made of several sources, or numbers of several tables. */
 const OVER_THINGS_RULES = [
@@ -56,7 +57,7 @@ const OVER_THINGS_RULES = [
   "- Each of these numbers has a day of its own. So write date_trunc('month') and during('last quarter') without a column. Two times beside each other: turnover FILTER (WHERE during('this year')) AS now, turnover FILTER (WHERE during('last year')) AS before, 100 * (now - before) / before AS growth. One without a day of its own counts all its rows, or those of a day that you name by its column, FILTER (WHERE during(that_column, 'last month')), with its table in FROM or JOIN. A time behind the FILTER of one number changes none of the others.",
   '- A line without a name holds what belongs to none of the others, such as the orders of a customer whom the other system does not know. Leave it in the answer, and say what it is.',
 ].join('\n')
-export const rulesFor = ({ isAcross, overThings, numbers }: Pick<Askable, 'isAcross' | 'overThings' | 'numbers'>): string => (isAcross === true ? `${QUERY_RULES.replace('No SELECT inside of another one, no WITH', 'No SELECT inside of another one except behind EXISTS, no WITH')}\n${ACROSS_RULES}${overThings && (overThings.numbers.some(({ number }) => number !== null) || new Set(numbers.map(({ table }) => table)).size > 1) ? `\n${OVER_THINGS_RULES}` : ''}` : QUERY_RULES)
+export const rulesFor = ({ isAcross, overThings, numbers }: Pick<Askable, 'isAcross' | 'overThings' | 'numbers'>): string => (isAcross === true ? `${QUERY_RULES.replace('only behind FROM, as below', 'only behind FROM and behind EXISTS, as below')}\n${ACROSS_RULES}${overThings && (overThings.numbers.some(({ number }) => number !== null) || new Set(numbers.map(({ table }) => table)).size > 1) ? `\n${OVER_THINGS_RULES}` : ''}` : QUERY_RULES)
 
 /** What stands in the instructions. */
 export interface TablesTold {

@@ -5,15 +5,16 @@
 import { startOf } from '../cut/index.ts'
 import { parseDay } from '../expr/dates.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
-import { allOf, type AskedNumber, columnOf, columnsIn, partsOf } from '../meanings/index.ts'
+import { allOf, type AskedNumber, columnOf, columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
 import type { Missing } from '../schema/missing.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { withTablesBeside } from './beside.ts'
 import { choiceIn, Choices, joined } from './choice.ts'
 import { dayIn } from './days.ts'
-import { parseQuery, type AskedExpr, type AskedQuery } from './parse.ts'
+import { parseQuery, type AskedExpr, type AskedQuery, type ParsedQuery } from './parse.ts'
 import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
+import { fieldAt, type OverLines, overLinesOf, splitOff } from './over-lines.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { aboutYear } from './business-year.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
@@ -129,6 +130,8 @@ export interface CheckedQuestion {
    * `['number', id, place]`, with its place in `asked`. Whoever writes queries refuses such a formula.
    */
   across?: AskedAcross
+  /** What is worked out of its lines, with `workOnLines` (over-lines.ts). Until then the columns are those that are asked for. Only where `overLines` is given. */
+  over?: OverLines
 }
 export interface AskedAcross {
   /** The same number stands here twice when it is asked for of other days, or of other rows. All of them have the same splits. */
@@ -147,6 +150,8 @@ export interface QuestionOptions {
   limit: number
   /** Nobody reads the lines: only how many there are is wanted. */
   isCounted?: boolean
+  /** Something may be worked out of the lines, and out of so many of them at most: a share of the whole, an average of the months. Whoever asks then goes through `workOnLines`. */
+  overLines?: number
 }
 
 /** The tables of a question and those that only choose among its rows. Each `as` is there once. */
@@ -166,7 +171,41 @@ const bare = (expr: unknown): string => JSON.stringify(expr, (key, value: unknow
 const isSame = (a: unknown, b: unknown): boolean => bare(a) === bare(b)
 
 export function checkQuestion(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
-  const parsed = parseQuery(text, { mayChoose: askable.isAcross === true })
+  if (options.overLines === undefined) return checkLines(text, parseQuery(text, { mayChoose: askable.isAcross === true }), askable, options)
+  const parsed = parseQuery(text, { mayChoose: askable.isAcross === true, mayWorkOn: true })
+  const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null
+  if (split === null) return checkLines(text, parsed, askable, options)
+  if ('problems' in split) return split
+  const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines })
+  if (!checked.ok) return checked
+  const { question } = checked
+  /** What may not be added up in a query may not be added up by a program either: a price, a code, or the amount of an order that stands there once for each of its lines. */
+  const mayAdd = (at: number): void => {
+    const { from } = question.columns[at]!
+    if (!('key' in from)) return
+    const key = question.keys[from.key]!
+    if (question.isGrouped) {
+      const field = key.kind === 'field' ? fieldAt(key.field, question.tables, askable.tables) : undefined
+      if (field && !rightsOf(field).includes('add_up')) throw new QueryError('not_allowed', `"${question.columns[at]!.title}" may not be added up: a sum of it means nothing.`, 0, text.length)
+      return
+    }
+    const item = split.query.items[at]!
+    const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, options)
+    if (!alone.ok) { const { code, message, from: begin, to } = alone.problems[0]!; throw new QueryError(code, message, begin, to) }
+  }
+  const over = orProblem(() => overLinesOf(split, question, askable, options.limit, mayAdd))
+  return 'problems' in over ? over : { ok: true, question: { ...question, over } }
+}
+function orProblem<T>(work: () => T): T | Extract<QuestionCheck, { ok: false }> {
+  try {
+    return work()
+  } catch (error) {
+    if (error instanceof QueryError) return { ok: false, problems: [error.problem] }
+    throw error
+  }
+}
+
+function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
   const slip = chosenByNothing(parsed.query)
   if (slip !== null) return { ok: false, problems: [slip] }

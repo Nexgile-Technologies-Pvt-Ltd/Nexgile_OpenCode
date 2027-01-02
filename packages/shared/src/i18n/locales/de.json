@@ -9476,6 +9476,8 @@
   "dataAnswer.says.orderedByAllDays": "Die Reihenfolge der Zeilen richtet sich nach allen Tagen: {{numbers}}. Nur was gezeigt wird, ist aus dem Zeitraum in der Frage.",
   "dataAnswer.says.orderedOnly": "Über alle Tage gezählt: {{numbers}}. Der Zeitraum in der Frage entscheidet nur über die Reihenfolge der Zeilen.",
   "dataAnswer.says.otherWay": "„{{number}}“ findet sein „{{of}}“ über {{links}}, wie die Unternehmenskarte sagt.",
+  "dataAnswer.says.outOfLines": "Anzahl der Zeilen, aus denen das errechnet ist: {{number}}.",
+  "dataAnswer.says.outOfLinesEach": "Errechnet aus je einem Wert für {{keys}}: {{number}}.",
   "dataAnswer.says.overToo": "„{{field}}“ von „{{of}}“ sagt, was nicht mehr da oder beendet ist. Hier zählt es mit.",
   "dataAnswer.says.ownNames": "Die Namen unter „{{field}}“ kommen aus „{{of}}“. „{{other}}“ von „{{where}}“ hat eigene Namen dafür, zum Beispiel {{names}}.",
   "dataAnswer.says.partOf": "Was „{{part}}“ über {{of}} sagt, steht hier nur für die Zeilen, die du dort sehen darfst. Für die anderen ist es leer.",

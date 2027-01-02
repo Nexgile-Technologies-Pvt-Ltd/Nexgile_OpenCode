@@ -9947,6 +9947,8 @@
   "dataAnswer.says.orderedByAllDays": "L’ordine delle righe dipende da tutti i giorni: {{numbers}}. Solo ciò che è mostrato è del periodo nella domanda.",
   "dataAnswer.says.orderedOnly": "Conteggio su tutti i giorni: {{numbers}}. Il periodo nella domanda decide solo l’ordine delle righe.",
   "dataAnswer.says.otherWay": "«{{number}}» trova il suo «{{of}}» su {{links}}, come dice la mappa aziendale.",
+  "dataAnswer.says.outOfLines": "Numero di righe da cui è calcolato: {{number}}.",
+  "dataAnswer.says.outOfLinesEach": "Calcolato da un valore per ogni {{keys}}: {{number}}.",
   "dataAnswer.says.overToo": "«{{field}}» di «{{of}}» dice quali non ci sono più o sono conclusi. Qui contano anche questi.",
   "dataAnswer.says.ownNames": "I nomi in «{{field}}» vengono da «{{of}}». «{{other}}» di «{{where}}» ha nomi propri per le stesse voci, per esempio {{names}}.",
   "dataAnswer.says.partOf": "Ciò che «{{part}}» dice su {{of}} qui vale solo per le righe che puoi vedere lì. Per le altre è vuoto.",

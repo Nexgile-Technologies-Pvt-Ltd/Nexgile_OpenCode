@@ -9947,6 +9947,8 @@
   "dataAnswer.says.orderedByAllDays": "L’ordre des lignes dépend de tous les jours : {{numbers}}. Seul ce qui est affiché est de la période de la question.",
   "dataAnswer.says.orderedOnly": "Compté sur tous les jours : {{numbers}}. La période de la question décide seulement de l’ordre des lignes.",
   "dataAnswer.says.otherWay": "« {{number}} » trouve son « {{of}} » via {{links}}, comme l’indique la carte de l’entreprise.",
+  "dataAnswer.says.outOfLines": "Nombre de lignes à partir desquelles ceci est calculé : {{number}}.",
+  "dataAnswer.says.outOfLinesEach": "Calculé à partir d’une valeur pour chaque {{keys}} : {{number}}.",
   "dataAnswer.says.overToo": "« {{field}} » de « {{of}} » dit lesquels sont partis ou terminés. Ici, ils comptent aussi.",
   "dataAnswer.says.ownNames": "Les noms sous « {{field}} » viennent de « {{of}} ». « {{other}} » de « {{where}} » a ses propres noms pour les mêmes éléments, par exemple {{names}}.",
   "dataAnswer.says.partOf": "Ce que « {{part}} » dit de {{of}} ne vaut ici que pour les lignes que vous pouvez y voir. Pour les autres, c’est vide.",

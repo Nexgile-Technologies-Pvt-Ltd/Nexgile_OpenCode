@@ -44,7 +44,7 @@ export const viewerNow = async (tx: OrgTx, userId: string): Promise<(Viewer & { 
 
 /** What a question over the map rests on, and the sources that are asked for it. Null: with this map it is no question. */
 export function restsOf(query: string, open: Pick<OpenMap, 'askable' | 'entries'>, now: number): { rests: CompanyMapKey[]; sources: string[] } | null {
-  const checked = checkQuestion(query, open.askable, { today: new Date(now).toISOString().slice(0, 10), limit: 100 })
+  const checked = checkQuestion(query, open.askable, { today: new Date(now).toISOString().slice(0, 10), limit: 100, overLines: 100 })
   if (!checked.ok) return null
   const objects = objectsOf(open.askable, checked.question)
   return { rests: restsOn(open, checked.question, objects.map(({ id }) => id)).map(({ kind, id }) => ({ kind, id })), sources: [...new Set(objects.map(({ connection }) => connection))].sort() }

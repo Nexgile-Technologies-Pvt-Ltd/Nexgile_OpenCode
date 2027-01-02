@@ -344,9 +344,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             const last = hasGiven ? [] : made.lines([])
             if (last.length > 0) await call.rowsInto!.take(last)
           }
-          const { output, notes } = made ? { output: asks!.part ? null : fitted(schema, answerOf(asks!, made, answer), 'the database'), notes: [...asks!.asks.notes, ...made.notes(answer.hides)] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
+          const said = made && !asks!.part ? answerOf(asks!, made, answer) : null
+          const { output, notes } = made ? { output: said && fitted(schema, said.output, 'the database'), notes: [...asks!.asks.notes, ...made.notes(answer.hides)] } : shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
           const upTo = made && !call.isForCheck ? await endingIn(asks!, found.reaches, (small) => askSmall(small, asks!, made!.described, found, { person, label, endsAt: end }, over.signal)) : []
-          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes, ...upTo], ...(used && { used }), ...sent }
+          return { kind: 'done', output, at: at.toISOString(), version: null, more: said?.more ?? answer.more, notes: [...notesAbout(operation ?? asks!, answer), ...notes, ...upTo], ...(used && { used }), ...sent }
         } catch (error) {
           if (!(error instanceof SqlFailure)) throw error
           // it was refused before it ran, or never arrived

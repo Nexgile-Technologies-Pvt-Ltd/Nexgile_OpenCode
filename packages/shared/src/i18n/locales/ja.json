@@ -9005,6 +9005,8 @@
   "dataAnswer.says.orderedByAllDays": "行の並び順は全期間の値で決まります: {{numbers}}。質問の期間に限られるのは、表示されている値だけです。",
   "dataAnswer.says.orderedOnly": "全期間の集計: {{numbers}}。質問の期間は、行の並び順を決めるためだけに使われます。",
   "dataAnswer.says.otherWay": "「{{number}}」は、会社マップのとおり {{links}} を経由して「{{of}}」を見つけます。",
+  "dataAnswer.says.outOfLines": "計算のもとになった行の数: {{number}}。",
+  "dataAnswer.says.outOfLinesEach": "{{keys}}ごとに 1 つの値から計算しています: {{number}} 件。",
   "dataAnswer.says.overToo": "「{{of}}」の「{{field}}」は、もうないものや終わったものを示します。ここではそれらも数えています。",
   "dataAnswer.says.ownNames": "「{{field}}」の名前は「{{of}}」のものです。「{{where}}」の「{{other}}」では、同じものに {{names}} などの別の名前が使われています。",
   "dataAnswer.says.partOf": "「{{part}}」が {{of}} について述べる内容は、ここで見える行だけが対象です。それ以外の行では空になります。",
