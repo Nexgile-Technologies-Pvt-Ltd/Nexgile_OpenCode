@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'bun:test'
 import { SqlFailure } from '@nexgile/agent-runtime/connectors/sql/alone'
-import { type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
+import { DataAnswerCard, type MapAnswer, type MapAskLine } from '@nexgile/platform-client'
 import { type GotByModel, type ModelSays, ScriptedChat } from '../../../../test/helpers/scripted-chat.ts'
 import { partInWords } from '../../../cowork/chat/data/words.ts'
 import type { RowsPart } from '../../../data-connections/ask.ts'
@@ -477,6 +477,33 @@ describe('a question over two systems', () => {
     model.reset(first([withMap({ query: 'SELECT sum(share) AS together FROM (SELECT region, 100 * turnover / sum(turnover) OVER () AS share FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY region ORDER BY share DESC LIMIT 2)' })]))
     expect((await ask('What share of our turnover do the two largest regions have together, in percent?')).answer!.card).toMatchObject({ kind: 'number', value: '100', unit: '%' })
     expect(model.asked).toHaveLength(1)
+  })
+
+  test('the days of the week have their own word in the card, for whoever writes their names (#2481)', async () => {
+    const weekday = (no: number) => new Date(Date.UTC(2026, no % 12, 15)).getUTCDay() || 7
+    const days = [...Map.groupBy(INVOICES, ({ no }) => weekday(no))].map(([at, all]) => [at, all.reduce((sum, { cents }) => sum + cents, 0)] as const).toSorted(([a, one], [b, other]) => other - one || a - b)
+    model.reset(first([withMap({ query: 'SELECT weekday() AS day, turnover GROUP BY 1 ORDER BY turnover DESC, 1', row: 'first', label_column: 'day', value_column: 'turnover', period: null })]))
+    const { card } = (await ask('On which day of the week do we have the most turnover?')).answer!
+    expect(card).toMatchObject({ value: euros(days[0]![1]), points: { of: 'weekday', labels: days.map(([at]) => String(at)), series: [{ values: days.map(([, n]) => euros(n)) }] } })
+    expect(DataAnswerCard.safeParse(card).error).toBeUndefined()
+  })
+
+  test('an average of one line, an average of something else, the newest for the oldest: the model is told each once (#2481)', async () => {
+    const ONE_YEAR = withMap({ query: "SELECT avg(turnover) AS average FROM (SELECT date_trunc('year') AS year, turnover FROM invoice GROUP BY 1)", period: null })
+    const EACH = withMap({ query: 'SELECT avg(turnover) AS average FROM (SELECT customer_no, turnover FROM invoice GROUP BY customer_no)', period: null })
+    model.reset(first([ONE_YEAR], [EACH]))
+    const buying = [...Map.groupBy(INVOICES, ({ customer }) => customer)].map(([, all]) => all.reduce((sum, { cents }) => sum + cents, 0))
+    expect((await ask('How much does a customer buy for on average?')).answer!.card).toMatchObject({ value: String(Number((buying.reduce((sum, one) => sum + one, 0) / buying.length / 100).toFixed(2))) })
+    expect(told()).toContain('The SELECT behind FROM gives one line alone')
+    // and it may stay with it
+    model.reset(first([ONE_YEAR], [ONE_YEAR]))
+    expect((await ask('How much do we make in a year on average?')).answer!.card).toMatchObject({ value: ALL })
+
+    // the largest invoice
+    const most = withMap({ query: 'SELECT turnover FROM invoice ORDER BY turnover DESC LIMIT 1', period: null })
+    model.reset(first([most], [withMap({ query: 'SELECT max(amount) AS most FROM invoice', no_check: 'One way.', period: null })]))
+    expect((await ask('What is our largest invoice worth?')).answer!.card).toMatchObject({ value: String(Math.max(...INVOICES.map(({ cents }) => cents)) / 100) })
+    expect(told()).toContain('without GROUP BY there is only one, with the number of all rows together')
   })
 
   test('one number was asked for and each region has one: the model is told once, and is free to stay with it', async () => {

@@ -11,6 +11,7 @@ import { everyTime } from './histories.ts'
 import { calledIn, insideAll } from './numbers.ts'
 import type { AskedExpr, AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
+import { outOfEach } from './scope.ts'
 import { placeOf, saysWhichRow } from './things.ts'
 import { forgottenCodes } from './forgotten-codes.ts'
 import { looksPast } from './looks-past.ts'
@@ -25,6 +26,20 @@ export function chosenByNothing({ having, groupBy }: AskedQuery): QueryProblem |
   return {
     code: 'not_allowed', from: having.from, to: having.to,
     message: 'HAVING chooses among groups, and without GROUP BY there is only one, of everything: it gives the total of all rows or nothing. To count only some rows, choose them in WHERE: a condition, or EXISTS (SELECT 1 FROM … WHERE …) for those with a row in another table. To choose groups, name them in GROUP BY.',
+  }
+}
+
+/**
+ * "The largest order?" as `SELECT turnover FROM order ORDER BY turnover DESC LIMIT 1`: one line with the turnover of all orders, which looks like that of the largest one. Null: there are lines to choose from, or
+ * nothing is chosen: `ORDER BY 1` alone changes nothing.
+ */
+export function sortedAlone({ orderBy, groupBy, limit }: AskedQuery, { isGrouped, keys, used }: CheckedQuestion, askable: Askable, mayWorkOn: boolean): QueryProblem | null {
+  const [first] = orderBy
+  if (first === undefined || (limit !== 1 && !orderBy.some(({ isDescending }) => isDescending)) || groupBy.length > 0 || !isGrouped || keys.length > 0) return null
+  const each = mayWorkOn && used.numbers[0] !== undefined ? outOfEach(askable, used.numbers[0], 'max') : ''
+  return {
+    code: 'not_allowed', from: first.expr.from, to: first.expr.to,
+    message: `ORDER BY chooses among lines, and without GROUP BY there is only one, with the number of all rows together. Name in GROUP BY what each line is of, such as the customer.${each === '' ? '' : ` The largest one of them all: ${each}, with the WHERE inside.`} Leave ORDER BY out when the number of all rows is meant.`,
   }
 }
 
@@ -188,9 +203,9 @@ function countedNumbers(question: CheckedQuestion, { tables, links }: Askable): 
 export const ONE_CURRENCY = 'Only amounts in'
 interface AddedUp { name: string; used: { table: Pick<AskableTable, 'id' | 'title'> } }
 /** The number of the company that adds up these amounts in all currencies, each changed into the same one. Null: it has none. */
-export function changedIn({ overThings }: Askable, { name, used }: AddedUp): { name: string; title: string; unit: string } | null {
+export function changedIn({ overThings }: Askable, { name, used }: AddedUp): { id: string; name: string; title: string; unit: string } | null {
   const found = overThings?.numbers.find(({ table, number, written }) => table === used.table.id && number?.currency != null && number.parts.some(({ with: changed }) => changed !== null) && written.formula.replace(/\s/g, '') === `sum(${name})`)
-  return found ? { name: found.name, title: found.title, unit: found.number!.currency! } : null
+  return found ? { id: found.id, name: found.name, title: found.title, unit: found.number!.currency! } : null
 }
 export function oneCurrency(askable: Askable, added: AddedUp, currency: string): string {
   const all = changedIn(askable, added)

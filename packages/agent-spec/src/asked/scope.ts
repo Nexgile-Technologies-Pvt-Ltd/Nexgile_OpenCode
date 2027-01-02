@@ -72,6 +72,8 @@ export class Scope {
   isCounted = false
   /** Of what was worked out of an amount with the tax or without it, and of one of which nobody has said it. */
   readonly unsaidTax = new Set<string>()
+  /** One number may be worked out of all lines, behind FROM. */
+  mayWorkOn = false
   /** So many tables of the query have a name already. */
   private readonly before: number
 
@@ -225,7 +227,8 @@ export class Scope {
     const hit = this.columnIfAny(table, name, spot)
     if (hit) return hit
     const number = table === null ? (this.numberNamed(name) ?? this.acrossNamed(name)) : null
-    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${number.name} > 1000. A condition over it stands in HAVING.${this.whom(number)}`, spot)
+    const each = this.mayWorkOn && number ? outOfEach(this.askable, number.id, 'max') : ''
+    if (number) return fail('not_allowed', `"${number.name}" is a number of the company and no column: it is worked out over the rows already. Write it alone, as in SELECT ${number.name}${number.table === null ? '' : ` FROM ${queryName(number.table)}`}, and never inside of sum() or another function. It is worked out for each line of GROUP BY, as in GROUP BY name HAVING ${number.name} > 1000. A condition over it stands in HAVING.${each === '' ? '' : ` One number out of each of them: ${each}, with the WHERE inside.`}${this.whom(number)}`, spot)
     const tables = table === null ? this.named : [this.usedNamed(table, spot)]
     const near = closest(name, tables.flatMap((one) => openColumns(one.table)))
     const elsewhere = this.askable.tables.filter((one) => !tables.some((used) => used.table === one) && openColumns(one).some((column) => wordOf(column) === wordOf(name)))
@@ -261,7 +264,7 @@ export class Scope {
     const { name } = column
     const can = rights.map((one) => CAN[one]).join(' and ')
     const what = { show: `The single values of "${name}" may not be shown`, group: `Nothing may be grouped by "${name}"`, add_up: `"${name}" may not be added up: a sum of it means nothing`, join: `Tables may not be brought together by "${name}"` }[right]
-    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : right === 'add_up' && hasAverage(this.askable, column.used.table, name) ? ` It has an average: avg(${name}).` : ''}`, spot)
+    return fail('not_allowed', `${what}. It may only ${can}.${right === 'group' ? this.insteadOf(column) : right === 'add_up' && hasAverage(this.askable, column.used.table, name) ? ` It has an average: avg(${name}).` : ''}${right === 'group' && this.mayWorkOn && rights.includes('show') ? ` For one number out of all of them it may: SELECT max(turnover) FROM (SELECT ${column.used.called}.${name}, turnover FROM … GROUP BY ${column.used.called}.${name}), also avg, median and count(*).` : ''}`, spot)
   }
 
   /** The average of a column: whoever may see each price may see the average price too, although a sum of prices means nothing (#2534). */
@@ -295,6 +298,16 @@ export function hasAverage({ links }: Pick<Askable, 'links'>, table: AskableTabl
   const isOfLink = links.some(({ from, to }) => [from, to].some((side) => side.table === table.id && side.fields.includes(name)))
   return rightsOf(table.fields[name]).includes('show') && !table.key.includes(name) && !isOfLink
 }
+
+/** One number out of each order, by the key of the table to which a number of the company belongs. Empty: the table has no key of one column, or nobody may see it. */
+export function outOfEach({ tables, overThings, numbers }: Askable, number: string, how: string): string {
+  const known = overThings?.numbers.find(({ id }) => id === number) ?? numbers.find(({ id }) => id === number)
+  const table = known && tables.find(({ id }) => id === known.table)
+  const key = table?.key.length === 1 ? table.key[0]! : null
+  if (!table || key === null || !['show', 'group'].some((right) => (rightsOf(table.fields[key]!) as readonly string[]).includes(right))) return ''
+  return `SELECT ${how}(${known.name}) FROM (SELECT ${key}, ${known.name} FROM ${table.name} GROUP BY ${key})`
+}
+
 const CAN: Readonly<Record<ColumnRight, string>> = { show: 'be shown', group: 'group the rows', add_up: 'be added up', join: 'join two tables' }
 export const refTo = (column: UsedColumn, { from, to }: Spot): Expr => ({ kind: 'reference', reference: { root: 'row', path: [column.path] }, from, to })
 export { listOf, wordOf }

@@ -2,7 +2,7 @@
 import type { MapAnswer } from '@nexgile/platform-client'
 import type { CompanyMapNumberOffer, CompanyMapNumberValue } from '@nexgile/platform-client/schemas/company-map-numbers'
 import { CSV_BEGIN, csvLines, csvNumber } from '@nexgile/shared/audit/csv'
-import { changeOf, checkOf, isSafe, lineName, numberInWords, otherOf, priceInWords, sizeInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, checkOf, isSafe, lineName, numberInWords, otherOf, priceInWords, sizeInWords, unitBeside, withNames } from '@nexgile/shared/databases/answer-words'
 import { type AnswerFrom, restsInWords, sourceInWords, sourcesIn } from '@nexgile/shared/databases/missing'
 import type { Tone } from '../screen/colors'
 import { clean, fit, lineWidth, pad, width, wrap, type Line, type Piece } from '../screen/text'
@@ -46,7 +46,7 @@ const line = (text: string): string => clean(text).replace(/\s+/g, ' ').trim()
 const copiesIn = (from: readonly AnswerFrom[]): Shown['copies'] => sourcesIn(from).flatMap(({ source, behind }) => (behind === undefined ? [] : [{ source, behind: behind === 'unknown' ? null : behind }]))
 
 export function ofCard(answer: MapAnswer, at: { organisation: string; as: string }): Shown {
-  const card = answer.card!
+  const card = withNames(answer.card!, 'en')
   const { points, look, check, counted = [] } = card
   const change = changeOf(card, 'en')
   const other = otherOf(card, 'en')

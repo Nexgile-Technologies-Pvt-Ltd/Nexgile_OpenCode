@@ -1952,7 +1952,7 @@ A number is worked out over an object that agents are not asked about, or a read
  examples: [DE, AT, CH, FR]
 ```
 
-- **The check says:** The query of the example "turnover-by-region" cannot be asked, so no agent is told about it. Nothing may be grouped by "region". It may only be shown.
+- **The check says:** The query of the example "turnover-by-region" cannot be asked, so no agent is told about it. Nothing may be grouped by "region". It may only be shown. For one number out of all of them it may: SELECT max(turnover) FROM (SELECT order.region, turnover FROM … GROUP BY order.region), also avg, median and count(\*).
 - **Repair:** Write a query in line 6 of ontology/examples/turnover-by-region.yaml that the tables and numbers of the map can answer now, or delete the file when nobody asks this any more.
 
 ### SAME_EXAMPLE

@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { COUNTS_BACK, LOOKED_IN_MORE } from '@nexgile/agent-spec/asked'
+import { COUNTS_BACK, LOOKED_IN_MORE, ofOneLine } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -43,7 +43,7 @@ import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, off
 import { isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows } from './since.ts'
 import { byCalendar } from './business-year.ts'
-import { oneForEach } from './one-for-each.ts'
+import { averageOfOther, oneForEach } from './one-for-each.ts'
 import { notYetCome, timeOfCard, timeOfNobody } from './time-before.ts'
 import { moneyNotCounted } from './money-asked.ts'
 import { countryInMap, countryOfNobody } from './countries.ts'
@@ -53,7 +53,7 @@ import * as asked from './store.ts'
 import { hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
-import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -412,6 +412,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfWorked = false
     let isToldOfEach = false
     let isToldOfTwice = false
+    let isToldOfSpan = false
+    let isToldOfAverage = false
+    let isToldOfOneLine = false
     let isToldOfOne = false
     let isToldOfGone = false
     let isToldOfTimes = false
@@ -945,6 +948,20 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfTwice = true
           hints.push(`${isTwice} When these numbers themselves are meant, count again as it is.`)
         }
+        const isTurned = isToldOfSpan ? null : turnedAround(look.question, query)
+        if (isTurned !== null) {
+          isToldOfSpan = true
+          hints.push(`What is ${isTurned === 'min' ? 'oldest or longest has the most days, and query takes min() of them, which is the newest or shortest one. Take max(days_between(…)).' : 'newest or shortest has the fewest days, and query takes max() of them, which is the oldest or longest one. Take min(days_between(…)).'} When that one is meant, count again as it is.`)
+        }
+        if (!isToldOfOneLine && ofOneLine(query, card.says ?? [])) {
+          isToldOfOneLine = true
+          hints.push("The SELECT behind FROM gives one line alone, so its average or median is that line itself. Group there by what there are many of: date_trunc('month') for an average month, the number of each customer or of each order for the average or the middle one of them. When there is only one, count again as it is.")
+        }
+        const average = isToldOfAverage ? null : averageOfOther(map!.text, map!.names, look.question, query, numbers)
+        if (average !== null) {
+          isToldOfAverage = true
+          hints.push(`The question asks what one ${average.each} has on average, and ${average.name} is an average for each ${average.of}. For each ${average.each}: SELECT avg(turnover) FROM (SELECT number_of_the_${average.each}, turnover FROM … WHERE … GROUP BY number_of_the_${average.each}), with the number that the average is made of and the column that says which ${average.each} it is, and not the name, which two can have. When the average for each ${average.of} is meant, count again as it is.`)
+        }
         const worked = isToldOfWorked ? null : notWorkedOut(look.question, query, numbers.flatMap((number) => [lineOf(map!.text, number) ?? [], map!.formulas?.get(number) ?? []].flat()))
         // for the average of the months there have to be months
         const isList = (card.points?.labels.length ?? 0) > 1 && worked === null && asksForOne(look.question)
@@ -1019,9 +1036,9 @@ const TRY_FIRST: Partial<Record<MapAskReason, string>> = {
 }
 /** What the question names and the query does not give. */
 const WORKED: Readonly<Record<WorkedOut, string>> = {
-  median: 'The question asks for the median, the one in the middle, and query has none. An average is another number. Of the rows: SELECT median(net_amount) FROM … WHERE …. Of what each customer, month or other line has: SELECT median(turnover) FROM (SELECT name, turnover FROM … GROUP BY name).',
+  median: 'The question asks for the median, the one in the middle, and query has none. An average is another number. Of the orders it is the median of what each order has, so the SELECT inside groups by the number of the order: SELECT median(turnover) FROM (SELECT order_no, turnover FROM … WHERE … GROUP BY order_no). The same with the number of each customer, or the month. Of a plain column: SELECT median(weight) FROM … WHERE ….',
   so_far: "The question asks for a sum that grows from line to line, and query gives each line by itself. All lines up to this one: SELECT date_trunc('month') AS month, sum(turnover) OVER (ORDER BY month) AS so_far FROM … WHERE … GROUP BY 1 ORDER BY 1.",
-  average: "The question asks for an average, and query gives sums or counts. Of the months, weeks, days or customers: SELECT avg(turnover) FROM (SELECT date_trunc('month') AS month, turnover FROM … WHERE … GROUP BY 1). Of the rows: avg(net_amount). With a number for each line the other way round: turnover / orders.",
+  average: "The question asks for an average, and query gives sums or counts. Of the months, weeks or days: SELECT avg(turnover) FROM (SELECT date_trunc('month') AS month, turnover FROM … WHERE … GROUP BY 1). Of the customers it is the same with the column that says which customer it is, and not with the name, which two can have. Of the rows: avg(net_amount). With a number for each line the other way round: turnover / orders.",
 }
 /** How a query says what the question says in digits. */
 const WRITTEN_AS = {

@@ -19,7 +19,7 @@ import { NotWritten } from '@nexgile/agent-ontology/questions'
 import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, forgottenCodes, inTitles, looksPast, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, type OverLines, tablesOfSums, timesWithoutLine, TooManyLines, withValues, workOnLines } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
-import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
+import { answerNumbers, firstQuestions, isAcross, MOST_GROUPS } from '@nexgile/data-across/numbers'
 import { neededWhole, type Plan, PLAN_LIMITS, type PlanPart, planQuestion, sayRights, tellPlan, tellPlans } from '@nexgile/data-across/plan'
 import { type NoPairs, type PartnersFound, runPlan, sayNoPairs } from '@nexgile/data-across/run'
 import { isDbUnavailable, type OrgTx, patiently } from '@nexgile/db'
@@ -611,7 +611,7 @@ const lowNames = (names: readonly string[]): Set<string> => new Set(names.map((n
 async function prepare(env: DataEnv, asking: AskingAcross, who: Viewer & { userId: string; manages: boolean }, map: OpenMap): Promise<Ready> {
   const { orgId, userId } = asking
   const { askable } = map
-  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax), isCounted: asking.isForCount === true, overLines: DATA_LIMITS.rowsMax }
+  const how = { today: (zone: string | null) => dayIn(env.now(), zone ?? 'UTC'), limit: asking.isForCount ? DATA_LIMITS.rowsMax : Math.min(asking.lines ?? DATA_DEFAULTS.rows, DATA_LIMITS.rowsMax), isCounted: asking.isForCount === true, overLines: MOST_GROUPS }
   const checked = checkQuestion(asking.question, askable, how)
   if (!checked.ok) {
     // it can name something that gives no answer since its source changed: that is no mistake in the question

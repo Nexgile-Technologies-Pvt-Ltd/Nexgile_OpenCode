@@ -20,8 +20,8 @@ import { aboutYear } from './business-year.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
-import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
-import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
+import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
+import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, ONE_CURRENCY, slipsIn, sortedAlone } from './slips.ts'
 import { withNamesInHaving, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { aboutTax, saysTax } from './tax.ts'
 import { inOwnWords } from './in-titles.ts'
@@ -151,7 +151,7 @@ export interface QuestionOptions {
   today: string | ((zone: string | null) => string)
   /** The most rows of an answer. */
   limit: number
-  /** Nobody reads the lines: only how many there are is wanted. */
+  /** Nobody reads the lines: only how many there are is wanted, or one number out of all of them. So a line can also stand for what may be shown and is no group, such as each order. */
   isCounted?: boolean
   /** Something may be worked out of the lines, and out of so many of them at most: a share of the whole, an average of the months. Whoever asks then goes through `workOnLines`. */
   overLines?: number
@@ -179,9 +179,11 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null
   if (split === null) return checkLines(text, parsed, askable, options)
   if ('problems' in split) return split
-  const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines })
+  const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines, ...(split.one !== null && { isCounted: true }) })
   if (!checked.ok) return checked
   const { question } = checked
+  /** What the query chooses that whoever reads the number has to hear of. */
+  const left = new Set<string>()
   /** What may not be added up in a query may not be added up by a program either: a price, a code, or the amount of an order that stands there once for each of its lines. */
   const mayAdd = (at: number, isSum: boolean): void => {
     const { from } = question.columns[at]!
@@ -196,13 +198,14 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
     const item = split.query.items[at]!
     const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: isSum ? 'sum' : 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, options)
     if (!alone.ok) { const { code, message, from: begin, to } = alone.problems[0]!; throw new QueryError(code, message, begin, to) }
+    for (const note of alone.question.notes) if (note.startsWith(ONE_CURRENCY)) left.add(note)
   }
   const unsaid = new Set<string>()
   const over = orProblem(() => overLinesOf(split, question, askable, options.limit, mayAdd, unsaid))
   if ('problems' in over) return over
   // what comes out has other names than the columns of the lines
   const ofLines = new Set(aboutTax(question.columns))
-  return { ok: true, question: { ...question, notes: [...question.notes.filter((note) => !ofLines.has(note)), ...unsaid, ...aboutTax((over.one ?? over.each?.columns ?? []).map(({ column }) => column))], over } }
+  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...aboutTax((over.one ?? over.each?.columns ?? []).map(({ column }) => column))])], over } }
 }
 function orProblem<T>(work: () => T): T | Extract<QuestionCheck, { ok: false }> {
   try {
@@ -223,6 +226,8 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote
   const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
   if (!checked.ok) return checked
+  const sorted = sortedAlone(query, checked.question, askable, options.overLines !== undefined)
+  if (sorted !== null) return { ok: false, problems: [sorted] }
   const misread = misreadIn(text, query, askable, options.overLines !== undefined)
   if (misread.length > 0) return { ok: false, problems: misread }
   const allDays = ofAllDays(checked.question, askable)
@@ -273,6 +278,7 @@ class Check {
     this.pushed = pushed
     this.scope = new Scope(askable)
     this.scope.isCounted = options.isCounted === true
+    this.scope.mayWorkOn = options.overLines !== undefined
     const { today } = options
     this.today = typeof today === 'string' ? () => today : () => today(this.scope.used[0]?.table.zone ?? null)
     this.rows = new Rows(this.scope, this.today, () => this.dayOfNumbers())
@@ -647,11 +653,14 @@ class Check {
         const dot = holder!.indexOf('.')
         const away = holder!.slice(dot + 1)
         const all = value.column ? changedIn(this.scope.askable, value.column) : null
-        if (away.includes('.')) this.fail('wrong_currency', `These amounts are in the currency that "${away}" names, and "${away.slice(0, away.indexOf('.'))}" does not stand in this query. Take ${all === null ? 'a number of the company that changes them' : `${all.name}, the number of the company that has them all, changed into ${all.unit}`}, or join this table and write WHERE ${away} = 'EUR', or GROUP BY ${away}.`, of)
+        // the largest and the middle one of all orders, each in the same currency
+        const each = all !== null && how !== 'sum' && this.scope.mayWorkOn ? outOfEach(this.scope.askable, all.id, how === 'average' ? 'median' : how) : ''
+        const byOne = each === '' ? '' : ` Of each one by itself: ${each}, with the WHERE inside; the same with avg, min and max.`
+        if (away.includes('.')) this.fail('wrong_currency', `These amounts are in the currency that "${away}" names, and "${away.slice(0, away.indexOf('.'))}" does not stand in this query. Take ${all === null ? 'a number of the company that changes them' : `${all.name}, the number of the company that has them all, changed into ${all.unit}`}, or join this table and write WHERE ${away} = 'EUR', or GROUP BY ${away}.${byOne}`, of)
         // another table of the query can have a column with this name too
         const { used, name } = this.columnAt(holder!)
         const written = this.scope.used.length > 1 ? `${used.called}.${name}` : name
-        this.fail('wrong_currency', `These amounts are in the currency that "${written}" names in each row, and two currencies are never added up. ${all === null ? 'Write' : `When all of them are meant, take ${all.name}, the number of the company that changes them into ${all.unit} first. For one currency alone, write`} WHERE ${written} = 'EUR', or GROUP BY ${written}.`, of)
+        this.fail('wrong_currency', `These amounts are in the currency that "${written}" names in each row, and two currencies are never added up. ${all === null ? 'Write' : `When all of them are meant, take ${all.name}, the number of the company that changes them into ${all.unit} first. For one currency alone, write`} WHERE ${written} = 'EUR', or GROUP BY ${written}.${byOne}`, of)
       }
       // whoever chooses one of them leaves the others out, and a sum says nothing of it by itself
       if (currency !== undefined && value.column) this.notes.add(oneCurrency(this.scope.askable, value.column, currency))

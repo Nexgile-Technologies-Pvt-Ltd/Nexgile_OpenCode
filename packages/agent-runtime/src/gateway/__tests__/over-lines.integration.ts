@@ -67,3 +67,30 @@ test('of more lines than the read lets through there is no number, of one system
   const { rows: ten } = await asked('olivia', 'select order_no, net_amount from order order by net_amount desc nulls last, order_no limit 10')
   expect(rows).toEqual([[shown(sumOf(ten), 2)]])
 })
+
+test('the days of the week and the months of every year, of one system and of two, as they are counted by hand out of the single days', async () => {
+  const days = (await asked('olivia', "select date_trunc('day', order_day) as day, turnover from order where during(order_day, 'last year') group by 1 order by 1")).rows
+  const together = (by: (day: Date) => number): Lines => {
+    const sums = new Map<number, number>()
+    for (const [day, value] of days) { const at = by(new Date(`${day!}T12:00:00Z`)); sums.set(at, (sums.get(at) ?? 0) + Math.round(Number(value ?? 0) * 100)) }
+    return [...sums].toSorted(([a], [b]) => a - b).map(([at, cents]) => [String(at), shown(cents / 100, 2)])
+  }
+  const WANTED = [['weekday', together((day) => day.getUTCDay() || 7)], ['month', together((day) => day.getUTCMonth() + 1)], ['quarter', together((day) => Math.floor(day.getUTCMonth() / 3) + 1)]] as const
+  expect(WANTED.map(([, { length }]) => length)).toEqual([7, 12, 4])
+  for (const [part, wanted] of WANTED) {
+    for (const from of ['order o', 'order o join customer c on o.customer = c.customer_no']) {
+      const query = `select ${part}(o.order_day) as part, turnover from ${from} where during(o.order_day, 'last year')${from === 'order o' ? '' : " and (c.segment is not null or c.segment is null)"} group by 1 order by 1`
+      expect([query, (await asked('olivia', query)).rows]).toEqual([query, wanted])
+    }
+  }
+  const { rows: weekend } = await asked('olivia', "select turnover from order where weekday(order_day) in (6, 7) and during(order_day, 'last year')")
+  expect(weekend).toEqual([[shown(sumOf(WANTED[0][1].slice(5)), 2)]])
+})
+
+test('the largest order is the worth of one of them, and a total that was sorted is refused with the way to it', async () => {
+  const { rows: [[, largest]] } = await asked('olivia', "select order_no, net_amount from order where during(order_day, 'last month') order by net_amount desc nulls last limit 1") as { rows: [[string, string]] }
+  const { rows } = await asked('olivia', "select max(turnover) as largest from (select order_no, turnover from order where during(order_day, 'last month') group by order_no)")
+  expect(rows).toEqual([[shown(Number(largest), 2)]])
+  const { result } = await w.ask('olivia', 'select turnover from order order by turnover desc limit 1')
+  expect(result).toMatchObject({ kind: 'refused', message: expect.stringContaining('without GROUP BY there is only one') })
+})

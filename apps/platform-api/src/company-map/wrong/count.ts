@@ -6,6 +6,7 @@ import type { MapText } from '@nexgile/agent-ontology/repairs'
 import { checkQuestion } from '@nexgile/agent-spec/asked'
 import type { OrgTx } from '@nexgile/db'
 import { type CompanyMapKey, type DataAnswerCard, DATA_LIMITS, type DataNoAnswer, type MapAnswer, type MapAskLine, type MapRightNumber } from '@nexgile/platform-client'
+import { namesOfLine } from '@nexgile/shared/databases/answer-words'
 import { memberNow } from '../../authz/own-roles.ts'
 import type { Standing } from '../../authz/policy.ts'
 import type { Viewer } from '../access.ts'
@@ -54,7 +55,7 @@ export function restsOf(query: string, open: Pick<OpenMap, 'askable' | 'entries'
 export function numberIn(card: DataAnswerCard, row: string | null): string | null {
   if (!card.points) return row === null || plain(row) === plain(card.period) ? card.value : null
   if (row === null) return card.points.labels.length === 1 ? (card.points.series[0]?.values[0] ?? null) : card.value
-  const at = card.points.labels.findIndex((label) => plain(label) === plain(row))
+  const at = card.points.labels.findIndex((label) => namesOfLine(label, card.points!.of).some((name) => plain(name) === plain(row)))
   return at < 0 || card.points.series.length !== 1 ? null : (card.points.series[0]!.values[at] ?? null)
 }
 export const isRight = (card: DataAnswerCard, { is, row }: MapRightNumber): boolean => isNumber(numberIn(card, row), card.unit, is)

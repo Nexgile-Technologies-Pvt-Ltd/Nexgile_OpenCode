@@ -92,6 +92,9 @@ describe('an answer as the text of a chat', () => {
     const text = answerText({ card: card({ period: 'in France' }), connection }, t)
     expect(text.split('\n\n')).toEqual(['**1,110 customers** (in France)', expect.stringMatching(/^company, shop\.customers · asked .* · Counted in two ways$/), '```sql\nselect 1\n```'])
   })
+  test('the days of the week have their names', () => {
+    expect(answerText({ card: card({ kind: 'rows', value: null, points: { of: 'weekday', labels: ['1', '7'], series: [{ name: '', values: ['10', '14'] }], isCut: false } }), connection }, t)).toContain('- Monday: 10\n- Sunday: 14')
+  })
   test('a line whose value is empty in the source has a name', () => {
     const text = answerText({ card: card({ kind: 'rows', value: null, points: { labels: ['East', ''], series: [{ name: '', values: ['10', '14'] }], isCut: false } }), connection }, t)
     expect(text).toContain('- East: 10\n- (empty): 14')

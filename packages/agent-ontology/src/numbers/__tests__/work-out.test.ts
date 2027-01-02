@@ -53,6 +53,16 @@ describe('a number over several sources', () => {
     const spans = await Promise.all((['year', 'quarter', 'month', 'week', 'day'] as const).map(async (day) => Object.keys((await of('turnover', { day })).values)))
     expect(spans).toEqual([['2026'], ['2026-Q4'], ['2026-10', '2026-11', '2026-12'], ['2026-W41', '2026-W44', '2026-W47', '2026-W52'], ['2026-10-05', '2026-10-31', '2026-11-01', '2026-11-20', '2026-12-24'].sort()].map((all) => all.sort()) as string[][])
   })
+  test('has the days of the week, and the months, the quarters and the days of a month of every year together', async () => {
+    const own = rows()
+    // a Monday and a Saturday of the year before, and the months of both years count together
+    own.order = [...own.order!, order('901', '1', '2025-10-06', 'done', 'web', 'EUR', '1000'), order('902', '1', '2025-11-01', 'done', 'web', 'EUR', '2000')]
+    const by = async (day: WantedOf['day']) => (await of('turnover', { day, rows: own })).values
+    expect(await by('weekday')).toEqual({ 1: '1100.10', 4: '7.77', 5: '50.00', 6: '2180.00', 7: '160.00' })
+    expect(await by('month_of_year')).toEqual({ 10: '1280.10', 11: '2210.00', 12: '7.77' })
+    expect(await by('quarter_of_year')).toEqual({ 4: '3497.87' })
+    expect(await by('day_of_month')).toEqual({ 1: '2160.00', 5: '100.10', 6: '1000.00', 20: '50.00', 24: '7.77', 31: '180.00' })
+  })
   test('has no days where the map knows of none that all of it share, whoever asks for them, and no source hears of it', async () => {
     const map = company()
     const memory = new Memory(map, rows())
@@ -354,6 +364,12 @@ describe('before a source begins', () => {
     // and a table without any row has begun nowhere: 0 is 0
     expect(await one(['2026-10-01', '2026-10-31'], { ...rows(), order: [] })).toMatchObject({ value: { why: null }, begins: [], first: ['order.ordered_on'] })
   })
+  test('all Mondays together have no last day, so nothing is said to come before the first row of a source', async () => {
+    const own = rows()
+    own.order = [order('1', '1', '2026-01-05', 'done', 'web', 'EUR', '1'), order('2', '1', '2026-01-06', 'done', 'web', 'EUR', '1')]
+    own.letter = [letter('1', '1', '1', 'late', '2026-03-02 10:00')]
+    expect((await all({ day: 'weekday', rows: own })).lines).toEqual({ 1: '1000', 2: '0' })
+  })
   test('the last day of every week is the one of the calendar', async () => {
     for (const first of ['2020-12-28', '2024-12-30', '2026-12-28', '2027-01-04', '2032-12-27']) {
       const own = rows()
@@ -376,6 +392,7 @@ describe('the second way to a number', () => {
     const memory = new Memory(map, rows())
     const [groups, whole] = [await workOut([turnover], [wanted], memory), await workOut([turnover], [wholeOf(wanted)], memory)]
     expect(notAddedUp(turnover, groups.lines.map(({ sums }) => sums[0]!), whole.lines[0]!.sums[0]!)).toEqual([])
+    for (const day of ['weekday', 'month_of_year', 'quarter_of_year', 'day_of_month'] as const) expect([day, notAddedUp(turnover, (await workOut([turnover], [{ ...wanted, day }], memory)).lines.map(({ sums }) => sums[0]!), whole.lines[0]!.sums[0]!)]).toEqual([day, []])
     groups.lines.pop()
     expect(notAddedUp(turnover, groups.lines.map(({ sums }) => sums[0]!), whole.lines[0]!.sums[0]!)).toEqual([{ sum: 'p0.0', groups: exactOf('490.10')!, whole: exactOf('497.87')! }])
   })

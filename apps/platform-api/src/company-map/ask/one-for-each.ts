@@ -3,6 +3,32 @@
  * are the same number for one value each, is a matter of a program. Pure.
  */
 
+import { wordsOf } from '@nexgile/agent-spec/asked'
+import { asksForAverage } from '@nexgile/shared/databases/model-words'
+import type { TableNames } from '../across/told.ts'
+import { isSame } from './named-in-map.ts'
+
+/** What there is one of in a question: "a customer", "per order", "jeder Kunde". */
+const ONE_OF = /(?<!\p{L})(?:an?|each|every|per|one|average|pro|je|jede[rsnm]?|eine?[rsnm]?|durchschnittliche[rsnm]?|une?|chaque|par|cada|una|por|ogni|een|elke?)\s+(\p{L}{3,})/giu
+/**
+ * "How much did a customer buy for on average?" answered with what an order is worth on average (#2481): that number of the company is an average, and one for each order. `told`: the lines of the map that the
+ * model was given. Null: nobody asks for an average, or the question speaks of one order too, or the query works something out with the number.
+ */
+export function averageOfOther(told: string, tables: readonly TableNames[], question: string, query: string, used: readonly string[]): { name: string; of: string; each: string } | null {
+  const [name, ...others] = used
+  if (name === undefined || others.length > 0 || !asksForAverage(question) || /\/|\bover\s*\(|\bfrom\s*\(/i.test(query)) return null
+  let [section, of] = ['', '']
+  for (const line of told.split('\n')) {
+    section = /^## ([\p{L}\p{N}_]+)/u.exec(line)?.[1] ?? section
+    if ((line.startsWith(`- ${name} `) || line.startsWith(`- ${name}:`)) && / It is [^.]*\) \/ count\(\)/.test(line)) of = section
+  }
+  const isCalled = ({ words }: TableNames, word: string): boolean => words.some((own) => { const all = wordsOf(own); return all.length === 1 && isSame(all[0]!, word) })
+  const [own, ones] = [tables.find((table) => table.name === of), [...question.matchAll(ONE_OF)].flatMap(([, word]) => wordsOf(word!))]
+  if (own === undefined || ones.some((word) => isCalled(own, word))) return null
+  const each = tables.find((table) => ones.some((word) => isCalled(table, word)))
+  return each ? { name, of, each: each.name } : null
+}
+
 /** What stands between SELECT and FROM, one for each column. Texts and brackets are whole. */
 function columnsOf(query: string): string[] {
   const columns: string[] = ['']

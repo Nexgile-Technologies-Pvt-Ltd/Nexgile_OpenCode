@@ -32,6 +32,19 @@ describe('the card', () => {
     expect(card(make({ labelColumn: 'week' }, source(['week', 'customers'], WEEKS), second(['n'], [['2847']]))).check).toMatchObject({ state: 'same', value: '2847' })
     expect(card(make({ labelColumn: 'week', row: 'first' }, source(['week', 'customers'], [...WEEKS].reverse()), second(['n'], [['2847']]))).change).toEqual({ percent: -10.6, value: '3184', label: 'W 52' })
   })
+  test('knows which of its lines are days of the week or months of every year, and a card from a file that says something else is none', () => {
+    const days = [['1', '10'], ['7', '4']]
+    const of = (kind: string, look: Partial<AnswerLook> = {}, rows: string[][] = days) => {
+      const asked = source(['day', ...(rows[0]!.length > 2 ? ['region'] : []), 'n'], rows)
+      return card(make({ labelColumn: 'day', valueColumn: 'n', row: 'all', because: 'x', ...look }, { ...asked, rows: { ...asked.rows, columns: asked.rows.columns.map((one) => (one.name === (look.seriesColumn ?? 'day') ? { ...one, kind } : one)) } }))
+    }
+    expect(of('weekday').points).toEqual({ of: 'weekday', labels: ['1', '7'], series: [{ name: '', values: ['10', '4'] }], isCut: false })
+    expect(['month_of_year', 'quarter_of_year', 'integer', 'day_of_month', 'text'].map((kind) => of(kind).points!.of)).toEqual(['month_of_year', 'quarter_of_year', undefined, undefined, undefined])
+    expect(of('weekday', { seriesColumn: 'region' }, [['2026-01', '1', '10'], ['2026-02', '1', '11']]).points).toMatchObject({ seriesOf: 'weekday', labels: ['2026-01', '2026-02'], series: [{ name: '1' }] })
+    const kept = JSON.parse(JSON.stringify(of('weekday')))
+    expect(cardOf(kept)).toEqual(kept)
+    for (const wrong of ['century', 1, null, 'toString']) expect(cardOf({ ...kept, points: { ...kept.points, of: wrong } })).toBeNull()
+  })
   test('keeps every digit, and a number alone has neither a chart nor a change', () => {
     const made = card(make({}, source(['total'], [['12345678901234567890.12']]), second(['total'], [['12345678901234567890.120']])))
     expect([made.value, made.points, made.change, made.check.state]).toEqual(['12345678901234567890.12', null, null, 'same'])

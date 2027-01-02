@@ -21,6 +21,11 @@ describe('the answer', () => {
     expect(plain(answerShown(card({ outsideMap: true }), [], shown()))).toEndWith('Not out of the company map: this was counted with a statement of its own.')
     expect(answerShown(card(), [], shown()).text).not.toContain('Not out of the company map')
   })
+  test('calls the days of the week by their names, in the list and in the chart', () => {
+    const message = answerShown(card({ kind: 'rows', value: null, points: { ...points(['10', '20', '30'], ['1', '2', '7']), of: 'weekday' } }), [], shown({ rows: 10 }))
+    expect(message.text).toContain('- Monday: **')
+    expect(JSON.stringify(message)).toContain('["Monday","Tuesday","Sunday"]')
+  })
   test('names the time once, also when the question names it already', () => {
     expect(answerShown(card({ question: 'Turnover of December 2026?', period: 'december 2026' }), [], shown()).text).toContain('\nTurnover of December 2026? Out of')
     expect(answerShown(card({ question: 'Turnover of last month?', period: 'December 2026' }), [], shown()).text).toContain('\nTurnover of last month, December 2026? Out of')

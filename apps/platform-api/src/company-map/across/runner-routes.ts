@@ -109,8 +109,8 @@ export function acrossRunnerHandlers(deps: AppDeps, env: DataEnv = dataEnv(deps)
   }
 }
 
-/** What a column has, in the words that the answer of one database has for it. A month or a week is a text, such as `2026-12`. */
-const KINDS: Readonly<Partial<Record<CheckedColumn['kind'], string>>> = { number: 'decimal', whole: 'integer', flag: 'boolean', time: 'moment', day: 'date', quarter_of_year: 'integer', month_of_year: 'integer', weekday: 'integer', day_of_month: 'integer' }
+/** What a column has, in the words that the answer of one database has for it. A month or a week is a text, such as `2026-12`. A day of the week keeps its own word, so that a card can write its name. */
+const KINDS: Readonly<Partial<Record<CheckedColumn['kind'], string>>> = { number: 'decimal', whole: 'integer', flag: 'boolean', time: 'moment', day: 'date', quarter_of_year: 'quarter_of_year', month_of_year: 'month_of_year', weekday: 'weekday', day_of_month: 'integer' }
 
 /** The answer without what was sent to a source, and with the sums of each part as the person sees them on the page. */
 export function answerFor({ question, answer }: AskedAcross, { userId, manages }: { userId: string; manages: boolean }): Extract<RunnerDataAcrossLine, { line: 'answer' }>['answer'] {

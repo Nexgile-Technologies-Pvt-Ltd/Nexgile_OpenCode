@@ -127,6 +127,10 @@ describe('for a person', () => {
     expect(jsonOf(ofToken).copies).toEqual([{ source: 'CRM', behind_seconds: 90 }])
   })
 
+  it('calls the days of the week by their names', () => {
+    const shown = shownOf({ kind: 'rows', value: null, points: { of: 'weekday', labels: ['1', '7'], series: [{ name: '', values: ['10', '14'] }], isCut: false } })
+    expect(shown.table!.rows.map(({ of }) => of)).toEqual([['Monday'], ['Sunday']])
+  })
   it('obeys nothing that stands in a name', () => {
     const bad = `${LINK}${WIPE}\r\n\u202eevil`
     const shown = ofCard(madeUpAnswer({ card: madeUpCard({

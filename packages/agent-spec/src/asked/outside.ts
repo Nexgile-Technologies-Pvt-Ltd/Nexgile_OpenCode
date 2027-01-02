@@ -79,7 +79,11 @@ export function textsIn(scope: Scope, where: AskedExpr | null): Map<string, stri
 }
 
 /** The ways to write the month of a day as a text. */
-const PATTERNS: Readonly<Record<string, DayPart>> = { 'yyyy-mm': 'month', '%y-%m': 'month', yyyy: 'year', '%y': 'year', 'yyyy-mm-dd': 'day', '%y-%m-%d': 'day', 'yyyy-"q"q': 'quarter', 'yyyy-q': 'quarter' }
+const PATTERNS: Readonly<Record<string, DayPart>> = { 'yyyy-mm': 'month', '%y-%m': 'month', yyyy: 'year', '%y': 'year', 'yyyy-mm-dd': 'day', '%y-%m-%d': 'day', 'yyyy-"q"q': 'quarter', 'yyyy-q': 'quarter',
+  day: 'weekday', fmday: 'weekday', dy: 'weekday', '%a': 'weekday', month: 'month_of_year', fmmonth: 'month_of_year', mon: 'month_of_year', mm: 'month_of_year', '%m': 'month_of_year', '%b': 'month_of_year',
+}
+/** The answer writes the names itself, in the language of the reader. */
+const NAMES_OF: Readonly<Record<string, DayPart>> = { dayname: 'weekday', monthname: 'month_of_year' }
 const TO_TEXT = new Set(['to_char', 'date_format', 'format_date', 'strftime', 'format', 'to_varchar'])
 const PART_OF: Readonly<Record<string, DayPart>> = { year_of: 'year', quarter_of: 'quarter_of_year', month_of: 'month_of_year', day_of: 'day_of_month', weekday_of: 'weekday' }
 
@@ -92,6 +96,7 @@ export function dayPartOf(rows: Rows, expr: AskedExpr): { part: DayPart; column:
   if (name === 'date' && args.length === 1) return { part: 'day', column: rows.dayColumn(args[0]!) }
   if (name === 'week' && args.length === 1) return fail('not_allowed', 'A week without its year means several weeks. Write date_trunc(\'week\', order_day).', expr)
   if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return { part: PART_OF[DAY_PARTS[name]!]!, column: rows.dayColumn(args[0]!) }
+  if (Object.hasOwn(NAMES_OF, name) && args.length === 1) return { part: NAMES_OF[name]!, column: rows.dayColumn(args[0]!) }
   if (TO_TEXT.has(name) && args.length === 2) {
     const [of, pattern] = args[0]!.kind === 'text' ? [args[1]!, args[0]!] : [args[0]!, args[1]!]
     const part = pattern.kind === 'text' && Object.hasOwn(PATTERNS, pattern.value.toLowerCase()) ? PATTERNS[pattern.value.toLowerCase()]! : null
@@ -99,6 +104,9 @@ export function dayPartOf(rows: Rows, expr: AskedExpr): { part: DayPart; column:
   }
   return null
 }
+
+/** `weekday()`, as `date_trunc('month')` without a column: of the day by which each number counts. Null: it is none of them. */
+export const partOfOwnDay = (expr: AskedExpr): DayPart | null => (expr.kind === 'call' && expr.args.length === 0 && Object.hasOwn(DAY_PARTS, expr.name) ? PART_OF[DAY_PARTS[expr.name]!]! : null)
 
 /** Of a rule about rows, so that it fits into a note. */
 const LONGEST_RULE = 400

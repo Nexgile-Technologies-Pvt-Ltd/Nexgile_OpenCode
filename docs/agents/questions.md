@@ -434,7 +434,7 @@ group by 1 order by 1
 | `during('last month')`, `during(shipped_day, 'this year', 'last year')` | the days that the program works out from today, in the time zone of the table. One or several times |
 | `during(shipped_day, 'last 90 days')`, `during(shipped_day, 'last 90 days to date')` | the 90 whole days that end yesterday, and the 90 days that end with today |
 | `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
-| `year(…)`, `quarter(…)`, `month(…)`, `day(…)`, `weekday(…)` | a group for each of these numbers: every January together |
+| `weekday(…)`, `month(…)`, `quarter(…)`, `day(…)`, `year(…)` | a group for each of these numbers: all Mondays together, every January together. See [days of the week](#days-of-the-week-and-months-of-every-year) |
 | `days_between(opened, closed)` | whole days |
 | `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
@@ -468,6 +468,7 @@ select date_trunc('month', order_day) as month, sum(turnover) over (order by mon
 select avg(turnover) from (select date_trunc('month', order_day) as month, turnover from order group by 1)
 select sum(share) from (select customer, 100 * turnover / sum(turnover) over () as share from order group by customer order by share desc limit 10)
 select median(net_amount) from order
+select max(turnover) from (select order_no, turnover from order group by order_no)
 ```
 
 | In a query | What it does |
@@ -482,7 +483,26 @@ select median(net_amount) from order
 - **What may not be added up is not added up here either**: averages, the customers of two months, amounts in several currencies. Shares of all lines may be: together they are 100 %.
 - **A month without an order has no line**, so it is in no average. The answer names the months that are missing.
 - The answer says what its number is made of: "Worked out of 12 lines, one for each "month"."
+- **The largest order** is one number out of all orders, so the key of the order may stand inside also where it may only be shown. `select turnover from order order by turnover desc limit 1` would be the turnover of all orders
+  together, so it is refused with the way to write it. In the cloud product one number can come out of up to 50,000 lines, in an agent out of as many as its read lets through.
 - Other functions over a window, such as `row_number`, `rank` and `lag`, are refused. For the first ones, sort and take `limit`. For a change, ask for both times in one line: `turnover filter (where during('this year'))`.
+
+### Days of the week, and months of every year
+
+"On which day of the week do we sell the most?" puts all Mondays together, and "which month is the strongest, over all years?" every December:
+
+```sql
+select weekday(order_day), turnover from order group by 1 order by 1
+select month(order_day), sum(net_amount) from order group by 1
+select turnover from order where weekday(order_day) in (6, 7)
+select weekday(), turnover where during('2026') group by 1
+```
+
+- **Monday is 1 and Sunday is 7**, in every kind of database. They count differently among themselves: in one of them Sunday is 0, in another one 1. So `dow` and `dayofweek` are refused in a condition, with the number to write.
+- **People read names**: a list, a chart and a sentence say "Monday" and "January" in the language of the reader, and a program gets the number.
+- **A number of the company** has days of its own, so the function stands without a column: `weekday()`, `month()`, `quarter()`, `day()`.
+- A comparison with the time before, such as growth against the month before, has no meaning for all Januaries together and is refused.
+- `to_char(order_day, 'Day')`, `dayname(order_day)` and `monthname(order_day)` are understood as the same groups.
 
 ### A year that does not begin in January
 

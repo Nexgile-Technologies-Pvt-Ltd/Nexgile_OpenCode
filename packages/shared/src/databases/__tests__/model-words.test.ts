@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, shown, splitNotIn, thisOneIn, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, shown, splitNotIn, thisOneIn, turnedAround, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -222,5 +222,20 @@ describe('a year in a name that the statement gives itself chooses no days', () 
   test('the time below the number comes from no such name either', () => {
     const statement = 'select sum(amount) as turnover_2022 from orders'
     expect(shown('2022', 120, 'time', new Known().add('Turnover?', daysIn(statement)))).toBeNull()
+  })
+})
+
+describe('the oldest one', () => {
+  const AGE = (how: string) => `SELECT ${how}(days_between(invoiced_on, today())) FROM invoice WHERE is_missing(paid_on)`
+  test('has the most days and not the fewest', () => {
+    for (const question of ['How many days old is our oldest unpaid invoice?', 'How long is the longest open claim open?', 'Wie viele Tage alt ist unsere älteste offene Rechnung?', 'Quelle est la plus ancienne facture impayée, en jours ?', '¿Cuántos días tiene la factura más antigua?', 'Quanti giorni ha la fattura più vecchia?']) {
+      expect([question, turnedAround(question, AGE('min')), turnedAround(question, AGE('max'))]).toEqual([question, 'min', null])
+    }
+    for (const question of ['How many days old is our newest invoice?', 'What was the shortest time to a payment?', 'Wie alt ist die jüngste Rechnung?']) expect([question, turnedAround(question, AGE('max')), turnedAround(question, AGE('min'))]).toEqual([question, 'max', null])
+  })
+  test('is left alone where the day itself is asked, where both stand there, and where nobody says which', () => {
+    const OLDEST = 'How many days old is our oldest unpaid invoice?'
+    for (const query of ['SELECT min(invoiced_on) FROM invoice', 'SELECT min(days_between(a, b)), max(days_between(a, b)) FROM invoice', 'SELECT avg(days_between(a, b)) FROM invoice', '']) expect([query, turnedAround(OLDEST, query)]).toEqual([query, null])
+    for (const question of ['How many days did a payment take at least?', 'What are the longest and the shortest time to a payment?', '']) expect([question, turnedAround(question, AGE('min'))]).toEqual([question, null])
   })
 })

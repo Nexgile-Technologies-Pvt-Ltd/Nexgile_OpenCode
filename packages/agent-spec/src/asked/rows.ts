@@ -31,6 +31,11 @@ export interface RowValue {
 }
 /** Functions of a day that give a number, as they are called in the trees. */
 export const DAY_PARTS: Readonly<Record<string, string>> = { year: 'year_of', quarter: 'quarter_of', month: 'month_of', day: 'day_of', dayofmonth: 'day_of', day_of_month: 'day_of', dow: 'weekday_of', isodow: 'weekday_of', weekday: 'weekday_of', dayofweek: 'weekday_of', dayofweekiso: 'weekday_of' }
+/** The last one of each: a comparison with a number that is none of them finds nothing, or everything. */
+const LAST_PART: Readonly<Record<string, number>> = { quarter_of: 4, month_of: 12, day_of: 31, weekday_of: 7 }
+const WEEKDAYS = 'weekday(…) counts from Monday, which is 1, to Sunday, which is 7'
+/** Their first day is a Sunday or a Monday, and it is 0 or 1, as the maker of each database likes. */
+const OTHER_WEEKDAYS = new Set(['dow', 'dayofweek'])
 const SAME_CASE = new Set(['lower', 'upper', 'trim', 'btrim', 'ltrim', 'rtrim', 'lcase', 'ucase', 'initcap'])
 /** TRUE and FALSE, as people write them too. */
 const YES_NO: ReadonlyMap<string, boolean> = new Map([['true', true], ['yes', true], ['1', true], ['false', false], ['no', false], ['0', false]])
@@ -284,7 +289,9 @@ export class Rows {
     const { column } = value
     const words = given.kind === 'text' && column ? this.valuesOf(column, given.value, given) : null
     if (words) return this.oneOf(op, value, words.map((one) => number(String(one), given)), spot)
+    const part = value.expr.kind === 'call' ? LAST_PART[value.expr.name] : undefined
     const digits = given.kind === 'number' ? given.value : given.kind === 'text' && /^-?\d{1,18}(?:\.\d{1,9})?$/.test(given.value.trim()) ? given.value.trim() : null
+    if (part !== undefined && (digits === null || Number(digits) < 1 || Number(digits) > part)) return this.fail('never_equal', `${part === 7 ? WEEKDAYS : `This counts from 1 to ${part}`}. Write one of these numbers beside it.`, given)
     if (digits === null) return this.fail('wrong_type', `${column ? `"${column.name}"` : 'This'} is a number. Write a number beside it, without quotes.`, given)
     if (value.type.is === 'number' && value.type.money?.currency === null) this.oneCurrency(value.type.money, given)
     // year(order_day) = 2026: the days of that year, which an index finds
@@ -448,6 +455,8 @@ export class Rows {
   private function(expr: Extract<AskedExpr, { kind: 'call' }>): RowValue {
     const { name, args } = expr
     const whole = (made: Expr): RowValue => ({ type: { is: 'number', isWhole: true, money: null, tax: null }, expr: made, column: null })
+    if (OTHER_WEEKDAYS.has(name) && args.length === 1) return this.fail('not_allowed', `"${name}" begins with another day in each database. ${WEEKDAYS}: write weekday(${args[0]!.kind === 'name' ? args[0]!.name : '…'}), and weekday(…) >= 6 for the weekend.`, expr)
+    if (name === 'dayname' || name === 'monthname') return this.fail('not_allowed', `Write a number in place of the name. ${name === 'dayname' ? WEEKDAYS : 'month(…) counts from 1 to 12'}.`, expr)
     if (Object.hasOwn(DAY_PARTS, name) && args.length === 1) return whole(call(DAY_PARTS[name]!, [refTo(this.dayColumn(args[0]!), expr)], expr))
     if (SAME_CASE.has(name) && args.length === 1) {
       const value = this.value(args[0]!)

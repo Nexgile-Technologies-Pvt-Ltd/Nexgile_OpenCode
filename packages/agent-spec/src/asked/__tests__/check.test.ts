@@ -538,9 +538,19 @@ describe('groups and order', () => {
     expect([asked('select region from order', ASKABLE, TODAY, 100).limit, asked('select region from order limit 7', ASKABLE, TODAY, 100).limit, asked('select region from order limit 5000', ASKABLE, TODAY, 100).limit]).toEqual([100, 7, 100])
   })
 
+  test('a day of the week is a number from Monday on, whatever the database of somebody begins with', () => {
+    const where = (text: string) => { const found = checkQuestion(`select count(*) from order where ${text}`, ASKABLE, { today: TODAY, limit: 100 }); return found.ok ? 'asked' : found.problems.map(({ message }) => message).join('\n') }
+    for (const text of ['weekday(order_day) = 1', 'weekday(order_day) >= 6', 'weekday(order_day) in (6, 7)', 'extract(isodow from order_day) = 7', 'month(order_day) = 12', 'day(order_day) = 31', 'quarter(order_day) between 1 and 4', 'year(order_day) = 2026']) expect([text, where(text)]).toEqual([text, 'asked'])
+    for (const text of ['weekday(order_day) = 0', 'weekday(order_day) in (0, 6)', 'weekday(order_day) < 0', 'weekday(order_day) between 0 and 4', "weekday(order_day) = 'Monday'"]) expect([text, where(text)]).toEqual([text, 'weekday(…) counts from Monday, which is 1, to Sunday, which is 7. Write one of these numbers beside it.'])
+    for (const text of ['month(order_day) = 0', 'month(order_day) = 13']) expect([text, where(text)]).toEqual([text, 'This counts from 1 to 12. Write one of these numbers beside it.'])
+    // in PostgreSQL 0 is Sunday, in MySQL 1 is, and in Snowflake it is a setting
+    for (const text of ['extract(dow from order_day) = 1', 'dayofweek(order_day) in (1, 7)']) expect([text, where(text)]).toEqual([text, expect.stringContaining('begins with another day in each database. weekday(…) counts from Monday, which is 1, to Sunday, which is 7: write weekday(order_day)')])
+    expect(where("dayname(order_day) = 'Monday'")).toBe('Write a number in place of the name. weekday(…) counts from Monday, which is 1, to Sunday, which is 7.')
+  })
   test('parts of a day', () => {
     const keys = (text: string) => asked(`select ${text}, count(*) from order group by 1`).keys
-    for (const [text, part] of [["to_char(order_day, 'YYYY-MM')", 'month'], ["date_format(order_day, '%Y-%m')", 'month'], ['year(order_day)', 'year'], ['extract(month from order_day)', 'month_of_year'], ['weekday(order_day)', 'weekday'], ['date(order_day)', 'day'], ["date_trunc('week', order_day)", 'week'], ['order_day', 'day'], ['quarter(order_day)', 'quarter_of_year']] as const) expect([text, keys(text)]).toEqual([text, [{ kind: 'part', part, field: 't0.order_day' }]])
+    for (const [text, part] of [["to_char(order_day, 'YYYY-MM')", 'month'], ["date_format(order_day, '%Y-%m')", 'month'], ['year(order_day)', 'year'], ['extract(month from order_day)', 'month_of_year'], ['weekday(order_day)', 'weekday'], ['date(order_day)', 'day'], ["date_trunc('week', order_day)", 'week'], ['order_day', 'day'], ['quarter(order_day)', 'quarter_of_year'],
+      ["to_char(order_day, 'FMDay')", 'weekday'], ['dayname(order_day)', 'weekday'], ['extract(dow from order_day)', 'weekday'], ["date_format(order_day, '%a')", 'weekday'], ['monthname(order_day)', 'month_of_year'], ["to_char(order_day, 'Month')", 'month_of_year'], ["to_char(order_day, 'MM')", 'month_of_year']] as const) expect([text, keys(text)]).toEqual([text, [{ kind: 'part', part, field: 't0.order_day' }]])
   })
 })
 

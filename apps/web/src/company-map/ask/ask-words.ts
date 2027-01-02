@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import { MAP_ASK_LIMITS, type MapAnswer } from '@nexgile/platform-client'
 import type { AnswerCard } from '@nexgile/shared/databases/answer'
-import { checkOf, lineName, numberInWords } from '@nexgile/shared/databases/answer-words'
+import { checkOf, lineName, numberInWords, withNames } from '@nexgile/shared/databases/answer-words'
 import { restsInWords, sourceInWords, sourcesIn } from '@nexgile/shared/databases/missing'
 import { numberWords as inWords, warningsOf } from '@/components/company-map/asked-words'
 import { activeLanguage, formatDateTime } from '../../format'
@@ -37,8 +37,9 @@ const plain = (text: string): string => text.replace(/\s+/g, ' ').trim().replace
  * An answer as the text of a chat (Go on in Cowork): the number with what is missing in it, when it was asked and of what, whether two ways agreed, and the statement, so that a chat can go on from
  * there. A name or a word of a source is text in it, and never a sign of Markdown.
  */
-export function answerText({ card, connection }: Pick<MapAnswer, 'card' | 'connection'>, t: TFunction): string {
-  if (!card) return ''
+export function answerText({ card: asKept, connection }: Pick<MapAnswer, 'card' | 'connection'>, t: TFunction): string {
+  if (!asKept) return ''
+  const card = withNames(asKept, activeLanguage())
   const number = numberWords(card)
   const checked = checkOf(card.check, activeLanguage())
   const { below } = restsInWords(card, activeLanguage(), (key, values) => t(key, values))

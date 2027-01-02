@@ -15,6 +15,7 @@ import { insideAll } from './numbers.ts'
 import { digitsOf, isZero } from './outside.ts'
 import { type AskedExpr, type AskedItem, type AskedQuery, MAX_ITEMS } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
+import { outOfEach } from './scope.ts'
 import { saysTax } from './tax.ts'
 
 export type LineHow = HowMade | 'median'
@@ -136,10 +137,11 @@ function howOf({ name, isDistinct, of, ...spot }: Pick<Extract<AskedExpr, { kind
 /** Of a column of the lines what has to be known before something is made of it. `mayAdd` throws when the map says that a sum of it means nothing. */
 interface Cell { column: CheckedColumn; adds: boolean; isMixed: boolean; tax: TaxOf | null; mayAdd(isSum: boolean): void }
 /** The columns that come out, when the lines are those of this question. Throws what does not go together. `limit`: the most lines of an answer. `notes`: what whoever reads the answer has to know of it. */
-export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Pick<Askable, 'tables'>, limit: number, mayAdd: (at: number, isSum: boolean) => void, notes: Set<string>): OverLines {
+export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Askable, limit: number, mayAdd: (at: number, isSum: boolean) => void, notes: Set<string>): OverLines {
   const cells = question.columns.map((column, at): Cell => ({ column, adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), tax: taxIn(column, question), mayAdd: (isSum) => mayAdd(at, isSum) }))
+  const ofEach = question.used.numbers[0] === undefined ? '' : outOfEach(askable, question.used.numbers[0], 'median')
   const lines = (spot: Spot): void => {
-    if (question.isGrouped && question.keys.length === 0) fail('not_allowed', 'The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for.', spot)
+    if (question.isGrouped && question.keys.length === 0) fail('not_allowed', `The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for${ofEach === '' ? '.' : `, such as ${ofEach}, with the WHERE inside.`}`, spot)
   }
   const beside = each && {
     columns: each.items.map((item): LineColumn => {
@@ -245,7 +247,9 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
     switch (one.is) {
       case 'number': return { kind: one.value.includes('.') ? 'number' : 'whole', unit: null, tax: null }
       case 'cell': {
-        const { column: { title: its, kind, unit }, isMixed, tax } = cells[one.at]!
+        const { column: { title: its, kind, unit }, isMixed, mayAdd, tax } = cells[one.at]!
+        // it names the number of the company that changes them, where there is one
+        if (isMixed) mayAdd(false)
         if (isMixed) return fail('wrong_currency', `The amounts of "${its}" are in different currencies, and nothing is converted. Choose one currency in WHERE.`, spot)
         return { kind, unit, tax }
       }
@@ -303,7 +307,7 @@ const isShare = ({ left, right }: Extract<LineFormula, { is: 'math' }>): boolean
 /** There are more lines than one question may take, so what is made of them would be wrong. */
 export class TooManyLines extends Error {
   override readonly name = 'TooManyLines'
-  constructor(lines: number) { super(`This is worked out of all lines of the query, and there are more than ${lines} of them. Take a shorter time or larger groups, such as months in place of days.`) }
+  constructor(lines: number) { super(`This is worked out of all lines of the query, and there are more than ${lines.toLocaleString('en-US')} of them. Take a shorter time or larger groups, such as months in place of days.`) }
 }
 export interface WorkedOn { question: CheckedQuestion; rows: Array<Array<string | null>>; more: boolean; notes: string[] }
 
@@ -331,6 +335,8 @@ export function workOnLines(question: CheckedQuestion, lines: readonly AnswerLin
 }
 /** With this begins the note of a number that is made of the lines of a query. */
 export const OUT_OF_LINES = 'Worked out of'
+/** The average and the middle one of a single line are that line, which looks like an average of many. */
+export const ofOneLine = (query: string, notes: readonly string[]): boolean => notes.some((note) => /^Worked out of 1 line[,.]/.test(note)) && /\b(?:avg|median|percentile_cont)\s*\(/i.test(query)
 function keysOf({ columns, isGrouped }: CheckedQuestion): string {
   const keys = isGrouped ? columns.flatMap(({ title, from }) => ('key' in from ? [`"${title}"`] : [])) : []
   return keys.length === 0 ? '' : `, one for each ${keys.join(' and ')}`

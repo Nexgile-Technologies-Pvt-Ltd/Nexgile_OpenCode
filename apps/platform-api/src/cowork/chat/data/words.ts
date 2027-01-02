@@ -8,7 +8,7 @@ import { type Button, type Chart, CHART_LIMITS, type Message, plain } from '@nex
 import type { DataAnswerCard, DataNoAnswer, MapAnswer, MapAskReason } from '@nexgile/platform-client'
 import { OWN_ROWS } from '@nexgile/shared/databases/answer'
 import { isKnownNote } from '@nexgile/shared/databases/answer-notes'
-import { changeOf, EMPTY_LINE, isInTime, isSafe, unitBeside } from '@nexgile/shared/databases/answer-words'
+import { changeOf, EMPTY_LINE, isInTime, isSafe, unitBeside, withNames } from '@nexgile/shared/databases/answer-words'
 import { insteadInWords } from '@nexgile/shared/databases/missing'
 import type { RowsPart } from '../../../data-connections/ask.ts'
 import { checkInWords, restsSaid, rowsOf, said, timeIn, withUnit } from '../../../data-connections/answer-says.ts'
@@ -184,7 +184,8 @@ export function chartIn({ points, question, unit }: Pick<DataAnswerCard, 'points
 const meButton = (id: string): Button => ({ label: ME_LABEL, choice: `dme:${id}` })
 const openButton = (link: string): Button => ({ label: 'Open', link })
 
-export function answerShown(card: DataAnswerCard, part: readonly RowsPart[], { id, agent, to, link, timeZone, aside, isLess, rows: most }: Shown): Message {
+export function answerShown(asKept: DataAnswerCard, part: readonly RowsPart[], { id, agent, to, link, timeZone, aside, isLess, rows: most }: Shown): Message {
+  const card = withNames(asKept, 'en')
   const change = changeOf(card, 'en')
   const chart = chartIn(card, card.look?.row ?? (card.kind === 'rows' ? 'all' : 'last'))
   const { rows, more } = card.kind === 'rows' ? rowsOf(card, most) : { rows: [], more: 0 }
