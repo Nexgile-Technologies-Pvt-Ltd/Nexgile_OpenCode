@@ -33,7 +33,7 @@ export function summarizeSdkError(r: SDKResultError): string {
  * - Thrown exception mid-stream (SDK's current behavior for max-turns).
  *
  * Re-throws when nothing was salvaged, so callers still see a hard failure
- * for genuinely broken cases (auth, network, etc.).
+ * for genuinely broken cases (auth, network, a provider that is busy, etc.).
  */
 export async function consumeLlmQueryMessages(
   iter: AsyncIterable<SDKMessage>,
@@ -43,6 +43,7 @@ export async function consumeLlmQueryMessages(
   let text = '';
   let structuredOutput: unknown = undefined;
   let warning: string | undefined;
+  let refusal = '';
   let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'cached' | 'costUsd'> = {};
 
   try {
@@ -55,11 +56,10 @@ export async function consumeLlmQueryMessages(
         }
       }
       if (msg.type === 'assistant') {
-        for (const block of msg.message.content) {
-          if (block.type === 'text') {
-            text += block.text;
-          }
-        }
+        const said = msg.message.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+        // The program's own words about a provider that refused ("API Error: …") come as an answer of the model
+        if (msg.error) refusal = said;
+        else text += said;
       }
       if (msg.type === 'result') {
         const resultMsg = msg as SDKResultSuccess | SDKResultError;
@@ -88,11 +88,12 @@ export async function consumeLlmQueryMessages(
     const message = error instanceof Error ? error.message : String(error);
     onDebug?.(`[queryLlm] SDK threw: ${message} (accumulated ${text.length} chars of partial text)`);
     if (!text.trim() && structuredOutput === undefined) {
-      throw error;
+      throw refusal ? new Error(refusal) : error;
     }
     warning = `Model stopped early: ${message}`;
   }
 
+  if (refusal && !text.trim() && structuredOutput === undefined) throw new Error(refusal);
   if (structuredOutput !== undefined) {
     return { text: JSON.stringify(structuredOutput, null, 2), warning, ...usage };
   }

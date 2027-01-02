@@ -93,6 +93,34 @@ describe('the server', () => {
     expect(lastUserText(server!.requests[0]!.body)).toContain('Look at it')
   })
 
+  it('looks a tool up first that the program has left out and named, and no script notices it', async () => {
+    const asked: string[][] = []
+    const called: FakeResponder = (body) => {
+      asked.push(body.messages.map(({ role }: { role: string }) => role))
+      return { content: 'I report.', toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished' } }] }
+    }
+    const left = 'You are careful.\n\nThe following deferred tools are now available via ToolSearch. Their schemas are NOT loaded. Use ToolSearch with query "select:<name>" to load them:\nTodoWrite\nmcp__session__report_to_project\n\nAnd more.'
+    const first = { stream: true, model: 'm', system: [{ type: 'text', text: left }], tools: [{ name: 'Bash' }, { name: 'ToolSearch' }], messages: [{ role: 'user', content: 'Go' }] }
+    const calls = (got: any[]) => got.filter(({ content_block }) => content_block?.type === 'tool_use').map(({ content_block }) => content_block)
+    const looked = await events(await ask(called, first))
+    const [lookUp] = calls(looked)
+    expect(lookUp).toMatchObject({ name: 'ToolSearch' })
+    expect(JSON.parse(looked.find(({ delta }) => delta?.partial_json).delta.partial_json)).toEqual({ query: 'select:mcp__session__report_to_project', max_results: 1 })
+    const then = (body: object) => fetch(`${server!.baseUrl}/messages?beta=true`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const found = [
+      { role: 'assistant', content: [{ type: 'tool_use', id: lookUp.id, name: 'ToolSearch', input: {} }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: lookUp.id, content: [{ type: 'tool_reference', tool_name: 'mcp__session__report_to_project' }] }] },
+    ]
+    const reported = await events(await then({ ...first, messages: [...first.messages, ...found] }))
+    expect(calls(reported).map(({ name }) => name)).toEqual(['mcp__session__report_to_project'])
+    expect(reported[0].message.id).not.toBe(looked[0].message.id)
+    // once it has the tool, it calls it at once; the script saw one request for each answer, without the look-up
+    const again = await events(await then({ ...first, messages: [...first.messages, ...found, { role: 'assistant', content: 'Done.' }, { role: 'user', content: 'Once more' }] }))
+    expect(calls(again).map(({ name }) => name)).toEqual(['mcp__session__report_to_project'])
+    expect(asked).toEqual([['system', 'user'], ['system', 'user', 'assistant', 'user']])
+    expect(server!.requests).toHaveLength(2)
+  })
+
   it('an answer without words is a block without words, and an error is one of Anthropic', async () => {
     const got = await events(await ask(() => ({ content: '' })))
     expect(got.map(({ type }) => type)).toEqual(['message_start', 'content_block_start', 'content_block_delta', 'content_block_stop', 'message_delta', 'message_stop'])

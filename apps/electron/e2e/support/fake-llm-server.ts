@@ -13,7 +13,7 @@
  */
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { anthropicStream, anthropicUsage, asOpenAiRequest, isOfClaudeProgram } from './anthropic-shape.ts'
+import { anthropicStream, anthropicUsage, asOpenAiRequest, isOfClaudeProgram, justAnswered, LOOK_UP, toLookUp } from './anthropic-shape.ts'
 
 export interface RecordedRequest {
   method: string
@@ -137,6 +137,9 @@ export type FakeLlmServerOptions = FakeLlmOptions
 
 export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeLlmServer> {
   const requests: RecordedRequest[] = []
+  /** Of the Claude program: answers that wait until their tools are looked up, by the call that looks them up. Their second request is not recorded: a script was asked once. */
+  const waiting = new Map<string, FakeTurn>()
+  let asked = 0
   // A chat can outlive this server: a second one must not give out the same ids of tool calls again
   const started = Date.now().toString(36)
   const defaultModel = options.model ?? options.models?.[0] ?? 'fake-model'
@@ -178,8 +181,11 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
       try { body = raw ? JSON.parse(raw) : null } catch { body = raw }
       const asClaude = req.method === 'POST' && path.endsWith('/messages')
       const ofProgram = asClaude && isOfClaudeProgram(body)
+      const nth = ++asked
+      const ofMessages = body
+      const waited = ofProgram ? justAnswered(ofMessages).map((id) => waiting.get(id)).find(Boolean) : undefined
       if (asClaude) body = asOpenAiRequest(body)
-      requests.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body })
+      if (!waited) requests.push({ method: req.method ?? '', url: req.url ?? '', headers: req.headers, body })
 
       if (req.method === 'GET' && path.endsWith('/models')) {
         res.writeHead(200, { 'content-type': 'application/json' })
@@ -197,7 +203,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         const model = body?.model ?? defaultModel
         const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
         const review = options.autoModeReview && isAutoModeReview(body) ? autoModeVerdict(options.autoModeReview) : undefined
-        const scripted: FakeTurn | undefined = review ? { content: review } : body?.stream ? options.respond?.(body) : undefined
+        const scripted: FakeTurn | undefined = review ? { content: review } : body?.stream ? waited ?? options.respond?.(body) : undefined
         if (scripted?.drop) {
           req.socket.destroy()
           return
@@ -209,7 +215,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         }
         if (body?.stream) {
           res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
-          const claude = asClaude ? anthropicStream((text) => res.write(text), { id: `msg_e2e${started}x${requests.length}`, model, ofProgram }) : undefined
+          const claude = asClaude ? anthropicStream((text) => res.write(text), { id: `msg_e2e${started}x${nth}`, model, ofProgram }) : undefined
           const send = (delta: object, finishReason: string | null, extra: object = {}) => {
             res.write(`data: ${JSON.stringify({
               id: 'chatcmpl-e2e',
@@ -220,7 +226,12 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
               ...extra,
             })}\n\n`)
           }
-          const turn: FakeTurn = scripted ?? { content: options.reply }
+          const answer: FakeTurn = scripted ?? { content: options.reply }
+          const unknown = ofProgram && !waited ? toLookUp(ofMessages, answer.toolCalls ?? []) : []
+          if (unknown.length > 0) waiting.set(`call_e2e_${started}_${nth}_0`, answer)
+          const turn: FakeTurn = unknown.length > 0
+            ? { toolCalls: [{ name: LOOK_UP, arguments: { query: `select:${unknown.join(',')}`, max_results: unknown.length } }], usage: { prompt_tokens: 0, completion_tokens: 0 } }
+            : answer
           const text = turn.content ?? turn.text
           const reported = turn.usage ? { total_tokens: turn.usage.prompt_tokens + turn.usage.completion_tokens, ...turn.usage } : usage
           if (claude) claude.start(anthropicUsage(reported))
@@ -230,7 +241,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
           const pieces = text ? text.split(/(?<= )/) : []
           const toolCalls = turn.toolCalls ?? []
           const sendCalls = () => toolCalls.forEach((call, index) => {
-            const id = `call_e2e_${started}_${requests.length}_${index}`
+            const id = `call_e2e_${started}_${nth}_${index}`
             if (claude) return claude.call(id, call.name, call.arguments)
             send({
               tool_calls: [{
@@ -271,7 +282,7 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
         }
         res.writeHead(200, { 'content-type': 'application/json' })
         if (asClaude) {
-          res.end(JSON.stringify({ id: `msg_e2e${started}x${requests.length}`, type: 'message', role: 'assistant', model, content: [{ type: 'text', text: review ?? options.reply }], stop_reason: 'end_turn', stop_sequence: null, usage: anthropicUsage(usage) }))
+          res.end(JSON.stringify({ id: `msg_e2e${started}x${nth}`, type: 'message', role: 'assistant', model, content: [{ type: 'text', text: review ?? options.reply }], stop_reason: 'end_turn', stop_sequence: null, usage: anthropicUsage(usage) }))
           return
         }
         res.end(JSON.stringify({

@@ -391,10 +391,14 @@ export function getDefaultOptions(envOverrides?: Record<string, string>, connect
  *   `permissions.defaultMode` from the settings it loads, else `'auto'`.
  * - `persistSession: false`: nobody goes on with a title. Each one left a record
  *   in Claude Code's folder, beside the person's own chats.
+ * - `CLAUDE_CODE_MAX_RETRIES`: somebody waits for the words or for what is decided with them. Claude Code asks a provider that is
+ *   busy ten times more, which takes three minutes; four times more take about eight seconds, as with our own engine.
  */
 export function getTextCompletionOptions(envOverrides?: Record<string, string>, connectionEnv?: Record<string, string>, workspaceRoot?: string): Partial<Options> {
+    const options = getDefaultOptions(envOverrides, connectionEnv, workspaceRoot);
     return {
-        ...getDefaultOptions(envOverrides, connectionEnv, workspaceRoot),
+        ...options,
+        env: { ...options.env, CLAUDE_CODE_MAX_RETRIES: options.env?.CLAUDE_CODE_MAX_RETRIES ?? '4' },
         tools: [],
         permissionMode: 'default',
         persistSession: false,

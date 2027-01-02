@@ -10,7 +10,7 @@ import { getTextCompletionOptions } from '../options.ts'
 import { type MiniAgentConfig, MINI_AGENT_TOOLS, MINI_AGENT_MCP_KEYS } from '../base-agent.ts'
 import { isAdaptiveThinkingAlwaysOnModel, getDefaultSummarizationModel } from '../../config/models.ts'
 import type { FileAttachment } from '../../utils/files.ts'
-import { llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
+import { LLM_QUERY_TIMEOUT_MS, llmQueryAbortError, type LLMQueryOptions, type LLMQueryRequest, type LLMQueryResult } from '../llm-tool.ts'
 import { consumeLlmQueryMessages } from '../claude-llm-query.ts'
 import { withSideUsage } from '../side-usage.ts'
 import { forChat } from '../../rule-sets/in-force.ts'
@@ -67,10 +67,12 @@ export async function runMiniCompletion(this: ClaudeAgent, prompt: string): Prom
   if (authFailure) throw new Error(authFailure.warning);
   const model = this.config.miniModel;
 
+  const abortController = new AbortController();
   const options = {
     ...forChat(this.config.session?.id, () => getTextCompletionOptions(this.config.envOverrides, this.connectionEnv ?? undefined, this.workspaceRootPath)),
     model,
     maxTurns: 1,
+    abortController,
     systemPrompt: 'Reply with ONLY the requested text. No explanation.', // Minimal - no Claude Code preset
     // The mini model can be adaptive-only (Haiku 5.5): those reject `disabled`.
     ...(isAdaptiveThinkingAlwaysOnModel(model)
@@ -79,17 +81,24 @@ export async function runMiniCompletion(this: ClaudeAgent, prompt: string): Prom
   };
 
   let result = '';
-  for await (const msg of withSideUsage(query({ prompt, options }), this.config, model)) {
-    if (msg.type === 'assistant') {
-      for (const block of msg.message.content) {
-        if (block.type === 'text') {
-          result += block.text;
+  const timeout = setTimeout(() => abortController.abort(), LLM_QUERY_TIMEOUT_MS);
+  try {
+    for await (const msg of withSideUsage(query({ prompt, options }), this.config, model)) {
+      if (msg.type === 'assistant') {
+        for (const block of msg.message.content) {
+          if (block.type === 'text') {
+            result += block.text;
+          }
         }
       }
     }
+  } catch (error) {
+    if (!abortController.signal.aborted) throw error;
+  } finally {
+    clearTimeout(timeout);
   }
 
-  return result.trim() || null;
+  return abortController.signal.aborted ? null : result.trim() || null;
 }
 
 /**
@@ -192,6 +201,13 @@ export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest, quer
   const abortController = new AbortController();
   const onAbort = () => abortController.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
+  const timeoutMs = queryOptions?.timeoutMs ?? LLM_QUERY_TIMEOUT_MS;
+  let isTooLate = false;
+  const timeout = setTimeout(() => {
+    isTooLate = true;
+    abortController.abort();
+  }, timeoutMs);
+  const tooLate = () => new Error(`queryLlm timed out after ${timeoutMs / 1000}s`);
 
   const options = {
     ...forChat(this.config.session?.id, () => getTextCompletionOptions(this.config.envOverrides, this.connectionEnv ?? undefined, this.workspaceRootPath)),
@@ -217,11 +233,13 @@ export async function queryLlm(this: ClaudeAgent, request: LLMQueryRequest, quer
       { onTextDelta: queryOptions?.onTextDelta },
     );
     if (signal?.aborted) throw llmQueryAbortError();
+    if (isTooLate) throw tooLate();
     return result;
   } catch (error) {
     if (signal?.aborted) throw llmQueryAbortError();
-    throw error;
+    throw isTooLate ? tooLate() : error;
   } finally {
+    clearTimeout(timeout);
     signal?.removeEventListener('abort', onAbort);
   }
 }

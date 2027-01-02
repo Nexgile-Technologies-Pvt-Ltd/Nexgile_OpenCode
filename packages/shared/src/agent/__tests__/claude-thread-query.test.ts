@@ -18,7 +18,7 @@ import { setThreadReportCallbacks } from '../session-scoped-tool-callback-regist
 import { createMockBackendConfig, createMockSession, createMockWorkspace } from './test-utils.ts'
 
 const SESSION = 'claude-thread-query'
-const NAMES = ['HOME', 'USERPROFILE', 'ANTHROPIC_API_KEY', ...Object.keys(process.env).filter((name) => name.startsWith('CLAUDE'))]
+const NAMES = ['HOME', 'USERPROFILE', 'ANTHROPIC_API_KEY', 'ENABLE_TOOL_SEARCH', ...Object.keys(process.env).filter((name) => name.startsWith('CLAUDE'))]
 const before = new Map(NAMES.map((name) => [name, process.env[name]]))
 interface Question { messages?: unknown[]; tools?: Array<{ name: string }> }
 const questions: Question[] = []
@@ -113,6 +113,24 @@ describe('the Claude program', () => {
     expect(thread).toHaveLength(2)
     expect(thread[0]!.tools).toContain('Bash')
     expect(thread[0]!.tools.filter((name) => name.endsWith('Worktree'))).toEqual([])
+  }, 60_000)
+
+  it('has in front of it what the session is for, and looks up the others', async () => {
+    // as with Anthropic's own address
+    process.env.ENABLE_TOOL_SEARCH = 'true'
+    const own = async (modeSlug?: string) => (await asked({ showsPromptSuggestions: () => false, ...(modeSlug && { modeSlug }) }))[0]!.tools.filter((name) => name.startsWith('mcp__session__')).map((name) => name.slice(14)).sort()
+    const chat = await own()
+    expect(chat).toEqual(['SubmitPlan', 'ask_followup_question', 'attempt_completion', 'switch_mode'])
+    setThreadReportCallbacks(SESSION, {} as never)
+    questions.length = 0
+    const thread = await own()
+    expect(thread).toContain('report_to_project')
+    expect(thread).not.toContain('create_page')
+    setThreadReportCallbacks(SESSION, undefined)
+    questions.length = 0
+    const coordinator = await own('coordinator')
+    expect(coordinator).toEqual(expect.arrayContaining(['start_thread', 'message_thread', 'list_threads', 'ask_person']))
+    expect(coordinator).not.toContain('create_artifact')
   }, 60_000)
 })
 

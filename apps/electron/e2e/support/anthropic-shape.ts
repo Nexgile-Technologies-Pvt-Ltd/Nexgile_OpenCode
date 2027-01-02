@@ -53,10 +53,44 @@ const textOf = (content: unknown): string =>
 const OF_THE_PROGRAM = /^(x-anthropic-billing-header:|You are (a Claude agent, built on Anthropic's Claude Agent SDK|Claude Code, Anthropic's official CLI for Claude))/
 const REMINDER = /^\s*<system-reminder>[\s\S]*<\/system-reminder>\s*$/
 
+/**
+ * With Anthropic's own address the program leaves most tools out of a request and names them; its model looks up those that it wants with this one, one answer
+ * more. A script knows nothing of it: it is offered them all, the look-up is not among its messages, and the server looks up what an answer calls (`toLookUp`).
+ */
+export const LOOK_UP = 'ToolSearch'
+const LEFT_OUT = /The following deferred tools are now available via ToolSearch\.[^\n]*\n((?:[\w.:-]+(?:\n|$))+)/g
+
+/** The tools that the program named, whether their model has looked them up already or not. */
+const named = (texts: string[]): string[] => [...new Set(texts.flatMap((text) => [...text.matchAll(LEFT_OUT)]).flatMap(([, names = '']) => names.trim().split('\n')))]
+
+const offered = (tools: any[], texts: string[]) => {
+  const declared = new Set<string>(tools.map(({ name }) => name))
+  const all = [...tools.filter(({ name }) => name !== LOOK_UP && name !== 'DeferredToolPlaceholder'), ...named(texts).filter((name) => !declared.has(name)).map((name) => ({ name }))]
+  return all.map(({ name, description, input_schema: parameters }) => ({ type: 'function', function: { name: byClaude.get(name)?.own ?? name, description, parameters } }))
+}
+
+/** Of the calls of an answer, the tools that the model has to look up first, as the program names them. */
+export function toLookUp(body: any, calls: ReadonlyArray<{ name: string; arguments: Values }>): string[] {
+  const parts: any[] = (Array.isArray(body.messages) ? body.messages : []).flatMap(({ content }: any) => (typeof content === 'string' ? [{ type: 'text', text: content }] : content ?? []))
+  const has = new Set([
+    ...(body.tools ?? []).map(({ name }: any) => name),
+    ...parts.flatMap(({ type, content }) => (type === 'tool_result' && Array.isArray(content) ? content : [])).map(({ tool_name }: any) => tool_name),
+  ])
+  const left = new Set(named([...(Array.isArray(body.system) ? body.system : []), ...parts].map(({ text }: any) => String(text ?? ''))))
+  return [...new Set(calls.map((call) => anthropicCall(call.name, call.arguments).name))].filter((name) => left.has(name) && !has.has(name))
+}
+
+/** The calls whose results the model has just got. */
+export function justAnswered(body: any): string[] {
+  const messages: any[] = Array.isArray(body?.messages) ? body.messages : []
+  return messages.slice(messages.findLastIndex(({ role }) => role === 'assistant') + 1).flatMap(({ content }) => (Array.isArray(content) ? content : [])).flatMap((part: any) => (part.type === 'tool_result' ? [part.tool_use_id] : []))
+}
+
 /** The body of `POST /v1/messages` in the shape of `POST /v1/chat/completions`. */
 export function asOpenAiRequest(body: any): any {
   const system: string[] = (typeof body.system === 'string' ? [body.system] : (body.system ?? []).map((part: any) => String(part?.text ?? ''))).filter((text: string) => !OF_THE_PROGRAM.test(text))
   const messages: any[] = []
+  const lookUps = new Set<string>()
   for (const { role, content } of Array.isArray(body.messages) ? body.messages : []) {
     if (role === 'system') {
       system.push(textOf(content))
@@ -64,7 +98,9 @@ export function asOpenAiRequest(body: any): any {
     }
     const parts: any[] = typeof content === 'string' ? [{ type: 'text', text: content }] : Array.isArray(content) ? content : []
     if (role === 'assistant') {
-      const calls = parts.filter(({ type }) => type === 'tool_use')
+      for (const { type, id, name } of parts) if (type === 'tool_use' && name === LOOK_UP) lookUps.add(id)
+      const calls = parts.filter(({ type, id }) => type === 'tool_use' && !lookUps.has(id))
+      if (calls.length === 0 && parts.some(({ id }) => lookUps.has(id)) && !parts.some(({ type, text }) => type === 'text' && text)) continue
       messages.push({
         role,
         content: textOf(parts.filter(({ type }) => type === 'text')) || null,
@@ -79,7 +115,8 @@ export function asOpenAiRequest(body: any): any {
     }
     const said: any[] = []
     for (const part of parts) {
-      if (part.type === 'tool_result') messages.push({ role: 'tool', tool_call_id: part.tool_use_id, content: textOf(part.content) })
+      if (part.type === 'tool_result' && lookUps.has(part.tool_use_id)) continue
+      else if (part.type === 'tool_result') messages.push({ role: 'tool', tool_call_id: part.tool_use_id, content: textOf(part.content) })
       else if (part.type === 'text' && REMINDER.test(part.text)) system.push(part.text)
       else if (part.type === 'image') said.push({ type: 'image_url', image_url: { url: part.source?.type === 'base64' ? `data:${part.source.media_type};base64,${part.source.data}` : part.source?.url } })
       else said.push(part)
@@ -91,7 +128,7 @@ export function asOpenAiRequest(body: any): any {
     stream: body.stream === true,
     messages: [...(system.length > 0 ? [{ role: 'system', content: system.join('\n') }] : []), ...messages],
     // The program says "no tools" with an empty list, our engine with none: a script tells a title from a turn of the agent by it
-    ...(Array.isArray(body.tools) && body.tools.length > 0 && { tools: body.tools.map(({ name, description, input_schema: parameters }: any) => ({ type: 'function', function: { name: byClaude.get(name)?.own ?? name, description, parameters } })) }),
+    ...(Array.isArray(body.tools) && body.tools.length > 0 && { tools: offered(body.tools, [...system, ...messages.map(({ content }) => textOf(content))]) }),
   }
 }
 

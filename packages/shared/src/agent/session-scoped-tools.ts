@@ -21,13 +21,17 @@ import { DOC_REFS } from '../docs/index.ts';
 import { createClaudeContext } from './claude-context.ts';
 import { createToolServer, type ToolServer } from './backend/claude/live-mcp-servers.ts';
 import { workspaceFolderName } from '../utils/workspace-slug.ts';
+import { SMALL_WINDOW_TOOLS } from '../mcp-config/tool-settings.ts';
+import { COORDINATOR_ONLY_APP_TOOLS } from '../modes/tool-groups.ts';
 
 // Import from session-tools-core: registry + schemas + base descriptions
 import {
   SESSION_BACKEND_TOOL_NAMES,
   SESSION_TOOL_REGISTRY,
   getSessionToolDefs,
+  THREAD_ONLY_TOOLS,
   TOOL_DESCRIPTIONS as BASE_DESCRIPTIONS,
+  TRY_OUT_ONLY_TOOLS,
   // Types
   type ToolResult,
   type AuthRequest,
@@ -245,6 +249,13 @@ export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile'
 // fully exited yet, _transport is still set and connect() throws
 // "Already connected to a transport". Creating a fresh server wrapper per query avoids this.
 const sessionToolsCache = new Map<string, ReturnType<typeof tool>[]>();
+
+/**
+ * The tools that a Claude model has in front of it at once. With Anthropic's own address the program leaves the others out of a request: the model sees their
+ * names and looks up those that it wants (`ToolSearch`), one answer more for each. What a chat cannot go on without, and what only this kind of session is offered
+ * (a thread's report, all that a project's chat does), is not among them.
+ */
+const IN_SIGHT: ReadonlySet<string> = new Set([...SMALL_WINDOW_TOOLS, ...THREAD_ONLY_TOOLS, ...TRY_OUT_ONLY_TOOLS, ...COORDINATOR_ONLY_APP_TOOLS]);
 
 /**
  * Invalidate ALL session tool caches (e.g., when a global setting like browserToolEnabled changes).
@@ -483,6 +494,7 @@ export function getSessionScopedTools(
       );
     }
 
+    for (const one of tools) if (IN_SIGHT.has(one.name)) one._meta = { ...one._meta, 'anthropic/alwaysLoad': true };
     sessionToolsCache.set(cacheKey, tools);
   }
 
