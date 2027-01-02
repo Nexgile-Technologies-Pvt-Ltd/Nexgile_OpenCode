@@ -38,6 +38,7 @@ describe('ConsoleGuard', () => {
     p.emit('console', message('error', NOT_FOUND, at('ws-1')))
     noteTakenAway('ws-1')
     for (const rest of ['/shared-chats/270101-calm-river', '', '?with=all']) p.emit('console', message('error', NOT_FOUND, at('ws-1', rest)))
+    p.emit('console', message('error', 'Failed to load resource: the server responded with a status of 403 (Forbidden)', at('ws-1', '/previews')))
     const asked = (id: string) => `http://localhost:5180/api/v1/orgs/o/budgets/mine/chat?workspaceId=${id}&threadId=thr_1`
     p.emit('console', message('error', NOT_FOUND, asked('ws-1')))
     const BROKEN = 'Failed to load resource: the server responded with a status of 500 (Internal Server Error)'
@@ -58,11 +59,16 @@ describe('ConsoleGuard', () => {
   it('what a page had asked a workspace a moment before the test deletes it gets no answer; a connection that ends at another time counts', () => {
     const p = Object.assign(page(), { url: () => 'http://localhost:5180/orgs/o/workspaces/ws-7/shared-chats/270101-calm-river' })
     const guard = new ConsoleGuard().attach(p)
-    p.emit('pageerror', new Error(CUT_OFF))
+    const opening = `[BrowserDock] Failed to open the session browser: Error: ${CUT_OFF}\n    at onDisconnect`
+    const cutOff = () => {
+      p.emit('pageerror', new Error(CUT_OFF))
+      p.emit('console', message('error', opening))
+    }
+    cutOff()
     noteTakenAway('ws-7')
-    p.emit('pageerror', new Error(CUT_OFF))
+    cutOff()
     p.emit('pageerror', new Error('x is undefined'))
-    expect(guard.problems().map(({ text }) => text)).toEqual([CUT_OFF, 'x is undefined'])
+    expect(guard.problems().map(({ text }) => text)).toEqual([CUT_OFF, opening, 'x is undefined'])
     expect(CUT_OFF).toBe(en['workbench.fileError.connection'])
   })
 

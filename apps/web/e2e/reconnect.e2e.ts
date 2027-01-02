@@ -125,9 +125,11 @@ function recordWorkspaceCalls(page: Page, workspaceId: string) {
     const path = new URL(request.url()).pathname
     if (path.includes(`/workspaces/${workspaceId}`) && !path.endsWith('/rpc')) calls.push(request)
   })
+  const isRead = (r: Request) => r.method() === 'GET' && new URL(r.url()).pathname.endsWith(`/workspaces/${workspaceId}`)
+  const isStart = (r: Request) => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/start')
   return {
-    gets: () => calls.filter(r => r.method() === 'GET' && new URL(r.url()).pathname.endsWith(`/workspaces/${workspaceId}`)).length,
-    starts: () => calls.filter(r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/start')).length,
+    getsBeforeStart: () => calls.slice(0, calls.findIndex(isStart)).filter(isRead).length,
+    starts: () => calls.filter(isStart).length,
   }
 }
 
@@ -266,7 +268,8 @@ test.describe('the connection', () => {
     await expect(screen.getByRole('status')).toContainText(en('cloud.connect.waking'))
     await expect(screen.getByRole('status')).toContainText(en('cloud.connect.wakingDescription'))
     await expect.poll(() => calls.starts(), { timeout: 15_000 }).toBe(1)
-    expect(calls.gets()).toBe(1)
+    // Afterwards each attempt that the gateway refuses reads it once more: a runner that failed says so only there
+    expect(calls.getsBeforeStart()).toBe(1)
     await expectNoSeriousViolations(page)
 
     sockets.refuse(null)
