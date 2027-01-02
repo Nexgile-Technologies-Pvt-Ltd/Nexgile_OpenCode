@@ -87,6 +87,17 @@ export async function confirmDialog(options: {
   return index === 1
 }
 
+/** Before a dialog closes with words that somebody typed in it and that stand nowhere else (`lib/typed-words.ts`). */
+export function confirmTypedWordsGo(): Promise<boolean> {
+  return confirmDialog({
+    title: i18n.t('dialog.typedWords.title'),
+    description: i18n.t('dialog.typedWords.text'),
+    cancelLabel: i18n.t('dialog.typedWords.stay'),
+    confirmLabel: i18n.t('dialog.typedWords.go'),
+    destructive: true,
+  })
+}
+
 /** A server confirmation as a choice: its cancel button quiet, the others red for a warning or error. */
 export function choiceFromMessageBox(spec: MessageBoxSpec): ChoiceRequest {
   const labels = spec.buttons.length > 0 ? spec.buttons : [i18n.t('common.ok')]

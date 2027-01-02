@@ -10,6 +10,7 @@ import { pendingUserQuestionsAtom, removePendingUserQuestionAtom } from '@/atoms
 import { MarkdownPreviewFileActions } from '@/components/markdown-review/MarkdownReview'
 import { fileErrorText } from '@/lib/file-error'
 import { placed } from '@/lib/local-storage'
+import { toastWithUndo, withItemBack } from '@/lib/undo-toast'
 import { unlessTypedOn } from '@/hooks/useTypedOn'
 
 export const OPEN_SPEC_PREVIEW = 'nexgile:open-spec-preview'
@@ -206,7 +207,12 @@ export function SpecPreviewPanel({ sessionId, filePath, onClose, onOpenFile, onO
           content={content} messageId={filePath} sessionId={sessionId} annotations={previewAnnotations}
           commentMode annotationPortal onOpenUrl={onOpenUrl}
           onAddAnnotation={!available ? undefined : (_id, annotation) => { setAnnotations(current => [...current, annotation]); setReviewOpen(true) }}
-          onRemoveAnnotation={(_id, id) => setAnnotations(current => current.filter(annotation => annotation.id !== id))}
+          onRemoveAnnotation={(_id, id) => {
+            const at = annotations.findIndex(annotation => annotation.id === id)
+            const gone = annotations[at]
+            setAnnotations(current => current.filter(annotation => annotation.id !== id))
+            if (gone) toastWithUndo(t('markdownReview.commentRemoved'), () => setAnnotations(current => withItemBack(current, gone, at)), { id: `review-comment:${id}` })
+          }}
           onUpdateAnnotation={(_id, id, patch) => {
             setAnnotations(current => current.map(annotation => annotation.id === id ? {
               ...annotation, ...patch,

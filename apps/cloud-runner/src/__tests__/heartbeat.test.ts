@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { RunnerHeartbeat, type RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
-import { QUICK_BEATS_FOR_BRANCHES, startHeartbeat, type HeartbeatOptions } from '../heartbeat.ts'
+import { QUICK_BEATS_FOR_BRANCHES, QUICK_BEATS_FOR_WORK, startHeartbeat, type HeartbeatOptions } from '../heartbeat.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformApiError, type PlatformApi, type PlatformRequest } from '../platform-api.ts'
 import { createWorkspacePeople } from '../workspace-people.ts'
@@ -173,6 +173,25 @@ describe('a workspace in which many small things begin and end (LST-4)', () => {
       beat.beatSoon(Infinity)
       await Bun.sleep(130)
       expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 8, 9, 10, 11, 13])
+    } finally {
+      beat.stop()
+    }
+  })
+
+  it('work that begins and ends is told when the other changes are used up, and waits for the clock only when it does so all the time', async () => {
+    const { api, bodies } = recordingApi()
+    let busySessions = 0
+    const beat = start(api, {
+      intervalMs: 60_000,
+      report: () => ({ busy: busySessions > 0, busyReasons: [], idleSince: null, activeClients: 0, busySessions, lastActivityAt: null, nextWakeAt: null, watchedPullRequests: [], githubTriggers: [] }),
+    })
+    try {
+      for (let n = 1; n <= 20; n++) {
+        busySessions = n
+        beat.beatSoon(n <= 4 ? undefined : QUICK_BEATS_FOR_WORK)
+        await Bun.sleep(130)
+      }
+      expect(bodies.map(body => body.busySessions)).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10])
     } finally {
       beat.stop()
     }

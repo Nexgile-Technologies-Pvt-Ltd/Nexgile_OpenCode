@@ -13,7 +13,7 @@
  * - Only the mouse and the finger count their clicks (`detail`). A press of the keyboard has 0, and a click somewhere else starts at 1.
  * - Enter that is held down presses again and again, also what has the focus by then. The same holds for it.
  *
- * It stands in the whole web app (`ShellApp`) and in the whole Console (`main.tsx`). What a button does when it is pressed twice itself is
+ * It stands in the whole web app (`ShellApp`), in the desktop app (its `main.tsx`) and in the whole Console (`main.tsx`). What a button does when it is pressed twice itself is
  * the button's affair.
  */
 export const PRESSED = [

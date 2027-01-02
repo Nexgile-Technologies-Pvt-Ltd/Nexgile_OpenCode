@@ -69,7 +69,7 @@ import { isConnectionLoss } from '@/lib/file-error'
 import { parseMentions } from '@/lib/mentions'
 import { isMac } from '@/lib/platform'
 import { filesOnTheWayAtom, withFilesOnTheWay } from '@/atoms/files-on-the-way'
-import { enqueueMessage, queuedMessagesAtom, withoutQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
+import { enqueueMessage, queuedMessagesAtom, withoutQueuedMessage, withQueuedMessageBack, type QueuedMessage } from '@/atoms/queued-messages'
 import { promptSuggestionsAtom, visiblePromptSuggestion, withoutPromptSuggestion } from '@/atoms/prompt-suggestions'
 import { QueuedMessages } from './QueuedMessages'
 import { RichTextInput, type RichTextInputHandle } from '@/components/ui/rich-text-input'
@@ -82,6 +82,7 @@ import { createPendingPlanDispatcher } from './pending-plan-dispatch'
 import { scrollFocusedCaretIntoView } from '@/lib/scroll-focused-caret'
 import { createSettledSave, onPageLeaving } from '@/lib/settled-save'
 import { cn } from '@/lib/utils'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { coerceInputText } from '@/lib/input-text'
 import { AttachmentPreview } from '../AttachmentPreview'
 import { ImageSupportWarningBanner } from './ImageSupportWarningBanner'
@@ -1698,9 +1699,18 @@ export function FreeFormInput({
     requestAnimationFrame(() => richInputRef.current?.focus())
   }, [sessionId, setQueuedState, syncToParent, richInputRef, setReplyDrafts])
 
-  const handleQueuedRemove = React.useCallback((item: QueuedMessage) => {
-    if (sessionId) setQueuedState(state => withoutQueuedMessage(state, sessionId, item.id))
-  }, [sessionId, setQueuedState])
+  const queueNowRef = React.useRef({ sessionId, isProcessing, edit: handleQueuedEdit })
+  queueNowRef.current = { sessionId, isProcessing, edit: handleQueuedEdit }
+  const handleQueuedRemove = React.useCallback((item: QueuedMessage, index: number) => {
+    if (!sessionId) return
+    setQueuedState(state => withoutQueuedMessage(state, sessionId, item.id))
+    toastWithUndo(t('chatInput.queue.removed'), () => {
+      const now = queueNowRef.current
+      // The turn it waited for is over: into the box, where it is sent when the person says so
+      if (now.sessionId === sessionId && !now.isProcessing) now.edit(item)
+      else setQueuedState(state => withQueuedMessageBack(state, sessionId, item, index))
+    }, { id: `queued:${item.id}` })
+  }, [sessionId, setQueuedState, t])
 
   // Suggest next message (Settings → Input), as Claude Code does: after a reply the empty box shows
   // a grey guess at the next message. Tab puts it in the box to edit; Enter sends it as it is.

@@ -47,6 +47,11 @@ export const QUICK_BEATS = 3
  */
 export const QUICK_BEATS_FOR_BRANCHES = 2 * QUICK_BEATS
 /**
+ * The same for work that begins or ends: who stops a workspace is asked about the work in it (`unlessAtWork` of `workspaces.stop`), and the first seconds of a
+ * runner use up the others. Together with the clock's own it stays below the 12 a minute; many short answers in a row wait for the clock.
+ */
+export const QUICK_BEATS_FOR_WORK = 3 * QUICK_BEATS
+/**
  * Nothing but refusals for this long, and at least so many of them, mean that the platform will not take this runner any more. Long enough that a
  * platform which was started with the wrong database for a few minutes does not end every runner there is.
  */

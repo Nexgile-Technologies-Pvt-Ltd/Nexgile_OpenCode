@@ -31,6 +31,7 @@ import { SIDE_PANE_EDGE_CLASS, SidePaneEdgeLine } from '@/components/app-shell/S
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { useResizeGradient } from '@/hooks/useResizeGradient'
 import { cn } from '@/lib/utils'
+import { confirmClearSideQuestions } from '@/lib/confirm-delete'
 
 export interface BtwPaneProps {
   sessionId: string
@@ -130,6 +131,7 @@ export function BtwPane({ sessionId }: BtwPaneProps) {
   }
 
   const clear = async () => {
+    if (!await confirmClearSideQuestions(exchanges.filter(e => e.status !== 'pending').length)) return
     try {
       await window.electronAPI.sessionCommand(sessionId, { type: 'editorCommand', request: { kind: 'btwClear' } })
       loadHistory({ sessionId, exchanges: [] })

@@ -837,6 +837,33 @@ describe('heartbeats', () => {
     expect([(await row(r.id)).desired_state, (await row(r.id)).desired_reason]).toEqual(['stopped', 'idle'])
   })
 
+  test('`unlessAtWork` stops no workspace in which an agent works, and every other one; without it each one stops', async () => {
+    const stop = (id: string, body?: unknown) => app.call(ctx.members.A.owner, 'POST', `/api/v1/orgs/${A()}/workspaces/${id}/stop`, body)
+    const beat = (r: { session: string }, busyReasons: string[]) => rc('POST', 'heartbeat', r.session, heartbeatBody({ busy: busyReasons.length > 0, state: 'busy', busyReasons }))
+    const works = await running()
+    for (const reason of ['session_processing', 'thread_working', 'coordinator_turn', 'spec_tasks', 'workflow_run']) {
+      await beat(works, ['person_active', reason])
+      const refused = await stop(works.id, { unlessAtWork: true })
+      expect([reason, refused.status, refused.body.error.details]).toEqual([reason, 409, { reason: 'workspace_at_work' }])
+      w.clock.now += 1_000
+    }
+    expect((await row(works.id)).desired_state).toBe('running')
+    expect((await stop(works.id, { unlessAtWork: 'yes' })).status).toBe(400)
+    // Who says nothing about the work means what they press
+    expect((await stop(works.id)).status).toBe(200)
+    expect((await row(works.id)).desired_state).toBe('stopped')
+
+    // Nobody is asked because somebody reads there, or because of the last word of a runner that is gone
+    const rests = await running()
+    await beat(rests, ['person_active', 'terminal', 'dev_server'])
+    expect((await stop(rests.id, { unlessAtWork: true })).status).toBe(200)
+    const gone = await running()
+    await beat(gone, ['session_processing'])
+    w.clock.now += HEARTBEAT_STALE_MS
+    expect((await stop(gone.id, { unlessAtWork: true })).status).toBe(200)
+    for (const { id } of [rests, gone]) expect((await row(id)).desired_state).toBe('stopped')
+  })
+
   test('runnerBusy follows the last heartbeat and is null 90 s after it; the heartbeat age gauge shows the oldest', async () => {
     const r = await running()
     const busy = runnerBusyFrom(w.t.db, () => w.clock.now)

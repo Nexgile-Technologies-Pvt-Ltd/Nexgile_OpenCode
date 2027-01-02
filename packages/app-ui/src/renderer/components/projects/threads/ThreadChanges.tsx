@@ -41,6 +41,7 @@ import {
 } from '@nexgile/shared/threads/review'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { cn } from '@/lib/utils'
+import { toastWithUndo, withItemBack } from '@/lib/undo-toast'
 import { keepComments, keptComments, type KeptComment } from './kept-comments'
 import { typedCommentsOf, type TypedComments } from './review-drafts'
 
@@ -121,6 +122,13 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose, onSum
       return false
     }
     return true
+  }
+  const dropKept = (id: string) => {
+    const at = kept.findIndex(k => k.id === id)
+    const gone = kept[at]
+    if (!gone) return
+    setKept(prev => prev.filter(k => k.id !== id))
+    toastWithUndo(t('threads.review.dropped'), () => setKept(prev => withItemBack(prev, gone, at)), { id: `review-comment:${id}` })
   }
   const sendAll = async () => {
     if (kept.length === 0 || sendingAll) return
@@ -223,7 +231,7 @@ export function ThreadChanges({ workspaceId, projectSlug, thread, onClose, onSum
               typed={typedCommentsOf(workspaceId, projectSlug, thread.id)}
               onSend={sendOne}
               onKeep={(comment) => setKept(prev => [...prev, { id: `${Date.now()}-${prev.length}`, comment }])}
-              onDrop={(id) => setKept(prev => prev.filter(k => k.id !== id))}
+              onDrop={dropKept}
             />
           ))}
           {changes?.more && <li className="px-3 text-label-sm text-tertiary">{t('threads.review.more')}</li>}

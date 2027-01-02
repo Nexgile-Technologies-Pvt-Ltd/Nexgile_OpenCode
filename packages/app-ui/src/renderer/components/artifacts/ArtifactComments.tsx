@@ -32,6 +32,9 @@ import {
   StyledDropdownMenuItem,
 } from '@/components/ui/styled-dropdown'
 import { cn } from '@/lib/utils'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
+import { ASK_FROM_CHARS } from '@/lib/typed-words'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
 import { PAGE_PICK_MESSAGE, parsePagePick, parsePageRect, type PageRect } from '@nexgile/shared/artifacts/page-pick'
@@ -438,6 +441,19 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
     tellFrames(contentRef.current, { clear: true })
   }, [contentRef])
 
+  // Cancel, Escape and a pin that was pressed: what was typed comes back with Undo, on the part it was about
+  const textRef = React.useRef(text)
+  textRef.current = text
+  const drop = React.useCallback(() => {
+    const was = { pick: pickRef.current, text: textRef.current }
+    cancel()
+    if (was.pick && was.text.trim().length >= ASK_FROM_CHARS) {
+      toastWithUndo(t('artifacts.comments.dropped'), () => { setPick(was.pick); setText(was.text) }, { id: `artifact-comment:${artifact.id}` })
+    }
+  }, [cancel, artifact.id, t])
+  const dropRef = React.useRef(drop)
+  dropRef.current = drop
+
   // Another version or artifact: start over
   React.useEffect(() => {
     setPick(null)
@@ -447,8 +463,8 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
 
   // A pin (or a row of All comments) chosen: its card opens, and a comment being written gives way
   React.useEffect(() => {
-    if (focused && pickRef.current) cancel()
-  }, [focused, cancel])
+    if (focused && pickRef.current) dropRef.current()
+  }, [focused])
 
   // Escape closes a pin's card before anything else
   React.useEffect(() => {
@@ -484,8 +500,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
         return
       }
       if (data.cancel) {
-        setPick(null)
-        setText('')
+        dropRef.current()
         return
       }
       const moved = parsePageRect(data.moved)
@@ -691,7 +706,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
               focused
               onFocus={() => {}}
               onSend={() => void actions.send([focusedRow.comment.id])}
-              onDelete={() => { void actions.remove(focusedRow.comment.id); onFocus(null) }}
+              onDelete={() => { void actions.remove(focusedRow).then(isGone => { if (isGone) onFocusRef.current(null) }) }}
               busy={actions.busy}
               readOnly={readOnly}
               onClose={() => onFocus(null)}
@@ -712,7 +727,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
               ? elementLabel(pick.tag, pick.target)
               : t('artifacts.comments.on', { what: commentTargetLabel(pick.target) })}
           targetKind={pick.target.kind}
-          onCancel={cancel}
+          onCancel={drop}
           onHold={() => void submit('hold')}
           onSend={() => void submit('now')}
         />
@@ -852,12 +867,22 @@ function useCommentActions(workspaceId: string, artifactId: string, besideSessio
       setBusy(false)
     }
   }, [busy, workspaceId, artifactId, besideSessionId, sentToast, t])
-  const remove = React.useCallback(async (id: string) => {
+  const remove = React.useCallback(async ({ number, comment }: { number: number; comment: { id: string; text: string } }): Promise<boolean> => {
+    const words = comment.text.replace(/\s+/g, ' ').trim()
+    const mayGo = await confirmDialog({
+      title: t('artifacts.comments.deleteTitle', { n: number }),
+      description: t('artifacts.comments.deleteText', { words: words.length > 120 ? `${words.slice(0, 120).toWellFormed()}…` : words }),
+      confirmLabel: t('common.delete'),
+      destructive: true,
+    })
+    if (!mayGo) return false
+    const { id } = comment
     try {
       await window.electronAPI.deleteArtifactComment(workspaceId, artifactId, id)
     } catch (err) {
       toast.error(t('artifacts.comments.deleteFailed'), { description: errorText(err) })
     }
+    return true
   }, [workspaceId, artifactId, t])
   return { busy, send, remove }
 }
@@ -973,7 +998,7 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
             focused={focused === row.comment.id}
             onFocus={() => onFocus(row.comment.id)}
             onSend={() => void send([row.comment.id])}
-            onDelete={() => void remove(row.comment.id)}
+            onDelete={() => void remove(row)}
             busy={busy}
             readOnly={readOnly}
           />

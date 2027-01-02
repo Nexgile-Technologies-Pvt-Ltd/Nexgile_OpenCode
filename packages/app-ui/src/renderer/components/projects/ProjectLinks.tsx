@@ -15,7 +15,10 @@ import { Input } from '@/components/ui/input'
 import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/types'
 import { unlessTypedOn } from '@/hooks/useTypedOn'
 import { useRoleAllows } from '@/host'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
+
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 export function ProjectLinksSection({ workspaceId, project, onChanged }: { workspaceId: string; project: LoadedProject; onChanged?: () => void }) {
   const { t } = useTranslation()
@@ -38,10 +41,19 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
       toast.success(t('projectInfo.linkAdded'))
     } catch (err) {
       console.error('[ProjectLinks] Add URL failed:', err)
-      const message = err instanceof Error ? err.message : String(err)
-      toast.error(t('projectInfo.linkAddFailed', { error: message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') }))
+      toast.error(t('projectInfo.linkAddFailed', { error: errorText(err) }))
     } finally {
       setAdding(false)
+    }
+  }
+
+  const putBack = async ({ url, title }: ProjectContextUrl) => {
+    try {
+      await window.electronAPI.addProjectUrl(workspaceId, project.config.slug, { url, title })
+      onChanged?.()
+    } catch (err) {
+      console.error('[ProjectLinks] Put the link back failed:', err)
+      toast.error(t('projectInfo.linkAddFailed', { error: errorText(err) }))
     }
   }
 
@@ -49,6 +61,7 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
     try {
       await window.electronAPI.removeProjectUrl(workspaceId, project.config.slug, entry.id)
       onChanged?.()
+      if (mayAdd) toastWithUndo(t('projectInfo.linkRemoved'), () => { void putBack(entry) }, { id: `project-link:${entry.id}`, description: entry.title ?? entry.url })
     } catch (err) {
       console.error('[ProjectLinks] Remove URL failed:', err)
       toast.error(t('projectInfo.linkRemoveFailed'), { description: err instanceof Error ? err.message : undefined })

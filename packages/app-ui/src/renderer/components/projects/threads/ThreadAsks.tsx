@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { WaitsForOthers } from '@/components/WaitsForOthers'
 import { useRoleAllows } from '@/host'
+import { useKeptWords } from '@/hooks/useKeptWords'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import { cn } from '@/lib/utils'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
@@ -108,7 +109,7 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
  */
 export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: { thread: ThreadRecord; workspaceId: string; projectSlug: string; readOnly?: boolean }) {
   const { t } = useTranslation()
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useKeptWords(`thread-answer:${thread.id}`)
   const { sends, typed, spellCheck } = useMessageBox()
   const [busy, setBusy] = useState(false)
   const mayAnswer = useRoleAllows('threads:sendToThread')

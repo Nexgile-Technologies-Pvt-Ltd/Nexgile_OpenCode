@@ -126,6 +126,8 @@ test.describe('a thread with a machine of its own', () => {
     finish()
     await asOwner(org, (client) => client.call('threadMachines.end', { params: { ...params, machineId: machine.id }, body: { now: false } }))
     await end.getByRole('button', { name: en('cloud.threadMachine.end.now') }).click({ timeout: 40_000 })
+    // It stands beside Keep it, and what the machine holds does not come back: it asks
+    await page.locator('[data-settings-dialog="delete-thread-machine"]').getByRole('button', { name: en('cloud.threadMachine.end.now') }).click()
     await expect(card).toHaveCount(0, { timeout: 120_000 })
     await expect.poll(() => left(machine.id), { timeout: 60_000 }).toEqual([])
   })

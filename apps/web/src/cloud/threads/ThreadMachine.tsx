@@ -10,6 +10,7 @@ import { Cpu, Monitor } from 'lucide-react'
 import type { ThreadMachine } from '@nexgile/platform-client'
 import type { HostThreadMachines, HostThreadScreen } from '@/host/types'
 import { SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useSetFlag } from '../../shell/flags'
 import { agentsProblem, type AgentsProblem } from '../agents/agents-errors'
 import { WhoIsBusyDialog } from '../line/WhoIsBusy'
@@ -109,17 +110,35 @@ export function MachineCard({ now: { machine, load }, store, onWho, screen }: { 
 export function MachineEnd({ now: { machine }, store }: { now: ThreadMachineNow; store: MachinesStore }) {
   const { t, i18n } = useTranslation()
   const acts = useActs()
+  const [isAsking, setAsking] = useState(false)
   if (!machine || machine.state === 'deleting') return null
   return (
     <section aria-label={t('cloud.threadMachine.end.title')} className="mx-3 mb-3 flex min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-sunken px-3 py-2.5 text-label-sm in-[.has-keyboard]:hidden" data-thread-machine-end="" data-thread-machine-kept={machine.isKept || undefined}>
       <p className="min-w-40 flex-1 wrap-anywhere" aria-live="polite">{endWords(machine, t, i18n.language || 'en')}</p>
       {machine.canChange && (
         <div className="flex flex-wrap gap-2">
-          {machine.overAt !== null && <SecondaryButton className={SMALL} disabled={acts.isBusy} onClick={() => acts.press(() => store.end(machine))} data-thread-machine-delete="">{t('cloud.threadMachine.end.now')}</SecondaryButton>}
+          {machine.overAt !== null && <SecondaryButton className={SMALL} disabled={acts.isBusy} aria-haspopup="dialog" onClick={() => setAsking(true)} data-thread-machine-delete="">{t('cloud.threadMachine.end.now')}</SecondaryButton>}
           <SecondaryButton className={SMALL} disabled={acts.isBusy} onClick={() => acts.press(() => store.keep(machine, !machine.isKept))} data-thread-machine-keep="">{t(machine.isKept ? 'cloud.threadMachine.end.dontKeep' : 'cloud.threadMachine.end.keep')}</SecondaryButton>
         </div>
       )}
       <Problem acts={acts} />
+      {isAsking && (
+        // Right beside Keep it
+        <ConfirmDialog
+          name="delete-thread-machine"
+          title={t('cloud.threadMachine.end.ask')}
+          description={t('cloud.threadMachine.end.askText')}
+          confirmLabel={t('cloud.threadMachine.end.now')}
+          busyLabel={t('cloud.workspace.delete.deleting')}
+          danger
+          describe={agentsProblem}
+          onConfirm={async () => {
+            await store.end(machine)
+            setAsking(false)
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </section>
   )
 }

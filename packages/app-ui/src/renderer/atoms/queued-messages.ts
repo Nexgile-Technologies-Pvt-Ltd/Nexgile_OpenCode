@@ -14,6 +14,7 @@ import type { SessionDraft } from '@nexgile/shared/config'
 import { atom } from 'jotai'
 import type { FileAttachment } from '../../shared/types'
 import { toDraftRef } from '../lib/drafts'
+import { withItemBack } from '../lib/undo-toast'
 
 export interface QueuedMessage {
   id: string
@@ -42,6 +43,11 @@ export function withoutQueuedMessage(state: Record<string, QueuedMessage[]>, ses
   if (rest.length === 0) delete next[sessionId]
   else next[sessionId] = rest
   return next
+}
+
+/** The state with a removed message at its place again (**Undo**); unchanged when it is there */
+export function withQueuedMessageBack(state: Record<string, QueuedMessage[]>, sessionId: string, message: QueuedMessage, index: number): Record<string, QueuedMessage[]> {
+  return { ...state, [sessionId]: withItemBack(state[sessionId] ?? [], message, index) }
 }
 
 /** The session's oldest queued message and the state without it (to send it now) */

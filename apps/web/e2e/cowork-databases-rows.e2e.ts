@@ -251,6 +251,10 @@ test('with the account of each person: nobody asks without one, and only one tha
   await shot(page, 'own-account')
   expect((await count(page.request, org, id, 'erp.invoices')).rows).toEqual([['3391']])
   await page.locator('[data-remove-account]').click()
+  // nobody can read the password again, so it asks, and says whose sign-in it is
+  const question = page.locator('[data-settings-dialog="remove-own-account"]')
+  await expect(question).toContainText(shop.user)
+  await question.getByRole('button', { name: en('web.data.mine.remove') }).click()
   await expect(page.locator('[data-own-account="no"]')).toBeVisible()
   expect(await count(page.request, org, id, 'erp.invoices')).toMatchObject({ state: 'refused', reason: 'rows_own_account' })
 })

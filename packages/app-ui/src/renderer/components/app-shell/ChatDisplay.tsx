@@ -12,6 +12,7 @@ import type { SpecType } from "@nexgile/shared/specs/types"
 
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
+import { toastWithUndo } from "@/lib/undo-toast"
 import { useDelayedLoading } from "@/hooks/useDelayedLoading"
 import {
   parseReadResult,
@@ -2157,12 +2158,19 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                         }}
                         onRemoveAnnotation={!mayComment ? undefined : async (messageId, annotationId) => {
                           if (!session) return
+                          const gone = session.messages.find(message => message.id === messageId)?.annotations?.find(annotation => annotation.id === annotationId)
                           try {
                             await window.electronAPI.sessionCommand(session.id, {
                               type: 'removeAnnotation',
                               messageId,
                               annotationId,
                             })
+                            if (gone) {
+                              toastWithUndo(t('toast.highlightRemoved'), () => {
+                                window.electronAPI.sessionCommand(session.id, { type: 'addAnnotation', messageId, annotation: gone })
+                                  .catch((error: unknown) => toast.error(t('toast.couldNotSaveHighlight'), { description: error instanceof Error ? error.message : t('common.unknownError') }))
+                              }, { id: `highlight:${annotationId}` })
+                            }
                           } catch (error) {
                             toast.error(t('toast.couldNotRemoveHighlight'), {
                               description: error instanceof Error ? error.message : t('common.unknownError'),

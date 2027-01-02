@@ -111,6 +111,7 @@ test.describe('an environment, databases and five machines together', () => {
       await expect(cardState(page, `Change ${name}`)).toHaveAttribute('data-thread-state', 'resolved', { timeout: 60_000 })
       // By itself it goes some hours later
       await pane.locator('[data-thread-machine-end]').getByRole('button', { name: en('cloud.threadMachine.end.now') }).click({ timeout: 60_000 })
+      await page.locator('[data-settings-dialog="delete-thread-machine"]').getByRole('button', { name: en('cloud.threadMachine.end.now') }).click()
     }
     for (const { id } of machines) await expect.poll(() => left(id), { timeout: 180_000, intervals: [2_000] }).toEqual([])
     // The workspace has its own rows, and none of theirs

@@ -9,6 +9,7 @@ import { KeyRound } from 'lucide-react'
 import { DATA_LIMITS, isDataApp, ownAccountBy, ownAccountFields, SOURCE_CALLBACK_PATH, type DataConnection, type DataFormField } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
@@ -41,10 +42,10 @@ export function OwnAccountCard(props: OwnAccountCardProps) {
 function SignInCard({ connection, onChanged }: OwnAccountCardProps) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
-  const { busy, error, run } = useStep()
   const { myAccount: mine, id: connectionId, may } = connection
   const system = systemTitle(connection)
   const params = { params: { orgId, connectionId } }
+  const { busy, error, run } = useStep()
   const signing = useSystemSignIn({
     client: platform, orgId,
     onChanged: async () => onChanged((await platform.call('data.get', params)).connection),
@@ -78,17 +79,34 @@ function AccountCard({ connection, onChanged }: OwnAccountCardProps) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const [isOpen, setOpen] = useState(false)
-  const { busy, error, run } = useStep()
+  const [isRemoving, setRemoving] = useState(false)
   const { myAccount: mine, id: connectionId } = connection
   const words = isDataApp(connection.system) ? { about: 'web.data.mine.aboutApp', none: 'web.data.mine.noneApp' } as const : { about: 'web.data.mine.about', none: 'web.data.mine.none' } as const
   return (
     <SettingsCard id="data-mine" title={t('web.data.mine.title')} subtitle={t(words.about)} icon={KeyRound}>
       <p className="text-label wrap-anywhere" data-own-account={mine ? 'yes' : 'no'}>{mine ? t('web.data.mine.is', { account: mine.account ?? '', when: formatDateTime(mine.setAt) }) : t(words.none)}</p>
-      <Refused error={error} />
       <div className="flex min-w-0 flex-wrap gap-2">
-        <SecondaryButton aria-haspopup="dialog" disabled={busy} onClick={() => setOpen(true)} data-enter-account="">{t(mine ? 'web.data.mine.change' : 'web.data.mine.enter')}</SecondaryButton>
-        {mine && <SecondaryButton disabled={busy} onClick={() => run(async () => onChanged((await platform.call('data.deleteMyAccount', { params: { orgId, connectionId } })).connection))} data-remove-account="">{t('web.data.mine.remove')}</SecondaryButton>}
+        <SecondaryButton aria-haspopup="dialog" onClick={() => setOpen(true)} data-enter-account="">{t(mine ? 'web.data.mine.change' : 'web.data.mine.enter')}</SecondaryButton>
+        {mine && <SecondaryButton aria-haspopup="dialog" onClick={() => setRemoving(true)} data-remove-account="">{t('web.data.mine.remove')}</SecondaryButton>}
       </div>
+      {isRemoving && mine && (
+        // The password cannot be read back, so one press beside Change does not take it
+        <ConfirmDialog
+          name="remove-own-account"
+          title={t('web.data.mine.removeAsk')}
+          description={t('web.data.mine.removeText', { account: mine.account ?? '' })}
+          confirmLabel={t('web.data.mine.remove')}
+          busyLabel={t('web.data.mine.remove')}
+          danger
+          describe={dataProblem}
+          onConfirm={async () => {
+            const { connection: now } = await platform.call('data.deleteMyAccount', { params: { orgId, connectionId } })
+            setRemoving(false)
+            onChanged(now)
+          }}
+          onClose={() => setRemoving(false)}
+        />
+      )}
       {isOpen && <AccountDialog connection={connection} onClose={() => setOpen(false)} onSaved={(saved) => { onChanged(saved); setOpen(false) }} />}
     </SettingsCard>
   )

@@ -179,6 +179,28 @@ describe('RUN-08 activity tracker', () => {
     expect(changes.at(-1)).toMatchObject({ busy: false })
     t.stop()
   })
+
+  it('says which changes are work that begins or ends: a terminal or a person who reads is none, and a second work beside the first neither', () => {
+    const on = { terminals: 0, threads: 0 }
+    const told: Array<[string[], boolean]> = []
+    const t = new ActivityTracker({ now: () => 0, sources: { terminals: () => on.terminals, threadsWorking: () => on.threads }, onChange: (s, isWorkTurned) => told.push([s.reasons, isWorkTurned]) })
+    trackers.push(t)
+    const turn = (change: Partial<typeof on>) => { Object.assign(on, change); t.check() }
+    turn({ terminals: 1 })
+    t.sessionStarted()
+    turn({ threads: 1 })
+    t.sessionStopped()
+    turn({ threads: 0 })
+    turn({ terminals: 0 })
+    expect(told).toEqual([
+      [['terminal'], false],
+      [['session_processing', 'terminal'], true],
+      [['session_processing', 'thread_working', 'terminal'], false],
+      [['thread_working', 'terminal'], false],
+      [['terminal'], true],
+      [[], false],
+    ])
+  })
 })
 
 describe('what only stands there for a person', () => {

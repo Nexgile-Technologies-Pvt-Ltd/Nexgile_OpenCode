@@ -10,7 +10,8 @@ interface QueuedMessagesProps {
   onSendNow: (item: QueuedMessage) => void
   /** Take it back into the box */
   onEdit: (item: QueuedMessage) => void
-  onRemove: (item: QueuedMessage) => void
+  /** Take it out; `index` is its place, for Undo */
+  onRemove: (item: QueuedMessage, index: number) => void
 }
 
 const ICON_BUTTON = 'flex size-6 shrink-0 items-center justify-center rounded-md text-tertiary transition-colors duration-micro hover:bg-fill-hover hover:text-foreground hover:duration-instant focus-visible:outline-offset-0'
@@ -42,7 +43,7 @@ export function QueuedMessages({ items, onSendNow, onEdit, onRemove }: QueuedMes
             <button type="button" className={ICON_BUTTON} onClick={() => onEdit(item)} title={t('chatInput.queue.edit')} aria-label={t('chatInput.queue.edit')}>
               <Pencil aria-hidden className="size-3.5" />
             </button>
-            <button type="button" className={ICON_BUTTON} onClick={() => onRemove(item)} title={t('chatInput.queue.remove')} aria-label={t('chatInput.queue.remove')}>
+            <button type="button" className={ICON_BUTTON} onClick={() => onRemove(item, index)} title={t('chatInput.queue.remove')} aria-label={t('chatInput.queue.remove')}>
               <X aria-hidden className="size-3.5" />
             </button>
           </div>

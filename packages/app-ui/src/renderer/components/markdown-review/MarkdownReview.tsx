@@ -12,6 +12,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { placed } from '@/lib/local-storage'
 import { reviewCommentStore } from '@/lib/markdown-review'
 import { cn } from '@/lib/utils'
+import { toastWithUndo, withItemBack } from '@/lib/undo-toast'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { fileErrorText } from '@/lib/file-error'
 
@@ -126,6 +127,17 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
   }, [open])
+  const removeComment = (id: string) => {
+    const at = annotationsRef.current.findIndex(annotation => annotation.id === id)
+    const gone = annotationsRef.current[at]
+    setAnnotations(current => current.filter(annotation => annotation.id !== id))
+    if (gone) toastWithUndo(t('markdownReview.commentRemoved'), () => setAnnotations(current => withItemBack(current, gone, at)), { id: `review-comment:${id}` })
+  }
+  // Escape and Cancel close the editor: what was typed comes back with Undo
+  const closeSource = () => {
+    setSourceEdit(null)
+    if (sourceEdit && sourceEdit.draft !== sourceEdit.before) toastWithUndo(t('markdownReview.editDropped'), () => setSourceEdit(sourceEdit), { id: `source-edit:${storageKey}` })
+  }
   const edit: React.ComponentProps<typeof PlanDocumentReview>['onEdit'] = async (action, entry) => {
     let id = sessionRef.current
     if (!id) {
@@ -199,7 +211,7 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
   return <div data-testid="markdown-review" className={cn('flex h-full min-h-0 w-full flex-col', className)}>
     <div ref={root} className="relative z-floating-menu shrink-0 border-b border-subtle bg-background">
       <PlanDocumentReview key={manualRevision} storageKey={storageKey + ':feedback'} documentLabel="document" comments={comments} onEdit={edit} externalBusy={sourceEdit !== null || saving}
-        onRemoveComment={id => setAnnotations(current => current.filter(annotation => annotation.id !== id))}
+        onRemoveComment={removeComment}
         open={open} onClose={() => setOpen(false)} toolbar={
           <><MarkdownPreviewFileActions filePath={filePath} content={text} disabled={sourceEdit !== null || editBusy} onError={setFileError}
             onRefresh={async () => { const latest = await window.electronAPI.readFile(filePath); setText(latest); textRef.current = latest; setFileError(''); setFileNotice(t('markdownReview.previewRefreshed')) }}
@@ -215,15 +227,15 @@ export function MarkdownReview({ filePath, content, sessionId, onOpenUrl, onOpen
     {sourceEdit && <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
       <textarea aria-label={t('markdownReview.markdownSource')} autoFocus spellCheck={false} value={sourceEdit.draft} disabled={saving} className="min-h-40 flex-1 resize-none rounded border border-[color:var(--border-control)] bg-background p-3 font-mono text-sm" onChange={event => setSourceEdit(current => current && { ...current, draft: event.target.value })} onKeyDown={event => {
         if ((event.ctrlKey || event.metaKey) && !event.altKey && latinOf(event) === 's') { event.preventDefault(); void saveSource() }
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) setSourceEdit(null) }
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) closeSource() }
       }} />
-      <div className="flex shrink-0 justify-end gap-2"><button type="button" disabled={saving} onClick={() => setSourceEdit(null)} className="rounded px-3 py-1.5">{t('markdownReview.cancelEdit')}</button><button type="button" disabled={saving} onClick={() => void saveSource()} className="rounded bg-accent-solid px-3 py-1.5 text-on-accent">{saving ? t('markdownReview.saving') : t('markdownReview.saveFile')}</button></div>
+      <div className="flex shrink-0 justify-end gap-2"><button type="button" disabled={saving} onClick={closeSource} className="rounded px-3 py-1.5">{t('markdownReview.cancelEdit')}</button><button type="button" disabled={saving} onClick={() => void saveSource()} className="rounded bg-accent-solid px-3 py-1.5 text-on-accent">{saving ? t('markdownReview.saving') : t('markdownReview.saveFile')}</button></div>
     </div>}
     <article aria-label={t('markdownReview.reviewOf', { name: filePath.split(/[\\/]/).pop() })} className={cn('min-h-0 flex-1 overflow-auto p-6', sourceEdit && 'hidden')} data-markdown-review-document>
       <MarkdownFileScope filePath={filePath} onFileClick={onOpenFile}><AnnotatableMarkdownDocument content={text} messageId={filePath} sessionId={reviewSession ?? undefined}
         annotations={previewAnnotations} commentMode annotationPortal onOpenUrl={onOpenUrl}
         onAddAnnotation={(_id, annotation) => { setAnnotations(current => [...current, annotation]); setOpen(true) }}
-        onRemoveAnnotation={(_id, id) => setAnnotations(current => current.filter(annotation => annotation.id !== id))}
+        onRemoveAnnotation={(_id, id) => removeComment(id)}
         onUpdateAnnotation={(_id, id, patch) => {
           setAnnotations(current => current.map(annotation => annotation.id !== id ? annotation : {
             ...annotation, ...patch,

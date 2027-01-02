@@ -583,7 +583,7 @@ const [
   { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
-  { QUICK_BEATS_FOR_BRANCHES, REFUSED_FOR_GOOD_MS, startHeartbeat },
+  { QUICK_BEATS_FOR_BRANCHES, QUICK_BEATS_FOR_WORK, REFUSED_FOR_GOOD_MS, startHeartbeat },
   githubHostHooks,
   { refuseScriptFrontMatter },
   { setGitIsBoxed },
@@ -1666,7 +1666,7 @@ const activity = new ActivityTracker({
   personActiveMs: Math.max(1_000, Math.round(PERSON_ACTIVE_MS * cfg.timeScale)),
   pollMs: Math.max(200, Math.round(ACTIVITY_POLL_MS * cfg.timeScale)),
   timeScale: cfg.timeScale,
-  onChange: () => beatSoon?.(),
+  onChange: (_state, isWorkTurned) => beatSoon?.(isWorkTurned ? QUICK_BEATS_FOR_WORK : undefined),
 })
 /** Scheduled runs wait while OPS-16 switched `cloud.tasks.start` off, while the runner drains and once it stops. */
 const tasksHeld = (): boolean => isFeatureDisabled(TASKS_START_FEATURE) || runnerState.draining === true || runnerState.stopping

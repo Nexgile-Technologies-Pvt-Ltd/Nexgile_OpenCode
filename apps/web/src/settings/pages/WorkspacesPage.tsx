@@ -29,6 +29,7 @@ import { canWorkIn, memberAllows, type Member, type Workspace, type WorkspaceAcc
 import { activityTime, canCreateWorkspace, newWorkspacePath } from '../../cloud/agents/agents-model'
 import { agentsProblem } from '../../cloud/agents/agents-errors'
 import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
+import { isRefusedForWork, StopAtWorkDialog } from '../../cloud/agents/StopAtWorkDialog'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { placeWords, waitsAt } from '../../cloud/line/line-words'
 import { RunsOn } from '../../cloud/agents/RunsOn'
@@ -401,6 +402,7 @@ function WorkspacesTable({ name, caption, snapshot: read, emptyText, changes, on
   const items = useToldApartInOrg(org.orgId, read.items)
   const snapshot = { ...read, items }
   const [stopping, setStopping] = useState<string | null>(null)
+  const [asking, setAsking] = useState<Workspace | null>(null)
   const now = serverNow()
 
   async function stop(ws: Workspace) {
@@ -408,9 +410,13 @@ function WorkspacesTable({ name, caption, snapshot: read, emptyText, changes, on
     setStopping(ws.id)
     onProblem(null)
     try {
-      const answer = await platform.call('workspaces.stop', { params: { orgId: org.orgId, workspaceId: ws.id } })
+      const answer = await platform.call('workspaces.stop', { params: { orgId: org.orgId, workspaceId: ws.id }, body: { unlessAtWork: true } })
       changes.put(answer.workspace)
     } catch (error) {
+      if (isRefusedForWork(error)) {
+        setAsking(ws)
+        return
+      }
       const found = agentsProblem(error, { onWorkspace: true })
       if (found.gone) changes.drop(ws.id)
       onProblem(found)
@@ -510,22 +516,34 @@ function WorkspacesTable({ name, caption, snapshot: read, emptyText, changes, on
   ]
 
   return (
-    <SettingsTable
-      className={WORKSPACE_LAYOUT}
-      name={name}
-      filter={{
-        label: t(snapshot.hasMore ? 'web.settings.workspaces.searchLoaded' : 'web.settings.workspaces.search'),
-        match: (ws, text) => holdsWords(text, workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)),
-      }}
-      caption={caption}
-      columns={columns}
-      snapshot={snapshot}
-      rowKey={ws => ws.id}
-      rowLabel={ws => `${workspaceTitle(ws)}, ${t(stateKeyOf(ws))}, ${owner(ws)}`}
-      emptyText={<ListEmpty icon={FolderGit2} title={emptyText} />}
-      onLoadMore={onLoadMore}
-      onRetry={onRetry}
-    />
+    <>
+      <SettingsTable
+        className={WORKSPACE_LAYOUT}
+        name={name}
+        filter={{
+          label: t(snapshot.hasMore ? 'web.settings.workspaces.searchLoaded' : 'web.settings.workspaces.search'),
+          match: (ws, text) => holdsWords(text, workspaceTitle(ws), owner(ws), ...ws.repositories.map(repo => repo.fullName)),
+        }}
+        caption={caption}
+        columns={columns}
+        snapshot={snapshot}
+        rowKey={ws => ws.id}
+        rowLabel={ws => `${workspaceTitle(ws)}, ${t(stateKeyOf(ws))}, ${owner(ws)}`}
+        emptyText={<ListEmpty icon={FolderGit2} title={emptyText} />}
+        onLoadMore={onLoadMore}
+        onRetry={onRetry}
+      />
+      {asking && (
+        <StopAtWorkDialog
+          name={workspaceTitle(asking)}
+          onStop={async () => (await platform.call('workspaces.stop', { params: { orgId: org.orgId, workspaceId: asking.id } })).workspace}
+          onClose={stopped => {
+            setAsking(null)
+            if (stopped) changes.put(stopped)
+          }}
+        />
+      )}
+    </>
   )
 }
 

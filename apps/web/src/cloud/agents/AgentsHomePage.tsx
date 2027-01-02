@@ -29,6 +29,7 @@ import { useCoworkPlaces } from './cowork-places'
 import { placeWords, waitsAt } from '../line/line-words'
 import { WhoIsBusyDialog } from '../line/WhoIsBusy'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
+import { isRefusedForWork, StopAtWorkDialog } from './StopAtWorkDialog'
 import { ProblemNotice } from './ProblemNotice'
 import { ClosedWorkspaces } from '../repository-rights/ClosedWorkspaces'
 import { useMyRights } from '../repository-rights/my-rights'
@@ -222,6 +223,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const [busyId, setBusyId] = useState<string | null>(null)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
   const [deleting, setDeleting] = useState<Workspace | null>(null)
+  const [stopping, setStopping] = useState<Workspace | null>(null)
   const [changing, setChanging] = useState<Workspace | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   // WEB-05: the workspace page sends the person here when its workspace was deleted
@@ -244,10 +246,14 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
     setBusyId(ws.id)
     setProblem(null)
     try {
-      const route = action === 'start' ? 'workspaces.start' : 'workspaces.stop'
-      const answer = await client.call(route, { params: { orgId: org.orgId, workspaceId: ws.id } })
+      const params = { orgId: org.orgId, workspaceId: ws.id }
+      const answer = action === 'start' ? await client.call('workspaces.start', { params }) : await client.call('workspaces.stop', { params, body: { unlessAtWork: true } })
       store.upsert(answer.workspace)
     } catch (failure) {
+      if (isRefusedForWork(failure)) {
+        setStopping(ws)
+        return
+      }
       const found = agentsProblem(failure, { onWorkspace: true })
       if (found.gone) store.remove(ws.id)
       if (!found.silent) setProblem(found)
@@ -334,6 +340,16 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
               store.remove(changing.id)
               setChanging(null)
               setProblem({ key: 'cloud.workspace.gone' })
+            }}
+          />
+        )}
+        {stopping && (
+          <StopAtWorkDialog
+            name={stopping.name}
+            onStop={async () => (await client.call('workspaces.stop', { params: { orgId: org.orgId, workspaceId: stopping.id } })).workspace}
+            onClose={(stopped) => {
+              setStopping(null)
+              if (stopped) store.upsert(stopped)
             }}
           />
         )}

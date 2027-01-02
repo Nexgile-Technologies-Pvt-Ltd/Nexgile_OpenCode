@@ -37,6 +37,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Markdown } from '@/components/markdown'
 import { useSetAtom } from 'jotai'
 import { replyDraftsAtom, takeOutgoingReply, withReplyDraft } from '@/atoms/reply-drafts'
+import { useKeptWords, useWordsMovedToChat } from '@/hooks/useKeptWords'
 import { appendRestoredInput } from '@/lib/input-text'
 import type { ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { AppShellProvider, useAppShellContext, useOptionalAppShellContext, type AppShellContextType } from '@/context/AppShellContext'
@@ -577,6 +578,9 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   const chatRef = useRef<ChatDisplayHandle>(null)
   const threadId = thread.id
   const looksOnly = useLooksOnly()
+  const chatId = thread.sessionId!
+  // It has just started, with words in the box it had before
+  useWordsMovedToChat(threadBoxKey(threadId), chatId)
   const value = useMemo<AppShellContextType>(() => ({
     ...parent,
     chatDisplayRef: chatRef as React.RefObject<ChatDisplayHandle>,
@@ -610,7 +614,7 @@ function ThreadChat({ workspaceId, projectSlug, thread, readOnly, top }: { works
   return (
     <AppShellProvider value={value}>
       <LooksOnlyContext.Provider value={looksOnly}>
-        <ChatPage sessionId={thread.sessionId!} hideHeader transcriptTop={top} />
+        <ChatPage sessionId={chatId} hideHeader transcriptTop={top} />
       </LooksOnlyContext.Provider>
     </AppShellProvider>
   )
@@ -652,6 +656,9 @@ function ThreadSteps({ workspaceId, projectSlug, thread }: { workspaceId: string
   )
 }
 
+/** Where the words of a thread's box are kept while it has no chat yet. */
+const threadBoxKey = (threadId: string) => `thread:${threadId}`
+
 /**
  * The box of a thread that has not started: its words are added to its task (a resolved one is
  * reopened by them, Queued again). The chat's box (ComposerCard): the words and Send, the thread's
@@ -660,7 +667,7 @@ function ThreadSteps({ workspaceId, projectSlug, thread }: { workspaceId: string
 function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection, readOnly }: { workspaceId: string; projectSlug: string; thread: ThreadRecord; threadsConnection?: string; readOnly?: boolean }) {
   const { t } = useTranslation()
   const OwnUseSign = ownUseOfHost()?.Sign
-  const [text, setText] = useState('')
+  const [text, setText] = useKeptWords(threadBoxKey(thread.id))
   const { sends, typed, spellCheck } = useMessageBox()
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState<'steered' | 'resumed' | 'added' | 'budget' | null>(null)

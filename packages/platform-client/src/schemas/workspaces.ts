@@ -271,6 +271,11 @@ export const UpdateWorkspaceBody = z
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'give name, resourceClass, idleStopMinutes or timeZone' })
 
+export const StopWorkspaceBody = z.strictObject({
+  /** Not while an agent works there: 409 `workspace_at_work`. Without it the work breaks off. */
+  unlessAtWork: z.boolean().optional(),
+})
+
 export const DeleteWorkspaceBody = z.strictObject({
   /** The workspace's name, typed again (400 `confirm_mismatch` otherwise). */
   confirmName: z.string().min(1).max(400),
@@ -406,6 +411,7 @@ export const WORKSPACE_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/stop',
     params: WorkspaceParams,
+    body: StopWorkspaceBody.optional(),
     response: WorkspaceAnswer,
     auth: 'session_or_token',
     scopes: ['workspaces:write'],

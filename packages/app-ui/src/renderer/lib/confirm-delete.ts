@@ -55,6 +55,16 @@ export function confirmDeleteConnection(connection: Connection, all: readonly Co
   })
 }
 
+/** Asks before the history of side questions goes: the questions and their answers stand nowhere else. */
+export function confirmClearSideQuestions(count: number): Promise<boolean> {
+  return confirmDialog({
+    title: i18n.t('btw.clearTitle'),
+    description: i18n.t('btw.clearText', { count }),
+    confirmLabel: i18n.t('btw.clear'),
+    destructive: true,
+  })
+}
+
 /** The same for the automations picked in the list. */
 export function confirmDeleteAutomations(count: number): Promise<boolean> {
   return confirmDialog({

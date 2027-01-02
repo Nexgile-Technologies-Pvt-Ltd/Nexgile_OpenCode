@@ -13,6 +13,7 @@ import { Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { toastWithUndo } from '@/lib/undo-toast'
 import * as storage from '@/lib/local-storage'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
@@ -63,7 +64,13 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
     settings,
     onText,
     // A failure is said where the user looks: a toast, and the mic's tooltip until the next try
-    onError: text => toast.error(t('voice.failed'), { description: text, id: 'voice-input-error' }),
+    onError: (text, again) => toast.error(t('voice.failed'), {
+      description: text,
+      id: 'voice-input-error',
+      action: again ? { label: t('common.retry'), onClick: again } : undefined,
+    }),
+    // Esc may have been meant for something else: what was said comes back with Undo
+    onDropped: giveBack => toastWithUndo(t('voice.dropped'), giveBack, { id: 'voice-input-dropped' }),
     localModel: localSpeechModel,
     sessionId,
     describeError: (key, values) => t(key, values),

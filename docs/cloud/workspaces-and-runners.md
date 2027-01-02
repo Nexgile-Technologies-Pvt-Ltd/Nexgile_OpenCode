@@ -154,6 +154,13 @@ runners within seconds; it takes the organisation's limit lock first, the lock e
 before it reads the suspension, so a start either sees it or is stopped by it. Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
 (counted after authorization), other writes 60 a minute and reads 300 a minute per person.
 
+**A stop that a person presses asks first when work would break off.** The pages send `{ "unlessAtWork": true }` with `POST …/stop`. When the newest heartbeat of the
+runner (at most 90 seconds old) names an agent's answer, a thread, a turn of a project's coordinator, a task or a workflow, nothing is stopped and the answer is 409
+with `details.reason: workspace_at_work`; the page then asks, and sends the stop without it when the person says so (`apps/platform-api/src/modules/runners/at-work.ts`).
+Somebody who only reads, an open terminal or a running program do not count. Without the field a stop stops, as before: scripts and older pages change nothing. So that this
+is true a moment after work has begun, the runner tells the beginning and the end of work at once, also when the three other changes of a minute are used up
+(`QUICK_BEATS_FOR_WORK` in `apps/cloud-runner/src/heartbeat.ts`); after nine in a minute the clock's next heartbeat tells it.
+
 ## The line
 
 TIM-4, `line/`. When every workspace is busy, a request is not refused: it waits in the line of its

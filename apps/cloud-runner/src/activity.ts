@@ -48,6 +48,10 @@ export type BusyReason =
 /** The order reasons are listed in. */
 export const BUSY_REASONS: readonly BusyReason[] = ['session_processing', 'thread_working', 'coordinator_turn', 'clone', 'terminal', 'dev_server', 'debug_session', 'spec_tasks', 'workflow_run', 'environment_build', 'waits_for_answer', 'person_active']
 
+/** What breaks off in the middle when the workspace stops. The platform asks a person about the same ones (`AT_WORK` of its `runners/at-work.ts`). */
+const WORK: readonly BusyReason[] = ['session_processing', 'thread_working', 'coordinator_turn', 'spec_tasks', 'workflow_run']
+const isWork = (reasons: BusyReason[]): boolean => reasons.some(reason => WORK.includes(reason))
+
 /** How long a person's request keeps the runner busy. */
 export const PERSON_ACTIVE_MS = 60_000
 /** A test server or a paused program that nobody uses. */
@@ -110,7 +114,8 @@ export interface ActivityTrackerOptions {
   timeScale?: number
   sources?: ActivitySources
   /** Called when `busy` changes (and when the reasons change while busy). */
-  onChange?: (state: ActivityState) => void
+  /** `isWorkTurned`: work that breaks off when the workspace stops has begun or ended. */
+  onChange?: (state: ActivityState, isWorkTurned: boolean) => void
 }
 
 export class ActivityTracker {
@@ -119,7 +124,7 @@ export class ActivityTracker {
   private readonly pollMs: number
   private readonly timeScale: number
   private sources: ActivitySources
-  private readonly onChange?: (state: ActivityState) => void
+  private readonly onChange?: (state: ActivityState, isWorkTurned: boolean) => void
   private processing = 0
   private awake = false
   private lastPersonAt: number | null = null
@@ -257,9 +262,10 @@ export class ActivityTracker {
     const state = this.state()
     const changed = state.reasons.length !== this.lastReasons.length || state.reasons.some((r, i) => r !== this.lastReasons[i])
     const wasBusy = this.lastReasons.length > 0
+    const isWorkTurned = isWork(state.reasons) !== isWork(this.lastReasons)
     this.lastReasons = state.reasons
     if (state.busy !== wasBusy) logEvent('activity.changed', { busy: state.busy, reasons: state.reasons, activeClients: state.activeClients })
-    if (changed || always) this.onChange?.(state)
+    if (changed || always) this.onChange?.(state, isWorkTurned)
     return state
   }
 

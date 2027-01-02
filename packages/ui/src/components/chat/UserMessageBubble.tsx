@@ -452,6 +452,8 @@ export function UserMessageBubble({
   const hasAttachments = attachments && attachments.length > 0
   // 'left': the box closed again, so the keyboard goes back to Edit
   const [editing, setEditing] = useState<'no' | 'now' | 'left'>('no')
+  /** What stood in the editor when Esc closed it */
+  const leftWords = useRef<string | null>(null)
 
   // Show the queued chip while `isQueued` is true AND for at least
   // QUEUED_MIN_VISIBLE_MS after it first became true — even if the backend
@@ -529,10 +531,11 @@ export function UserMessageBubble({
     return (
       <div className={cn("flex w-full flex-col items-end", className)}>
         <UserMessageEditor
-          initial={displayContent}
+          initial={leftWords.current ?? displayContent}
           edit={edit}
           className={maxWidth}
-          onDone={() => setEditing('left')}
+          onDone={() => { leftWords.current = null; setEditing('left') }}
+          onLeave={(words) => { leftWords.current = words; setEditing('left') }}
         />
       </div>
     )
@@ -708,12 +711,15 @@ export function UserMessageBubble({
   )
 }
 
-/** The box Edit opens in place of the bubble: Enter sends, Shift+Enter is a new line, Esc cancels. */
-function UserMessageEditor({ initial, edit, className, onDone }: {
+/** The box Edit opens in place of the bubble: Enter sends, Shift+Enter is a new line, Esc closes it and keeps the words. */
+function UserMessageEditor({ initial, edit, className, onDone, onLeave }: {
   initial: string
   edit: UserMessageEdit
   className?: string
+  /** It was sent, or its Cancel was pressed */
   onDone: () => void
+  /** Esc closed it: the words are there again when it opens next */
+  onLeave: (words: string) => void
 }) {
   const { t } = useTranslation()
   const { sendMessageKey } = usePlatform()
@@ -749,7 +755,7 @@ function UserMessageEditor({ initial, edit, className, onDone }: {
             if (event.key === 'Escape') {
               event.preventDefault()
               event.stopPropagation()
-              onDone()
+              onLeave(text)
             } else if (sendsMessage(event, sendMessageKey)) {
               event.preventDefault()
               void send()

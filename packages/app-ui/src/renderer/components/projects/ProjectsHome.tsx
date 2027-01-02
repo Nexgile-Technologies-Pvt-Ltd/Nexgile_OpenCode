@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowUpDown, Check, FileText, MoreHorizontal, Search, X } from 'lucide-react'
 import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { toast } from 'sonner'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
 import { projectsAtom } from '@/atoms/projects'
 import { newProjectRequestAtom, projectDraftsAtom, readDraft, withDraft } from '@/atoms/project-drafts'
@@ -96,8 +97,10 @@ export function ProjectsHome() {
   // A New project form closed after typing (PRJ-01): resume it or delete it from here.
   const draft = readDraft(drafts, activeWorkspaceId)
   const deleteDraft = () => {
-    if (!activeWorkspaceId) return
+    if (!activeWorkspaceId || !draft) return
     setDrafts(prev => withDraft(prev, activeWorkspaceId, null))
+    // Undo, unless another one was begun meanwhile
+    toastWithUndo(t('newProject.draftDeleted'), () => setDrafts(prev => (readDraft(prev, activeWorkspaceId) ? prev : withDraft(prev, activeWorkspaceId, draft))), { id: 'project-draft' })
   }
 
   const dateFormat = React.useMemo(

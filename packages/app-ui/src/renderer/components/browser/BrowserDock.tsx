@@ -1276,6 +1276,7 @@ export function BrowserDock(props: BrowserDockProps) {
         defaultName={recordedName}
         sessionId={sessionId}
         onClose={() => setRecordedSteps(null)}
+        onReopen={() => setRecordedSteps(recordedSteps)}
       />
 
       <JourneySaveDialog
@@ -1283,6 +1284,7 @@ export function BrowserDock(props: BrowserDockProps) {
         defaultName={recordedName}
         sessionId={sessionId}
         onClose={() => setRecordedTestSteps(null)}
+        onReopen={() => setRecordedTestSteps(recordedTestSteps)}
       />
     </DockFrame>
   )

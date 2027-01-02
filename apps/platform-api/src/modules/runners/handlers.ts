@@ -48,6 +48,7 @@ import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ow
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { AWAY_MS } from '../own-machines/store.ts'
 import { changeClosedPlace, closedPlace, dropClosedPlace, workspaceClosed } from '../repository-rights/places.ts'
+import { isAtWork } from './at-work.ts'
 import { askInLine, createWorkspace, type WorkspaceAsker } from './create.ts'
 import { noCardInCloud } from './errors.ts'
 import type { WorkspacePlace } from './line/line.ts'
@@ -424,7 +425,7 @@ export function workspaceHandlers(deps: AppDeps): {
       authz: { action: 'workspace.list', orgFrom: 'params.orgId', transaction: 'authz-only' },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params }) {
+      async handle(ctx, { params, body }) {
         const actor = actorOf(ctx)
         const workspace = await deps.db.withOrg(
           params.orgId,
@@ -433,6 +434,9 @@ export function workspaceHandlers(deps: AppDeps): {
             const access = allowed(view, 'operate')
             requireRunner(ctx, tx, view)
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
+            if (body?.unlessAtWork && ws.desiredState === 'running' && (await isAtWork(tx, ws.id, new Date(deps.now())))) {
+              throw new ApiError('conflict', 'An agent works in this workspace now.', { details: { reason: 'workspace_at_work' } })
+            }
             await startStopLimit(ws.id)
             if (ws.desiredState !== 'running') await leaveLine(tx, workspaceSubject(ws.id), new Date(deps.now()), 'taken_out')
             if (await runners().requestStop(tx, ws, 'api_stop')) {

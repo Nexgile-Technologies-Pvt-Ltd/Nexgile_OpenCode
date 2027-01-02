@@ -86,6 +86,8 @@ test('seven of them: five by name and how many more; on a wide and a narrow scre
   await ruleSetsOn(org)
   const names = ['<b>Bold</b>', 'Araç kiralama', 'שלום עולם', 'The workspace of everybody who works on the shop and on its warehouse', 'Checkout', 'Search', 'Payments']
   for (const workspace of await madeUpWorkspaces(org, org.owner.userId, names)) await runsAnOlderVersion(workspace)
+  // without a set nothing can be missed, and the page says nothing
+  await makeSet(platformClient(page.request), org, { name: 'Strict', rules: { mode: 'ask' } })
   for (const [width, scheme] of [[1440, 'light'], [1440, 'dark'], [320, 'light'], [320, 'dark']] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme: scheme })

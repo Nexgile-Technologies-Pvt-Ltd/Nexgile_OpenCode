@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { useRegisterModal } from '@/context/ModalContext'
 import { describeStep } from '../../../shared/browser-workflow-steps'
 import type { RecordedStep, SaveWorkflowResult } from '../../../shared/types'
@@ -27,9 +28,11 @@ interface WorkflowSaveDialogProps {
   defaultName: string
   sessionId: string
   onClose: () => void
+  /** Undo after it was closed without saving: the same steps again. */
+  onReopen: () => void
 }
 
-export function WorkflowSaveDialog({ steps: recordedSteps, defaultName, sessionId, onClose }: WorkflowSaveDialogProps) {
+export function WorkflowSaveDialog({ steps: recordedSteps, defaultName, sessionId, onClose, onReopen }: WorkflowSaveDialogProps) {
   const { t } = useTranslation()
   const open = recordedSteps !== null
   const [name, setName] = React.useState(defaultName)
@@ -39,11 +42,18 @@ export function WorkflowSaveDialog({ steps: recordedSteps, defaultName, sessionI
   const [error, setError] = React.useState<string | null>(null)
   const [saved, setSaved] = React.useState<SaveWorkflowResult | null>(null)
 
-  useRegisterModal(open, onClose)
+  // Discard, Escape, ✕ or a click beside it: nobody can record the same again, so Undo opens it as it was
+  const close = () => {
+    onClose()
+    if (!saved && steps.length > 0) toastWithUndo(t('browser.workflow.discarded'), onReopen, { id: 'browser-recording' })
+  }
+  useRegisterModal(open, close)
 
-  // A new recording: start over
+  // A new recording: start over. The same one again after Undo: the name and the steps stay as they were left
+  const shownRef = React.useRef<RecordedStep[] | null>(null)
   React.useEffect(() => {
-    if (!recordedSteps) return
+    if (!recordedSteps || shownRef.current === recordedSteps) return
+    shownRef.current = recordedSteps
     setName(defaultName)
     setDescription('')
     setSteps(recordedSteps)
@@ -74,7 +84,7 @@ export function WorkflowSaveDialog({ steps: recordedSteps, defaultName, sessionI
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) close() }}>
       <DialogContent className="sm:max-w-[560px]">
         {saved ? (
           <>
@@ -139,7 +149,7 @@ export function WorkflowSaveDialog({ steps: recordedSteps, defaultName, sessionI
               {error && <p role="alert" className="text-label text-destructive">{error}</p>}
             </div>
             <DialogFooter>
-              <Button variant="ghost" onClick={onClose}>{t('browser.workflow.discard')}</Button>
+              <Button variant="ghost" onClick={close}>{t('browser.workflow.discard')}</Button>
               <Button variant="primary" onClick={() => { void save() }} disabled={!canSave}>{t('common.save')}</Button>
             </DialogFooter>
           </>

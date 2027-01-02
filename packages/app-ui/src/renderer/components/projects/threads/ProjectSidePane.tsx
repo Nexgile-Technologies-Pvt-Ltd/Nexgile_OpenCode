@@ -13,6 +13,7 @@ import { Spinner } from '@nexgile/ui'
 import { Markdown } from '@/components/markdown'
 import { Textarea } from '@/components/ui/textarea'
 import { useMessageBox } from '@/hooks/useMessageBox'
+import { confirmClearSideQuestions } from '@/lib/confirm-delete'
 import type { BtwExchange } from '@nexgile/shared/slash-commands/btw'
 
 let exchangeSeq = 0
@@ -60,13 +61,14 @@ export function useProjectSideQuestions(workspaceId: string, projectSlug: string
     void window.electronAPI.threads.stopSideQuestion(workspaceId, projectSlug, exchangeId).catch(() => {})
   }, [workspaceId, projectSlug])
   const clear = useCallback(async () => {
+    if (!await confirmClearSideQuestions(exchanges.filter(e => e.status !== 'pending').length)) return
     try {
       await window.electronAPI.threads.clearSideQuestions(workspaceId, projectSlug)
       setExchanges(current => current.filter(e => e.status === 'pending'))
     } catch (error) {
       setLoadError(errorText(error))
     }
-  }, [workspaceId, projectSlug])
+  }, [workspaceId, projectSlug, exchanges])
   return { exchanges, loadError, load, ask, stop, clear }
 }
 

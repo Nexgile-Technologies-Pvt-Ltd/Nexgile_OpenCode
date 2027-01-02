@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useCallback, useRef } from 'react'
+import { closeWithTypedWords } from '@/lib/typed-words'
 
 /**
  * Modal registry context - tracks open modals for layered close handling.
@@ -54,7 +55,8 @@ export function ModalProvider({ children }: { children: React.ReactNode }) {
     // Sort by priority descending, close the highest priority modal
     modals.sort((a, b) => b.priority - a.priority)
     const topModal = modals[0]
-    topModal.close()
+    // Words that somebody typed in it are asked about first, as with Escape
+    closeWithTypedWords(topModal.close)
     return true
   }, [])
 

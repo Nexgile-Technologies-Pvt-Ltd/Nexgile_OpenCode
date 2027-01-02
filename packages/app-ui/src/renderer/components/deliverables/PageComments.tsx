@@ -15,6 +15,8 @@ import { MessageCircle, Send, Trash2 } from 'lucide-react'
 import { PAGE_PICK_MESSAGE, PAGE_PICK_SCRIPT, parsePagePick, parsePageRect, type PagePick, type PageRect } from '@nexgile/shared/artifacts/page-pick'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { Button } from '@/components/ui/button'
+import { ASK_FROM_CHARS } from '@/lib/typed-words'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { cn } from '@/lib/utils'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
 import { formatReviewCommentsMessage, reviewCommentStore, type ReviewComment } from '@/lib/markdown-review'
@@ -79,7 +81,11 @@ export function PageCommentControls({ filePath, active, disabled, onToggle, onSe
 
   const discard = () => {
     reviewCommentStore.set(filePath, [])
-    toast(t('deliverables.comments.discarded'))
+    // Undo gives them back, before those that were written meanwhile
+    toastWithUndo(t('deliverables.comments.discarded'), () => {
+      const now = reviewCommentStore.get(filePath)
+      reviewCommentStore.set(filePath, [...held.filter(one => !now.some(other => other.id === one.id)), ...now])
+    }, { id: `page-comments:${filePath}` })
   }
 
   const on = 'bg-accent-tint text-accent hover:bg-accent-tint'
@@ -164,12 +170,23 @@ export function PageCommentCapture({ frameRef, boundsRef, active, filePath, onSe
     tell({ clear: true })
   }, [tell])
 
+  // Cancel and Escape: what was typed comes back with Undo, on the part it was about
+  const writtenRef = React.useRef({ picked, text })
+  writtenRef.current = { picked, text }
+  const cancel = React.useCallback(() => {
+    const was = writtenRef.current
+    close()
+    if (was.picked && was.text.trim().length >= ASK_FROM_CHARS) {
+      toastWithUndo(t('artifacts.comments.dropped'), () => { setPicked(was.picked); setText(was.text) }, { id: `page-comment:${filePath}` })
+    }
+  }, [close, filePath, t])
+
   // While the card is open it is the top layer, so Escape closes the card and not the preview
   const cardOpen = picked !== null
   React.useEffect(() => {
     if (!cardOpen) return
-    return getDismissibleLayerBridge()?.registerLayer({ id: 'page-comment-card', type: 'custom', priority: 200, close })
-  }, [cardOpen, close])
+    return getDismissibleLayerBridge()?.registerLayer({ id: 'page-comment-card', type: 'custom', priority: 200, close: cancel })
+  }, [cardOpen, cancel])
 
   // Comment mode on and off: the script points only while it is on
   React.useEffect(() => {
@@ -193,8 +210,7 @@ export function PageCommentCapture({ frameRef, boundsRef, active, filePath, onSe
       }
       if (!activeRef.current) return
       if (data.cancel) {
-        setPicked(null)
-        setText('')
+        cancel()
         return
       }
       const moved = parsePageRect(data.moved)
@@ -212,7 +228,7 @@ export function PageCommentCapture({ frameRef, boundsRef, active, filePath, onSe
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [frameRef, tell])
+  }, [frameRef, tell, cancel])
 
   const submit = async (send: 'now' | 'hold') => {
     if (!picked || !text.trim() || busy) return
@@ -264,7 +280,7 @@ export function PageCommentCapture({ frameRef, boundsRef, active, filePath, onSe
           busy={busy}
           on={on}
           targetKind={picked.kind}
-          onCancel={close}
+          onCancel={cancel}
           onHold={() => void submit('hold')}
           onSend={() => void submit('now')}
         />

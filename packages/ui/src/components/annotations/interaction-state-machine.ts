@@ -95,7 +95,7 @@ export function annotationInteractionReducer(
           ...state,
           selectionMenuView: 'compact',
           followUpMode: 'edit',
-          followUpDraft: '',
+          // What was typed stays with the selection: Escape may have been meant for something else
           activeAnnotationDetail: null,
           selectionMenuAnchor: { x: state.pendingSelection.anchorX, y: state.pendingSelection.anchorY },
         }

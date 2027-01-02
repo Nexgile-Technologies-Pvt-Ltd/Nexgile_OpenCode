@@ -50,6 +50,7 @@ import { useFolderTrustWay } from '@/hooks/useFolderTrustWay'
 import type { GitHubCliCheck } from '@nexgile/shared/threads/types'
 import { useHostCapabilities } from '@/host'
 import { cn } from '@/lib/utils'
+import { toastWithUndo } from '@/lib/undo-toast'
 import { useRegisterModal } from '@/context/ModalContext'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
@@ -320,7 +321,8 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
   return (
     <>
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && handleClose()}>
-      <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
+      {/* A closed form is kept as the draft (`handleClose`) */}
+      <DialogContent data-keeps-itself="" className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
         {step === 'choose' && (
           <>
             <DialogHeader className={HEADER_CLASS}>
@@ -343,7 +345,10 @@ export function CreateProjectDialog({ open, workspaceId, resumeDraft, onClose, o
                   aria-label={t('newProject.deleteDraft')}
                   tooltip
                   icon={<Trash2 className="size-3.5" />}
-                  onClick={() => saveDraft(null)}
+                  onClick={() => {
+                    saveDraft(null)
+                    toastWithUndo(t('newProject.draftDeleted'), () => setDrafts(prev => (!workspaceId || readDraft(prev, workspaceId) ? prev : withDraft(prev, workspaceId, storedDraft))), { id: 'project-draft' })
+                  }}
                   className="text-destructive hover:bg-destructive-tint hover:text-destructive"
                 />
               </div>
