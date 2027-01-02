@@ -4,6 +4,7 @@
  * that is asked from this tree, after `check.ts` has looked at each table, column, function and join of it.
  */
 import type { Spot } from '../expr/tree.ts'
+import { withoutEmpty } from './empty.ts'
 import { FUNCTIONS, MEASURES } from './functions.ts'
 import { QueryError, type QueryProblem } from './problem.ts'
 import { tokensOf, type Token } from './tokens.ts'
@@ -316,7 +317,7 @@ class Reader {
   private either(): AskedExpr {
     let left = this.both()
     while (this.word('or')) { const right = this.both(); left = { kind: 'logic', op: 'or', left, right, from: left.from, to: right.to } }
-    return left
+    return withoutEmpty(left)
   }
   private both(): AskedExpr {
     let left = this.negated()
@@ -384,7 +385,7 @@ class Reader {
   private sum(): AskedExpr {
     let left = this.product()
     for (;;) {
-      if (this.isSign('||')) this.fail('not_allowed', 'Texts are not put together in a query. Ask for both columns.')
+      if (this.isSign('||')) this.fail('not_allowed', `Texts are not put together in a query. Ask for both columns. ${AS_THEY_STAND}`)
       const op = this.isSign('+') ? '+' : this.isSign('-') ? '-' : null
       if (op === null) return left
       this.take()
@@ -571,6 +572,8 @@ class Reader {
   }
 }
 
+/** A model takes signs and zeros off a number that people typed, so that it fits the one of another table. The link of the map does that. */
+export const AS_THEY_STAND = 'When they have to fit a column of another table, write the two as they stand, such as ticket.customer = customer.number: the link of the map says how the two are made alike, such as without zeros or signs in front.'
 const negatedIf = (isNot: boolean, of: AskedExpr): AskedExpr => (isNot ? { kind: 'not', of, from: of.from, to: of.to } : of)
 
 export type ParsedQuery = { ok: true; query: AskedQuery } | { ok: false; problem: QueryProblem }

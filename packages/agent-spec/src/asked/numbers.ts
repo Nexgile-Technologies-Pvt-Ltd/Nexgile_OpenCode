@@ -487,7 +487,9 @@ class Numbers {
         if (name === 'nullif' && args.length === 2 && isZero(args[1]!)) return this.outside(args[0]!)
         if (['coalesce', 'ifnull', 'nvl', 'zeroifnull'].includes(name)) return this.fail('not_allowed', 'What cannot be worked out stays empty, and is not 0. Take this function out.', expr)
         const [first] = this.numbers.keys()
-        return this.fail('not_allowed', `"${name}" goes through the rows of a table, and "${this.titleOf(first ?? '')}" has brought its own rows and is worked out already. Only numbers of the company stand in one query with it, and round and + - * / between them. ${name === 'count' ? countedBy(this.scope) : ''}Ask for another sum in a query of its own.`, expr)
+        // "open_invoices > max(credit_limit)": asked in a query of its own it would be held against nothing
+        const held = (name === 'max' || name === 'min') && args[0]?.kind === 'name' ? this.byHand(args[0].name) : ''
+        return this.fail('not_allowed', `"${name}" goes through the rows of a table, and "${this.titleOf(first ?? '')}" has brought its own rows and is worked out already. Only numbers of the company stand in one query with it, and round and + - * / between them. ${held !== '' ? held.trimStart() : `${name === 'count' ? countedBy(this.scope) : ''}Ask for another sum in a query of its own.`}`, expr)
       }
       default: return this.fail('wrong_type', 'A number of the company has to stand here.', expr)
     }

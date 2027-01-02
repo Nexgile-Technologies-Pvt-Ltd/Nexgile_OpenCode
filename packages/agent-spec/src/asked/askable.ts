@@ -169,7 +169,7 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))
   if (across === undefined) return { tables, links, numbers, examples }
-  return { tables, links, numbers, examples, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf) }
+  return { tables, links, numbers, examples, isAcross: true, overThings: overThings(entries, [...ids, ...Object.values(ofMap).flatMap((thing) => Object.values(thing.in).map(({ object }) => object))], ofMap, across, isInUse, tableOf, (thing) => has.has(thing)) }
 }
 
 /**
@@ -181,7 +181,7 @@ function thingsOf({ things = {}, matches = {}, objects }: MapEntries, isInUse: I
 }
 
 /** `ids`: the objects that a question can be about, and those that are parts of its things. No number goes over another one. */
-function overThings(entries: MapEntries, ids: readonly string[], things: MapForNumbers['things'], { connections }: AcrossSources, isInUse: InUse, tableOf: (id: string) => AskableTable | null): OverThings {
+function overThings(entries: MapEntries, ids: readonly string[], things: MapForNumbers['things'], { connections }: AcrossSources, isInUse: InUse, tableOf: (id: string) => AskableTable | null, isTable: (thing: string) => boolean): OverThings {
   const inUse = <T>(part: 'links' | 'numbers', all: Readonly<Record<string, T>>): Record<string, T> => Object.fromEntries(Object.entries(all).filter(([id]) => isInUse(part, id)))
   const tables = new Map([...new Set(ids)].flatMap((id) => { const table = tableOf(id); return table && connections.includes(table.connection) ? [[id, table] as const] : [] }))
   const map: MapForNumbers = { objects: Object.fromEntries([...tables.keys()].map((id) => [id, entries.objects[id]!])), things, links: inUse('links', entries.links), numbers: inUse('numbers', entries.numbers) }
@@ -192,7 +192,7 @@ function overThings(entries: MapEntries, ids: readonly string[], things: MapForN
     const { number } = checkAcross(id, map, reach)
     if (number === null) return []
     return [{
-      id, name: queryName(id), title: one.title, description: one.description ?? null, also: one.also ?? [], table: one.thing !== undefined && Object.hasOwn(things, one.thing) ? one.thing : null,
+      id, name: queryName(id), title: one.title, description: one.description ?? null, also: one.also ?? [], table: one.thing !== undefined && isTable(one.thing) ? one.thing : null,
       written: { formula: one.formula, where: one.where ?? null }, unit: number.unit, number: objectsOfNumber(number).some((object) => tables.get(object)!.seen === null) ? null : number,
     }]
   })

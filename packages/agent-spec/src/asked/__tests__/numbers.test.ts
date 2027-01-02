@@ -263,6 +263,7 @@ describe('refused, with the reason', () => {
     'times that exclude each other': ["SELECT orders FROM order WHERE during('2025') AND during('2026')", 'never_equal: No day lies in all of these times.'],
     'days inside of OR': ["SELECT orders FROM order WHERE during('2025') OR channel = 'web'", "For a number at two times give each of them its own FILTER: turnover FILTER (WHERE during('2026-12')) AS now"],
     'a sum of its own beside it': ['SELECT sum(shipping), orders FROM order', 'not_allowed: "sum" goes through the rows of a table, and "Orders" has brought its own rows'],
+    'the highest value of a column beside it': ['SELECT orders FROM order GROUP BY region HAVING orders > max(shipping)', 'To hold it against shipping, add up its rows yourself: orders is count() of the rows with'],
     'a sum of a number': ['SELECT avg(claims_per_thousand) FROM customer', '"avg" goes through the rows of a table'],
     'a column beside it that is in no group': ['SELECT region, country, orders FROM customer GROUP BY region', 'Put it into GROUP BY, or take it out.'],
     'a column that may not be a group': ['SELECT order_no, orders FROM order GROUP BY order_no', 'Nothing may be grouped by "order_no"'],
@@ -427,6 +428,16 @@ describe('what a model is told', () => {
     // what most of them have in common is said once
     expect(all).toContain('Numbers of the company that are made of several systems. Split by the columns of order and customer, and by months and days.')
     expect(all).toContain('- turnover (in EUR): Turnover. It is sum(net_amount) of the rows with state != "cancelled".')
+  })
+
+  test('a number of a thing that no question can name, because nobody may join by its key, stands below the tables', () => {
+    const map = company()
+    map.things!['purchase'] = { ...map.things!['customer']!, id: 'purchase', title: 'Purchase', leading: 'erp', in: { erp: { object: 'target', key: 'month' } } } as never
+    map.objects['target']!.fields['month'] = { ...map.objects['target']!.fields['month']!, agents_may: ['show', 'group'] }
+    map.numbers['planned'] = number('planned', { title: 'Planned', thing: 'purchase', formula: 'sum(target.euros)' })
+    const over = askable(map)
+    expect([over.tables.some(({ id }) => id === 'purchase'), over.overThings!.numbers.find(({ id }) => id === 'planned')?.table]).toEqual([false, null])
+    expect(lines(over, 'What is planned?').some((line) => line.startsWith('- planned'))).toBe(true)
   })
 
   test('each number that it reads of is one that it can ask, split by what stands there', () => {

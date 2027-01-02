@@ -11,7 +11,7 @@ import type { AskedQuery } from './parse.ts'
 import type { QueryProblem } from './problem.ts'
 import { placeOf, saysWhichRow } from './things.ts'
 import { unexplainedIn } from './unexplained.ts'
-import { LOOKED_IN_MORE, sayUnusual } from './usual.ts'
+import { LOOKED_IN_MORE, lookedIn, sayUnusual } from './usual.ts'
 
 /**
  * `SELECT turnover FROM customer HAVING overdue > 0` reads like "of the customers with something overdue" and is the turnover of everybody, or nothing. Null: each group is chosen for itself.
@@ -26,7 +26,8 @@ export function chosenByNothing({ having, groupBy }: AskedQuery): QueryProblem |
 
 /** With this begins the note of a number that was counted over all days, although the query names a time. */
 export const COUNTED_ALWAYS = 'Counted over all days'
-const isDay = (field: ObjectField | undefined): boolean => field?.type === 'string' && (field.format === 'date' || field.format === 'date-time')
+/** A column with days, or with days and the time of day. */
+export const isDay = (field: ObjectField | undefined): boolean => field?.type === 'string' && (field.format === 'date' || field.format === 'date-time')
 const sideOf = (path: string): string => path.slice(0, path.lastIndexOf('.'))
 /** In a question about numbers over several sources a column is `[object, field]`. */
 const columnsOf = (expr: Expr): Array<readonly string[]> => [...partsOf(expr)].flatMap((part) => (part.kind === 'reference' && part.reference.root === 'row' ? [part.reference.path] : []))
@@ -183,7 +184,7 @@ function ownNamesElsewhere({ isGrouped, keys, tables: used }: CheckedQuestion, {
 /** What the answer says of it. `text`: the query as it was written. */
 export function slipsIn(text: string, question: CheckedQuestion, askable: Askable): string[] {
   // whoever counts without a number of the company hears it of every table (check.ts). A number has its own conditions, and the rows that are looked for beside it have none
-  const ids = question.used.numbers.length === 0 ? [] : [...new Set((question.chosen ?? []).flatMap(({ tables }) => tables.map(({ id }) => id)))]
+  const ids = question.used.numbers.length === 0 ? [] : lookedIn(askable, question.chosen ?? [])
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
   return [alwaysCounted(question, askable), ...more, ...countedNumbers(question, askable), ...goneSince(question, askable), ...ownNamesElsewhere(question, askable), ...unexplainedIn(text, question, askable)].filter((one) => one !== null)
 }

@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test'
-import { isOfSomeTime, isOneAtTimes } from '../its-time.ts'
+import { describe, expect, test } from 'bun:test'
+import { isOfSomeTime, isOneAtTimes, looksInAllDays } from '../its-time.ts'
 
 const TWO = "SELECT region, turnover FILTER (WHERE during('2026-12')) AS december, complaints, december / complaints AS each, 100 * (december - complaints) FROM customer GROUP BY region"
 
@@ -43,4 +43,32 @@ test('the same at two times is one number twice, and another condition, another 
   expect(isOneAtTimes(two(now, before, ', am_2026 - am_2025 AS more'), [0, 1, 2])).toBe(false)
   expect(isOneAtTimes(two(now, before), [0])).toBe(false)
   expect(isOneAtTimes('SELECT what nobody can read', [0, 1])).toBe(false)
+})
+
+describe('two times in a question, and one of them in the query', () => {
+  const TABLES = [{ name: 'customer' }, { name: 'complaint', hasDays: true as const }, { name: 'visit', hasDays: true as const }]
+  const QUESTION = 'What was the turnover in the fourth quarter of 2026 with customers who complained in 2026?'
+  const withInside = (inside: string, outside = "during('2026-Q4')"): string => `SELECT turnover FROM customer c WHERE ${outside} AND EXISTS (SELECT 1 FROM complaint t WHERE t.no = c.no${inside})`
+  const always = (query: string, question = QUESTION) => looksInAllDays(TABLES, question, query)
+  test('names the table whose rows of all years choose', () => {
+    expect(always(withInside(''))).toBe('complaint')
+    expect(always(withInside(" AND t.state = 'open (again)'"))).toBe('complaint')
+    expect(always(withInside('', "c.sent_on >= '2026-10-01' AND c.sent_on <= '2026-12-31'"))).toBe('complaint')
+    expect(always("SELECT turnover FROM customer c WHERE during('2026-Q4') AND c.no IN (SELECT t.no FROM Complaint t)")).toBe('complaint')
+    // of two it is the one without a time
+    expect(always(`${withInside(" AND during(t.opened_on, '2026')")} AND EXISTS (SELECT 1 FROM visit v WHERE v.no = c.no)`, `${QUESTION} And whom did we visit in 2025?`)).toBe('visit')
+    expect(always(withInside(''), 'Umsatz im letzten Quartal mit Kunden, die 2026 reklamiert haben?')).toBe('complaint')
+  })
+  test('and nothing where each time has its place, where the question names one, or where a table is looked at that has no day', () => {
+    for (const inside of [" AND during(t.opened_on, '2026')", " AND t.opened_on >= '2026-01-01'"]) expect([inside, always(withInside(inside))]).toEqual([inside, null])
+    expect(always(withInside(''), 'What was the turnover in 2026 with customers who have a complaint?')).toBeNull()
+    expect(always(withInside(''), 'And without any time?')).toBeNull()
+    // December and the one before are both of the turnover
+    expect(always(withInside('', "(during('2026-12') OR during('2025-12'))"), 'Turnover of December 2026 and December 2025 with customers who have a complaint?')).toBeNull()
+    expect(always(withInside('', "during('2025-01-01 to 2026-12-31')"), 'Turnover of 2025 and 2026 with customers who have a complaint?')).toBeNull()
+    expect(always("SELECT count(*) FROM complaint t WHERE during(t.opened_on, '2026-Q4') AND EXISTS (SELECT 1 FROM customer c WHERE c.no = t.no)")).toBeNull()
+    expect(always("SELECT turnover FROM customer WHERE during('2026-Q4')")).toBeNull()
+    // the time of the number itself is missing: another sentence says so
+    expect(always(withInside(" AND during(t.opened_on, '2026')", 'c.no > 0'))).toBeNull()
+  })
 })

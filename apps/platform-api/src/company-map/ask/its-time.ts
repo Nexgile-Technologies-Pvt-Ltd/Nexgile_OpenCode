@@ -1,5 +1,6 @@
 import { parseQuery } from '@nexgile/agent-spec/asked'
-import { daysIn, withPlainNames } from '@nexgile/shared/databases/model-words'
+import { daysIn, timesIn, withPlainNames } from '@nexgile/shared/databases/model-words'
+import type { TableNames } from '../across/told.ts'
 
 const namesDays = (text: string): boolean => /\bduring\s*\(/i.test(text) || daysIn(text) !== ''
 
@@ -23,6 +24,37 @@ export function isOfSomeTime(asked: string, at: number | null = null): boolean {
   const inList = items.map((_, item) => written(item))
   const rest = inList.reduce((text, one) => text.replace(one, ' '), query)
   return namesDays(rest) || [...own].some((item) => namesDays(written(item)))
+}
+
+const LOOKS_IN = /\b(?:exists|in)\s*\(\s*select\b/giu
+/** Where the bracket that stands at `from` is closed. */
+function closedAt(text: string, from: number): number {
+  let [depth, isText] = [0, false]
+  for (let at = from; at < text.length; at++) {
+    if (text[at] === "'") isText = !isText
+    else if (!isText && text[at] === '(') depth++
+    else if (!isText && text[at] === ')' && --depth === 0) return at + 1
+  }
+  return text.length
+}
+/** So many times does this part of a query choose: `during('2026-12')` and `during('2025-12')` are two, and so are two years in one of them. */
+function manyTimes(part: string): number {
+  const days = daysIn(part)
+  return Math.max([...part.matchAll(/\bduring\s*\(/gi)].length, new Set(days.match(/(?<!\d)(?:19|20)\d\d(?!\d)/g) ?? []).size)
+}
+/**
+ * "The turnover of the fourth quarter with customers who complained in 2026", and the complaints of all years choose the customers: the table of the map that is looked at so. Null: the question names
+ * one time only, or as many as the query has, or what EXISTS looks at has no day. Who forgets the time of the number itself hears that elsewhere (`COUNTED_ALWAYS`).
+ */
+export function looksInAllDays(tables: ReadonlyArray<Pick<TableNames, 'name' | 'hasDays'>>, question: string, asked: string): string | null {
+  const many = timesIn(question).length
+  if (many < 2) return null
+  const query = withPlainNames(asked)
+  const inside = [...query.matchAll(LOOKS_IN)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.indexOf('('))))
+  const outside = inside.reduce((text, one) => text.replace(one, ' '), query)
+  if (manyTimes(outside) === 0 || manyTimes(outside) + inside.reduce((sum, one) => sum + manyTimes(one), 0) >= many) return null
+  const names = inside.filter((one) => !namesDays(one)).flatMap((one) => /\bfrom\s+"?([\p{L}\p{N}_]+)/iu.exec(one)?.[1]?.toLowerCase() ?? [])
+  return tables.find(({ name, hasDays }) => hasDays && names.includes(name.toLowerCase()))?.name ?? null
 }
 
 /** Days and the words of a time, as they stand in a query: `during('2026-12-31')`, `>= '2026-10-01'`. */

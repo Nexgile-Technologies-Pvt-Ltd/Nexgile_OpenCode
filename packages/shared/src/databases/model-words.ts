@@ -7,7 +7,7 @@
 import { timeAsAsked } from './asked-in.ts'
 import { GivenNumbers, plainDigits } from './given-numbers.ts'
 
-export { thisOneIn, timeIn } from './asked-in.ts'
+export { thisOneIn, timeIn, timesIn } from './asked-in.ts'
 
 const MOST_KNOWN = 400_000
 /** Round numbers and shares as words, in the languages of the app's users that say them in one. */

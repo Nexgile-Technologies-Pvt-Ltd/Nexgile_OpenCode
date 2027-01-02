@@ -40,6 +40,12 @@ describe('a word that means several things', () => {
   test('a word of the question that tells which one settles it', () => {
     expect([several('Turnover of the south in December', only), numbers('Turnover of the south in December', only)]).toEqual([[], ['turnover-south']])
     expect(several('Turnover of north and south', only)).toEqual(['Turnover: turnover_north, turnover_south'])
+    // and that stands there, so that nobody is asked about a word that the map calls two things by
+    const clear = (question: string) => meantBy(only, [question]).clear.map(({ word, means }) => `${word}: ${means.name}`)
+    expect(['Turnover of the south in December', 'Turnover of north and south', 'Turnover in December', 'How many orders?'].map(clear)).toEqual([['Turnover: turnover_south'], [], [], []])
+    const told = (question: string) => tellTables(only, [question], undefined, undefined, meantBy(only, [question])).text
+    expect(told('Turnover of the south in December')).toContain('the question itself says which one. Go by it, and do not ask back:\n- "Turnover": the number turnover_south (Turnover)')
+    expect(told('Turnover in December')).not.toContain('the question itself says which one')
   })
   test('what a person chose for it once holds, as long as the map still has it, and a word that says which one goes before it', () => {
     const [north, south] = ['number/turnover-north', 'number/turnover-south']
