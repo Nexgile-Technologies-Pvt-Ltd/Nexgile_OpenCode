@@ -273,7 +273,9 @@ export function shopCompany(): ShopCompany {
 export async function openCompany(query: (statement: string, values?: unknown[]) => Promise<unknown>, readers: readonly string[], company = shopCompany()): Promise<ShopCompany> {
   await query(company.schema)
   for (const [table, rows] of company.tables) await query(`insert into ${table} select * from json_populate_recordset(null::${table}, $1::json)`, [JSON.stringify(rows)])
-  await query(`grant usage on schema ${company.schemas.join(', ')} to ${readers.join(', ')}; grant select on all tables in schema ${company.schemas.join(', ')} to ${readers.join(', ')}; analyze`)
+  await query(`grant usage on schema ${company.schemas.join(', ')} to ${readers.join(', ')}; grant select on all tables in schema ${company.schemas.join(', ')} to ${readers.join(', ')}`)
+  // on its own: a grant keeps the rows of its tables in the catalog until it ends, for which the server's own ANALYZE then waits with the table in its hand
+  await query('analyze')
   return company
 }
 
