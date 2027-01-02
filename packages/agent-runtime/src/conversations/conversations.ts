@@ -183,7 +183,7 @@ export class Conversations {
       return checked.refusal
     }
     const { ownData, dangers, wanted } = this.options
-    const letters = (): Letter[] => this.letterOf(checked.text, person.id, request)
+    const letters = (): Letter[] => this.letterOf(checked.text, person.id, at, request)
     const [asks, hurts, days] = [ownData?.find(areaId, letters) ?? [], dangers?.find(areaId, letters) ?? [], wanted?.find(areaId, letters) ?? []]
     const caseKey = newCaseKey()
     const place = { areaId, runId }
@@ -261,7 +261,7 @@ export class Conversations {
     const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, sheet, by: { person: person.id, agent: row.agent }, passOn, isVisitor: request.isVisitor })
     if ('refusal' in checked) return checked.refusal
     const { ownData, dangers, wanted } = this.options
-    const letters = (): Letter[] => this.letterOf(checked.text, person.id, request)
+    const letters = (): Letter[] => this.letterOf(checked.text, person.id, at, request)
     const [asks, hurts, days] = [ownData?.find(areaId, letters) ?? [], dangers?.find(areaId, letters) ?? [], wanted?.find(areaId, letters) ?? []]
     const looksAtWork = this.options.looksAtWork?.(areaId) ?? false
     const saidOfBefore = looksAtWork || request.isVisitor ? signOf(text, await this.answeredBefore(areaId, caseKey, last)) : null
@@ -321,8 +321,8 @@ export class Conversations {
   }
 
   /** A visitor is one person, whatever they write. Somebody of the company can hand in what two customers have written. */
-  private letterOf(text: string, person: string, { isVisitor }: { isVisitor?: boolean }): Letter[] {
-    return [{ text, at: null, by: 'page', sender: isVisitor ? person : null, name: null, contact: null }]
+  private letterOf(text: string, person: string, at: Date, { isVisitor }: { isVisitor?: boolean }): Letter[] {
+    return [{ text, at, by: 'page', sender: isVisitor ? person : null, name: null, contact: null }]
   }
 
   private async addRunOf(

@@ -10898,6 +10898,10 @@ export interface ApiRoutes {
         cameAt: string
         foundAt: string
         by: "email" | "page"
+        file: {
+          id: string
+          name: string | null
+        } | null
         run: {
           id: string
           package: string
@@ -10954,6 +10958,10 @@ export interface ApiRoutes {
       cameAt: string
       foundAt: string
       by: "email" | "page"
+      file: {
+        id: string
+        name: string | null
+      } | null
       run: {
         id: string
         package: string
@@ -11358,6 +11366,10 @@ export interface ApiRoutes {
         came: string
         cameAt: string
         by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+        file: {
+          id: string
+          name: string | null
+        } | null
         due: string | null
         isLate: boolean
         run: {
@@ -11401,6 +11413,10 @@ export interface ApiRoutes {
       came: string
       cameAt: string
       by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+      file: {
+        id: string
+        name: string | null
+      } | null
       due: string | null
       isLate: boolean
       run: {
@@ -11449,6 +11465,10 @@ export interface ApiRoutes {
         isLast: boolean
         sentence: string | null
         words: "shown" | "hidden" | "others_data"
+        file: {
+          id: string
+          name: string | null
+        } | null
         person: {
           id: string
           name: string | null
@@ -11499,6 +11519,10 @@ export interface ApiRoutes {
       isLast: boolean
       sentence: string | null
       words: "shown" | "hidden" | "others_data"
+      file: {
+        id: string
+        name: string | null
+      } | null
       person: {
         id: string
         name: string | null
@@ -33650,6 +33674,7 @@ export interface ApiRoutes {
         isOver: boolean
         inTalk: boolean
         isLast: boolean
+        file: string | null
       } | null
       oneOf: Array<{
         paths: Array<Array<string>>
@@ -33742,6 +33767,7 @@ export interface ApiRoutes {
         says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
         came: string | null
         sentences: Array<string> | null
+        file: string | null
         state: "open" | "looked_after" | "done" | "none" | null
         mayOpen: boolean
       }>
@@ -34565,6 +34591,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -34657,6 +34684,7 @@ export interface ApiRoutes {
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
           came: string | null
           sentences: Array<string> | null
+          file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
@@ -35345,6 +35373,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -35437,6 +35466,7 @@ export interface ApiRoutes {
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
           came: string | null
           sentences: Array<string> | null
+          file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
@@ -36127,6 +36157,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -36219,6 +36250,7 @@ export interface ApiRoutes {
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
           came: string | null
           sentences: Array<string> | null
+          file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
@@ -36907,6 +36939,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -36999,6 +37032,7 @@ export interface ApiRoutes {
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
           came: string | null
           sentences: Array<string> | null
+          file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
@@ -37598,6 +37632,7 @@ export interface ApiRoutes {
         isOver: boolean
         inTalk: boolean
         isLast: boolean
+        file: string | null
       } | null
       askedAt: string
       until: string
@@ -37889,6 +37924,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         askedAt: string
         until: string

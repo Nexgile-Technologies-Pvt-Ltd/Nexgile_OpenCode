@@ -1,5 +1,6 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
 import type { Telephones } from '../telephones/index.ts'
+import type { LettersInFiles } from '../letter-files/index.ts'
 import type { KeptValues } from '../kept-values/index.ts'
 import type { RunPerson, StepResult } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
@@ -408,6 +409,8 @@ export interface InterpreterServices {
   bases?: BaseDesk
   /** The files of a case with their bytes, for whoever takes them out of it. Left out: no step puts a file into a knowledge base. */
   filesToSend?: FilesToSend
+  /** Looks for what people of the company have to know in the letters that came as files, when an agent reads them (`../letter-files`). Left out: nobody looks. */
+  letters?: Pick<LettersInFiles, 'look'>
   /** Out of which papers of a scan the values of an agent's answer are. Left out: nobody looks. */
   papers?: PapersOfValues
   /** Whether an agent's answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */

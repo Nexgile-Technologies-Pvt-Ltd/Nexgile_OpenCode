@@ -1720,7 +1720,8 @@
       "came": [3,"string"],
       "sentences": [4,".Strings"],
       "state": [5,"string"],
-      "may_open": [6,"bool"]
+      "may_open": [6,"bool"],
+      "file": [7,"string"]
     },
     "File.Lock": {
       "state": [1,"string"],
@@ -1776,7 +1777,8 @@
       "day": [2,"string"],
       "is_over": [3,"bool"],
       "in_talk": [4,"bool"],
-      "is_last": [5,"bool"]
+      "is_last": [5,"bool"],
+      "file": [6,"string"]
     },
     "File.PapersLeft": {
       "from_where": [1,"int64"],

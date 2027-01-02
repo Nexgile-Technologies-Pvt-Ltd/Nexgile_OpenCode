@@ -214,6 +214,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...papersOnCard(view, writer),
       // the letter itself stands on the page: a card goes to another program
       ...view.danger.map(({ says }) => say('danger', { says: writer.list(says.map((one) => say(`danger_${one}`))) })),
+      ...(view.danger.some(({ file }) => file !== null) ? [say('danger_in_file')] : []),
       say(view.effect),
       ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),

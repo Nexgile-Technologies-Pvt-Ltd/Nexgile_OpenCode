@@ -25,7 +25,7 @@ const MOST_TOLD = 8
 
 export interface FoundDay extends Omit<SetDay, 'by'> {
   dueOn: Day
-  letter: Pick<Letter, 'at' | 'by' | 'sender'>
+  letter: Pick<Letter, 'at' | 'by' | 'sender' | 'file'>
 }
 type Scope = Pick<RunScope, 'areaId' | 'caseId' | 'runId'>
 
@@ -42,9 +42,11 @@ export class WantedDays {
     const [timeZone, whenOf] = [this.options.timeZoneOf(areaId), ({ at }: Pick<Letter, 'at'>): Date => (at === null || at > now ? now : at)]
     const oldest = todayIn(timeZone, new Date(now.getTime() - OVER_MS))
     return letters().filter((one) => !one.isAnswered && now.getTime() - whenOf(one).getTime() <= OLDEST_MS).toSorted((a, b) => whenOf(a).getTime() - whenOf(b).getTime())
-      .flatMap(({ text, at, by: how, sender }) => {
-        const writtenOn = todayIn(timeZone, whenOf({ at }))
-        return setDaysIn(text, writtenOn).map(({ by, ...one }) => ({ ...one, dueOn: dueOf(by, writtenOn, (day) => this.options.worksOn(areaId, day)), letter: { at, by: how, sender } }))
+      .flatMap(({ text, at, by: how, sender, file, day: inHead }) => {
+        const cameOn = todayIn(timeZone, whenOf({ at }))
+        // a day in the head that has not been yet is a slip of the pen
+        const writtenOn = inHead !== undefined && inHead < cameOn ? inHead : cameOn
+        return setDaysIn(text, writtenOn).map(({ by, ...one }) => ({ ...one, dueOn: dueOf(by, writtenOn, (day) => this.options.worksOn(areaId, day)), letter: { at, by: how, sender, ...(file !== undefined && { file }) } }))
       })
       .filter(({ dueOn }) => dueOn >= oldest).slice(-MOST_FOUND)
   }
@@ -66,11 +68,12 @@ export class WantedDays {
     if (key === null) return
     await holdWanted(tx, runId)
     const now = clock.now()
-    for (const { what, sentence, dueOn, isLast, letter: { at, by, sender } } of found) {
+    for (const { what, sentence, dueOn, isLast, letter: { at, by, sender, file } } of found) {
       const id = Bun.randomUUIDv7()
       // as `Promises` looks for them: an agent in another case of the same person hears of it
-      const prints = sender === null ? [] : formsTyped(sender).flatMap((form) => (form.startsWith('number:') ? [] : this.sealer.digests(form, ['promised to', areaId]).slice(0, 1)))
-      await addWanted(tx, { id, what, madeAt: at === null || at > now ? now : at, dueOn, isLast, inTalk: by === 'page', caseId, runId, prints, said: encrypt(key, placeOf(areaId, id), new TextEncoder().encode(sentence)) }, { countsTests })
+      // the letter of somebody else in the file of a colleague or a scanner: a name alone is nobody in another case
+      const prints = sender === null || (file && sender !== file.cameFrom) ? [] : formsTyped(sender).flatMap((form) => (form.startsWith('number:') ? [] : this.sealer.digests(form, ['promised to', areaId]).slice(0, 1)))
+      await addWanted(tx, { id, what, madeAt: at === null || at > now ? now : at, dueOn, isLast, inTalk: by === 'page', caseId, runId, prints, said: encrypt(key, placeOf(areaId, id), new TextEncoder().encode(sentence)), file: file?.id }, { countsTests })
     }
   }
 }

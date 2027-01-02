@@ -215,7 +215,7 @@ describe('a day that a letter sets', () => {
     // page after page it is the same order
     const first = (await call(program, bo, 'GET', `/api/v1/areas/finance/inbox?limit=${entries.findIndex((one: any) => one.run === run) + 1}`)).body
     expect((await call(program, bo, 'GET', `/api/v1/areas/finance/inbox?after=${encodeURIComponent(first.next)}`)).body.entries.map((one: any) => one.run)).toContain(calm)
-    expect((await call(program, bo, 'GET', `/api/v1/areas/finance/approvals/${mine[0].id}`)).body.wanted).toEqual(wanted)
+    expect((await call(program, bo, 'GET', `/api/v1/areas/finance/approvals/${mine[0].id}`)).body.wanted).toEqual({ ...wanted, file: null })
     expect(await theirs(run)).toMatchObject([{ isWanted: true, what: 'answer', due: day(3), isLast: true, waitsFor: 'approval', inTalk: false, openRun: run, sentence: `If we do not hear from you by ${english(3)}, we hand it to our lawyer.`, action: null }])
     expect((await get(run, 'nobody&of=us'))).toEqual([])
 

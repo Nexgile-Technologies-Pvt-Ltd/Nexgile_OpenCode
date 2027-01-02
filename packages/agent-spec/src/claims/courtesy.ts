@@ -39,6 +39,18 @@ const LONGEST = 160
 
 const isOnlyNames = (rest: string): boolean => (rest.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}'’.-]*/gu) ?? []).every((word) => GREETED.test(word.replace(/\.$/u, '')))
 
+/** The line with which somebody begins a letter, or says goodbye in it: without the signs of Markdown, and nothing else stands there. `names`: whom it names. Null: it is none. */
+function lineOf(pattern: RegExp, line: string): { names: string } | null {
+  const said = line.replace(/[*_~`#>]+/gu, '').trim()
+  if (said.length > LONGEST) return null
+  const begin = pattern.exec(said)?.[0]
+  if (begin === undefined) return null
+  const names = said.slice(begin.length).replace(/^[\s,]+|[\s,;:!.]+$/gu, '')
+  return isOnlyNames(names) ? { names } : null
+}
+export const greetingIn = (line: string): { names: string } | null => lineOf(HELLO, line)
+export const goodbyeIn = (line: string): { names: string } | null => lineOf(GOODBYE, line)
+
 /** What of it can be wrong, such as a name or the day of a letter, has to be looked at all the same. */
 export function isCourtesy(sentence: string): boolean {
   const said = sentence.replace(/[*_~`#>]+/gu, '').trim()

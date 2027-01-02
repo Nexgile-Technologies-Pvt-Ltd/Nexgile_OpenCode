@@ -546,12 +546,14 @@ export class Gateway implements ActionGateway {
     const met = (seen.met ?? []).filter(({ digest }) => digest !== null || p.release.takesFilesOf(tool.connection.name))
     if (met.length > 0) await this.parts.observations.noteFiles({ scope: request.scope, connection: p.accounts.get(tool.connection.name)!, files: met, observationId, at: seen.at })
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
+    // where nobody says when it came. What stands in a file that came with it has the same moment (`../letter-files`)
+    const cameAt = new Date(seen.at)
     // a page of a base is no letter
-    const letters = tool.use || !(this.parts.ownData || this.parts.promises || this.parts.wanted) ? [] : lettersOfAnswer(output, seen.output)
+    const letters = tool.use || !(this.parts.ownData || this.parts.promises || this.parts.wanted) ? [] : lettersOfAnswer(output, seen.output).map((one) => ({ ...one, at: one.at ?? cameAt }))
     const withPeople = (await this.parts.ownData?.keep(request.scope, this.parts.ownData.find(request.scope.areaId, () => letters))) ?? []
     const wanted = (await this.parts.wanted?.keep(request.scope, this.parts.wanted.find(request.scope.areaId, () => letters))) ?? null
     const before = await this.parts.promises?.inLetters(request.scope, [...new Set(letters.flatMap(({ sender }) => sender ?? []))])
-    const dangers = this.parts.dangers?.find(request.scope.areaId, () => (tool.use ? [] : namedLettersOfAnswer(output, seen.output))) ?? []
+    const dangers = this.parts.dangers?.find(request.scope.areaId, () => (tool.use ? [] : namedLettersOfAnswer(output, seen.output).map((one) => ({ ...one, at: one.at ?? cameAt })))) ?? []
     const danger = (await this.parts.dangers?.keep(request.scope, dangers, observationId)) ?? []
     const { sources, used = null, leaves = null } = seen
     // whoever works on a case of December hears that a document holds from January only

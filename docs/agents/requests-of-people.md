@@ -43,7 +43,7 @@ Whoever reads letters themselves still looks.
 - **Who reads the sentence:** whoever may see the values of the run. What somebody said in their own conversation with an agent, or what was read with their own access, stays theirs. The page then says only that there is something, and whom to ask.
 - **How you hear of it:** it stands on the page **Problems** (`request.may_have_come`), and the [alert](alerts.md) `request_due` tells it at once, and a request that was noted some days before its day.
 - **The same look finds a letter that says that somebody was hurt,** and that has [a page of its own](danger-in-a-letter.md).
-- **Not looked at:** runs that are tests, schedules, what a mail program has sent by itself, such as an answer while somebody is away, what a letter quotes of an earlier one, and mails that are older than 92 days. The inside of attached files is not looked at either.
+- **Not looked at:** runs that are tests, schedules, what a mail program has sent by itself, such as an answer while somebody is away, what a letter quotes of an earlier one, and mails that are older than 92 days. Of attached files it looks at [the letters that an agent reads](letters-in-files.md).
 - **It lies encrypted** with the key of its case, and goes when the data of the case go. That something was asked and on which day stays until somebody has decided, and 100 days longer. The record says what was decided, without the sentence.
 
 ## The days

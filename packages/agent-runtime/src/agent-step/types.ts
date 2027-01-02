@@ -42,6 +42,7 @@ import type { AsksOther } from './other-helper.ts'
 import type { Places } from './places.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
 import type { CasePictures } from './pictures.ts'
+import type { LettersInFiles } from '../letter-files/look.ts'
 import type { PromisedInWork } from '../promises/told.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
@@ -443,6 +444,8 @@ export interface AgentStepServices {
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
+  /** Looks for what people of the company have to know in the letters that came as files (`../letter-files`). Left out: nobody looks. */
+  letters?: Pick<LettersInFiles, 'look'>
   /** Out of which papers of a scan the values of its answer are. Left out: nobody looks. */
   papers?: PapersOfValues
   /** Whether its answer confirms a promise that only somebody else speaks of. Left out: nobody looks. */

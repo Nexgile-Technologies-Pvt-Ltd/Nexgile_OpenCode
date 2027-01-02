@@ -1,6 +1,7 @@
 /** What agents have promised by a day, and what letters want by one, the nearest day in front. Whoever looks says that it is done, that the sentence says nothing of the kind, or that another system does it. */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { AttachedFile } from '../../files/AttachedFile.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { type ActWords, useActWith } from '../../ui/act.tsx'
@@ -138,6 +139,7 @@ function What({ area, one, today, isOpen }: { area: AreaOfMe; one: Promised; tod
         {isOpen && due === today && <Pill tone="info">{t('promises.today')}</Pill>}
       </div>
       <Words one={one} />
+      <AttachedFile area={area.id} run={run.id} file={one.file} />
       {isLast && sentence === null && <p className="mt-1">{t('promises.wanted.last')}</p>}
       {!saysDay && <p className="mt-1 text-label text-secondary">{t('promises.noDay')}</p>}
       <p className="mt-1 text-label text-secondary">

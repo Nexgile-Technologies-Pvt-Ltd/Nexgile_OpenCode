@@ -9,6 +9,10 @@
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import type { Actor, ContentAbout, ContentChecks, ContentRequest, DurableContext, Json, JsonObject, RunRecord, RunScope } from '../contracts/index.ts'
+import { tellOfDanger } from '../danger/told.ts'
+import type { HeardInFile } from '../letter-files/look.ts'
+import { toldToAgent } from '../person-requests/told.ts'
+import { promisesForAgent } from '../promises/told.ts'
 import { whyFileHeld } from './content-step.ts'
 import { markAsData, MAX_TOOL_TEXT } from './data-text.ts'
 import { type CaseFiles, type FileOfCase, isLockedFile, type PasswordTried, readEvent, readKey, textFrom } from './input-files.ts'
@@ -16,6 +20,7 @@ import type { SourceText } from './prompt.ts'
 import { FILE_OVERDUE, stepWithFile } from './long-file.ts'
 import { TOOL_OPTIONS } from './steps.ts'
 import type { ToolOutcome } from './tool-step.ts'
+import type { AgentStepServices } from './types.ts'
 
 /** Whether a file can stand in such a value. */
 export const holdsFile = (schema: DataSchema): boolean =>
@@ -60,6 +65,7 @@ export interface FileCall {
   before: LockHeard
   /** The step of the agent, for the record. */
   step: string
+  letters?: AgentStepServices['letters'] | undefined
 }
 
 export interface LockHeard {
@@ -96,7 +102,16 @@ function whyClosed(tried: PasswordTried): string | null {
   }
 }
 
-export async function openFile({ ctx, files, content, record, scope, actor, key, input, until, forChecks, isChat, before, step }: FileCall): Promise<FileOpened> {
+/** What the area hides in some words of a letter, as in the letter itself. */
+export const hiding = (content: ContentChecks, { scope: { areaId, caseId }, forChecks }: Pick<FileCall, 'scope' | 'forChecks'>, signal: AbortSignal) => async (texts: string[]): Promise<string[] | null> => {
+  const { value, verdict } = await content.check({ areaId, caseId, place: 'from_outside', value: { texts }, ...forChecks }, signal)
+  return verdict === 'refuse' ? null : (value as { texts: string[] }).texts
+}
+/** In no word of a letter: so it stands outside of what is marked as data. */
+const toldOfLetters = ({ danger = [], ownData = [], promised }: HeardInFile): string[] =>
+  [...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(ownData.length > 0 ? [toldToAgent(ownData)] : []), ...(promised ? [promisesForAgent(promised.promised, promised.today)] : [])]
+
+export async function openFile({ ctx, files, content, record, scope, actor, key, input, until, forChecks, isChat, before, step, letters }: FileCall): Promise<FileOpened> {
   const { file: id, from = 1, password } = input as { file: string; from?: number; password?: string }
   if (password !== undefined && files.openWith) {
     const closed = (text: string): FileOpened => ({ kind: 'told', text, isError: true, receipt: null, ms: 0, lock: 'wrong' })
@@ -120,7 +135,8 @@ export async function openFile({ ctx, files, content, record, scope, actor, key,
       if (note.found.length > 0) await files.noteFound?.(scope, id, note.found.map(({ kind }) => kind))
       if (note.verdict === 'refuse') return told(whyFileHeld('this file', note), true, file.name)
       const { source, text } = value as unknown as SourceText
-      return told(markAsData(source, text), false, file.name)
+      const heard = (await letters?.look({ scope, id, file, hide: hiding(content, { scope, forChecks }, signal) })) ?? {}
+      return told([markAsData(source, text), ...toldOfLetters(heard)].join('\n\n'), false, file.name)
     },
   )
   return ('overdue' in read ? { kind: 'told', text: FILE_OVERDUE[read.overdue], isError: true, receipt: null, ms: 0 } : read.saved) as unknown as FileOpened

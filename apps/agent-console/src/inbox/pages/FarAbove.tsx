@@ -25,6 +25,7 @@ import { MovedDays } from './MovedDays.tsx'
 import { ChangedBack } from './ChangedBack.tsx'
 import { WantedBy } from './WantedBy.tsx'
 import { OddPhone } from './OddPhone.tsx'
+import { InFile } from './InFile.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 import { MixedPapers } from './MixedPapers.tsx'
 
@@ -41,6 +42,7 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
+  const letters = danger.map(({ file }) => file)
   const far = farAbove.map(({ what, before, highest, half, since }) => {
     const size = (value: string): string | number => (what === 'amount' ? moneyIn(language, { value, currency }) : what === 'currency' ? visible(value) : Number(value))
     return (
@@ -51,8 +53,8 @@ export function FarAbove({ area, view, times, mayLetOut = false }: FarAboveProps
   })
   return (
     <>
-      {danger.map((one) => <Danger key={one.id} area={area} danger={one} />)}
-      {wanted !== null && <WantedBy wanted={wanted} until={view.goesAt ?? view.countsAt ?? view.until} goesOut={view.goesAt !== null} times={times} />}
+      {danger.map((one, n) => <Danger key={one.id} area={area} danger={one} isAbove={letters.indexOf(one.file) < n} />)}
+      {wanted !== null && <WantedBy wanted={wanted} until={view.goesAt ?? view.countsAt ?? view.until} goesOut={view.goesAt !== null} times={times} above={letters} />}
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
       {putsBack !== null && <ChangedBack area={area} back={putsBack} isOpen={view.state === 'open'} fields={inputFields} times={times} />}
@@ -104,7 +106,7 @@ function SaidToBePromised({ promised: { sentences, more, isTheirs, amounts } }: 
 }
 
 /** A letter that may say that somebody was hurt, or can be. It stands above everything else. */
-function Danger({ area, danger: { id, says, came, sentences, state, mayOpen } }: { area: string; danger: Approval['danger'][number] }) {
+function Danger({ area, danger: { id, says, came, sentences, file, state, mayOpen }, isAbove }: { area: string; danger: Approval['danger'][number]; isAbove: boolean }) {
   const { t, language } = useTexts()
   return (
     <Notice kind="bad" title={t('inbox.far.danger', { says: saysIn(t, says) })} data-danger={id}>
@@ -114,6 +116,7 @@ function Danger({ area, danger: { id, says, came, sentences, state, mayOpen } }:
           {sentences.map((one, n) => <blockquote key={n} className="break-words"><bdi>{t('runs.quoted', { text: visible(one) })}</bdi></blockquote>)}
         </>
       )}
+      <InFile file={file} isAbove={isAbove} />
       {state !== null && (
         <p className="mt-1">
           {t(`inbox.far.danger.${state}`)}

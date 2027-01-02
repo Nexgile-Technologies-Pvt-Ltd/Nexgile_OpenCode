@@ -1,6 +1,7 @@
 /** In the middle of a letter somebody may have asked about their own data. A program has found the sentence, and whoever looks at it notes it as a request or says that it is none. */
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { AreaOfMe } from '../../pages/index.ts'
+import { AttachedFile } from '../../files/AttachedFile.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { type ActWords, useActWith } from '../../ui/act.tsx'
@@ -58,7 +59,7 @@ export function MayHaveAsked({ area }: { area: AreaOfMe }) {
                 <h3 className="font-medium">{askName(t, ask)}</h3>
                 {isOpen && ask.isLate && <Pill tone="bad">{t('requests.late')}</Pill>}
               </div>
-              <Words ask={ask} />
+              <Words area={area.id} ask={ask} />
               <p className="mt-1 text-label text-secondary">
                 {ask.name !== null && <><bdi>{visible(ask.name)}</bdi>{ask.contact !== null && ask.contact !== ask.name && <> (<bdi className="break-all">{visible(ask.contact)}</bdi>)</>} · </>}
                 {t(`requests.by.${ask.by}`)} · {t('requests.may.came', { day: dayIn(language, ask.came) })}
@@ -100,8 +101,9 @@ function After({ autoFocus, isBusy, label, press, children }: { autoFocus: boole
 }
 
 /** The sentence, or why nobody here can read it. */
-export function Words({ ask: { sentence, words, person } }: { ask: Pick<Ask, 'sentence' | 'words' | 'person'> }) {
+export function Words({ area, ask: { sentence, words, person, run, file } }: { area: string; ask: Pick<Ask, 'sentence' | 'words' | 'person' | 'run' | 'file'> }) {
   const { t } = useTexts()
-  if (sentence !== null) return <blockquote className="mt-1 break-words"><bdi>{t('runs.quoted', { text: visible(sentence) })}</bdi></blockquote>
-  return <p className="mt-1">{words === 'hidden' ? t('requests.may.hidden') : words === 'shown' ? t('requests.may.gone') : person?.name ? t('requests.may.others', { name: visible(person.name) }) : t('requests.may.others.somebody')}</p>
+  const inFile = <AttachedFile area={area} run={run.id} file={file} />
+  if (sentence !== null) return <><blockquote className="mt-1 break-words"><bdi>{t('runs.quoted', { text: visible(sentence) })}</bdi></blockquote>{inFile}</>
+  return <><p className="mt-1">{words === 'hidden' ? t('requests.may.hidden') : words === 'shown' ? t('requests.may.gone') : person?.name ? t('requests.may.others', { name: visible(person.name) }) : t('requests.may.others.somebody')}</p>{inFile}</>
 }

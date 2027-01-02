@@ -881,6 +881,7 @@ message WantedDay {
   bool is_over = 3;
   bool in_talk = 4;
   bool is_last = 5;
+  optional string file = 6;
 }
 
 message GetQuestionRequest {
@@ -1775,6 +1776,7 @@ message Approval {
     // One of: open, looked_after, done, none.
     optional string state = 5;
     bool may_open = 6;
+    optional string file = 7;
   }
 
   message Moving {

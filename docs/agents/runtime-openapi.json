@@ -87417,6 +87417,27 @@
                               "page"
                             ]
                           },
+                          "file": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
                           "run": {
                             "type": "object",
                             "properties": {
@@ -87502,6 +87523,7 @@
                           "cameAt",
                           "foundAt",
                           "by",
+                          "file",
                           "run",
                           "state",
                           "note",
@@ -87811,6 +87833,27 @@
                         "page"
                       ]
                     },
+                    "file": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
                     "run": {
                       "type": "object",
                       "properties": {
@@ -87896,6 +87939,7 @@
                     "cameAt",
                     "foundAt",
                     "by",
+                    "file",
                     "run",
                     "state",
                     "note",
@@ -91675,6 +91719,27 @@
                               "agent"
                             ]
                           },
+                          "file": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
                           "due": {
                             "type": [
                               "string",
@@ -91760,6 +91825,7 @@
                           "came",
                           "cameAt",
                           "by",
+                          "file",
                           "due",
                           "isLate",
                           "run",
@@ -92013,6 +92079,27 @@
                         "agent"
                       ]
                     },
+                    "file": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
                     "due": {
                       "type": [
                         "string",
@@ -92098,6 +92185,7 @@
                     "came",
                     "cameAt",
                     "by",
+                    "file",
                     "due",
                     "isLate",
                     "run",
@@ -92455,6 +92543,27 @@
                               "others_data"
                             ]
                           },
+                          "file": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
                           "person": {
                             "type": [
                               "object",
@@ -92601,6 +92710,7 @@
                           "isLast",
                           "sentence",
                           "words",
+                          "file",
                           "person",
                           "due",
                           "saysDay",
@@ -92805,6 +92915,27 @@
                         "others_data"
                       ]
                     },
+                    "file": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
                     "person": {
                       "type": [
                         "object",
@@ -92951,6 +93082,7 @@
                     "isLast",
                     "sentence",
                     "words",
+                    "file",
                     "person",
                     "due",
                     "saysDay",
@@ -261707,6 +261839,12 @@
                         },
                         "isLast": {
                           "type": "boolean"
+                        },
+                        "file": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -261714,7 +261852,8 @@
                         "day",
                         "isOver",
                         "inTalk",
-                        "isLast"
+                        "isLast",
+                        "file"
                       ]
                     },
                     "oneOf": {
@@ -262287,6 +262426,12 @@
                               "type": "string"
                             }
                           },
+                          "file": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "state": {
                             "type": [
                               "string",
@@ -262309,6 +262454,7 @@
                           "says",
                           "came",
                           "sentences",
+                          "file",
                           "state",
                           "mayOpen"
                         ]
@@ -267503,6 +267649,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -267510,7 +267662,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "oneOf": {
@@ -268083,6 +268236,12 @@
                                   "type": "string"
                                 }
                               },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "state": {
                                 "type": [
                                   "string",
@@ -268105,6 +268264,7 @@
                               "says",
                               "came",
                               "sentences",
+                              "file",
                               "state",
                               "mayOpen"
                             ]
@@ -272285,6 +272445,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -272292,7 +272458,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "oneOf": {
@@ -272865,6 +273032,12 @@
                                   "type": "string"
                                 }
                               },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "state": {
                                 "type": [
                                   "string",
@@ -272887,6 +273060,7 @@
                               "says",
                               "came",
                               "sentences",
+                              "file",
                               "state",
                               "mayOpen"
                             ]
@@ -277066,6 +277240,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -277073,7 +277253,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "oneOf": {
@@ -277646,6 +277827,12 @@
                                   "type": "string"
                                 }
                               },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "state": {
                                 "type": [
                                   "string",
@@ -277668,6 +277855,7 @@
                               "says",
                               "came",
                               "sentences",
+                              "file",
                               "state",
                               "mayOpen"
                             ]
@@ -281848,6 +282036,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -281855,7 +282049,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "oneOf": {
@@ -282428,6 +282623,12 @@
                                   "type": "string"
                                 }
                               },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "state": {
                                 "type": [
                                   "string",
@@ -282450,6 +282651,7 @@
                               "says",
                               "came",
                               "sentences",
+                              "file",
                               "state",
                               "mayOpen"
                             ]
@@ -286307,6 +286509,12 @@
                         },
                         "isLast": {
                           "type": "boolean"
+                        },
+                        "file": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -286314,7 +286522,8 @@
                         "day",
                         "isOver",
                         "inTalk",
-                        "isLast"
+                        "isLast",
+                        "file"
                       ]
                     },
                     "askedAt": {
@@ -288231,6 +288440,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -288238,7 +288453,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "askedAt": {

@@ -49,7 +49,7 @@ export function DangerPage({ area, me, id }: { area: AreaOfMe; me: { id: string 
           <Stands report={report} isOwn={report.decidedBy?.id === me.id} />
           <section aria-labelledby="danger-says">
             <h2 id="danger-says" className="mb-2 text-label-lg font-semibold">{t('danger.says')}</h2>
-            <Sentences report={report} />
+            <Sentences area={area.id} report={report} />
           </section>
           <dl className="grid gap-x-6 gap-y-2 text-label sm:grid-cols-[max-content_1fr]">
             {(report.name !== null || report.contact !== null) && (

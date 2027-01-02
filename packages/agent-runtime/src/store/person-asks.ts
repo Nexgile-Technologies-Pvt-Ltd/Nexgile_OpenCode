@@ -4,6 +4,7 @@
  */
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
+import { type LetterFile, letterFile, letterFileOf, type RawLetterFile } from './letter-files.ts'
 import type { CameBy } from './person-requests.ts'
 
 export const ASK_STATES = ['open', 'noted', 'none'] as const
@@ -30,12 +31,14 @@ export interface PersonAskRow {
   workflow: string
   /** In whose name that run works. Null: nobody's. */
   forPerson: string | null
+  /** The attached file in which the letter stands. Null: the words of the mail or the form itself say it. */
+  file: LetterFile | null
 }
-type Raw = Omit<PersonAskRow, 'said'> & { said: Uint8Array | null }
-const rowOf = (row: Raw): PersonAskRow => ({ ...row, said: row.said && new Uint8Array(row.said) })
+type Raw = Omit<PersonAskRow, 'said' | 'file'> & { said: Uint8Array | null } & RawLetterFile
+const rowOf = ({ inFile, fileName, ...row }: Raw): PersonAskRow => ({ ...row, file: letterFile({ inFile, fileName }), said: row.said && new Uint8Array(row.said) })
 const columns = (tx: AreaTx) => partOf(tx)`
   p.id::text as id, p.what, p.came_at as "cameAt", to_char(p.came_on, 'YYYY-MM-DD') as "cameOn", p.came_by as "cameBy", p.case_id as "caseId", p.run_id as "runId", p.said, p.state, p.request, p.decided_by as "decidedBy", p.decided_at as "decidedAt",
-  p.found_at as "foundAt", r.package, r.workflow, (select s.for_person from starts s where s.area_id = p.area_id and s.run_id = p.run_id) as "forPerson"`
+  p.found_at as "foundAt", r.package, r.workflow, (select s.for_person from starts s where s.area_id = p.area_id and s.run_id = p.run_id) as "forPerson", ${letterFileOf(tx, 'p')}`
 const withRuns = (tx: AreaTx) => partOf(tx)`person_asks p join runs r on r.area_id = p.area_id and r.id = p.run_id`
 
 export interface NewPersonAsk extends Pick<PersonAskRow, 'id' | 'what' | 'cameAt' | 'cameOn' | 'cameBy' | 'caseId' | 'runId' | 'foundAt'> {
@@ -45,6 +48,8 @@ export interface NewPersonAsk extends Pick<PersonAskRow, 'id' | 'what' | 'cameAt
   /** The same of what was asked and the sentence: in one case it is the same one, as long as not both say who has written it. */
   words: readonly string[]
   hasSender: boolean
+  /** The number of the file in which the letter stands. `mailMarks`: as `marks`, of whoever has sent the mail with which it came: what that one asks already is no second one. */
+  file?: { id: string; mailMarks: readonly string[] }
 }
 /** So many runs with letters that remind of one sentence. */
 const MOST_RUNS = 100
@@ -55,13 +60,13 @@ const listOf = (tx: AreaTx, all: readonly string[]) => partOf(tx)`array(select j
  * one, is no second one, and neither is a letter that reminds of it while nobody has answered. When an older letter of the same person turns up, on which
  * nobody has decided, the days count from that one.
  */
-export async function addPersonAsk(tx: AreaTx, { id, what, cameAt, cameOn, cameBy, caseId, runId, said, marks, words, hasSender, foundAt }: NewPersonAsk): Promise<{ isNew: boolean; isWithPeople: boolean }> {
+export async function addPersonAsk(tx: AreaTx, { id, what, cameAt, cameOn, cameBy, caseId, runId, said, marks, words, hasSender, foundAt, file }: NewPersonAsk): Promise<{ isNew: boolean; isWithPeople: boolean }> {
   const sql = sqlOf(tx)
   const isOneOf = (all: readonly string[]) => partOf(tx)`any(${listOf(tx, all)})`
   const same = all(await sql<{ id: string; runId: string; alsoIn: string[]; cameAt: Date; state: AskState; hasSender: boolean; isOver: boolean }>`
     select p.id::text as id, p.run_id as "runId", p.also_in as "alsoIn", p.came_at as "cameAt", p.state, p.has_sender as "hasSender", p.state = 'none' or (p.state = 'noted' and coalesce(r.state, 'over') <> 'open') as "isOver"
     from person_asks p left join person_requests r on r.area_id = p.area_id and r.number = p.request
-    where p.area_id = ${tx.area} and (p.mark = ${isOneOf(marks)} or (p.case_id = ${caseId} and p.words = ${isOneOf(words)} and not (p.has_sender and ${hasSender}))) order by p.id for update of p`)
+    where p.area_id = ${tx.area} and (p.mark = ${isOneOf(marks)} or (p.case_id = ${caseId} and p.words = ${isOneOf(words)} and not (p.has_sender and ${hasSender})) ${file ? partOf(tx)`or (p.mark = ${isOneOf(file.mailMarks)} and p.case_id = ${caseId} and p.came_at = ${cameAt})` : partOf(tx)``}) order by p.id for update of p`)
   const going = same.find(({ isOver }) => !isOver)
   const isDecided = same.some((one) => one.state !== 'open' && one.cameAt >= cameAt)
   if (going) {
@@ -69,14 +74,14 @@ export async function addPersonAsk(tx: AreaTx, { id, what, cameAt, cameOn, cameB
     // what says who has written it stays
     const isBetter = going.state === 'open' && !isDecided && (hasSender || !going.hasSender) && (isOlder || hasSender !== going.hasSender)
     const alsoIn = [...new Set([...going.alsoIn, going.runId, runId])].slice(-MOST_RUNS)
-    if (isBetter) await sql`update person_asks set came_by = ${cameBy}, mark = ${marks[0]!}, words = ${words[0]!}, has_sender = ${hasSender}, case_id = ${caseId}, run_id = ${runId}, said = ${said} where area_id = ${tx.area} and id = ${going.id}::uuid`
+    if (isBetter) await sql`update person_asks set came_by = ${cameBy}, mark = ${marks[0]!}, words = ${words[0]!}, has_sender = ${hasSender}, case_id = ${caseId}, run_id = ${runId}, said = ${said}, in_file = ${file?.id ?? null} where area_id = ${tx.area} and id = ${going.id}::uuid`
     if (isOlder) await sql`update person_asks set came_at = ${cameAt}, came_on = ${cameOn}::text::date where area_id = ${tx.area} and id = ${going.id}::uuid`
     if (going.runId !== runId && !going.alsoIn.includes(runId)) await sql`update person_asks set also_in = ${listOf(tx, alsoIn)} where area_id = ${tx.area} and id = ${going.id}::uuid`
   }
   if (going || isDecided) return { isNew: false, isWithPeople: going !== undefined }
   await sql`
-    insert into person_asks (area_id, id, what, came_at, came_on, came_by, mark, words, has_sender, case_id, run_id, said, found_at)
-    values (${tx.area}, ${id}::uuid, ${what}, ${cameAt}, ${cameOn}::text::date, ${cameBy}, ${marks[0]!}, ${words[0]!}, ${hasSender}, ${caseId}, ${runId}, ${said}, ${foundAt})
+    insert into person_asks (area_id, id, what, came_at, came_on, came_by, mark, words, has_sender, case_id, run_id, said, found_at, in_file)
+    values (${tx.area}, ${id}::uuid, ${what}, ${cameAt}, ${cameOn}::text::date, ${cameBy}, ${marks[0]!}, ${words[0]!}, ${hasSender}, ${caseId}, ${runId}, ${said}, ${foundAt}, ${file?.id ?? null})
     on conflict (area_id, mark, came_at) do nothing`
   return { isNew: true, isWithPeople: true }
 }
@@ -86,14 +91,17 @@ export async function givePersonAsksTo(tx: AreaTx, { from, to }: { from: string;
   await sqlOf(tx)`update person_asks set run_id = case when run_id = ${from} then ${to} else run_id end, also_in = array_replace(also_in, ${from}::text, ${to}::text) where area_id = ${tx.area} and (run_id = ${from} or ${from} = any(also_in))`
 }
 
-/** What may have been asked in the letters that this run was given, or a run above it or before it. Each kind once, and only what people have now. */
-export async function listAskedInRun(tx: AreaTx, runId: string): Promise<OwnDataAsk[]> {
-  return all(await sqlOf(tx)<{ what: OwnDataAsk }>`
+/**
+ * What may have been asked in the letters that this run was given, or a run above it or before it. Each kind once, and only what people have now.
+ * `isOfInput`: it stands in a file with which such a run began, so no text of the input says it.
+ */
+export async function listAskedInRun(tx: AreaTx, runId: string): Promise<Array<{ what: OwnDataAsk; isOfInput: boolean }>> {
+  return all(await sqlOf(tx)<{ what: OwnDataAsk; isOfInput: boolean }>`
     with recursive above as (
       select id, parent_run_id, repeats_run_id from runs where area_id = ${tx.area} and id = ${runId}
       union select r.id, r.parent_run_id, r.repeats_run_id from runs r join above a on r.area_id = ${tx.area} and r.id in (a.parent_run_id, a.repeats_run_id))
-    select p.what from person_asks p left join person_requests r on r.area_id = p.area_id and r.number = p.request
-    where p.area_id = ${tx.area} and (p.run_id in (select id from above) or p.also_in && array(select id from above)) and (p.state = 'open' or r.state = 'open') group by p.what order by min(p.found_at), p.what`).map(({ what }) => what)
+    select p.what, bool_or(exists (select 1 from files f where f.area_id = p.area_id and f.id = p.in_file and f.given_as <> 'connection')) as "isOfInput" from person_asks p left join person_requests r on r.area_id = p.area_id and r.number = p.request
+    where p.area_id = ${tx.area} and (p.run_id in (select id from above) or p.also_in && array(select id from above)) and (p.state = 'open' or r.state = 'open') group by p.what order by min(p.found_at), p.what`)
 }
 
 export interface AsksAsked {

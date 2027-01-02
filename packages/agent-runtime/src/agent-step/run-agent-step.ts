@@ -49,7 +49,7 @@ import { type AnswerReader, betweenParts, LiveAnswer } from './live-answer.ts'
 import { callModel, type ModelStepInput, type ModelStepResult, type Watch } from './model-step.ts'
 import { allPictures, MOST_PICTURES, picturesOf, type ShownFile, withPictures } from './pictures.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
-import { FILE, fileTool, lockedText, type LockHeard, NOTHING_HEARD, openFile } from './file-step.ts'
+import { FILE, fileTool, hiding, lockedText, type LockHeard, NOTHING_HEARD, openFile } from './file-step.ts'
 import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
@@ -68,6 +68,8 @@ import { PROGRAM_WORDS, programInput, readInput, readSkill, runSkillProgram, typ
 import { readsShort, ShortLists } from './short-lists.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { FILE_OVERDUE, stepWithFile } from './long-file.ts'
+import type { HeardInFile } from '../letter-files/look.ts'
+import type { PromisedInWork } from '../promises/told.ts'
 import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { holdTextOfAction, refusal, told } from './text-of-action.ts'
 import { answerConfirms } from '../gateway/told-of-promises.ts'
@@ -266,6 +268,8 @@ class AgentStep {
   private ending: Ending | null = null
   /** The text of the files that the input names. */
   private read: readonly SourceText[] = []
+  /** What the company has to do with the matter: of the request, and what stands in the letters that came as files. */
+  private toKnow: Pick<AgentStepRequest, 'danger' | 'ownData' | 'promised'>
   private wasAsked: Letter | null = null
   /** What a sentence of the answer can rest on (SAF-5). */
   private readonly things: ReadThing[] = []
@@ -405,6 +409,7 @@ class AgentStep {
     this.actor = { kind: 'agent', id: agent.id, ...(calledBy !== undefined && { calledBy }) }
     this.written = new CallRecord({ ctx: services.ctx, record: services.record, scope, step: key, actor: this.actor, thoughts: { content: services.content, about: this.about, ...this.forModels }, ...(services.callsAtWork && { atWork: services.callsAtWork }) })
     this.seen = new Set(request.observationIds)
+    this.toKnow = request
     this.allowed = [...(request.allowed ?? [])]
     this.budgets = team ? [...budgets, { runId: scope.runId, key, owner: `The agent "${agent.id}" with its helpers`, costUsd: limits.costUsd, tokens: limits.tokens }] : budgets
     this.sameQuestions = request.sameQuestions ?? (team ? new SameQuestions(services.ctx, key) : null)
@@ -506,8 +511,9 @@ class AgentStep {
       const parts = { ...this.parts, serverPrompts, folder: await this.openFolder(), ...(draws !== null && { writing: { ...(this.parts.writing ?? NOTHING_TO_WRITE), draws } }) }
       this.collect(serverPrompts, files.texts, older)
       const { text, shared } = buildInstructions({ ...parts, ...(await this.findPhonesHome()) })
-      const { chat, promised } = this.request
-      const people = withPeople(this.request)
+      const { chat } = this.request
+      const { promised } = this.toKnow
+      const people = withPeople(this.toKnow)
       this.system = [text, ...(fits!.only ? [onlyThisPart(fits!.only, chat !== undefined)] : []), ...(people === null ? [] : [people]), ...(promised ? [aboutPromises(promised)] : []), ...(this.holdsPromise(files.texts) ? [ABOUT_PROMISES] : [])].join('\n\n')
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
@@ -681,6 +687,15 @@ class AgentStep {
     return prompts
   }
 
+  /** What stands in an attached letter it hears as what stands in its mail. */
+  private hearOfLetters({ danger = [], ownData = [], promised }: HeardInFile): void {
+    const { danger: before = [], ownData: asked = [], promised: known } = this.toKnow
+    const isKnown = (one: PromisedInWork['promised'][number]): boolean => known?.promised.some(({ what, dueOn, fromThem }) => what === one.what && dueOn === one.dueOn && fromThem === one.fromThem) === true
+    const days = promised?.promised.filter((one) => !isKnown(one)) ?? []
+    const wanted = promised && days.length > 0 ? { today: promised.today, promised: [...(known?.promised ?? []), ...days] } : known
+    this.toKnow = { danger: [...new Set([...before, ...danger])], ownData: [...new Set([...asked, ...ownData])], ...(wanted && { promised: wanted }) }
+  }
+
   /** The files that the input names. Null: the rules of the area do not let one of them in, and `ending` says so. */
   private async readFiles(): Promise<ReadInput | null> {
     const { ctx, files, content, record, models, pictures } = this.services
@@ -697,18 +712,21 @@ class AgentStep {
       const kept = await stepWithFile(
         { ctx, files, scope, id: file.id, key: `${key}/file-${index + 1}`, until: this.request.until ?? null },
         async (kept, signal): Promise<Json> => {
+          const forChecks = { about: this.about, ...this.forModels }
+          const heard = kept && (await this.services.letters?.look({ scope, id: file.id, file: kept, hide: hiding(content, { scope, forChecks }, signal) }))
+          const ofLetters = heard && Object.keys(heard).length > 0 ? { heard } : {}
           const packed = this.request.onBench || this.request.agent.workbench ? onBench(file, kept) : null
-          if (packed) return packed as unknown as Json
+          if (packed) return { ...packed, ...ofLetters } as unknown as Json
           if (kept?.about) await record.append({ scope, eventKey: readKey(file.id, kept), actor: { kind: 'system' }, event: readEvent(file.id, kept) })
           const found = textOfFile(file, kept, mostOf(kept, free))
           const mayBeSeen = kept?.pictures !== undefined && pictures !== undefined && (await models.takesPictures?.(this.whoAsks)) != null
           const seen = mayBeSeen ? picturesOf(withItsMessage(file), numberIn(chat, file) ?? index + 1, kept.pictures!) : []
           // a model that sees such a page can read an order in it that no program has read
           const marks = seen.length > 0 && kept!.pictures!.unread.length > 0 ? [{ kind: 'unseen_text' as const, by: PICTURES }] : undefined
-          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), about: this.about, ...this.forModels }, signal)
+          const { value, ...note } = await content.check({ areaId: scope.areaId, caseId: scope.caseId, place: 'from_outside', value: { source: found.source, text: found.text }, ...(marks && { marks }), ...forChecks }, signal)
           if (saysSomething(note)) await record.append({ scope, actor: this.actor, ...noteEvent(`${key}/file-${index + 1}`, 'from_outside', note) })
           if (note.found.length > 0) await files.noteFound?.(scope, file.id, note.found.map(({ kind }) => kind))
-          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(found.unread && { unread: true }), ...(found.locked && { locked: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }), ...(marks && { hasUnseen: true }), ...(kept?.about?.holds.documents !== undefined && { isPile: true }) }
+          return note.verdict === 'refuse' ? { refused: whyFileHeld(`the file ${placeOf(file)}`, note) } : { ...(value as JsonObject), ...(ofLetters as JsonObject), ...(found.unread && { unread: true }), ...(found.locked && { locked: true }), ...(seen.length > 0 && { pictures: seen as unknown as Json }), ...(marks && { hasUnseen: true }), ...(kept?.about?.holds.documents !== undefined && { isPile: true }) }
         },
       )
       if ('overdue' in kept) {
@@ -720,7 +738,8 @@ class AgentStep {
         this.ending = { kind: 'failed', code: 'content_refused', message: (read as { refused: string }).refused, attemptId: null }
         return null
       }
-      const { pictures: seen = [], hasUnseen = false, isPile, ...given } = read as unknown as SourceText & { pictures?: ModelPicture[]; hasUnseen?: boolean; isPile?: true }
+      const { pictures: seen = [], hasUnseen = false, isPile, heard, ...given } = read as unknown as SourceText & { pictures?: ModelPicture[]; hasUnseen?: boolean; isPile?: true; heard?: HeardInFile }
+      if (heard) this.hearOfLetters(heard)
       const text = given.locked ? this.lockedFile(file, given) : given
       this.hasUnseen ||= hasUnseen || text.unread === true
       if (isPile) this.piles.add(file.id)
@@ -1469,7 +1488,7 @@ class AgentStep {
         const id = String(input.file)
         const before = this.locks.get(id) ?? NOTHING_HEARD
         return this.told(key, { kind: 'file', id }, FILE, async () => {
-          const { lock, ...outcome } = await openFile({ ctx, files, content, record, scope, until: this.request.until ?? null, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels }, isChat, before, step })
+          const { lock, ...outcome } = await openFile({ ctx, files, content, record, scope, until: this.request.until ?? null, actor: this.actor, key, input, forChecks: { about: this.about, ...this.forModels }, isChat, before, step, letters: this.services.letters })
           if (lock) this.locks.set(id, { told: true, wrong: (this.locks.get(id) ?? before).wrong + (lock === 'wrong' ? 1 : 0) })
           return outcome
         })

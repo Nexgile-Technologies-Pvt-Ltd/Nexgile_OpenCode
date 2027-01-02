@@ -20,7 +20,7 @@ import { z } from 'zod'
 import { choicesNow } from '../area-settings/connection-choices.ts'
 import { Id, Time } from '../http/fields.ts'
 import { CameAgain, cameAgainFor } from '../runs/came-again.ts'
-import { WantedDay, wantedFor } from '../runs/wanted.ts'
+import { WantedInCase, wantedFor } from '../runs/wanted.ts'
 import { choicesOfRun, RunChoiceToSee } from '../runs/chosen.ts'
 import { ComputerPictureView } from '../runs/computer-picture.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
@@ -219,7 +219,7 @@ export const ApprovalView = z.object({
   /** Something else came for the case of the run since that began, such as a second letter about the same invoice. Whoever says yes has read it, and sends its number. Null: nothing came, or it is not open any more. */
   cameAgain: CameAgain.nullable(),
   /** The day by which somebody outside wants something in this matter, as their letter says it. Null: none has set one, or what they want was done since. Only while it is open. */
-  wanted: WantedDay.nullable(),
+  wanted: WantedInCase.nullable(),
   /** Its records that stood beside others that fit just as well. Empty too when whoever reads this does not see the values. */
   oneOf: z.array(OneOf),
   /** What somebody in the case writes that this company has promised. Null too when whoever reads this does not see the values. */
