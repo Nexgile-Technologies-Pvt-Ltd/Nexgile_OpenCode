@@ -3,6 +3,7 @@ import { openSqlServerShop } from '../../../../../../packages/agent-runtime/src/
 import { startSqlServer, type TestSqlServer } from '../../../../../../packages/agent-runtime/src/testing/sqlserver.ts'
 import type { AnyShop } from '../../../data-connections/__tests__/systems-tests.ts'
 import { chanceTests, type OpenShops, shopOf } from './by-chance.ts'
+import { middleTests } from './middle-by-chance.ts'
 import { numberTests } from './numbers-by-chance.ts'
 import { acrossTests } from './systems-across.ts'
 
@@ -30,4 +31,5 @@ chanceTests('two SQL Server databases and a PostgreSQL, with wide numbers', two,
 chanceTests('two SQL Server databases and a PostgreSQL, with cents and thousands', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { isKept: true })
 chanceTests('two SQL Server databases and a PostgreSQL, with an exchange rate in each row', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { isRated: true })
 chanceTests('two SQL Server databases and a PostgreSQL, with customers whom only a match knows', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 80), { matched: 'erp' })
+middleTests('two SQL Server databases and a PostgreSQL', two)
 numberTests('two SQL Server databases and a PostgreSQL', two, Number(process.env.TEST_CHANCE_QUESTIONS ?? 40), { ignoresCase: true })
