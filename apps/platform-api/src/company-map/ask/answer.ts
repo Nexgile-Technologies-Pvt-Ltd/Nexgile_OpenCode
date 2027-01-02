@@ -53,7 +53,7 @@ import * as asked from './store.ts'
 import { ADDS_UP, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
-import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
 import { secondAsked } from '@nexgile/shared/databases/second-asked'
 
 /** Questions to the model, and how long it may look before it has to end. */
@@ -440,6 +440,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfDay = false
     let isToldOfGuess = false
     let isToldOfWords = false
+    let isToldOfWho = false
     let isToldOfInPlace = false
     let isToldOfFlags = false
     let isToldOfLead = false
@@ -887,6 +888,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (rest !== null) {
           isToldOfRest = true
           hints.push(`The question says "${rest.said}", and ${rest.name} is the share of those that are not. For the others write 100 - ${rest.name}, and call it so in the title. When the question means ${rest.name} after all, count again as it is.`)
+        }
+        if (!isToldOfWho && card.kind === 'number' && !card.points && asksWho(look.question)) {
+          isToldOfWho = true
+          hints.push('The question asks which one it is, and the answer has only the number of it. Put the column that names it into SELECT too, order by the number, take the first row, and name label_column. When its name may not be shown, take its number or its key. When the question asks for the number alone, count again as it is.')
         }
         const foreign = isToldOfForeign ? null : countryOfNobody(query, chain, earlier.flatMap(({ plan }) => plan?.statement ?? []))
         if (foreign !== null) {

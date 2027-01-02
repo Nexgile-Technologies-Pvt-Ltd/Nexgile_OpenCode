@@ -617,6 +617,16 @@ describe('a question over two systems', () => {
     expect(model.asked).toHaveLength(1)
   })
 
+  test('which one it is, is a name: whoever gives only its number hears it once, and else the card says that the rest is missing', async () => {
+    const most = withMap({ query: 'SELECT max(turnover) AS most FROM (SELECT c.region, turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region) AS them' })
+    const named = withMap({ query: 'SELECT c.region, turnover FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region ORDER BY turnover DESC', row: 'first', label_column: 'region', value_column: 'turnover' })
+    model.reset(first([most], [named]))
+    expect((await ask('Which region has the largest turnover?')).answer!.card).toMatchObject({ points: { labels: expect.arrayContaining(['North']) } })
+    expect(told()).toContain('The question asks which one it is, and the answer has only the number of it.')
+    model.reset(first([most], [most], [most]))
+    const { card } = (await ask('Which of our regions has the largest turnover?')).answer!
+    expect(card!.says).toContain('The question asks for more than this one number, and the rest is not here.')
+  })
   test('"in each region" is one number for each of them: whoever gives one of everything hears it once, and else the card says that the rest is missing', async () => {
     const all = withMap({ query: 'SELECT turnover FROM invoice' })
     model.reset(first([all], [withMap({ query: BY_REGION, row: 'all', no_check: 'There is only one table of them.' })]))
