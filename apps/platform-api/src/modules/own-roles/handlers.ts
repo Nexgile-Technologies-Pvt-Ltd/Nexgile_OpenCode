@@ -58,7 +58,7 @@ export function ownRoleHandlers(deps: AppDeps): Pick<{ [K in keyof Routes]: Hand
       audit: null,
       handle(ctx) {
         noStore(ctx)
-        return listRoles(orgScope(ctx).tx, rightsOfMember(orgScope(ctx).standing))
+        return listRoles(orgScope(ctx).tx, rightsOfMember(orgScope(ctx).standing), new Date(deps.now()))
       },
     },
     'roles.create': {

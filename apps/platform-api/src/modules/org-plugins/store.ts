@@ -11,6 +11,7 @@ import type { RunnerPluginTroubles as Troubles } from '@nexgile/platform-client/
 import { changesBetween } from '@nexgile/shared/plugins/changes'
 import type { z } from 'zod'
 import { isOpenOrg } from '../../authz/halted.ts'
+import { ranSince } from '../rule-sets/older.ts'
 import type { CheckedPlugin } from './check.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
 
@@ -70,10 +71,10 @@ export async function countsOf(tx: OrgTx): Promise<OrgPluginRules['counts']> {
 }
 
 /** Workspaces that run, and those that do not hold what is said here: their machine is too old for it (`too_old`), or has not heard of the last change yet. */
-export async function heldWhere(tx: OrgTx): Promise<OrgPluginRules['workspaces']> {
+export async function heldWhere(tx: OrgTx, at: Date): Promise<OrgPluginRules['workspaces']> {
   const rows = await tx.named('org_plugins.held')<{ id: string | null; name: string | null; isOld: boolean | null; running: number }>`
     with running as (
-      select w.id, w.name, h.plugins_stamp >= r.stamp as holds, h.plugins_stamp is null and h.held_at > r.stamped_at + interval '2 minutes' as is_old
+      select w.id, w.name, h.plugins_stamp >= r.stamp as holds, h.plugins_stamp is null and r.stamped_at < ${ranSince(at)} and w.state_changed_at < ${ranSince(at)} as is_old
       from workspaces w join org_plugin_rules r on r.org_id = w.org_id left join workspace_rules_held h on h.org_id = w.org_id and h.workspace_id = w.id
       where w.org_id = ${tx.orgId} and w.state = 'running' and w.kind not in ('environment_build', 'code_index'))
     select b.id::text as id, b.name, b.is_old as "isOld", n.n as running

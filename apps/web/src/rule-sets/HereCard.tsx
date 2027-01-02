@@ -58,7 +58,7 @@ export function RulesThere({ orgId, words, says, readAgain = 0, query }: { orgId
   const hasSets = here.rules.some(({ from }) => from.some((one) => one.from === 'set'))
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {here.workspace && hasSets && (
+      {here.workspace && hasSets && (here.heldSince !== null || unknown.length === 0) && (
         <p className="text-label-sm text-secondary" role="status" data-rules-held={here.heldSince === null ? 'no' : 'yes'}>
           {here.heldSince === null ? t('web.settings.ruleSets.here.notYet', { workspace: apart(here.workspace.name) }) : t('web.settings.ruleSets.here.since', { at: formatShortDateTime(here.heldSince, locale) ?? '' })}
         </p>

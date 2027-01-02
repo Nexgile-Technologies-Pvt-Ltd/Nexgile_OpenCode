@@ -7,6 +7,7 @@ import {
   MESSAGE_FOUND_KINDS, MESSAGE_PLACES, MESSAGE_RULE_LIMITS as L, type MessageFoundKind, type MessageOutcome, type MessagePlace, type MessageRule, type MessageRuleAction, type MessageRuleHit, type MessageRulesForAll, MessageRuleWhat,
 } from '@nexgile/platform-client'
 import { holdsWords } from '../../text-search/looked-for.ts'
+import { ranSince } from '../rule-sets/older.ts'
 
 const PERSON = (tx: OrgTx, u: SqlFragment) => tx.fragment`coalesce(nullif(trim(${u}.display_name), ''), ${u}.primary_email::text, '')`
 const person = (id: string | null, name: string | null): { id: string; name: string } | null => (id ? { id, name: (name ?? '').slice(0, 200) } : null)
@@ -207,11 +208,11 @@ export async function saveForAll(tx: OrgTx, to: MessageRulesForAll, by: string |
   return rows.length > 0
 }
 
-/** The workspaces that run and whose machine did not say that it holds these rules. */
-export async function notHeld(tx: OrgTx): Promise<{ count: number; first: Array<{ id: string; name: string }> }> {
+/** The workspaces that run and whose machine did not say that it holds these rules, although it had the time to. */
+export async function notHeld(tx: OrgTx, at: Date): Promise<{ count: number; first: Array<{ id: string; name: string }> }> {
   const rows = await tx.named('message_rules.not_held')<{ id: string; name: string; n: number }>`
     select w.id::text as id, w.name, count(*) over ()::int as n from workspaces w left join workspace_rules_held h on h.org_id = w.org_id and h.workspace_id = w.id
-    where w.org_id = ${tx.orgId} and w.state = 'running' and h.messages is not true order by lower(w.name), w.id limit 5`
+    where w.org_id = ${tx.orgId} and w.state = 'running' and w.state_changed_at < ${ranSince(at)} and h.messages is not true order by lower(w.name), w.id limit 5`
   return { count: rows[0]?.n ?? 0, first: rows.map(({ id, name }) => ({ id, name: name.slice(0, 200) })) }
 }
 

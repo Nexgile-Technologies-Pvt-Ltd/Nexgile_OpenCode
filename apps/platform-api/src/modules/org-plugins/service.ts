@@ -67,7 +67,7 @@ async function readable<T>(work: () => Promise<T>): Promise<T> {
 
 // ── reading ──────────────────────────────────────────────────────────────────
 
-export async function rulesOf(tx: OrgTx): Promise<OrgPluginRules> {
+export async function rulesOf(tx: OrgTx, now: number): Promise<OrgPluginRules> {
   const { allowed, revision, changedBy, changedByName, changedAt } = await db.readRules(tx)
   return {
     allowed,
@@ -76,7 +76,7 @@ export async function rulesOf(tx: OrgTx): Promise<OrgPluginRules> {
     changedAt: changedAt?.toISOString() ?? null,
     counts: await db.countsOf(tx),
     marketplaces: await db.listMarkets(tx),
-    workspaces: await db.heldWhere(tx),
+    workspaces: await db.heldWhere(tx, new Date(now)),
   }
 }
 
@@ -98,7 +98,7 @@ export async function setAllowed(env: OrgPluginsEnv, tx: OrgTx, actor: PluginAct
     await db.saveAllowed(tx, to.allowed, actor.personId, new Date(env.now()))
     await record(env, tx, actor, 'org_plugins.rules_changed', tx.orgId, { allowed: to.allowed, allowed_before: was.allowed })
   }
-  return rulesOf(tx)
+  return rulesOf(tx, env.now())
 }
 
 type From = Pick<db.PluginRow, 'came' | 'fileName' | 'address' | 'ref' | 'path'>

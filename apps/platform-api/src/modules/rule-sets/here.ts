@@ -16,6 +16,7 @@ import { ownBudgets } from '../usage/budget-rules.ts'
 import { readBudgets } from '../usage/budgets.ts'
 import type { QuotaService } from '../usage/quotas.ts'
 import { meeting, setsFor } from './collect.ts'
+import { saysNothing } from './older.ts'
 import { heldSince } from './runner.ts'
 
 const orgHosts = async (tx: OrgTx): Promise<string[]> => {
@@ -24,6 +25,9 @@ const orgHosts = async (tx: OrgTx): Promise<string[]> => {
 }
 
 interface RulesDeps { quotas: Pick<QuotaService, 'planOf'>; config: Pick<PlatformConfig, 'singleOrg' | 'github'> }
+
+/** What a machine from before the sets of rules does not hold: what a set says, but for the size, which the platform gives a machine, and what the organisation says about plugins. */
+const needsToday = ({ kind, value, from }: RulesHere['rules'][number]): boolean => kind !== 'size' && (from.some((one) => one.from === 'set') || ((kind === 'plugins' || kind === 'givenPlugins') && value !== null))
 
 /** What the organisation says itself. */
 export async function organizationRules(tx: OrgTx, { quotas, config }: RulesDeps): Promise<OrganizationRules> {
@@ -56,7 +60,7 @@ const PERIODS = ['day', 'week', 'month'] as const
 export async function rulesHere(
   tx: OrgTx,
   { userId, workspaceId, repositoryId }: { userId?: string | undefined; workspaceId?: string | undefined; repositoryId?: string | undefined },
-  { quotas, config, onlyOwn, budgetsOn }: RulesDeps & { onlyOwn: boolean; budgetsOn: boolean },
+  { quotas, config, now, onlyOwn, budgetsOn }: RulesDeps & { now: number; onlyOwn: boolean; budgetsOn: boolean },
 ): Promise<RulesHere> {
   const [person] = userId
     ? await tx.named('rule_sets.person')<{ id: string; name: string }>`
@@ -88,7 +92,8 @@ export async function rulesHere(
     ? ownBudgets(await readBudgets(tx), userId).filter((b) => b.scope !== 'organization' && b.work === 'all').sort((a, b) => PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period))
     : []
   const held = workspaceId ? await heldSince(tx, workspaceId) : null
-  return {
+  const isTooOld = workspaceId && !held ? await saysNothing(tx, workspaceId, new Date(now)) : false
+  const here = {
     person: person ? { id: person.id, name: person.name.slice(0, 200) } : null,
     workspace: workspace ?? null,
     repositories,
@@ -101,7 +106,6 @@ export async function rulesHere(
       return { kind, value: rules[kind] ?? null, from: from.length > 0 ? from : [{ from: 'organization' as const }] }
     }),
     budget: budget ? { usd: budget.amount === null ? null : budget.amount / 1_000_000, period: budget.period, isException: budget.scope === 'person' } : null,
-    heldSince: held?.at.toISOString() ?? null,
-    notHeld: held?.unknown ?? [],
   }
+  return { ...here, heldSince: held?.at.toISOString() ?? null, notHeld: isTooOld ? here.rules.filter(needsToday).map(({ kind }) => kind) : (held?.unknown ?? []) }
 }

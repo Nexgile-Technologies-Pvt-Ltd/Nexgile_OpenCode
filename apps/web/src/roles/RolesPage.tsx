@@ -12,6 +12,7 @@ import type { OwnRoleList, RoleHolder } from '@nexgile/platform-client'
 import { formatNumber } from '../format'
 import { Notice, PrimaryButton } from '../pages/page-parts'
 import { LoadFailed } from '../settings/components/LoadFailed'
+import { OlderWorkspaces } from '../settings/components/OlderWorkspaces'
 import { SettingsGuide } from '../settings/components/SettingsGuide'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
@@ -132,6 +133,7 @@ function Roles({ list, isFull, open, onOpen, onList, onReadAgain }: { list: OwnR
     <>
       <p ref={said} tabIndex={-1} role="status" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-roles-notice="">{typeof notice === 'string' ? notice : null}</p>
       {isGone(list, asked) && <Notice tone="info">{t('web.roles.goneRole')}</Notice>}
+      <OlderWorkspaces older={list.older} />
       <div className="@container min-w-0">
         <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[12rem_minmax(0,1fr)] @4xl:grid-cols-[11rem_minmax(0,1fr)_16rem] @6xl:grid-cols-[14rem_minmax(0,1fr)_20rem]" data-roles={list.own.length}>
           <RoleList list={list} shown={role} drafts={kept} onShow={id => show(id)} />

@@ -100,6 +100,9 @@ describe('what the runner of a workspace gets', () => {
     const before = (await list()).notHeld.count
     const id = await workspace()
     const one = await runner(id)
+    // it says so seconds after its start: nobody is called too old before that
+    expect((await list()).notHeld).toMatchObject({ count: before })
+    w.clock.now += 121_000
     expect((await list()).notHeld).toMatchObject({ count: before + 1 })
     const version = (await one.version()) as string
     expect((await one.ask('POST', 'rules/held', { version, messages: true })).status).toBe(204)

@@ -15,6 +15,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
 import { LoadFailed } from '../settings/components/LoadFailed'
 import { SettingsGuide } from '../settings/components/SettingsGuide'
+import { OlderWorkspaces } from '../settings/components/OlderWorkspaces'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { SettingsColumn, SettingsPageHeading } from '../settings/components/SettingsPageHeading'
@@ -120,6 +121,7 @@ function Loaded() {
       {state.status === 'loading' && <SettingsLoading />}
       {state.status === 'error' && <LoadFailed error={state.error} onRetry={reload} name="rule-sets" />}
       <p ref={sentence} tabIndex={-1} role="status" data-press-result="" className="rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent" data-rule-sets-said="">{said}</p>
+      {list && <OlderWorkspaces older={list.older} />}
       {list && (
         <div className="@container min-w-0">
           <div className="grid min-w-0 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_24rem]" data-rule-sets={list.items.length}>
@@ -135,7 +137,7 @@ function Loaded() {
               {messages.list && (
                 <Suspense fallback={<SettingsLoading />}>
                   <MessageRules
-                    orgId={org.orgId} list={messages.list} onRefresh={messages.refresh} onRule={messages.onRule} onGone={messages.onGone} wholeHref={messagesPage}
+                    orgId={org.orgId} list={messages.list} onRefresh={messages.refresh} onRule={messages.onRule} onGone={messages.onGone} wholeHref={messagesPage} isOlderSaid={(list.older?.count ?? 0) > 0}
                     onShowHits={({ id }) => navigateShell(`${messagesPage}?${RULE_ASKED}=${id}`, { byLink: true })}
                   />
                 </Suspense>

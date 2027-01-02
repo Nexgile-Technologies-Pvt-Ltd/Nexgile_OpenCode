@@ -71,6 +71,7 @@ import {
   type WorkspaceView,
 } from './store.ts'
 import { mayHaveSize } from '../rule-sets/hold.ts'
+import { isOlder } from '../rule-sets/older.ts'
 
 type Routes = typeof ROUTES
 
@@ -120,6 +121,7 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, 
     ...(line ? { line } : {}),
     ...(runsOn ? { runsOn } : {}),
     ...(v.system === 'linux' ? {} : { system: v.system }),
+    ...(isOlder(v, now) ? { isOlder: true as const } : {}),
   }
 }
 

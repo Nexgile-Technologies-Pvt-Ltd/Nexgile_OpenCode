@@ -18,3 +18,14 @@ export async function madeUpWorkspaces(org: { id: string }, ownerId: string, nam
 
 /** As the platform leaves a workspace that somebody deleted. */
 export const deletedForGood = (workspace: MadeUpWorkspace): Promise<string> => systemSql([`update workspaces set state = 'deleted', desired_state = 'deleted', deleted_at = now() where id = '${workspace.id}'`])
+
+/** It runs since ten minutes as far as the pages know; no machine is there, and nobody looks for one before tomorrow. Nothing said which rules it holds, as with a program of before them. */
+export const runsAnOlderVersion = (workspace: MadeUpWorkspace): Promise<string> => systemSql([
+  `update workspaces set state = 'running', desired_state = 'running', state_changed_at = now() - interval '10 minutes', retry_at = now() + interval '1 day' where id = '${workspace.id}'`,
+  `delete from workspace_rules_held where workspace_id = '${workspace.id}'`,
+])
+
+/** As after a start with today's program. */
+export const saysThatItHoldsAll = (org: { id: string }, workspace: MadeUpWorkspace): Promise<string> => systemSql([
+  `insert into workspace_rules_held (org_id, workspace_id, version, messages, held_at) values ('${org.id}', '${workspace.id}', 'today', true, now())`,
+])

@@ -4,6 +4,7 @@ import { BUDGET_PEOPLE_PAGE, BUDGET_PERIODS, BUDGET_WORKS, BUDGETS_NAMED_MAX, ty
 import { ApiError } from '../../http/errors.ts'
 import { offerOf } from '../ai-settings/model-words.ts'
 import { decodeCursor, encodeCursor } from '../orgs/store.ts'
+import { olderWorkspaces } from '../rule-sets/older.ts'
 import { largestEach, ownBudgets, raisedBy, stateOf, toUsd, type BudgetRow, type OwnBudgetRow, type Raise } from './budget-rules.ts'
 import { isSubjectOf, readRaises, rulesWith, spendTimeZone, subjectOf } from './budgets.ts'
 import { forecast, spanOf, type Span } from './local-days.ts'
@@ -197,6 +198,7 @@ export async function listBudgets(tx: OrgTx, now: Date): Promise<BudgetList> {
     withoutPrice: [...new Set([...unpriced.map((r) => r.model), ...offered])].slice(0, BUDGETS_NAMED_MAX),
     unreportedUsd: toUsd(missing!.microusd),
     timeZone,
+    older: budgets.length + exceptions.length + groups.length > 0 ? await olderWorkspaces(tx, now) : { count: 0, first: [] },
   }
 }
 

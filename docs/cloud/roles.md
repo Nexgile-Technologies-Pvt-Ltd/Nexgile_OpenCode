@@ -143,7 +143,8 @@ away a second ago holds; without an answer nothing is merged. What waited for so
 wrote to one turn, all of them need the right. Work that nobody known asked for, such as a schedule, has the rights of the owner of the workspace. If the platform has not answered for two minutes, the agent does none of these things and says so; "Merge when ready" waits.
 
 **A workspace with an image of the runner from before own roles** does not know these three. The gateway refuses every call without its right there too, but
-an agent merges and uses sources and saved sign-ins for whoever may write to it, until the workspace starts with today's image.
+an agent merges and uses sources and saved sign-ins for whoever may write to it, until the workspace starts with today's image. Where the organisation has a
+role of its own, its page [names these workspaces](rule-sets.md#a-workspace-that-runs-an-older-version).
 
 **Somebody who left** the organisation or the workspace, or may only look on there now, is refused all three, also where the organisation has no roles of its own. There
 the workspace names for whom it did something, every 30 seconds and right before a merge, and hears who of them left. The rest of their work goes on for their colleagues

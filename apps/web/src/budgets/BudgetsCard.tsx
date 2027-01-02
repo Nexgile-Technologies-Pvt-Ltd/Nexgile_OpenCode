@@ -21,6 +21,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { serverNow } from '../server-clock'
 import { ConfirmDialog } from '../settings/components/ConfirmDialog'
 import { LoadFailed } from '../settings/components/LoadFailed'
+import { OlderWorkspaces } from '../settings/components/OlderWorkspaces'
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
@@ -169,6 +170,7 @@ export function BudgetsView({ list, exceptions, people, each = null, groups = nu
           <BudgetTable list={list} exceptions={exceptions} people={people} onChange={onChange} onRemove={onRemove} />
         </div>
         {groups}
+        <OlderWorkspaces older={list.older} />
         {list.withoutPrice.length > 0 && (
           <Notice tone="info"><span data-budgets-no-price="">{t('web.budgets.withoutPrice', { count: list.withoutPrice.length, models: formatList(list.withoutPrice, { locale }) })}</span></Notice>
         )}

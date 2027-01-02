@@ -17,8 +17,8 @@ import type { KeyServices } from '../keys/index.ts'
 import { messagesForRunner } from '../message-rules/runner.ts'
 import { messageRulesOn } from '../message-rules/switch.ts'
 import { pluginsForRunner, pluginStamp } from '../org-plugins/runner.ts'
-import { pluginRulesOn } from '../org-plugins/switch.ts'
 import { meeting, type Through } from './collect.ts'
+import { runnersGetRules } from './older.ts'
 import { ruleSetsOn } from './switch.ts'
 
 type Content = Omit<RulesAnswer, 'org' | 'ws' | 'version' | 'iat' | 'exp' | 'plugins'>
@@ -53,9 +53,6 @@ async function setsFor(tx: OrgTx, homeWorkspaceId: string): Promise<Content> {
 }
 
 const versionOf = (content: Content, plugins: { stamp: number } | undefined): string => createHash('sha256').update(JSON.stringify(plugins ? { ...content, plugins: plugins.stamp } : content)).digest('base64url').slice(0, 32)
-
-/** Whether a runner of the organisation gets any rules. */
-export const runnersGetRules = (orgId: string): boolean => ruleSetsOn(orgId) || messageRulesOn(orgId) || pluginRulesOn(orgId)
 
 /** For the heartbeat and the start of a runner: undefined while all the switches are off. */
 export async function rulesVersion(tx: OrgTx, homeWorkspaceId: string): Promise<string | undefined> {
