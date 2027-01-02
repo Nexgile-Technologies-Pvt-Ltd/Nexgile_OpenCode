@@ -1,7 +1,7 @@
 /** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
 import { serverNow } from '@nexgile/ui/server-clock'
 import { type ReactNode, useEffect, useId, useMemo, useState } from 'react'
-import { StopButton } from '../../agents/pages/StopButton.tsx'
+import type { StopButtonProps } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsLeftOver, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
 import { addressOf, type Answer } from '../../api/client.ts'
@@ -85,6 +85,8 @@ const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(imp
 const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'files', 'inbox.files', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.depth', 'runs.event', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
+/** Only while a run is open, and only for who may stop it. It comes right after the page, and not when somebody presses. */
+const STOP = { path: 'runs/stop', load: async () => (await withLateTexts(import('../../agents/pages/StopButton.tsx'), 'agents.stop', 'agents.stop.covers')).StopButton }
 /** Only while a run waits for the pages of a long scan. */
 const READ = { path: 'runs/file-read', load: async () => (await import('./FileIsRead.tsx')).FileIsRead }
 /** Only while a run waits for a budget. */
@@ -169,7 +171,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
     />
   )
   const computers = run !== undefined && isHere({ feature: 'computers' }, area) && hasComputer(run.names.steps, followed.events)
-  const stop = isOpen && maySetStops(area.roles) && <StopButton area={area} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />
+  const stop = isOpen && maySetStops(area.roles) && <OpenPage<StopButtonProps> page={STOP} area={area} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} isQuiet />
   const workbenches = run !== undefined && isHere({ feature: 'workbench' }, area) && hasWorkbench(run.names.steps, followed.events)
   // there it stands beside what the agent does
   const isAtWork = (depth === 'computer' && computers) || (depth === 'workbench' && workbenches)
