@@ -93,6 +93,15 @@ describe('a file that changed since the agent saw it', () => {
     expect(readFileSync(join(root, 'a.properties'))).toEqual(Buffer.from('title=Gr\xfc\xdfe!\n', 'latin1'));
   });
 
+  test('one that has grown too large to keep in mind is refused until it was read, and not for ever', async () => {
+    await write('log.txt', 'begin\n');
+    save('log.txt', `${'a line of a command\n'.repeat(300_000)}end\n`);
+    await expect(write('log.txt', 'begin again\n')).rejects.toThrow(CHANGED);
+    await read('log.txt', { limit: 5 });
+    await write('log.txt', 'begin again\n');
+    expect(now('log.txt')).toBe('begin again\n');
+  });
+
   test('a person is not asked about a change that is refused then', async () => {
     save('a.ts', 'one\n');
     await read('a.ts');
