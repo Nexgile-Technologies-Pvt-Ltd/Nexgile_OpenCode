@@ -795,6 +795,10 @@ nine languages, together with the number of the order in its key.
 **A sum around the lines.** `SELECT sum(n) FROM (SELECT day, sum(pieces) AS n FROM stock GROUP BY day)` adds the days up after all, one level higher, and so does a share of `sum(sum(pieces)) OVER ()` beside a line
 for each day. Both are refused with the sentence that says what to write in their place. `avg()` and `max()` around such lines are right and go.
 
+**The share of each line.** Most models write `100 * sum(net) / (SELECT sum(net) FROM bill)`, some put that SELECT into WITH, and some write `sum(net) OVER ()` beside GROUP BY. Where the SELECT inside takes the same
+rows as the one outside, with the same FROM, JOIN and WHERE, each of them is read as `sum(sum(net)) OVER ()`. A group that HAVING leaves out stays in the whole: its condition then chooses as QUALIFY does. A SELECT
+inside that takes other rows is refused, and the sentence says how the share of one part is written (`asked/of-the-whole.ts`).
+
 **From when until when something held.** The customers of a data warehouse have a new row each time that one moves, with a key of its own, and the number of the customer stands beside it. The model reads
 which columns say from when until when a row held, and how it is today: `carrier.is_current`, or the two days. When nothing in the question chooses a time, the answer says that every row counts.
 A join to such a table counts each amount once when its condition leaves one version: the one of today, the one without an end, or the one of a day (`c.valid_from <= b.billed_on AND (c.valid_to IS NULL OR c.valid_to > b.billed_on)`).

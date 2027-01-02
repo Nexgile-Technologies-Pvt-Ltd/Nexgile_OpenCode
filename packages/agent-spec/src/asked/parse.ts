@@ -6,9 +6,10 @@
 import type { Spot } from '../expr/tree.ts'
 import { withoutEmpty } from './empty.ts'
 import { FUNCTIONS, MEASURES } from './functions.ts'
+import { OF_OTHER_ROWS, type WholeAsked, wholeOf, wholeOfLines } from './of-the-whole.ts'
 import { QueryError, type QueryProblem } from './problem.ts'
 import { tokensOf, type Token } from './tokens.ts'
-import { isMadeOfAll } from './walk.ts'
+import { isMadeOfAll, mapped, within } from './walk.ts'
 
 export type CompareSign = '=' | '<>' | '<' | '<=' | '>' | '>='
 export type AskedExpr = Spot &
@@ -98,6 +99,9 @@ export interface ParseOptions {
   mayWorkOn?: boolean
 }
 
+/** The place of a whole among the columns until it is known what it is. No name can begin so. */
+const WHOLE = '\0whole '
+
 class Reader {
   private at = 0
   private depth = 0
@@ -106,6 +110,10 @@ class Reader {
   private deep = 0
   /** What `WITH name AS (…)` has put there and nothing has taken yet. */
   private readonly selects = new Map<string, AskedQuery>()
+  /** Those of them that only say what the whole is, as often as they are named. */
+  private readonly looked = new Set<string>()
+  /** `(SELECT sum(net) FROM bill)` in the columns that are read, each with its place among them. Null: none can stand here. */
+  private wholes: WholeAsked[] | null = null
 
   private readonly tokens: readonly Token[]
   private readonly mayChoose: boolean
@@ -199,14 +207,24 @@ class Reader {
       limit = this.rows()
       if (isIn) this.need('sign', ')', 'The bracket after TOP has no end.')
     }
-    const items = this.list(() => this.item(), MAX_ITEMS, 'columns')
+    const before = this.wholes
+    this.wholes = this.mayWorkOn ? [] : null
+    const read = this.list(() => this.item(), MAX_ITEMS, 'columns')
+    const wholes = this.wholes ?? []
+    this.wholes = before
+    /** The columns, with what each whole is beside a line. */
+    const settled = (made: (whole: WholeAsked) => AskedExpr | null): AskedItem[] => (wholes.length === 0 ? read : read.map((item) => ({ ...item, expr: mapped(item.expr, (one) => {
+      const whole = one.kind === 'name' && one.name.startsWith(WHOLE) ? wholes[Number(one.name.slice(WHOLE.length))] : undefined
+      return whole === undefined ? one : (made(whole) ?? this.fail('more_than_one', OF_OTHER_ROWS, whole.spot))
+    }) })))
     const joins: AskedJoin[] = []
     let from: AskedTableName | null = null
     if (this.word('from')) {
-      if (this.mayWorkOn && this.isSign('(') && this.isWord('select', this.ahead(1))) return this.around(items, isDistinct, limit)
+      if (this.mayWorkOn && this.isSign('(') && this.isWord('select', this.ahead(1))) return this.around(settled(() => null), isDistinct, limit)
       from = this.table()
-      const named = this.selects.get(from.name.toLowerCase())
-      if (named) { this.selects.delete(from.name.toLowerCase()); return this.aroundIt(named, items, isDistinct, limit) }
+      const own = from.name.toLowerCase()
+      const named = this.selects.get(own)
+      if (named) { this.selects.delete(own); return this.aroundIt(named, settled((whole) => (!this.isWord('where') && !this.isWord('qualify') && whole.from.name.toLowerCase() === own && whole.joins.length === 0 && whole.where === null ? wholeOfLines(whole.expr) : null)), isDistinct, limit) }
       while (this.isJoin()) joins.push(this.join())
       if (joins.length > MAX_JOINS) this.fail('too_large', `A query joins at most ${MAX_JOINS} tables to the first one.`, joins[MAX_JOINS])
     }
@@ -231,7 +249,41 @@ class Reader {
       this.need('word', 'only', 'Write LIMIT 10.')
     }
     if (isInner && !this.isSign(')')) { this.end(); this.fail('unfinished', 'The SELECT inside of the query has no end.') }
+    const items = settled((whole) => from && wholeOf(this.withNamed(whole), { from, joins, where }, { isGrouped: groupBy.length > 0, isNamed: joins.length > 0 || read.some(({ expr }) => within(expr).some((one) => one.kind === 'name' && one.table !== null)) }))
+    if (wholes.length > 0 && having !== null) {
+      // HAVING takes groups away before OVER looks at them, and the whole is made of all of them
+      const both: AskedExpr = kept === null ? having : { kind: 'logic', op: 'and', left: having, right: kept, from: having.from, to: kept.to }
+      return { isDistinct, items, from, joins, where, groupBy, having: null, orderBy, limit, kept: both }
+    }
     return { isDistinct, items, from, joins, where, groupBy, having, orderBy, limit, ...(kept !== null && { kept }) }
+  }
+
+  /** `(SELECT sum(net) FROM bill WHERE …)` in a column, behind its first bracket. What it stands for is known when FROM and WHERE of the query itself are read. */
+  private whole(begin: Token): AskedExpr {
+    const wholes = this.wholes
+    if (wholes === null) return this.fail('more_than_one', this.mayWorkOn ? OF_OTHER_ROWS : 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice. To hold a sum for each one against a column of it, JOIN its rows, GROUP BY its key, and write HAVING sum(…) > max(the column).')
+    this.wholes = null
+    this.take()
+    const { expr } = this.item()
+    if (!this.word('from')) this.fail('more_than_one', OF_OTHER_ROWS, begin)
+    const from = this.table()
+    const joins: AskedJoin[] = []
+    while (this.isJoin()) joins.push(this.join())
+    const where = this.word('where') ? this.expr() : null
+    const { next } = this
+    if (!this.sign(')')) this.fail('more_than_one', OF_OTHER_ROWS, begin)
+    this.wholes = wholes
+    const spot = { from: begin.from, to: next.to }
+    return { kind: 'name', table: null, name: `${WHOLE}${wholes.push({ expr, from, joins, where, spot }) - 1}`, ...spot }
+  }
+  /** `WITH whole AS (SELECT sum(net) AS w FROM bill) SELECT …, (SELECT w FROM whole)`: what stands in WITH. */
+  private withNamed(whole: WholeAsked): WholeAsked {
+    const name = whole.from.name.toLowerCase()
+    const named = this.selects.get(name)
+    const item = named?.items.find(({ as }) => as !== null && whole.expr.kind === 'name' && whole.expr.name.toLowerCase() === as.toLowerCase())
+    if (!named?.from || item === undefined || whole.joins.length > 0 || whole.where !== null || named.groupBy.length > 0 || named.having !== null || named.limit !== null || named.isDistinct || named.around || named.kept) return whole
+    this.looked.add(name)
+    return { expr: item.expr, from: named.from, joins: named.joins, where: named.where, spot: whole.spot }
   }
 
   /** `FROM (SELECT …)`: a program makes one line of its lines, or chooses among them. */
@@ -257,7 +309,7 @@ class Reader {
     } while (this.sign(','))
     if (!this.isWord('select')) this.fail('unexpected', 'Behind WITH and its brackets stands SELECT.')
     const query = this.select(false)
-    if (this.selects.size > 0) this.fail('more_than_one', ONE_INSIDE, begin)
+    if ([...this.selects.keys()].some((name) => !this.looked.has(name))) this.fail('more_than_one', ONE_INSIDE, begin)
     return query
   }
   private aroundIt(inner: AskedQuery, items: AskedItem[], isDistinct: boolean, first: number | null): AskedQuery {
@@ -518,7 +570,7 @@ class Reader {
       case 'sign': {
         if (token.text === '*') return { kind: 'all', table: null, from, to }
         if (token.text !== '(') return this.fail('unexpected', ['?', ':', '@', '$'].includes(token.text) ? 'A value has no place holder. Write it out.' : `This is not expected here: ${this.shown(token)}.`, token)
-        if (this.isWord('select')) this.fail('more_than_one', 'A query cannot stand in another one. Bring the tables together with JOIN, or ask twice. To hold a sum for each one against a column of it, JOIN its rows, GROUP BY its key, and write HAVING sum(…) > max(the column).')
+        if (this.isWord('select')) return this.whole(token)
         const inside = this.expr()
         if (this.isSign(',')) this.fail('unexpected', 'A list stands behind IN alone.')
         const end = this.next

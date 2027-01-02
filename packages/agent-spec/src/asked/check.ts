@@ -31,7 +31,8 @@ import { historyOf, isOfOneTime } from './histories.ts'
 import { atLastDays, sayLastDay } from './standings.ts'
 import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, sharesOfAllDays, slipsIn, sortedAlone } from './slips.ts'
 import { sumOfCases } from './sum-of-cases.ts'
-import { withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
+import { withSumsOfSums } from './of-the-whole.ts'
+import { columnsAsked, withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, inOrderOf, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
@@ -230,7 +231,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
 function checkAsked(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
   if (options.overLines === undefined) return checkLines(text, parseQuery(text, { mayChoose: askable.isAcross === true }), askable, options)
   const parsed = parseQuery(text, { mayChoose: askable.isAcross === true, mayWorkOn: true })
-  const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null
+  const split = parsed.ok ? orProblem(() => splitOff(withSumsOfSums(parsed.query, columnsAsked(parsed.query, askable)))) : null
   if (!parsed.ok || split === null) return checkLines(text, parsed, askable, options)
   if ('problems' in split) return split
   if (split.each === null && split.one === null) return checkLines(text, { ok: true, query: split.query }, askable, options)
