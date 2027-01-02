@@ -88,9 +88,9 @@ test('the days of the week and the months of every year, of one system and of tw
 })
 
 test('the largest order is the worth of one of them, and a total that was sorted is refused with the way to it', async () => {
-  const { rows: [[, largest]] } = await asked('olivia', "select order_no, net_amount from order where during(order_day, 'last month') order by net_amount desc nulls last limit 1") as { rows: [[string, string]] }
+  const { rows: [line] } = await asked('olivia', "select order_no, net_amount from order where during(order_day, 'last month') order by net_amount desc nulls last limit 1")
   const { rows } = await asked('olivia', "select max(turnover) as largest from (select order_no, turnover from order where during(order_day, 'last month') group by order_no)")
-  expect(rows).toEqual([[shown(Number(largest), 2)]])
+  expect(rows).toEqual([[shown(Number(line![1]), 2)]])
   const { result } = await w.ask('olivia', 'select turnover from order order by turnover desc limit 1')
   expect(result).toMatchObject({ kind: 'refused', message: expect.stringContaining('without GROUP BY there is only one') })
 })
