@@ -4,7 +4,7 @@
 import type { Row } from '../../src/join/index.ts'
 import { dice, THREE_MAP } from './world.ts'
 
-/** `plain`: no two of them are one word to a source that looks at neither capitals nor accents nor blanks at the end, none is empty or blank, and a surname begins with a capital as all others. */
+/** `plain`: no two of them are one word to a source that looks at neither capitals nor accents nor blanks at the end, none is a blank alone, and a surname begins with a capital as all others. */
 export type OddKind = 'all' | 'plain' | 'large'
 const ALL: Readonly<Record<string, string>> = {
   // regions
@@ -15,7 +15,7 @@ const ALL: Readonly<Record<string, string>> = {
   Öz: '\u200bseen by nobody', Li: '', Weiß: '\u00a0',
 }
 const PLAIN: Readonly<Record<string, string>> = {
-  North: '\u{1F600} \u0645\u0631\u062d\u0628\u0627', West: 'a line\nand another', "L'Aquila": ' a blank before', open: 'null', closed: "'", waiting: '\\', Lamp: '"', Cable: 'x'.repeat(80), 'Tower light': 'two  blanks', Öz: '\u200bseen by nobody', Li: 'A\ttab',
+  South: '', North: '\u{1F600} \u0645\u0631\u062d\u0628\u0627', West: 'a line\nand another', "L'Aquila": ' a blank before', open: 'null', closed: "'", waiting: '\\', Lamp: '"', Cable: 'x'.repeat(80), 'Tower light': 'two  blanks', Öz: '\u200bseen by nobody', Li: 'A\ttab',
 }
 const WORDS: Readonly<Record<OddKind, Readonly<Record<string, string>>>> = { all: ALL, plain: PLAIN, large: {} }
 /** As large as they can be so that the products and shares of these questions still have no more than 38 digits. */
