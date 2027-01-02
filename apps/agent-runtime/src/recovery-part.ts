@@ -58,22 +58,25 @@ export function createRecovery({ isDevelopment, place, store, objects, questions
 
   const failed = new Set<string>()
   /** Says the first failure of a kind, and nothing until it has worked again. */
-  const attempt = async (event: 'changes_not_read' | 'changes_not_noted', work: () => Promise<void>): Promise<void> => {
+  const attempt = async (kind: string, work: () => Promise<void>, tell: (words: ReturnType<typeof errorWords>) => void): Promise<void> => {
     try {
       await work()
-      failed.delete(event)
+      failed.delete(kind)
     } catch (err) {
-      if (!failed.has(event)) log.warn(event, errorWords(err))
-      failed.add(event)
+      if (!failed.has(kind)) tell(errorWords(err))
+      failed.add(kind)
     }
   }
   /** After a restore, what people had taken away since the copy is read beside the database and taken away again. What they change now goes there for the next restore. */
   const changes = async (life: string, isStart: boolean): Promise<void> => {
-    await attempt('changes_not_read', async () => {
-      for (const { area, again, look, unreadable } of await changesSince.read()) if (again + look + unreadable > 0) log[unreadable > 0 ? 'warn' : 'info']('changes_read_after_restore', { area, again, look, unreadable })
+    await attempt('read', async () => {
+      for (const { area, again, look, unreadable } of await changesSince.read()) {
+        if (unreadable > 0) log.warn('changes_read_after_restore', { area, again, look, unreadable })
+        else if (again + look > 0) log.info('changes_read_after_restore', { area, again, look, unreadable })
+      }
       await afterRestore.again?.({ isStart })
-    })
-    await attempt('changes_not_noted', () => changesSince.note(life))
+    }, (words) => log.warn('changes_not_read', words))
+    await attempt('note', () => changesSince.note(life), (words) => log.warn('changes_not_noted', words))
   }
 
   /** What the database of before said, when somebody asked it: `recovery since`. */

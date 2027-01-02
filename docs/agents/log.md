@@ -140,7 +140,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `object_store_is_full` | warn | At the start its disk is full. The program started, and everything can be read | Make room ([runtime.md](runtime.md#the-object-store)) |
 | `object_store_is_another` | error | The object store is not the one of this database. Everything that needs it waits | Bring back the right one: often a disk that is not mounted ([restore.md](restore.md#the-object-store-is-another-one)) |
 | `installation_not_compared` | warn | The database and the object store could not be compared, because one of them was away | Nothing |
-| `changes_read_after_restore` | info, or warn when `unreadable` is more than 0 | After a restore: how many things that people had taken away since the copy the Runtime takes away again, how many an operator has to look at, and how many notes nobody can open | [restore.md](restore.md#what-else-is-older-now) |
+| `changes_read_after_restore` | warn | After a restore: how many things that people had taken away since the copy the Runtime takes away again (`again`), how many an operator has to look at (`look`), and how many notes nobody can open (`unreadable`). Without these the line is info | [restore.md](restore.md#what-else-is-older-now) |
 | `changes_not_read`, `changes_not_noted` | warn | What people changed could not be read after a restore, or not be written down beside the database. It is tried again every ten seconds | Look at the object store |
 | `done_again_after_restore` | info | One of these things is taken away again: `type` as in the record of the area | |
 | `not_done_again` | warn | It did not work this time, and is tried again after half a minute | The line says why |
@@ -227,6 +227,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `action_answer_does_not_fit` | warn | The answer of a system is not as the tool describes it: `problem` says where. The action was done, and the agent gets no answer | Correct `output` of the tool in the package |
 | `answered_not_known` | warn | Before an answer went out to a customer, the system could not say whether a colleague has answered already (`code`) | Nothing for one: the answer goes its way, and whoever has to say yes reads that it is not known. When it goes on, look at the connection |
 | `action_answer_not_checked` | warn | The answer of a system came, and could not be looked at before the agent reads it | Look at `problem`. The action was done, the agent gets no answer, and nobody does it again |
+| `place_not_read` | warn | Where the last action of a kind went could not be read, so whoever is asked about [another place](approvals.md#another-bank-account-than-before) does not see the one of before beside it. They are asked all the same | Look at `problem`. When it goes on, the database is the cause |
 | `action_result_not_written` | warn | An action was done, and its end could not be written down. It is looked up later | Nothing. When it stays open: [runbook](../runbooks/agent-action-unknown.md) |
 | `action_not_looked_after`, `actions_not_looked_after` | warn | Nobody could look what became of an action without an answer | Nothing. When it goes on: [runbook](../runbooks/agent-action-unknown.md) |
 | `an_action_ended_otherwise` | warn | The system says something else about so many actions than the record had | Look at them on the page **Actions** |
