@@ -2,6 +2,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_SORT_LIMITS, createIdempotencyKey, OLD_SYSTEM_LIMITS, type CodeSort, type OldSystem, type OldSystemView } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -173,7 +174,7 @@ export function AutoDialog({ client, params, system, onClose, onStale, onSaved }
   const { auto } = system
   const isUnpriced = useWithoutPrice(params.projectId)
   const [on, setOn] = useState(true)
-  const [typed, setTyped] = useState(() => (auto ? String(auto.budgetUsd) : ''))
+  const [typed, setTyped] = useState(() => (auto ? amountText(auto.budgetUsd) : ''))
   const [touched, setTouched] = useState(false)
   const shown = touched && on && autoFault(typed) ? t('specs.recovery.budget.wrong', { min: usd(OLD_SYSTEM_LIMITS.autoMinUsd), max: usd(OLD_SYSTEM_LIMITS.autoMaxUsd) }) : null
   return (

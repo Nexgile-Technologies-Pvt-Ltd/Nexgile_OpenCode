@@ -12,6 +12,7 @@ import {
   type AutomationOverview,
   type AutomationRunsOf,
 } from '@nexgile/platform-client'
+import { readAmount } from '../typed-numbers'
 import { newWorkspacePath } from '../../cloud/agents/agents-model'
 import { formatDollars, formatNumber } from '../../format'
 import { settingsPath } from '../../settings/registry'
@@ -233,8 +234,8 @@ export function lineProblem(error: unknown): SpecsProblem & { month?: true } {
 
 /** The limit of a month as it was written: the amount, or null when it is none (`least`: what one run may cost). */
 export function monthOf(text: string, least: number, most: number): number | null {
-  const amount = Number(text.trim().replace(',', '.'))
-  return text.trim() !== '' && Number.isFinite(amount) && amount >= least && amount <= most ? amount : null
+  const amount = readAmount(text)
+  return amount !== null && amount >= least && amount <= most ? amount : null
 }
 
 /** The automations that belong to none of the lines, in the order of the list. */

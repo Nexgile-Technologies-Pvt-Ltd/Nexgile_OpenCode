@@ -282,7 +282,7 @@ describe('the videos of runs (CWK-5)', () => {
     expect(videoChange({ days: ' 30 ', picture: true }, now)).toEqual({ days: 30 })
     expect(videoChange({ days: '90', picture: false }, now)).toEqual({ pictureInPullRequest: false })
     expect(videoChange({ days: '365', picture: false }, now)).toEqual({ days: 365, pictureInPullRequest: false })
-    for (const days of ['', '0', '366', '-1', '1.5', '1e2', 'abc', '9999999999']) expect(videoChange({ days, picture: false }, now)).toBeNull()
+    for (const days of ['', '0', '366', '-1', '1.5', '1,5', '2,50', '1e', '5-', '1e2', 'abc', '9999999999']) expect(videoChange({ days, picture: false }, now)).toBeNull()
   })
   test('what is kept, what a shorter time does, and that the video is never in the pull request; read-only without the right', () => {
     const edit = render(<RunVideos settings={now} canManage onSave={async () => now} />)

@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent,
 import { useTranslation } from 'react-i18next'
 import { Clock, Info, LoaderCircle } from 'lucide-react'
 import { AUTOMATION_LIMITS, type Automation, type AutomationFacts, type AutomationLine, type AutomationLineId, type AutomationOverview, type SwitchLineBody } from '@nexgile/platform-client'
+import { amountText } from '../typed-numbers'
 import { formatDate, formatDateTime, formatDay, formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { AlertCard } from '../components/AlertCard'
@@ -149,7 +150,7 @@ function AskLine({ line, name, busy, isUnpriced, problem, onSwitch, onClose }: {
   const { t } = useTranslation()
   const id = useId()
   const { plan } = line
-  const [month, setMonth] = useState(String(plan.monthUsd))
+  const [month, setMonth] = useState(() => amountText(plan.monthUsd))
   const [wrong, setWrong] = useState(false)
   const yes = useRef<HTMLButtonElement>(null)
   const field = useRef<HTMLInputElement>(null)

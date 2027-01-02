@@ -18899,6 +18899,8 @@
   "specs.automations.editor.modelOfSkill": "What the skill says",
   "specs.automations.editor.modelOfSkillHint": "A skill can say how hard its work is. One that says nothing works as Recommended.",
   "specs.automations.editor.monthRange": "Write an amount from {{min}}, which one run may cost, up to {{max}}.",
+  "specs.automations.editor.mostInCloud": "A run in the cloud may cost at most {{max}} here. That limit is set under Settings, AI.",
+  "specs.automations.editor.mostOfAgent": "A run of this kind may cost at most {{max}}.",
   "specs.automations.editor.name": "Name",
   "specs.automations.editor.newTitle": "New automation",
   "specs.automations.editor.numberRange": "Write a whole number from {{min}} to {{max}}.",

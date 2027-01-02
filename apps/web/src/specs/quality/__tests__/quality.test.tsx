@@ -410,6 +410,8 @@ describe('an organisation’s own question', () => {
     const range = filled()
     expect(codes({ ...range, blanks: { ...range.blanks, n: { ...range.blanks.n!, min: '9', max: '3' } } })).toContain('blank_range')
     expect(codes({ ...range, blanks: { ...range.blanks, n: { ...range.blanks.n!, min: 'a few' } } })).toContain('blank_range')
+    for (const min of ['1,500', '1e', '5-', '-1']) expect([min, codes({ ...range, blanks: { ...range.blanks, n: { ...range.blanks.n!, min } } })]).toEqual([min, ['blank_range']])
+    expect(entryOf({ ...range, blanks: { ...range.blanks, n: { ...range.blanks.n!, min: '2,5', max: ' 1 000 ' } } })).toMatchObject({ problems: [], entry: { blanks: [{ min: 2.5, max: 1000 }, {}] } })
     expect(codes({ ...range, blanks: { ...range.blanks, n: { ...range.blanks.n!, label: ' ' } } })).toContain('blank_label')
     const usual = { key: 'a', text: '800 ms', title: 'Our contract', url: 'http://intranet.test/x', read: '2026-12-22' }
     expect(codes({ ...filled(), usual: [usual] })).toEqual(['source_not_https'])

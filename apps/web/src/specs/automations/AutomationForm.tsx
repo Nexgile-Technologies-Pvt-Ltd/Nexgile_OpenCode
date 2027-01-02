@@ -37,6 +37,7 @@ import {
   isPhaseTriggerType,
 } from '@nexgile/platform-client'
 import { workOfQuestion } from '@nexgile/spec-model/question-work'
+import { numberField, readAmount, twoWays } from '../typed-numbers'
 import { formatNumber } from '../../format'
 import { WithoutPrice } from '../agent/without-price'
 import { useOnlyReadWords } from '../components/only-read'
@@ -93,6 +94,7 @@ import {
   phasesOf,
   SLACK_WEBHOOK_HOST,
   type MessageSystem,
+  type MostOfARun,
 } from './model'
 
 export interface FormPerson {
@@ -136,6 +138,8 @@ export interface AutomationFormProps {
   isUnpriced?: boolean
   /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
   toolProblem?: string | null
+  /** What a run may cost at most here, when the last save asked for more. */
+  mostOfARun?: MostOfARun | null
   /** SGN-4.2: the project is a programme, which has tools of its own. */
   programme?: boolean
   busy: boolean
@@ -383,7 +387,7 @@ function TriggerFields({
         <Choices id={`${uid}-phases`} field={key('kinds')} legend={t('specs.automations.editor.kinds')} hint={t('specs.automations.editor.phasesHint')} options={AUTOMATION_PHASES} chosen={phasesOf(d.kinds)} disabled={off} error={problem(key('kinds'))} labelOf={(k) => t(DOCUMENT_KIND_KEYS[k])} onChange={(kinds) => set({ kinds })} />
       )}
       {(d.triggerType === 'document_edited' || d.triggerType === 'test_case_edited') && (
-        <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t(d.triggerType === 'test_case_edited' ? 'specs.automations.editor.quietMinutesHintCase' : 'specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem(key('quietMinutes')) ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field={key('quietMinutes')} />
+        <TextField id={`${uid}-quiet`} label={t('specs.automations.editor.quietMinutes')} hint={t(d.triggerType === 'test_case_edited' ? 'specs.automations.editor.quietMinutesHintCase' : 'specs.automations.editor.quietMinutesHint')} {...numberField(d.quietMinutes, (quietMinutes) => set({ quietMinutes }), { isWhole: true, least: AUTOMATION_LIMITS.quietMinutesMin, most: AUTOMATION_LIMITS.quietMinutesMax })} disabled={off} error={problem(key('quietMinutes')) ?? undefined} data-automation-field={key('quietMinutes')} />
       )}
       {d.triggerType === 'test_run_completed' && (hasFailedOnly || d.failedOnly) && (
         <Check id={`${uid}-failed`} field={key('failedOnly')} label={t('specs.automations.editor.failedOnly')} hint={t('specs.automations.editor.failedOnlyHint')} checked={d.failedOnly} disabled={off} onChange={(v) => set({ failedOnly: v })} />
@@ -546,15 +550,21 @@ export function AutomationForm(p: AutomationFormProps) {
     // nobody can say which host a secret holds
     if (field === 'webhookAllowedHosts' && d.actionType === 'webhook' && d.urlSecret && isEmptyField(d, f)) return t('specs.automations.editor.hostOfSecret')
     if (isEmptyField(d, f)) return t('specs.automations.editor.empty')
-    // CWK-6: the limits of a day of an automation that builds what its label is put on
-    if (field === 'maxCostUsdPerDay') return t('specs.automations.editor.monthRange', { min: d.maxCostUsdPerRun, max: formatNumber(AUTOMATION_LIMITS.maxCostUsdPerDay) })
+    if (field === 'maxCostUsdPerRun' || field === 'maxCostUsdPerDay' || field === 'maxCostUsdPerMonth') {
+      // a thousand and a half, or one and a half: whoever typed it says which
+      const two = twoWays(d[field])
+      if (two) return t(two.key, two.values)
+      const run = readAmount(d.maxCostUsdPerRun)
+      const most = p.mostOfARun
+      if (field === 'maxCostUsdPerRun' && most && run !== null && run > most.usd) return t(most.of === 'cloud_run' ? 'specs.automations.editor.mostInCloud' : 'specs.automations.editor.mostOfAgent', { max: formatNumber(most.usd) })
+      // LRN-1: a month, and CWK-6: a day of an automation that builds what its label is put on, holds at least one run
+      const max = formatNumber(AUTOMATION_LIMITS[field])
+      return field === 'maxCostUsdPerRun' || run === null ? t('specs.automations.editor.amountRange', { max }) : t('specs.automations.editor.monthRange', { min: formatNumber(run), max })
+    }
     if (field === 'maxAtOnce') return t('specs.automations.editor.numberRange', { min: 1, max: AUTOMATION_LIMITS.maxAtOnce })
     // a time that is over cannot come again: say that, not only that something is wrong with it
     if (field === 'runAt' && isPast((index === 0 ? d : d.moreTriggers[index - 1])?.runAt)) return t('specs.automations.editor.runAtPast')
     // a number out of its range: say the range
-    if (field === 'maxCostUsdPerRun') return t('specs.automations.editor.amountRange', { max: formatNumber(AUTOMATION_LIMITS.maxCostUsdPerRun) })
-    // LRN-1: a month holds at least one run
-    if (field === 'maxCostUsdPerMonth') return t('specs.automations.editor.monthRange', { min: d.maxCostUsdPerRun, max: formatNumber(AUTOMATION_LIMITS.maxCostUsdPerMonth) })
     if (field === 'maxRunsPerDay') return t('specs.automations.editor.numberRange', { min: 1, max: AUTOMATION_LIMITS.maxRunsPerDay })
     const range = field === 'quietMinutes' ? t('specs.automations.editor.numberRange', { min: AUTOMATION_LIMITS.quietMinutesMin, max: AUTOMATION_LIMITS.quietMinutesMax }) : null
     if (range !== null && index === 0) return range
@@ -823,15 +833,15 @@ export function AutomationForm(p: AutomationFormProps) {
 
       <Section title={t('specs.automations.editor.limits')} hint={t('specs.automations.editor.riskyHint')}>
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField id={`${uid}-cost`} type="number" min={0.01} step={0.01} label={t('specs.automations.editor.maxCost')} value={d.maxCostUsdPerRun} disabled={off} error={problem('maxCostUsdPerRun') ?? undefined} onChange={(e) => set({ maxCostUsdPerRun: e.target.value })} data-automation-field="maxCostUsdPerRun" />
-          <TextField id={`${uid}-runs`} type="number" min={1} max={AUTOMATION_LIMITS.maxRunsPerDay} label={t('specs.automations.editor.maxRuns')} value={d.maxRunsPerDay} disabled={off} error={problem('maxRunsPerDay') ?? undefined} onChange={(e) => set({ maxRunsPerDay: e.target.value })} data-automation-field="maxRunsPerDay" />
+          <TextField id={`${uid}-cost`} label={t('specs.automations.editor.maxCost')} {...numberField(d.maxCostUsdPerRun, (maxCostUsdPerRun) => set({ maxCostUsdPerRun }), { most: AUTOMATION_LIMITS.maxCostUsdPerRun })} disabled={off} error={problem('maxCostUsdPerRun') ?? undefined} data-automation-field="maxCostUsdPerRun" />
+          <TextField id={`${uid}-runs`} label={t('specs.automations.editor.maxRuns')} {...numberField(d.maxRunsPerDay, (maxRunsPerDay) => set({ maxRunsPerDay }), { isWhole: true, least: 1, most: AUTOMATION_LIMITS.maxRunsPerDay })} disabled={off} error={problem('maxRunsPerDay') ?? undefined} data-automation-field="maxRunsPerDay" />
           {d.actionType !== 'webhook' && (
-            <TextField id={`${uid}-month`} type="number" min={0.01} step={0.01} label={t('specs.automations.editor.maxMonth')} hint={t('specs.automations.editor.maxMonthHint')} value={d.maxCostUsdPerMonth} disabled={off} error={problem('maxCostUsdPerMonth') ?? undefined} onChange={(e) => set({ maxCostUsdPerMonth: e.target.value })} data-automation-field="maxCostUsdPerMonth" />
+            <TextField id={`${uid}-month`} label={t('specs.automations.editor.maxMonth')} hint={t('specs.automations.editor.maxMonthHint')} {...numberField(d.maxCostUsdPerMonth, (maxCostUsdPerMonth) => set({ maxCostUsdPerMonth }), { most: AUTOMATION_LIMITS.maxCostUsdPerMonth })} disabled={off} error={problem('maxCostUsdPerMonth') ?? undefined} data-automation-field="maxCostUsdPerMonth" />
           )}
           {builds && (
             <>
-              <TextField id={`${uid}-day`} type="number" min={0.01} step={0.01} label={t('specs.automations.editor.maxDay')} hint={t('specs.automations.editor.maxDayHint')} value={d.maxCostUsdPerDay} disabled={off} error={problem('maxCostUsdPerDay') ?? undefined} onChange={(e) => set({ maxCostUsdPerDay: e.target.value })} data-automation-field="maxCostUsdPerDay" />
-              <TextField id={`${uid}-at-once`} type="number" min={1} max={AUTOMATION_LIMITS.maxAtOnce} label={t('specs.automations.editor.maxAtOnce')} hint={t('specs.automations.editor.maxAtOnceHint')} value={d.maxAtOnce} disabled={off} error={problem('maxAtOnce') ?? undefined} onChange={(e) => set({ maxAtOnce: e.target.value })} data-automation-field="maxAtOnce" />
+              <TextField id={`${uid}-day`} label={t('specs.automations.editor.maxDay')} hint={t('specs.automations.editor.maxDayHint')} {...numberField(d.maxCostUsdPerDay, (maxCostUsdPerDay) => set({ maxCostUsdPerDay }), { most: AUTOMATION_LIMITS.maxCostUsdPerDay })} disabled={off} error={problem('maxCostUsdPerDay') ?? undefined} data-automation-field="maxCostUsdPerDay" />
+              <TextField id={`${uid}-at-once`} label={t('specs.automations.editor.maxAtOnce')} hint={t('specs.automations.editor.maxAtOnceHint')} {...numberField(d.maxAtOnce, (maxAtOnce) => set({ maxAtOnce }), { isWhole: true, least: 1, most: AUTOMATION_LIMITS.maxAtOnce })} disabled={off} error={problem('maxAtOnce') ?? undefined} data-automation-field="maxAtOnce" />
             </>
           )}
         </div>

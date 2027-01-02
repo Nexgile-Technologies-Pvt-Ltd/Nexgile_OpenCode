@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PAST_WORK_LIMITS, type PastWork, type PastWorkItem, type PastWorkLeft, type PastWorkPhase, type PastWorkTaken } from '@nexgile/platform-client'
+import { amountText } from '../../typed-numbers'
 import { formatDate, formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
@@ -345,7 +346,7 @@ export function StartDialog({ client, params, past, onClose, onStale, onStarted 
   const id = useId()
   const { reading } = past
   const { busy, problem, send } = useSendOf((error) => pastWorkProblem(error, locale), onStale)
-  const [budget, setBudget] = useState(() => String(budgetOffered(reading)))
+  const [budget, setBudget] = useState(() => amountText(budgetOffered(reading)))
   const [since, setSince] = useState(reading?.since ?? '')
   const [touched, setTouched] = useState(false)
   const isUnpriced = useWithoutPrice(params.projectId)

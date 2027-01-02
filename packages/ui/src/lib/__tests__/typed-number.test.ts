@@ -36,8 +36,16 @@ describe('a number that a person types', () => {
   })
 
   test('a number for a field is read again as the same', () => {
-    expect([1.125, 2.5, 1000, 0.125, '12.345', -1.5, -1.125, 1234.567].map(asTyped)).toEqual(['1.1250', '2.5', '1000', '0.125', '12.3450', '-1.5', '-1.1250', '1234.567'])
+    expect([1.125, 2.5, 1000, 0.125, '12.345', -1.5, -1.125, 1234.567].map((value) => asTyped(value))).toEqual(['1.1250', '2.5', '1000', '0.125', '12.3450', '-1.5', '-1.1250', '1234.567'])
     for (const value of [1.125, 999.001, 1000, 0.001, -1.125]) expect(readTypedNumber(asTyped(value))).toMatchObject({ is: 'number', value })
+  })
+
+  test('a number that a field opens with is written as the language does, and is read as the same one', () => {
+    expect([2.5, 1500, 0.5, 1_234_567.25, 1e-7].map((n) => asTyped(n, 'de'))).toEqual(['2,5', '1500', '0,5', '1234567,25', '0,0000001'])
+    expect([asTyped(1.125, 'en'), asTyped('12.500', 'fr'), asTyped('123456789012.123456', 'en'), asTyped(2.5, '')]).toEqual(['1.1250', '12,5000', '123456789012.123456', '2.5'])
+    for (const language of ['en', 'de', 'fr', 'es', 'it', 'pt-BR', 'ja', 'ko', 'zh-Hans', 'sv', 'ar', 'de-CH']) {
+      for (const n of [0, 0.01, 0.125, 1.125, 12.345, 999.999, 1000, 1234.567, 100_000, -2.5, 1e12]) expect([language, n, readTypedNumber(asTyped(n, language))]).toMatchObject([language, n, { is: 'number', value: n }])
+    }
   })
 
   test('the sentence about what is wrong', () => {

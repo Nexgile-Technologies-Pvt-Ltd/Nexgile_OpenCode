@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type AutomationRun, type AutomationRunStatus, type AutomationsPause, type ReleaseBranch, type SpecProjectDetail } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
@@ -87,6 +88,7 @@ import {
   type AutomationFormState,
   type FieldKey,
   type KnowledgeFileOption,
+  type MostOfARun,
   pendingTakeOver,
   pendingWords,
 } from './model'
@@ -273,6 +275,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const focusAfterEdit = useRef<string | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [toolProblem, setToolProblem] = useState<string | null>(null)
+  const [mostOfARun, setMostOfARun] = useState<MostOfARun | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
   /** Where what came of the last press is said: beside Save, which a long form puts far below the top of the page, or on top. */
@@ -414,18 +417,25 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
     if (automationId !== null) void load(true)
   }, AUTOMATIONS_REFRESH_MS)
 
+  /** To the field that needs a change. It is locked while the service answers. */
+  const toField = (field: string) => focusSoon(() => document.querySelector<HTMLElement>(`[data-automation-field="${CSS.escape(field)}"]:not(:disabled)`))
   const act = async (op: () => Promise<void>, from: 'page' | 'form' = 'page') => {
     setBusy(true)
     setSaidBy(from)
     setProblem(null)
     setToolProblem(null)
+    setMostOfARun(null)
     setSaved(null)
     try {
       await op()
     } catch (error) {
       const found = automationProblem(error)
       setProblem(found)
-      if (found.draftField) setFields([found.draftField])
+      if (found.draftField) {
+        setFields([found.draftField])
+        toField(found.draftField)
+      }
+      setMostOfARun(found.most ?? null)
       setToolProblem(found.draftField === 'agentTools' && typeof found.values?.tool === 'string' ? found.values.tool : null)
     } finally {
       setBusy(false)
@@ -447,7 +457,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const change = (patch: Partial<AutomationDraft>) => {
     setForm((f) => (f ? { ...f, draft: { ...f.draft, ...patch } } : f))
     if (!draft || fields.length === 0) return
-    const left = stillWrong(fields, draft, { ...draft, ...patch })
+    const left = stillWrong(fields, draft, { ...draft, ...patch }, mostOfARun)
     setFields(left)
     if (left.length === 0) setProblem((p) => (p?.key === 'specs.automations.editor.fix' ? null : p))
   }
@@ -481,7 +491,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       if (!checked.ok) {
         setFields(checked.fields)
         setProblem({ key: 'specs.automations.editor.fix' })
-        document.querySelector<HTMLElement>(`[data-automation-field="${checked.fields[0]}"]`)?.focus()
+        toField(checked.fields[0]!)
         return
       }
       setFields([])
@@ -620,6 +630,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
       modelWords={modelWords}
       isUnpriced={isUnpriced}
       toolProblem={toolProblem}
+      mostOfARun={mostOfARun}
       busy={busy}
       isNew={automation === null}
       said={beside}

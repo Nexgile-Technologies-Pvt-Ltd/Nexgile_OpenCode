@@ -7,6 +7,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DRIFT_DAYS, DRIFT_SETTING_DEFAULTS, type DriftSettings, type UpdateDriftSettingsBody } from '@nexgile/platform-client'
+import { numberField, wholeWithin } from '../typed-numbers'
 import { timeZones, zoneName } from '../../format'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
@@ -39,8 +40,7 @@ export function daysOf(values: Values, settings: AnswerDays): { change: UpdateDr
   const faults: Step[] = []
   for (const step of STEPS) {
     const { on, days } = values[step]
-    const text = days.trim()
-    const number = /^\d{1,3}$/.test(text) && Number(text) >= 1 && Number(text) <= DRIFT_DAYS[step] ? Number(text) : null
+    const number = wholeWithin(days, 1, DRIFT_DAYS[step])
     if (on && number === null) faults.push(step)
     else if ((on ? number : null) !== settings[FIELDS[step]]) change[FIELDS[step]] = on ? number : null
   }
@@ -127,16 +127,11 @@ export function NobodyAnswers({ settings, canManage, onSave }: { settings: Answe
               <div className="ps-6">
                 <TextField
                   id={`${id}-${step}-days`}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  max={DRIFT_DAYS[step]}
                   className="w-28"
                   label={t(step === 'second' ? 'specs.drift.nobodyAnswers.daysOfSecond' : 'specs.drift.nobodyAnswers.daysOfAdmins')}
-                  value={values[step].days}
+                  {...numberField(values[step].days, (days) => set({ [step]: { ...values[step], days } }), { isWhole: true, least: 1, most: DRIFT_DAYS[step] })}
                   disabled={isOff}
                   error={faults.includes(step) ? t('specs.drift.nobodyAnswers.range', { min: 1, max: DRIFT_DAYS[step] }) : null}
-                  onChange={(event) => set({ [step]: { ...values[step], days: event.target.value } })}
                   data-drift-days={step}
                 />
               </div>

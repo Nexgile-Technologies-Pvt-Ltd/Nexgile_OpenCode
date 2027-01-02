@@ -78,9 +78,30 @@ export function numberProblemWords(problem: NumberProblem, typed: string, { isWh
   return least === -Infinity ? { key: 'common.number.rangeMost', values: { most: format(most) } } : { key: 'common.number.range', values: { least: format(least), most: format(most) } }
 }
 
-/** A number for a field, so that it is read again as the same: `1.125` can be read in two ways, and `1.1250` cannot. */
-export const asTyped = (value: number | string): string => (/^-?[1-9]\d{0,2}\.\d{3}$/.test(String(value)) ? `${value}0` : String(value))
+const languageOfPage = (): string => (typeof document === 'undefined' ? 'en' : document.documentElement.lang)
+
+/**
+ * A number as it stands in a field when the form opens: with the sign for decimals of the language, none between thousands, and so that it is read again as the same one.
+ * 1.125 is "1.1250", because "1.125" can be read in two ways. An amount that is kept as text keeps all its digits.
+ */
+export function asTyped(value: number | string, language = languageOfPage()): string {
+  const mark = new Intl.NumberFormat(language || 'en', { numberingSystem: 'latn' }).formatToParts(1.5).find(({ type }) => type === 'decimal')?.value
+  // a number below a millionth is not written as "1e-7"
+  const plain = typeof value === 'number' && /e-/.test(String(value)) ? value.toFixed(12).replace(/0+$/, '') : String(value)
+  const text = plain.replace('.', mark === ',' ? ',' : '.')
+  return readTypedNumber(text).is === 'two_ways' ? `${text}0` : text
+}
+
 const wordsOf = (value: number | null | undefined): string => (value === null || value === undefined || value === UNREADABLE ? '' : asTyped(value))
+
+/** What a field shows after an arrow up or down, one more or one less as in the number field of a browser. Null: another key, or there is no number to count from. */
+export function numberAfterArrow(event: KeyboardEvent<HTMLInputElement>, typed: string, { least = -Infinity, most = Infinity }: Pick<NumberInputOptions, 'least' | 'most'> = {}): string | null {
+  const now = readTypedNumber(typed)
+  if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || now.is !== 'number' || event.currentTarget.readOnly) return null
+  event.preventDefault()
+  const next = now.value + (event.key === 'ArrowUp' ? 1 : -1)
+  return asTyped(Math.min(most, Math.max(least, Number(next.toFixed(10)))))
+}
 
 /**
  * What a text field needs so that somebody can type a number into it, and what is wrong with what stands there. Too little is said when the person leaves the field: `1` is often the begin of `16`.
@@ -115,10 +136,8 @@ export function useNumberInput({ value, onChange, isWhole = false, least = -Infi
       onBlur: () => setLeft(true),
       onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === 'Enter') setLeft(true)
-        if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || now.is !== 'number' || event.currentTarget.readOnly) return
-        event.preventDefault()
-        const next = now.value + (event.key === 'ArrowUp' ? 1 : -1)
-        change(asTyped(Math.min(most, Math.max(least, Number(next.toFixed(10))))))
+        const next = now.is === 'number' ? numberAfterArrow(event, text, { least, most }) : null
+        if (next !== null) change(next)
       },
     },
   }
