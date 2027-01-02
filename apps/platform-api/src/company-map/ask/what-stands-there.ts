@@ -37,7 +37,9 @@ const ASKING = new Set((
   + 'several should show shown some somebody something still such take taken takes tell than them then they thing things through throughout together took toward towards under upon very want wanted went whether while whole will within without would your '
   + 'aber allein also auch beide beiden dabei dadurch dann dass denn dessen diese diesem diesen dieser dieses doch dort durch eine einem einen einer eines einmal etwas ganz ganze ganzen gegen gegeben genau habe hier hinter ihre ihrem ihren ihrer immer insgesamt jetzt jemand '
   + 'kamen kann kein keine keinen koennen konnen kommen kommt liegen liegt machen macht manche mehr meiste mindestens muessen mussen nicht nichts niemand noch oder ohne schon sehr sein seine selbst sich sogar solche sollen sonst sowie stehen steht ueber uber ueberhaupt uberhaupt '
-  + 'unter waehrend wahrend warum weil weniger wenigsten wenn werden wieder wird wohl wollen worden zusammen'
+  + 'unter waehrend wahrend warum weil weniger wenigsten wenn werden wieder wird wohl wollen worden zusammen '
+  // what was done with all of them: "Wie viele kWh haben wir abgerechnet?" heard of the kinds of the customers
+  + 'billed charged counted abgerechnet verrechnet berechnet fakturiert ausgestellt geschrieben gestellt gehabt bekommen erhalten gemacht verbraucht entstanden eingegangen gekommen gezahlt verkauft'
 ).split(' '))
 
 export interface StandsThere {

@@ -225,6 +225,11 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: 'dataAnswer.says.codeChosen', isBeside: true, is: /^Only the rows of "(.+?)" count here in which "(.+?)" is (".+"), and nobody has explained what that means\.$/,
     read: ([, of, field, values], language) => ({ of: of!, field: field!, values: markedNames(values!, language) }),
   },
+  { key: 'dataAnswer.says.countsOther', isBeside: true, is: /^This is how many (.{1,60}) there are, and the question asks for (.{1,60})\.$/, read: ([, counted, said]) => ({ counted: counted!, said: said! }) },
+  {
+    key: 'dataAnswer.says.everyLine', isBeside: true, is: /^"(.+?)" counts every row of "(.+?)" here, whatever stands in (".+")\. The question only chooses by them what has at least one such row\.$/,
+    read: ([, of, table, fields], language) => ({ of: of!, table: table!, fields: withinMarks(fields!, language) }),
+  },
   { key: 'dataAnswer.says.onlyLate', isBeside: true, is: /^"(.+)" counts only what is late already, and the question asks for all that is not paid\.$/, read: ([, number]) => ({ number: number! }) },
   {
     key: 'dataAnswer.says.wordLeftOut', isBeside: true, is: /^What has (".+") as "(.+?)" of "(.+?)" does not count here, and the question does not say so\.$/,
@@ -400,6 +405,8 @@ export const allOfTheirRows = (counted: string, of: string, looked: string): str
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
 export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** "How many active contracts do we have?", and the card shows how many customers have one. */
+export const countsOther = (counted: string, said: string): string => `This is how many ${counted} there are, and the question asks for ${said}.`
 /** "How much is still not paid?", and the card shows what is overdue. */
 export const onlyLate = (title: string): string => `"${title}" counts only what is late already, and the question asks for all that is not paid.`
 /** "How many customers do we have?" as the number of the company without those who ever revoked a contract. */

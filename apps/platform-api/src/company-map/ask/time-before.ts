@@ -33,15 +33,62 @@ const GOES_ON = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:${[
 ].join('|')})(?![\p{L}\p{M}])|^(?:では|じゃあ|それ|その|そして|同じ|でも|しかし|ちなみに|あと|うち|那么?|[這这]|它|其中|而|但|同样|另外|还有|그럼|그러면|그리고|그건|그것|그중|하지만|그런데|같은|그 )`, 'iu')
 /** Japanese and Chinese put nothing between two words, and a whole question of them is no single one. */
 const WRITTEN_TOGETHER = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu
-const wordsSaid = (question: string): number => question.trim().split(/\s+/).length + Math.floor((question.match(WRITTEN_TOGETHER)?.length ?? 0) / 2.5)
+const wordsSaid = (question: string): number => (question.match(/[^\s]*[\p{L}\p{N}][^\s]*/gu)?.length ?? 0) + Math.floor((question.match(WRITTEN_TOGETHER)?.length ?? 0) / 2.5)
+/** "From how many different customers?" says nothing of what came from them. */
+const OF_IT = /^[^\p{L}\p{N}]*(?:from|of|by|with|for|in|to|at|on|von|aus|bei|nach|mit|für|in|an|zu|de|à|par|pour|avec|dans|chez|a|por|para|con|en|da|di|per|em|com|van|voor|met|bij|naar)\s/iu
 /** "And in November?" asks for nothing without the question before it. */
-export const goesOn = (question: string): boolean => GOES_ON.test(question.trim()) || wordsSaid(question) < 5
+export const goesOn = (question: string): boolean => GOES_ON.test(question.trim()) || wordsSaid(question) < (OF_IT.test(question.trim()) ? 6 : 5)
 
 /** A question that goes on and names no time was about the one before it: "And what were those worth?" after December 2026 came as December 2025. The time that holds, as a query writes it. Null: nothing to say. */
 export function timeOfNobody(question: string, days: string | undefined, before: string | undefined): string | null {
   const [[was, other], now] = [[...timesOf(before)], [...timesOf(days).keys()]]
   if (was === undefined || other !== undefined || now.length === 0 || now.includes(was[0])) return null
   return timeIn(question) !== null || monthsIn(question).length > 0 || MOVES.test(question) ? null : during(nameOf(was[1]))
+}
+
+/**
+ * "The same for November" after December 2026 came as November 2025, with a 0 that nothing was said about (#2481). A month without a year is the last one that there was, or the one of the year that the last
+ * answer was about. `question`: as it was typed. `before`: the facts of the last answer that had a time. Null: the question names no month alone, or one of these two is counted.
+ */
+export function yearOfNobody(question: string, days: string | undefined, before: string | undefined, today: string): { said: string; was: string; meant: string } | null {
+  const [[was, other], [named, second]] = [[...timesOf(days).values()], monthsIn(question)]
+  if (was === undefined || other !== undefined || named === undefined || second !== undefined || unitOf(was) !== 'month' || Number(was.from.slice(5, 7)) !== named.month) return null
+  const rest = question.normalize('NFC').replace(named.said, ' ')
+  if (/\p{N}/u.test(rest) || MOVES.test(rest) || LAST_ONE.test(rest)) return null
+  const [year, month] = [Number(today.slice(0, 4)), String(named.month).padStart(2, '0')]
+  const last = `${today.slice(5, 7) < month ? year - 1 : year}`
+  // in the first week of January "in January" is the month that has just begun, or the whole one of last year: the card says which
+  const may = [last, ...(today.slice(5, 7) === month && Number(today.slice(8, 10)) < 8 ? [`${year - 1}`] : []), ...[...timesOf(before).values()].flatMap(({ from, to }) => [from.slice(0, 4), to.slice(0, 4)])]
+  return may.includes(was.from.slice(0, 4)) ? null : { said: named.said, was: was.from.slice(0, 4), meant: during(`${last}-${month}`) }
+}
+/** "Last November" and "next March" say for themselves which one. */
+const LAST_ONE = /(?<![\p{L}\p{M}])(?:last|letzte[mnrs]?|vergangene[mnrs]?|vorige[mnrs]?|derni(?:er|ère)|passée?|pasad[oa]|últim[oa]|scors[oa]|passad[oa]|vorige?|afgelopen|कल|पिछल\p{M}?)(?![\p{L}\p{M}])|الماضي|[去昨]|지난|작년/iu
+
+/** "Only repairs" after a number is that number, of these rows alone: a small model asked back what it should count (#2481). */
+const ONLY = new RegExp(String.raw`^[^\p{L}\p{N}]*(?:(?:and|now|then|but|und|jetzt|dann|aber|et|mais|y|pero|e|ma|mas|en|maar)[\s,]+)?(?:only|just|nur|bloß|lediglich|ausschließlich|seulement|uniquement|juste|sólo|solo|solamente|únicamente|soltanto|apenas|só|somente|alleen|enkel|slechts|सिर्फ़?|केवल|فقط|[只仅僅])(?![\p{Script=Latin}\p{Script=Devanagari}\p{Script=Arabic}\p{M}])|(?:\s(?:only|nur|seulement|uniquement|solamente|solo|apenas|alleen)|だけ|のみ|만|فقط)[\s?!.。？]*$`, 'iu')
+export const takesSome = (question: string): boolean => ONLY.test(question.trim()) && wordsSaid(question) < 8
+
+/** What speaks of the rows or the amount of the answer before. */
+const THAT = new RegExp([
+  String.raw`(?<![\p{L}\p{M}])(?:that|those|these|them|they|it|this|das|davon|diese[mnrs]?|die|sie|denen|deren|ça|cela|ceux|celles|eux|elles|ils|es[oa]s?|ell[oa]s|est[oa]s|quest[oaei]|quell[oaei]|loro|isso|ess[ea]s?|del[ea]s|el[ea]s|dat|deze|die|ze|daarvan)(?![\p{L}\p{M}])`,
+  'それ|その|そのうち|[这這那]|其中|它|그|이 중|이들|वह|वे|उन|इन|ये|यह|ذلك|هذ[ها]|هؤلاء|منه|تلك',
+].join('|'), 'iu')
+export const speaksOfThat = (question: string): boolean => goesOn(question) && THAT.test(question) || /^[^\p{L}]*(?:how many|wie ?viele?n?|combien|cu[áa]nt[oa]s|quant[ei]|quant[oa]s|hoeveel)\s/iu.test(question) && THAT.test(question) && wordsSaid(question) < 9
+
+const JOINED = /^(?:and|und|et|y|e|ed|en|och|og|और|و) /u
+const plainly = (text: string): string => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+/**
+ * "How much money is overdue today, and how many customers is that?" is no whole form of "How many customers is that?": the first half has its answer already, and the card said that half of what was asked
+ * is missing (#2481). Then the question stands as it was typed, with the one that it goes on from behind it.
+ */
+export function withoutAnswered(whole: string, question: string, before: readonly string[]): string {
+  const [all, own] = [plainly(whole), plainly(question).replace(JOINED, '')]
+  const first = before.find((one) => {
+    const was = plainly(one)
+    const rest = was !== '' && all.startsWith(`${was} `) ? all.slice(was.length + 1) : ''
+    return JOINED.test(rest) && rest.replace(JOINED, '') === own
+  })
+  return first === undefined || own === '' ? whole : `${question.trim()} (${first.trim()})`
 }
 
 const MONTH = new Intl.DateTimeFormat('en', { year: 'numeric', month: 'long', timeZone: 'UTC' })

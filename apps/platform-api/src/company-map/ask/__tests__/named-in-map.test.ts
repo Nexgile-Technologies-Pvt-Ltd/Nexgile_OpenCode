@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, countsOtherThan, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numbersIn, onlyThrough, otherLanguage, otherNumber } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -222,4 +222,18 @@ test('the number that the question asks for, where the query has another one in 
   // the query looks at it all the same, or counts by itself
   expect(of('Turnover of the three regions with the highest margin', ['orders'], 'SELECT orders FROM order GROUP BY region ORDER BY margin DESC LIMIT 3')).toBeNull()
   expect(of('What was our margin?', [], 'SELECT sum(cost) FROM order')).toBeNull()
+})
+
+test('what stands right behind "how many" is counted, and a number of other things is not it', () => {
+  for (const question of ['How many open claims do we have?', 'Number of claims in 2026', 'Wie viele claims haben wir?', 'How many of our customers claims are open?', 'Combien de claims avons-nous ?']) expect([question, countsOtherThan(TABLES, question, 'customers')?.said]).toEqual([question, 'claims'])
+  for (const [question, unit] of [
+    ['How many open claims do we have?', 'claims'], ['How many customers have an open claim?', 'customers'], ['How many customers with claims are there?', 'customers'], ['How many of them are open?', 'customers'], ['How many pieces did we sell?', 'customers'],
+    ['How many open claims do we have?', null], ['How many open claims do we have?', 'EUR'], ['What is the share of claims?', 'customers'],
+  ] as const) expect([question, countsOtherThan(TABLES, question, unit)]).toEqual([question, null])
+})
+test('the numbers of the company in a query, with what the map says of them', () => {
+  const told = ['Numbers of the company, as they are:', '- turnover: Turnover. sum of the amounts.', '- turnover_north: Turnover of the North. Only there.'].join('\n')
+  expect(numbersIn(told, 'SELECT turnover_north FROM order').map(({ name }) => name)).toEqual(['turnover_north'])
+  expect(numbersIn(told, 'SELECT turnover / turnover_north FROM order')).toEqual([{ name: 'turnover', title: 'Turnover', line: '- turnover: Turnover. sum of the amounts.' }, { name: 'turnover_north', title: 'Turnover of the North', line: '- turnover_north: Turnover of the North. Only there.' }])
+  expect(numbersIn(told, 'SELECT count(*) FROM order')).toEqual([])
 })

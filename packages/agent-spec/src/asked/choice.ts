@@ -11,6 +11,7 @@ import { AS_THEY_STAND, type AskedExpr, type AskedJoin } from './parse.ts'
 import { QueryError, type QueryCode } from './problem.ts'
 import { both, compare, not, type PeriodUsed, Rows } from './rows.ts'
 import { type JoinedBy, partnerOf, refTo, Scope, type UsedColumn, type UsedTable, wordOf } from './scope.ts'
+import { leadsToOne } from './ways.ts'
 
 const fail = (code: QueryCode, message: string, { from, to }: Spot): never => { throw new QueryError(code, message, from, to) }
 const spotOf = ({ from, to }: Spot): Spot => ({ from, to })
@@ -61,7 +62,23 @@ export class Choices {
   /**
    * The two have to be equal along a link of the map, as in a JOIN, and everything else inside is about its own tables. `c.id IN (SELECT t.customer FROM ticket t WHERE t.state = 'open')` says the same.
    */
-  chosen({ of, query, isNot, from, to }: Choice): CheckedChoice {
+  chosen(choice: Choice): CheckedChoice {
+    try {
+      return this.inside(choice)
+    } catch (error) {
+      const easier = error instanceof QueryError && ['unknown_table', 'unknown_link', 'not_allowed', 'wrong_arguments'].includes(error.code) ? this.withoutIt(choice) : null
+      throw easier === null ? error : new QueryError((error as QueryError).code, `${(error as QueryError).message} ${easier}`, (error as QueryError).from, (error as QueryError).to)
+    }
+  }
+  /** "Only companies" of the bills: a small model looked for the customer of each bill with EXISTS, and lost every round over the tables between (#2481). Null: what is looked for can have several rows. */
+  private withoutIt({ query, isNot }: Choice): string | null {
+    const [table, ...more] = this.outside.askable.tables.filter(({ name }) => wordOf(name) === wordOf(query.from?.name ?? ''))
+    const home = table && more.length === 0 && !isNot && query.joins.length === 0 ? this.outside.named.find((one) => leadsToOne(one.table.id, table.id, this.outside.askable)) : undefined
+    if (table === undefined || home === undefined || this.outside.isCalled(table.name)) return null
+    const field = (query.where === null ? [] : partsOfAnd(query.where)).flatMap((part) => (part.kind === 'compare' && part.right.kind === 'text' ? namesIn(part) : [])).find(({ name }) => Object.hasOwn(table.fields, name))?.name
+    return `It is easier without EXISTS, because a row of ${home.called} belongs to one ${table.name} at most: leave EXISTS out, and put the condition into WHERE of the query itself, ${field === undefined ? `with ${table.name}. in front of its column` : `such as ${table.name}.${field} = '…'`}. The tables between are brought along.`
+  }
+  private inside({ of, query, isNot, from, to }: Choice): CheckedChoice {
     const spot = { from, to }
     const inner = new Scope(this.outside.askable, this.outside.used.length + this.used().length)
     this.scopes.push(inner)

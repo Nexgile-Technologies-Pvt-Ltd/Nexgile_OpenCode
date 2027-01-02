@@ -102,6 +102,10 @@ export function otherNumber(told: string, tables: readonly TableNames[], questio
   return first ? { name: first.name, title: first.title } : null
 }
 
+/** The numbers of the company in a query, each with the line of the map that says what it counts. */
+export const numbersIn = (told: string, query: string): Array<{ name: string; title: string; line: string }> =>
+  numbersOf(told).filter(({ name }) => new RegExp(String.raw`(?<![\w.])${name}(?![\w(])`).test(query)).map(({ name, title, line }) => ({ name, title, line }))
+
 /** The table of the map that a question names: a small model said of "How many open claims do we have from customers in Germany?" that it is about nothing that stands in the sources. Null: it names none. */
 export function askedAbout(tables: readonly TableNames[], question: string): string | null {
   const said = wordsOf(question)
@@ -254,6 +258,19 @@ export function countsOthers(tables: readonly TableNames[], said: string | null,
   const isOne = (one: TableNames, other: TableNames): boolean => one.name === other.name || one.parts.includes(other.name) || other.parts.includes(one.name)
   if (wanted.length === 0 || got.length === 0 || wanted.some((one) => got.some((other) => isOne(one, other)))) return null
   return { said, wanted: (wanted.find(({ parts }) => parts.length > 0) ?? wanted[0]!).name, counted }
+}
+
+/** What stands right behind it is what is counted: "how many active contracts do we have?". */
+const HOW_MANY = /(?<![\p{L}\p{M}])(?:how many|(?:the )?number of|wie ?viele?n?|(?:die )?anzahl(?: der| von)?|combien d(?:e |es |['’])|(?:le )?nombre d(?:e |es |['’])|cu[áa]nt[oa]s|(?:el )?número de|quant[ei]|(?:il )?numero d(?:i |ei |egli |elle )|quant[oa]s|(?:o )?número d(?:e|os|as)|hoeveel|(?:het )?aantal)\s*((?:[\p{L}\p{M}\p{N}-]+\s*){1,4})/iu
+/** A small model took "Active customers" for "How many active contracts do we have?": 986 in place of 1,175, and nothing was said (#2481). `unit`: what the number counts. Null: it counts what is asked for, or one of the two is no table of the map. */
+export function countsOtherThan(tables: readonly TableNames[], question: string, unit: string | null): { said: string; wanted: string; counted: string } | null {
+  const words = HOW_MANY.exec(question.normalize('NFC'))?.[1]?.trim().split(/\s+/) ?? []
+  const isTable = (word: string): boolean => { const own = wordsOf(word); return own.length === 1 && tables.some(({ words: called }) => called.some((one) => { const all = wordsOf(one); return all.length === 1 && isSame(all[0]!, own[0]!) })) }
+  const at = words.findIndex(isTable)
+  // of "customer contracts" the second one is counted
+  const said = at < 0 ? undefined : words[at + 1] !== undefined && isTable(words[at + 1]!) ? words[at + 1]! : words[at]!
+  // "how many orders per customer" and "how many customers with an order" name more than one thing, and only what stands first is counted
+  return said === undefined ? null : countsOthers(tables, said, unit)
 }
 
 const LANGUAGES = new Intl.DisplayNames('en', { type: 'language' })

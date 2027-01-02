@@ -1,6 +1,6 @@
 /** USE-10: what of a model's words may stand on a card, and which numbers a statement may bring along. */
 import { describe, expect, test } from 'bun:test'
-import { asksForOne, asksForShare, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesEach, missesThisOne, notWorkedOut, partOf, shown, splitNotIn, thisOneIn, turnedAround, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
+import { asksOnAverage, asksForOne, asksForShare, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesEach, missesThisOne, notWorkedOut, partOf, shown, splitNotIn, thisOneIn, turnedAround, yearOverIn, timeIn, unseenIn, unseenLeftOut } from '../model-words.ts'
 
 const known = () => new Known().add('How many customers had an order in November 2026?', 'sales.orders', 'customer_no, order_date')
 
@@ -266,4 +266,16 @@ describe('the oldest one', () => {
     for (const query of ['SELECT min(invoiced_on) FROM invoice', 'SELECT min(days_between(a, b)), max(days_between(a, b)) FROM invoice', 'SELECT avg(days_between(a, b)) FROM invoice', '']) expect([query, turnedAround(OLDEST, query)]).toEqual([query, null])
     for (const question of ['How many days did a payment take at least?', 'What are the longest and the shortest time to a payment?', '']) expect([question, turnedAround(question, AGE('min'))]).toEqual([question, null])
   })
+})
+
+test('what there is on average, and not what is above it', () => {
+  for (const question of ['How many kWh does a customer use on average?', 'Wie viel ist das im Schnitt pro Kunde?', 'Combien en moyenne par client ?', 'Quanto compra in media un cliente?', '¿Cuánto compra un cliente en promedio?', 'Hoeveel is dat gemiddeld?', 'On average, how long does it take?', '1人あたり平均でいくらですか'])
+    expect([question, asksOnAverage(question)]).toEqual([question, true])
+  // an average that is only held against something: the rows are what is asked for
+  for (const question of [
+    'How many of our active customers gave us less than three stars on average for their claims of 2026?', 'How many machines stand still on average over 10 days a month?', 'How many branches are above three stars on average?', 'Wie viele Filialen liegen im Schnitt unter drei Sternen?', 'Wie viele Kunden gaben uns im Schnitt weniger als drei Sterne?', 'Wie viele Kunden kaufen durchschnittlich über 500 EUR ein?',
+    'Combien de clients nous ont donné moins de trois étoiles en moyenne ?', '¿Cuántos clientes compran en promedio más de 500 EUR?', 'Quanti clienti comprano in media più di 500 EUR?', 'Quantos clientes compram em média mais de 500 EUR?', '平均して3つ星未満の顧客は何社ですか？', '平均每月购买超过500欧元的客户有多少？', '평균적으로 별 3개 미만을 준 고객은 몇 명입니까?',
+  ]) expect([question, asksOnAverage(question)]).toEqual([question, false])
+  for (const question of ['How much did we earn on average over the year?', 'Wie viel kaufen Kunden über das Jahr im Schnitt?']) expect([question, asksOnAverage(question)]).toEqual([question, true])
+  for (const question of ['How many customers buy more than on average?', 'Wie viele Kunden kaufen mehr als im Durchschnitt?', 'How many products cost more than the average?', 'What is our average order?', 'How many customers do we have?']) expect([question, asksOnAverage(question)]).toEqual([question, false])
 })

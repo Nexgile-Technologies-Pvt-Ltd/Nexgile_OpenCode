@@ -7,6 +7,7 @@ import { columnsIn, partsOf, rightsOf } from '../meanings/index.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import type { Askable, AskableNumber, AskableTable } from './askable.ts'
 import type { CheckedQuestion } from './check.ts'
+import { everyLine } from './every-line.ts'
 import { everyTime } from './histories.ts'
 import { calledIn, insideAll } from './numbers.ts'
 import type { AskedExpr, AskedQuery } from './parse.ts'
@@ -340,5 +341,5 @@ export function slipsIn(text: string, question: CheckedQuestion, askable: Askabl
   const more = sayUnusual(askable, ids.flatMap((id) => askable.tables.find((one) => one.id === id) ?? []), text, LOOKED_IN_MORE, question.tables.flatMap(({ id }) => askable.tables.find((one) => one.id === id)?.name ?? []))
   const gone = goneSince(question, askable)
   const ofToday = goesByToday(text, question, askable, gone)
-  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...gone, ...everyTime(question, askable.tables), ...everyReading(question, askable.tables), ...ownNamesElsewhere(question, askable), ...[...asItStandsIn(text, question, askable), ...unitsTogether(text, question, askable), ...pricedPer(text, question, askable), ...addedAlike(text, question, askable), ...takenOff(question, askable)].map(({ note }) => note), ...unexplainedIn(text, question, askable), ...overToo(text, question, askable), ...[...looksPast(text, question, askable), ...forgottenCodes(text, question, askable), ...markedToo(text, question, askable)].map(({ note }) => note), ...ofToday.notes, ...leftOut(question, askable, ofToday.by)].filter((one) => one !== null)
+  return [alwaysCounted(question, askable) ?? orderedByOtherDays(question, askable), ...more, ...countedNumbers(question, askable), ...gone, ...everyLine(question, askable), ...everyTime(question, askable.tables), ...everyReading(question, askable.tables), ...ownNamesElsewhere(question, askable), ...[...asItStandsIn(text, question, askable), ...unitsTogether(text, question, askable), ...pricedPer(text, question, askable), ...addedAlike(text, question, askable), ...takenOff(question, askable)].map(({ note }) => note), ...unexplainedIn(text, question, askable), ...overToo(text, question, askable), ...[...looksPast(text, question, askable), ...forgottenCodes(text, question, askable), ...markedToo(text, question, askable)].map(({ note }) => note), ...ofToday.notes, ...leftOut(question, askable, ofToday.by)].filter((one) => one !== null)
 }

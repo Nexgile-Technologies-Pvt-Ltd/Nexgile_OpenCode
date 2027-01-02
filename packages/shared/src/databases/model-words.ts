@@ -233,6 +233,18 @@ export const notWorkedOut = (question: string, query: string, lines: readonly st
 /** Whether a question wants what there is on average. */
 export const asksForAverage = (question: string): boolean => WORKED_OUT[2].is.test(question);
 
+/** "How much is that per customer on average?" wants an average, and no number of customers. "More than on average" holds something against one. */
+const ON_AVERAGE = new RegExp([
+  String.raw`(?<!\p{L})(?<!(?<!\p{L})(?:than|as|als|que|di|dan|above|below|über|unter) )(?:on average|im (?:durchschnitt|schnitt|mittel)|durchschnittlich|en moyenne|en promedio|de media|in media|mediamente|em média|gemiddeld)(?!\p{L})`,
+  '平均(?:して|で|すると|多少|是|每)|평균적으로|औसतन', String.raw`(?<!\p{L})في المتوسط(?!\p{L})`,
+].join('|'), 'iu')
+/** "How many customers gave us less than three stars on average?" does want a number of customers: the average is only held against something. */
+const HELD_AGAINST = new RegExp([
+  String.raw`(?<!\p{L})(?:than|at (?:least|most)|(?:under|over|above|below|up to) (?:\p{N}+|one|two|three|four|five|ten)|(?:\p{L}{3,} als|mindestens|höchstens|(?:unter|über|bis zu) (?:\p{N}+|eine[mnr]?|zwei|drei|vier|fünf|zehn))|(?:plus|moins) de|au (?:moins|plus)|(?:inf|sup)érieure?s? à|(?:más|menos|mais) de|al menos|como (?:mínimo|máximo)|(?:più|meno) di|almeno|al massimo|pelo menos|no (?:mínimo|máximo)|(?:inferior|superior|mayor|menor|maior)(?:es)? [aà]|minstens|hoogstens)(?!\p{L})`,
+  '以上|以下|未満|超える|を超|[低高少多大小]于|[低高少多大]於|不到|不足|超过|超過|미만|이상|이하|초과|से (?:कम|अधिक|ज़्यादा|ज्यादा|ऊपर|नीचे)|(?:أقل|أكثر|أعلى|أدنى) من',
+].join('|'), 'iu')
+export const asksOnAverage = (question: string): boolean => ON_AVERAGE.test(question) && !HELD_AGAINST.test(question)
+
 const LONGEST = new RegExp([
   String.raw`(?<!\p{L})(?:oldest|longest|earliest|[äa]lteste[nrsm]?|aelteste[nrsm]?|l[äa]ngste[nrsm]?|am l[äa]ngsten|plus (?:ancien(?:ne)?s?|vieux|vieille|long(?:ue)?s?)|m[áa]s (?:antigu[oa]s?|larg[oa]s?|viej[oa]s?)|pi[ùu] (?:vecchi[oaie]?|lung[oaih]+|antic[oa])|mais (?:antig[oa]s?|long[oa]s?|velh[oa]s?)|oudste|langste)(?!\p{L})`,
   '最古|最も[古長]|一番[古長]|最[長长](?!い)|最[早老旧舊久]', '(?:가장|제일) (?:오래|긴|길)|최장', String.raw`सबसे (?:पुरान|लंब|लम्ब)[ाेी]`, String.raw`(?<!\p{L})(?:[أا]قدم|[أا]طول)(?!\p{L})`,
