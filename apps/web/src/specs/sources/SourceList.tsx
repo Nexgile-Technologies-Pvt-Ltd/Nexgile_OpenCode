@@ -270,7 +270,7 @@ export function SourceItem({ orgId, projectId = null, source, pathname, onRemove
       {source.origin === 'imported' && <p className="text-foreground/70" data-source-origin="imported">{t('specs.sources.imported')}</p>}
       {source.changedAfterNamed && <p className="text-foreground/70" data-source-changed="">{t('specs.sources.changedAfterNamed')}</p>}
       <p className="text-foreground/70">{t('specs.sources.namedBy', { name: suggestionAuthorLabel({ source: source.source ?? 'person', sourceRef: source.sourceRef ?? {}, authorName: source.createdByName }, t), date: formatDate(source.createdAt) })}</p>
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
+      <div className="flex flex-wrap gap-x-3 gap-y-2">
         {source.atSource && <OpenAtSource file={fileAt(name, source.atSource)} className={`${LINK} inline-flex items-center gap-1`} />}
         {source.kind === 'knowledge' && source.fileId && version !== null && source.fileState === 'here' && !source.atSource && (
           <a href={knowledgeDownloadPath(orgId, source.fileId, version)} className={LINK} aria-label={t('specs.sources.downloadOf', { name, version })} data-source-download={version}>

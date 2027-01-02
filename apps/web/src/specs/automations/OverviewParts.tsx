@@ -270,7 +270,7 @@ function Line({ line, p }: { line: AutomationLine; p: LinesProps }) {
             else p.onSwitch(line.id, { on: !line.on })
           }}
         />
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
           <div className="min-w-0 flex-1 basis-56">
             <p className="min-w-0 text-label font-semibold wrap-anywhere">
               {only ? (

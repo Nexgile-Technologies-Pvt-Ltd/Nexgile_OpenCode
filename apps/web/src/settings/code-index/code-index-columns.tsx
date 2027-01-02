@@ -26,7 +26,7 @@ function Commit({ row, t }: { row: HostedCodeIndex; t: Translate }) {
   const { index } = row
   const sha = index && shortSha(index.commit)
   return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <span className="flex flex-wrap items-center gap-2">
       {index && (index.commitUrl
         ? (
             <a href={index.commitUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-accent hover:underline" title={index.commit} aria-label={t('web.settings.git.lastCommits.open', { commit: sha! })}>

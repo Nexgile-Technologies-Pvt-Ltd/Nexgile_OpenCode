@@ -290,6 +290,8 @@ const PLACES: Readonly<Record<ProjectWaitKind, { opens(page: Page): Locator; doe
     async does(page) {
       for (const at of [1, 2]) {
         await expect(page.locator(`[data-one-question-at="${at}"]`)).toBeVisible()
+        // the next question takes the focus: words that are written before that stand nowhere
+        if (at > 1) await expect(page.locator('[data-course-question]')).toBeFocused()
         await page.locator('[data-course-own]').fill('For 30 days.')
         // a press in the first third of a second is the second one on the question before (EAS-2)
         await holds(() => page.locator('[data-one-question]').getAttribute('data-one-question-at'), String(at), 400, 'the question that is asked')

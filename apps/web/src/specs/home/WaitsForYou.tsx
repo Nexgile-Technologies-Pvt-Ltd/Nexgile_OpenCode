@@ -60,10 +60,10 @@ export function WaitsForYou({ waits, problem, onRetry, place, recents, puts, now
   const last = recents.slice(0, LAST_SHOWN)
   return (
     <section ref={box} aria-labelledby={`${id}-heading`} aria-busy={!isRead && !problem} className={`${SPECS_PANEL} @container flex min-w-0 flex-col p-4 sm:px-5`} data-waits={isRead ? total : ''}>
-      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pb-2">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-2 pb-2">
         <h2 id={`${id}-heading`} tabIndex={-1} className="text-label-lg font-semibold">{t('specs.project.waits.heading')}</h2>
         {isRead && (total > shown.length || waits.putOff > 0) && (
-          <span className="flex min-w-0 flex-wrap gap-x-4 text-label-sm">
+          <span className="flex min-w-0 flex-wrap gap-x-4 gap-y-2 text-label-sm">
             {waits.putOff > 0 && <ShellLink href={waitsPath(orgSlug, projectKey, 'put_off')} className={`${SPECS_LINK} ${THUMB} text-muted-foreground hover:text-foreground`} data-waits-put-off={waits.putOff}>{t('specs.project.waits.putOff', { count: waits.putOff })}</ShellLink>}
             {total > shown.length && <ShellLink href={waitsPath(orgSlug, projectKey)} className={`${SPECS_LINK} ${THUMB} font-medium text-accent`} data-waits-all="">{t('specs.project.waits.showAll', { n: formatNumber(total, { locale }) })}</ShellLink>}
           </span>

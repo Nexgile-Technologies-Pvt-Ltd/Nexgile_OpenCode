@@ -60,7 +60,7 @@ export function FileRow({ file: f, at, hrefOf, busy, onReplaced }: { file: OldSp
         {f.replaced && <Plain>{t('specs.knowledge.state.replaced')}</Plain>}
       </div>
       {(f.differs > 0 || f.onlyOld > 0) && (
-        <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+        <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-2">
           {f.differs > 0 && <ShellLink href={hrefOf({ show: 'differs', file: f.id })} className={LINK} data-old-specs-file-differs={f.differs}>{t('specs.oldSpecs.file.differs', n(f.differs))}</ShellLink>}
           {f.onlyOld > 0 && <ShellLink href={hrefOf({ show: 'only_old', file: f.id })} className={LINK} data-old-specs-file-only={f.onlyOld}>{t('specs.oldSpecs.file.onlyOld', n(f.onlyOld))}</ShellLink>}
         </p>

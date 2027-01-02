@@ -126,7 +126,7 @@ function SharedFiles({ source, orgId, projectId, client }: { source: KnowledgeSh
         {snap.items.map((file) => {
           const href = reads && file.kind === 'file' && file.status === 'ready' ? knowledgeFileHref(path, file.id) : null
           return (
-            <li key={file.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-knowledge-shared-file={file.id}>
+            <li key={file.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2" data-knowledge-shared-file={file.id}>
               {href ? (
                 <ShellLink href={href} className="min-w-0 break-words font-medium underline underline-offset-2">
                   {file.name}

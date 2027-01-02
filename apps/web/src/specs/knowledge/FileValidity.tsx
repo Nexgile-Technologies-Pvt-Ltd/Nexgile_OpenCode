@@ -50,7 +50,7 @@ export function FoundDays({ found, busy, name, onYes, onNo }: FoundDaysProps) {
   const { t } = useTranslation()
   const period = periodWords(found)!
   return (
-    <span role="group" aria-label={t('specs.knowledge.validity.found.of', { name })} className="flex flex-wrap gap-x-3 gap-y-1">
+    <span role="group" aria-label={t('specs.knowledge.validity.found.of', { name })} className="flex flex-wrap gap-x-3 gap-y-2">
       <button type="button" className={LINK} disabled={busy} onClick={onYes} data-knowledge-days-yes="">
         {t('specs.knowledge.validity.found.yes', { period: t(period.key, period.values) })}
       </button>
@@ -80,7 +80,7 @@ export function FileValidity({ file, busy, onSet }: FileValidityProps) {
 
   return (
     <div className={rowLine(open || !!validity || !!error)} data-knowledge-file-days={validity ? (validity.by ?? 'found') : undefined}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div className="flex flex-wrap items-center gap-2">
         <p ref={said} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 outline-none empty:hidden">
           {validity && badgeWords(validity) && <ValidityBadge mark={validity} />}
           {by && <span className="min-w-0 break-words text-foreground/70" data-knowledge-days-by="">{t(by.key, by.values)}</span>}

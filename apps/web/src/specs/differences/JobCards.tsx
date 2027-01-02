@@ -62,7 +62,7 @@ function JobCard({ job, orgSlug, projectKey, mayReview }: { job: DifferencesAtWo
       {others.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1 border-t border-border pt-2">
           <h3 id={`${id}-others`} className="font-medium">{t('specs.differences.list.job.others')}</h3>
-          <ul aria-labelledby={`${id}-others`} className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+          <ul aria-labelledby={`${id}-others`} className="flex min-w-0 flex-wrap gap-x-4 gap-y-2">
             {others.map(({ number, document, test }) => {
               const to = test ? testCasePath(orgSlug, projectKey, Number(test.replace(/^\D+/, ''))) : document && pathOf(document, place)
               const words = test ?? (document ? documentWords(document) : t('specs.differences.list.hidden'))

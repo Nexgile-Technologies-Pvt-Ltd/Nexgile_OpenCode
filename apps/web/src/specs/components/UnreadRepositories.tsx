@@ -54,7 +54,7 @@ export function UnreadRepositories({ unread, org, project, children }: UnreadRep
         {others > 0 && <li data-unread-others="">{t('specs.unread.more', { count: others, n: formatNumber(others) })}</li>}
       </ul>
       {children && <p data-unread-means="">{children}</p>}
-      <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+      <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-2">
         {canInstallApp(org) ? <ShellLink href={orgGitSettingsPath(org.slug)} className={link} data-unread-repair="">{t('specs.unread.repair')}</ShellLink> : <span data-unread-ask="">{t('specs.unread.ask')}</span>}
         {unread.some((one) => one.why === 'removed') && projectAllows(project, 'repositories.manage') && (
           <ShellLink href={projectSettingsPath(org.slug, project.key, 'repositories')} className={link} data-unread-take-out="">{t('specs.unread.takeOut')}</ShellLink>

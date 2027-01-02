@@ -65,7 +65,7 @@ export const DecidePlaces = forwardRef<HTMLElement, DecidePlacesProps>(function 
   const go = (by: 1 | -1) => setChosen((index + by + places.length) % places.length)
   return (
     <section ref={ref} tabIndex={-1} aria-labelledby={`${id}-title`} className={PANEL} data-decide-places={places.length} data-decide-line={line}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         <h3 id={`${id}-title`} aria-live="polite" className="min-w-0 flex-1 basis-56 font-medium">{t('studio.code.decide.place', { number: formatNumber(index + 1), all: formatNumber(places.length), line: formatNumber(line) })}</h3>
         {places.length > 1 && (
           <div className="flex gap-3">

@@ -51,7 +51,7 @@ export function Said({ difference: d, at }: { difference: Pick<OldSpecDifference
         </p>
       )}
       {(decision?.bug || point) && (
-        <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
           {decision?.bug && <ShellLink href={testBugPath(at.orgSlug, at.projectKey, bugNumber(decision.bug.key))} className={SPECS_LINK} data-old-difference-bug={decision.bug.key}>{decision.bug.key}</ShellLink>}
           {point && <span><ShellLink href={openPointPath(at.orgSlug, at.projectKey, point.number)} className={SPECS_LINK} data-old-difference-point={point.number}>{`OP-${point.number}`}</ShellLink> <span className="text-foreground/70">{t(POINT_STATE_KEYS[point.status])}</span></span>}
         </p>

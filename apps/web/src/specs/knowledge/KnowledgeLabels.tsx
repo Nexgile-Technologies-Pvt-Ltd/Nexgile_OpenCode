@@ -299,7 +299,7 @@ function LabelRow({ label, list, canMove, locale, busy, run, onForm, onChange, o
           {label.decided && <p className="text-foreground/70">{t('specs.knowledge.labels.decidedBy', { name: label.decided.personName ?? t('specs.knowledge.someone'), date: formatDate(label.decided.at, { locale }) })}</p>}
         </div>
         {list.mayDecide && open === null && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {canMove && label.rule !== null && (
               <span className="flex gap-1">
                 <button ref={up} type="button" className={ICON_BUTTON} disabled={busy || placeAfterMove(list.labels, label.id, -1) === null} aria-label={t('specs.knowledge.labels.up', { name })} onClick={() => void move(-1)} data-knowledge-label-up="">

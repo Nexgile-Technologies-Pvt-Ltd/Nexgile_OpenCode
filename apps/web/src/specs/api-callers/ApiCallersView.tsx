@@ -433,7 +433,7 @@ function OutsideCaller({ caller, onContact }: { caller: ApiOutsideCaller; onCont
 function ByHand({ caller, isInLog, mayEdit, onOpen }: { caller: ApiCallerByHand; isInLog: boolean; mayEdit: boolean; onOpen: CallersProps['onOpen'] }) {
   const { t } = useTranslation()
   return (
-    <li className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-api-caller={caller.name}>
+    <li className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-2 px-3 py-2 text-label-sm" data-api-caller={caller.name}>
       <CallerFacts caller={caller} isInLog={isInLog} />
       {mayEdit && (
         <div className="flex gap-3">

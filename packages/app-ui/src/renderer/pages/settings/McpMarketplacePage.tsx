@@ -221,7 +221,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
     >
       <EntryIcon entry={entry} />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <div className="flex flex-wrap items-center gap-2">
           {pageUrl(entry) ? (
             <button
               type="button"

@@ -170,7 +170,7 @@ export function FromProduction({ item, orgSlug, projectKey, now }: { item: Feedb
         </div>
       )}
       {(alarm.link || alarm.follows) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-label-sm">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-label-sm">
           {alarm.link && <a href={alarm.link} target="_blank" rel="noreferrer noopener nofollow" className={`${SPECS_LINK_ACTION} inline-flex items-center gap-1.5 pointer-coarse:min-h-11`} data-alarm-link=""><ExternalLink aria-hidden="true" className="size-4" />{tool ? t('specs.feedback.alarm.open', { tool }) : t('specs.feedback.alarm.openOwn')}</a>}
           {alarm.follows && <span data-alarm-follows="">{t('specs.feedback.alarm.follows')} <ShellLink href={feedbackItemPath(orgSlug, projectKey, alarm.follows.key)} className="font-mono underline underline-offset-2">{alarm.follows.key}</ShellLink></span>}
         </div>

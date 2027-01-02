@@ -401,7 +401,7 @@ export function NewLine({ line, group, rowIndex, stop, isFirst, isOver, writing,
     <>
       {waiting.map((one, n) => (
         <div key={one.id} role="row" className="work-line work-write" data-first={(isFirst && n === 0) || undefined} data-list-written={one.problem ? 'refused' : 'waits'}>
-          <div role="gridcell" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1">
+          <div role="gridcell" className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-1">
             {!one.problem && <LoaderCircle aria-hidden="true" className="size-4 shrink-0 text-accent motion-safe:animate-spin" />}
             <span className="min-w-0 text-secondary wrap-anywhere">{one.title}</span>
             {one.problem ? (

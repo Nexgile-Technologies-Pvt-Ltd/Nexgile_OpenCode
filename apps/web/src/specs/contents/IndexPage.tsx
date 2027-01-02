@@ -200,7 +200,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
     <ProjectFrame orgSlug={org.slug} project={project} current="specs" word="requirement-page">
       <section aria-labelledby="index-heading" className="print-sheet flex min-w-0 flex-col gap-4" data-print-sheet="index" data-full-index-page="">
         <header className="flex min-w-0 flex-col gap-2">
-          <nav aria-label={t('specs.contents.index.path')} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-muted-foreground print:hidden">
+          <nav aria-label={t('specs.contents.index.path')} className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm text-muted-foreground print:hidden">
             <ShellLink href={projectPath(org.slug, project.key)} className="inline-flex items-center gap-1.5 font-medium hover:text-accent"><ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />{t('specs.project.tabs.specs')}</ShellLink>
             {folder && <><span aria-hidden="true">/</span><ShellLink href={contentsPath(org.slug, project.key)} className="hover:text-accent">{t('specs.contents.index.title')}</ShellLink></>}
             {above.map((f) => <span key={f.id} className="contents"><span aria-hidden="true">/</span><ShellLink href={contentsPath(org.slug, project.key, f.id)} className="wrap-anywhere hover:text-accent"><span {...nameProps(f.name, 60)} /></ShellLink></span>)}

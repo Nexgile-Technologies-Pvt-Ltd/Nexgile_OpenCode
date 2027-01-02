@@ -113,7 +113,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 font-sans text-foreground sm:py-8" data-guest-document={documentId}>
       <nav aria-label={t('web.guest.document.above')} className="text-label-sm">
-        <ol className="flex flex-wrap gap-x-1.5 gap-y-1">
+        <ol className="flex flex-wrap gap-x-1.5 gap-y-2">
           <li>
             <ShellLink href={guestHomePath(org.slug)} className="underline-offset-2 wrap-anywhere hover:underline" data-guest-home-link="">
               {t('web.guest.home.link', { org: org.name })}

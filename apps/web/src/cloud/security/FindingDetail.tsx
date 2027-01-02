@@ -57,7 +57,7 @@ function RepairStands({ repair }: { repair: NonNullable<CodeFinding['repair']> }
   const by = askedBy?.displayName ? written(askedBy.displayName) : t('web.security.somebody')
   return (
     <div className={`flex min-w-0 flex-col gap-1 rounded-lg px-3 py-2 text-label-sm ${ended ? 'bg-sunken' : 'bg-accent-tint'}`} data-repair={ended ?? thread?.state ?? 'waits'}>
-      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
         <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{repairWords(t, repair)}</span>
         {pullRequest && (
           <a href={pullRequest.url} target="_blank" rel="noreferrer" className={`${LINK} inline-flex items-center gap-1`} data-repair-pull-request={pullRequest.number}>

@@ -45,7 +45,7 @@ export function SourceValidity({ name, validity, busy, onSet }: SourceValidityPr
         {found && onSet && <span className="min-w-0 break-words text-foreground/70" data-knowledge-days-found="">{t('specs.sources.validity.found', { words: found.words })}</span>}
       </p>
       {onSet && !open && (
-        <div className="flex flex-wrap gap-x-3 gap-y-1">
+        <div className="flex flex-wrap gap-x-3 gap-y-2">
           {found && <FoundDays found={found} name={name} busy={busy} onYes={() => void save({ validity: { from: found.from, to: found.to } })} />}
           <button
             ref={change}

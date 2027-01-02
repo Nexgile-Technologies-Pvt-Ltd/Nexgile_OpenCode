@@ -336,7 +336,7 @@ export function CodeEditor({ groupId, path, isActiveGroup, onFocus }: CodeEditor
   return (
     <div className="relative flex-1 min-h-0 flex flex-col" data-testid="workbench-code-editor" data-path={path} data-debug-line={debugLine ?? undefined}>
       {entry?.changedOnDisk && (
-        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 text-xs bg-info-tint text-foreground border-b border-separator">
+        <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-1.5 text-xs bg-info-tint text-foreground border-b border-separator">
           <span className="min-w-48 flex-1">{t('workbench.changedOnDisk')}</span>
           <button type="button" className="underline" onClick={() => { void fileModels.reload(path) }}>{t('workbench.reloadFromDisk')}</button>
           <button type="button" className="underline" onClick={() => { void save(true) }}>{t('workbench.keepMine')}</button>

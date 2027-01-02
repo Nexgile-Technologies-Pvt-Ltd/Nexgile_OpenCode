@@ -309,7 +309,7 @@ function Head({ uses, org, project }: { uses: SkillUseList; org: Pick<CurrentOrg
             <p className="min-w-0 flex-1 basis-64">
               {t('specs.skills.home.suggest.nobody', { title: suggestion.title })} {t(FACT_KEYS[suggestion.fact], { count: suggestion.count, shown: formatNumber(suggestion.count, { locale }) })}
             </p>
-            <span className="flex flex-wrap gap-x-4">
+            <span className="flex flex-wrap gap-x-4 gap-y-2">
               <ShellLink href={skillPath(org.slug, project.key, suggestion.name)} className={`font-medium text-accent ${SPECS_LINK} pointer-coarse:min-h-11 pointer-coarse:inline-flex pointer-coarse:items-center`} data-skills-suggestion-open="">{t('specs.skills.home.suggest.open')}</ShellLink>
               <button type="button" className={`${SPECS_LINK} pointer-coarse:min-h-11`} onClick={close} data-skills-suggestion-close="">{t('specs.skills.home.suggest.notNow')}</button>
             </span>

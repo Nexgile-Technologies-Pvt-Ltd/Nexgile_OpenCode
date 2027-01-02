@@ -64,7 +64,7 @@ export function BehindNotice({ projectId, behind, onLook }: { projectId: string;
         {fresh > 0 && <>{t('specs.skills.behind.fresh', { count: fresh, shown: formatNumber(fresh, { locale }) })} </>}
         {t('specs.skills.behind.why')}
       </p>
-      <span className="flex flex-wrap gap-x-4">
+      <span className="flex flex-wrap gap-x-4 gap-y-2">
         <button type="button" className={`font-medium text-accent ${SPECS_LINK} pointer-coarse:min-h-11`} onClick={onLook} data-skills-behind-look="">{t('specs.skills.behind.title')}</button>
         <button type="button" className={`${SPECS_LINK} pointer-coarse:min-h-11`} onClick={notNow} data-skills-behind-close="">{t('specs.skills.home.suggest.notNow')}</button>
       </span>
