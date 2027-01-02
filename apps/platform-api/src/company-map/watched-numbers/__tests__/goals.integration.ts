@@ -267,7 +267,8 @@ describe('what the workspace tells of its goals', () => {
   test('the number means something else since its values began to count: the page says so until they count from now on', async () => {
     const { meaning } = (await asks()) as { meaning: string }
     await tells(goalOf(1, stands({ numbers: [numberOf('on-time', { meaning })] })))
-    expect(await goals(m.editor)).toMatchObject([{ isOther: false }])
+    await asks({ goal: goalOf(1, stands({ numbers: [numberOf('on-time', { meaning })] })) })
+    expect(await goals(m.editor)).toMatchObject([{ isOther: false, first: '90', value: '90' }])
     const before = (await m.map(m.editor, 'GET', '/entries/number/on-time')).content
     await m.change('number/on-time', { formula: '100 * count(state == "late") / count()' })
     try {
@@ -275,8 +276,12 @@ describe('what the workspace tells of its goals', () => {
       expect(now).toMatchObject({ value: '10' })
       expect(now.meaning).not.toBe(meaning)
       expect(await goals(m.editor)).toMatchObject([{ isOther: true }])
-      await tells(goalOf(2, stands({ numbers: [numberOf('on-time', { meaning: now.meaning })] })))
-      expect(await goals(m.editor)).toMatchObject([{ isOther: false }])
+      const second = goalOf(2, stands({ numbers: [numberOf('on-time', { meaning: now.meaning })] }))
+      await tells(second)
+      // what it began with meant something else: it begins with the first value from now on
+      expect(await goals(m.editor)).toMatchObject([{ isOther: false, first: null, value: null }])
+      await asks({ goal: second })
+      expect(await goals(m.editor)).toMatchObject([{ isOther: false, first: '10', value: '10' }])
     } finally {
       await m.map(m.editor, 'PUT', '/entries/number/on-time', { revision: (await m.map(m.editor, 'GET', '/entries/number/on-time')).revision, content: before })
       await m.approve('number/on-time')

@@ -46,7 +46,8 @@ somebody else makes it a question of that person.
   channel hears none of the old ones from the app. Such a value can stand in what the coordinator read before, so end the goal first when the channel must not hear it.
 
 **When the number means something else.** Somebody approves another formula, condition, unit or object in the map: from then on the values do not count, they stand beside the line, and the page
-says what changed. Look at the target. If it is still right, press **Count from now on**. Another name or a better description changes nothing.
+says what changed. Look at the target. If it is still right, press **Count from now on**. Another name or a better description changes nothing. What was
+measured before stays in the list, and it does not count any more: the goal begins anew with the first value of the new meaning.
 
 **When there is no answer.** A source that is away is asked again after 1, 5 and 15 minutes, and then the round goes on without a value. A missing value is never a zero, and reaches no goal.
 Three rounds in a row without one pause the goal, as with every other way to measure.

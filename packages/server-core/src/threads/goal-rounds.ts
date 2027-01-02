@@ -38,6 +38,7 @@ import {
   isOfTime,
   isOpenTry,
   lastValue,
+  notAfterCounting,
   measureWords,
   moneyPart,
   moreFor,
@@ -384,10 +385,7 @@ export class GoalRounds {
         next.stillSince = draft.rounds.at(-1)?.n ?? 0
         // What must stay is held against what it is now
         next.guards = next.guards.map(guard => ({ ...guard, from: last.guards?.find(({ name }) => name === guard.name)?.value ?? guard.from }))
-        for (const value of draft.values) {
-          if (value.commit === last.commit) value.not = undefined
-          else value.not ??= { why: 'other_measure' }
-        }
+        for (const value of draft.values) value.not = notAfterCounting(value, last, ids => namesOf(goal, ids))
       }
     })!
     const news = ({ pause: 'paused', resume: 'resumed', end: 'ended', count_from_now: 'counted', round_now: null } as const)[action]

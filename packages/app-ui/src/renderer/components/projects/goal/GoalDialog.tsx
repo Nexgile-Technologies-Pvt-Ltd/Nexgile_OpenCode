@@ -94,6 +94,9 @@ function GoalForm({ onOpenChange, workspaceId, projectId, projectSlug, state, go
   const isTouched = useRef(kept !== null)
   // Whoever closes the form in the middle of a measurement hears nothing more of it
   useEffect(() => () => { tries.current++ }, [])
+  // What can measure a goal may be another thing than when the page was read: the company map was switched on meanwhile
+  const { refresh } = state
+  useEffect(() => { void refresh() }, [refresh])
 
   const change = useCallback((patch: Partial<GoalDraft>) => {
     isTouched.current = true
