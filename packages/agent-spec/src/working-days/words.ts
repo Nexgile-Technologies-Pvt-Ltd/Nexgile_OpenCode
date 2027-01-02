@@ -43,7 +43,9 @@ export function whyNoWorkingDays(named: string | null, said: readonly SaidDays[]
 /** What a model is told of it before it writes a query. */
 export function tellWorkingDays(said: readonly SaidDays[] = []): string {
   const inLine = "For how much there is of something per working day divide by working_days(). It counts them in the time of each line, up to today: SELECT date_trunc('month', that_day) AS month, count(*) / working_days() AS per_day … GROUP BY 1. So a month with fewer of them does not look like a drop."
-  const write = `For a time in working days write working_days_between(first_day, last_day): from Friday to Monday it is 1, and the first day does not count. days_between counts Saturdays, Sundays and holidays too. ${inLine}`
+  // "the average invoice on working days" came as the sum of all invoices for each working day: 246.67 in place of 51.80 (#2564)
+  const onThem = `"On working days" is another question, and no number per working day: the average order on working days is avg(net) with weekday(that_day) ${said.length === 0 ? 'BETWEEN 1 AND 5' : 'and its days of the week'} in WHERE, and without working_days().`
+  const write = `For a time in working days write working_days_between(first_day, last_day): from Friday to Monday it is 1, and the first day does not count. days_between counts Saturdays, Sundays and holidays too. ${inLine} ${onThem}`
   const [first] = said
   if (first === undefined) return `${write} ${NOT_SAID}: Monday to Friday count, and no public holiday is left out.`
   if (daysCounted(said, null) !== null) return `${write} "${first.title}": ${sayWorkingDays(first)}.`
