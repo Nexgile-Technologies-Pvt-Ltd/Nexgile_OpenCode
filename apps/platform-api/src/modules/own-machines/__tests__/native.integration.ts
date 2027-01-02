@@ -165,7 +165,12 @@ describe.skipIf(skip !== null)(`the program on ${SYSTEM}`, () => {
       return now.state === state
     })
     async function openPage(): Promise<void> {
-      ;({ page, session } = await pageOf(m, admin(), id, join(disk, 'workspace')))
+      try {
+        ;({ page, session } = await pageOf(m, admin(), id, join(disk, 'workspace')))
+      } catch (err) {
+        console.log(said())
+        throw err
+      }
     }
     /** What a command says in the terminal of a person, run by the Bash that the agent's commands have. */
     async function bash(script: string, ms = 60_000): Promise<string> {
