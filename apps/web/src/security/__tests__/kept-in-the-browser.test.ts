@@ -37,6 +37,8 @@ const STAYS: Readonly<Record<string, string>> = {
   'push/runtime.ts': 'the number of this browser at the platform',
   'push/worker-language.ts': 'a language',
   'security/clear-browser-data.ts': 'clears it',
+  'security/left-organisation.ts': 'clears what is of one organisation',
+  'security/places.ts': 'the ids of the organisations that the person was in, to notice when one is gone',
   'settings/pages/people/asked.ts': 'which columns are shown',
   'shell/steady-storage.ts': 'hands the storage on',
   'shell/theme.ts': 'light or dark',
