@@ -1067,6 +1067,11 @@ export interface AgentEventUsage {
    */
   billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
   /**
+   * The part of `billedTokens` whose requests sent more than `inputTokensAbove`: some providers ask other prices for the
+   * whole of such a request, and a contract's prices follow them.
+   */
+  billedLong?: Array<{ inputTokensAbove: number; input: number; output: number; cacheRead: number; cacheWrite: number }>;
+  /**
    * Of a turn that goes on: counted from its requests at list prices, by a backend that reports `runningTotals` at the end of a
    * turn. The next totals correct it.
    */

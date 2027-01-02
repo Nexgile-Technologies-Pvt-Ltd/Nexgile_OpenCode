@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { atPriceNow, countAtPriceNow } from './billed-price.ts';
 import { createPortableFindTool } from './tools/find.ts';
 import { offerRipgrep } from './tools/ripgrep-path.ts';
 import { createFolderTool, createTextEditTool, createTextReadTool, createTextWriteTool, isWrittenByCommand, mayReplace, mayReplaceByCommand } from './tools/text-files.ts';
@@ -643,6 +644,7 @@ async function createAuthenticatedRuntime(): Promise<{
         modelsStore: new InMemoryModelsStore(),
       });
       hideBlockedProviders(modelRuntime, credentials);
+      countAtPriceNow(modelRuntime, () => initConfig?.providerOptions?.bedrock?.serviceTier);
       askForMoreOutput(modelRuntime, assumedOutputLimits, debugLog);
       keepSummariesShort(modelRuntime, roomOf, debugLog, () => (afterSummary.isFollowed() ? SAID_AGAIN_RULE : null), (model, { input, output, cacheRead, cacheWrite, cost }) => {
         if (input + output + cacheRead + cacheWrite > 0) send({ type: 'side_usage', model, tokens: { input, output, cacheRead, cacheWrite }, costUsd: cost.total, isOfTurn: true });
@@ -755,7 +757,8 @@ async function createMainSession(): Promise<AgentSession> {
   // What a search at the model's provider used is in no turn's usage: it is told like the other requests beside the turns
   const searchTool = createSearchTool(createLiveSearchProvider(() => initConfig, use => {
     const provider = initConfig && connectionPiProvider(initConfig);
-    const prices = provider ? modelRegistry.find(provider, use.model)?.cost : undefined;
+    const model = provider ? modelRegistry.find(provider, use.model) : undefined;
+    const prices = model && atPriceNow(model, undefined).cost;
     send({ type: 'side_usage', model: use.model, tokens: use.tokens, costUsd: searchCostUsd(use, prices) });
   }));
   const webFetchTool = createWebFetchTool(() =>
@@ -1402,7 +1405,7 @@ async function queryLlm(
   }
 
   // Usage of the last attempt (a model fallback starts a new one)
-  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'costUsd'> = {};
+  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'cached' | 'costUsd'> = {};
   const runQueryWithModel = async (modelId: string): Promise<string> => {
     usage = {};
     lifecycle.throwIfCancelled();
@@ -1509,6 +1512,7 @@ async function queryLlm(
           usage = {
             inputTokens: (usage.inputTokens ?? 0) + (msgUsage.input ?? 0),
             outputTokens: (usage.outputTokens ?? 0) + (msgUsage.output ?? 0),
+            ...(tokens.cacheRead + tokens.cacheWrite > 0 ? { cached: { read: tokens.cacheRead, write: tokens.cacheWrite } } : {}),
             costUsd: (usage.costUsd ?? 0) + (msgUsage.cost?.total ?? 0),
           };
         }

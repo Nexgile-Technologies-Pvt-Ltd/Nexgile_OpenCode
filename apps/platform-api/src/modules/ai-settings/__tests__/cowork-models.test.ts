@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
-import { askModel, chatModelNamed, chatModelsOf, ChatProblem, failureOf, offeredModels, onlyTo, type ChatAddress, type ChatModel } from '../cowork-models.ts'
+import { describe, expect, setSystemTime, test } from 'bun:test'
+import { askModel, chatModelNamed, chatModelsOf, ChatProblem, failureOf, offeredModels, onlyTo, pricedModel, type ChatAddress, type ChatModel } from '../cowork-models.ts'
 
 const at = (presetId: string, providerType = 'pi', baseUrl: string | null = null): ChatAddress => ({ presetId, providerType, baseUrl })
 const AZURE_ADDRESS = 'https://acme-ai.openai.azure.com/openai/v1'
@@ -225,6 +225,24 @@ describe('asking a model', () => {
     const unknown = await thinking(at('openai'), 'gpt-of-tomorrow')
     expect(unknown).toMatchObject({ model: 'gpt-of-tomorrow' })
     expect(unknown).not.toHaveProperty('reasoning')
+  })
+
+  test('costs what the provider asks at this hour and in this place, and what the organisation entered always', async () => {
+    const costOf = async (connection: ChatAddress, id: string, entered?: Parameters<typeof pricedModel>[2]) => {
+      const { asked } = pricedModel(chatModelsOf(connection), id, entered)!
+      return ((await ask(asked, wire(asked)('Ada', 'end'))).result as { usage: { cost: { total: number } } }).usage.cost.total * 1_000_000
+    }
+    try {
+      setSystemTime(new Date('2027-01-04T02:00:00Z'))
+      expect(await costOf(at('deepseek'), 'deepseek-flash')).toBeCloseTo(95 * 0.3 + 5 * 0.006 + 17 * 1.2, 6)
+      setSystemTime(new Date('2027-01-04T12:00:00Z'))
+      expect(await costOf(at('deepseek'), 'deepseek-flash')).toBeCloseTo((95 * 0.3 + 5 * 0.006 + 17 * 1.2) / 2, 6)
+      expect(await costOf(at('deepseek'), 'deepseek-flash', { inputPrice: 1, outputPrice: 1 })).toBeCloseTo(95 + 17 + 5 * (0.006 / 0.3), 6)
+      const world = await costOf(at('openai'), 'gpt-6.2-sol')
+      expect(await costOf(at('openai-eu'), 'gpt-6.2-sol')).toBeCloseTo(world * 1.1, 6)
+    } finally {
+      setSystemTime()
+    }
   })
 
   test('a key never goes to another address', async () => {

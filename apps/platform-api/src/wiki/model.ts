@@ -12,6 +12,7 @@ import { throughOutage, type OrgTx } from '@nexgile/db'
 import type { SpendWork, WikiProblem } from '@nexgile/platform-client'
 import type { AppDeps } from '../http/deps.ts'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
+import { costOfCall, mostOfCall, type ListCost } from '@nexgile/shared/config/list-prices'
 import { ownTexts } from '../modules/message-rules/own-texts.ts'
 import { type AskedFor, modelsAllowedFor } from '../modules/rule-sets/hold.ts'
 import { apiKeyOf, chatConnection, holdMoney, recordTokens } from '../modules/ai-settings/cowork.ts'
@@ -59,7 +60,7 @@ export interface WikiModels {
 }
 
 /** For a model whose price is not known, so that a limit of money holds for it too: dollars for a million tokens, as the larger models cost. */
-const UNKNOWN_PRICE = { input: 5, output: 25 } as const
+const UNKNOWN_PRICE: ListCost = { input: 5, output: 25, cacheRead: 5, cacheWrite: 5 }
 /** Bytes of a token at the least: code with many signs and numbers has about this much. */
 const BYTES_OF_A_TOKEN = 2.5
 const LONGEST_MS = 300_000
@@ -74,12 +75,11 @@ export interface Priced {
   asked: ChatModel
   priced: boolean
 }
-const priceOf = ({ asked, priced }: Priced): { input: number; output: number } => (priced ? asked.cost : UNKNOWN_PRICE)
+const priceOf = ({ asked, priced }: Priced): ListCost => (priced ? asked.cost : UNKNOWN_PRICE)
 
 function usdOf(model: Priced, usage: ChatReply['usage']): number {
   if (model.priced && usage.cost.total > 0) return usage.cost.total
-  const price = priceOf(model)
-  return ((usage.input + usage.cacheRead + usage.cacheWrite) * price.input + usage.output * price.output) / 1_000_000
+  return costOfCall(priceOf(model), usage)
 }
 
 /** What the questions are for: the kind of work in the budgets, the name in the use of AI, and the made-up model that answers them in the local stack. */
@@ -171,8 +171,9 @@ export interface HowAsked {
 export function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
   const { asked } = model
   const price = priceOf(model)
-  const certainUsd = ({ instructions, message }: Question) => ((tokensOf(instructions) + tokensOf(message) + 100) * price.input) / 1_000_000
-  const mostUsd = (question: Question, maxTokens: number) => certainUsd(question) + (Math.min(maxTokens, asked.maxTokens) * price.output) / 1_000_000
+  const reach = (question: Question, written: number) => mostOfCall(price, tokensOf(question.instructions) + tokensOf(question.message) + 100, written)
+  const certainUsd = (question: Question) => reach(question, 0)
+  const mostUsd = (question: Question, maxTokens: number) => reach(question, Math.min(maxTokens, asked.maxTokens))
   return {
     name,
     mostUsd,
@@ -185,7 +186,7 @@ export function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
         const counted = usage.input + usage.cacheRead + usage.cacheWrite + usage.output > 0
         const tokensIn = counted ? usage.input + usage.cacheRead + usage.cacheWrite : tokensOf(instructions) + tokensOf(message)
         const tokensOut = counted ? usage.output : tokensOf(text)
-        const usd = counted ? usdOf(model, usage) : (tokensIn * price.input + tokensOut * price.output) / 1_000_000
+        const usd = counted ? usdOf(model, usage) : costOfCall(price, { input: tokensIn, output: tokensOut, cacheRead: 0, cacheWrite: 0 })
         await how.counted(counted ? usage : { ...usage, input: tokensIn, output: tokensOut }, usd, purseId)
         return { text, usd, tokensIn, tokensOut, isCut }
       }
@@ -207,7 +208,7 @@ export function modelOf(model: Priced, name: string, how: HowAsked): WikiModel {
         if (isRefused) await how.counted(NOTHING_USED, 0, purseId)
         else if (problem?.usage) usd = (await answerOf(problem.usage, true)).usd
         else {
-          usd = text === '' ? 0 : (tokensOf(message) * price.input + tokensOf(text) * price.output) / 1_000_000
+          usd = text === '' ? 0 : costOfCall(price, { input: tokensOf(message), output: tokensOf(text), cacheRead: 0, cacheWrite: 0 })
           await how.counted(null, usd, purseId)
         }
         throw new ModelRefused(problem ? PROBLEMS[problem.code] : 'busy', !problem || PASSING.has(problem.code), usd)

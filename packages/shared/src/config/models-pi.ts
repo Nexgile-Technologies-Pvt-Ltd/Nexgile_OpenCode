@@ -16,6 +16,7 @@
 import { getProviders, getModels } from '@earendil-works/pi-ai/compat';
 import type { Model, Api } from '@earendil-works/pi-ai';
 import type { ModelDefinition } from './models.ts';
+import { rightCost } from './list-prices.ts';
 import { withCatalogAdditions } from './pi-catalog-additions.ts';
 import { fromPiProviderId, toPiProviderId } from './pi-provider-ids.ts';
 import { isModelExcludedInEdition, isProviderExcludedInEdition } from './taa.ts';
@@ -25,12 +26,34 @@ import { isModelExcludedInEdition, isProviderExcludedInEdition } from './taa.ts'
 // ============================================
 
 /**
- * A provider's models: the Pi SDK catalog plus what it does not list yet (pi-catalog-additions.ts).
+ * A provider's models: the Pi SDK catalog plus what it does not list yet (pi-catalog-additions.ts), at the prices of the
+ * provider's own page where the catalog has others (list-prices.ts).
  * Takes Craft's provider id or Pi's; throws or returns nothing for an unknown provider, as `getModels`.
  */
 export function getPiCatalogModels(provider: string): Model<Api>[] {
   const piProvider = toPiProviderId(provider);
-  return withCatalogAdditions(piProvider, getModels(piProvider as Parameters<typeof getModels>[0]) as Model<Api>[]);
+  const listed = getModels(piProvider as Parameters<typeof getModels>[0]) as Model<Api>[];
+  return withCatalogAdditions(piProvider, listed.map(m => {
+    const cost = rightCost(piProvider, m.id, m.cost);
+    return cost === m.cost ? m : { ...m, cost };
+  }));
+}
+
+const costs = new Map<string, ReadonlyMap<string, Model<Api>['cost']>>();
+/** What the list says that a model costs at its provider (Craft's id or Pi's), by its name there; undefined when nobody lists it. */
+export function listCostOf(provider: string | undefined, model: string | undefined): Model<Api>['cost'] | undefined {
+  if (!provider || !model) return undefined;
+  let known = costs.get(provider);
+  if (!known) {
+    let models: Model<Api>[] = [];
+    try {
+      models = getPiCatalogModels(provider) ?? [];
+    } catch {
+      // no provider of the catalog
+    }
+    costs.set(provider, known = new Map(models.map(m => [m.id, m.cost])));
+  }
+  return known.get(model.replace(/^pi\//, ''));
 }
 
 /**

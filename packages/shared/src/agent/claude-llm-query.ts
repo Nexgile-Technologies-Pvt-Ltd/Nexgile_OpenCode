@@ -43,7 +43,7 @@ export async function consumeLlmQueryMessages(
   let text = '';
   let structuredOutput: unknown = undefined;
   let warning: string | undefined;
-  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'costUsd'> = {};
+  let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'cached' | 'costUsd'> = {};
 
   try {
     for await (const msg of iter) {
@@ -66,6 +66,8 @@ export async function consumeLlmQueryMessages(
         usage = {
           ...(typeof resultMsg.usage?.input_tokens === 'number' ? { inputTokens: resultMsg.usage.input_tokens } : {}),
           ...(typeof resultMsg.usage?.output_tokens === 'number' ? { outputTokens: resultMsg.usage.output_tokens } : {}),
+          ...(resultMsg.usage?.cache_read_input_tokens || resultMsg.usage?.cache_creation_input_tokens
+            ? { cached: { read: resultMsg.usage.cache_read_input_tokens ?? 0, write: resultMsg.usage.cache_creation_input_tokens ?? 0 } } : {}),
           ...(typeof resultMsg.total_cost_usd === 'number' ? { costUsd: resultMsg.total_cost_usd } : {}),
         };
         if (resultMsg.subtype === 'success') {

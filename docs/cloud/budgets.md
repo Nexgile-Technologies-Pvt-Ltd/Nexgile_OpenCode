@@ -111,6 +111,26 @@ tokens). The cost is worked out when the model is used, with the price of that m
 changes nothing before noon. **A model without a known price** counts as 0 dollars and is named on the page, with the way
 to enter its price. At the end of a budget a model whose price is known to be 0 goes on; one without a price does not.
 
+A provider's page says more than one number for a model. All of this is counted, in workspaces, in the chat without a
+workspace and in the Wiki (`packages/shared/src/config/list-prices.ts`, held against the pages on 2 January 2027):
+
+| What | How it counts |
+| --- | --- |
+| A long question | Above the length that the provider names, the whole call costs more: Claude Haiku 5.5 five times as much above 100,000 tokens, others twice as much above 200,000 or 272,000. What was read from the cache counts to the length. What is held before the call is counted with the higher price when the question can be that long |
+| Kept in the cache for an hour | twice the price of the input at Anthropic, in place of 1.25 times for five minutes |
+| The hour | DeepSeek takes half outside of Monday to Friday, 01:00 to 04:00 and 06:00 to 10:00 UTC. The hour in which the call goes out counts |
+| The place | 10 % more where a provider keeps the data in a part of the world (OpenAI, Google, Claude at Google), and the prices of the region at Amazon Bedrock |
+| How fast | the prices of the speed that the answer says that it had (`priority`, `flex`, `fast`) |
+| What the provider says itself | OpenRouter says with each answer what it charged; that amount counts, also for a model that no list has |
+| Another model answered | the price of the one that answered, where a list has it |
+
+**A price that the organisation enters stands before all of these**, at every hour and in every place, because it is what
+the contract says. Only for a long question and for one hour in the cache it goes up as the list does.
+
+What nobody can know from here, so that the bill can differ: a discount for a whole account, taxes, the public holidays
+of China (DeepSeek takes half on them too), and a region of Azure whose prices are not the usual ones. For those, enter
+the prices of the contract.
+
 **What was used before the switch was on** is copied once, two months back, from the page of the use. It is known for the
 organisation and the person, not for each kind of work: it counts as `other`.
 

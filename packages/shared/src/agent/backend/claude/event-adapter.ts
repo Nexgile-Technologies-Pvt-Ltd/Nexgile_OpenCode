@@ -689,6 +689,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
         cacheRead: msg.usage.cache_read_input_tokens ?? 0,
         cacheWrite: msg.usage.cache_creation_input_tokens ?? 0,
       },
+      ...this.soFar.long(),
     };
 
     if (this.manualCompactionRequested) {

@@ -8,10 +8,10 @@
  */
 
 import { createBackendFromConnection, resolveSessionConnection } from '@nexgile/shared/agent/backend'
-import { NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS, type LLMQueryOptions } from '@nexgile/shared/agent'
+import { NO_ANSWER_WITHIN_LIMIT, SIDE_REQUEST_MAX_TOKENS, type LLMQueryOptions, type LLMQueryResult } from '@nexgile/shared/agent'
 import { modelBeside, withoutAutoModel } from '@nexgile/shared/agent/model-router'
 import { getActiveWorkspace, getAllowedConnectionModel, getDefaultModelsForConnection, getHookModel, getHookProfile, getLlmConnection, getUtilityModel, getWorkspaces, type LlmConnection } from '@nexgile/shared/config'
-import { modelPricesOf, priceBilledTokens } from '@nexgile/shared/config/profile-settings'
+import { answerCostUsd } from './answer-cost'
 import type { HookProfileRequest } from '@nexgile/shared/hooks/profile-asker'
 import type { RunModel } from '@nexgile/shared/threads/run-models'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
@@ -120,13 +120,6 @@ function defaultModelOf(managed: ManagedSession): string | undefined {
 
 const connectionOf = (managed: ManagedSession) => resolveSessionConnection(managed.llmConnection, loadWorkspaceConfig(managed.workspace.rootPath)?.defaults?.defaultLlmConnection)
 
-type Answered = Awaited<ReturnType<AgentInstance['queryLlm']>>
-/** What an answer cost: by the prices of its connection where it has some. */
-function costOf(result: Answered, connection: LlmConnection | null | undefined, model: string | undefined): number {
-  const prices = modelPricesOf(connection, model)
-  return prices ? priceBilledTokens({ input: result.inputTokens ?? 0, output: result.outputTokens ?? 0, cacheRead: 0, cacheWrite: 0 }, prices) : result.costUsd ?? 0
-}
-
 /** CWK-3: a request of whoever checks the session's work. Settings' model for hooks does not count: it is a small one, and nobody chose it for this. */
 async function askNamedModel(managed: ManagedSession, request: SessionModelRequest, which: NonNullable<SessionModelRequest['model']>): Promise<string> {
   const connection = connectionOf(managed)
@@ -136,7 +129,7 @@ async function askNamedModel(managed: ManagedSession, request: SessionModelReque
     if (!target) throw new Error(`The connection "${which.connection}" no longer exists`)
     sessionLog.info(`[${purpose}] Session ${managed.id}: asks ${which.model} of ${which.connection}`)
     const result = await askOnConnection(target, which.model, { ...request, purpose, workspace: managed.workspace })
-    request.onCost?.(costOf(result, target, which.model), which.model)
+    request.onCost?.(answerCostUsd(result, target, which.model), which.model)
     return result.text
   }
   const mini = await acquireSessionMiniAgent(managed, purpose)
@@ -154,7 +147,7 @@ async function askNamedModel(managed: ManagedSession, request: SessionModelReque
       { prompt: request.prompt, systemPrompt: request.systemPrompt, ...(model ? { model } : {}), maxTokens: request.maxTokens ?? SIDE_REQUEST_MAX_TOKENS },
       queryOptions(request),
     )
-    request.onCost?.(costOf(result, connection, model), model)
+    request.onCost?.(answerCostUsd(result, connection, model), model)
     return result.text
   } finally {
     mini.release()
@@ -166,7 +159,7 @@ async function askOnConnection(
   connection: LlmConnection,
   model: string | undefined,
   request: AskOptions & { systemPrompt: string; prompt: string; maxTokens?: number; purpose: string; workspace: ManagedSession['workspace'] },
-): Promise<Answered> {
+): Promise<LLMQueryResult> {
   const { workspace } = request
   const mainModel = connection.defaultModel ?? model
   const agent = createBackendFromConnection(connection.slug, {

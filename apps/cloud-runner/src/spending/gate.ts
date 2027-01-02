@@ -18,7 +18,7 @@ import type { BudgetEnd } from '@nexgile/platform-client'
 import { SPEND_MICROUSD_MAX, SPEND_PURSES_MAX, type RunnerSpendPurse, type RunnerSpendRequest, type RunnerSpendResponse, type RunnerSpendState } from '@nexgile/platform-client/internal'
 import { agentOf, costOfUse, NO_TOKENS, type KeptUse, type Replaces, type SpendBook, type Who } from './book.ts'
 import type { UsedTokens } from './measure.ts'
-import { costOf, mostOf, type KnownPrice } from './prices.ts'
+import { costOf, costOfAnswer, mostOf, type KnownPrice } from './prices.ts'
 
 /** What a purse holds and does not need goes back after this long without a call. */
 export const IDLE_MS = 15_000
@@ -44,6 +44,8 @@ export interface CallOf {
   agent: string
   model: string
   price: KnownPrice | null
+  /** What another model costs at the same connection: a provider can answer with one that was not asked for. */
+  priceOfAnother?: (model: string) => KnownPrice | null
   inputTokens: number
   /** Null: the request does not say. */
   outputTokens: number | null
@@ -230,7 +232,7 @@ export class SpendGate {
     }
     const certain: UsedTokens = { ...NO_TOKENS, input: call.inputTokens }
     const use: Omit<KeptUse, 'models'> = { ...who, purse: purse?.id ?? null, sessionId, connectionKind: call.connectionKind }
-    this.o.book.begin(id, { agent: call.agent, model: call.model, tokens: certain, cost: call.price ? costOf(call.price, certain) : 0, priced: call.price !== null, use })
+    this.o.book.begin(id, { agent: call.agent, model: call.model, tokens: certain, cost: costOf(call.price, certain), priced: call.price !== null, use })
     let isOver = false
     return {
       state: 'go',
@@ -238,8 +240,8 @@ export class SpendGate {
         done: (used) => {
           if (isOver) return
           isOver = true
-          const cost = used && call.price ? costOf(call.price, used) : 0
-          this.o.book.end(id, used && { tokens: used, cost, priced: call.price !== null })
+          const { cost, priced } = used ? costOfAnswer(call, used) : { cost: 0, priced: false }
+          this.o.book.end(id, used && { tokens: used, cost, priced })
           this.lastUseAt.set(call.agent, this.now())
           if (used) this.dearest.set(call.agent, [...(this.dearest.get(call.agent) ?? []), cost].slice(-LAST_CALLS))
           if (purse) {

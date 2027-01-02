@@ -20,6 +20,8 @@ import type {
 } from '@earendil-works/pi-coding-agent';
 import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi-ai';
 import { isContextOverflow, isRetryableAssistantError } from '@earendil-works/pi-ai';
+import { BilledTokens } from '../../../config/list-prices.ts';
+import { listCostOf } from '../../../config/models-pi.ts';
 import { BaseEventAdapter } from '../base-event-adapter.ts';
 import { ModelPulse } from '../model-pulse.ts';
 import { PI_TOOL_NAME_MAP } from './constants.ts';
@@ -156,7 +158,7 @@ export class PiEventAdapter extends BaseEventAdapter {
       cacheCreationTokens: this.lastUsage?.cacheWrite ?? 0,
       costUsd: this.turnCostUsd,
       contextWindow: this.contextWindow,
-      billedTokens: { ...this.turnBilled },
+      ...this.turnBilled.toUsage(),
     };
   }
 
@@ -168,11 +170,11 @@ export class PiEventAdapter extends BaseEventAdapter {
    * Counts a summary of this chat with the turn that goes on with it. The engine reports it beside its messages, and for a
    * thread with long files it was a third of what the thread cost: no limit and no budget knew of it (#2305).
    */
-  addToTurn(tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }, costUsd: number): CraftAgentEvent {
+  addToTurn(tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }, costUsd: number, model?: string): CraftAgentEvent {
     this.hasSummaryInTurn = true;
     this.turnSummaryOutputTokens += tokens.output || 0;
     this.turnCostUsd += costUsd;
-    for (const kind of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) this.turnBilled[kind] += tokens[kind] || 0;
+    this.turnBilled.add(tokens, listCostOf(this.listProvider, model));
     return { type: 'usage_update', usage: { inputTokens: this.chatTokens(), contextWindow: this.contextWindow }, turn: this.turnUsage() };
   }
 
@@ -216,7 +218,9 @@ export class PiEventAdapter extends BaseEventAdapter {
   private hasSummaryInTurn = false;
   private turnSummaryOutputTokens = 0;
   /** Billed tokens of the turn's requests, for a profile's custom prices (PRV-04). */
-  private turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  private readonly turnBilled = new BilledTokens();
+  /** Whose list says what the model costs, as the last answer named it. */
+  private listProvider: string | undefined;
 
   // ============================================================
   // Overflow-recovery state machine
@@ -459,7 +463,7 @@ export class PiEventAdapter extends BaseEventAdapter {
     this.turnCostUsd = 0;
     this.hasSummaryInTurn = false;
     this.turnSummaryOutputTokens = 0;
-    this.turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    this.turnBilled.clear();
     this.turnShowedSomething = false;
     this.pulse.reset();
     this.turnAborted = false;
@@ -657,7 +661,7 @@ export class PiEventAdapter extends BaseEventAdapter {
       case 'message_end': {
         // Pi SDK emits message_end for ALL messages (user, assistant, toolResult).
         // Only process assistant messages — skip user prompts and tool results.
-        const msg = event.message as { role?: string; stopReason?: string; errorMessage?: string; usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; totalTokens: number; cost: { total: number } }; id?: string } | undefined;
+        const msg = event.message as { role?: string; provider?: string; model?: string; stopReason?: string; errorMessage?: string; usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; totalTokens: number; cost: { total: number } }; id?: string } | undefined;
         // SDK message id, set by pi-agent-server when forwarding the event.
         // SessionManager uses this to correlate the follow-up `pi_turn_anchor`
         // event to the Craft assistant message created here (#782).
@@ -747,10 +751,8 @@ export class PiEventAdapter extends BaseEventAdapter {
           this.lastUsage = msg.usage;
           this.turnOutputTokens += msg.usage.output || 0;
           this.turnCostUsd += msg.usage.cost?.total || 0;
-          this.turnBilled.input += msg.usage.input || 0;
-          this.turnBilled.output += msg.usage.output || 0;
-          this.turnBilled.cacheRead += msg.usage.cacheRead || 0;
-          this.turnBilled.cacheWrite += msg.usage.cacheWrite || 0;
+          this.listProvider = msg.provider ?? this.listProvider;
+          this.turnBilled.add(msg.usage, listCostOf(msg.provider, msg.model));
           const inputTokens = msg.usage.input + (msg.usage.cacheRead || 0);
           yield {
             type: 'usage_update',

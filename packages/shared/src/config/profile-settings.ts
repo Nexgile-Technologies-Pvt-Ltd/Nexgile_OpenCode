@@ -10,6 +10,7 @@
  * rules the server applies.
  */
 
+import { costOfCall, factorOfPlace, type CallTokens, type LongInputRates, type LongInputTokens } from './list-prices.ts';
 import type { TokenPrices } from './model-prices.ts';
 import { normalizeThinkingLevel, type ThinkingLevel } from '../agent/thinking-levels.ts';
 
@@ -60,6 +61,8 @@ export interface ProfileModelPrices {
   output: number;
   cacheReads: number;
   cacheWrites: number;
+  /** A contract's prices for the whole of a request that sends more than `inputTokensAbove` (`model-prices.ts`). */
+  long?: LongInputRates[];
 }
 
 /**
@@ -90,18 +93,34 @@ export function modelPricesOf(
   const own = profileModelPrices(connection?.modelSettings);
   if (own) return own;
   const contract = model ? connection?.modelPrices?.[model.replace(/^pi\//, '')] : undefined;
-  return contract && { input: contract.input, output: contract.output, cacheReads: contract.cacheRead, cacheWrites: contract.cacheWrite };
+  return contract && { input: contract.input, output: contract.output, cacheReads: contract.cacheRead, cacheWrites: contract.cacheWrite, ...(contract.tiers ? { long: contract.tiers } : {}) };
 }
 
-/** The cost in USD of the tokens a turn was billed for, at the profile's prices. */
-export function priceBilledTokens(
-  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number },
-  prices: ProfileModelPrices,
-): number {
-  return (tokens.input * prices.input
-    + tokens.output * prices.output
-    + tokens.cacheRead * prices.cacheReads
-    + tokens.cacheWrite * prices.cacheWrites) / 1_000_000;
+/**
+ * How many times as much a connection's requests cost as the Claude engine says: it counts at Anthropic's own list, and Google
+ * asks a tenth more for a request that stays in a region. The Pi engine is told the place, and counts with it.
+ */
+export function claudeCostFactor(connection: { vertex?: { family: string; region: string } } | null | undefined): number {
+  const vertex = connection?.vertex;
+  return vertex?.family === 'claude' ? factorOfPlace('google-vertex', 'claude', vertex.region?.trim()) : 1;
+}
+
+/**
+ * The cost in USD of the tokens a turn was billed for, at the profile's prices. `long`: the part of them that belongs to
+ * requests so long that the provider asks other prices for the whole of them.
+ */
+export function priceBilledTokens(tokens: CallTokens, prices: ProfileModelPrices, long: readonly LongInputTokens[] = []): number {
+  const usual = { input: prices.input, output: prices.output, cacheRead: prices.cacheReads, cacheWrite: prices.cacheWrites };
+  const beyond = (part: LongInputTokens): number => {
+    const tier = prices.long?.find(one => one.inputTokensAbove === part.inputTokensAbove);
+    return tier ? costOfCall({ ...tier }, part) - costOfCall(usual, part) : 0;
+  };
+  return long.reduce((usd, part) => usd + beyond(part), costOfCall(usual, tokens));
+}
+
+/** The cost in USD of one request at the profile's prices. */
+export function priceOneRequest(tokens: CallTokens, prices: ProfileModelPrices): number {
+  return costOfCall({ input: prices.input, output: prices.output, cacheRead: prices.cacheReads, cacheWrite: prices.cacheWrites, ...(prices.long ? { tiers: prices.long } : {}) }, tokens);
 }
 
 const NUMBER_FIELDS = ['maxTokens', 'contextWindow', 'inputPrice', 'outputPrice', 'cacheReadsPrice', 'cacheWritesPrice'] as const;
