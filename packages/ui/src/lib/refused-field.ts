@@ -24,7 +24,7 @@ const LOCKED_MS = 5_000
 /** So long the words stand in the place that is read out: whoever reads the page line by line finds them once, under their field. */
 const SAID_MS = 1_000
 /** What names the words of a fault under a field, beside its hint. */
-const FAULT_ID = /-(?:error|problem|fault|wrong|refused|missing|invalid|trouble)$/
+export const FAULT_ID = /-(?:error|problem|fault|wrong|refused|missing|invalid|trouble)$/
 
 /** Safari before 17.4 does not know `checkVisibility`. */
 const isSeen = (one: HTMLElement): boolean => one.checkVisibility?.({ visibilityProperty: true }) ?? one.getClientRects().length > 0

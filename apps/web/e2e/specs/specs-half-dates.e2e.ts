@@ -3,6 +3,9 @@
  * their day without a word. Typed part by part with the keys, as a person does: `fill` puts a whole day there at once.
  */
 import type { Locator, Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { openPanel } from './support/side-panel.ts'
+import { editorSpec, openDocument } from './support/spec-editor.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const KEY = 'SHOP'
@@ -110,4 +113,58 @@ test('fields that save when they are left keep the stored day: a phase, the tabl
   await openShown(page, team, specsPaths.item(team.orgSlug, KEY, item.key), open)
   await open.click()
   await keeps(page.locator('[data-item-field-row="dueDate"] input[type="date"]'), '2027-01-20')
+})
+
+test('buttons that save beside the one of the form keep the day as well: "Freeze now", "Save and next", and an older version by hand', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const client = clientOf(team)
+  const target = await editorSpec(team, {})
+  const { page } = team.owner
+  const sent: string[] = []
+  page.on('request', (request) => { if (['POST', 'PATCH'].includes(request.method()) && /\/(?:spec-releases|demands|past-versions)\b/.test(new URL(request.url()).pathname)) sent.push(`${request.method()} ${new URL(request.url()).pathname}`) })
+  const refused = async (field: Locator, button: Locator) => {
+    await typeDay(page, field, '0231')
+    await button.click()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveAccessibleDescription(new RegExp(SAYS))
+    // one sentence, also where the form asks for a day itself
+    await expect(field.locator('xpath=..').locator('.text-destructive:visible')).toHaveText([SAYS])
+    expect(sent).toEqual([])
+  }
+
+  const fresh = page.locator('[data-release-new]')
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/releases`, fresh)
+  await fresh.click()
+  await page.locator('[data-release-name-input]').fill('Spring')
+  await refused(page.locator('[data-release-date-input]'), page.locator('[data-release-freeze-now]'))
+
+  const params = { orgId: team.orgId, projectId: target.project.id }
+  // without a file, which a contract needs to begin with
+  const list = await client.call('specs.demandLists.create', { params, body: { name: 'Contract with the shop', kind: 'regulation', fileIds: [] } }, { idempotencyKey: randomUUID() })
+  await client.call('specs.demandLists.update', { params: { ...params, listId: list.id }, body: { kind: 'contract', revision: list.revision } })
+  for (const number of ['1.1', '1.2']) {
+    await client.call('specs.demands.create', { params: { ...params, listId: list.id }, body: { text: `The shop keeps goods for ${number} days.`, number, title: null, kind: 'must', sectionId: null } }, { idempotencyKey: randomUUID() })
+  }
+  const demand = page.locator('[data-demand-open]').first()
+  await openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/demands?list=${list.id}`, demand)
+  await demand.click()
+  const due = page.locator('[data-demand-field="due"]')
+  await refused(due, page.locator('[data-demand-save-next]'))
+  await typeDay(page, due, '02282027')
+  await page.locator('[data-demand-save-next]').click()
+  await expect.poll(() => sent.splice(0)).toHaveLength(1)
+
+  await openDocument(page, team, target, 'requirements')
+  await openPanel(page, 'history')
+  await page.locator('[data-past-versions-open]').click()
+  await page.locator('[data-past-way="hand"]').check()
+  const hand = page.locator('[data-past-hand]')
+  await hand.locator('[data-past-field="version"]').fill('1.0')
+  await hand.locator('[data-past-field="datedOn"]').fill('2022-11-02')
+  await hand.locator('[data-past-hand-url]').fill('https://wiki.example.test/refunds?version=3')
+  const approved = hand.locator('[data-past-field="approvedOn"]')
+  await refused(approved, hand.locator('[data-past-hand-add]'))
+  await typeDay(page, approved, '02282023')
+  await hand.locator('[data-past-hand-add]').click()
+  await expect(page.locator('[data-past-versions-said]')).toHaveText('1 entry taken over.')
 })

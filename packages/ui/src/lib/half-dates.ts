@@ -7,6 +7,8 @@
  * emptied field is empty, and is sent as ever. Holds for every `<input>` for a day, a time or both in a `<form>`. A field without a form says it when it is
  * left, and what saves it asks `saysHalfDate` first.
  */
+import { FAULT_ID } from './refused-field'
+
 const DATES = ['date', 'time', 'datetime-local']
 
 /** What the field asks for: a day, a time of the day, or both. */
@@ -19,12 +21,21 @@ function halfDateOf(field: HTMLInputElement): HalfDate | null {
   return !isHalf ? null : field.type === 'date' ? 'day' : field.type === 'time' ? 'time' : 'both'
 }
 
+const CLOSED = 'details:not([open])'
+const isSeen = (one: Element): boolean => one.checkVisibility?.({ visibilityProperty: true }) ?? one.getClientRects().length > 0
+/** Somebody folded the part with the field away after typing. `mark` unfolds it. */
+const isFolded = (one: Element): boolean => {
+  const fold = one.closest(CLOSED)
+  return fold !== null && isSeen(fold)
+}
 /** Whoever cannot write in a field, or does not see it, can do nothing about it. */
 const counts = (one: Element): one is HTMLInputElement =>
-  one instanceof HTMLInputElement && one.willValidate && halfDateOf(one) !== null && (one.checkVisibility?.({ visibilityProperty: true }) ?? one.getClientRects().length > 0)
+  one instanceof HTMLInputElement && one.willValidate && halfDateOf(one) !== null && (isSeen(one) || isFolded(one))
 
 const canSend = (form: HTMLFormElement | null): boolean =>
   form !== null && ![...form.elements].some((one) => one instanceof HTMLButtonElement && one.type === 'submit' && one.matches(':disabled, [aria-disabled="true"]'))
+
+const describedBy = (field: Element): string[] => (field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id !== '')
 
 /** The sentence below a field, and what gives the field back as it was. */
 const said = new WeakMap<HTMLInputElement, () => void>()
@@ -40,6 +51,7 @@ function mark(field: HTMLInputElement): void {
   const what = halfDateOf(field)
   const parent = field.parentElement
   if (what === null || !parent) return
+  for (let fold = field.closest<HTMLDetailsElement>(CLOSED); fold; fold = field.closest<HTMLDetailsElement>(CLOSED)) fold.open = true
   const words = document.createElement('p')
   words.id = `half-date-${++last}-fault`
   words.dataset.halfDate = what
@@ -64,7 +76,20 @@ function mark(field: HTMLInputElement): void {
   }
 
   let isOurs = field.getAttribute('aria-invalid') !== 'true'
-  const describe = () => field.setAttribute('aria-describedby', [...(field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id !== '' && id !== words.id), words.id].join(' '))
+  // The form has an empty text in its hands and says so below the field too: "Choose a day", or of a 31 February that it may not lie in the future. Only ours fits
+  let theirs: string[] = []
+  const silenced = new Set<HTMLElement>()
+  const describe = (): void => {
+    const ids = describedBy(field).filter((id) => id !== words.id)
+    theirs = ids.filter((id) => FAULT_ID.test(id))
+    for (const id of theirs) {
+      const line = document.getElementById(id)
+      if (!line) continue
+      silenced.add(line)
+      line.style.display = 'none'
+    }
+    field.setAttribute('aria-describedby', [...ids.filter((id) => !theirs.includes(id)), words.id].join(' '))
+  }
   describe()
   field.setAttribute('aria-invalid', 'true')
   field.style.borderColor = 'var(--destructive)'
@@ -86,7 +111,8 @@ function mark(field: HTMLInputElement): void {
     words.remove()
     field.style.borderColor = ''
     if (isOurs) field.removeAttribute('aria-invalid')
-    const ids = (field.getAttribute('aria-describedby') ?? '').split(/\s+/).filter((id) => id !== '' && id !== words.id)
+    for (const line of silenced) line.style.display = ''
+    const ids = [...describedBy(field).filter((id) => id !== words.id), ...theirs.filter((id) => document.getElementById(id))]
     if (ids.length > 0) field.setAttribute('aria-describedby', ids.join(' '))
     else field.removeAttribute('aria-describedby')
   }
@@ -140,6 +166,12 @@ export function installHalfDates(words: (what: HalfDate) => string, classNames =
     // the page does not hear of it; who listens at the window does, such as what leads the keyboard to the field
     event.stopPropagation()
     wrong.forEach(mark)
+  }, { capture: true, signal })
+  // A form that the browser looks at first (no `noValidate`) is held back before anybody hears "submit": in a small window, in the browser's words, gone after some seconds
+  window.addEventListener('invalid', (event) => {
+    if (!(event.target instanceof HTMLInputElement) || !counts(event.target)) return
+    event.preventDefault()
+    mark(event.target)
   }, { capture: true, signal })
   // the sentence goes once the day is whole or the field is empty. To empty it part by part is no `input` for the browser, but it is a key
   for (const sign of ['input', 'change', 'keyup', 'focusout'] as const) {

@@ -10,6 +10,7 @@ import type { GroupsOn, NewPartsGroup } from '@nexgile/agent-spec/new-parts'
 import type { Json, StepPath } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { CompanyMapKind, StudioAsked } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { formatList } from '../../format'
 import { useLate } from '../../shell/late-code'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -254,7 +255,8 @@ export function EntryForm({ kind, id, was, first, names, sources, busy, calls, t
   })
 
   const save = (approve: boolean) => {
-    if (busy) return
+    // "Save and approve" does not send the form, which would ask by itself
+    if (busy || saysHalfDate(form.current)) return
     const next = read()
     if (next === null) return
     if (textOf(next.title).trim() === '') {

@@ -2,6 +2,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
 import type { StudioAsked } from '@nexgile/platform-client'
+import { saysHalfDate } from '@nexgile/ui/half-dates'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { hasPlace, placeWords, valueGroups, withNewValues, type EntryValue, type NewValue, type UnsavedChange, type ValuePath } from './change-values'
 import { fieldLabel } from './entry-words'
@@ -120,6 +121,8 @@ export function ChangeForm({ entry, busy, first, about = null, asked, calls, isO
     if (next) write({ whole: next, values: [], text: null })
   }
   const save = (approve: boolean) => {
+    // "Save and approve" does not send the form, which would ask by itself
+    if (saysHalfDate(form.current)) return
     if (wrong.length > 0) return document.getElementById(`${id}-${keyOf(wrong[0]!)}`)?.focus()
     // a form of its own says beside the field what is wrong there
     const notRight = hasForm && text === null ? form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') : null
