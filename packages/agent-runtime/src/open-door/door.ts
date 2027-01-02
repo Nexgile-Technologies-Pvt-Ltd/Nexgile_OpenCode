@@ -11,7 +11,7 @@ import type { NamedChoices } from '../connection-choices/index.ts'
 import { toolNeedsPerson } from '@nexgile/agent-spec/changes'
 import { isOfRunPerson, parseExpression } from '@nexgile/agent-spec/expr'
 import { jsonSchemaOf, whyNotInUse, withoutPerson, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
-import { toolNames } from '../agent-step/index.ts'
+import { isNothing, saidOfNothing, toolNames } from '../agent-step/index.ts'
 import type { HidesInName } from '../content-checks/index.ts'
 import { type ActionGateway, type ActionResult, type ApprovalState, AT_WORK, type Clock, type Json, type JsonObject, type RunScope, type ToolRef } from '../contracts/index.ts'
 import { holdsByActive } from '../gateway/index.ts'
@@ -150,10 +150,10 @@ export interface DoorTool {
  */
 export type DoorAnswer =
   | { state: 'done'; output: Json; receipt: string; notes?: string[] }
-  | { state: 'refused'; code: string; message: string }
+  | { state: 'refused'; code: string; message: string; notes?: string[] }
   | { state: 'waits_for_approval'; approvalId: string; message: string }
   | { state: 'needs_access'; message: string }
-  | { state: 'failed'; code: string; message: string }
+  | { state: 'failed'; code: string; message: string; notes?: string[] }
   | { state: 'not_known_yet'; code: string; message: string }
   | { state: 'unknown'; message: string }
 
@@ -249,7 +249,7 @@ export class OpenDoor {
     if (result.kind === 'done' && tool.ref.kind === 'read') await this.parts.runs.saw(run.scope, result.receipt)
     // a call without a case is over with its answer, unless a person still has to decide about it, or an agent of another platform works on it
     if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access' && !isWithOther(result)) await this.parts.runs.close(run.scope)
-    return answerOf(result)
+    return answerOf(result, isNothing(tool.ref, result) ? saidOfNothing(call.input) : null)
   }
 
   /**
@@ -367,21 +367,23 @@ function namesTheRun(part: string): boolean {
 
 const isWithOther = (result: ActionResult): boolean => result.kind === 'needs_worker' && result.isAtWork === true
 
-function answerOf(result: ActionResult): DoorAnswer {
+/** `others`: how else a system can have what was looked for, when it was not found. */
+function answerOf(result: ActionResult, others: string | null = null): DoorAnswer {
+  const noted = (notes: readonly string[] = []) => (notes.length > 0 || others !== null ? { notes: [...notes, ...(others === null ? [] : [others])] } : {})
   switch (result.kind) {
     case 'done':
-      return { state: 'done', output: result.output, receipt: result.receipt, ...(result.notes && result.notes.length > 0 ? { notes: result.notes } : {}) }
+      return { state: 'done', output: result.output, receipt: result.receipt, ...noted(result.notes) }
     case 'refused':
       // the gateway could not look into its ledger, or may not send now: it says nothing about an earlier call for the same
       if (result.code === 'unavailable') return { state: 'not_known_yet', code: result.code, message: `${result.message} ${MAY_HAVE_HAPPENED}` }
-      return { state: 'refused', code: result.code, message: result.message }
+      return { state: 'refused', code: result.code, message: result.message, ...noted() }
     case 'waiting':
       return { state: 'waits_for_approval', approvalId: result.approvalId, message: 'A person has to say yes first. Nothing has happened yet. Ask later how it stands, with this approvalId.' }
     case 'needs_access':
       if (result.isAsked) return { state: 'needs_access', message: 'The business system asks something before it does this, and a person was asked to answer. This call has done nothing yet. Ask again later with the same input.' }
       return { state: 'needs_access', message: 'A person has to connect their account first. They were asked. This call has done nothing yet. Ask again later with the same input.' }
     case 'failed':
-      return { state: 'failed', code: result.code, message: result.message }
+      return { state: 'failed', code: result.code, message: result.message, ...noted() }
     case 'needs_worker':
       if (result.isAtWork) return { state: 'not_known_yet', code: AT_WORK, message: 'An agent of another platform has taken this, and is not done yet. Only the same call again says how it stands: it is done at most once.' }
       return { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. This call did nothing. Ask again later with the same input.' }

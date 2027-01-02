@@ -85,7 +85,7 @@ export function groupsOfField(part: PartName, path: StepPath, way?: string): rea
 /** The functions of an expression that came with the steps that give data another shape (FLW-3). */
 export const FUNCTIONS_FOR_DATA = [
   'merge', 'group', 'group_sum', 'chunk', 'flatten', 'keys', 'values', 'date_add', 'working_days_between', 'month_start', 'month_end', 'format_date', 'parse_date', 'hash', 'base64_encode', 'base64_decode', 'url_encode', 'url_decode',
-  'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number',
+  'parse_json', 'parse_csv', 'to_csv', 'to_short_table', 'parse_short_table', 'format_number', 'parse_number', 'write_as',
 ] as const
 /** The same for a function of an expression. */
 export const groupsOfFunction = (name: string): readonly NewPartsGroup[] | undefined => ((FUNCTIONS_FOR_DATA as readonly string[]).includes(name) ? ['flw'] : name === 'minutes_between' ? ['map'] : undefined)

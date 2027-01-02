@@ -32,7 +32,7 @@ const MERGED: Readonly<Record<string, string>> = { all: 'studio.words.shape.merg
 
 /** Whether the words of this call are long enough to need brackets inside of another one. */
 export const isReshape = (name: string): boolean => Object.hasOwn(VALUES, name) || OTHERS.has(name)
-const OTHERS = new Set(['merge', 'group', 'group_sum', 'chunk', 'flatten', 'date_add', 'working_days_between', 'format_date', 'parse_date', 'hash', 'parse_csv', 'to_csv', 'format_number', 'parse_number'])
+const OTHERS = new Set(['merge', 'group', 'group_sum', 'chunk', 'flatten', 'date_add', 'working_days_between', 'format_date', 'parse_date', 'hash', 'parse_csv', 'to_csv', 'format_number', 'parse_number', 'write_as'])
 
 /** The words of one such call, or null. `words` gives the ones of an argument, with brackets where it needs them. */
 export function reshapeWords(t: TFunction, { name, args }: Call, words: (expr: Expr) => string | null): string | null {
@@ -98,6 +98,7 @@ export function reshapeWords(t: TFunction, { name, args }: Call, words: (expr: E
       return second === null || digits === null ? null : saying(t('studio.words.shape.formatNumber', { value, language: formatLanguageName(second) }), [digits !== undefined && t('studio.words.shape.digits', { amount: digits })])
     }
     case 'parse_number': return second === null ? null : t('studio.words.shape.parseNumber', { value, language: formatLanguageName(second) })
+    case 'write_as': return second === null ? null : t('studio.words.shape.writeAs', { value, pattern: inQuotes(t, second) })
     default: return null
   }
 }
@@ -129,6 +130,7 @@ function partWords(t: TFunction, { name, args }: Call): string | null {
     case 'hash': return args.length > 1 ? t('studio.words.reshape.signature') : t('studio.words.reshape.hash')
     case 'format_number':
     case 'parse_number': return second && t('studio.words.reshape.numbers', { language: formatLanguageName(second) })
+    case 'write_as': return second && t('studio.words.reshape.writeAs', { pattern: inQuotes(t, second) })
     default: return PARTS[name] ? t(PARTS[name]) : null
   }
 }

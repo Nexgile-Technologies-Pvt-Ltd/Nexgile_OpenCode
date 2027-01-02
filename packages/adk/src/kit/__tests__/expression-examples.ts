@@ -61,6 +61,7 @@ export const EXAMPLES: readonly Example[] = [
   ['TextExpr.asDate', (input) => input.writtenDay.asDate('dd.MM.yyyy').below(input.due)],
   ['TextExpr.asMoment', (input) => input.writtenTime.asMoment('dd.MM.yyyy HH:mm', { zone: 'Europe/Berlin' }).below(input.sentAt)],
   ['TextExpr.asNumberIn', (input) => input.writtenAmount.asNumberIn('de').above('500')],
+  ['TextExpr.writtenAs', (input) => input.invoiceId.writtenAs('INV-0000').is('INV-0007')],
   ['TextExpr.asJson', (input) => input.answer.asJson()],
   ['TextExpr.asRows', (input) => input.table.asRows('part, price = Unit price: decimal', { separator: ';' }).length().above(0)],
   ['TextExpr.asShortRows', (input) => input.answer.asShortRows()],

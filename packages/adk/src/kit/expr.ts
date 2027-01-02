@@ -122,6 +122,11 @@ export interface TextExpr<Of extends string = string> extends Any<'text'> {
    */
   asNumberIn(language: Language | TextExpr): DecimalExpr
   /**
+   * The number of a customer or an order as a system writes it: each 0 of the pattern is the place of a digit. Other letters or too many digits are an error in the run, and never another number.
+   * @example input.invoiceId.writtenAs('INV-0000').is('INV-0007') // write_as(${input.invoiceId}, "INV-0000") == "INV-0007"
+   */
+  writtenAs(pattern: string): TextExpr
+  /**
    * The value that stands in a text of JSON. Say its shape in a step `data`, so that later steps can use its fields.
    * @example input.answer.asJson() // parse_json(${input.answer})
    */
@@ -801,7 +806,7 @@ const QUIET = new Set(['then', 'toJSON', 'constructor', 'inspect', 'nodeType', '
  */
 const OR_A_FIELD = new Set([
   'asCsv', 'asDate', 'asJson', 'asMoment', 'asNumberIn', 'asRows', 'asShortRows', 'asShortTable', 'base64Decoded', 'base64Encoded', 'first', 'flattened', 'groupedBy', 'hashed', 'inChunks', 'joined', 'mergedWith',
-  'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenIn',
+  'monthEnd', 'monthStart', 'pick', 'sorted', 'sortedBy', 'sum', 'sumsBy', 'unique', 'urlDecoded', 'urlEncoded', 'where', 'written', 'writtenAs', 'writtenIn',
 ])
 
 /** `method`: what happens when the value is called, for a field that has the name of a method. */
@@ -1069,6 +1074,7 @@ class Value {
   monthEnd() { return this.call('monthEnd', 'month_end', ['date', 'time'], 'date') }
 
   asNumberIn(language: unknown) { return this.call('asNumberIn', 'parse_number', ['text'], 'decimal', nodeOf(language, 'text')) }
+  writtenAs(pattern: unknown) { return this.call('writtenAs', 'write_as', ['text'], 'text', named('writtenAs', pattern)) }
   writtenIn(language: unknown, digits?: unknown) {
     if (digits !== undefined && !isDigits(digits)) throw new ExpressionError('.writtenIn() takes the digits after the point, from 0 to 6.')
     return this.call('writtenIn', 'format_number', ['decimal', 'integer'], 'text', nodeOf(language, 'text'), ...(digits === undefined ? [] : [{ kind: 'lit' as const, text: String(digits) }]))

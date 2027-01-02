@@ -95,10 +95,11 @@ A field of an object in an object is written with another point: `${input.custom
 | `parse_short_table(text)` | The value that stands in a text of the short form that to_short_table writes. A number with digits after the point becomes a text such as "12.50", as amounts are. Say its shape with "schema" in a step "data", so that later steps can use its fields. A text that is not written like this is an error that names the line. |
 | `format_number(number, "de") or format_number(number, "de", 2)` | The number or amount as people write it in this language: format_number(1234.5, "de", 2) is "1.234,50". With digits it is rounded to so many after the point, and without them it keeps its own. |
 | `parse_number(text, "de")` | The exact number that people wrote in this language: parse_number("1.234,50", "de") is 1234.50. Everything else is an error, and never another number. |
+| `write_as(text, "K-0000000")` | The number of a customer or an order as your system writes it, where each 0 is the place of a digit: write_as("k 4711", "K-0000000") is "K-0004711", and so is write_as("4711", "K-0000000"). Other letters or too many digits are an error, and never another number. |
 | `one_of(value, a, b, …)` | True when the value is one of those that follow: one_of(${input.country}, "DE", "AT"). |
 | `is_missing(${input.field})` | True when there is no value: the field is not there or is null, or its step was skipped. An empty text is a value. |
 
-[Reshape data](reshape-data.md) has an example with its result for each function from `merge` to `parse_number`, and the letters of a pattern for days.
+[Reshape data](reshape-data.md) has an example with its result for each function from `merge` to `write_as`, and the letters of a pattern for days.
 
 A pattern of `matches` may hold characters, `.`, `[a-z]`, `[^a-z]`, `\d \D \w \W \s \S \t \n \r`, `( )`, `|`, `*`, `+`, `?`, `{2}`, `{2,}`, `{2,5}`, `^` and `$`. It cannot point back to a bracket or look around, and it is written in the package and never taken from a value. Its time grows with the length of the text and not faster, whatever the pattern is. A text above 10,000 characters is an error.
 

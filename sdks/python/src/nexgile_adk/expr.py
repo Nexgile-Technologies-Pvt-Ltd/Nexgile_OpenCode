@@ -27,7 +27,7 @@ __all__ = [
     "format_number", "group", "group_sum", "hash_of", "is_missing", "join", "keys", "length", "literal", "lower", "matches", "max_of", "merge",
     "min_of", "minutes_between", "month_end", "month_start", "none_of", "number", "one_of", "parse_csv", "parse_date", "parse_json", "parse_number", "parse_short_table",
     "pick", "round_to",
-    "sort", "starts_with", "sum_of", "to_csv", "to_short_table", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between",
+    "sort", "starts_with", "sum_of", "to_csv", "to_short_table", "today", "trim", "unique", "url_decode", "url_encode", "values", "where", "working_days_between", "write_as",
 ]  # fmt: skip
 
 
@@ -790,3 +790,11 @@ def format_number(value: Operand, language: Language | Expr, digits: Literal[0, 
 def parse_number(value: Operand, language: Language | Expr) -> Expr:
     """The exact number that people wrote in this language. Everything else is an error, and never another number."""
     return _call("parse_number", value, language)
+
+
+def write_as(value: Operand, pattern: str) -> Expr:
+    """The number of a customer or an order as a system writes it: ``write_as(c.input.order_number, "K-0000000")`` is ``"K-0004711"`` for ``"k 4711"``.
+
+    Each ``0`` of the pattern is the place of a digit. Other letters or too many digits are an error, and never another number.
+    """
+    return _call("write_as", value, pattern)

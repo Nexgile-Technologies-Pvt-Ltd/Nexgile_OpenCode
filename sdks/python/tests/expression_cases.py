@@ -590,6 +590,20 @@ WRITTEN: list[tuple[str, Expr | Operand]] = [
     (r'parse_short_table("orders[2]{id}:\n  1")', parse_short_table("orders[2]{id}:\n  1")),
     ("parse_short_table(to_short_table(${input.orderLines}))", parse_short_table(to_short_table(input.orderLines))),
     ("parse_short_table(5)", parse_short_table(5)),
+    ('write_as("k 4711", "K-0000000")', write_as("k 4711", "K-0000000")),
+    ('write_as("4711", "K-0000000")', write_as("4711", "K-0000000")),
+    ('write_as("No. 47 11", "0000000000")', write_as("No. 47 11", "0000000000")),
+    ('write_as("K-0004711", "K-00000")', write_as("K-0004711", "K-00000")),
+    ('write_as("12-345-7", "00-0000-0")', write_as("12-345-7", "00-0000-0")),
+    ('write_as("34567", "00-0000-0")', write_as("34567", "00-0000-0")),
+    ('write_as("M 4711", "K-0000000")', write_as("M 4711", "K-0000000")),
+    ('write_as("4711/1", "K-0000000")', write_as("4711/1", "K-0000000")),
+    ('write_as("12345678", "K-0000000")', write_as("12345678", "K-0000000")),
+    ('write_as("", "K-0000000")', write_as("", "K-0000000")),
+    ('write_as(${input.amount}, "K-XXXX")', write_as(input.amount, "K-XXXX")),
+    ('write_as(${input.amount}, "2027-0000")', write_as(input.amount, "2027-0000")),
+    ('write_as("4711", ${input.amount})', write_as("4711", input.amount)),  # type: ignore[arg-type]
+    ('write_as(4711, "K-0000")', write_as(4711, "K-0000")),
 ]
 
 OTHERWISE: list[tuple[str, Expr]] = [

@@ -184,6 +184,7 @@ test('the functions that give data another shape', () => {
     ['parse_short_table(${input.text})', 'what the text “text” from the start in the short form holds'],
     ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, digits after the point: 2'],
     ['parse_number(${input.text}, "de") * 2', '(the number in “text” from the start, written there in German) × 2'],
+    ['write_as(${input.text}, "K-0000000")', 'the number in “text” from the start, written like “K-0000000”'],
   ]
   for (const [source, said] of words) expect(expressionWords(t, source), source).toBe(said)
   // Each of them is here, so that a new one is not forgotten

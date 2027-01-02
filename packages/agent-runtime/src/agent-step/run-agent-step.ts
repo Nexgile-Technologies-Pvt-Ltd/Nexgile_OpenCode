@@ -51,6 +51,7 @@ import { FILE, fileTool, openFile } from './file-step.ts'
 import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
+import { saidOfNothing } from './nothing-found.ts'
 import { buildFirstMessage, buildInstructions, chatMessage, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
@@ -276,6 +277,8 @@ class AgentStep {
   private hasTriedAgain = false
   /** So often it has heard of a tool that the text for it says what nothing shows, by its name. */
   private readonly heardOfText = new Map<string, number>()
+  /** What was looked for and not found, and how else a system can have it: the model hears that once. */
+  private readonly otherWays = new Set<string>()
   /** An error of the engine, such as a canceled run. Pi would turn it into a tool result, so it is kept here. */
   private escaped: { error: unknown } | null = null
   /** It has called a tool of its workbench, so there can be a box. */
@@ -1639,7 +1642,8 @@ class AgentStep {
     let before = ''
     if (didNothing) before = isKnown ? SAID_BEFORE : ''
     else if (isAction && outcome && this.countAct(toolName, outcome.acts ?? asked) > 1) before = DONE_BEFORE
-    const aside = outcome?.aside ?? ''
+    const others = outcome?.isNothing && asked !== null ? saidOfNothing(asked as JsonObject, this.otherWays) : null
+    const aside = outcome?.aside ?? (others === null ? '' : `\n${others}`)
     const text = outcome && !outcome.isError ? `${said}${aside}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)

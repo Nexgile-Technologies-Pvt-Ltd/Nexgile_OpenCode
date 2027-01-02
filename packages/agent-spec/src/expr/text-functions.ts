@@ -8,6 +8,7 @@ import { readJsonText } from './json-text.ts'
 import { LANGUAGE_NAMES, fromLanguage, inLanguage, isLanguage, languageLike } from './languages.ts'
 import { MOST_ITEMS, MOST_TEXT, itemsOf, listOf, namedField, quoted, textIn, valueAt } from './list-functions.ts'
 import { parseExact, round, writeExact } from './number.ts'
+import { whyNoPattern, writeAs } from './number-pattern.ts'
 import { NoShortForm, readShort, writeShort } from '../short-table/index.ts'
 import { hexOf, hmacOf, sha256Of } from './sha256.ts'
 import { BOOLEAN, DATE, DECIMAL, TEXT, TIME, WHOLE, isNumber, sayType } from './types.ts'
@@ -355,6 +356,25 @@ export const TEXT_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
       const spoken = languageOf(language, tools)
       const number = fromLanguage(given(value, tools), spoken)
       return number === null ? tools.fail('wrong_value', `The text is not a number that is written like ${inLanguage('1234.50', spoken)}.`) : { kind: 'number', number: parseExact(number)! }
+    },
+  },
+  write_as: {
+    usage: 'write_as(text, "K-0000000")',
+    rewrites: always,
+    help: 'The number of a customer or an order as your system writes it, where each 0 is the place of a digit: write_as("k 4711", "K-0000000") is "K-0004711", and so is write_as("4711", "K-0000000"). Other letters or too many digits are an error, and never another number.',
+    min: 2,
+    max: 2,
+    check: ([value, pattern], complain) => {
+      wantText(value, complain)
+      const source = quoted(pattern)
+      const why = source === null ? 'The pattern stands in quotes: "K-0000000".' : whyNoPattern(source)
+      if (why !== null) complain('wrong_arguments', why, pattern)
+      return TEXT
+    },
+    run: ([value, pattern], tools) => {
+      const as = textIn(pattern) ?? ''
+      if (whyNoPattern(as) !== null) return tools.fail('wrong_value', 'This is no pattern for a number.')
+      return text(writeAs(given(value, tools), as) ?? tools.fail('wrong_value', `The text is no number that can be written like ${as}.`))
     },
   },
 }

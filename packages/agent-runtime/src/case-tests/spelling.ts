@@ -3,6 +3,10 @@
  * `petra.klein (at) …`. A finder sees one of them, and the others have to go too.
  */
 
+import { type PhoneNumber, phoneOf } from '@nexgile/agent-spec/other-writings'
+
+export { phoneOf }
+
 const UMLAUTS: ReadonlyArray<[RegExp, string]> = [[/æ/g, 'ae'], [/œ/g, 'oe'], [/ø/g, 'o'], [/ß/g, 'ss'], [/đ/g, 'd'], [/ł/g, 'l'], [/ı/g, 'i'], [/ae/g, 'a'], [/oe/g, 'o'], [/ue/g, 'u']]
 
 /** Small letters without accents: two spellings of one name are the same text then. */
@@ -44,27 +48,8 @@ export function wordPattern(folded: string): string {
 export const numberPattern = (compact: string, between = '[\\s.\\-/()_|\\u00A0]{0,3}'): string => [...compact].map(quoted).join(between)
 export const compactOf = (text: string): string => text.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
 
-/** Countries whose number for calls has one or two digits. All others have three. */
-const SHORT_COUNTRY = /^(?:1|7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/
-
-export interface PhoneNumber {
-  /** Null: it was written without one. */
-  country: string | null
-  /** The number inside the country, without the zero in front. */
-  national: string
-}
-
-export function phoneOf(value: string): PhoneNumber {
-  const text = value.normalize('NFKC').trim()
-  const digits = text.replace(/\(0\)/, '').replace(/\D/g, '')
-  const abroad = text.startsWith('+') ? digits : digits.startsWith('00') ? digits.slice(2) : null
-  if (abroad === null) return { country: null, national: digits.replace(/^0/, '') }
-  const country = SHORT_COUNTRY.exec(abroad)?.[0] ?? abroad.slice(0, 3)
-  return { country, national: abroad.slice(country.length).replace(/^0/, '') }
-}
-
 /** The number with its country, with a zero or with nothing in front of it. */
-export function phonePattern({ country, national }: PhoneNumber): string {
+export function phonePattern({ country, national }: Pick<PhoneNumber, 'country' | 'national'>): string {
   const between = '[\\s.\\-/()_\\u00A0]{0,3}'
   const abroad = country === null ? '\\d{1,3}' : numberPattern(country, between)
   return `(?:(?:\\+|00)${between}${abroad}${between}(?:\\(?0\\)?${between})?|\\(?0)?${between.replace('{0,3}', '{0,2}')}${numberPattern(national, between)}`

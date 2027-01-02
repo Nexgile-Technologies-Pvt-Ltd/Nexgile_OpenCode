@@ -234,6 +234,8 @@ Each answer of a tool has a `state`, as text and as structured content:
 | `not_known_yet` | The Runtime could not check now, for example because its database did not answer. This call did nothing, or nobody looked at what it did. **An earlier call for the same may have done it.** With the `code` `takes_long`: the call [takes longer than the door waits](#a-call-is-answered-within-25-seconds), and it may have happened or may still happen | Do not tell anybody that it did not happen. Ask for the same again later: it is done at most once, and that call says how it stands |
 | `unknown` | The call left and no answer came. Nobody can say yet whether it happened. A person looks at it | Do not try it another way. Ask for the same again later to hear how it ended: nothing is sent a second time |
 
+**`notes`** can stand beside each of `done`, `refused` and `failed`: sentences that belong to the answer. One of them comes when a read found nothing, and says [how else the number or the name can be written](written-otherwise.md). Give them to the model too.
+
 `refused`, `failed`, `not_known_yet` and `unknown` are marked as errors of the tool (`isError`), so a kit shows them to the model as such.
 
 Only `done` says that something happened, and only `failed` and `refused` say that this call did nothing. `refused` says nothing about an earlier call either: when your program sends no case id and a stop holds, a call that was done before the stop is refused like a new one. With a case id, the same call again always gets the first result.
