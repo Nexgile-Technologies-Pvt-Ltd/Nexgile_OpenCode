@@ -35,6 +35,7 @@ type Mutation {
   convertPullRequestToDraft(input: ConvertPullRequestToDraftInput!): ConvertPullRequestToDraftPayload
   enablePullRequestAutoMerge(input: EnablePullRequestAutoMergeInput!): EnablePullRequestAutoMergePayload
   disablePullRequestAutoMerge(input: DisablePullRequestAutoMergeInput!): DisablePullRequestAutoMergePayload
+  enqueuePullRequest(input: EnqueuePullRequestInput!): EnqueuePullRequestPayload
   resolveReviewThread(input: ResolveReviewThreadInput!): ResolveReviewThreadPayload
   unresolveReviewThread(input: UnresolveReviewThreadInput!): UnresolveReviewThreadPayload
   addReaction(input: AddReactionInput!): AddReactionPayload
@@ -199,6 +200,14 @@ type Ref implements Node {
   name: String!
   prefix: String!
   target: GitObject
+  refUpdateRule: RefUpdateRule
+}
+
+type RefUpdateRule {
+  requiresConversationResolution: Boolean!
+  requiresLinearHistory: Boolean!
+  requiresSignatures: Boolean!
+  requiredStatusCheckContexts: [String]
 }
 
 interface GitObject {
@@ -331,6 +340,44 @@ type AutoMergeRequest {
   commitBody: String
 }
 
+type MergeQueueEntry {
+  position: Int!
+}
+
+type AddedToMergeQueueEvent {
+  createdAt: DateTime!
+}
+
+type RemovedFromMergeQueueEvent {
+  createdAt: DateTime!
+  reason: String
+}
+
+enum PullRequestTimelineItemsItemType {
+  ADDED_TO_MERGE_QUEUE_EVENT
+  REMOVED_FROM_MERGE_QUEUE_EVENT
+}
+
+union PullRequestTimelineItems = AddedToMergeQueueEvent | RemovedFromMergeQueueEvent
+
+type PullRequestTimelineItemsConnection {
+  nodes: [PullRequestTimelineItems]
+  totalCount: Int!
+  pageInfo: PageInfo!
+}
+
+input EnqueuePullRequestInput {
+  pullRequestId: ID!
+  expectedHeadOid: GitObjectID
+  jump: Boolean
+  clientMutationId: String
+}
+
+type EnqueuePullRequestPayload {
+  clientMutationId: String
+  mergeQueueEntry: MergeQueueEntry
+}
+
 type PullRequest implements Node {
   id: ID!
   databaseId: Int
@@ -363,6 +410,10 @@ type PullRequest implements Node {
   baseRefName: String!
   baseRefOid: GitObjectID!
   baseRef: Ref
+  isMergeQueueEnabled: Boolean!
+  isInMergeQueue: Boolean!
+  mergeQueueEntry: MergeQueueEntry
+  timelineItems(first: Int, last: Int, after: String, before: String, itemTypes: [PullRequestTimelineItemsItemType!]): PullRequestTimelineItemsConnection!
   baseRepository: Repository
   repository: Repository!
   isCrossRepository: Boolean!

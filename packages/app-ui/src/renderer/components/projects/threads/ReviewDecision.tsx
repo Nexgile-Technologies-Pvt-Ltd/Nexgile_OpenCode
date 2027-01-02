@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
-import { threadPrButtonKeys, threadPrButtons, threadPrStatusKeys } from '@nexgile/shared/threads/pull-requests'
+import { threadPrButtonKeys, threadPrButtons, threadPrStatusTexts } from '@nexgile/shared/threads/pull-requests'
 import { laterWork } from '@nexgile/shared/threads/ended-requests'
 import { threadState } from '@nexgile/shared/threads/state'
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
@@ -24,7 +24,7 @@ export function ReviewDecision({ thread, onAction, onAskForChange }: { thread: T
   if (!pr && !action && !mayAsk) return null
   return (
     <div className="hidden shrink-0 flex-col gap-2 border-t border-subtle px-3 py-3 in-data-compact:flex in-[.has-keyboard]:hidden! [@media(max-height:32rem)]:flex-row [@media(max-height:32rem)]:items-center [@media(max-height:32rem)]:py-1.5" data-testid="review-decision">
-      {pr && <p className="text-label-sm text-secondary">{t('threads.pr.line', { pr: pr.number, status: threadPrStatusKeys(pr).map(key => t(key)).join(' · ') })}</p>}
+      {pr && <p className="text-label-sm text-secondary">{t('threads.pr.line', { pr: pr.number, status: threadPrStatusTexts(pr, t).join(' · ') })}</p>}
       {action && (
         <Button
           size="xl"

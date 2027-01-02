@@ -286,5 +286,61 @@ for (const name of TALKING) {
       const again = await errorOf(h.voice('vera').merge(number, h.head(number) ?? old, ways[0]!))
       expect(again === null || again instanceof HostRefused || again instanceof HeadMoved).toBe(true)
     })
+
+    if (name === 'GitHub' || name === 'GitLab') {
+      test('#2305: a branch with a queue: a person puts it in, at the commit that they saw, and nobody goes past it', async () => {
+        const queue = h.queue!
+        const number = await open({ 'src/queued.ts': 'a\n' })
+        const old = h.head(number)
+        queue.on(true)
+        try {
+          expect(await h.talk.ways(number)).toEqual(['queue'])
+          await h.driver.push(number, { 'src/queued.ts': 'b\n' }, 'Later')
+          expect(await errorOf(h.voice('vera').merge(number, old, 'queue'))).toBeInstanceOf(HeadMoved)
+          expect(queue.has(number)).toBe(false)
+          expect(await h.voice('vera').merge(number, h.head(number), 'queue')).toBe('asked')
+          expect([queue.has(number), h.isMerged(number)]).toEqual([true, false])
+          // pressed twice
+          expect(await h.voice('vera').merge(number, h.head(number), 'queue')).toBe('asked')
+
+          // a page from before the queue still offers "as one commit"
+          const late = await open({ 'src/late.ts': 'a\n' })
+          expect(await h.voice('vera').merge(late, h.head(late), 'squash')).toBe('asked')
+          expect([queue.has(late), h.isMerged(late)]).toEqual([true, false])
+
+          queue.merges(number)
+          queue.throwsOut(late)
+          expect([h.isMerged(number), h.isMerged(late), queue.has(late)]).toEqual([true, false, false])
+          expect(await h.voice('vera').merge(late, h.head(late), 'queue')).toBe('asked')
+          expect(queue.has(late)).toBe(true)
+          const draft = await errorOf(h.voice('vera').merge(number, h.head(number), 'queue'))
+          expect([draft instanceof HostRefused, (draft as Error).message.length > 10]).toEqual([true, true])
+        } finally {
+          queue.on(false)
+        }
+        const after = await open({ 'src/after.ts': 'a\n' })
+        expect(await h.talk.ways(after)).not.toContain('queue')
+        expect(await errorOf(h.voice('vera').merge(after, h.head(after), 'queue'))).toBeInstanceOf(HostRefused)
+        expect(h.isMerged(after)).toBe(false)
+      })
+    }
+
+    if (name === 'GitHub') {
+      test('#2305: only the ways that the rules of its branch let through are offered', async () => {
+        const number = await open({ 'src/rules.ts': 'a\n' })
+        try {
+          h.onlyWays!(['squash'])
+          expect(await h.talk.ways(number)).toEqual(['squash'])
+          const refused = await errorOf(h.voice('vera').merge(number, h.head(number), 'merge'))
+          expect([refused instanceof HostRefused, (refused as Error).message]).toEqual([true, expect.stringContaining('merge is not allowed on this branch')])
+          // a branch rule of before the sets: no merge commits
+          h.onlyWays!([], true)
+          expect(await h.talk.ways(number)).toEqual(['squash', 'rebase'])
+        } finally {
+          h.onlyWays!(null)
+        }
+        expect(await h.talk.ways(number)).toEqual(['merge', 'squash', 'rebase'])
+      })
+    }
   })
 }

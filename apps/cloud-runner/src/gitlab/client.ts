@@ -218,7 +218,7 @@ export class GitLabClient {
    * default branch, its visibility (`private`, `internal`, `public`) and the description that its settings give to a merge
    * request (`merge_requests_template`, which only those who may change the project get, on a paid plan).
    */
-  async project(p: GitLabProjectRef): Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null; mergeRequestsTemplate: string | null }> {
+  async project(p: GitLabProjectRef): Promise<{ squashOption: string; defaultBranch: string | null; visibility: string | null; mergeRequestsTemplate: string | null; hasTrains: boolean }> {
     const a = await this.request('project', p.apiBase, 'GET', projectPathOf(p), undefined, p.projectPath)
     const o = (a.json ?? {}) as Record<string, unknown>
     return {
@@ -226,6 +226,7 @@ export class GitLabClient {
       defaultBranch: typeof o.default_branch === 'string' ? o.default_branch : null,
       visibility: typeof o.visibility === 'string' ? o.visibility : null,
       mergeRequestsTemplate: typeof o.merge_requests_template === 'string' && o.merge_requests_template.trim() ? o.merge_requests_template : null,
+      hasTrains: o.merge_trains_enabled === true,
     }
   }
 
@@ -253,6 +254,27 @@ export class GitLabClient {
     const a = await this.request('mr_merge', p.apiBase, 'PUT', `${projectPathOf(p)}/merge_requests/${iidOf(iid)}/merge`, { sha: o.sha, squash: o.squash, should_remove_source_branch: false }, p.projectPath)
     if (!isMr(a.json)) throw new GitLabApiError('mr_merge', a.status, `GitLab answered an unreadable merge request !${iid}.`)
     return a.json
+  }
+
+  // ─── #2305: merge trains ("Merge trains API", https://docs.gitlab.com/api/merge_trains/, read 2 January 2027) ───────
+
+  /**
+   * `POST /projects/:id/merge_trains/merge_requests/:iid` at the head `sha` that was read. A plain merge goes past the train: it stops the pipelines
+   * of everybody who waits there, and is refused where the project keeps everybody to the train.
+   */
+  async addToTrain(p: GitLabProjectRef, iid: number, o: { sha: string; squash: boolean }): Promise<void> {
+    await this.request('merge_train_add', p.apiBase, 'POST', `${projectPathOf(p)}/merge_trains/merge_requests/${iidOf(iid)}`, { sha: o.sha, squash: o.squash }, p.projectPath)
+  }
+
+  /** Whether it waits in the train of its branch now. */
+  async isInTrain(p: GitLabProjectRef, iid: number): Promise<boolean> {
+    try {
+      const { json } = await this.request('merge_train_status', p.apiBase, 'GET', `${projectPathOf(p)}/merge_trains/merge_requests/${iidOf(iid)}`, undefined, p.projectPath)
+      return ['idle', 'fresh', 'stale', 'merging'].includes(String((json as { status?: unknown } | null)?.status))
+    } catch (error) {
+      if (error instanceof GitLabApiError && error.status === 404) return false
+      throw error
+    }
   }
 
   // ─── PRQ-8: the jobs of a pipeline ("Jobs API", "Pipelines API"; checked 2026-12-31) ────────────────────────────

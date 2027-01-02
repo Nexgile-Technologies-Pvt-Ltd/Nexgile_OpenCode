@@ -73,6 +73,11 @@ and reach the thread.
 
 The thread's branch and pull request stay on GitHub even if the workspace is deleted.
 
+**When it is green and still not merged**, its card says what it waits for: its turn in the merge queue of your main branch, or a rule of your
+repository, such as conversations that have to be resolved or a check that never began. Where your branch has a merge queue, **Merge it** and
+**Merge when ready** put the pull request into it. When the queue takes it out again, the workstream says why. Under **Merge when ready**
+the thread then repairs what failed there.
+
 **After the merge** the thread is resolved. Write to it again when you want more: it is open again, brings the newest main branch into its
 own, and its new work goes into a second pull request. A pull request that is merged takes no more commits. The same happens when
 somebody merges while the thread still works: it stays open until its turn is over, and what came after the merge gets a pull request of

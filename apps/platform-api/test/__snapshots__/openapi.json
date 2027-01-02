@@ -93082,7 +93082,8 @@
                           "squash",
                           "rebase",
                           "rebase_merge",
-                          "fast_forward"
+                          "fast_forward",
+                          "queue"
                         ]
                       }
                     }
@@ -213881,7 +213882,8 @@
                           "squash",
                           "rebase",
                           "rebase_merge",
-                          "fast_forward"
+                          "fast_forward",
+                          "queue"
                         ]
                       }
                     },

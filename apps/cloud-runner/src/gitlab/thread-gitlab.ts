@@ -32,7 +32,7 @@ import { readJobLog } from '@nexgile/shared/threads/read-job-log'
 import { Kept } from '../host-pull-requests.ts'
 import { HostRequestError } from '../host-rest.ts'
 import { GitLabApiError, type GitLabApprovals, type GitLabClient, type GitLabMr, type GitLabNote, type GitLabProjectRef } from './client.ts'
-import { inlineCommentsOf, prViewOf, threadPrOfMr } from './map.ts'
+import { inlineCommentsOf, prStateOf, prViewOf, threadPrOfMr, trainOf } from './map.ts'
 
 export const NOTES_FRESH_MS = 15_000
 export const PROJECT_FRESH_MS = 10 * 60_000
@@ -178,9 +178,14 @@ export class ThreadGitLab implements ThreadGitHost {
     try {
       const info = await this.projectInfo(p)
       const mr = await this.o.client.getMergeRequest(p, pr.number)
-      const [approvals, notes, { jobs, lacks }] = await Promise.all([this.o.client.approvals(p, pr.number), this.o.client.discussions(p, pr.number), this.failedJobs(p, mr)])
+      const hasTrain = info.hasTrains && prStateOf(mr) === 'OPEN'
+      const [approvals, notes, { jobs, lacks }, isInTrain] = await Promise.all([
+        this.o.client.approvals(p, pr.number), this.o.client.discussions(p, pr.number), this.failedJobs(p, mr),
+        // a token that may not see the train: as if there were none, and GitLab says so when it merges
+        hasTrain ? this.o.client.isInTrain(p, pr.number).catch(() => undefined) : undefined,
+      ])
       this.notes.set(pr.url, { at: this.now().getTime(), notes, approvals, visibility: info.visibility })
-      return { ...prViewOf(mr, approvals, notes, { visibility: info.visibility }, jobs), ...(lacks ? { logsLack: lacks } : {}) }
+      return { ...prViewOf(mr, approvals, notes, { visibility: info.visibility }, jobs, isInTrain === undefined ? undefined : trainOf(isInTrain, notes)), ...(lacks ? { logsLack: lacks } : {}) }
     } catch (error) {
       throw said(error, `Could not read merge request !${pr.number}`)
     }
@@ -221,13 +226,19 @@ export class ThreadGitLab implements ThreadGitHost {
     }
   }
 
-  async prMerge(_cwd: string, pr: PrAddress, options: { method: ThreadMergeMethod; head: string }): Promise<void> {
+  async prMerge(_cwd: string, pr: PrAddress, options: { method: ThreadMergeMethod; head: string }): Promise<void | 'queued'> {
     const p = this.projectOfPr(pr)
     if (!['merge', 'squash'].includes(options.method) || !SHA.test(options.head)) {
       throw new HostRequestError(`!${pr.number} cannot be merged at "${options.head}" with "${options.method}".`)
     }
     try {
-      await this.o.client.merge(p, pr.number, { sha: options.head, squash: options.method === 'squash' })
+      const at = { sha: options.head, squash: options.method === 'squash' }
+      if ((await this.projectInfo(p)).hasTrains) {
+        // asked twice: it waits there already
+        if (!(await this.o.client.isInTrain(p, pr.number))) await this.o.client.addToTrain(p, pr.number, at)
+        return 'queued'
+      }
+      await this.o.client.merge(p, pr.number, at)
     } catch (error) {
       const status = error instanceof GitLabApiError ? error.status : null
       const why = status === 409 ? 'its branch changed after it was read, so it was left for the next read' : status === 406 ? 'it conflicts with its target branch' : status === 405 ? 'GitLab cannot merge it now (a draft, a pipeline or approvals it still needs, or closed)' : null

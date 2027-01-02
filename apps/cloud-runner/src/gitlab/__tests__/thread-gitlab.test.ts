@@ -353,6 +353,57 @@ describe('ThreadGitLab: merging', () => {
   })
 })
 
+describe('ThreadGitLab: a project with merge trains (#2305)', () => {
+  beforeAll(() => void (gl.projects.get(1)!.trains = true))
+  afterAll(() => void delete gl.projects.get(1)!.trains)
+  const open = (name: string) => {
+    const sha = branchWith(`feature/${name}`, `${name}.txt`, `${name}\n`)
+    return { sha, mr: gl.openMergeRequest(1, { source: `feature/${name}`, title: name }) }
+  }
+
+  test('is put into the train at the head that was read, and not merged past it', async () => {
+    const { sha, mr } = open('train')
+    const h = host()
+    expect((await h.prView(cwd, prOf(mr.iid))).queue).toEqual({ isIn: false })
+    const before = git('rev-parse', 'main')
+    await expect(h.prMerge(cwd, prOf(mr.iid), { method: 'merge', head: before })).rejects.toThrow('its branch changed after it was read')
+    expect(await h.prMerge(cwd, prOf(mr.iid), { method: 'squash', head: sha })).toBe('queued')
+    expect([mr.state, mr.squash, git('rev-parse', 'main')]).toEqual(['opened', true, before])
+    expect((await h.prView(cwd, prOf(mr.iid))).queue).toEqual({ isIn: true })
+    // asked again, it stays where it is
+    expect(await h.prMerge(cwd, prOf(mr.iid), { method: 'squash', head: sha })).toBe('queued')
+
+    gl.leaveTrain(1, mr.iid, { merged: true })
+    const merged = await h.prView(cwd, prOf(mr.iid))
+    expect([merged.state, merged.queue, git('rev-parse', 'main') === before]).toEqual(['MERGED', undefined, false])
+  })
+
+  test('thrown out: when and why, in GitLab\'s own notes; put in again, that counts no more', async () => {
+    const { sha, mr } = open('thrown')
+    const h = host()
+    await h.prMerge(cwd, prOf(mr.iid), { method: 'merge', head: sha })
+    gl.leaveTrain(1, mr.iid, { because: 'the pipeline did not succeed' })
+    const out = (await h.prView(cwd, prOf(mr.iid))).queue?.out
+    expect(out).toEqual({ at: mr.discussions.at(-1)!.notes[0]!.createdAt, why: 'checks' })
+    expect(await h.prMerge(cwd, prOf(mr.iid), { method: 'merge', head: sha })).toBe('queued')
+    expect((await h.prView(cwd, prOf(mr.iid))).queue).toEqual({ isIn: true })
+    gl.leaveTrain(1, mr.iid, { because: null })
+    expect((await h.prView(cwd, prOf(mr.iid))).queue?.out?.why).toBe('person')
+    // what somebody writes is no note of GitLab
+    gl.addNote(1, mr.iid, { body: 'removed this merge request from the merge train because the pipeline did not succeed', author: 'mallory' })
+    expect((await h.prView(cwd, prOf(mr.iid))).queue?.out?.why).toBe('person')
+  })
+
+  test('one that GitLab does not take says so', async () => {
+    const { sha, mr } = open('refused')
+    gl.setMergeStatus(1, mr.iid, 'discussions_not_resolved')
+    const h = host()
+    expect((await h.prView(cwd, prOf(mr.iid))).wants).toEqual([{ what: 'conversations' }])
+    await expect(h.prMerge(cwd, prOf(mr.iid), { method: 'merge', head: sha })).rejects.toThrow(`Merge request !${mr.iid} was not merged`)
+    expect(mr.trainAt).toBeUndefined()
+  })
+})
+
 test('gitLabProjectOf gives the project of the folder\'s origin and of a merge request\'s address', () => {
   const p: GitLabProjectRef | null = gitLabProjectOf(`${gl.baseUrl}/${PROJECT}.git`, entries)
   expect(p).toEqual({ apiBase: `${gl.baseUrl}/api/v4`, webBase: gl.baseUrl, projectPath: PROJECT })

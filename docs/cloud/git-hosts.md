@@ -455,6 +455,15 @@ What the runner does with them (RUN-19, [apps/cloud-runner/README.md](../../apps
   files of the thread are in the way, nothing moves. The thread hears each of these with its next message (`packages/shared/src/threads/branch-changes.ts`), and
   its rules say what to do when a push is refused in the middle of a turn. A host that does not answer holds no turn for longer than 15 seconds. The
   parts of a stack have their own way.
+- **A branch with a queue.** A branch of GitHub can have a merge queue, and a project of GitLab merge trains: nobody merges into the branch then. There
+  **Merge it** and **Merge when ready** put the request into the queue at the commit that they read, and the card says that it waits there, with its place
+  where the host counts. Nobody goes past the queue from here, also not a person who may at the host. When the host takes it out again, the chat says so and why. Under
+  **Merge when ready** the thread then brings its branch up to date and repairs what failed, at most three times a day, and its new commit goes into the queue
+  again; what a person took out stays out. `packages/shared/src/threads/pr-holds.ts` says what each host tells of it.
+- **A rule that no check says.** A request can be green and approved, and the host still holds it: conversations that have to be resolved, a check that is required and
+  never began, commits that have to be signed, a ticket that the title has to name, a locked file. The card names the rule, and **Merge when ready** says once in the
+  chat what it waits for. At GitHub the rules of sets and the rules of the branch are read (`GET /repos/{owner}/{repo}/rules/branches/{branch}` and
+  `refUpdateRule`), and the way to merge keeps to the ones that they let through. What the connection may not read is left out: then GitHub's own refusal is shown.
 - **The host has no time, or is not there.** When it answers **Merge when ready** with "too many requests" or an error of its own, or does not
   answer at all, the next reads try again, up to six hours for one commit (`isPassingFailure`, on every host). Only then does the chat say that it was not merged. An answer that
   says no is said at once.

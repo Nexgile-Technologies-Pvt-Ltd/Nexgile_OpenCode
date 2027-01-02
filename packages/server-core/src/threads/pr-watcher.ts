@@ -58,13 +58,18 @@ import {
   prFeedback,
   prFeedbackMessage,
   prSignature,
+  CHECKS_BEGIN_WITHIN_MS,
   PR_READY_NO_CHECKS,
+  heldKey,
+  prQueueRepairMessage,
+  queueOutKey,
   readyKey,
   readyToMerge,
   summarizePr,
   type PrView,
   type PrWatchEntry,
 } from '@nexgile/shared/threads/pr-watch'
+import type { PrWants } from '@nexgile/shared/threads/pr-holds'
 import { endedRequest, forgetEnded, laterWork, noteEnded, noteOfEnd } from '@nexgile/shared/threads/ended-requests'
 import { prBaseBranch, requestHostOf, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@nexgile/shared/threads/types'
@@ -84,8 +89,6 @@ const TEMPLATE_TRIES = 3
 /** SCN-7: why Merge when ready waits. */
 const CODE_LIKE_PUBLIC = 'some of its new lines are like public code, and your organisation wants them written anew'
 const CODE_NOT_COMPARED = 'its new lines were not compared with public code yet, and your organisation wants that first'
-/** PRQ-10: how long the checks of a commit that the app pushed may take to begin. */
-const CHECKS_BEGIN_WITHIN_MS = 10 * 60_000
 /** How often a merged PR is looked at again whose host does not say what came after it. */
 const END_TRIES = 20
 /** Keys kept per PR. */
@@ -151,6 +154,13 @@ const whyNotMerged = (text: string): string =>
 function checksToCome(thread: ThreadRecord, view: Pick<PrView, 'headRefOid'>, summary: ThreadPr, now: Date): boolean {
   const pushed = thread.stack?.pushed
   return !!pushed && summary.checks === 'none' && pushed.commit === view.headRefOid && now.getTime() - Date.parse(pushed.at) < CHECKS_BEGIN_WITHIN_MS
+}
+
+/** What a line of news says more: how it was merged, the reason, or what a rule wants. */
+interface PrNewsMore {
+  method?: ThreadMergeMethod
+  detail?: string
+  wants?: PrWants[]
 }
 
 export class ThreadPrWatcher {
@@ -409,7 +419,7 @@ export class ThreadPrWatcher {
     const where = (text: string) => target.folder
       ? `${text}\n\nThis pull request is for ${target.folder}${target.worktree ? `; work on it in ${target.worktree}` : ''}.`
       : text
-    const say = (news: ThreadPrNews, extra: { method?: ThreadMergeMethod; detail?: string } = {}) =>
+    const say = (news: ThreadPrNews, extra: PrNewsMore = {}) =>
       this.say(workspaceId, project, thread.id, news, pr.number, { ...extra, ...(target.folder ? { folder: target.folder } : {}) })
     try {
       const view = await this.github.prView(cwd, pr)
@@ -549,6 +559,32 @@ export class ThreadPrWatcher {
         })
       }
 
+      // #2305: the merge queue threw it out. Of what is in it the thread hears under Merge when ready; the rest is for a person
+      const out = queueOutKey(view, summary)
+      // a new commit takes it out as well: that one is put in by itself when it is ready
+      const isOfBefore = !!entry.queuedHead && entry.queuedHead !== head
+      if (summary.queue && head) entry.queuedHead = head
+      if (out && isOfBefore) seen.add(out)
+      if (out && !seen.has(out)) {
+        const why = view.queue!.out!.why
+        const isItsWork = why === 'checks' || why === 'conflict'
+        const repairing = isItsWork && mergeWhenReadyOn && !isKept && this.repairOnce(entry, seen, out, now, () => say('left_queue', { detail: why }), () => {
+          if (!this.host.notifyThread(workspaceId, projectId, thread.id, where(prQueueRepairMessage(pr.number, base, branch, why, requestHostOf(pr.url))))) return false
+          say('repairing_queue', { detail: why })
+          return true
+        })
+        if (!repairing) say('left_queue', { detail: why })
+        seen.add(out)
+        // it is not put in again as it was
+        if (head) seen.add(`merge-asked:${head}`)
+      }
+      // #2305: everything is there but what a rule wants. Whoever turned Merge when ready on would wait without a word
+      const held = mergeWhenReadyOn && !isKept && !isHeld ? heldKey(view, summary, now.getTime() - Date.parse(entry.changedAt ?? at)) : undefined
+      if (held && !seen.has(held)) {
+        seen.add(held)
+        say('merge_held', { wants: summary.wants })
+      }
+
       if (isKept || (hold && mergeWhenReadyOn && isHeld) || checksToCome(saved, view, summary, now)) {
         // its turn comes: the stack is looked at after each read. Where nobody does that, whoever turned Merge when ready on reads it once
         const waitsFor = !isKept && hold?.why === 'below' ? hold.below.pr?.number : undefined
@@ -569,7 +605,7 @@ export class ThreadPrWatcher {
       } else {
         const ready = readyKey(view, summary)
         // while it is still to be merged by itself, nobody has to merge it
-        if (ready && !seen.has(ready) && !(mergeWhenReadyOn && entry.mergeTriedSince)) {
+        if (ready && !seen.has(ready) && !summary.queue && !(mergeWhenReadyOn && entry.mergeTriedSince)) {
           say('ready', summary.checks === 'none' ? { detail: PR_READY_NO_CHECKS } : {})
           seen.add(ready)
         }
@@ -598,7 +634,7 @@ export class ThreadPrWatcher {
    * method GitHub offers, at the head it read, and says so. A PR that waits for one earlier in the
    * thread's merge order (its other repositories' first) says so once and merges after it. Asked
    * once per head; a merge `gh` refused is said once and asked again when the PR changes. True
-   * when the merge was asked for.
+   * when the merge was asked for. Where the branch has a merge queue it is put in there.
    */
   private async mergeWhenReady(
     thread: ThreadRecord,
@@ -608,7 +644,7 @@ export class ThreadPrWatcher {
     summary: ThreadPr,
     entry: PrWatchEntry,
     seen: Set<string>,
-    say: (news: ThreadPrNews, extra?: { method?: ThreadMergeMethod; detail?: string }) => void,
+    say: (news: ThreadPrNews, extra?: PrNewsMore) => void,
     project: LoadedProject,
     now: Date,
   ): Promise<boolean> {
@@ -632,6 +668,7 @@ export class ThreadPrWatcher {
     const may = await mayStillMerge(thread.pr?.mergeWhenReadyBy)
     if (may === 'later') return false
     let method: ThreadMergeMethod
+    let isQueued: boolean
     try {
       if (may === 'no') noteRefusedWork({ by: 'right', what: 'merge', ...(thread.sessionId && { sessionId: thread.sessionId }), ...(thread.pr?.mergeWhenReadyBy && { from: [`person:${thread.pr.mergeWhenReadyBy}`] }) })
       if (may === 'no') throw new Error('Whoever turned on Merge when ready does not have the right to merge here, or has left. Somebody who may merge can turn it on again.')
@@ -639,7 +676,7 @@ export class ThreadPrWatcher {
       const refused = mayNotMergeItself([...threadFrom(thread), ...(thread.pr?.mergeWhenReadyBy ? [`person:${thread.pr.mergeWhenReadyBy}`] : [])])
       if (refused) throw new Error(refused)
       method = await this.github.mergeMethod(cwd, target.pr)
-      await this.github.prMerge(cwd, target.pr, { method, head, ...(thread.pr?.mergeWhenReadyBy ? { for: [thread.pr.mergeWhenReadyBy] } : {}) })
+      isQueued = (await this.github.prMerge(cwd, target.pr, { method, head, ...(thread.pr?.mergeWhenReadyBy ? { for: [thread.pr.mergeWhenReadyBy] } : {}) })) === 'queued'
     } catch (error) {
       this.host.log?.warn(`[threads] ${project.config.slug}: Merge when ready, #${target.pr.number}: ${errorText(error)}`)
       // The host has no time now, or is not there: the next reads try again, and nobody has to do anything
@@ -654,8 +691,9 @@ export class ThreadPrWatcher {
     }
     delete entry.mergeTriedSince
     seen.add(asked).add(readyKey(view, summary)!)
-    say('merged_when_ready', { method })
-    this.host.log?.info(`[threads] ${project.config.slug}: Merge when ready merged #${target.pr.number} (${method})`)
+    if (isQueued) say('queued')
+    else say('merged_when_ready', { method })
+    this.host.log?.info(`[threads] ${project.config.slug}: Merge when ready ${isQueued ? 'put' : 'merged'} #${target.pr.number} ${isQueued ? 'into the merge queue' : `(${method})`}`)
     return true
   }
 
@@ -749,7 +787,7 @@ export class ThreadPrWatcher {
   }
 
   /** A line under the thread's card: what the watcher saw (the page words it). */
-  private say(workspaceId: string, project: LoadedProject, threadId: string, news: ThreadPrNews, number: number, extra: { method?: ThreadMergeMethod; detail?: string; folder?: string } = {}): void {
+  private say(workspaceId: string, project: LoadedProject, threadId: string, news: ThreadPrNews, number: number, extra: PrNewsMore & { folder?: string } = {}): void {
     appendProjectChatEntry(project.workspaceRootPath, project.config.slug, {
       id: newThreadsId('msg'),
       at: (this.host.now?.() ?? new Date()).toISOString(),
@@ -760,6 +798,7 @@ export class ThreadPrWatcher {
       number,
       ...(extra.method ? { method: extra.method } : {}),
       ...(extra.detail ? { detail: extra.detail.slice(0, 500) } : {}),
+      ...(extra.wants ? { wants: extra.wants } : {}),
       // THR-16: one of its other repositories' PRs.
       ...(extra.folder ? { folder: extra.folder } : {}),
     })

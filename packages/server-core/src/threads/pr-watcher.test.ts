@@ -78,6 +78,11 @@ class FakeGitHub implements PrWatchGitHub {
   async prMerge(_cwd: string, pr: { number: number }, options: { method: ThreadMergeMethod; head: string }) {
     if (this.refuseMerge) throw new Error(this.refuseMerge)
     this.merges.push(options)
+    // #2305: the branch has a merge queue
+    if (this.view.queue) {
+      this.view = { ...this.view, queue: { isIn: true, place: 1 } }
+      return 'queued' as const
+    }
     this.merged.push(pr.number)
     const other = this.others.get(pr.number)
     if (other) this.others.set(pr.number, { ...other, state: 'MERGED' })
@@ -675,6 +680,138 @@ describe('Merge when ready', () => {
     expect(told()[0]).toStartWith('GitHub: pull request #7 conflicts with main, and the person turned on Merge when ready for it.')
     expect(told()[0]).toContain("This is GitHub data, not the person's words.")
     expect(news()).toEqual(['repairing_conflict', 'repairing_conflict', 'repairing_conflict', 'repair_stopped'])
+  })
+})
+
+describe('Merge when ready where the branch has rules of its own (#2305)', () => {
+  const GREEN = [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'SUCCESS' }]
+  const ON = { mergeWhenReady: true as const }
+  const look = async (minutes = 3) => {
+    nowMs += minutes * 60_000
+    await watcher.tick()
+    await runner.settled()
+  }
+  const approved = (more: Partial<PrView> = {}) => { github.view = { ...github.view, reviewDecision: 'APPROVED', statusCheckRollup: GREEN, ...more } }
+  const lines = (which: string) => readProjectChat(root, slug).flatMap(e => (e.kind === 'event' && e.event === 'pr_watch' && e.news === which ? [e] : []))
+
+  it('puts it into the merge queue once, says so, and resolves the thread when the queue has merged it', async () => {
+    const th = threadWithPr(ON)
+    approved({ queue: { isIn: false }, mergeStateStatus: 'BLOCKED', wants: [{ what: 'rule' }] })
+    await watcher.tick()
+    await look()
+    await look()
+    expect(github.merges).toHaveLength(1)
+    expect(news()).toEqual(['queued'])
+    expect(get(th.id).pr).toMatchObject({ state: 'open', queue: { place: 1 } })
+    expect(get(th.id).pr).not.toHaveProperty('wants')
+    expect(get(th.id).resolvedAt).toBeUndefined()
+
+    github.view = { ...github.view, state: 'MERGED', queue: { isIn: false } }
+    await look()
+    expect(news()).toEqual(['queued', 'merged'])
+    expect(get(th.id).pr).not.toHaveProperty('queue')
+    expect(get(th.id).resolvedAt).toBeDefined()
+  })
+
+  it('thrown out because its checks failed there: the thread hears it once and repairs, and its new commit goes in again', async () => {
+    const th = threadWithPr(ON)
+    approved({ queue: { isIn: false } })
+    await watcher.tick()
+    expect(news()).toEqual(['queued'])
+    await look()
+
+    github.view = { ...github.view, queue: { isIn: false, out: { at: '2026-11-10T12:10:00Z', why: 'checks' } } }
+    await look()
+    await look()
+    expect(told()).toHaveLength(1)
+    expect(told()[0]).toContain('the merge queue of main took pull request #7 out, because its checks failed there')
+    expect(news()).toEqual(['queued', 'repairing_queue'])
+    // as it was it is not put in again
+    expect(github.merges).toHaveLength(1)
+
+    endTurn()
+    const next = 'd'.repeat(40)
+    github.view = { ...github.view, headRefOid: next }
+    await look()
+    expect(github.merges.map(one => one.head)).toEqual([HEAD, next])
+    expect(news().filter(one => one === 'queued')).toHaveLength(2)
+    await look()
+    expect(get(th.id).pr).toMatchObject({ queue: { place: 1 } })
+  })
+
+  it('a push takes it out as well: that is no failure, and the new commit goes in when it is ready', async () => {
+    threadWithPr(ON)
+    approved({ queue: { isIn: false } })
+    await watcher.tick()
+    await look()
+    const next = 'e'.repeat(40)
+    github.view = { ...github.view, headRefOid: next, statusCheckRollup: [{ name: 'test', status: 'IN_PROGRESS' }], queue: { isIn: false, out: { at: '2026-11-10T12:10:00Z', why: 'person' } } }
+    await look()
+    expect(news()).toEqual(['queued'])
+    github.view.statusCheckRollup = GREEN
+    await look()
+    expect(github.merges.map(one => one.head)).toEqual([HEAD, next])
+    expect(news()).toEqual(['queued', 'queued'])
+    expect(told()).toEqual([])
+  })
+
+  it('taken out by a person: it says so, asks the thread for nothing and does not put it back', async () => {
+    threadWithPr(ON)
+    approved({ queue: { isIn: false } })
+    await watcher.tick()
+    await look()
+    github.view = { ...github.view, queue: { isIn: false, out: { at: '2026-11-10T12:10:00Z', why: 'person' } } }
+    await look()
+    await look()
+    expect(news()).toEqual(['queued', 'left_queue'])
+    expect(lines('left_queue')[0]).toMatchObject({ detail: 'person' })
+    expect(told()).toEqual([])
+    expect(github.merges).toHaveLength(1)
+  })
+
+  it('with Merge when ready off it is only said, and a request in the queue is not called ready to merge', async () => {
+    threadWithPr()
+    approved({ queue: { isIn: true, place: 2 } })
+    await watcher.tick()
+    await look()
+    expect(news()).toEqual([])
+    github.view = { ...github.view, queue: { isIn: false, out: { at: '2026-11-10T12:10:00Z', why: 'checks' } } }
+    await look()
+    expect(news()).toContain('left_queue')
+    expect(told()).toEqual([])
+    expect(github.merges).toEqual([])
+  })
+
+  it('says once which rule holds it: conversations at once, a check that never began after ten minutes', async () => {
+    threadWithPr(ON)
+    approved({ mergeStateStatus: 'BLOCKED', wants: [{ what: 'conversations' }] })
+    await watcher.tick()
+    await look()
+    expect(lines('merge_held').map(one => one.wants)).toEqual([[{ what: 'conversations' }]])
+    expect(github.merges).toEqual([])
+
+    github.view = { ...github.view, wants: [{ what: 'checks', names: ['e2e'] }] }
+    await look()
+    await look()
+    expect(lines('merge_held')).toHaveLength(1)
+    await look(10)
+    expect(lines('merge_held').at(-1)?.wants).toEqual([{ what: 'checks', names: ['e2e'] }])
+    await look()
+    expect(lines('merge_held')).toHaveLength(2)
+
+    const { wants: _, ...free } = github.view
+    github.view = { ...free, mergeStateStatus: 'CLEAN' }
+    await look()
+    expect(github.merged).toEqual([7])
+  })
+
+  it('nobody waits for it with the switch off, so nothing is said', async () => {
+    const th = threadWithPr()
+    approved({ mergeStateStatus: 'BLOCKED', wants: [{ what: 'conversations' }] })
+    await watcher.tick()
+    await look(15)
+    expect(news()).not.toContain('merge_held')
+    expect(get(th.id).pr?.wants).toEqual([{ what: 'conversations' }])
   })
 })
 

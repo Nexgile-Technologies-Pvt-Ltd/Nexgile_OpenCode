@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectThreadsState } from '@nexgile/shared/threads/types'
-import { requestNumber, threadPrStatusKeys } from '@nexgile/shared/threads/pull-requests'
+import { requestNumber, threadPrStatusTexts } from '@nexgile/shared/threads/pull-requests'
 import { pullRequestRows } from '@nexgile/shared/threads/pr-watch'
 import { stackHold, type StackPlaceRow } from '@nexgile/shared/threads/stacks'
 import { ThreadPrBadgeView, ThreadPrButtons } from './ThreadPrControls'
@@ -68,7 +68,7 @@ export function ProjectPullRequests({ workspaceId, projectSlug, state, places }:
               {t('threads.pullRequests.thread', { title: thread.title })}
             </button>
           </div>
-          <div className="text-label-sm text-secondary" data-testid="pull-request-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>
+          <div className="text-label-sm text-secondary" data-testid="pull-request-status">{threadPrStatusTexts(pr, t).join(' · ')}</div>
           <StackPlaceLine row={places.get(thread.id)} />
           <ThreadPrButtons thread={thread} hold={state.stacks && places.has(thread.id) ? stackHold(thread, threadsById(state.threads)) : undefined} onAction={(action) => threadPrAction(action, workspaceId, projectSlug, thread.id, t)} />
         </li>

@@ -6,6 +6,8 @@
  * - Drafts that the person began at GitLab stay there: `ids` names ours since 19.7. An older server publishes all of them at once, so there ours go one by one when
  *   there are others.
  * - "Ask for changes" is the state of the reviewer. GitLab makes it "reviewed", without a word, for whoever may not ask, so it is looked at afterwards.
+ * - Where a project has merge trains (https://docs.gitlab.com/api/merge_trains/, read 2027-01-02, #2305) a plain merge goes past the train and stops the pipelines of
+ *   everybody in it, so a merge request is put into the train here, whoever presses.
  * - A line of a comment that begins with `/merge` is an order at GitLab. None of them leaves here (`withoutQuickActions`, packages/shared/src/threads/quick-actions.ts).
  */
 import type { GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
@@ -56,6 +58,7 @@ export function gitLabTalk(client: GitLabHostClient): HostTalk {
     /** https://docs.gitlab.com/api/projects/: `merge_method` of the project, and whether commits may be, or are always, made one. */
     async ways() {
       const project = obj(await client.call<unknown>({ op: 'projects.get', path: '' }))
+      if (project.merge_trains_enabled === true) return ['queue']
       const whole: MergeWay = project.merge_method === 'ff' ? 'fast_forward' : project.merge_method === 'rebase_merge' ? 'rebase_merge' : 'merge'
       const squash = project.squash_option
       return squash === 'never' ? [whole] : squash === 'always' ? ['squash'] : squash === 'default_on' ? ['squash', whole] : [whole, 'squash']
@@ -79,6 +82,9 @@ const NOT_YET: Readonly<Record<string, string | undefined>> = {
   merge_request_blocked: 'another merge request blocks it', merge_time: 'it may only be merged later', need_rebase: 'it has to be rebased first', not_approved: 'it needs an approval first', not_open: 'it is not open', requested_changes: 'a reviewer asked for changes',
   security_policy_violations: 'a security policy holds it', status_checks_must_pass: 'its status checks have to pass first', locked_paths: 'a file in it is locked', locked_lfs_files: 'a file in it is locked', title_regex: 'its title does not fit the rule of the project',
 }
+
+/** A merge request in the train (`status` of a merge train car). */
+const IN_TRAIN = new Set(['idle', 'fresh', 'stale', 'merging'])
 
 /** `reads`: the connection, which looks up the lines; `say`: whoever writes; `login`: their name there, null for the connection. */
 export function gitLabVoice(reads: GitLabHostClient, say: Say, login: string | null): HostVoice {
@@ -179,9 +185,15 @@ export function gitLabVoice(reads: GitLabHostClient, say: Say, login: string | n
     },
 
     async merge(number, head, way) {
-      const said = await say('merge', { method: 'PUT', path: at(number, '/merge'), json: { sha: head, squash: way === 'squash' } })
+      const hasTrains = way === 'queue' || (await reads.call<unknown>({ op: 'projects.get', path: '' }).then((project) => obj(project).merge_trains_enabled === true, () => false))
+      // in the train: as one commit or not as the merge request itself says, when nobody chose
+      const said = hasTrains
+        ? await say('merge_train', { method: 'POST', path: `/merge_trains/merge_requests/${number}`, json: { sha: head, ...(way === 'squash' ? { squash: true } : {}) } })
+        : await say('merge', { method: 'PUT', path: at(number, '/merge'), json: { sha: head, squash: way === 'squash' } })
       if (said.status === 409) throw new HeadMoved(wordsOf(said, NAME))
-      if (said.status < 300) return obj(said.body).state === 'merged' ? 'merged' : 'asked'
+      if (said.status < 300) return !hasTrains && obj(said.body).state === 'merged' ? 'merged' : 'asked'
+      // pressed twice
+      if (hasTrains && IN_TRAIN.has(text(obj((await say('merge_train.get', { path: `/merge_trains/merge_requests/${number}` })).body).status) ?? '')) return 'asked'
       // 401: they may not merge into this branch, or their access is over; the second question tells which
       const status = text(obj(taken(await say('merge_requests.get', { path: at(number, '') }), NAME).body).detailed_merge_status)
       if (said.status === 401 || said.status === 403) throw new HostRefused('words', 'GitLab does not let you merge into this branch.')

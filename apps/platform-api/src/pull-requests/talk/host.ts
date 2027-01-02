@@ -27,7 +27,7 @@ export interface Spot {
 
 export const DECISIONS = ['comment', 'approve', 'ask_for_changes'] as const
 export type Decision = (typeof DECISIONS)[number]
-export const MERGE_WAYS = ['merge', 'squash', 'rebase', 'rebase_merge', 'fast_forward'] as const
+export const MERGE_WAYS = ['merge', 'squash', 'rebase', 'rebase_merge', 'fast_forward', 'queue'] as const
 export type MergeWay = (typeof MERGE_WAYS)[number]
 
 export interface HostComment {
@@ -125,6 +125,8 @@ export interface Ask {
   /** Below the repository. */
   path: string
   json?: unknown
+  /** GitHub alone: `json` is a question to its GraphQL, and `path` names nothing. */
+  isGraphQl?: true
 }
 
 /** One request to a repository's part of the host's API, as somebody. Throws `HostAway` when there is no answer that says what happened. */

@@ -83,10 +83,11 @@ function Conversations({ conversations, more, url, host }: { conversations: NonN
   )
 }
 
-function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: { client: StudioClient; params: Params; promotion: StudioPromotion; at: StudioPromotionAtHost; host: string; onClose(): void; onDone(isMerged: boolean): void }) {
+function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: { client: StudioClient; params: Params; promotion: StudioPromotion; at: StudioPromotionAtHost; host: string; onClose(): void; onDone(state: 'merged' | 'asked' | 'queue'): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [way, setWay] = useState(at.ways[0]!)
+  const isQueue = way === 'queue'
   // another commit may come while the question stands there, and nobody has looked at that one
   const [head, orTold] = useSeen(at.head, (one) => one)
   const [busy, setBusy] = useState(false)
@@ -102,7 +103,7 @@ function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: {
     try {
       const body = { head: head!, way }
       const { state } = await orTold(once(body, (idempotencyKey) => client.call('studio.promotions.merge', { params: { ...params, promotionId: promotion.id }, body }, { idempotencyKey })))
-      onDone(state === 'merged')
+      onDone(state === 'asked' && isQueue ? 'queue' : state)
     } catch (caught) {
       setFailed(caught)
       setBusy(false)
@@ -112,14 +113,14 @@ function MergeDialog({ client, params, promotion, at, host, onClose, onDone }: {
   const problem = failed === null ? null : promotionProblem(t, failed, host)
   return (
     <SettingsDialog
-      name="merge-promotion" title={t('studio.promotions.host.merge.sure', { number: `#${at.number}`, branch: promotion.target.name })} busy={busy} onClose={onClose} onSubmit={() => void submit()}
+      name="merge-promotion" title={t(isQueue ? 'studio.promotions.host.merge.queue.sure' : 'studio.promotions.host.merge.sure', { number: `#${at.number}`, branch: promotion.target.name })} busy={busy} onClose={onClose} onSubmit={() => void submit()}
       description={<p>{t('studio.promotions.host.mergeAbout', { target: promotion.target.name })}{at.me?.login && ` ${t('studio.promotions.host.decide.as', { login: at.me.login, host })}`}</p>}
-      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('studio.promotions.host.merge.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-merge-now="">{t(busy ? 'studio.promotions.host.merge.works' : 'studio.promotions.host.merge.now')}</PrimaryButton></>}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('studio.promotions.host.merge.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy} data-merge-now="">{t(busy ? 'studio.promotions.host.merge.works' : isQueue ? 'studio.promotions.host.merge.queue.now' : 'studio.promotions.host.merge.now')}</PrimaryButton></>}
     >
-      <div className="flex min-w-0 flex-col gap-1.5">
+      {isQueue ? <p className="text-label-sm text-secondary" data-merge-queue="">{t(WAY_KEYS[way])}</p> : <div className="flex min-w-0 flex-col gap-1.5">
         <label htmlFor={`${id}-way`} className="text-label-sm font-medium">{t('studio.promotions.host.merge.how')}</label>
         <select id={`${id}-way`} value={way} disabled={busy} onChange={(event) => setWay(event.target.value as typeof way)} className={SELECT} data-merge-way="">{at.ways.map((one) => <option key={one} value={one}>{t(WAY_KEYS[one])}</option>)}</select>
-      </div>
+      </div>}
       {problem && !problem.silent && <div data-merge-refused={problem.key}><RequestError problem={problem} /></div>}
     </SettingsDialog>
   )
@@ -162,7 +163,7 @@ export function AtHost({ client, params, promotion, host, mayMerge, onMerged }: 
         {mayMerge && at.state === 'open' && me && !isLinked && <p className="text-label-sm text-secondary" data-account={me.account}>{t(ACCOUNT_KEYS[me.account as Exclude<typeof me.account, 'linked'>], { host })} {canLink(me.account) && <ShellLink href="/account/git-accounts" className={LINK}>{t('studio.promotions.host.account.link')}</ShellLink>}</p>}
         {mayMerge && at.state === 'open' && isLinked && ways.length === 0 && <p className="text-label-sm text-secondary">{t('studio.promotions.host.merge.noWays', { host })}</p>}
       </div>
-      {isMerging && <MergeDialog client={client} params={params} promotion={promotion} at={at} host={host} onClose={() => { setMerging(false); again() }} onDone={(isMerged) => { setMerging(false); again(); onMerged(isMerged ? t('studio.promotions.done.merged', { target: promotion.target.name }) : t('studio.promotions.host.merge.asked', { host })) }} />}
+      {isMerging && <MergeDialog client={client} params={params} promotion={promotion} at={at} host={host} onClose={() => { setMerging(false); again() }} onDone={(state) => { setMerging(false); again(); onMerged(state === 'merged' ? t('studio.promotions.done.merged', { target: promotion.target.name }) : t(state === 'queue' ? 'studio.promotions.host.merge.queue.in' : 'studio.promotions.host.merge.asked', { host })) }} />}
     </details>
   )
 }

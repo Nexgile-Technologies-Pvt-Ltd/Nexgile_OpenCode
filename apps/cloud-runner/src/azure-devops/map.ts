@@ -11,7 +11,7 @@
  *   a comment's author may do, so an author counts as one who can write only in a private project, or when they approved the
  *   pull request.
  */
-import { AZURE_POLICY, azureChecks, azureReview, azureUnmet } from '@nexgile/shared/threads/host-checks'
+import { AZURE_POLICY, azureChecks, azureReview, azureUnmet, azureWants } from '@nexgile/shared/threads/host-checks'
 import type { RequestJobs } from '@nexgile/shared/threads/failed-jobs'
 import { checksWithJobs } from '@nexgile/shared/threads/host-jobs'
 import type { PrComment, PrInlineComment, PrReview, PrView } from '@nexgile/shared/threads/pr-watch'
@@ -79,6 +79,7 @@ const pageOf = (url: string, c: AzureComment) => `${url}?discussionId=${c.thread
 export function prViewOf(f: AzurePrFacts): PrView {
   const { pr } = f
   const merge = mergeStateOf(pr, f.policies)
+  const wants = azureWants(f.policies)
   const comments: PrComment[] = live(f.comments).filter(c => c.path === null).map(c => ({
     id: `thread:${c.id}`,
     author: { login: loginOf(c.author, f.viewer), ...(c.author.program ? { is_bot: true } : {}) },
@@ -105,6 +106,7 @@ export function prViewOf(f: AzurePrFacts): PrView {
     baseRefName: pr.targetBranch,
     // Azure DevOps' auto-complete: Merge when ready leaves such a one to it
     autoMergeRequest: pr.autoComplete ? { by: 'azure_devops' } : null,
+    ...(wants.length > 0 ? { wants } : {}),
   }
 }
 

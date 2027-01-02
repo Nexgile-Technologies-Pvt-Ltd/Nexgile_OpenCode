@@ -9,7 +9,7 @@
  * macOS check is OPS-01's confirm step; CI and container runners are Linux). The PR watcher's
  * GraphQL (RUN-03 sends it to `<GITHUB_API_URL>/graphql`) is checked against the schema either way.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -291,6 +291,90 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
     expect(fake.state.pull(REPO, own.number)).toMatchObject({ merged: true, state: 'closed', mergeCommitSha: merged })
     expect((await threads.prForBranch(cwd, MERGE_BRANCH))?.state).toBe('merged')
   }, 60_000)
+
+  // #2305: a repository with rules of its own
+  describe('a branch with a queue, or with rules', () => {
+    /** A pull request of its own, from the main branch as it is now. */
+    let made = 0
+    const own = async () => {
+      const branch = `thread/rules-${++made}`
+      await git(cwd, 'fetch', '--quiet', 'origin', 'main')
+      await git(cwd, 'checkout', '--quiet', '-b', branch, 'origin/main')
+      writeFileSync(join(cwd, `rules-${made}.md`), 'A change of its own\n')
+      await git(cwd, 'add', '-A')
+      await git(cwd, 'commit', '--quiet', '-m', `Rules ${made}`)
+      await git(cwd, 'push', '--quiet', 'origin', branch)
+      await git(cwd, 'checkout', '--quiet', BRANCH)
+      const pr = await threads.prCreate(cwd, { head: branch, title: `Rules ${made}`, body: 'For the rules' })
+      const p = fake.state.pull(REPO, pr.number)!
+      return { at: { number: pr.number, repo: REPO, url: pr.url }, p, head: fake.state.headSha(p)! }
+    }
+    const rules = (...sets: Parameters<FakeGitHub['state']['rulesets']['set']>[1]) => {
+      fake.state.rulesets.set(REPO, sets)
+      // each of these repositories is another one to it: the rules are kept for ten minutes
+      threads = new ThreadGitHub(wrapperRunner({ host, token, caFile: fake.caFile!, configDir: join(dir, 'gh-config') }, calls), () => new Date('2026-11-29T00:00:00Z'))
+    }
+    afterEach(() => rules())
+
+    test('prMerge puts it into the merge queue, and says so; what threw it out is read', async () => {
+      const { at, p, head } = await own()
+      expect(await threads.prView(cwd, at)).not.toHaveProperty('queue')
+      rules({ name: 'main', rules: ['merge_queue'] })
+      expect((await threads.prView(cwd, at)).queue).toEqual({ isIn: false })
+      const before = fake.state.sha(REPO, 'main')
+      expect(await threads.prMerge(cwd, at, { method: 'merge', head })).toBe('queued')
+      expect([p.merged, p.queuedAt !== undefined, fake.state.sha(REPO, 'main')]).toEqual([false, true, before])
+      expect((await threads.prView(cwd, at)).queue).toEqual({ isIn: true, place: 1 })
+      // asked again, nothing more happens
+      const asked = fake.requests.length
+      expect(await threads.prMerge(cwd, at, { method: 'merge', head })).toBe('queued')
+      expect(fake.requests.slice(asked).some(r => r.operationName === 'PullRequestEnqueue')).toBe(false)
+
+      fake.state.dequeue(p, 'failed_checks')
+      expect((await threads.prView(cwd, at)).queue).toEqual({ isIn: false, out: { at: p.queueNews!.at(-1)!.at, why: 'checks' } })
+      expect(await threads.prMerge(cwd, at, { method: 'merge', head })).toBe('queued')
+      // while it is in again, the last time counts no more
+      expect((await threads.prView(cwd, at)).queue).toEqual({ isIn: true, place: 1 })
+    }, 60_000)
+
+    test('another head than the one that was read is not put into the queue', async () => {
+      const { at, p } = await own()
+      rules({ name: 'main', rules: ['merge_queue'] })
+      const error = await threads.prMerge(cwd, at, { method: 'merge', head: fake.state.sha(REPO, 'main')! }).then(() => null, (e: Error) => e)
+      expect(error?.message).toContain('Head branch was modified')
+      expect(p.queuedAt).toBeUndefined()
+    }, 60_000)
+
+    test('mergeMethod keeps to what the rules of the branch let through', async () => {
+      const { at, p, head } = await own()
+      expect(await threads.mergeMethod(cwd, at)).toBe('merge')
+      rules({ name: 'main', rules: ['pull_request'], parameters: { pull_request: { allowed_merge_methods: ['rebase', 'squash'] } } })
+      expect(await threads.mergeMethod(cwd, at)).toBe('squash')
+      // a branch rule of before the sets, which only GraphQL tells
+      rules({ name: 'main', rules: ['required_linear_history'], isOld: true })
+      expect(await threads.mergeMethod(cwd, at)).toBe('squash')
+      await threads.prMerge(cwd, at, { method: await threads.mergeMethod(cwd, at), head })
+      expect(p.merged).toBe(true)
+      rules({ name: 'main', rules: ['pull_request'], parameters: { pull_request: { allowed_merge_methods: ['merge'] } } }, { name: '*', rules: ['required_linear_history'] })
+      const error = await threads.mergeMethod(cwd, at).then(() => null, (e: Error) => e)
+      expect(error?.message).toContain('The rules of its branch let no way to merge through')
+    }, 60_000)
+
+    test('a server from before the merge queues is asked without them, and then always', async () => {
+      const { at } = await own()
+      const asked: string[] = []
+      const before = new ThreadGitHub(async (command, args, options) => {
+        const query = args.find(arg => arg.startsWith('query=')) ?? ''
+        if (query) asked.push(query)
+        if (query.includes('mergeQueueEntry')) return { code: 1, stdout: '{"errors":[{"message":"Field \'isMergeQueueEnabled\' doesn\'t exist on type \'PullRequest\'"}]}', stderr: "gh: Field 'isMergeQueueEnabled' doesn't exist on type 'PullRequest'" }
+        return wrapperRunner({ host, token, caFile: fake.caFile!, configDir: join(dir, 'gh-config') }, calls)(command, args, options)
+      }, () => new Date('2026-11-29T00:00:00Z'))
+      rules({ name: 'main', rules: ['required_linear_history'] })
+      expect(await before.mergeMethod(cwd, at)).toBe('squash')
+      expect(await before.prView(cwd, at)).not.toHaveProperty('queue')
+      expect(asked.map(query => query.includes('mergeQueueEntry'))).toEqual([true, false, false])
+    }, 60_000)
+  })
 
   // PRQ-11 (#2325): GitHub gives a repository without a template those of its owner's public repository `.github`
   test("prTemplate: none, the owner's, and the repository's own before it", async () => {

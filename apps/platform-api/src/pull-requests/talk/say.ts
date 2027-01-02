@@ -7,6 +7,7 @@ import type { AsPerson } from '../../modules/git/person/hosts.ts'
 import { askAs } from '../../modules/git/person/oauth.ts'
 import { GitHubError, isGitHubUnavailable, GitHubRequestError, type GitHubClient } from '../../modules/git/github/client.ts'
 import type { FetchRules } from '../../modules/git/gitlab.ts'
+import { graphqlUrl } from '../../specs/github/queries.ts'
 import type { AzureDevOpsHostClient } from '../../specs/repo-sync/azure-host-client.ts'
 import type { BitbucketHostClient } from '../../specs/repo-sync/bitbucket-host-client.ts'
 import type { GitLabHostClient } from '../../specs/repo-sync/gitlab-host-client.ts'
@@ -56,9 +57,9 @@ export const asBitbucket = (client: Pick<BitbucketHostClient, 'send'>): Say => (
   connected('Bitbucket', bitbucketWords, () => client.send(op, path, { ...(method ? { method: method as 'POST' } : {}), ...(json === undefined ? {} : { json }) }))
 
 /** GitHub, as whoever `token` is for. `forget`: the token was taken back, and the next one is asked for once. */
-export const gitHubSay = (client: GitHubClient, repository: string, token: () => Promise<string>, forget?: () => void): Say => async (op, { method, path, json }) => {
+export const gitHubSay = (client: GitHubClient, repository: string, token: () => Promise<string>, forget?: () => void): Say => async (op, { method, path, json, isGraphQl }) => {
   const base = `/repos/${repository.split('/').map(encodeURIComponent).join('/')}`
-  const send = async () => client.request<unknown>({ endpoint: `pull_requests.${op}`, path: `${base}${path}`, auth: { kind: 'token', token: await token() }, ...(method ? { method } : {}), ...(json === undefined ? {} : { json }) })
+  const send = async () => client.request<unknown>({ endpoint: `pull_requests.${op}`, path: isGraphQl ? graphqlUrl(client.apiUrl) : `${base}${path}`, auth: { kind: 'token', token: await token() }, ...(method ? { method } : {}), ...(json === undefined ? {} : { json }) })
   try {
     const { status, headers, data } = await send().catch((err: unknown) => {
       if (!forget || !(err instanceof GitHubError) || err.status !== 401) throw err

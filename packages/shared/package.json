@@ -202,6 +202,7 @@
     "./threads/azure-devops": "./src/threads/azure-devops.ts",
     "./threads/branch-changes": "./src/threads/branch-changes.ts",
     "./threads/ended-requests": "./src/threads/ended-requests.ts",
+    "./threads/pr-holds": "./src/threads/pr-holds.ts",
     "./threads/bitbucket": "./src/threads/bitbucket.ts",
     "./threads/stacks": "./src/threads/stacks.ts",
     "./threads/stack-parts": "./src/threads/stack-parts.ts",

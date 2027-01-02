@@ -59,6 +59,10 @@ export interface Pull {
   asked?: string[]
   /** PRQ-5: how many approvals the rules of its base branch ask for before a merge. */
   needs?: number
+  /** #2305: it waits in the merge queue of its base branch since then. */
+  queuedAt?: string
+  /** What happened to it in the queue, the oldest first; `reason` with a removal. */
+  queueNews?: Array<{ at: string; reason?: string }>
 }
 
 /** DBR-3.2: an issue; its number is one of the repository's pull requests' too. */
@@ -677,7 +681,33 @@ export class FakeState {
     p.mergedAt = p.closedAt = p.updatedAt = this.iso()
     p.mergeCommitSha = head
     p.autoMerge = null
+    delete p.queuedAt
     return p
+  }
+
+  /** #2305: into the merge queue of its base branch, at its end. */
+  enqueue(p: Pull, expectedHeadOid?: string): void {
+    if (!this.rulesets.has(p.repo, p.base, 'merge_queue')) throw new FakeGitHubError(422, 'The base branch does not have a merge queue.')
+    if (p.state !== 'open' || p.draft || this.mergeable(p) === 'CONFLICTING') throw new FakeGitHubError(422, 'Pull request is not in the correct state to be added to the merge queue')
+    if (expectedHeadOid && this.headSha(p) !== expectedHeadOid) throw new FakeGitHubError(422, 'Head branch was modified. Review and try the merge again.')
+    if (p.queuedAt) throw new FakeGitHubError(422, 'Pull request is already in the queue')
+    p.queuedAt = p.updatedAt = this.iso()
+    p.autoMerge = null
+    ;(p.queueNews ??= []).push({ at: p.queuedAt })
+  }
+
+  /** Out of the queue again, with the word that GitHub gives for it. */
+  dequeue(p: Pull, reason: string): void {
+    if (!p.queuedAt) throw new FakeGitHubError(422, 'Pull request is not in the queue')
+    delete p.queuedAt
+    p.updatedAt = this.iso()
+    ;(p.queueNews ??= []).push({ at: p.updatedAt, reason })
+  }
+
+  /** From 1; null: it is not in the queue. */
+  placeInQueue(p: Pull): number | null {
+    const at = this.pullsOf(p.repo).filter((x) => x.queuedAt && x.base === p.base).sort((x, y) => x.queuedAt!.localeCompare(y.queuedAt!) || x.number - y.number).indexOf(p)
+    return at < 0 ? null : at + 1
   }
 
   // ─── checks and statuses ──────────────────────────────────────────────

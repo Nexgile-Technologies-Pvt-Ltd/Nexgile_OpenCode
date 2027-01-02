@@ -16,7 +16,7 @@ import { usePullRequestReview, useRoleAllows, useRoleCheck } from '@/host'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
 import { laterWork } from '@nexgile/shared/threads/ended-requests'
 import { threadState } from '@nexgile/shared/threads/state'
-import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
+import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusTexts, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import type { StackHold } from '@nexgile/shared/threads/stacks'
 import { THREAD_PR_BADGE_KEYS, isPrWatched, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
 import { FailedJobs } from './FailedJobs'
@@ -169,7 +169,7 @@ export function PrCard({ entry, thread, stack, hold, workspaceId, projectSlug, o
           {repoPr?.title && <span className="min-w-0 truncate text-secondary">{repoPr.title}</span>}
         </div>
         <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: repoPr?.repo || entry.repo })}</div>
-        {repoPr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(repoPr).map(key => t(key)).join(' · ')}</div>}
+        {repoPr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusTexts(repoPr, t).join(' · ')}</div>}
         {repoPr && <FailedJobs pr={repoPr} read={job => window.electronAPI.threads.getPrJobLog(workspaceId, projectSlug, entry.threadId, { ...job, folder: entry.repo })} />}
         {repoPr && <PrText pr={repoPr} read={() => window.electronAPI.threads.getPrText(workspaceId, projectSlug, entry.threadId, { number: repoPr.number, folder: entry.repo })} />}
         {entry.by === 'person' && <div className="text-label-sm text-tertiary">{t('threads.pr.openedByYou')}</div>}
@@ -188,7 +188,7 @@ export function PrCard({ entry, thread, stack, hold, workspaceId, projectSlug, o
       </div>
       {/* THR-13: a thread across several repositories names each PR's repository. */}
       {pr?.repo && !!thread?.repos?.length && <div className="truncate text-label-sm text-tertiary">{t('threads.pr.inRepo', { repo: pr.repo })}</div>}
-      {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusKeys(pr).map(key => t(key)).join(' · ')}</div>}
+      {pr && <div className="text-label-sm text-secondary" data-testid="pr-card-status">{threadPrStatusTexts(pr, t).join(' · ')}</div>}
       {thread && pr && <StackLine thread={thread} parts={stack} hold={canChange(pr) ? hold : undefined} onOpen={onOpen} />}
       {pr && <FailedJobs pr={pr} read={job => window.electronAPI.threads.getPrJobLog(workspaceId, projectSlug, entry.threadId, job)} />}
       {pr && <PrText pr={pr} read={() => window.electronAPI.threads.getPrText(workspaceId, projectSlug, entry.threadId, { number: pr.number })} />}

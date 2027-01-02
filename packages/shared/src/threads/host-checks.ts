@@ -19,9 +19,11 @@
  * - **Bitbucket**, the build statuses of the newest commit: `SUCCESSFUL` passes, `FAILED` fails, `STOPPED` and `CANCELLED` are done
  *   without failing, and `INPROGRESS` or an unknown one is pending. Review: somebody asked for changes → changes requested; approvals
  *   that a merge check asks for are missing → review required; somebody approved → approved; else none.
+ * - **What a rule still wants** beside these (`PrWants`): `azureWants`, `BitbucketMergeChecks.wants`, and for GitLab `gitlabWants`.
  *
  * Pure and browser-safe.
  */
+import { wantsOf, type PrWants } from './pr-holds.ts'
 import type { PrCheck } from './pr-watch.ts'
 
 export type HostReviewDecision = 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED' | 'APPROVED'
@@ -109,6 +111,8 @@ export interface AzurePolicy {
   blocking: boolean
   settings: Record<string, unknown>
   buildId: number | null
+  /** How Azure DevOps calls this kind of policy. */
+  name?: string
 }
 
 /** The kinds of branch policies this reads, by their ids at Azure DevOps ("Policy types"), the same in every organisation. */
@@ -118,6 +122,8 @@ export const AZURE_POLICY = {
   minimumReviewers: 'fa4e907d-c16b-4a4c-9dfa-4906e5d171dd',
   requiredReviewers: 'fd2167ab-b0be-447a-8ec8-39368250530e',
   mergeStrategy: 'fa4e907d-c16b-4a4c-9dfa-4916e5d171ab',
+  comments: 'c6a1889d-b943-4856-b76f-9e46bb6b0df2',
+  workItems: '40e92b44-2fe1-4dd6-b3d8-74a9c21d0c6e',
 } as const
 
 /** The statuses of `pullRequests/{id}/statuses`, whatever push they are of. */
@@ -144,7 +150,8 @@ export const azurePoliciesOf = (json: unknown): AzurePolicy[] =>
     const policy = obj(e.configuration)
     if (policy.isEnabled === false || policy.isDeleted === true) return []
     const build = obj(e.context).buildId
-    return [{ type: (text(obj(policy.type).id) ?? '').toLowerCase(), status: text(e.status) ?? 'queued', blocking: policy.isBlocking !== false, settings: obj(policy.settings), buildId: typeof build === 'number' ? build : null }]
+    const name = text(obj(policy.type).displayName)
+    return [{ type: (text(obj(policy.type).id) ?? '').toLowerCase(), status: text(e.status) ?? 'queued', blocking: policy.isBlocking !== false, settings: obj(policy.settings), buildId: typeof build === 'number' ? build : null, ...(name ? { name } : {}) }]
   })
 
 /** `state` of a status, as a commit status of GitHub. */
@@ -181,6 +188,14 @@ export function azureChecks(f: { statuses: readonly AzureStatus[]; policies: rea
 
 /** The required policies that are not met. How it may be merged is no condition. */
 export const azureUnmet = (policies: readonly AzurePolicy[]): AzurePolicy[] => policies.filter(p => p.blocking && p.type !== AZURE_POLICY.mergeStrategy && p.status !== 'approved' && p.status !== 'notApplicable')
+
+/** #2305: what the required policies still want that the checks and the review do not say. */
+export function azureWants(policies: readonly AzurePolicy[]): PrWants[] {
+  const isSaid = new Set<string>([AZURE_POLICY.build, AZURE_POLICY.status, AZURE_POLICY.minimumReviewers, AZURE_POLICY.requiredReviewers])
+  return wantsOf(azureUnmet(policies).filter(p => !isSaid.has(p.type)).map(p => (
+    p.type === AZURE_POLICY.comments ? { what: 'conversations' } : p.type === AZURE_POLICY.workItems ? { what: 'issue' } : { what: 'rule', ...(p.name ? { names: [p.name] } : {}) }
+  )))
+}
 
 export function azureReview(votes: readonly number[], policies: readonly AzurePolicy[]): HostReviewDecision | null {
   if (votes.some(v => v < 0)) return 'CHANGES_REQUESTED'
@@ -228,6 +243,8 @@ export interface BitbucketMergeChecks {
   blocked: boolean
   /** Approvals are missing. */
   approvalsMissing: boolean
+  /** #2305: what else is in the way; absent: nothing that Bitbucket names. */
+  wants?: PrWants[]
 }
 
 /** Cloud: `minimum_approvals`, `minimum_default_reviewer_approvals`, `minimum_group_approvals` and what may come; Data Center: a sentence. */
@@ -238,11 +255,19 @@ export function bitbucketCloudMergeChecksOf(json: unknown): BitbucketMergeChecks
   const checks = objects(obj(json).values)
   const git = checks.find(c => c.type === 'git_mergeability_check')
   const inTheWay = checks.filter(c => c.blocking === true && !(c === git && git.reason === 'conflicts'))
+  const wants = wantsOf(inTheWay.filter(c => c !== git).map(c => String(obj(c.check).kind ?? '')).filter(kind => !APPROVALS.test(kind) && !/build/i.test(kind)).map(bitbucketWants))
   return {
     conflicts: git?.status === 'PASSED' ? false : git?.reason === 'conflicts' ? true : null,
     blocked: inTheWay.length > 0,
     approvalsMissing: inTheWay.some(c => c.type === 'standard_merge_check' && APPROVALS.test(String(obj(c.check).kind))),
+    ...(wants.length > 0 ? { wants } : {}),
   }
+}
+
+/** A kind of check of Bitbucket Cloud (`no_incomplete_tasks`), or a sentence of Data Center: both call a conversation that has to be resolved a task. */
+function bitbucketWants(said: string): PrWants {
+  const name = /^\w+$/.test(said) ? said.replaceAll('_', ' ') : said
+  return /\btasks?\b/i.test(name) ? { what: 'conversations' } : { what: 'rule', ...(name.trim() ? { names: [name] } : {}) }
 }
 
 /** Bitbucket Data Center's `pull-requests/{id}/merge`. */
@@ -250,7 +275,8 @@ export function bitbucketServerMergeChecksOf(json: unknown): BitbucketMergeCheck
   const merge = obj(json)
   const vetoes = objects(merge.vetoes)
   const conflicts = merge.conflicted === true || merge.outcome === 'CONFLICTED' ? true : merge.outcome === 'UNKNOWN' ? null : merge.conflicted === false ? false : null
-  return { conflicts, blocked: vetoes.length > 0 || (merge.canMerge === false && conflicts === false), approvalsMissing: vetoes.some(v => APPROVALS.test(`${String(v.summaryMessage)} ${String(v.detailedMessage)}`)) }
+  const wants = wantsOf(vetoes.map(v => text(v.summaryMessage) ?? text(v.detailedMessage) ?? '').filter(said => !APPROVALS.test(said) && !/\bbuilds?\b/i.test(said)).map(bitbucketWants))
+  return { conflicts, blocked: vetoes.length > 0 || (merge.canMerge === false && conflicts === false), approvalsMissing: vetoes.some(v => APPROVALS.test(`${String(v.summaryMessage)} ${String(v.detailedMessage)}`)), ...(wants.length > 0 ? { wants } : {}) }
 }
 
 export function bitbucketReview(verdicts: readonly boolean[], approvalsMissing: boolean): HostReviewDecision | null {

@@ -29,6 +29,10 @@ describe('a command that brings a change into the main branch', () => {
     'glab mr merge 3',
     'glab mr accept 3',
     'glab api -X PUT projects/7/merge_requests/3/merge',
+    // into a merge train, which merges it when its turn comes (#2305)
+    'glab api -X POST projects/7/merge_trains/merge_requests/3',
+    'glab api projects/7/merge_trains/merge_requests/3 -f when_pipeline_succeeds=true',
+    `curl -X POST -H "PRIVATE-TOKEN: $T" "https://git.example.test/api/v4/projects/acme%2Fshop/merge_trains/merge_requests/3?squash=true"`,
     'az repos pr update --id 3 --status completed',
     'az repos pr update --id 3 --status=completed',
     'az repos pr update --id 3 --auto-complete true',
@@ -106,6 +110,7 @@ describe('a command that brings a change into the main branch', () => {
     'glab mr note 3 -m "please do not /merge"',
     'glab mr note 3 -m "See docs/merge, or /merge_requests/3"',
     'glab api projects/7/merge_requests/3/notes',
+    'glab api projects/7/merge_trains',
     'printf "/merge\n" > notes.md',
     'git push -o merge_request.create -o merge_request.title="Auto merge" origin feature',
     'git push -o merge_request.create -o merge_request.description="See docs/merge" origin feature',
@@ -160,11 +165,17 @@ describe('what is asked of the host', () => {
     expect(asked).toEqual(['of-s:sources', 'of-s:merge', 'of-s:sources', 'of-s:sources', 'of-s:merge', 'of-s:sources'])
   })
 
+  it('one that puts a request into a merge queue or a merge train merges it too (#2305)', () => {
+    host(['merge'])
+    for (const tool of ['enqueue_pull_request', 'enqueuePullRequest', 'add_to_merge_train', 'addToMergeTrain', 'start_merge_train', 'add_pull_request_to_merge_queue', 'api.add-to-merge-queue']) expect([tool, personToolRefusal('s', { source: 'host', tool })]).toEqual([tool, 'no merge'])
+    for (const tool of ['list_merge_trains', 'get_merge_queue', 'address_merge_train_comment']) expect([tool, personToolRefusal('s', { source: 'host', tool })]).toEqual([tool, undefined])
+  })
+
   it('a tool merges by what is in its input too, and the API of a Git server by where it goes', () => {
     host(['merge'])
     for (const [tool, input] of [
       ['update_pull_request', { id: 3, status: 'Completed' }], ['repo_update_pull_request', { pullRequestId: 3, autoComplete: true }], ['create_merge_request_note', { iid: 3, body: 'Ready.\n/merge' }],
-      ['api_gitlab', { method: 'PUT', path: '/projects/7/merge_requests/3/merge' }], ['api_gitlab', { method: 'POST', path: '/projects/7/merge_requests/3/notes', params: { body: '/merge' } }],
+      ['api_gitlab', { method: 'PUT', path: '/projects/7/merge_requests/3/merge' }], ['api_gitlab', { method: 'POST', path: '/projects/7/merge_trains/merge_requests/3' }], ['api_gitlab', { method: 'POST', path: '/projects/7/merge_requests/3/notes', params: { body: '/merge' } }],
       ['api_github', { method: 'POST', path: '/graphql', params: { query: 'mutation { mergePullRequest(input: {}) { clientMutationId } }' } }], ['api_azure', { method: 'PATCH', path: '/_apis/git/repositories/a/pullrequests/3', params: { status: 'completed' } }],
       ['push_files', { branch: 'main', files: [] }], ['create_or_update_file', { branch: 'refs/heads/master', path: 'a.md' }], ['api_gitlab', { method: 'POST', path: '/projects/7/repository/commits', params: { branch: 'main' } }],
     ] as [string, Record<string, unknown>][]) expect([tool, personToolRefusal('s', { source: 'git', tool, input })]).toEqual([tool, 'no merge'])

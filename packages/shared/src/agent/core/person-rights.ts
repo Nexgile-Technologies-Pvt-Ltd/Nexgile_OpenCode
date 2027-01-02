@@ -99,7 +99,7 @@ function refusedTo(sessionId: string, act: RefusedByRight): string | undefined {
 }
 
 /** A tool of a Git server's source that merges a change, such as `merge_pull_request`. */
-const MERGE_TOOL = /(?:^|[_.-])(?:merge|accept|complete)[_.-]?(?:pull[_.-]?request|merge[_.-]?request|pr|mr)(?:$|[_.-])|enable[_.-]?auto[_.-]?merge/i;
+const MERGE_TOOL = /(?:^|[_.-])(?:merge|accept|complete)[_.-]?(?:pull[_.-]?request|merge[_.-]?request|pr|mr)(?:$|[_.-])|enable[_.-]?auto[_.-]?merge|(?:^|[_.-])(?:enqueue[_.-]?(?:pull|merge|pr|mr)|(?:add|put|start|join|enter)[_.-]?(?=to|in|pull|merge|pr|mr)[a-z_.-]*?merge[_.-]?(?:train|queue))/i;
 /** One that changes a pull request, whose input can say that it is completed, or completes by itself. */
 const REQUEST_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr)(?:$|[_.-])/i;
 /** One whose text goes to a pull request or an issue, where GitLab takes a line such as `/merge` as an order. */
@@ -107,8 +107,8 @@ const TEXT_TOOL = /pull[_.-]?request|merge[_.-]?request|(?:^|[_.-])(?:pr|mr|note
 /** What is in every command below; the line is taken apart only then. */
 const MAY_MERGE = /\b(?:merge|accept|push|completed?|contents|commits|files|refs|src|updateRefs?|createCommitOnBranch|enqueuePullRequest)|auto-?(?:merge|complete)|\b[pm]r\s[^\n;|&]*[$`{]/i;
 const mayMerge = (command: string): boolean => MAY_MERGE.test(withoutPercentSigns(withoutQuotes(command)));
-/** A call of an API that merges by itself: of GitHub, GitLab and Bitbucket. */
-const API_MERGE = /(?:^|\/)pulls\/\d+\/merge(?:$|[/?])|(?:^|\/)repos\/[^/\s]+\/[^/\s]+\/merges(?:$|[/?])|(?:^|\/)merge_requests\/\d+\/merge(?:$|[/?])|(?:^|\/)pull-?requests\/\d+\/merge(?:$|[/?])/i;
+/** A call of an API that merges by itself: of GitHub, GitLab (also into a merge train, which merges when the turn comes) and Bitbucket. */
+const API_MERGE = /(?:^|\/)pulls\/\d+\/merge(?:$|[/?])|(?:^|\/)repos\/[^/\s]+\/[^/\s]+\/merges(?:$|[/?])|(?:^|\/)merge_requests\/\d+\/merge(?:$|[/?])|(?:^|\/)merge_trains\/merge_requests\/\d+(?:$|[/?])|(?:^|\/)pull-?requests\/\d+\/merge(?:$|[/?])/i;
 const MUTATION_MERGES = /\b(?:mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest|mergeBranch|mergeRequestAccept)\b/;
 /** A call about one pull request of Azure DevOps, which merges when what is sent says so. */
 const API_AZURE = /\/pullrequests\/\d+(?:$|\?)/i;

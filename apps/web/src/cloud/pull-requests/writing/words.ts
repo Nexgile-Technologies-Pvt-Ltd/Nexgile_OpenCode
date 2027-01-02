@@ -18,6 +18,7 @@ export const besideWord = (t: TFunction, lines: Lines): string =>
 
 export const WAY_KEYS: Readonly<Record<PullRequestMergeWay, string>> = {
   merge: 'web.pullRequests.merge.way.merge', squash: 'web.pullRequests.merge.way.squash', rebase: 'web.pullRequests.merge.way.rebase', rebase_merge: 'web.pullRequests.merge.way.rebaseMerge', fast_forward: 'web.pullRequests.merge.way.fastForward',
+  queue: 'web.pullRequests.merge.way.queue',
 }
 /** Why nobody decides from here in this person's name. */
 export const ACCOUNT_KEYS: Readonly<Record<Exclude<PullRequestAccount, 'linked'>, string>> = {

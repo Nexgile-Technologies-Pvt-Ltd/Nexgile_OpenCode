@@ -43,6 +43,28 @@ describe('a request in the words of its host', () => {
     expect(prNewsText({ news: 'conflict', number: 3, folder: '/data/timetable' }, thread, t)).toStartWith('Merge request !3 conflicts with develop.')
   })
 
+  test('#2305: a merge queue is a train on GitLab, and its line says why a request left it', () => {
+    const left = (detail: string | undefined, url: string) => prNewsText({ news: 'left_queue', number: 12, detail }, { title: 'Delay rules', base: 'origin/main', pr: { number: 12, url } } as unknown as ThreadRecord, t)
+    expect(line('queued', GITHUB)).toMatch(/merge queue/i)
+    expect(line('queued', GITLAB)).toMatch(/merge train/i)
+    for (const url of [GITHUB, GITLAB]) {
+      const said = ['checks', 'conflict', 'person', 'unknown'].map(why => left(why, url))
+      expect(new Set(said).size).toBe(4)
+      // A word of a newer host, and none at all, are said as "we do not know why".
+      expect(left('something new', url)).toBe(said[3]!)
+      expect(left(undefined, url)).toBe(said[3]!)
+      for (const text of said) expect(text).not.toMatch(/\{\{|undefined|threads\.pr/)
+    }
+  })
+
+  test('#2305: what a rule still wants is said by name, and without a name as a rule', () => {
+    const thread = { title: 'Delay rules', base: 'origin/main', pr: { number: 12, url: GITHUB } } as unknown as ThreadRecord
+    const held = (wants?: Parameters<typeof prNewsText>[0]['wants']) => prNewsText({ news: 'merge_held', number: 12, wants }, thread, t)
+    expect(held([{ what: 'checks', names: ['licences'] }])).toContain('licences')
+    expect(held([])).toBe(held(undefined))
+    for (const text of [held([{ what: 'conversations' }, { what: 'signatures' }]), held()]) expect(text).not.toMatch(/\{\{|undefined|threads\.pr|\.\./)
+  })
+
   test('the button that opens it names the host', () => {
     const hint = (url: string) => t(threadPrButtonKeys('review_pr', url).hint, { host: requestHostName(url) })
     expect(t(threadPrButtonKeys('review_pr', GITLAB).label)).toBe('Review MR')

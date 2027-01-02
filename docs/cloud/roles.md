@@ -127,7 +127,7 @@ When a role changes, the open connection of everybody with it ends at once and t
 
 An agent works for whoever wrote to it, often long after they did. It does these things only when that person may do them at that moment:
 
-- **Merge**: `gh pr merge` and the same of GitLab and Azure DevOps, a merge through the API of GitHub, GitLab, Azure DevOps or Bitbucket, a line `/merge` in a text
+- **Merge**: `gh pr merge` and the same of GitLab and Azure DevOps, a merge through the API of GitHub, GitLab, Azure DevOps or Bitbucket, putting a request into a merge queue or a merge train, a line `/merge` in a text
   for GitLab, a push that names the main branch or asks GitLab to merge, a change of the main branch through an API, a tool of a source that does one of these,
   and "Merge when ready", which looks at the moment of the merge at who turned it on. However such a command is written, it is read as the shell reads it. What a script does
   that it starts is held by the access at the Git server and the rules of the branch.

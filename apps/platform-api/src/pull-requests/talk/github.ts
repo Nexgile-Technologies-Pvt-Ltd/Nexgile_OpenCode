@@ -7,7 +7,10 @@
  * - An answer in a conversation is no part of a review: each is a request of its own, after the review.
  * - `line` of a comment is where it stands now; null: its lines are gone.
  * - Which conversations are solved only GraphQL says. Without it they are shown as open.
+ * - A branch can have a merge queue and rules of its own (#2305, `@nexgile/shared/threads/pr-holds`): nobody merges past the queue from here, also not who
+ *   may at GitHub, and only the ways that its rules let through are offered.
  */
+import { ENQUEUE, githubRulesOf, githubRulesQuery, baseOfRules, KNOWS_NO_QUEUE, type GitHubRules } from '@nexgile/shared/threads/pr-holds'
 import type { GitHubClient } from '../../modules/git/github/client.ts'
 import { graphqlUrl } from '../../specs/github/queries.ts'
 import { personOf } from '../../specs/repo-sync/request-to-read.ts'
@@ -79,8 +82,25 @@ export function besideAtGitHub(comments: readonly Obj[], solved: ReadonlySet<num
   return [...talks.values()]
 }
 
+/** What GraphQL answers, and what it says went wrong. A part that somebody may not see is missing in an answer that has the rest. */
+async function graph(say: Say, op: string, query: string, variables: Obj): Promise<{ body: Obj; wrong: string }> {
+  const body = obj(taken(await say(op, { method: 'POST', path: '', isGraphQl: true, json: { query, variables } }), NAME).body)
+  return { body, wrong: list(body.errors).flatMap((e) => text(e.message) ?? []).join(' ') }
+}
+
+/** The queue and the rules of the branch that it goes into; null: GitHub does not say. */
+async function rulesAt(say: Say, repository: string, number: number): Promise<GitHubRules | null> {
+  const [owner = '', name = ''] = repository.split('/')
+  let { body, wrong } = await graph(say, 'rules', githubRulesQuery(true), { owner, name, number })
+  if (!body.data && KNOWS_NO_QUEUE.test(wrong)) ({ body, wrong } = await graph(say, 'rules', githubRulesQuery(false), { owner, name, number }))
+  const base = baseOfRules(body)
+  if (base === undefined) return null
+  const sets = await say('branch_rules', { path: `/rules/branches/${base.split('/').map(encodeURIComponent).join('/')}?per_page=100` })
+  return githubRulesOf(body, sets.status === 200 ? sets.body : [])
+}
+
 /** `solved`: asks GraphQL; `says` may read, `settings` may also see how a repository lets people merge. */
-export function gitHubTalk(o: { says: Say; settings: Say; solved: (number: number) => Promise<ReadonlySet<number>> }): HostTalk {
+export function gitHubTalk(o: { repository: string; says: Say; settings: Say; solved: (number: number) => Promise<ReadonlySet<number>> }): HostTalk {
   const all = async (op: string, path: string): Promise<{ items: Obj[]; isMore: boolean }> => {
     const items: Obj[] = []
     for (let page = 1; page <= PAGES; page++) {
@@ -99,9 +119,10 @@ export function gitHubTalk(o: { says: Say; settings: Say; solved: (number: numbe
       const general = said.map((c): HostConversation => ({ key: null, path: null, spot: null, isOutdated: false, isSolved: false, comments: [commentOf(c)] }))
       return { conversations: [...besideAtGitHub(beside.items, solved), ...general], isMore: beside.isMore || below.isMore || reviews.isMore }
     },
-    async ways() {
-      const repository = obj(taken(await o.settings('settings', { path: '' }), NAME).body)
-      const ways: MergeWay[] = (['merge', 'squash', 'rebase'] as const).filter((way) => repository[way === 'merge' ? 'allow_merge_commit' : `allow_${way}_merge`] !== false)
+    async ways(number) {
+      const [repository, rules] = await Promise.all([o.settings('settings', { path: '' }).then((said) => obj(taken(said, NAME).body)), rulesAt(o.settings, o.repository, number).catch(() => null)])
+      if (rules?.queue) return ['queue']
+      const ways: MergeWay[] = (['merge', 'squash', 'rebase'] as const).filter((way) => repository[way === 'merge' ? 'allow_merge_commit' : `allow_${way}_merge`] !== false && rules?.methods?.includes(way) !== false)
       return ways
     },
   }
@@ -112,7 +133,7 @@ const lineOf = ({ spot, body }: CommentToSend): Obj => {
   return { path: spot!.path, body, line: spot!.to, side, ...(spot!.from === spot!.to ? {} : { start_line: spot!.from, start_side: side }) }
 }
 
-export function gitHubVoice(say: Say): HostVoice {
+export function gitHubVoice(say: Say, repository: string): HostVoice {
   return {
     async send({ number, head, decision, body, comments }, notes) {
       const beside = comments.filter((c) => c.replyTo === null)
@@ -137,6 +158,19 @@ export function gitHubVoice(say: Say): HostVoice {
     },
 
     async merge(number, head, way) {
+      const rules = await rulesAt(say, repository, number).catch((err: unknown) => {
+        if (way === 'queue') throw err
+        return null
+      })
+      if (rules?.queue) {
+        // pressed twice
+        if (rules.queue.isIn) return 'asked'
+        const { wrong } = await graph(say, 'enqueue', ENQUEUE, { input: { pullRequestId: rules.id, expectedHeadOid: head } })
+        if (/\bhead\b.*\b(?:modified|changed|match)/i.test(wrong)) throw new HeadMoved(wrong)
+        if (wrong) throw new HostRefused('words', wrong)
+        return 'asked'
+      }
+      if (way === 'queue') throw new HostRefused('words', 'This branch has no merge queue any more.')
       const said = await say('merge', { method: 'PUT', path: `/pulls/${number}/merge`, json: { sha: head, merge_method: way } })
       if (said.status === 409) throw new HeadMoved(wordsOf(said, NAME))
       if (obj(taken(said, NAME).body).merged !== true) throw new HostRefused('words', 'GitHub did not say that it merged the pull request.')

@@ -38,7 +38,7 @@ describe('Merge it allows one merge, for an hour', () => {
     for (const repo of ['acme/shop', 'Acme/Shop', 'github.com/acme/shop', 'https://github.com/acme/shop.git']) expect(threadMergeRefusal(`gh pr merge 7 -R ${repo}`, grant, now)).toBeUndefined()
   })
   it.each([
-    'glab mr merge 7', 'glab mr accept 7', 'glab mr note 7 -m "/merge"', 'glab api -X PUT projects/7/merge_requests/7/merge',
+    'glab mr merge 7', 'glab mr accept 7', 'glab mr note 7 -m "/merge"', 'glab api -X PUT projects/7/merge_requests/7/merge', 'glab api -X POST projects/7/merge_trains/merge_requests/7',
     'az repos pr update --id 7 --status completed', 'az repos pr update --id 7 --auto-complete true',
     'curl -X POST https://api.bitbucket.org/2.0/repositories/acme/shop/pullrequests/7/merge', 'curl -X PUT https://api.github.com/repos/acme/shop/pulls/7/merge',
     'git push -o merge_request.auto_merge origin thread/one',

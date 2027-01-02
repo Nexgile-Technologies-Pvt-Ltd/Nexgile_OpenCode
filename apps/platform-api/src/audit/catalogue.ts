@@ -9750,7 +9750,7 @@ export const AUDIT_ACTIONS = {
   },
   'studio.promotion.merged': {
     targetType: 'studio_project',
-    details: z.strictObject({ promotionId: Uuid, into: Uuid, number: Count, way: z.enum(['merge', 'squash', 'rebase', 'rebase_merge', 'fast_forward']), state: z.enum(['merged', 'asked']) }),
+    details: z.strictObject({ promotionId: Uuid, into: Uuid, number: Count, way: z.enum(['merge', 'squash', 'rebase', 'rebase_merge', 'fast_forward', 'queue']), state: z.enum(['merged', 'asked']) }),
     description: 'A person merged the pull request with which one branch of a project comes into another one (`into`), from Studio and with their own account at the Git host. `asked`: the host still worked on it.',
     sample: { promotionId: '0192f0c1-1111-7000-8000-000000000009', into: '0192f0c1-1111-7000-8000-000000000001', number: 14, way: 'merge', state: 'merged' },
   },

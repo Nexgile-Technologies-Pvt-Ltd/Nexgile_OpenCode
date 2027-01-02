@@ -100,6 +100,7 @@ export function prViewOf(f: BitbucketPrFacts): PrView {
     ...(pr.baseSha ? { baseRefOid: pr.baseSha } : {}),
     baseRefName: pr.targetBranch,
     autoMergeRequest: null,
+    ...(f.checks?.wants ? { wants: f.checks.wants } : {}),
   }
 }
 

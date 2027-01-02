@@ -56,7 +56,8 @@ A comment stands beside one line or several, or answers a conversation that is t
   the host. It belongs to the owner of the workspace in which a chat or a thread stood on its branch before it was opened ([what is read](read-pull-requests.md)).
 
 **Merge** shows the ways that the repository allows, does it under the own name and with the rules of the host, and shows the host's words when it refuses. A pull request
-with a newer commit than the one on the page is not merged. Agents never merge: no agent and no token has this route.
+with a newer commit than the one on the page is not merged. Where the branch has a merge queue (GitHub) or the project merge trains (GitLab), the button is **Put it into the
+queue**: the host merges it when its turn comes, and nobody goes past the others from here. Agents never merge: no agent and no token has this route.
 
 ## With the keys alone
 

@@ -22,6 +22,7 @@ import { pushOntoCommand } from './approvals.ts'
 import { azureAddressOf } from './azure-devops.ts'
 import { bitbucketAddressOfUrl } from './bitbucket.ts'
 import { othersOnBranchRule } from './branch-changes.ts'
+import type { PrWants } from './pr-holds.ts'
 import type { ThreadPr, ThreadRecord } from './types.ts'
 import type { ThreadState } from './state.ts'
 import { LANDING_PROMPT_MAX, projectThreadSettings, threadLanding, type ThreadLanding } from './project-settings.ts'
@@ -291,7 +292,7 @@ const IDLE: ReadonlySet<ThreadState> = new Set(['finished', 'blocked', 'failed',
 
 export interface ThreadPrButtonsInput {
   state: ThreadState
-  pr?: Pick<ThreadPr, 'state' | 'checks' | 'review' | 'mergeable'>
+  pr?: Pick<ThreadPr, 'state' | 'checks' | 'review' | 'mergeable' | 'queue' | 'wants'>
   branch?: string
   pushed?: boolean
   /** Its request has ended, and work that came later is in no other one (`laterWork`). */
@@ -304,8 +305,9 @@ export interface ThreadPrButtonsInput {
  * - No PR: **Create PR** for an idle thread whose branch is on its remote.
  * - A resolved thread, or a merged or closed PR: **Review PR** only. Before it **Create PR**, when an idle thread pushed more since.
  * - An open PR (draft or not): **Resolve conflicts** when it conflicts with its base, **Fix CI**
- *   when a check fails, **Address comments** when changes were requested, **Merge it** when it is
- *   open, not a draft and does not conflict; then **Review PR**.
+ *   when a check fails, **Address comments** when changes were requested or conversations have to be
+ *   resolved, **Merge it** when it is open, not a draft, does not conflict and does not wait in the
+ *   merge queue already; then **Review PR**.
  */
 export function threadPrButtons({ state, pr, branch, pushed, later }: ThreadPrButtonsInput): ThreadPrButton[] {
   if (!pr) return IDLE.has(state) && branch && pushed ? ['create_pr'] : []
@@ -314,8 +316,8 @@ export function threadPrButtons({ state, pr, branch, pushed, later }: ThreadPrBu
   const conflicting = pr.mergeable === 'conflicting'
   if (conflicting) buttons.push('resolve_conflicts')
   if (pr.checks === 'failing') buttons.push('fix_ci')
-  if (pr.review === 'changes_requested') buttons.push('address_comments')
-  if (pr.state === 'open' && !conflicting) buttons.push('merge_it')
+  if (pr.review === 'changes_requested' || pr.wants?.some(one => one.what === 'conversations')) buttons.push('address_comments')
+  if (pr.state === 'open' && !conflicting && !pr.queue) buttons.push('merge_it')
   buttons.push('review_pr')
   return buttons
 }
@@ -502,6 +504,34 @@ export function threadPrStatusKeys(pr: Pick<ThreadPr, 'state' | 'checks' | 'revi
   if (pr.review !== 'none') keys.push(PR_REVIEW_KEYS[pr.review])
   if (pr.mergeable === 'conflicting' && (pr.state === 'open' || pr.state === 'draft')) keys.push('threads.pr.conflict')
   return keys
+}
+
+const PR_WANTS_KEYS: Record<PrWants['what'], string> = {
+  conversations: 'threads.pr.wants.conversations',
+  checks: 'threads.pr.wants.checks',
+  signatures: 'threads.pr.wants.signatures',
+  issue: 'threads.pr.wants.issue',
+  title: 'threads.pr.wants.title',
+  locked: 'threads.pr.wants.locked',
+  security: 'threads.pr.wants.security',
+  time: 'threads.pr.wants.time',
+  other_request: 'threads.pr.wants.otherRequest',
+  rule: 'threads.pr.wants.rule',
+}
+
+/** #2305: what a rule still wants, in words: "Waits for the check e2e". */
+export function prWantsText({ what, names }: PrWants, t: (key: string, values?: Record<string, unknown>) => string): string {
+  const named = what === 'checks' ? 'threads.pr.wants.checksNamed' : what === 'rule' ? 'threads.pr.wants.ruleNamed' : undefined
+  return named && names?.length ? t(named, { count: names.length, names: names.join(', ') }) : t(PR_WANTS_KEYS[what])
+}
+
+/** The card's status line in words: `threadPrStatusKeys`, then where it waits in the merge queue, or which rule holds it (#2305). */
+export function threadPrStatusTexts(pr: Pick<ThreadPr, 'state' | 'checks' | 'review' | 'mergeable' | 'queue' | 'wants'> & { url?: string }, t: (key: string, values?: Record<string, unknown>) => string): string[] {
+  const texts = threadPrStatusKeys(pr).map(key => t(key))
+  if (pr.state !== 'open') return texts
+  const isTrain = !!pr.url && isMergeRequestUrl(pr.url)
+  if (pr.queue) return [...texts, pr.queue.place ? t(isTrain ? 'threads.pr.queue.trainPlace' : 'threads.pr.queue.place', { place: pr.queue.place }) : t(isTrain ? 'threads.pr.queue.train' : 'threads.pr.queue.waits')]
+  return [...texts, ...(pr.wants ?? []).map(one => prWantsText(one, t))]
 }
 
 /** The i18n keys of each button's label and hint. */

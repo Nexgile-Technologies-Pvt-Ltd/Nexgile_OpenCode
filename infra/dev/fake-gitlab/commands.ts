@@ -257,6 +257,15 @@ export function gitLabControls(gitlab: () => FakeGitLab, dir: string): GitLabCon
         return { pipeline }
       },
     },
+    train: {
+      takes: '{ project, on: true | false }: whether the project merges through a merge train; { project, iid, merge: true }: its turn has come; { project, iid, out: <GitLab\'s reason> | null }: it is out again, null: a person took it out',
+      run(i) {
+        const p = projectOf(i.project)
+        if (i.on !== undefined) p.trains = i.on === true
+        if (i.merge || i.out !== undefined) gitlab().leaveTrain(p.id, need(i.iid, 'iid'), i.merge ? { merged: true } : { because: i.out })
+        return { trains: p.trains === true, inTrain: gitlab().mergeRequests(p.id).filter(mr => mr.trainAt).map(mr => mr.iid) }
+      },
+    },
     findings: {
       takes: '{ project, entries?: [part of a vulnerability], set?: { id, …its new values }, ran?: true (a pipeline of the default branch ended), job?: { name, files: { path: text }, ref?, sha? } (its results), report?: true | false (GitLab has one), refuseChanges?: true | false }: the vulnerability report of a project, which is answered as it stands now',
       run(i) {

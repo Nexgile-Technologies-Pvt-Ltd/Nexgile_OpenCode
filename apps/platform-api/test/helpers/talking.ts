@@ -70,6 +70,10 @@ export interface TalkingHost {
   messages(number: number): number | null
   verdict(number: number, who: 'vera' | 'olaf'): 'approved' | 'changes_requested' | null
   isMerged(number: number): boolean
+  /** #2305: the merge queue of `main` (GitHub) or the merge train of the project (GitLab); absent: the host has none of its own. */
+  queue?: { on(is: boolean): void; has(number: number): boolean; merges(number: number): void; throwsOut(number: number): void }
+  /** #2305: what the rules of `main` let it be merged with (GitHub). */
+  onlyWays?(ways: readonly string[] | null, isOld?: boolean): void
   /** Vera takes back what she allowed. */
   endAccess(): void
   stop(): Promise<void> | void
@@ -115,8 +119,8 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
     }
     return {
       name: 'GitHub', git: h.git, under: h, mergeThere: (n, isSquash = false) => driverMerge(n, isSquash), closeThere: (n) => driver.close(n), driver, requests: gitHubRequests({ client: h.client, repository: h.repository, token: async () => h.token }), names, people,
-      talk: gitHubTalk({ says: app, settings: app, solved: (n) => solvedAtGitHub(h.client, h.repository, async () => h.token, n) }),
-      voice: (who, around = same) => gitHubVoice(around(who === null ? app : sayAsPerson(h.client, {}, { repository, token: tokens[who], signal: long() }))),
+      talk: gitHubTalk({ repository: h.repository, says: app, settings: app, solved: (n) => solvedAtGitHub(h.client, h.repository, async () => h.token, n) }),
+      voice: (who, around = same) => gitHubVoice(around(who === null ? app : sayAsPerson(h.client, {}, { repository, token: tokens[who], signal: long() })), h.repository),
       async open(o) {
         const number = await driver.open(o)
         pr(number).author = names.olaf
@@ -141,6 +145,13 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
         return last ? (last.state === 'APPROVED' ? 'approved' : 'changes_requested') : null
       },
       isMerged: (n) => pr(n).merged,
+      queue: {
+        on: (is) => void state.rulesets.set(h.repository, is ? [{ name: 'main', rules: ['merge_queue'] }] : []),
+        has: (n) => pr(n).queuedAt !== undefined,
+        merges: (n) => void state.mergePull(pr(n), {}),
+        throwsOut: (n) => state.dequeue(pr(n), 'failed_checks'),
+      },
+      onlyWays: (ways, isOld = false) => void state.rulesets.set(h.repository, ways === null ? [] : isOld ? [{ name: 'main', rules: ['required_linear_history'], isOld }] : [{ name: 'main', rules: ['pull_request'], parameters: { pull_request: { allowed_merge_methods: [...ways] } } }]),
       endAccess: () => void state.people.endAll(names.vera),
       stop: h.stop,
     }
@@ -177,6 +188,12 @@ const START: Record<TalkingName, () => Promise<TalkingHost>> = {
       messages: (n) => mr(n).messages,
       verdict: (n, who) => (mr(n).approvedBy.includes(names[who]) ? 'approved' : mr(n).reviewers.get(names[who]) === 'requested_changes' ? 'changes_requested' : null),
       isMerged: (n) => mr(n).state === 'merged',
+      queue: {
+        on: (is) => void (h.fake.projects.get(h.projectId)!.trains = is),
+        has: (n) => mr(n).trainAt !== undefined,
+        merges: (n) => h.fake.leaveTrain(h.projectId, n, { merged: true }),
+        throwsOut: (n) => h.fake.leaveTrain(h.projectId, n, { because: 'the pipeline did not succeed' }),
+      },
       endAccess: () => h.fake.people.oauth.endAll(names.vera),
       stop: h.stop,
     }

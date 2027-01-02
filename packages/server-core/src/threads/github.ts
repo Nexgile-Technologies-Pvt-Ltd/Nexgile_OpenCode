@@ -16,6 +16,9 @@
  * the PR was read is never merged unread). Each names the PR's own host and repository, never the
  * worktree's checkout.
  *
+ * #2305, for a repository with rules of its own: what `gh pr view` has no field for (`rulesOf`): whether the branch has a merge
+ * queue, which `prMerge` then puts the PR into, which ways to merge its rules let through (`mergeMethod`), and why GitHub holds it.
+ *
  * THR-13, for a thread across several repositories: `prBody` and `prEditBody` (`gh pr edit <n>
  * -R <repo> --body-file -`), so each PR's body links the others.
  */
@@ -29,10 +32,13 @@ import type { HostJob, JobLog, LogLines, RequestJobs } from '@nexgile/shared/thr
 import { jobsOfChecks } from '@nexgile/shared/threads/host-jobs'
 import { templatePath, type PrTemplate } from '@nexgile/shared/threads/pr-template'
 import { readJobLog } from '@nexgile/shared/threads/read-job-log'
+import { ENQUEUE, KNOWS_NO_QUEUE, baseOfRules, githubRulesOf, githubRulesQuery, githubWants, type GitHubRules } from '@nexgile/shared/threads/pr-holds'
 import { prRepoOf } from '@nexgile/shared/threads/pull-requests'
 import {
   PR_VIEW_FIELDS,
   PR_VIEW_OPTIONAL_FIELDS,
+  checkFailed,
+  checkPending,
   failingOf,
   latestChecks,
   parseInlineComments,
@@ -71,6 +77,10 @@ const CREATE_MS = 120_000
 /** PRQ-8: reading a job's log, and how much of it at the most. */
 const LOG_MS = 90_000
 const LOG_BYTES_MAX = 128 * 1024 * 1024
+/** #2305: how long the rules of a branch are taken as they were read. */
+const RULES_FRESH_MS = 10 * 60_000
+/** #2305: the states of a PR in which its rules say something that the state does not. */
+const ASKS_RULES: ReadonlySet<string> = new Set(['CLEAN', 'HAS_HOOKS', 'BLOCKED'])
 
 /** Runs a command with no shell, its output collected; never throws. */
 export const runCommand: CommandRunner = (command, args, { cwd, input, timeoutMs, onStdout }) =>
@@ -366,12 +376,66 @@ export class ThreadGitHub {
         const said = [...(view.comments ?? []), ...(view.reviews ?? [])]
         const readers = await this.writers.readersAmong(cwd, { repository: target.ownerName, hostArgs: target.hostArgs }, said.map(one => ({ login: one.author?.login, association: one.authorAssociation })))
         for (const one of said) if (readers.has(one.author?.login?.toLowerCase() ?? '')) one.authorAssociation = MAY_ONLY_READ
-        return view
+        return Object.assign(view, await this.heldBy(cwd, pr, view))
       }
       const unknown = /Unknown JSON field: "?(\w+)"?/i.exec(result.stderr)?.[1]
       if (!unknown || !PR_VIEW_OPTIONAL_FIELDS.includes(unknown) || this.unknownFields.has(unknown)) throw failure(result, `Could not read pull request #${pr.number}`)
       this.unknownFields.add(unknown)
     }
+  }
+
+  // ─── #2305: the merge queue and the rules of a branch ───────────────────
+
+  /** Where GitHub knows no merge queues, by host: a GitHub Enterprise Server from before them. */
+  private readonly withoutQueues = new Set<string>()
+  /** The rules of sets, by repository and branch: people change them hardly ever. */
+  private readonly ruleSets = new Map<string, { at: number; rules: unknown }>()
+
+  /** What the queue and the rules of its branch say of a PR that nothing else holds. What cannot be read is left out. */
+  private async heldBy(cwd: string, pr: PrAddress, view: PrView): Promise<Pick<PrView, 'queue' | 'wants'>> {
+    const state = (view.mergeStateStatus ?? '').toUpperCase()
+    if (view.state.toUpperCase() !== 'OPEN' || view.isDraft || !ASKS_RULES.has(state)) return {}
+    const rules = await this.rulesOf(cwd, pr).catch(() => undefined)
+    if (!rules) return {}
+    const checks = latestChecks(view.statusCheckRollup)
+    const isBlocked = state === 'BLOCKED' && !rules.queue?.isIn && !checks.some(check => checkFailed(check) || checkPending(check)) && !/^(?:REVIEW_REQUIRED|CHANGES_REQUESTED)$/i.test(view.reviewDecision ?? '')
+    return { ...(rules.queue ? { queue: rules.queue } : {}), ...(isBlocked ? { wants: githubWants(rules, checks.map(check => check.name ?? check.context ?? '')) } : {}) }
+  }
+
+  private async rulesOf(cwd: string, pr: PrAddress): Promise<GitHubRules> {
+    const target = prTarget(pr)
+    const [owner, name] = target.ownerName.split('/')
+    const host = target.hostArgs.join(' ')
+    const ask = (hasQueues: boolean) => this.run(this.binary, ['api', 'graphql', ...target.hostArgs, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${pr.number}`, '-f', `query=${githubRulesQuery(hasQueues)}`], { cwd, timeoutMs: VIEW_MS })
+    let result = await ask(!this.withoutQueues.has(host))
+    if (result.code !== 0 && !this.withoutQueues.has(host) && KNOWS_NO_QUEUE.test(result.stderr)) {
+      this.withoutQueues.add(host)
+      result = await ask(false)
+    }
+    // a question that is answered in part has an error too: what a token may not see is left out
+    const answer = answerOf(result.stdout)
+    const base = baseOfRules(answer)
+    if (result.code !== 0 && !base) throw failure(result, `Could not read the rules for #${pr.number}`)
+    return githubRulesOf(answer, base ? await this.ruleSetsOf(cwd, target, base) : [])
+  }
+
+  /** `GET /repos/{owner}/{repo}/rules/branches/{branch}` (https://docs.github.com/en/rest/repos/rules, read 2 January 2027); none where the host has no such address, or has them only on a paid plan (403): the queue and the branch's own rules are known all the same. */
+  private async ruleSetsOf(cwd: string, target: ReturnType<typeof prTarget>, branch: string): Promise<unknown> {
+    const key = `${target.repo}\n${branch}`
+    const kept = this.ruleSets.get(key)
+    if (kept && Date.now() - kept.at < RULES_FRESH_MS) return kept.rules
+    const result = await this.run(this.binary, ['api', ...target.hostArgs, `repos/${target.ownerName}/rules/branches/${branchArg(branch).split('/').map(encodeURIComponent).join('/')}?per_page=100`], { cwd, timeoutMs: VIEW_MS })
+    const rules = result.code === 0 ? answerOf(result.stdout) : []
+    if (result.code === 0 || /\(HTTP 40[34]\)/.test(result.stderr)) this.ruleSets.set(key, { at: Date.now(), rules })
+    return rules
+  }
+
+  /** Puts a PR into the merge queue of its branch. The queue merges it in its own way, when its turn comes. */
+  private async enqueue(cwd: string, pr: PrAddress, id: string, head: string): Promise<'queued'> {
+    const input = JSON.stringify({ query: ENQUEUE, variables: { input: { pullRequestId: id, expectedHeadOid: head } } })
+    const result = await this.run(this.binary, ['api', 'graphql', ...prTarget(pr).hostArgs, '--input', '-'], { cwd, input, timeoutMs: CREATE_MS })
+    if (result.code !== 0 && !/already (?:in|queued)/i.test(result.stderr)) throw failure(result, `Pull request #${pr.number} was not put into the merge queue`)
+    return 'queued'
   }
 
   // ─── PRQ-8: why a check failed ──────────────────────────────────────────
@@ -430,7 +494,7 @@ export class ThreadGitHub {
     return login
   }
 
-  /** The merge method GitHub's Merge button offers the person, else the first the repository allows. */
+  /** The merge method GitHub's Merge button offers the person, else the first that the repository and the rules of the branch allow. */
   async mergeMethod(cwd: string, pr: PrAddress): Promise<ThreadMergeMethod> {
     const target = prTarget(pr)
     const result = await this.run(this.binary, ['repo', 'view', target.repo, '--json', 'viewerDefaultMergeMethod,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed'], { cwd, timeoutMs: VIEW_MS })
@@ -441,8 +505,9 @@ export class ThreadGitHub {
     } catch {
       throw new GitHubCliError(`Could not read how ${pr.repo} merges pull requests.`)
     }
-    const method = repo && typeof repo === 'object' ? pickMergeMethod(repo as Record<string, unknown>) : undefined
-    if (!method) throw new GitHubCliError(`${pr.repo} allows no merge method that gh can use.`)
+    const branch = (await this.rulesOf(cwd, pr).catch(() => undefined))?.methods
+    const method = repo && typeof repo === 'object' ? pickMergeMethod(repo as Record<string, unknown>, branch) : undefined
+    if (!method) throw new GitHubCliError(branch ? `The rules of its branch let no way to merge through that ${pr.repo} allows.` : `${pr.repo} allows no merge method that gh can use.`)
     return method
   }
 
@@ -476,14 +541,30 @@ export class ThreadGitHub {
     return statusAt(statuses.stdout, name)
   }
 
-  /** **Merge when ready**'s merge, at the head commit that was read. The branch is left on the remote. */
-  async prMerge(cwd: string, pr: PrAddress, options: PrToMerge): Promise<void> {
+  /**
+   * **Merge when ready**'s merge, at the head commit that was read. The branch is left on the remote. Where the branch has a merge queue it is put in
+   * there (`queued`), and not merged past it: `gh pr merge` turns on GitHub's own auto-merge for that, which a repository may have switched off.
+   */
+  async prMerge(cwd: string, pr: PrAddress, options: PrToMerge): Promise<void | 'queued'> {
     const target = prTarget(pr)
     if (!['merge', 'squash', 'rebase'].includes(options.method) || !SHA.test(options.head)) {
       throw new GitHubCliError(`#${pr.number} cannot be merged at "${options.head}" with "${options.method}".`)
     }
+    const rules = await this.rulesOf(cwd, pr).catch(() => undefined)
+    if (rules?.queue?.isIn) return 'queued'
+    if (rules?.queue && rules.id) return this.enqueue(cwd, pr, rules.id, options.head)
     const result = await this.run(this.binary, ['pr', 'merge', String(pr.number), '-R', target.repo, `--${options.method}`, '--match-head-commit', options.head], { cwd, timeoutMs: CREATE_MS })
     if (result.code !== 0) throw failure(result, `Pull request #${pr.number} was not merged`)
+    // where GitHub did not say before that there is a queue
+    if (/\bmerge queue\b/i.test(`${result.stdout}\n${result.stderr}`)) return 'queued'
+  }
+}
+
+const answerOf = (text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
   }
 }
 

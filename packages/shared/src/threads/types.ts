@@ -32,6 +32,7 @@ import { MEASURE_LIMITS, measurementSchema } from '../security-scan/measure.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 import { BOT_REASONS } from '../git/person-git.ts'
+import { prWantsSchema } from './pr-holds.ts'
 import { plannedStackSchema, stackNewsSchema, stackPlaceSchema, stackSizeSchema } from './stack-place.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
@@ -284,6 +285,10 @@ export const threadPrSchema = z.object({
   }).optional(),
   /** PRQ-8: the right that the connection lacks to read the jobs and their logs, as its host names it: `Build (Read)`. */
   logsLack: z.string().optional(),
+  /** #2305: it waits in the merge queue of its branch (GitHub) or in the merge train (GitLab), at this place when the host counts. */
+  queue: z.object({ place: z.number().int().positive().optional() }).optional().catch(undefined),
+  /** #2305: what a rule of the repository still wants before it is merged, while it is open; absent: nothing that the host says. */
+  wants: z.array(prWantsSchema).optional().catch(undefined),
   at: isoTime,
   /** A bot opened it, as the Git server says (GitHub only). */
   isBots: z.literal(true).optional().catch(undefined),
@@ -362,8 +367,10 @@ export type ThreadMergeMethod = (typeof THREAD_MERGE_METHODS)[number]
  * THR-16: what the PR watcher says under a thread's card, once each: ready for review, a conflict
  * with its base, merged (the thread is resolved), closed without merging, and Merge when ready's
  * merge, its failure, and its repairs of a conflict or a branch behind its base (at most 3 a day).
+ * #2305: that it was put into the merge queue, that the queue threw it out (`detail`: a `PrQueueOut`), and which rule holds
+ * one that is ready but for it (`wants`).
  */
-export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'merged_goes_on', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits'] as const
+export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'merged_goes_on', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits', 'queued', 'left_queue', 'repairing_queue', 'merge_held'] as const
 export type ThreadPrNews = (typeof THREAD_PR_NEWS)[number]
 
 /** THR-07: at most this many points of What went wrong?. */
@@ -1312,6 +1319,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     reason: z.enum(THREAD_INSIGHTS_REASONS).optional(),
     /** THR-16 `pr_watch`: what is new on the thread's pull request, and which one. */
     news: z.enum(THREAD_PR_NEWS).optional(),
+    /** #2305 `merge_held`: what the rule wants. */
+    wants: z.array(prWantsSchema).optional().catch(undefined),
     number: z.number().int().positive().optional(),
     /** THR-16 `merged_when_ready`: how it was merged. */
     method: z.enum(THREAD_MERGE_METHODS).optional(),

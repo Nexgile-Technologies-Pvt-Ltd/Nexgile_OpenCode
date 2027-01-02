@@ -224,10 +224,10 @@ function Merge({ client, at, head, host, page, ways, unsent, mustBeFixed, onChan
     else onDone()
   })
   const note: ReactNode = unsent > 0 && <p className="text-label-sm text-secondary">{t('web.pullRequests.merge.unsent', { count: unsent, number: formatNumber(unsent) })}</p>
-  if (isAsked) return <p role="status" className="text-label-sm text-secondary" data-merge-asked="">{t('web.pullRequests.merge.asked', { host })}</p>
+  if (isAsked) return <p role="status" className="text-label-sm text-secondary" data-merge-asked="">{t(way === 'queue' ? 'web.pullRequests.merge.queue.in' : 'web.pullRequests.merge.asked', { host })}</p>
   return (
     <div ref={box} role="group" aria-label={t('web.pullRequests.decide.merge')} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onCancel() } }} className="flex min-w-0 flex-col gap-2 rounded-md bg-fill-hover p-3" data-merge-box="">
-      <p className="text-label wrap-anywhere">{t('web.pullRequests.merge.sure', { number: numberWord(page.repository.provider, page.number), branch: written(page.baseRef) })}</p>
+      <p className="text-label wrap-anywhere">{t(way === 'queue' ? 'web.pullRequests.merge.queue.sure' : 'web.pullRequests.merge.sure', { number: numberWord(page.repository.provider, page.number), branch: written(page.baseRef) })}</p>
       <Against page={page} mustBeFixed={mustBeFixed} />
       {ways.length > 1 && (
         <fieldset className="flex min-w-0 flex-col gap-1">
@@ -239,7 +239,7 @@ function Merge({ client, at, head, host, page, ways, unsent, mustBeFixed, onChan
       {note}
       {refusal && !refusal.silent && <p role="alert" className="text-label-sm wrap-anywhere text-destructive" data-merge-refused="">{t(refusal.key, refusal.values)}</p>}
       <div className="flex flex-wrap gap-2">
-        <PrimaryButton className="min-h-9 max-sm:min-h-11" disabled={busy} aria-busy={busy || undefined} onClick={merge} data-merge-now="">{t(busy ? 'web.pullRequests.merge.works' : 'web.pullRequests.merge.now')}</PrimaryButton>
+        <PrimaryButton className="min-h-9 max-sm:min-h-11" disabled={busy} aria-busy={busy || undefined} onClick={merge} data-merge-now="">{t(busy ? 'web.pullRequests.merge.works' : way === 'queue' ? 'web.pullRequests.merge.queue.now' : 'web.pullRequests.merge.now')}</PrimaryButton>
         <SecondaryButton className="min-h-9 max-sm:min-h-11" disabled={busy} onClick={onCancel} data-merge-cancel="">{t('web.pullRequests.merge.cancel')}</SecondaryButton>
       </div>
     </div>

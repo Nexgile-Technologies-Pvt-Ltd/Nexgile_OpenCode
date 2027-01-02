@@ -191,6 +191,8 @@ export async function reviewsRoute(s: FakeState, actor: Actor, req: Request, ful
     if (method !== 'merge' && method !== 'squash' && method !== 'rebase') return refused(['merge_method is not included in the list'], docs)
     if (p.state !== 'open') return no('Pull Request is not mergeable')
     if (!mayMerge(s.repo(fullName), method)) return no(notAllowed(method))
+    const against = s.rulesets.refusesMerge(p.repo, p.base, method)
+    if (against) return no(against)
     if (sha !== undefined && sha !== s.headSha(p)) return no('Head branch was modified. Review and try the merge again.', 409)
     if (p.draft) return no('Pull Request is still a draft')
     const latest = new Map(p.reviews.filter((r) => r.state !== 'COMMENTED').map((r) => [r.author, r.state]))

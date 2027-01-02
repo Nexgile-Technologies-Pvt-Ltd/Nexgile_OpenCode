@@ -130,13 +130,14 @@ export async function handleGraphql(
     return paths.map(path => ({ filename: path.split('/').at(-1), body: git(['show', `${r.defaultBranch}:${path}`], { cwd }).stdout, repository: () => repoNode(r) }))
   }
 
+  const refNode = (r: FixtureRepository, branch: string) => {
+    const sha = state.sha(r.fullName, branch)
+    return sha ? { id: `REF_fake${r.id}_${branch}`, name: branch, prefix: 'refs/heads/', target: commitNode(r.fullName, sha), refUpdateRule: state.rulesets.refUpdateRule(r.fullName, branch) } : null
+  }
+
   const repoNode = (r: FixtureRepository): Record<string, unknown> => {
     const [owner, name] = r.fullName.split('/')
     const canPush = state.canWrite(actor, r.fullName)
-    const refNode = (branch: string) => {
-      const sha = state.sha(r.fullName, branch)
-      return sha ? { id: `REF_fake${r.id}_${branch}`, name: branch, prefix: 'refs/heads/', target: commitNode(r.fullName, sha) } : null
-    }
     return {
       __typename: 'Repository', id: `R_fake${r.id}`, databaseId: r.id, name, nameWithOwner: r.fullName, owner: actorNode(owner!),
       description: r.description ?? null, url: `${b.web}/${r.fullName}`, sshUrl: `git@${new URL(b.web).host}:${r.fullName}.git`, homepageUrl: null,
@@ -145,9 +146,9 @@ export async function handleGraphql(
       hasIssuesEnabled: true, hasWikiEnabled: false, hasProjectsEnabled: false, hasDiscussionsEnabled: false,
       viewerPermission: canPush ? 'WRITE' : 'READ', viewerCanAdminister: false, viewerDefaultMergeMethod: (r.mergeMethods?.[0] ?? 'merge').toUpperCase(),
       mergeCommitAllowed: mayMerge(r, 'merge'), squashMergeAllowed: mayMerge(r, 'squash'), rebaseMergeAllowed: mayMerge(r, 'rebase'), autoMergeAllowed: true, deleteBranchOnMerge: r.deletesBranches === true,
-      defaultBranchRef: () => refNode(r.defaultBranch), parent: null,
+      defaultBranchRef: () => refNode(r, r.defaultBranch), parent: null,
       createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', pushedAt: '2026-01-01T00:00:00Z',
-      ref: ({ qualifiedName }: Args) => refNode(String(qualifiedName).replace(/^refs\/heads\//, '')),
+      ref: ({ qualifiedName }: Args) => refNode(r, String(qualifiedName).replace(/^refs\/heads\//, '')),
       pullRequestTemplates: () => templatesOf(r),
       pullRequest: ({ number }: Args) => { const p = state.pull(r.fullName, Number(number)); return p ? prNode(p) : null },
       pullRequests: (args: Args) => {
@@ -215,7 +216,10 @@ export async function handleGraphql(
       merged: p.merged, mergedAt: p.mergedAt, mergedBy: p.merged ? actorNode(p.author) : null, closedAt: p.closedAt, createdAt: p.createdAt, updatedAt: p.updatedAt,
       author: actorNode(p.author), authorAssociation: association(p.author),
       headRefName: p.head, headRefOid: headSha, headRef: null, headRepository: repoNode(repo), headRepositoryOwner: actorNode(p.fork ?? p.repo.split('/')[0]!),
-      baseRefName: p.base, baseRefOid: baseSha, baseRef: null, baseRepository: repoNode(repo), repository: repoNode(repo),
+      baseRefName: p.base, baseRefOid: baseSha, baseRef: () => refNode(repo, p.base),
+      isMergeQueueEnabled: state.rulesets.has(p.repo, p.base, 'merge_queue'), isInMergeQueue: p.queuedAt !== undefined, mergeQueueEntry: p.queuedAt ? { position: state.placeInQueue(p) } : null,
+      timelineItems: (args: Args) => connection((p.queueNews ?? []).map(({ at, reason }) => ({ __typename: reason === undefined ? 'AddedToMergeQueueEvent' : 'RemovedFromMergeQueueEvent', createdAt: at, reason })), args),
+      baseRepository: repoNode(repo), repository: repoNode(repo),
       isCrossRepository: p.fork !== undefined, maintainerCanModify: false, mergeable,
       mergeStateStatus: p.state !== 'open' ? 'UNKNOWN' : p.draft ? 'DRAFT' : mergeable === 'CONFLICTING' ? 'DIRTY' : rollup?.state === 'FAILURE' ? 'UNSTABLE' : rollup?.state === 'PENDING' ? 'BLOCKED' : 'CLEAN',
       reviewDecision: reviewDecision(p), autoMergeRequest: p.autoMerge ? { mergeMethod: p.autoMerge, enabledAt: p.updatedAt, enabledBy: actorNode(viewerLogin) } : null,
@@ -319,6 +323,8 @@ export async function handleGraphql(
       if (unverifiedFor(state, p.repo, p.base, state.headSha(p)).length > 0) throw new FakeGitHubError(405, 'Repository rule violations found\n\nCommits must have verified signatures.\n\n')
       const method = ({ SQUASH: 'squash', REBASE: 'rebase' } as const)[String(input.mergeMethod)] ?? 'merge'
       if (!mayMerge(state.repo(p.repo), method)) throw new FakeGitHubError(405, notAllowed(method))
+      const against = state.rulesets.refusesMerge(p.repo, p.base, method)
+      if (against) throw new FakeGitHubError(405, against)
       state.mergePull(p, { expectedHeadOid: input.expectedHeadOid as string | undefined, method: input.mergeMethod as string | undefined })
       // As on GitHub, the base holds the merged files afterwards
       p.mergeCommitSha = mergeIntoBase(state, p.repo, { ...p, headSha: p.frozenHeadSha! }, method) ?? p.mergeCommitSha
@@ -336,6 +342,13 @@ export async function handleGraphql(
       p.autoMerge = (input.mergeMethod as Pull['autoMerge']) ?? 'MERGE'
       p.updatedAt = state.iso()
       return payload(input, p)
+    },
+    // #2305: a person, or Merge when ready in their name, puts it into the queue of its branch
+    enqueuePullRequest: ({ input }: { input: Args }) => {
+      const p = mustPull(input.pullRequestId)
+      mustWrite(p)
+      state.enqueue(p, input.expectedHeadOid as string | undefined)
+      return { clientMutationId: input.clientMutationId ?? null, mergeQueueEntry: { position: state.placeInQueue(p) } }
     },
     resolveReviewThread: ({ input }: { input: Args }) => setResolved(input, true),
     unresolveReviewThread: ({ input }: { input: Args }) => setResolved(input, false),

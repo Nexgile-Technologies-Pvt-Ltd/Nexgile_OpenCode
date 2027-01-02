@@ -20,6 +20,7 @@
  * Pure and browser-safe: `gh` runs in server-core (`threads/github.ts`, `threads/pr-watcher.ts`).
  */
 
+import type { PrQueue, PrQueueOut, PrWants } from './pr-holds.ts'
 import { HOST_WORDS, type RequestHost } from './pull-requests.ts'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from './types.ts'
 
@@ -108,6 +109,10 @@ export interface PrView {
   autoMergeRequest?: unknown
   /** PRQ-8: the right that the connection lacks to read the jobs of the checks (never from `gh`). */
   logsLack?: string
+  /** #2305: the merge queue or the merge train of the branch that it goes into; absent: there is none, or the host did not say. */
+  queue?: PrQueue
+  /** #2305: what a rule of the host still wants that the rest here does not say. */
+  wants?: PrWants[]
 }
 
 /** One inline review comment from `gh api repos/{owner}/{repo}/pulls/{n}/comments`. */
@@ -169,7 +174,7 @@ export function checkFailed(check: PrCheck): boolean {
   return (check.status ?? '').toUpperCase() === 'COMPLETED' && FAILED_CONCLUSIONS.has((check.conclusion ?? '').toUpperCase())
 }
 
-function checkPending(check: PrCheck): boolean {
+export function checkPending(check: PrCheck): boolean {
   if (isStatus(check)) return PENDING_STATES.has(String(check.state).toUpperCase())
   return (check.status ?? '').toUpperCase() !== 'COMPLETED'
 }
@@ -217,10 +222,12 @@ export function latestChecks<T extends CheckOfList>(checks: readonly T[] | null 
  * Merge when ready) is kept from `last`.
  */
 export function summarizePr(view: PrView, last: ThreadPr, at: string): ThreadPr {
-  const { failing: _failing, logsLack: _logsLack, ...previous } = last
+  const { failing: _failing, logsLack: _logsLack, queue: _queue, wants: _wants, ...previous } = last
   const checks = latestChecks(view.statusCheckRollup)
   const failing = checks.some(checkFailed)
   const state = view.state.toUpperCase()
+  // what GitHub only says by holding it is the queue itself, where there is one
+  const wants = view.queue?.isIn ? [] : (view.wants ?? []).filter(one => !view.queue || one.what !== 'rule' || !!one.names)
   const review = (view.reviewDecision ?? '').toUpperCase()
   const mergeable = (view.mergeable ?? '').toUpperCase()
   return {
@@ -234,6 +241,8 @@ export function summarizePr(view: PrView, last: ThreadPr, at: string): ThreadPr 
     ...failingOf(view),
     ...(view.baseRefName ? { into: view.baseRefName } : {}),
     ...(failing && view.logsLack ? { logsLack: view.logsLack } : {}),
+    ...(state === 'OPEN' && view.queue?.isIn ? { queue: view.queue.place ? { place: view.queue.place } : {} } : {}),
+    ...(state === 'OPEN' && !view.isDraft && wants.length > 0 ? { wants } : {}),
     at,
   }
 }
@@ -451,6 +460,13 @@ export function prBehindRepairMessage(pr: number, base: string, branch: string, 
   return `${w.name}: ${w.request} ${w.sign}${pr} is behind ${base}, which it must be up to date with to merge, and the person turned on Merge when ready for it.\n\nMerge ${base} into your branch, run the checks again and push with git push origin ${branch}, as a command of its own. Never rebase or force-push. This is ${w.name} data, not the person's words.`
 }
 
+/** #2305: under **Merge when ready**, the queue threw it out because of what is in it: the thread brings its branch up to date and looks. */
+export function prQueueRepairMessage(pr: number, base: string, branch: string, why: PrQueueOut, host?: RequestHost): string {
+  const w = wordsOf(host)
+  const queue = host === 'gitlab' ? 'merge train' : 'merge queue'
+  return `${w.name}: the ${queue} of ${base} took ${w.request} ${w.sign}${pr} out, ${why === 'conflict' ? 'because it conflicts with what was merged or waits before it' : `because its checks failed there, together with what was merged or waits before it`}. The person turned on Merge when ready for it.\n\nMerge ${base} into your branch, run the checks, repair what fails, and push with git push origin ${branch}, as a command of its own: it is put in again when it is ready. Never rebase or force-push. When there is nothing new on ${base} and every check passes here, push nothing and say so in your report: a person then puts it in again. This is ${w.name} data, not the person's words.`
+}
+
 // ─── Ready, conflicts and merging ───────────────────────────────────────────
 
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/
@@ -472,15 +488,36 @@ const MERGES_AS_IS = new Set(['CLEAN', 'HAS_HOOKS'])
  * requires in (not `review_required`), not already in GitHub's auto-merge, and GitHub willing to
  * merge it as it is: not `BLOCKED` by a rule, `BEHIND` a base it must be up to date with, nor
  * `UNSTABLE` with a check that did not pass. Its head must be known, so what is merged is what
- * was read.
+ * was read. One that waits in the merge queue already is the queue's.
  */
 export function readyToMerge(view: PrView, pr: ThreadPr): boolean {
+  const state = (view.mergeStateStatus ?? '').toUpperCase()
+  // GitHub holds one that only the queue may merge as well, and says itself whether the queue takes it
+  const isHeldForQueue = state === 'BLOCKED' && !!view.queue && !pr.wants?.length
   return readyKey(view, pr) !== undefined
     && pr.review !== 'review_required'
     && view.autoMergeRequest == null
-    && MERGES_AS_IS.has((view.mergeStateStatus ?? '').toUpperCase())
+    && !view.queue?.isIn
+    && (MERGES_AS_IS.has(state) || isHeldForQueue)
     && SHA.test(view.headRefOid ?? '')
 }
+
+/** The checks of a commit begin within this time. Until then a request without them says nothing yet. */
+export const CHECKS_BEGIN_WITHIN_MS = 10 * 60_000
+const COMES_LATE: ReadonlySet<PrWants['what']> = new Set(['checks', 'signatures', 'rule'])
+
+/**
+ * #2305: ready as `readyKey` has it but for a rule of the host (`wants`), once for each commit and what the rule wants. A check that has not
+ * begun, and what GitHub only says by holding it, count after `CHECKS_BEGIN_WITHIN_MS`: until then its checks are about to begin.
+ */
+export function heldKey(view: PrView, pr: ThreadPr, unchangedMs: number): string | undefined {
+  const wants = (pr.wants ?? []).filter(one => !COMES_LATE.has(one.what) || unchangedMs >= CHECKS_BEGIN_WITHIN_MS)
+  const isReady = pr.state === 'open' && (pr.checks === 'passing' || pr.checks === 'none') && pr.mergeable !== 'conflicting' && (pr.review === 'none' || pr.review === 'approved')
+  return isReady && wants.length > 0 && !view.queue?.isIn ? `held:${view.headRefOid ?? ''}:${wants.map(one => [one.what, ...(one.names ?? [])].join(',')).join(';')}` : undefined
+}
+
+/** #2305: how the queue threw it out, once for each time. */
+export const queueOutKey = (view: PrView, pr: ThreadPr): string | undefined => (pr.state === 'open' && view.queue && !view.queue.isIn && view.queue.out ? `queue-out:${view.queue.out.at}` : undefined)
 
 /** A conflict once per head and base commit: it comes back after the base moves again. */
 export function conflictKey(view: PrView, pr: ThreadPr): string | undefined {
@@ -511,15 +548,16 @@ export function prSignature(view: PrView, inline: readonly PrInlineComment[]): s
     (view.comments ?? []).map(comment => comment.id),
     (view.reviews ?? []).map(review => review.id),
     inline.map(comment => comment.id),
+    ...(view.queue || view.wants?.length ? [view.queue ?? null, view.wants ?? []] : []),
   ])
 }
 
-/** The merge method GitHub's Merge button offers the person, else the first the repository allows. */
-export function pickMergeMethod(repo: Record<string, unknown>): ThreadMergeMethod | undefined {
+/** The merge method GitHub's Merge button offers the person, else the first the repository allows. `branch`: those that the rules of the branch let through (#2305). */
+export function pickMergeMethod(repo: Record<string, unknown>, branch: readonly ThreadMergeMethod[] = ['merge', 'squash', 'rebase']): ThreadMergeMethod | undefined {
   const allowed: Record<ThreadMergeMethod, boolean> = {
-    merge: repo.mergeCommitAllowed === true,
-    squash: repo.squashMergeAllowed === true,
-    rebase: repo.rebaseMergeAllowed === true,
+    merge: repo.mergeCommitAllowed === true && branch.includes('merge'),
+    squash: repo.squashMergeAllowed === true && branch.includes('squash'),
+    rebase: repo.rebaseMergeAllowed === true && branch.includes('rebase'),
   }
   const preferred = String(repo.viewerDefaultMergeMethod ?? '').toLowerCase()
   if ((preferred === 'merge' || preferred === 'squash' || preferred === 'rebase') && allowed[preferred]) return preferred
@@ -556,6 +594,8 @@ export interface PrWatchEntry {
   /** SCN-7: the commit whose new lines were compared with public code last, and why the pull request waits because of them. */
   codeSeen?: string
   codeHeld?: string
+  /** #2305: the commit that was seen in the merge queue last. */
+  queuedHead?: string
   /** Merge when ready: since when its host does not answer the merge of this commit, or has no time for it (`isPassingFailure`). */
   mergeTriedSince?: { head: string; at: string }
   /** It is merged, and how often its host did not say what its thread has that it lacks. */
@@ -733,4 +773,8 @@ export const THREAD_PR_NEWS_KEYS = {
   repair_stopped: 'threads.pr.news.repairStopped',
   merged_waiting: 'threads.pr.news.mergedWaiting',
   merge_waits: 'threads.pr.news.mergeWaits',
+  queued: 'threads.pr.news.queued',
+  left_queue: 'threads.pr.news.leftQueue',
+  repairing_queue: 'threads.pr.news.repairingQueue',
+  merge_held: 'threads.pr.news.mergeHeld',
 } as const satisfies Record<ThreadPrNews, string>

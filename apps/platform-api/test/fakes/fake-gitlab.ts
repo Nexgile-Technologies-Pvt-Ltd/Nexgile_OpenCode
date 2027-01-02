@@ -56,6 +56,8 @@
  * - PRQ-3: `/merge_requests/:iid/versions(/:id)`, `POST /discussions` with a position that is checked as GitLab does (400 for a line that the
  *   version's difference does not show), answers in a thread, `PUT /discussions/:id` with `resolved`, `/notes/:id/award_emoji` and
  *   `/members/all/:id`. A note keeps the text of the line at which it stands.
+ * - #2305: a project with `trains` has merge trains (`merge_trains_enabled`): `/projects/:id/merge_trains/merge_requests/:iid` (`GET`, `POST` with `sha`, `squash`:
+ *   201; https://docs.gitlab.com/api/merge_trains/, read 2027-01-02), and GitLab's own notes of who went in and why one is out (`leaveTrain`). A plain merge goes past it.
  * - SCN-3: the vulnerability report in GraphQL, and the results of jobs (`fake-gitlab-findings.ts`).
  * - BLD-8: `POST /projects` with the token of a group (scope `api`): a private or public project without a file. 400 for a
  *   name that is taken, a group that refuses it (`refuseCreation`) and a public one in a private group (`makePrivate`).
@@ -151,6 +153,8 @@ export interface FakeGitLabProject {
   protectedTags?: string[]
   /** PRQ-11: "Default description template for merge requests" of the project's settings. */
   mergeRequestsTemplate?: string
+  /** #2305: merge requests are merged through a train. */
+  trains?: boolean
   /** PRQ-11: the templates that the project takes over from its groups: name to text. */
   groupTemplates?: Record<string, string>
 }
@@ -227,6 +231,8 @@ export interface FakeGitLabMergeRequest {
   versions: Array<{ id: number; head: string; base: string; start: string }>
   mergeCommitSha: string | null
   squash: boolean | null
+  /** #2305: in the train of its project since then. */
+  trainAt?: string
   createdAt: string
   updatedAt: string
   /** Closed by a GitLab of long ago, which did not write down when. */
@@ -333,6 +339,8 @@ export interface FakeGitLab {
   refuseFileComments(refused: boolean): void
   /** RUN-19: GitLab's `detailed_merge_status` from now on; null works it out again. */
   setMergeStatus(projectId: number, iid: number, status: string | null): void
+  /** #2305: its turn in the train has come (`merged`), or it is out again, with GitLab's reason; null: a person took it out. */
+  leaveTrain(projectId: number, iid: number, how: { merged: true } | { because: string | null }): void
   /** RUN-19: a commit on a branch of a seeded project (someone else's push); its id. */
   commitOnBranch(projectId: number, branch: string, message: string): string
   /** RUN-19: the next `count` API calls (matching `path`, when given) answer `status` (with `Retry-After` when given). */
@@ -469,6 +477,7 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
   const projectJson = (p: FakeGitLabProject) => ({
     id: p.id,
     squash_option: p.squashOption ?? 'default_off',
+    merge_trains_enabled: p.trains === true,
     ...(p.mergeRequestsTemplate !== undefined ? { merge_requests_template: p.mergeRequestsTemplate } : {}),
     merge_method: 'merge',
     name: p.path,
@@ -638,6 +647,14 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
       if (!mr) return notFound('Not')
       if (req.method !== 'GET' && !tok.scopes.includes('api')) return insufficientScope()
       return talk[6] ? versionsRoute(req, url, p, mr, talk[7]) : talk[9] ? emojiRoute(req, mr, Number(talk[8])) : discussionRoute(req, tok, p, mr, talk[4], talk[5] !== undefined)
+    }
+    const train = /^\/projects\/([^/]+)\/merge_trains\/merge_requests\/(\d+)$/.exec(api)
+    if (train) {
+      const p = projectOf(train[1]!)
+      const mr = p && reached(tok).includes(p) ? findMr(p.id, Number(train[2])) : undefined
+      if (!p || !mr) return notFound()
+      if (req.method !== 'GET' && !tok.scopes.includes('api')) return insufficientScope()
+      return trainRoute(req, p, mr)
     }
     const review = /^\/projects\/([^/]+)\/merge_requests\/(\d+)\/(?:draft_notes(?:\/(bulk_publish|\d+)(\/publish)?)?|(approve|unapprove))$/.exec(api)
     if (review) {
@@ -1462,8 +1479,25 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     mr.sha = head
     mr.squash = squash
     mr.state = 'merged'
+    delete mr.trainAt
     touch(mr)
     return json(mrJson(mr))
+  }
+
+  const noteOfSystem = (mr: FakeGitLabMergeRequest, body: string): void => void mr.discussions.push({ id: randomBytes(20).toString('hex'), notes: [{ id: nextNoteId++, body, author: 'a-person', system: true, createdAt: new Date().toISOString() }] })
+
+  async function trainRoute(req: Request, p: FakeGitLabProject, mr: FakeGitLabMergeRequest): Promise<Response> {
+    const car = () => ({ id: mr.iid, merge_request: { iid: mr.iid, project_id: p.id }, target_branch: mr.targetBranch, status: mr.state === 'merged' ? 'merged' : 'fresh', created_at: mr.trainAt })
+    if (req.method === 'GET') return mr.trainAt ? json(car()) : notFound('Not found')
+    const { sha, squash } = await readBody(req)
+    if (!p.trains || mr.state !== 'opened' || mr.trainAt || mergeStatusOf(mr) !== 'mergeable') return json({ message: 'Failed to add to merge train' }, { status: 400 })
+    if (typeof sha === 'string' && sha !== headOf(mr)) return json({ message: `SHA does not match HEAD of source branch: ${headOf(mr)}` }, { status: 409 })
+    const before = (mergeRequestsOf.get(p.id) ?? []).filter((x) => x.trainAt && x.targetBranch === mr.targetBranch).length
+    if (squash !== undefined) mr.squash = asBool(squash)
+    mr.trainAt = new Date().toISOString()
+    noteOfSystem(mr, before === 0 ? 'started a merge train' : `added this merge request to the merge train at position ${before + 1}`)
+    touch(mr)
+    return json([car()], { status: 201 })
   }
 
   /**
@@ -2003,6 +2037,17 @@ export function createFakeGitLab(opts: FakeGitLabOptions): FakeGitLab {
     },
     setMergeStatus(projectId, iid, status) {
       mrOrThrow(projectId, iid).mergeStatus = status
+    },
+    leaveTrain(projectId, iid, how) {
+      const mr = mrOrThrow(projectId, iid)
+      if (!mr.trainAt) throw new Error(`fake GitLab: !${iid} is in no train`)
+      delete mr.trainAt
+      if (!('merged' in how)) {
+        noteOfSystem(mr, `removed this merge request from the merge train${how.because === null ? '' : ` because ${how.because}`}`)
+        return touch(mr)
+      }
+      const merged = mergeNow(projects.get(projectId)!, mr, { squash: mr.squash ?? false })
+      if (!merged.ok) throw new Error(`fake GitLab: !${iid} does not merge (${merged.status})`)
     },
     commitOnBranch(projectId, branch, message) {
       const p = projects.get(projectId)

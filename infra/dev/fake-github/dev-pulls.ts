@@ -18,6 +18,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/reopen`             | open again (not a merged one)   | `pull_request` `reopened`            |
  * | `POST /_dev/pulls/:owner/:repo/:number/revert` `{ draft? }` → `{ number }` of the new one | what the Revert button of a merged pull request makes: `Revert "<title>"`, the text `Reverts <owner>/<repo>#<number>`, the branch `revert-<number>-<head>` | `pull_request` `opened` |
  * | `POST /_dev/pulls/:owner/:repo/:number/merge` `{ method?: 'merge' \| 'squash' \| 'rebase' }` | merged; the base branch moves to a merge commit, to one commit with all changes, or to a copy of each commit (SPC-13) | `pull_request` `closed`, `merged: true` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/queue` `{ merge: true }` or `{ out: <GitHub's reason, such as failed_checks> }` | its turn in the merge queue has come, or it is out again (#2305; the rule `merge_queue` of a ruleset makes the queue) | `pull_request` `closed`, or `dequeued` |
  * | `POST /_dev/pulls/:owner/:repo/:number/synchronize` | what GitHub says after somebody pushed to the head branch with git: `refs/pull/<n>/head` follows; webhook `pull_request` `synchronize` (LST-1) |
  * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message?, force?, login? }` | one commit on the head branch (null deletes a path), pushed by `login` (PRQ-9); `refs/pull/<n>/head` follows (SAG-06); with `force` the commit stands on the base branch, in place of all that was there (PRQ-1) | `pull_request` `synchronize` |
  * | `POST /_dev/pulls/:owner/:repo/:number/rerequest` `{ name? }` | nothing: Re-run of the check run `name` (default "Nexgile drift check") on the head (SAG-06) | `check_run` `rerequested` |
@@ -347,7 +348,12 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
     p.needs = typeof body.approvals === 'number' ? body.approvals : 0
     return json({ needs: p.needs })
   }
-  if (what === 'merge') {
+  if (what === 'queue' && body.merge !== true) {
+    s.dequeue(p, typeof body.out === 'string' ? body.out : 'failed_checks')
+    return send(ctx, 'pull_request', { ...pullRequestPayload(s, p, 'dequeued', b, ctx.author), reason: String(body.out ?? 'failed_checks').toUpperCase() }, p.number)
+  }
+  if (what === 'queue' && !p.queuedAt) return json({ message: 'Pull request is not in the queue' }, 422)
+  if (what === 'merge' || what === 'queue') {
     const method = body.method === 'squash' || body.method === 'rebase' ? body.method : 'merge'
     // two branches that merge can still have a commit in between that conflicts
     if (method === 'rebase' && !mergedCommit(s, repo.fullName, { ...p, headSha: s.headSha(p)! }, method)) return json({ message: "This branch can't be rebased" }, 405)

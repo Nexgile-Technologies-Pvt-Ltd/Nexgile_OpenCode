@@ -4512,7 +4512,9 @@ export class ThreadRunner {
       changesRequested = found.review === 'changes_requested' && (isNew || th.pr?.review !== 'changes_requested')
       // THR-16: the person's switches on the PR card stay while it is the same PR.
       const kept = !isNew && th.pr ? { ...(th.pr.watch === false ? { watch: false as const } : {}), ...(th.pr.mergeWhenReady ? { mergeWhenReady: true as const, ...(th.pr.mergeWhenReadyBy ? { mergeWhenReadyBy: th.pr.mergeWhenReadyBy } : {}) } : {}) } : {}
-      th.pr = { ...found, title: found.title ?? th.pr?.title ?? th.title, ...kept }
+      // #2305: what `gh pr list` does not say stays as the watcher read it last, until its next read
+      const held = !isNew && th.pr && found.state === 'open' ? { ...(th.pr.queue ? { queue: th.pr.queue } : {}), ...(th.pr.wants ? { wants: th.pr.wants } : {}) } : {}
+      th.pr = { ...held, ...found, title: found.title ?? th.pr?.title ?? th.title, ...kept }
       th.pushed = true
       if (openPr(found)) forgetEnded(th, found.url)
     })
@@ -4602,15 +4604,17 @@ export class ThreadRunner {
     const cwd = this.prPlace(project, thread)
     const requests = cwd ? await requestsByOf(this.github, cwd) : 'agent'
     if (action === 'merge_it') this.refuseFromBelow(project, thread)
-    if (requests !== 'agent' && action === 'merge_it') {
+    // #2305: into a merge queue the app puts it too: `gh pr merge` cannot where the repository has GitHub's auto-merge off
+    const forQueue = action === 'merge_it' && requests === 'agent' && cwd ? await this.github.prView(cwd, pr).then(one => (one.queue ? one : undefined), () => undefined) : undefined
+    if ((requests !== 'agent' || forQueue) && action === 'merge_it') {
       if (!cwd) throw new Error('This thread has no folder to merge its request from.')
-      const view = await this.github.prView(cwd, pr)
+      const view = forQueue ?? await this.github.prView(cwd, pr)
       const head = view.headRefOid
       const name = requestName(pr.url, pr.number)
       if (!head) throw new Error(`${name.charAt(0).toUpperCase()}${name.slice(1)} could not be read, so it was not merged.`)
       const method = await this.github.mergeMethod(cwd, pr)
-      await this.github.prMerge(cwd, pr, { method, head, ...(personId ? { for: [personId] } : {}) })
-      this.host.log?.info(`[threads] ${project.config.slug}: merged ${name} of thread ${threadId} (${method})`)
+      const isQueued = (await this.github.prMerge(cwd, pr, { method, head, ...(personId ? { for: [personId] } : {}) })) === 'queued'
+      this.host.log?.info(`[threads] ${project.config.slug}: ${isQueued ? `put ${name} of thread ${threadId} into the merge queue` : `merged ${name} of thread ${threadId} (${method})`}`)
       // The card shows it merged now; the watcher reads it too, so the thread is resolved as for any merged request
       await this.refreshPr(workspaceId, project.config.id, threadId).catch(() => undefined)
       this.host.prFound?.(workspaceId, project, threadId)

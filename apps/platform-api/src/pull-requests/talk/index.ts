@@ -53,7 +53,7 @@ export function talkHosts(deps: Pick<AppDeps, 'db' | 'git' | 'gitTokens'>): Talk
     talk(orgId, place) {
       if (place.provider === 'github') {
         // only whoever may write sees how a repository lets people merge
-        return gitHubTalk({ says: gitHubApp(orgId, place, 'spec_pr_sync'), settings: gitHubApp(orgId, place, 'review_resolve'), solved: (number) => solvedAtGitHub(deps.git.client, place.fullName, gitHubToken(orgId, place, 'spec_pr_sync'), number) })
+        return gitHubTalk({ repository: place.fullName, says: gitHubApp(orgId, place, 'spec_pr_sync'), settings: gitHubApp(orgId, place, 'review_resolve'), solved: (number) => solvedAtGitHub(deps.git.client, place.fullName, gitHubToken(orgId, place, 'spec_pr_sync'), number) })
       }
       if (place.provider === 'gitlab') return gitLabTalk(hosts.gitlab(orgId, at(place)))
       if (place.provider === 'azure_devops') return azureTalk(hosts.azure_devops(orgId, at(place)))
@@ -62,7 +62,7 @@ export function talkHosts(deps: Pick<AppDeps, 'db' | 'git' | 'gitTokens'>): Talk
     voice(orgId, place, who, signal) {
       const asPerson = who === null ? null : sayAsPerson(deps.git.client, rules, { repository: place, token: who.token, signal })
       const voice = (): HostVoice => {
-        if (place.provider === 'github') return gitHubVoice(asPerson ?? gitHubApp(orgId, place, 'review'))
+        if (place.provider === 'github') return gitHubVoice(asPerson ?? gitHubApp(orgId, place, 'review'), place.fullName)
         if (place.provider === 'gitlab') {
           const reads = hosts.gitlab(orgId, at(place))
           return gitLabVoice(reads, asPerson ?? asGitLab(reads), who?.login ?? null)

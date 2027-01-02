@@ -11,7 +11,8 @@
  *   → conflicting (DIRTY), `need_rebase` → BEHIND, `draft_status` → DRAFT, `unchecked`, `checking`, `preparing`,
  *   `approvals_syncing` → unknown; every other status (`not_approved`, `ci_must_pass`, `ci_still_running`,
  *   `discussions_not_resolved`, `requested_changes`, `merge_request_blocked`, `not_open`, …) → BLOCKED, so
- *   Merge when ready waits for GitLab.
+ *   Merge when ready waits for GitLab, and what it waits for is said (`wants`, #2305).
+ * - the merge train (#2305): whether it waits there, and when and why it was taken out, which GitLab writes into a system note.
  * - comments: the discussion's notes that are not system notes nor resolved: diff notes (a path and a line) as inline
  *   comments, the others as comments, each with `<web_url>#note_<id>`. GitLab does not say what a note's author may do
  *   in the project, so an author counts as one who can write to it (`MEMBER`) only on a private project, or when they
@@ -22,6 +23,7 @@ import type { ChecksRollup, MergeState, PrState, ReviewDecision } from '@nexgile
 import { gitlabChecks, gitlabReview, NO_APPROVALS } from '@nexgile/shared/threads/host-checks'
 import type { HostJob } from '@nexgile/shared/threads/failed-jobs'
 import { checksWithJobs } from '@nexgile/shared/threads/host-jobs'
+import { gitlabOutOfTrain, gitlabWants, type PrQueue } from '@nexgile/shared/threads/pr-holds'
 import { summarizePr, type PrCheck, type PrComment, type PrInlineComment, type PrReview, type PrView } from '@nexgile/shared/threads/pr-watch'
 import type { ThreadPr } from '@nexgile/shared/threads/types'
 import type { GitLabApprovals, GitLabMr, GitLabNote } from './client.ts'
@@ -72,8 +74,19 @@ function associationOf(note: GitLabNote, approvals: GitLabApprovals, people: MrP
 
 const isDiffNote = (n: GitLabNote) => !!n.position && !!(n.position.new_path ?? n.position.old_path)
 
+/** What GitLab notes when a merge request goes into the train, and when it is out. */
+const INTO_TRAIN = /^(?:started a merge train|added this merge request to the merge train)\b/i
+
+/** #2305: how it stands with the train of a project that has them. */
+export function trainOf(isIn: boolean, notes: readonly GitLabNote[]): PrQueue {
+  if (isIn) return { isIn }
+  const last = notes.filter(n => n.system && n.created_at && (INTO_TRAIN.test(n.body) || gitlabOutOfTrain(n.body))).sort((a, b) => Date.parse(a.created_at!) - Date.parse(b.created_at!)).at(-1)
+  const why = last && gitlabOutOfTrain(last.body)
+  return { isIn, ...(why ? { out: { at: last!.created_at!, why } } : {}) }
+}
+
 /** A merge request, its approvals and its discussion as `gh pr view --json` would give a pull request. */
-export function prViewOf(mr: GitLabMr, approvals: GitLabApprovals = NO_APPROVALS, notes: readonly GitLabNote[] = [], people: MrPeople = {}, jobs: readonly HostJob[] = []): PrView {
+export function prViewOf(mr: GitLabMr, approvals: GitLabApprovals = NO_APPROVALS, notes: readonly GitLabNote[] = [], people: MrPeople = {}, jobs: readonly HostJob[] = [], queue?: PrQueue): PrView {
   const comments: PrComment[] = liveNotes(notes).filter(n => !isDiffNote(n)).map(n => ({
     id: `note:${n.id}`,
     author: { login: n.author.username, ...(n.author.bot ? { is_bot: true } : {}) },
@@ -83,6 +96,7 @@ export function prViewOf(mr: GitLabMr, approvals: GitLabApprovals = NO_APPROVALS
   }))
   const reviews: PrReview[] = approvals.approved_by.map(a => ({ id: `approval:${a.user.username}`, author: { login: a.user.username }, authorAssociation: 'MEMBER', body: '', state: 'APPROVED' }))
   const merge = mergeStateOf(mr)
+  const wants = gitlabWants(mr.detailed_merge_status)
   return {
     number: mr.iid,
     title: mr.title,
@@ -100,6 +114,8 @@ export function prViewOf(mr: GitLabMr, approvals: GitLabApprovals = NO_APPROVALS
     baseRefName: mr.target_branch,
     // GitLab's "Merge when pipeline succeeds" is its auto-merge: Merge when ready leaves such a one to GitLab
     autoMergeRequest: mr.merge_when_pipeline_succeeds ? { by: 'gitlab' } : null,
+    ...(queue ? { queue } : {}),
+    ...(wants.length > 0 ? { wants } : {}),
   }
 }
 

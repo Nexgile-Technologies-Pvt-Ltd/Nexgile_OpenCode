@@ -29,6 +29,7 @@ export const bringPath = (orgSlug: string, projectId: string, place: BringPlace 
 /** How a pull request is merged at its Git host. The texts are Studio's own: those of the page of all pull requests load with that page. */
 export const WAY_KEYS: Readonly<Record<PullRequestMergeWay, string>> = {
   merge: 'studio.promotions.host.merge.way.merge', squash: 'studio.promotions.host.merge.way.squash', rebase: 'studio.promotions.host.merge.way.rebase', rebase_merge: 'studio.promotions.host.merge.way.rebaseMerge', fast_forward: 'studio.promotions.host.merge.way.fastForward',
+  queue: 'studio.promotions.host.merge.way.queue',
 }
 /** Why nobody merges from here in this person's name. */
 export const ACCOUNT_KEYS: Readonly<Record<Exclude<PullRequestAccount, 'linked'>, string>> = {

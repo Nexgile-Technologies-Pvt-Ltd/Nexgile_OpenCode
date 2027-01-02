@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { getThreadReportCallbacks, getThreadReviewRequest, forgetThreadSessions } from '@nexgile/shared/agent'
+import { getThreadMergeGrant, getThreadReportCallbacks, getThreadReviewRequest, forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -51,10 +51,14 @@ interface FakePr {
   statusCheckRollup: Array<{ status?: string; conclusion?: string; state?: string }>
 }
 
+const HEAD_OF_PR = 'a'.repeat(40)
+
 /** GitHub as `gh` answers for acme/shop; `git` runs for real. */
 class FakeGitHub {
   readonly prs: FakePr[] = []
   readonly calls: string[][] = []
+  /** #2305: what was put into the merge queue of `main`; absent: it has none. */
+  queue?: unknown[]
   open(head: string, over: Partial<FakePr> = {}): FakePr {
     const pr: FakePr = { number: this.prs.length + 1, headRefName: head, baseRefName: 'main', title: head, body: '', state: 'OPEN', isDraft: false, mergeable: 'MERGEABLE', reviewDecision: '', statusCheckRollup: [], ...over }
     this.prs.push(pr)
@@ -76,6 +80,10 @@ class FakeGitHub {
       const pr = this.open(at('--head'), { baseRefName: at('--base'), title: at('--title'), body: input ?? '' })
       return { code: 0, stdout: `${view(pr).url}\n`, stderr: '' }
     }
+    if (this.queue && args[0] === 'pr' && args[1] === 'view') return { code: 0, stdout: JSON.stringify({ ...view(this.prs[Number(args[2]) - 1]!), mergeStateStatus: 'CLEAN', headRefOid: HEAD_OF_PR, comments: [], reviews: [] }), stderr: '' }
+    if (this.queue && args[0] === 'repo') return { code: 0, stdout: JSON.stringify({ viewerDefaultMergeMethod: 'SQUASH', squashMergeAllowed: true }), stderr: '' }
+    if (this.queue && args[1] === 'graphql' && input) this.queue.push((JSON.parse(input) as { variables: { input: unknown } }).variables.input)
+    if (this.queue && args[1] === 'graphql') return { code: 0, stdout: JSON.stringify({ data: { repository: { pullRequest: { id: 'PR_1', baseRefName: 'main', isMergeQueueEnabled: true, isInMergeQueue: false } } } }), stderr: '' }
     return { code: 1, stdout: '', stderr: `unknown command: gh ${args.join(' ')}` }
   }
 }
@@ -369,6 +377,34 @@ describe('the PR card', () => {
     expect(rec.pr?.state).toBe('merged')
     expect(buttons(rec)).toEqual(['review_pr'])
     expect(await runner.prAction('ws', project.id, th.id, 'review_pr')).toEqual({ openUrl: 'https://github.com/acme/shop/pull/1' })
+  })
+
+  it('#2305: where the branch has a merge queue, Merge it puts the PR in by itself, at the commit that it reads, and the card keeps its place', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    const th = add(project.slug, 'Fix login')
+    await runner.schedule('ws', project.id)
+    const started = get(project.slug, th.id)
+    commitAndPush(started)
+    github.open(started.branch!)
+    github.queue = []
+    sessions.end('s1', 'Opened PR #1.')
+    await runner.settled()
+    const before = sessions.sent.get('s1')!.length
+    expect(await runner.prAction('ws', project.id, th.id, 'merge_it', 'user-olivia')).toEqual({})
+    expect(github.queue).toEqual([{ pullRequestId: 'PR_1', expectedHeadOid: HEAD_OF_PR }])
+    // the thread has nothing to run, and may merge nothing
+    expect(sessions.sent.get('s1')).toHaveLength(before)
+    expect(getThreadMergeGrant('s1')).toBeUndefined()
+    expect(toWatch.at(-1)).toBe(th.id)
+
+    // what the watcher read stays when the end of a turn reads the list, which has no queue
+    updateThreads(root, project.slug, threads => { threads[0]!.pr!.queue = { place: 2 } })
+    await runner.refreshPr('ws', project.id, th.id)
+    expect(get(project.slug, th.id).pr).toMatchObject({ state: 'open', queue: { place: 2 } })
+    expect(buttons(get(project.slug, th.id))).toEqual(['review_pr'])
+    github.prs[0]!.state = 'MERGED'
+    await runner.refreshPr('ws', project.id, th.id)
+    expect(get(project.slug, th.id).pr).not.toHaveProperty('queue')
   })
 
   it('THR-07: with Offer insights on, a review asking for changes offers What went wrong? once', async () => {

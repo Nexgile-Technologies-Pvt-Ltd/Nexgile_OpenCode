@@ -91,7 +91,8 @@ export type PullRequestConversation = z.infer<typeof Conversation>
 
 export const PULL_REQUEST_DECISIONS = ['comment', 'approve', 'ask_for_changes'] as const
 export type PullRequestDecision = (typeof PULL_REQUEST_DECISIONS)[number]
-export const PULL_REQUEST_MERGE_WAYS = ['merge', 'squash', 'rebase', 'rebase_merge', 'fast_forward'] as const
+/** `queue`: into the merge queue of its branch, or the merge train of its project, where the host decides how and when. */
+export const PULL_REQUEST_MERGE_WAYS = ['merge', 'squash', 'rebase', 'rebase_merge', 'fast_forward', 'queue'] as const
 export type PullRequestMergeWay = (typeof PULL_REQUEST_MERGE_WAYS)[number]
 
 /**
