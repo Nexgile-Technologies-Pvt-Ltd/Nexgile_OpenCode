@@ -45,6 +45,8 @@ export interface ToldMap {
   names: TableNames[]
   /** The words that say when the business year begins: for a program too. */
   years?: readonly SaidYear[] | undefined
+  /** How each number is worked out, by its name, also of those that were not told: for a program too. */
+  formulas?: ReadonlyMap<string, string> | undefined
   /** The connections of the tables that were told in full, by their ids: for a program too. */
   sources: string[]
 }
@@ -80,6 +82,7 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
     meant,
     names: askable.tables.map(({ id, name, title, also, thing, fields }) => ({ name, words: [name.replaceAll('_', ' '), title, ...also], parts: thing?.parts.map(({ table }) => table.name) ?? [], leadsTo: ledTo(askable, id), ...(Object.values(fields).some(isDay) && { hasDays: true as const }) })),
     years: askable.businessYears,
+    formulas: new Map([...askable.numbers, ...(askable.overThings?.numbers ?? [])].map(({ name, written }) => [name, written.formula])),
     sources: [...places.values()].flatMap(({ row }) => row?.id ?? []),
   }
 }

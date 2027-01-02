@@ -289,11 +289,31 @@ describe('numbers', () => {
     const map = { ...FIGURES, numbers: { ...FIGURES.numbers, net_amount: { ...FIGURES.numbers.turnover!, id: 'net_amount', title: 'Net' } } } as typeof FIGURES
     const own = askableOf(map, TABLES, TODAY)
     const SAYS = '"net_amount" is a column and a number of the company. Write net_amount() for the number, or the table in front of the column.'
-    for (const query of ['select net_amount from order', 'select distinct net_amount from order', 'select net_amount + 1 from order', 'select region from order order by net_amount', 'select region, count(*) from order group by region order by net_amount', 'select region, count(*) from order group by region having net_amount > 5']) {
+    for (const query of ['select net_amount from order', 'select distinct net_amount from order', 'select net_amount + 1 from order', 'select region from order order by net_amount']) {
       const checked = checkQuestion(query, own, { today: TODAY, limit: 5 })
       expect([query, checked.ok ? [] : checked.problems.map(({ message }) => message)]).toEqual([query, [SAYS]])
     }
     for (const query of ['select net_amount() from order', 'select order.net_amount from order', 'select sum(net_amount) from order', 'select count(*) from order where net_amount > 5']) expect([query, checkQuestion(query, own, { today: TODAY, limit: 5 }).ok]).toEqual([query, true])
+  })
+  test('with the name of a column are the number where the column cannot stand, and the column where the number cannot', () => {
+    const map = { ...FIGURES, numbers: { ...FIGURES.numbers, net_amount: { ...FIGURES.numbers.turnover!, id: 'net_amount', title: 'Net' }, region: { ...FIGURES.numbers.turnover!, id: 'region', title: 'By region' } } } as typeof FIGURES
+    const own = askableOf(map, TABLES, TODAY)
+    const plain = (query: string): unknown => { const checked = checkQuestion(query, own, { today: TODAY, limit: 5 }); return checked.ok ? JSON.parse(JSON.stringify(checked.question, (key, value: unknown) => (key === 'from' || key === 'to' || key === 'question' ? undefined : value))) : checked.problems }
+    for (const [query, same] of [
+      // in no group: a column would have another value in each row of it
+      ['select region, net_amount from order group by region', 'select region, net_amount() from order group by region'],
+      ['select region, count(*) from order group by region order by net_amount', 'select region, count(*) from order group by region order by net_amount()'],
+      ['select region, count(*) from order group by region having net_amount > 5', 'select region, count(*) from order group by region having net_amount() > 5'],
+      ['select region, net_amount / count(*) as each from order group by region', 'select region, net_amount() / count(*) as each from order group by region'],
+      // in a group, and in a function over rows
+      ['select region, count(*) from order group by region', 'select order.region, count(*) from order group by order.region'],
+      ['select region, count(*) from order group by 1 order by region', 'select order.region, count(*) from order group by 1 order by order.region'],
+      ["select region, avg(net_amount) from order where during(order_day, '2026') group by region", "select region, avg(order.net_amount) from order where during(order_day, '2026') group by region"],
+      // behind AS stands something else, and ORDER BY means this
+      ['select region, count(*) as net_amount from order group by region order by net_amount', 'select region, count(*) as net_amount from order group by region order by 2'],
+    ] as const) { expect([query, plain(query)]).toEqual([query, plain(same)]); expect([query, Array.isArray(plain(query))]).toEqual([query, false]) }
+    expect((plain('select region, net_amount from order group by region') as { used: { numbers: string[] } }).used.numbers).toEqual(['net_amount'])
+    expect((plain('select region, count(*) from order group by region') as { used: { numbers: string[] } }).used.numbers).toEqual([])
   })
   test('of the company bring their formula and their condition with them', () => {
     const question = asked("select region, turnover from order where region <> 'DE' group by region")

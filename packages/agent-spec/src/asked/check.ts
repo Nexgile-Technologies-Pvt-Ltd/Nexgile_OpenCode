@@ -22,7 +22,7 @@ import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
 import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
-import { withNamesInHaving, withoutDoubleSums, withOwnCounts } from './sums.ts'
+import { withNamesInHaving, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { inOwnWords } from './in-titles.ts'
 import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
 import { wordsFor } from './words.ts'
@@ -210,7 +210,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (!parsed.ok) return { ok: false, problems: [parsed.problem] }
   const slip = chosenByNothing(parsed.query)
   if (slip !== null) return { ok: false, problems: [slip] }
-  const query = withoutDoubleSums(withNamesInHaving(parsed.query), askable)
+  const query = withoutDoubleSums(withOneMeaning(withNamesInHaving(parsed.query), askable), askable)
   const own = withOwnCounts(text, query, askable)
   const byNumber = own && checkParsed(text, withTablesBeside(own, askable), askable, options)
   // a number that cannot be split or chosen in this way says nothing against the count that somebody wrote

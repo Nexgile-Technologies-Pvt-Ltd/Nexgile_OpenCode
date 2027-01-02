@@ -8973,6 +8973,7 @@
   "dataAnswer.says.hidden": "{{table}}에서 나에게 숨김: {{columns}}.",
   "dataAnswer.says.inPart": "{{table}}에서 나에게 일부만 표시: {{columns}}.",
   "dataAnswer.says.judged": "질문에 “{{said}}”라고 하셨는데, 여기서 집계된 내용 중에는 그 의미를 알려 주는 것이 없습니다. 어떻게 집계되었는지, 같은 의미로 말씀하신 것인지 확인해 보세요.",
+  "dataAnswer.says.leadsElsewhere": "여기서 “{{field}}”은(는) “{{of}}”에서 가져온 값입니다. 내 회사는 “{{from}}”이(가) 맞다고 결정했습니다.",
   "dataAnswer.says.leftOutWith": "“{{of}}”에서 {{fields}} 값이 있는 행은 여기에서 집계하지 않았습니다.",
   "dataAnswer.says.leftOutYes": "“{{of}}”에서 {{fields}} 값이 예인 행은 여기에서 집계하지 않았습니다.",
   "dataAnswer.says.linesByAllDays": "여기에 표시되는 행은 모든 날짜를 기준으로 정해집니다: {{numbers}}. 표시된 값만 질문의 기간에 해당합니다.",

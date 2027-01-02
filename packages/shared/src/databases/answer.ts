@@ -237,6 +237,9 @@ function columnOf({ columns, rows }: AnswerSource['rows'], name: string | null, 
   }
   const numbers = names.map((_, at) => at).filter((at) => !of.but?.includes(at) && rows.some((row) => row[at] !== null) && rows.every((row) => row[at] === null || isNumberText(row[at])));
   if (numbers.length === 1) return numbers[0]!;
+  // the sum of no row is empty: the column is right, and the database has no number for it
+  const empty = names.map((_, at) => at).filter((at) => !of.but?.includes(at) && rows.every((row) => row[at] === null));
+  if (numbers.length === 0 && empty.length === 1) return empty[0]!;
   return { problem: numbers.length === 0 ? `No column of ${of.what} has numbers.` : `Several columns of ${of.what} have numbers: ${quoted(numbers.map((at) => names[at]!))}. Say which one.` };
 }
 

@@ -142,6 +142,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , seen]) => (seen === undefined ? 'dataAnswer.says.noneInAYear' : 'dataAnswer.says.noneInAYearSeen'), isBeside: true, is: /^No row of "(.+?)"( that this person may see)? has a "(.+?)" in the last 12 months, so there is none of .*$/,
     read: ([, of, , field]) => ({ of: of!, field: field! }),
   },
+  { key: 'dataAnswer.says.leadsElsewhere', isBeside: true, is: /^"(.+?)" is taken from "(.+?)" here, and the company takes it from "(.+?)"\.$/, read: ([, field, of, from]) => ({ field: field!, of: of!, from: from! }) },
   { key: 'dataAnswer.says.judged', isBeside: true, is: /^The question says "(.+)", and nothing that was counted says what it means\.$/, read: ([, said]) => ({ said: said! }) },
   { key: 'dataAnswer.says.onlyYes', isBeside: true, is: /^Only rows with yes at "(.+?)" of "(.+?)" are counted, and the question does not name it\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   { key: 'dataAnswer.says.notNamed', isBeside: true, is: /^The question says "(.+)", and what was counted never names it\.$/, read: ([, said]) => ({ said: said! }) },
@@ -240,6 +241,8 @@ export const notKnownBefore = (first: string): string => `The first row of what 
 export const notOfTime = (years: string): string => `The question names ${years}, and nothing here is of that time: it counts what is there now.`;
 /** 0 for "L-20", where the source writes "Lamp L-20". */
 export const neverThere = (table: string, text: string, field: string): string => `No row of "${table}" has "${text.slice(0, 100)}" as "${field}", and so this counts to 0.`;
+/** Claims by the country that Support has typed in, where the one of the ERP counts. */
+export const leadsElsewhere = (field: string, table: string, from: string): string => `"${field}" is taken from "${table}" here, and the company takes it from "${from}".`
 /** "Who are our best customers?", counted by turnover: a small model reads such a word in its own way. */
 export const judged = (said: string): string => `The question says "${said}", and nothing that was counted says what it means.`
 /** "How many large customers?", counted as those who are a key account: whether the two are the same, the reader knows. */

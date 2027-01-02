@@ -9,7 +9,7 @@ const text = (title: string, more: Field = {}): Field => ({ type: 'string', titl
 const key = (title: string): Field => text(title, { agents_may: ['show', 'group', 'join'] })
 const world = (kind: Field = {}): Askable => {
   const objects = {
-    bill: object('bill', 'erp', ['id'], { id: key('Number'), customer_no: key('Customer'), medium: text('Medium', { maxLength: 3 }), country: text('Country', { maxLength: 2 }), deleted: text('Deleted') }, { title: 'Bill' }),
+    bill: object('bill', 'erp', ['id'], { id: key('Number'), customer_no: key('Customer'), medium: text('Medium', { maxLength: 3 }), country: text('Country', { maxLength: 2 }), deleted: text('Deleted'), paid_in: text('Paid in', { maxLength: 3 }), amount: { type: 'string', format: 'decimal', currency_field: 'paid_in', agents_may: ['show', 'add_up'] } }, { title: 'Bill' }),
     customer: object('customer', 'erp', ['no'], { no: key('Number'), kind: text('Customer kind', { maxLength: 1, ...kind }), segment: text('Segment') }, { title: 'Customer' }),
   }
   return askableOf({ objects, links: { a: link('a', 'bill', 'customer_no', 'customer', 'no') }, numbers: {}, things: {}, matches: {}, examples: {} } as never as MapForNumbers & { examples: {} }, Object.keys(objects), () => true, ['sales'], { things: [], connections: ['erp'] })
@@ -33,7 +33,7 @@ test('and not when the question says it, when it is explained, when everybody kn
   expect(chosen('Bills of customers of the kind P', "c.kind = 'P'")).toEqual([])
   expect(chosen('How many gas bills?', "b.medium = 'GAS'")).toEqual([])
   for (const more of [{ description: 'P is a private person.' }, { enum: ['B', 'P'], value_words: [{ word: 'company', values: ['B'] }] }]) expect([more, chosen('Bills of companies', "c.kind = 'B'", world(more))]).toEqual([more, []])
-  for (const where of ["b.country = 'DE'", "b.deleted = 'N'", "c.segment = 'wholesale'", "c.kind <> 'P'", "c.kind not in ('P')", "b.customer_no = 'C20'"]) expect([where, chosen('Bills of companies', where)]).toEqual([where, []])
+  for (const where of ["b.country = 'DE'", "b.paid_in = 'EUR'", "b.deleted = 'N'", "c.segment = 'wholesale'", "c.kind <> 'P'", "c.kind not in ('P')", "b.customer_no = 'C20'"]) expect([where, chosen('Bills of companies', where)]).toEqual([where, []])
 })
 test('a description explains codes when it names them, or most of them', () => {
   for (const text of ['B: a company. P: a person.', 'A company is "B".', 'B = Firma, sonst privat', 'B-customers are companies']) expect([text, explainsCodes(text, ['B', 'P'])]).toEqual([text, true])

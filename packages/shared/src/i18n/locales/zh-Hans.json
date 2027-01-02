@@ -8973,6 +8973,7 @@
   "dataAnswer.says.hidden": "在 {{table}} 中对你隐藏：{{columns}}。",
   "dataAnswer.says.inPart": "在 {{table}} 中仅部分向你显示：{{columns}}。",
   "dataAnswer.says.judged": "你的问题说的是“{{said}}”，但这里统计的内容没有说明它指什么。请查看它是如何统计的，以及你的意思是否相同。",
+  "dataAnswer.says.leadsElsewhere": "“{{field}}”来自这里的“{{of}}”。你的公司已决定“{{from}}”适合它。",
   "dataAnswer.says.leftOutWith": "“{{of}}”中已填写 {{fields}} 的行未计入此处。",
   "dataAnswer.says.leftOutYes": "“{{of}}”中 {{fields}} 为“是”的行未计入此处。",
   "dataAnswer.says.linesByAllDays": "此处显示哪些行由所有天数决定：{{numbers}}。只有显示的数值属于问题中的时间范围。",

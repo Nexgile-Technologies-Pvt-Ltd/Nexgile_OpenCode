@@ -188,6 +188,9 @@ describe('a question', () => {
       const got = await w.ask(`How many orders did we get in ${year - 2}${where.startsWith('extract') ? ' altogether' : ''}?`)
       expect(got.answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: expect.stringContaining(`is of ${year - 1}-12-01`) } })
     }
+    // the sum of no row is empty, and says as little of that year
+    w.model.reset(first([count({ sql: `select sum(total) as n from sales.orders where extract(year from paid_at) = ${year - 2}`, check_sql: null, no_check: 'one table', unit: 'EUR', period: String(year - 2) })]))
+    expect((await w.ask(`What did our orders come to in ${year - 2}?`)).answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: expect.stringContaining(`is of ${year - 1}-12-01`) } })
     // within the days that it knows, nothing is 0
     w.model.reset(first([orders(`paid_at >= date '${year - 1}-01-01' and paid_at < '${year}-01-01' and id < 0`, String(year - 1))]))
     expect(numberOf(await w.ask(`How many orders without a number did we get in ${year - 1}?`))).toBe('0')

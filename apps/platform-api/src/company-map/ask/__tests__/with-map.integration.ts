@@ -30,7 +30,7 @@ const ALL = euros(INVOICES.reduce((sum, { cents }) => sum + cents, 0))
 
 beforeAll(async () => {
   // two tables that the map left out: an old copy of one of its things, and something else
-  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
+  w = await acrossWorld(async ({ crmShop, erpShop }) => { await crmShop.admin.query("alter table sales.accounts add column left_on date, add column gone char(1), add column land char(2); update sales.accounts set land = case when account_no <= 'C-000007' then 'PL' else 'DE' end; update sales.accounts set gone = 'X' where account_no in (select account_no from sales.accounts order by account_no limit 7)"); await erpShop.admin.query(`alter table sales.debtors add column region text, add column new_no text, add column came_on date not null default '2020-05-01'; alter table sales.invoices add column money text not null default 'EUR'; create table sales.old_customers (no int primary key, name text); create table sales.carriers (no int primary key, name text); create table sales.offices (code text primary key, name text); insert into sales.offices values ('North', 'Nord'), ('South''s', 'Süd'); create table sales.addresses (customer_no text, valid_from date, valid_until date, town text, primary key (customer_no, valid_from)); insert into sales.addresses values ('A1', '2025-01-01', '2026-06-30', 'Ulm'), ('A1', '2026-07-01', null, 'Bonn'), ('A2', '2025-01-01', null, 'Bonn'), ('A3', '2025-01-01', null, 'Ulm'); grant select on sales.old_customers, sales.carriers, sales.offices, sales.addresses to ${erpShop.reader}`) })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
   env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
@@ -871,10 +871,10 @@ describe('a model that gives up before it has tried', () => {
     const north = Array.from({ length: CUSTOMERS }, (_, at) => regionOf(at + 1)).filter((region) => region === 'North').length
     model.reset(first([byHand!], [own!]))
     expect((await ask('Combien de clients avons-nous ?')).answer!.card).toMatchObject({ value: String(north), checkedNumber: 'customers' })
-    expect(told()).toContain('query counts the rows of account by hand, and the company has a number for how many Customers there are: customers')
+    expect(told()).toContain('query counts the rows of account by hand, and the company has a number that says how many Customers there are, and who is one: customers. Whoever we deliver to in the North. It is count() of the rows with region == \'North\'. Take customers in query')
     // whoever means each row of it stays with it, and hears it once
     model.reset(first([byHand!], [byHand!]))
-    expect((await ask('Combien de clients avons-nous en tout ?')).answer!.card).toMatchObject({ value: String(CUSTOMERS) })
+    expect((await ask('Combien de clients avons-nous en tout ?')).answer!.card).toMatchObject({ value: String(CUSTOMERS), says: ['The company has a number of its own for this: customers (Customers).'] })
     expect(model.asked).toHaveLength(2)
   })
   test('hears once that its number is no money, where the question asks for euros', async () => {
@@ -1586,6 +1586,17 @@ test('nothing before the first row of a source is no 0, and nothing after it is 
     expect(answer).toMatchObject({ result: 'no', no: { why: 'no_rows', message: 'The first row of what was counted is of 2026-01-15. Nothing is known here of the time before, so there is no number of it. 0 would be a wrong one.' } })
     expect(model.asked).toHaveLength(1)
   }
+  // and the sum of a year before the first row is empty: as little is known of it
+  for (const [at, query] of ["SELECT turnover FROM invoice WHERE during('2025')", "SELECT avg(amount) AS n FROM invoice WHERE during(sent_on, '2025')"].entries()) {
+    model.reset(first([withMap({ query, unit: 'EUR', no_check: 'One way.' })]))
+    expect([query, (await ask(`What did an invoice come to on average in 2025, ${at}?`)).answer]).toMatchObject([query, { result: 'no', no: { why: 'no_rows', message: expect.stringContaining('is of 2026-01-15') } }])
+    expect(model.asked).toHaveLength(1)
+  }
+  // between its rows the source is asked and has none, and the model hears just this
+  const mean = (days: string): Call => withMap({ query: `SELECT avg(amount) AS n FROM invoice WHERE during(sent_on, '${days}')`, unit: 'EUR', no_check: 'One way.' })
+  model.reset(first([mean('2026-01-16 to 2026-02-14')], [mean('2026-02')], [mean('2026-02')]))
+  expect((await ask('What did an invoice come to on average from 16 January to 14 February 2026?')).answer!.result).toBe('card')
+  expect(told()).toContain('The database was asked and has no value for this now')
   // the same when the query writes the days out, whichever way
   for (const [at, where] of ['year(sent_on) = 2025', "sent_on BETWEEN '2025-01-01' AND '2025-12-31'", "sent_on >= '2025-01-01' AND sent_on < '2026-01-01'"].entries()) for (const query of [`SELECT invoices FROM invoice WHERE ${where}`, `SELECT count(*) AS n FROM invoice WHERE ${where}`]) {
     model.reset(first([withMap({ query, no_check: 'One way.' })]))
@@ -1962,4 +1973,25 @@ test('a list that keeps a row for each address: the model hears once how a row o
   model.reset(first([byTown()], [byTown()]))
   const ever = (await ask('How many customers were ever in each town?')).answer!.card!
   expect([model.asked.length, ever.points!.series[0]!.values, ever.says]).toEqual([2, ['2', '2'], [says]])
+})
+
+test('a region that one system has typed in, where the company takes it from another one: said once to the model, and on the card of whoever means the typed one', async () => {
+  await w.erpShop.admin.query("update sales.debtors set region = 'Typed in'")
+  const { content } = await w.map(w.admin, 'GET', '/entries/object/debtor')
+  await w.change('object/debtor', { fields: { ...content.fields, region: { type: 'string', nullable: true, title: 'Region', description: 'As the ERP has it.', agents_may: ['show', 'group', 'join'] } } })
+  await w.write('number/papers-sent', { title: 'Papers sent', object: 'invoice', formula: 'count()' })
+  await w.approve('number/papers-sent')
+  // as long as nobody has decided which of the two counts, none of them is wrong
+  const by = (table: 'debtor' | 'customer') => withMap({ query: `SELECT x.region, papers_sent FROM invoice i JOIN ${table} x ON x.customer_no = i.customer_no GROUP BY x.region`, row: 'all', label_column: 'region', value_column: 'papers_sent' })
+  model.reset(first([by('debtor')]))
+  const open = (await ask('How many papers were sent to each region?')).answer!.card!
+  expect([open.points!.labels, open.says ?? []]).toEqual([['Typed in'], []])
+  await w.change('thing/customer', { leads: { region: 'crm' } })
+  model.reset(first([by('debtor')], [by('customer')]))
+  const right = (await ask('Wie viele Papiere gingen in jede Region?')).answer!.card!
+  expect([model.asked.length, right.points!.labels.toSorted(), right.says]).toEqual([2, ['North', "South's"], undefined])
+  expect(told()).toContain('query takes region from debtor, and that is what one system has typed in. The company has decided that the Region of Account is the one that counts, and customer.region has it. Take customer in place of debtor')
+  model.reset(first([by('debtor')], [by('debtor')]))
+  const typed = (await ask('How many papers were sent by the region that stands in the ERP?')).answer!.card!
+  expect([model.asked.length, typed.points!.labels, typed.says]).toEqual([2, ['Typed in'], ['"Region" is taken from "Debtor" here, and the company takes it from "Account".']])
 })

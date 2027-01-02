@@ -128,7 +128,11 @@ describe('there is no card', () => {
   test('without a row, for NULL, for a text, and when it is not clear which column or row', () => {
     const because = 'There is only one table'
     expect(problem(make({ because }, source(['n'], [])))).toContain('gave no row')
-    expect(problem(make({ because }, source(['n'], [[null]])))).toContain('No column of the question has numbers')
+    // the sum of no row: the column is right, and there is no number for it
+    expect(problem(make({ because }, source(['n'], [[null]])))).toContain('The number is NULL, so the database has none')
+    expect(problem(make({ because, labelColumn: 'region' }, source(['region', 'n'], [['North', null]])))).toContain('The number is NULL')
+    expect(problem(make({ because }, source(['n', 'm'], [[null, null]])))).toContain('No column of the question has numbers')
+    expect(problem(make({ because }, source(['name'], [['North']])))).toContain('No column of the question has numbers')
     expect(problem(make({ because, valueColumn: 'n' }, source(['n'], [[null]])))).toContain('The number is NULL')
     expect(problem(make({ because, valueColumn: 'n' }, source(['n'], [['many']])))).toContain('is no number: "many"')
     expect(problem(make({ because }, source(['n', 'm'], [['1', '2']])))).toContain('Several columns of the question have numbers: "n", "m"')
@@ -137,7 +141,7 @@ describe('there is no card', () => {
     expect(problem(make({ because }, source(['n'], [['1'], ['2']])))).toContain('There are 2 rows')
     expect(problem(make({ because, labelColumn: 'w' }, source(['w', 'n'], WEEKS, { isCut: true })))).toContain('the last one here is not the last')
     expect(card(make({ because, labelColumn: 'w', row: 'first' }, source(['w', 'n'], WEEKS, { isCut: true }))).points!.isCut).toBe(true)
-    for (const [rows, words] of [[[], 'gave no row'], [[[null]], 'No column of the second question has numbers'], [[['1'], ['2']], 'several rows without the label_column']] as Array<[Array<Array<string | null>>, string]>) expect(problem(make({}, source(['n'], [['1']]), second(['n'], rows)))).toContain(words)
+    for (const [rows, words] of [[[], 'gave no row'], [[[null]], 'The second question gave NULL, so it proves nothing'], [[['1'], ['2']], 'several rows without the label_column']] as Array<[Array<Array<string | null>>, string]>) expect(problem(make({}, source(['n'], [['1']]), second(['n'], rows)))).toContain(words)
     expect(problem(make({ checkColumn: 'n' }, source(['n'], [['1']]), second(['n'], [[null]])))).toContain('gave NULL')
     expect(problem(make({ labelColumn: 'w', row: 'all' }, source(['w', 'n'], WEEKS, { isCut: true }), second(['n'], [['1']])))).toContain('their sum says nothing')
   })

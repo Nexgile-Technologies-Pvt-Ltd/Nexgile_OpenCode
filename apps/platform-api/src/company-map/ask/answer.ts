@@ -47,7 +47,7 @@ import { oneForEach } from './one-for-each.ts'
 import { notYetCome, timeOfCard, timeOfNobody } from './time-before.ts'
 import { moneyNotCounted } from './money-asked.ts'
 import { countryInMap, countryOfNobody } from './countries.ts'
-import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, numberOfAll, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
 import { noneFits, notWritten } from './not-written.ts'
 import * as asked from './store.ts'
 import { hasWords, type SeenThere } from './what-stands-there.ts'
@@ -324,16 +324,18 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     // each of its steps waits for the database by itself: what the source has answered is not asked for again
     const count = () => patiently(() => askForAnswer(env, { orgId, connectionId: source.row.id, ...asker, title: plan.look.question, statement: plan.statement, checkStatement: plan.checkStatement, look: plan.look, noteIds: plan.noteIds, isAgain, isOutsideMap: hasMap }, signal), { forMs: OUTAGE_MS })
     const counted = await throughOutage(count, { forMs: OUTAGE_MS })
-    if (!('card' in counted)) return counted
-    const days = counted.card.kind === 'number' && Number(counted.card.value) === 0 ? daysOfRows(plan.statement) : null
+    const isEmpty = 'no' in counted && (counted.no.why === 'no_rows' || counted.no.why === 'no_value')
+    if (!('card' in counted) && !isEmpty) return counted
+    const days = isEmpty || ('card' in counted && counted.card.kind === 'number' && Number(counted.card.value) === 0) ? daysOfRows(plan.statement) : null
     let ends: string | null = null
     if (days !== null) {
       // nothing in 2025 is no 0 when the first row is of 2026, and nothing today is none of the day when nobody has filled the table since
       const { answer } = await patiently(() => ask(env, { orgId, connectionId: source.row.id, questionId: Bun.randomUUIDv7(), ...asker, workspaceId: null, sessionId: null, title: `${plan.look.question.slice(0, DATA_LIMITS.titleChars - 40)} (from when to when there are rows)`, statement: days.asks, waitsForPlaceMs: 10_000 }, signal), { forMs: OUTAGE_MS })
       const [first, end] = [0, 1].map((at) => dayOf(answer?.rows[0]?.[at]))
       if (first && days.last !== null && days.last < first) return { no: { why: 'no_rows', message: notKnownBefore(first) }, reason: null, isBefore: true }
-      if (end) ends = days.saysEnd(end, dayIn(now(), q.timeZone), counted.part.length > 0)
+      if (end && 'card' in counted) ends = days.saysEnd(end, dayIn(now(), q.timeZone), counted.part.length > 0)
     }
+    if (!('card' in counted)) return counted
     q.onPart?.(counted.part)
     return { ...counted, card: oneNumber(ends === null ? counted.card : { ...counted.card, says: [ends, ...(counted.card.says ?? [])] }) }
   }
@@ -421,6 +423,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfGuess = false
     let isToldOfInPlace = false
     let isToldOfFlags = false
+    let isToldOfLead = false
     let isToldOfCurrency = false
     const seenThere: SeenThere = new Map()
     let isToldOfSplit = false
@@ -755,13 +758,13 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
       if (!isLast) {
         const without = isToldOfLeftOut ? null : leftOut(map!.text, look.question, query)
         const named = numbers.length > 0 || ownNumber !== null || isToldOfOwn || without !== null ? null : numberInMap(map!.text, map!.names, look.question, look.unit, query)
-        const many = numbers.length > 0 || isToldOfOwn ? null : numberOfAll(map!.text, map!.names, query)
+        const many = isToldOfOwn ? null : stands.own
         if (numbers.length === 0 && ownNumber !== null && !isToldOfOwn) {
           isToldOfOwn = true
           hints.push(`${ownNumber} Take it in query in place of your own, and it needs no second way. When it is not what was asked for, count again as it is.`)
         } else if (many !== null) {
           isToldOfOwn = true
-          hints.push(`query counts the rows of ${many.table} by hand, and the company has a number for how many ${many.title} there are: ${many.line.slice(0, 400)} Take ${many.name} in query in place of your own when these are asked for, with the conditions of the question, and it needs no second way. When just these rows were asked for, count again as it is.`)
+          hints.push(`query counts the rows of ${many.counted} by hand, and the company has a number that says how many ${many.title} there are, and who is one: ${many.name}. ${many.description === null ? '' : `${many.description.slice(0, 300)} `}It is ${many.written.formula}${many.written.where === null ? '' : ` of the rows with ${many.written.where.slice(0, 300)}`}. Take ${many.name} in query in place of your own, with the conditions of the question, and it needs no second way. Only when the question itself wants other rows, such as all that were ever typed in, count again as it is.`)
         } else if (named !== null) {
           isToldOfOwn = true
           hints.push(`The question says "${named.title}", and the company has a number of this name: ${named.line.slice(0, 400)} Take ${named.name} in query in place of your own, and it needs no second way. When something else was asked for, count again as it is.`)
@@ -920,6 +923,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfInPlace = true
           hints.push(`${stands.inPlace.tell} When the question wants one of them, or a line for each, nobody can give a name: call cannot_answer with why "hidden", and not with something else in its place. When it asks for what query groups by, in its own words or language, count again as it is.`)
         }
+        if (!isToldOfLead && stands.led !== null) {
+          isToldOfLead = true
+          const { table, column, title, of, thing, field, from } = stands.led
+          hints.push(`query takes ${column} from ${table}, and that is what one system has typed in. The company has decided that the ${title} of ${from} is the one that counts, and ${thing}.${field} has it. Take ${thing} in place of ${table}, also in JOIN: it has each of them once. Only when the question asks for what stands in "${of}" itself, count again as it is.`)
+        }
         const judged = stands.judged !== null && !map!.notes.items.some(({ term, note }) => hasWords(`${term} ${note}`, stands.judged!)) ? stands.judged : null
         if (!isToldOfFlags && (judged !== null || stands.flags.length > 0)) {
           isToldOfFlags = true
@@ -937,7 +945,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfTwice = true
           hints.push(`${isTwice} When these numbers themselves are meant, count again as it is.`)
         }
-        const worked = isToldOfWorked ? null : notWorkedOut(look.question, query, numbers.flatMap((number) => lineOf(map!.text, number) ?? []))
+        const worked = isToldOfWorked ? null : notWorkedOut(look.question, query, numbers.flatMap((number) => [lineOf(map!.text, number) ?? [], map!.formulas?.get(number) ?? []].flat()))
         // for the average of the months there have to be months
         const isList = (card.points?.labels.length ?? 0) > 1 && worked === null && asksForOne(look.question)
         if (!isToldOfEach && (isEach.length > 0 || isList)) {

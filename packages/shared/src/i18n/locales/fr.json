@@ -9915,6 +9915,7 @@
   "dataAnswer.says.hidden": "Masqué pour vous dans {{table}} : {{columns}}.",
   "dataAnswer.says.inPart": "Affiché pour vous en partie seulement dans {{table}} : {{columns}}.",
   "dataAnswer.says.judged": "Votre question dit « {{said}} », et rien de ce qui a été compté ici n’en dit le sens. Regardez comment cela a été compté, et si vous voulez dire la même chose.",
+  "dataAnswer.says.leadsElsewhere": "Ici, « {{field}} » provient de « {{of}} ». Votre entreprise a décidé que « {{from}} » lui convient.",
   "dataAnswer.says.leftOutWith": "Non comptées ici : les lignes de « {{of}} » où {{fields}} est rempli.",
   "dataAnswer.says.leftOutYes": "Non comptées ici : les lignes de « {{of}} » où {{fields}} vaut oui.",
   "dataAnswer.says.linesByAllDays": "Les lignes qui figurent ici dépendent de tous les jours : {{numbers}}. Seul ce qui est affiché est de la période de la question.",

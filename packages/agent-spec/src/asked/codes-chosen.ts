@@ -26,7 +26,9 @@ export function codesChosen(asking: string, text: string, question: CheckedQuest
     if (values.length === 0) continue
     for (const table of tables) {
       const column = used.has(table.id) ? Object.keys(table.fields).find((field) => field.toLowerCase() === name!.toLowerCase()) : undefined
-      if (column === undefined || !areUnexplained(values, column, table.fields[column]!, table)) continue
+      // "EUR" in the column that says in which currency an amount is
+      const isCurrency = Object.values(table.fields).some((field) => 'currency_field' in field && field.currency_field === column)
+      if (column === undefined || isCurrency || !areUnexplained(values, column, table.fields[column]!, table)) continue
       const title = table.fields[column]!.title ?? column
       const known = found.get(`${table.id}.${column}`) ?? { title, of: table.title, values: [] }
       found.set(`${table.id}.${column}`, { ...known, values: [...new Set([...known.values, ...values])] })

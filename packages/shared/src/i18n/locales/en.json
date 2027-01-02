@@ -9482,6 +9482,7 @@
   "dataAnswer.says.hidden": "Hidden for you in {{table}}: {{columns}}.",
   "dataAnswer.says.inPart": "Shown to you only in part in {{table}}: {{columns}}.",
   "dataAnswer.says.judged": "Your question says “{{said}}”, and nothing that was counted here says what it means. Look at how it was counted, and whether you mean the same.",
+  "dataAnswer.says.leadsElsewhere": "“{{field}}” comes from “{{of}}” here. Your company has decided that “{{from}}” is right for it.",
   "dataAnswer.says.leftOutWith": "Not counted here: rows of “{{of}}” that have {{fields}}.",
   "dataAnswer.says.leftOutYes": "Not counted here: rows of “{{of}}” where {{fields}} is yes.",
   "dataAnswer.says.linesByAllDays": "Which rows stand here goes by all days: {{numbers}}. Only what is shown is of the period in the question.",

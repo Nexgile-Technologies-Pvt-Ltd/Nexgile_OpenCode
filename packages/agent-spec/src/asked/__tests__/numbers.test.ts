@@ -319,6 +319,10 @@ describe('refused, with the reason', () => {
     map.numbers['weight'] = number('weight', { title: 'Weight of all parcels', thing: 'order', formula: 'sum(weight)' })
     expect(refused('SELECT weight FROM order', askable(map))).toContain('"weight" is a column and a number of the company. Write weight() for the number')
     expect(wanted('SELECT weight() FROM order', askable(map))).toEqual([{ id: 'weight' }])
+    // beside GROUP BY a column that is in no group would have another value in each row of it
+    const split = wanted('SELECT c.region, weight() FROM order o JOIN customer c GROUP BY c.region', askable(map))
+    expect(split).toEqual([expect.objectContaining({ id: 'weight' })])
+    expect(wanted('SELECT c.region, weight FROM order o JOIN customer c GROUP BY c.region', askable(map))).toEqual(split)
   })
 })
 
