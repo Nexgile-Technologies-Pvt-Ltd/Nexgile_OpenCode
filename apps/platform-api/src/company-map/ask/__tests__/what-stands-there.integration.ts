@@ -33,7 +33,7 @@ beforeAll(async () => {
       grant select on sales.invoice_items to ${erpShop.reader}`)
   })
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
-  env = dataEnv(app.deps)
+  env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-company-map' })
   expect(made.status).toBe(201)
 }, 180_000)

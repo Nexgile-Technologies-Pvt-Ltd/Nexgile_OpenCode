@@ -25,7 +25,7 @@ beforeAll(async () => {
   const watch = watchEnv(w.x.w.deps)
   w.x.hooks.afterCheck = (orgId, connectionId) => lookAfterRead(watch, orgId, connectionId)
   app = w.x.w.app({ deps: { flags: w.x.w.deps.flags }, config: { rateLimitFactor: 1_000, dataHosts: { allowPrivateAddresses: HERE } } })
-  env = dataEnv(app.deps)
+  env = w.quiet(dataEnv(app.deps))
   const made = await app.call(w.admin, 'POST', `/api/v1/orgs/${w.x.A}/ai-connections`, { slug: 'quick', name: 'Quick', providerType: 'pi', presetId: 'deepseek', models: [MODEL], defaultModel: MODEL, workspaceScope: 'all', apiKey: 'sk-made-up-0000000000000000' })
   expect(made.status).toBe(201)
   await w.write('word/sales', { title: 'Sales', description: 'What people in the sales team call our turnover.', also: ['Umsatz'], stands_for: { number: 'turnover' } })
