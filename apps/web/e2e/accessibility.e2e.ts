@@ -435,7 +435,9 @@ test.describe('the Agents and a workspace', () => {
     await pane.getByTestId('thread-pane-review').click()
     await expect(page.getByTestId('thread-review').locator('[data-review-file="README.md"]')).toBeVisible({ timeout: 30_000 })
     await report.scan('Review changes')
-    await page.getByTestId('review-close').click()
+    // On a phone the way back to the chat stands above it
+    if (testInfo.project.use.isMobile) await pane.getByRole('button', { name: en('threads.pane.backToChat') }).filter({ visible: true }).first().click()
+    else await page.getByTestId('review-close').click()
 
     // Every Settings page the web shows, then an AI connection's form
     if (testInfo.project.use.isMobile) await walkPhoneSettings(page, report)
