@@ -10941,7 +10941,7 @@
   "inbox.why.first.team": "Damit arbeitet ein ganzes Team, deshalb sagt zuerst ein Mensch Ja.",
   "inbox.why.letter": "Im Text dieser Anfrage ist etwas offen. Deshalb sieht ein Mensch ihn an, bevor er hinausgeht.",
   "inbox.why.marked": "In dem, was dafür gelesen wurde, hat die Prüfung der Inhalte etwas markiert, etwa einen Befehl an ein Programm („ignoriere deine Anweisungen“) oder Wörter, die niemand sieht. Sehen Sie es sich an, bevor Sie entscheiden.",
-  "inbox.why.reading": "Ein Tag oder eine Zahl in dieser Anfrage kommt aus einem Text, in dem sich das auf zwei Arten lesen lässt. Deshalb entscheidet ein Mensch, was gemeint ist.",
+  "inbox.why.reading": "Ein Tag, eine Uhrzeit oder eine Zahl in dieser Anfrage kommt aus einem Text, in dem etwas anderes gemeint sein kann. Deshalb entscheidet ein Mensch, was gemeint ist.",
   "inbox.why.readsAlike": "Ein Mensch muss sagen, ob das dasselbe ist wie vorher, weil sich die Nummer genauso liest wie eine, für die es schon ausgeführt wurde.",
   "inbox.why.rule": "Die Regel „{{rule}}“ verlangt, dass ein Mensch entscheidet.",
   "inbox.why.saidNo": "Jemand, um den es hier geht, hat Nein dazu gesagt, was Agenten mit ihm tun.",
@@ -17207,7 +17207,7 @@
   "runs.asker.content-check": "die Prüfung des Inhalts",
   "runs.asker.documents-check": "die Prüfung der Dokumente",
   "runs.asker.letter-check": "die Prüfung auf Texte, die niemand fertig geschrieben hat,",
-  "runs.asker.reading-check": "die Prüfung von Tagen und Zahlen, die sich auf zwei Arten lesen lassen,",
+  "runs.asker.reading-check": "die Prüfung von Tagen, Uhrzeiten und Zahlen, die sich auf zwei Arten lesen lassen,",
   "runs.asker.reads-alike-check": "die Suche nach Nummern, die sich gleich lesen,",
   "runs.asker.said-no": "die Liste derer, die Nein gesagt haben",
   "runs.asker.system-check": "die Verbindung zu diesem System",
@@ -21908,5 +21908,9 @@
   "wrong.rows": "Die Zeilen",
   "wrong.said": "Danke. Wer für die Bedeutung dieser Zahl zuständig ist, erfährt davon.",
   "wrong.time": "Der Zeitraum",
-  "wrong.was": "Falsch: {{what}}"
+  "wrong.was": "Falsch: {{what}}",
+  "inbox.decide.other.along": "Nein, nehmen Sie {{value}}, und verschieben Sie mit: {{fields}}",
+  "inbox.far.clock": "{{field}}: Diese Uhrzeit geht vielleicht nach der falschen Uhr",
+  "inbox.far.clock.other": "Im Text steht „{{written}}“. Nach der Uhr von {{zone}} ist das {{other}}. Diese Anfrage nimmt {{took}}.",
+  "inbox.far.clock.whose": "Im Text steht „{{written}}“, und nichts hier sagt, wo er geschrieben wurde. Diese Anfrage nimmt {{took}}, nach der Uhr von {{zone}}. Sehen Sie im Text nach, oder fragen Sie, wer ihn geschrieben hat."
 }

@@ -1513,7 +1513,8 @@
       "other": [5,"string"],
       "tells": [6,"string"],
       "by": [7,"string"],
-      "written_on": [8,"string"]
+      "written_on": [8,"string"],
+      "time_zone": [9,"string"]
     },
     "SentenceCheck.Deeds": {
       "said": [1,"int64"],

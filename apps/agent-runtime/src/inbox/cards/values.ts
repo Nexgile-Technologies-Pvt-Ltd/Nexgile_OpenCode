@@ -69,6 +69,11 @@ export class CardWriter {
   }
 
   /** `3 April 2027`, with the month as a word: nobody can take it for 4 March. */
+  /** What a clock shows somewhere, whoever reads it: "Friday, 8 January 2027 at 15:00" for `2027-01-08T15:00:00+01:00`. */
+  onClock(moment: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${moment.slice(0, 19)}Z`))
+  }
+
   /** With its weekday: "Friday, 1 January 2027". */
   weekday(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))

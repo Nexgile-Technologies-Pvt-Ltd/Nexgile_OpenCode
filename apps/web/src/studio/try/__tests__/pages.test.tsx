@@ -391,7 +391,7 @@ describe('a question of a try', () => {
     for (const part of ['Test', 'May “Book a refund” be done?', 'INV-7', 'It is about EUR 1,200.00.', 'It cannot be taken back.', 'when “amount” is more than 500', 'goes to finance-lead', 'In a try you answer.', 'Yes, do it in the test system', 'No']) expect(words(page), part).toContain(part)
     expect(words(show({ ask: approval({ askedBy: 'content-check', because: null }) }))).toContain('The check of what goes in and out asks for it.')
     expect(words(show({ ask: approval({ askedBy: 'documents-check', because: null }) }))).toContain('It rests on documents, and nothing has held it to what approved ones say.')
-    expect(words(show({ ask: approval({ askedBy: 'reading-check', because: null }) }))).toContain('can be read in two ways, such as 03/04/2027.')
+    expect(words(show({ ask: approval({ askedBy: 'reading-check', because: null }) }))).toContain('where it can mean something else, such as 03/04/2027, or 3 pm by another clock.')
     expect(words(show({ ask: approval({ askedBy: 'answered-check', because: null }) }))).toContain('Somebody else has answered the customer already, so a person decides')
     expect(words(show({ ask: approval({ askedBy: 'reads-alike-check', because: null }) }))).toContain('The same was done for a number that reads like this one')
     expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')

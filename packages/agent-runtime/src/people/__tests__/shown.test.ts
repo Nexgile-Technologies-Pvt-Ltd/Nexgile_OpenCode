@@ -162,14 +162,18 @@ test('a day or a number that can be read in two ways stands there with both, and
     { path: '/weight', kind: 'number' as const, written: '1.234', took: '1234', other: '1.234', tells: 'area' as const },
     { path: '/until', kind: 'day' as const, written: '05/06/2027', took: '2027-05-06', other: '2027-06-05', tells: 'language' as const, by: 'fr' },
     { path: '/from', kind: 'day' as const, written: 'next\nFriday', took: '2027-01-15', other: '2027-01-08', tells: 'text' as const, writtenOn: '2027-01-01' },
+    { path: '/at', kind: 'moment' as const, written: '3\npm', took: '2027-01-08T16:00:00+01:00', other: '2027-01-08T15:00:00+01:00', tells: 'text' as const, timeZone: 'Europe/Berlin' },
+    { path: '/at', kind: 'moment' as const, written: '3 pm my time', took: '2027-01-08T15:00:00+01:00', other: '2027-01-08T15:00:00+01:00', tells: 'text' as const, timeZone: 'Europe/Berlin' },
   ]
-  expect(shownText({ ...request, askedBy: 'reading-check', twoWays }).split('\n').slice(3, 10)).toEqual([
+  expect(shownText({ ...request, askedBy: 'reading-check', twoWays }).split('\n').slice(3, 12)).toEqual([
     'Asked for by: reading-check',
     'Read in two ways: day. “03/04/2027” in a text can be 2027-04-03 or 2027-03-04, and this has 2027-04-03. Nothing says which one is meant.',
     'Read in two ways: parts/1/on. “03/04/2027” in a text can be 2027-03-04 or 2027-04-03, and this has 2027-03-04. “Saturday\\n03/04/2027” in the same text speaks for the other one.',
     'Read in two ways: weight. “1.234” in a text can be 1234 or 1.234, and this has 1234. By the settings of the area it is the other one.',
     'Read in two ways: until. “05/06/2027” in a text can be 2027-05-06 or 2027-06-05, and this has 2027-05-06. The text is written in the language fr, where the day comes first.',
     'Counted from another day: from. “next\\nFriday” in a text of 2027-01-01 is 2027-01-08, and this has 2027-01-15.',
+    'By the clock of somebody else: at. “3\\npm” in a text is 2027-01-08T15:00:00+01:00 in Europe/Berlin, and this has 2027-01-08T16:00:00+01:00.',
+    'By the clock of somebody else: at. “3 pm my time” in a text is by the clock of whoever wrote it, and nothing says which one that is, and this has 2027-01-08T15:00:00+01:00.',
     'Case: case-1',
   ])
 })

@@ -257,16 +257,21 @@ describe('what stands on a card', () => {
         { ...day, tells: 'nothing' }, { ...day, tells: 'language', by: 'fr' },
         { ...weight, took: '1234', other: '1.234', tells: 'text', by: '12,50' }, { ...weight, took: '1.234', other: '1234', tells: 'area' },
         { ...day, written: 'tomorrow', took: '2027-01-05', other: '2027-01-02', tells: 'text', writtenOn: '2027-01-01' },
+        { path: '/from', kind: 'moment', written: '3 pm', took: '2027-01-08T16:00:00+01:00', other: '2027-01-08T15:00:00+01:00', tells: 'text', timeZone: 'Europe/Berlin' },
+        { path: '/from', kind: 'moment', written: '3 pm my time', took: '2027-01-08T15:00:00+01:00', other: '2027-01-08T15:00:00+01:00', tells: 'text', timeZone: 'Europe/Berlin' },
       ],
     })
-    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => note.includes('03/04/2027') || note.includes('1.234') || note.includes('tomorrow'))
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => note.includes('03/04/2027') || note.includes('1.234') || note.includes('tomorrow') || note.includes('3 pm'))
     expect(await notes('en')).toEqual([
       'day: “03/04/2027” can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027. Nothing in the text says which one is meant.',
       'day: “03/04/2027” can be 3 April 2027 or 4 March 2027. This request takes it as 3 April 2027. The text is in French, and there the day comes first.',
       'weight: “1.234” can be a whole number, 1234, or one with three places behind the sign, 1.234. This request takes the whole number. “12,50” stands in the same text, and that speaks for the other one.',
       'weight: “1.234” can be a whole number, 1234, or one with three places behind the sign, 1.234. This request takes the one with three places. The settings of this area say how people write here, and by them it is the other one.',
       'day: the text says “tomorrow” and is from Friday, 1 January 2027. Counted from there it is Saturday, 2 January 2027. This request takes Tuesday, 5 January 2027.',
+      expect.stringMatching(/^from: the text says “3 pm”\. By the clock of Europe\/Berlin that is Friday,? 8 January 2027 at 15:00\. This request takes Friday,? 8 January 2027 at 16:00\.$/),
+      expect.stringMatching(/^from: the text says “3 pm my time”, and nothing says where its writer is\. This request takes Friday,? 8 January 2027 at 15:00, by the clock of Europe\/Berlin\.$/),
     ])
+    expect((await notes('de')).at(5)).toBe('from: Im Text steht „3 pm“. Nach der Uhr von Europe/Berlin ist das Freitag, 8. Januar 2027 um 15:00. Diese Anfrage nimmt Freitag, 8. Januar 2027 um 16:00.')
     expect((await notes('de')).slice(0, 2)).toEqual([
       'day: „03/04/2027“ kann der 3. April 2027 oder der 4. März 2027 sein. Diese Anfrage nimmt den 3. April 2027. Nichts im Text sagt, was davon gemeint ist.',
       'day: „03/04/2027“ kann der 3. April 2027 oder der 4. März 2027 sein. Diese Anfrage nimmt den 3. April 2027. Der Text ist auf Französisch geschrieben, und da steht der Tag vorn.',

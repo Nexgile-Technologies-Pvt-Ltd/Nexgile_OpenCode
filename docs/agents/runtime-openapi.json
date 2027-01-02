@@ -250247,7 +250247,8 @@
                             "type": "string",
                             "enum": [
                               "day",
-                              "number"
+                              "number",
+                              "moment"
                             ]
                           },
                           "written": {
@@ -250279,6 +250280,12 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "timeZone": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
                           }
                         },
                         "required": [
@@ -250289,7 +250296,8 @@
                           "other",
                           "tells",
                           "by",
-                          "writtenOn"
+                          "writtenOn",
+                          "timeZone"
                         ]
                       }
                     },
@@ -254630,7 +254638,8 @@
                                 "type": "string",
                                 "enum": [
                                   "day",
-                                  "number"
+                                  "number",
+                                  "moment"
                                 ]
                               },
                               "written": {
@@ -254662,6 +254671,12 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "timeZone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -254672,7 +254687,8 @@
                               "other",
                               "tells",
                               "by",
-                              "writtenOn"
+                              "writtenOn",
+                              "timeZone"
                             ]
                           }
                         },
@@ -258031,7 +258047,8 @@
                                 "type": "string",
                                 "enum": [
                                   "day",
-                                  "number"
+                                  "number",
+                                  "moment"
                                 ]
                               },
                               "written": {
@@ -258063,6 +258080,12 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "timeZone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -258073,7 +258096,8 @@
                               "other",
                               "tells",
                               "by",
-                              "writtenOn"
+                              "writtenOn",
+                              "timeZone"
                             ]
                           }
                         },
@@ -261413,7 +261437,8 @@
                                 "type": "string",
                                 "enum": [
                                   "day",
-                                  "number"
+                                  "number",
+                                  "moment"
                                 ]
                               },
                               "written": {
@@ -261445,6 +261470,12 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "timeZone": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -261455,7 +261486,8 @@
                               "other",
                               "tells",
                               "by",
-                              "writtenOn"
+                              "writtenOn",
+                              "timeZone"
                             ]
                           }
                         },
