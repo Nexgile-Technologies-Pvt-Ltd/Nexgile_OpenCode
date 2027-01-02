@@ -5,6 +5,7 @@
 import { isBetween } from './goes-on.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { countOldTalks } from './moving-talks.ts'
+import { SETTLED } from './run-left.ts'
 import type { StopRow } from './stops.ts'
 
 /** A stop that holds something: an open one, or one that was taken away for the release of today and still holds what began with an older one. */
@@ -127,6 +128,7 @@ export async function listLateCases(tx: AreaTx, stop: Pick<StopRow, 'id' | 'setA
       and (r.started_at < r.deadline_at or ${stop.endedAt === null} or r.created_at < ${stop.endedAt}::timestamptz)
       and (${page.runs === undefined} or r.id = any(${[...(page.runs ?? [])]})) and (${after === undefined} or (r.ended_at, r.id) < (${after?.at ?? null}::timestamptz, ${after?.runId ?? null}::text))
       and not exists (select 1 from runs x where x.area_id = r.area_id and x.repeats_run_id = r.id)
+      and not exists (select 1 from run_events s where s.area_id = r.area_id and s.run_id = r.id and s.key = ${SETTLED})
       and case when r.started_at is null or r.started_at >= r.deadline_at then (r.package, r.workflow) in (${metBefore(tx, stop)}) else exists (
         with recursive down as (select r.id union all select i.id from runs i join down d on i.area_id = r.area_id and i.parent_run_id = d.id)
         select 1 from down d join run_events e on e.area_id = r.area_id and e.run_id = d.id and e.key = ${`run.stopped:${stop.id}`}

@@ -80,6 +80,7 @@ describe('a word of the organisation', () => {
       title: await says(mia, 'PATCH', `/conversations/${conversation}`, { title: wordOf('title') }),
       trystep: await says(otto, 'POST', `/runs/${failed}/retry-step`, { step: 'send', reason: wordOf('trystep') }),
       together: await says(otto, 'POST', '/runs/retry-steps', { runs: [failed], reason: wordOf('trystep') }),
+      settled: await says(otto, 'POST', '/runs/settled', { runs: [failed], reason: wordOf('trystep') }),
       mark: await says(otto, 'PUT', `/runs/${failed}/mark`, { good: false, why: wordOf('mark') }),
     }
     expect(tried).toEqual({ ...Object.fromEntries(Object.keys(tried).map((way) => [way, [400, 'content_refused']])), address: [422, 'content_refused'], question: [200, 'content_refused'] } as unknown as typeof tried)

@@ -1,4 +1,5 @@
 /** Runs for tests that go through the durable engine, before there is an interpreter in them: a step that fails or that is tried for long. */
+import type { SQL } from 'bun'
 import type { DurableContext, StepOptions } from '@nexgile/agent-runtime/contracts'
 import { addRun, moveRun, takeCase } from '@nexgile/agent-runtime/store'
 import { addTestRelease } from '@nexgile/agent-runtime/store/testing'
@@ -67,4 +68,15 @@ export async function until(what: string, holds: () => Promise<boolean> | boolea
     if (performance.now() > end) throw new Error(`It did not happen: ${what}`)
     await Bun.sleep(10)
   }
+}
+
+/** The run has booked something in another system, as the gateway writes it down: it stands there. */
+export async function didOutside(owner: SQL, runId: string, action = 'book-refund'): Promise<string> {
+  const id = `did-${crypto.randomUUID()}`
+  await owner`
+    insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_digest, input_canonical, is_repeatable, state, note, claimed_at, changed_at)
+    select area_id, ${id}, id, case_id, 'd', ${id}, ${action}, ${id}, '[]', '{}', 'd', 'c', false, 'claimed', '{}', now(), now() from runs where id = ${runId}`
+  await owner`update action_attempts set state = 'sent', sends = 1, sent_at = now(), changed_at = now() where id = ${id}`
+  await owner`update action_attempts set state = 'done', settled_by = 'answer', ended_at = now(), changed_at = now() where id = ${id}`
+  return id
 }

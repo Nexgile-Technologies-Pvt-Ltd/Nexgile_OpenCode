@@ -9,6 +9,8 @@ An operator can stop one run, one agent, one workflow, every run of one [release
 | `pause` | Nothing new begins. A run waits at the place where it is, and goes on by itself when the stop is taken away |
 | `end` | The same, and the runs that the stop covers are canceled, with the reason in their record. For this the stop has to name a run, a workflow, an agent, the area or the whole Runtime. A tool, a connection and a model can only be paused |
 
+What a run has done in other systems until then stays there, and nobody does the rest of its work by itself: [a run that ends in the middle](#a-run-that-ends-in-the-middle).
+
 An action that is at the business system when the stop comes is not cut off, because then nobody would know whether it happened. It comes to its end there, and is written down as done, failed or unknown. Nothing comes after it.
 
 A stop holds from the moment its row is in the database. The Runtime asks for it **before each step, each call of a tool, each call of a model each page of a scan on which it looks for more than the printed words and each page that a run [waits for](files.md#a-long-scan)**, and keeps no answer. When the database does not answer, nothing begins: silence is never a yes.
@@ -23,6 +25,8 @@ A stop holds from the moment its row is in the database. The Runtime asks for it
 | `POST /api/v1/areas/<area>/stops` with `{ "covers": "tool", "id": "book-refund", "form": "pause", "reason": "…" }` | Stops it from this moment on. `covers` is `run`, `agent`, `workflow`, `release`, `tool`, `connection`, `model` or `area` (without `id`) |
 | `PUT /api/v1/areas/<area>/stops/<stop>/until` with `{ "until": "2027-01-10T06:00:00+01:00", "reason": "…" }` | A pause ends at another time than it said. `null`: it no longer ends by itself |
 | `DELETE /api/v1/areas/<area>/stops/<stop>` with `{ "reason": "…" }` | Takes the stop away. With `"waiting": "today"`, what waits goes on [with the release of today](#cases-that-wait) |
+| `GET /api/v1/areas/<area>/stops/would-end?covers=workflow&id=refund` | Before a stop of the form `end`: how many open runs it would end (`runs`), and how many of them have done something in other systems already (`begun`) |
+| `GET /api/v1/areas/<area>/stops/<stop>/ended` | How many runs a stop of the form `end` has ended (`runs`), and how many of them have left something that nobody has seen to (`left`) |
 | `GET /api/v1/areas/<area>/stops/<stop>/cases` | The [cases that wait](#cases-that-wait) at it, or with `?list=late` those whose time was over there |
 
 A pause can have an end: `"until"` with the time and its zone, a year ahead at most. Then it ends by itself, and nobody has to come back for it. Without `until`, a stop holds until a person takes it away. What is known before can be [planned](#a-pause-that-is-planned).
@@ -49,7 +53,7 @@ bun run apps/agent-runtime/src/main.ts stops list
 bun run apps/agent-runtime/src/main.ts stops lift --stop <id> --reason "It is repaired."
 ```
 
-Only this command stops the whole Runtime, and only it takes such a stop away. It can take away what a person has set. When no Runtime runs, the stop holds from the next start on, and that start ends the runs of a stop of the form `end`. It also says when nothing in the area has the name that you wrote, after the stop is set. Without `--by`, the record has the name of the login on this machine. In a container everybody has the same login there, often only a number: say `--by`.
+Only this command stops the whole Runtime, and only it takes such a stop away. It can take away what a person has set. When no Runtime runs, the stop holds from the next start on, and that start ends the runs of a stop of the form `end`. It also says when nothing in the area has the name that you wrote, after the stop is set. Before a stop of the form `end` it says how many of the open runs have done something in other systems already, and `list` says of such a stop how many runs it has ended and how many of them have left something there. Without `--by`, the record has the name of the login on this machine. In a container everybody has the same login there, often only a number: say `--by`.
 
 ## A pause that is planned
 
@@ -132,7 +136,7 @@ So a stop that holds for some days needs somebody who looks at what waits. In th
 | --- | --- |
 | Now, before the others | The stop holds these cases no longer. All others still wait. So ten can go first after a repair, before 300 follow. Another stop that covers them still holds them |
 | They wait on, with their whole time again | Each goes on as a new run that waits at the same stop, and its deadline is counted from now on |
-| Done by hand | They end as `canceled`, and the sentence of the person stands in each record. The agent does not do them a second time |
+| Done by hand | They end as `canceled`, and the sentence of the person stands in each record. The agent does not do them a second time, and [nothing is left to do](#nothing-is-left-to-do-here) in them |
 | Let them begin again | For those whose time was over: each begins again at the step at which it stood, as a new run with its whole time |
 
 **With which release?** A run keeps [the release that it began with](releases.md). That is right for a pause of the ledger, and wrong when the agent was stopped because of a mistake: each case that waited would make the same mistake after the repair. So whoever lets cases go on, or takes the stop away, chooses:
@@ -190,6 +194,42 @@ A stop of a tool, a connection or a model is not said before: an agent can answe
 
 How to live with a stop from the first day to the last one: [when an agent gets worse](guide/when-an-agent-gets-worse.md#operator-while-the-agent-is-stopped).
 
+## A run that ends in the middle
+
+A run that fails, that is ended, or whose time is over has often done a part of its work: the credit note is booked, and the letter to the customer was never sent. Nothing of it is taken back by itself, because nobody but a person knows whether the booking was right.
+
+**Before somebody ends it.** The window **Stop** says it when somebody chooses **End the open runs**: of one run, what it has done in other systems, and of a workflow, a release or the area, how many of its open runs have done something. Of an agent nobody knows before in which runs somebody will ask it, so the window says only that such things stay. It can be stopped all the same, also when this cannot be read. **Pause** ends nothing.
+
+**Afterwards.** The page of the run has the card **What stands in other systems**, for everybody who may read the run:
+
+| Part | Says |
+| --- | --- |
+| What it did | Each action that happened, or of which nobody knows whether it happened, the last one first: in this order somebody takes it back. Also those of the runs that it has started and of the one that it repeats. What was taken back says by whom and when |
+| **Take it back …** | For an operator, where [the package names a way](gateway.md#taking-an-action-back) |
+| What it did not do any more | The steps that change something in another system and were broken off, failed, or never begun. Where it depends on a decision that was not made, the page says "if it was needed at all" |
+
+Operators and auditors also see with which values: the number of the invoice, for example. When the release cannot be read, or the data of the case is deleted, the page says that nobody can tell what is missing. What an agent did on the workbench or on a computer is not in this list: the pages of these two show it. Of an action from before the update that brought this card, it is not known that the run itself took another one back with it, so both stand in the list.
+
+**Many at once.** The page **Problems** says how many runs of the last 90 days have left something, and beside a stop that has ended runs stands how many of these have. Both lead to the list of the runs with the filter **Runs with: Something left behind in other systems**. It finds runs that failed, were ended or became overdue, of which something stands outside or may, that no other run goes on with, and of which nobody has said that nothing is left to do. **Something done in other systems, and still open** finds those that somebody would leave half done by ending them now.
+
+### Nothing is left to do here
+
+Somebody has called the customer and sent the letter by hand, or nobody needs it any more. An operator says so on the page of the run, or for up to 100 chosen runs in the list, and writes why. Then
+
+- the name, the time and the reason stand on the page and in the record of the run (`run.settled`),
+- the filter, the number beside the stop and the page **Problems** leave it out,
+- no step of it is [tried again](engine.md#for-the-operator), also not together with others, because what was done by hand would come twice. Somebody can still [repeat it](repeat.md), and is warned first.
+
+It changes nothing in other systems and deletes nothing. It can be said once, of a run that ended in the middle and with which no other one goes on, and only by a person, not with an access key. Where two people press at the same time, one to settle it and one to let it go again, only one of both happens, and the other one is told.
+
+| Request | Does |
+| --- | --- |
+| `GET /api/v1/areas/<area>/runs/<run>/left` | What it did (`actions`, with `numbers` of all of them), what it did not do any more (`notDone`, or `null` when nobody can tell), the run that goes on with it (`goesOn`), and `settled` |
+| `POST /api/v1/areas/<area>/runs/settled` with `{ "runs": ["…"], "reason": "…" }` | Nothing is left to do in them. `outcome` of each: `settled`, `open`, `done`, `goes_on`, `data_deleted`, `no_such_run` or `not_tried`. Send the same again when no answer came: nothing is written twice |
+| `GET /api/v1/areas/<area>/runs?with=facts&has=left` | The runs that have left something. `has=half_done`: open ones that have done something. `search=<stop>`: those that a stop has ended or holds |
+
+A program of another company that asked an agent and [breaks off its task](asked-by-others.md#a-task) gets a sentence about it, without what it was.
+
 ## A key that was revoked
 
 When nobody trusts a [release](releases.md#when-a-key-is-revoked) any more, the program sets a stop for its open runs itself, with the author `server:settings`, and all operators of the area get an email at once. It is a stop like any other: take it away and the runs go on, or end them. A run that had failed before stops in the same way when somebody lets its step try again.
@@ -204,6 +244,7 @@ Somebody who says yes to an action of something that is stopped (its run, its wo
 - In the record of the area: `stop.set` and `stop.lifted`, with who and why. A stop of the whole Runtime is in the record of every area.
 - For a pause with an end: `until` stands in `stop.set` and in `run.stopped`, and `stop.until_changed` says who changed it and why. What ends by itself is ended by `system`.
 - For [cases that wait](#cases-that-wait): `stop.cases_go_on` with how many, whether they pass, with which release and why, `stop.cases_by_hand` with how many and what was done, and `waiting: today` in `stop.lifted`. The record of a case that goes on as a new run has `run.repeated`, and so has the new one.
+- For a run that ended in the middle: `run.settled` with who says that [nothing is left to do there](#nothing-is-left-to-do-here), and why.
 - For a plan: `stop.planned` and `stop.plan_deleted` with who and why, and `stop.plan_over` when the last time of a plan is over.
 - A run that waits at a stop has the state `paused`.
 

@@ -1089,6 +1089,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   },
   'events.tell': { who: ['operator', 'builder'], status: 200, request: async () => ({ path: '/api/v1/areas/finance/events', body: { event: 'payment-received', key: 'inv-1' } }) },
   'runs.in_trouble': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/in-trouble') },
+  'runs.settle': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: '/api/v1/areas/finance/runs/settled', body: { runs: [await failedTestRun(program)], reason: 'Mia has booked it by hand' } }) },
   'runs.retry_step': {
     who: ['operator'],
     keys: false,
@@ -1159,6 +1160,16 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'help_doors.open': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/help-doors/${Bun.randomUUIDv7()}/open` }) },
   'help_doors.close': { who: ['administrator'], keys: false, status: 404, request: async () => ({ path: `/api/v1/areas/finance/help-doors/${Bun.randomUUIDv7()}/close` }) },
   'stops.list': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/stops') },
+  'stops.would_end': { who: ['operator'], status: 200, request: at('/api/v1/areas/finance/stops/would-end?covers=area') },
+  'stops.ended': {
+    who: ['operator', 'auditor'],
+    status: 200,
+    request: async ({ runtime }) => {
+      const set = await runtime.switches.set('finance', { covers: 'agent', id: crypto.randomUUID(), form: 'pause', reason: 'Odd amounts' }, { kind: 'person', id: 'mia' })
+      if (set.kind === 'refused') throw new Error(set.message)
+      return { path: `/api/v1/areas/finance/stops/${set.stop.stopId}/ended` }
+    },
+  },
   'stops.set': { who: ['operator'], status: 201, request: async () => ({ path: '/api/v1/areas/finance/stops', body: { covers: 'tool', id: 'no-such-tool', form: 'pause', reason: 'Odd amounts' } }) },
   'stops.lift': {
     who: ['operator'],
@@ -1254,6 +1265,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'runs.times': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/times` }) },
   'runs.events': { who: 'any_role', onlyFor: EVERY_ROLE, programKey: ['start'], programStatus: 404, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
   'runs.picture': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/picture` }) },
+  'runs.left': { who: 'any_role', status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/left` }) },
   'runs.step_input': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/step-input?step=invoice` }) },
   'runs.check': { who: 'any_role', onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
   'telemetry.content': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/telemetry/content') },

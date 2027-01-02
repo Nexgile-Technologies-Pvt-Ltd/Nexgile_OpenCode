@@ -49,6 +49,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.repeated', v: 1, run: 'run-1', as: 'run-2', from: ['check-order'], person: 'person-4', reason: 'Ada Example sent another letter.', changed: ['customer'], input: { customer: 'Ada Example' } },
   { type: 'answers.pinned', v: 1, steps: ['pay>check/2'], reads: ['list-orders'] },
   { type: 'run.tried_again', v: 1, run: 'run-1', as: 'run-2', from: [], number: 2 },
+  { type: 'run.settled', v: 1, person: 'person-4', reason: 'Ada Example got the letter on paper.' },
   { type: 'steps.taken', v: 1, run: 'run-1', steps: [{ step: 'list-orders', kind: 'read', result: 'done', observationIds: ['observation-1'] }, { step: 'ask-again', kind: 'ask', result: 'skipped', observationIds: [] }] },
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   {

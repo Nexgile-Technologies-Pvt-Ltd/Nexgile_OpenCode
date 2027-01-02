@@ -167,6 +167,8 @@ describe('an agent that is stopped for four days', () => {
   test('what somebody has done by hand ends, and the agent never does it', async () => {
     expect(await d.asOlga('POST', `/stops/${stop}/cases/by-hand`, { runs: [runs[3]], reason: 'Mia has called the customer.' })).toEqual({ ended: 1 })
     expect((await d.runs([runs[3]!])).get(runs[3]!)).toMatchObject({ state: 'canceled', why: 'Somebody has done this by hand: Mia has called the customer.' })
+    // so nobody has to look at what it has left in other systems
+    expect((await d.asOlga('GET', `/runs/${runs[3]}/left`)).settled).toMatchObject({ person: { name: 'Olga' }, reason: 'Mia has called the customer.' })
     // the press whose answer got lost
     expect(await d.asOlga('POST', `/stops/${stop}/cases/by-hand`, { runs: [runs[3]], reason: 'Mia has called the customer.' })).toEqual({ ended: 0 })
     expect((await d.cases(stop)).counts.waiting).toBe(4)

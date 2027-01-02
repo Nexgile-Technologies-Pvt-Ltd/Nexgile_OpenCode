@@ -359,6 +359,9 @@ internal static class Api
         run_files.records GET /api/v1/areas/{area}/run-files/{file}/records
         runs.picture GET /api/v1/areas/{area}/runs/{run}/picture
         runs.step_input GET /api/v1/areas/{area}/runs/{run}/step-input
+        runs.left GET /api/v1/areas/{area}/runs/{run}/left
+        stops.would_end GET /api/v1/areas/{area}/stops/would-end
+        stops.ended GET /api/v1/areas/{area}/stops/{stop}/ended
         runs.times GET /api/v1/areas/{area}/runs/{run}/times
         models.times GET /api/v1/areas/{area}/models/times
         actions.find GET /api/v1/areas/{area}/actions

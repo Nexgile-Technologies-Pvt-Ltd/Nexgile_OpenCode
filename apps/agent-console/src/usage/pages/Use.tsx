@@ -107,7 +107,7 @@ export function Use({ area, me, around }: UseProps) {
           <Button onClick={() => box.current?.focus()}>{t('usage.programs')}</Button>
           {maySetStops(area.roles) && (
             <span data-tour-at="stop" className="inline-flex">
-              <StopButton area={area.id} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />
+              <StopButton area={area} me={me} targets={[{ covers: 'area', id: null, name: t('agents.stop.covers.area', { name: area.name }), openRuns: null }]} stops={stops} onStopped={() => void stops.refresh()} />
             </span>
           )}
         </div>

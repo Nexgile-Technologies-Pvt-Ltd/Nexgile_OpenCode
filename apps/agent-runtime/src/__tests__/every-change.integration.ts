@@ -100,6 +100,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.program_again': 'code.run_again',
   'runs.raise_class': 'case.class_decided',
   'runs.retry_step': 'step.retried',
+  'runs.settle': 'run.settled',
   'runs.stop_tries': 'tries.stopped',
   'runs.stop_worker': 'job.stopped',
   'runs.take_computer': 'computer.taken',

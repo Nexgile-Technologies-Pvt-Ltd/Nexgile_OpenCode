@@ -11,10 +11,10 @@
  * What a person says is written down at once. Programs carry it out, whichever of them is there, also when one stops in the middle.
  */
 import { type Clock, continueSignal, type DurableEngine, UnknownRun } from '../contracts/index.ts'
-import { addAreaEvent } from '../record/index.ts'
+import { addAreaEvent, settleRun, settleRunIn, type StoredRunRecord } from '../record/index.ts'
 import type { Repeats } from '../repeats/index.ts'
 import {
-  type AreaTx, countHeldCases, endHeldRun, endOldStops, endWorkOf, failHeldRun, getHeldRuns, getStop, hasDoneNothing, type HeldCase, type SaidOfCase, lastStepOf, letPass, type LateCase, listHeldCases, listHeldRunsDue, listHoldingStops, listLateCases,
+  type AreaTx, countHeldCases, endHeldRun, endOldStops, endWorkOf, failHeldRun, getHeldRuns, getStop, hasDoneNothing, type HeldCase, holdRun, holdRunsBefore, type SaidOfCase, lastStepOf, letPass, type LateCase, listHeldCases, listHeldRunsDue, listHoldingStops, listLateCases,
   listPlacesOfCase, listRunsAround, listStagesOfWork, lockStops, markToldRun, moveAskedTask, putHeldRuns, type StoppedPlace, type StopRow, type Store,
 } from '../store/index.ts'
 import { isHeldForOld } from './covering.ts'
@@ -40,6 +40,7 @@ export interface HeldCasesOptions {
   /** Left out: what waits in conversations is answered by the release with which it was asked. */
   talks?: { answerAnew(areaId: string, runId: string, reason: string): Promise<'anew' | 'as_it_began' | 'later'> }
   cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string; goesOn?: true }): Promise<boolean>
+  record: Pick<StoredRunRecord, 'appendIn'>
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Somebody has said something: this program carries it out at once. */
   onChange?(): void
@@ -111,15 +112,28 @@ export class HeldCases {
 
   /** Somebody has done these cases by hand, so the agent does not do them a second time. Each one ends, and says why. Gives how many. */
   async byHand(areaId: string, stopId: string, runs: readonly string[], { by, reason }: { by: string; reason: string }): Promise<number | 'not_found'> {
-    const { store, clock, cancel } = this.options
+    const { store, clock, cancel, record } = this.options
     const held = await store.inArea(areaId, async (tx) => ((await getStop(tx, stopId)) ? (await listHeldCases(tx, stopId, { runs, limit: MOST_HELD })).filter(({ isTalk }) => !isTalk) : null), 'stops.cases')
     if (held === null) return 'not_found'
     let ended = 0
     for (let at = 0; at < held.length; at += AT_ONCE) {
-      const done = await Promise.all(held.slice(at, at + AT_ONCE).map(({ runId, isBetween }) => {
-        // its run has ended already: no new one begins, and those who wait for the work hear it now
-        if (isBetween) return store.inArea(areaId, (tx) => endWorkOf(tx, runId, clock.now()), 'stops.by-hand')
-        return cancel({ areaId, runId, parentRunId: null, reason: `${DONE_BY_HAND}: ${reason}` })
+      const done = await Promise.all(held.slice(at, at + AT_ONCE).map(async ({ runId, isBetween }) => {
+        // with `settle`, nobody has to look at what it has left in other systems
+        const settle = { areaId, runId, by, reason }
+        if (isBetween) {
+          // its run has ended already: no new one begins, and those who wait for the work hear it now
+          return store.inArea(areaId, async (tx) => {
+            // whoever begins the new one holds the run first too
+            await holdRunsBefore(tx, runId)
+            await holdRun(tx, runId)
+            if (!(await endWorkOf(tx, runId, clock.now()))) return false
+            await settleRunIn(tx, record, settle)
+            return true
+          }, 'stops.by-hand')
+        }
+        const isEnded = await cancel({ areaId, runId, parentRunId: null, reason: `${DONE_BY_HAND}: ${reason}` })
+        if (isEnded) await settleRun({ store, record }, settle)
+        return isEnded
       }))
       ended += done.filter(Boolean).length
     }

@@ -63,7 +63,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
       title={release ? called : t('agents.release.one')}
       known={wasDeleted ? undefined : known}
       actions={
-        release && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'release', id, name: t('agents.stop.covers.release', { name: called }), openRuns: release.openRuns }]} stops={stops} onStopped={refresh} />
+        release && maySetStops(area.roles) && <StopButton area={area} me={me} targets={[{ covers: 'release', id, name: t('agents.stop.covers.release', { name: called }), openRuns: release.openRuns }]} stops={stops} onStopped={refresh} />
       }
     >
       {release && (

@@ -288,3 +288,35 @@ test('the database breaks in the middle: the answer says which ones went on, and
   await areAll(runs, 'done')
   for (const runId of runs) expect(await retried(runId)).toHaveLength(1)
 })
+
+const settle = (runs: readonly string[], reason = 'Mia has looked it up by hand.') => call(program, otto, 'POST', at('runs/settled'), { runs, reason })
+const has = async (runId: string, type: string): Promise<number> => (await call(program, otto, 'GET', at(`runs/${runId}/events`))).body.events.filter(({ event }: any) => event.type === type).length
+
+test('of a run that somebody has settled no step is tried again, neither alone nor with others', async () => {
+  const runs = await failing(names('HAND', 3))
+  const { cannot } = await failed()
+  const { step } = (await get(runs[0]!)).goesOnFrom
+  expect((await settle([runs[0]!])).body).toEqual({ results: [{ id: runs[0], outcome: 'settled' }] })
+  expect((await groupOf(runs)).runs.map(({ id }: { id: string }) => id)).not.toContain(runs[0])
+  expect((await failed()).cannot).toBe(cannot + 1)
+  expect((await get(runs[0]!)).goesOnFrom).toBeNull()
+  for (const name of names('HAND', 3)) outside.refuses.delete(name)
+  const alone = await call(program, otto, 'POST', at(`runs/${runs[0]}/retry-step`), { step, reason: 'Once more' })
+  expect([alone.status, alone.body.error.reason]).toEqual([409, 'settled'])
+  expect(await outcomes(runs)).toEqual(['settled', 'goes_on', 'goes_on'])
+  await areAll(runs.slice(1), 'done')
+}, 60_000)
+
+test('one says that nothing is left to do while another one lets it go on: each run does one of the two', async () => {
+  const many = names('EITHER', 12)
+  const runs = await failing(many)
+  for (const name of many) outside.refuses.delete(name)
+  const [settled, pressed] = await Promise.all([settle(runs), outcomes(runs.toReversed())])
+  const wentOn = new Map(runs.toReversed().map((id, index) => [id, pressed[index]]))
+  for (const { id, outcome } of settled.body.results) {
+    const told = [await has(id, 'run.settled'), await has(id, 'step.retried')]
+    expect([id, told]).toEqual([id, outcome === 'settled' ? [1, 0] : [0, 1]])
+    if (outcome !== 'settled') expect(wentOn.get(id)).toBe('goes_on')
+  }
+  await areAll(settled.body.results.flatMap(({ id, outcome }: any) => (outcome === 'settled' ? [] : [id])), 'done')
+}, 90_000)

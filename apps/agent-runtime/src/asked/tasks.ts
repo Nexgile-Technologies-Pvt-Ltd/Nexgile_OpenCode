@@ -3,7 +3,7 @@ import { unsourcedIn, withWords } from '@nexgile/agent-runtime/claims'
 import { AtOnce } from '@nexgile/agent-runtime/clock'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { HeldPart, MessageView } from '@nexgile/agent-runtime/conversations'
-import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, listWaitsFor, type RunState, type RunWaitsFor, type TaskOwner } from '@nexgile/agent-runtime/store'
+import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, listWaitsFor, runsWithSomethingLeft, type RunState, type RunWaitsFor, type TaskOwner } from '@nexgile/agent-runtime/store'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { type Caller, isProgramKey, type KeyCaller } from '../http/caller.ts'
 import { approvalView } from '../inbox/approval-view.ts'
@@ -41,6 +41,8 @@ export const WAITS_FOR: Record<RunWaitsFor['about'], string> = {
   agent: 'for another agent', connection: 'until a connection is set up again', file: 'until the pages of a file are read', stop: 'until the work here may go on again', model: 'until a model has time for it',
 }
 const FAILED: Partial<Record<RunState, string>> = { failed: 'The work ended without a result. The people who look after it here can see why.', overdue: 'The work was not done in the time that it has here.' }
+/** Of a task that ended in the middle. What it was stands in no answer: these are the systems of the company. */
+const LEFT = 'Something that it had done by then in the systems here stays as it is. The people who look after it here can see it.'
 
 export interface SeenTask {
   row: AskedTaskRow
@@ -89,12 +91,12 @@ export function approvalToAsk({ id, title, about }: Extract<Open, { kind: 'appro
   return [{ text: `${title}\n\n${how}` }, { data: { approval: id, title, ...about }, mediaType: 'application/json' }]
 }
 
-function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open | null, why: string | null): TaskStatus {
+function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open | null, why: string | null, hasLeft: boolean): TaskStatus {
   const timestamp = row.changedAt.toISOString()
   const over = OVER[row.state]
   if (over) {
-    const words = why ?? FAILED[row.state]
-    return { state: over, timestamp, ...(words !== undefined && { message: saidBy(row, `${row.runId}.${row.state}`, [{ text: words }]) }) }
+    const words = [why ?? FAILED[row.state], hasLeft ? LEFT : undefined].filter((one) => one !== undefined).join(' ')
+    return { state: over, timestamp, ...(words !== '' && { message: saidBy(row, `${row.runId}.${row.state}`, [{ text: words }]) }) }
   }
   if (open?.kind === 'question') {
     const { id, title, text, form } = open
@@ -114,11 +116,13 @@ export async function seenTasks(runtime: Runtime, area: string, asker: Asker, ro
   const waits = await waitsOf(runtime, area, rows)
   // what the workflow says about its failure belongs to the state, so it is there each time
   const brought = await broughtBy(runtime, area, asker, rows.filter(({ state }) => (artifacts ? OVER[state] !== undefined : state === 'failed')))
+  // whoever breaks it off, or hears that it failed, would take it for not done at all
+  const left = await runtime.store.inArea(area, (tx) => runsWithSomethingLeft(tx, rows.filter(({ state }) => OVER[state] !== undefined && state !== 'done').map(({ runId }) => runId)), 'a2a.left')
   return await severalAtOnce(rows, async (row) => {
     const its = waits.get(row.worksIn) ?? []
     const open = await openFor(runtime, area, asker, its)
     const { artifacts: made = [], why = null } = brought.get(row.runId) ?? {}
-    const status = statusOf(row, its, open, why)
+    const status = statusOf(row, its, open, why, left.has(row.runId))
     return { row, open, state: status.state, task: { id: row.runId, contextId: row.contextId, status, ...(artifacts && made.length > 0 && { artifacts: made }) } }
   })
 }

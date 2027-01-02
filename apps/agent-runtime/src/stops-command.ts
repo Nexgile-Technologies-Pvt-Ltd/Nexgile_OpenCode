@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { StoredReleases } from '@nexgile/agent-runtime/releases'
 import { coveredBy, goesByName, type NewStop, type OpenStop, PausePlans, type PlannedPause, StopSwitches, untilProblem } from '@nexgile/agent-runtime/stops'
-import { listAreas, openStore, type Store } from '@nexgile/agent-runtime/store'
+import { countEndedBy, countHalfDone, type CoversRuns, getStop, listAreas, openStore, type Store } from '@nexgile/agent-runtime/store'
 import { createAreaSettings } from './area-settings-part.ts'
 import { GivenTime, reason as reasonField } from './http/fields.ts'
 import { loginName } from './login.ts'
@@ -92,9 +92,9 @@ export async function stopsCommand(command: StopsCommand, settings: Settings, ou
     }
     switch (command.what) {
       case 'list':
-        return await list(switches, new PausePlans({ store, clock: systemClock }), named === undefined ? areas : [named], output)
+        return await list(store, switches, new PausePlans({ store, clock: systemClock }), named === undefined ? areas : [named], output)
       case 'set':
-        return await set(switches, command, output, (area, stop) => sayName(settings, store, area, stop))
+        return await set(switches, command, output, await halfDone(store, areas, command), (area, stop) => sayName(settings, store, area, stop))
       case 'lift':
         return await lift(switches, areas, command, output)
     }
@@ -103,12 +103,14 @@ export async function stopsCommand(command: StopsCommand, settings: Settings, ou
   }
 }
 
-async function list(switches: StopSwitches, plans: PausePlans, areas: string[], output: Output): Promise<number> {
+async function list(store: Store, switches: StopSwitches, plans: PausePlans, areas: string[], output: Output): Promise<number> {
   let found = 0
   for (const area of areas) {
     for (const stop of await switches.list(area)) {
       found++
       output.out(`${stop.stopId}  ${area}: ${describe(stop)}. Since ${stop.at}${endOf(stop)}, by ${stop.byName ?? stop.by}: ${JSON.stringify(stop.reason)}. ${stop.waitingRuns === 0 ? 'No run waits' : `${runs(stop.waitingRuns)} ${stop.waitingRuns === 1 ? 'waits' : 'wait'}`} at it.`)
+      const ended = stop.form === 'end' ? await store.inArea(area, async (tx) => countEndedBy(tx, (await getStop(tx, stop.stopId))!), 'stops.ended') : null
+      if (ended && ended.runs > 0) output.out(`  It has ended ${runs(ended.runs)}. ${ended.left === 0 ? 'None of them has left anything in other systems.' : `${ended.left.toLocaleString('en')} of them ${ended.left === 1 ? 'has' : 'have'} left something in other systems: GET /runs with has=left and search=${stop.stopId} finds ${ended.left === 1 ? 'it' : 'them'}.`}`)
     }
   }
   if (found === 0) output.out('Nothing is stopped.')
@@ -125,7 +127,21 @@ function describePlan({ covers, id, next: [next], times, timeZone, by, byName, r
   return `${describe({ covers, id, form: 'pause' })}${time}${now}. By ${byName ?? by}: ${JSON.stringify(reason)}`
 }
 
-async function set(switches: StopSwitches, command: Extract<StopsCommand, { what: 'set' }>, output: Output, aboutName: (area: string, stop: NewStop) => Promise<string | null>): Promise<number> {
+const COVERS_RUNS = new Set<string>(['run', 'workflow', 'release', 'area'] satisfies CoversRuns[])
+/** Of the runs that the stop ends, those that have done something already, counted before it holds. Null: it ends none, or nobody knows before which ones they are. */
+async function halfDone(store: Store, areas: string[], command: Extract<StopsCommand, { what: 'set' }>): Promise<{ runs: number; begun: number } | null> {
+  const { covers, id, form } = command.everything ? { covers: 'area', id: null, form: command.form } : command.stop
+  if (form !== 'end' || !COVERS_RUNS.has(covers)) return null
+  const all = { runs: 0, begun: 0 }
+  for (const area of command.everything ? areas : [command.area]) {
+    const { runs: open, begun } = await store.inArea(area, (tx) => countHalfDone(tx, { covers: covers as CoversRuns, target: id ?? '' }), 'stops.would_end')
+    all.runs += open
+    all.begun += begun
+  }
+  return all
+}
+
+async function set(switches: StopSwitches, command: Extract<StopsCommand, { what: 'set' }>, output: Output, half: { runs: number; begun: number } | null, aboutName: (area: string, stop: NewStop) => Promise<string | null>): Promise<number> {
   // the switch for one area looks at it itself
   const wrongEnd = !command.everything || command.until === null ? null : command.form === 'end' ? 'Only a pause ends by itself. What is canceled stays canceled.' : untilProblem(command.until, systemClock.now())
   if (wrongEnd !== null) {
@@ -141,6 +157,7 @@ async function set(switches: StopSwitches, command: Extract<StopsCommand, { what
   }
   output.out(`The stop ${result.stop.stopId} holds now: it ${describe(result.stop)}.`)
   if (result.stop.form === 'end') output.out('A Runtime that runs ends the runs that it covers in the next seconds. One that does not ends them when it starts.')
+  if (half && half.begun > 0) output.out(`${half.begun.toLocaleString('en')} of ${runs(half.runs)} ${half.begun === 1 ? 'has' : 'have'} done something in other systems already. That stays there, and the rest of ${half.begun === 1 ? 'its' : 'their'} work is not done. In the Console, ${half.begun === 1 ? 'it stands' : 'they stand'} under Runs with "Something left behind in other systems".`)
   if (result.stop.until != null) output.out(`It ends by itself at ${result.stop.until}, when a Runtime runs.`)
   output.out(`To let it go on${result.stop.until == null ? '' : ' before'}: stops lift --stop ${result.stop.stopId} --reason <why>`)
   const about = command.everything ? null : await aboutName(command.area, command.stop)

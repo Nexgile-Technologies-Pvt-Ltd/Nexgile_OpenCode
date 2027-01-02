@@ -332,7 +332,7 @@ export interface RunFilter {
   begunBy?: string
   /** Only what people call a case: no answer in a conversation, and no run that another one has started. */
   onlyCases?: boolean
-  /** Without those that nobody has to look at: another run has repeated them, or they are tried again by themselves after this moment. The same goes for a run that such a run has started. */
+  /** Without those that nobody has to look at: another run has repeated them, or they are tried again by themselves after this moment, or a person has said that nothing is left to do there. The same goes for a run that such a run has started. */
   withoutTriedAgainAt?: Date
   /** Only those that work with this choice of a connection, as the package calls it. */
   choice?: { connection: string; key: string }

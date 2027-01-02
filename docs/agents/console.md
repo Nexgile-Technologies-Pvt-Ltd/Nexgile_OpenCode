@@ -399,6 +399,14 @@ An agent was wrong for a while, and several people look at the runs of that time
 - **The next run comes by itself** after a press, and the line above it says what was said of the one before, with the way back to it.
 - **No answer came after "Say what came of them"?** The page asks for these runs alone: they may stand on other pages of the list, or in none of it as soon as it was done.
 
+### What a run left behind
+
+The page of a run has the card **What stands in other systems** as soon as it has done something there or has ended in the middle ([what it says, and what to do](stops.md#a-run-that-ends-in-the-middle)). The code is in `src/runs/behind.ts`, `LeftBehind.tsx` and `Settle.tsx`; `BeforeEnd.tsx` is the same in the window **Stop**, and `EndedRuns.tsx` beside a stop.
+
+- **It is read for itself.** The page stands there before, and when this part cannot be read, the card says so and asks again. In the window **Stop** nobody waits for it: the button works from the first moment.
+- **Nothing is left to do here …** stands on the card for operators, and in the bar below ticked runs when the list asks for **Something left behind in other systems**. When no answer comes, the sentence stays, and the button sends the same once more.
+- **On paper** the card has everything, without its buttons.
+
 ### Taking an action back
 
 Below the sentence about an action that its package can [take back](gateway.md#taking-an-action-back) stands the link "Can this be taken back?", for operators and auditors. It opens `runs/<run>/actions/<receipt>` (`src/runs/pages/ActionPage.tsx`):
@@ -496,7 +504,8 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Part | What is in it | What somebody does |
 | --- | --- | --- |
 | Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
-| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago, without those that were [tried again](tries.md) or [repeated](repeat.md) since, and those that will be tried again by themselves: 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
+| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago, without those that were [tried again](tries.md) or [repeated](repeat.md) since, those that will be tried again by themselves, and those in which [nothing is left to do](stops.md#nothing-is-left-to-do-here): 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
+| Half done in other systems | In an area with the part `runs`: how many runs of the last 90 days ended in the middle and [have left something](stops.md#a-run-that-ends-in-the-middle) that nobody has seen to | Opens the list, and decides about each, or about many at once |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
 | What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays. Most entries go away by themselves as soon as the matter is over: [which do, and when](problems.md) |
