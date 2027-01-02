@@ -397,6 +397,8 @@ export class ThreadsService {
   private outsideInstance: OutsideThreads | null = null
   private outsideEventsInstance: OutsideThreadEvents | null = null
   private inChannelsInstance: ChannelWorkstreams | null = null
+  /** The last press on a stack of a project, by the project's id. */
+  private readonly stackPresses = new Map<string, Promise<void>>()
   /** HND-03: the desktop's own listeners of work item threads (its `desktop-` runs). */
   /** CWK-2: changes of runs that are being given to their threads (`<threadId>:<round>`). */
   private readonly runChanges = new Map<string, Promise<StartWorkItemThreadResult>>()
@@ -1119,7 +1121,21 @@ export class ThreadsService {
    */
   async stackAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: StackAction, personId?: string): Promise<void> {
     if (!this.runner.stacks.isOn()) throw new Error('Stacks of pull requests are switched off here.')
-    const project = this.project(workspaceId, projectIdOrSlug)
+    const { id } = this.project(workspaceId, projectIdOrSlug).config
+    // One press after the other: what the next one finds is what the one before it left. Several people who pressed at the same moment each found that
+    // nobody had, and the chat said so once for each of them
+    const before = this.stackPresses.get(id) ?? Promise.resolve()
+    const press = before.catch(() => {}).then(() => this.stackActionNow(workspaceId, id, threadId, action, personId))
+    this.stackPresses.set(id, press)
+    try {
+      await press
+    } finally {
+      if (this.stackPresses.get(id) === press) this.stackPresses.delete(id)
+    }
+  }
+
+  private async stackActionNow(workspaceId: string, projectId: string, threadId: string, action: StackAction, personId?: string): Promise<void> {
+    const project = this.project(workspaceId, projectId)
     const { workspaceRootPath: root, config } = project
     const { threads } = readThreadsIndex(root, config.slug)
     const parts = partsUpTo(threadId, threads)

@@ -249,8 +249,8 @@ describe('PRQ-10: a stack from the card to the last merge', () => {
     // nothing merges before what is below it, whoever asks
     await expect(service.runner.prAction('ws', project.id, thread('Page').id, 'merge_it')).rejects.toThrow('It stands on "Route", which is not merged yet')
 
-    await service.stackAction('ws', project.id, thread('Page').id, 'merge', 'ann')
-    // pressed twice
+    // pressed by three people at the same moment, and once more: the chat says it once
+    await Promise.all(['ann', 'bob', 'cem'].map(who => service.stackAction('ws', project.id, thread('Page').id, 'merge', who)))
     await service.stackAction('ws', project.id, thread('Page').id, 'merge', 'bob')
     await looks(4)
     expect(world.calls.filter(call => call.startsWith('merge'))).toEqual(['merge 220', 'merge 221', 'merge 222'])
