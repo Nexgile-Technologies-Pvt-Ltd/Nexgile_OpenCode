@@ -102,10 +102,12 @@ export function wasDoneUnread(error: unknown): boolean {
 export const unreadWords = (error: unknown): { key: string } | null =>
   (codeOf(error) === 'invalid_response' ? { key: wasDoneUnread(error) ? 'web.common.unexpectedAnswerDone' : 'web.common.unexpectedAnswer' } : null)
 
-/** What is left when a page has no words of its own for a refusal: nobody expected this, and support asks for the id. */
+/** What is left when a page has no words of its own for a refusal: nobody answered, or nobody expected this, and support asks for the id. */
 export function lastWords(error: unknown): { key: string; values?: { requestId: string } } {
   const known = serviceWords(error) ?? unreadWords(error)
   if (known) return known
+  const code = codeOf(error)
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
 }
