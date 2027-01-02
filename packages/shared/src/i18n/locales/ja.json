@@ -21563,6 +21563,7 @@
   "web.budgets.organisation": "組織",
   "web.budgets.organisation_personalSpace": "個人スペース",
   "web.budgets.ownUse": "自分の使用量を見る",
+  "web.budgets.part.more": "{{used}} 米ドルがご自身の予算に計上され、そのうち {{today}} 米ドルが本日分です。名前、提案、チェック、停止された回答も計上されるため、ここに表示されるコストより多くなります。",
   "web.budgets.part.none": "このうち自分の予算に計上されるものはありません。",
   "web.budgets.part.some": "このうち {{used}} 米ドルが自分の予算に計上され、そのうち {{today}} 米ドルは今日の分です。",
   "web.budgets.peopleNear": "警告 {{warned}}人、上限到達 {{ended}}人",

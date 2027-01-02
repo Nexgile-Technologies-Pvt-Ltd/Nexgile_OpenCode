@@ -23504,6 +23504,7 @@
   "web.budgets.organisation": "L'organizzazione",
   "web.budgets.organisation_personalSpace": "Il tuo spazio personale",
   "web.budgets.ownUse": "Vedi il tuo utilizzo",
+  "web.budgets.part.more": "{{used}} dollari USA contano per il tuo budget, {{today}} oggi. È più del costo qui, perché contano anche nomi, suggerimenti, controlli e risposte interrotte.",
   "web.budgets.part.none": "Niente di questo conta per il tuo budget.",
   "web.budgets.part.some": "Di questo, {{used}} dollari USA contano per il tuo budget, {{today}} oggi.",
   "web.budgets.peopleNear": "{{warned}} avvisati, {{ended}} alla fine",

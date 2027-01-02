@@ -24,8 +24,12 @@ export interface UpstreamResponse {
   /** Characters of reply text in the stream, and tool calls started */
   textChars: number
   toolCalls: number
+  /** Pieces of a stream with words in them, those of its thinking too: about one token each */
+  pieces: number
   /** The stream's last `finish_reason` */
   finish?: string
+  /** The app went away before the end (a person pressed Stop), so the provider was told to stop too: it never said what it counted */
+  cut?: true
   /** A fetch failure (TLS, reset, DNS) or an error body, cut short */
   error?: string
   ms: number
@@ -64,9 +68,10 @@ export interface RealModelProxy extends FakeLlmServer {
  * Reads an OpenAI-style SSE body for the reply's size, its tool calls, how it finished and the tokens it used (the
  * chunk with `usage` the agent asks for with `stream_options.include_usage`); a JSON body (not streamed) for its usage.
  */
-export function summarizeStream(body: string): Pick<UpstreamResponse, 'text' | 'textChars' | 'toolCalls' | 'finish' | 'streamed' | 'usage'> {
+export function summarizeStream(body: string): Pick<UpstreamResponse, 'text' | 'textChars' | 'toolCalls' | 'pieces' | 'finish' | 'streamed' | 'usage'> {
   let text = ''
   let toolCalls = 0
+  let pieces = 0
   let finish: string | undefined
   let usage: TokenUsage | undefined
   let streamed = false
@@ -79,6 +84,7 @@ export function summarizeStream(body: string): Pick<UpstreamResponse, 'text' | '
       const chunk = JSON.parse(data)
       for (const choice of chunk.choices ?? []) {
         if (typeof choice.delta?.content === 'string') text += choice.delta.content
+        if (choice.delta?.content || choice.delta?.reasoning_content || choice.delta?.tool_calls?.length) pieces++
         for (const call of choice.delta?.tool_calls ?? []) if (call?.id) toolCalls++
         if (choice.finish_reason) finish = choice.finish_reason
       }
@@ -88,7 +94,7 @@ export function summarizeStream(body: string): Pick<UpstreamResponse, 'text' | '
   if (!streamed) {
     try { usage = usageOf(JSON.parse(body)?.usage) } catch { /* not JSON */ }
   }
-  return { text, textChars: text.length, toolCalls, ...(finish ? { finish } : {}), streamed, ...(usage ? { usage } : {}) }
+  return { text, textChars: text.length, toolCalls, pieces, ...(finish ? { finish } : {}), streamed, ...(usage ? { usage } : {}) }
 }
 
 /** The tool calls in an OpenAI-style SSE body, put together from their deltas (by `index`, else a new `id` starts one). */
@@ -162,9 +168,13 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
     const chat = req.method === 'POST' && path.endsWith('/chat/completions')
     const started = Date.now()
     const seen: Buffer[] = []
+    // Whoever asked went away: the provider hears it, as it would without the proxy
+    const gone = new AbortController()
+    res.on('close', () => { if (!res.writableFinished) gone.abort() })
     try {
       const upstream = await fetch(`${target}${path}`, {
         method: req.method,
+        signal: gone.signal,
         headers: { 'content-type': 'application/json', authorization: `Bearer ${options.apiKey}` },
         body: req.method === 'GET' || req.method === 'HEAD' ? undefined : (forwardedBody(raw, body, target, options.model) as unknown as BodyInit),
       })
@@ -188,7 +198,7 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
         })
       }
     } catch (error) {
-      if (chat) responses.push({ status: 502, bytes: Buffer.concat(seen).length, ...summarizeStream(Buffer.concat(seen).toString('utf8')), error: String((error as { cause?: unknown })?.cause ?? error).slice(0, 300), ms: Date.now() - started })
+      if (chat) responses.push({ ...(gone.signal.aborted ? { cut: true } : {}), status: 502, bytes: Buffer.concat(seen).length, ...summarizeStream(Buffer.concat(seen).toString('utf8')), error: String((error as { cause?: unknown })?.cause ?? error).slice(0, 300), ms: Date.now() - started })
       if (!res.headersSent) res.writeHead(502, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: { message: String(error) } }))
     }

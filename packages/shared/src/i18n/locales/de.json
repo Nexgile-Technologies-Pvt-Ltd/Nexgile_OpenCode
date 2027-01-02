@@ -26278,6 +26278,7 @@
   "web.budgets.organisation": "Die Organisation",
   "web.budgets.organisation_personalSpace": "Dein persönlicher Bereich",
   "web.budgets.ownUse": "Eigene Nutzung ansehen",
+  "web.budgets.part.more": "{{used}} US-Dollar zählen für dein eigenes Budget, davon {{today}} heute. Das ist mehr als die Kosten hier, weil auch Namen, Vorschläge, Prüfungen und gestoppte Antworten zählen.",
   "web.budgets.part.none": "Nichts davon zählt für dein eigenes Budget.",
   "web.budgets.part.some": "Davon zählen {{used}} US-Dollar für dein eigenes Budget, {{today}} davon heute.",
   "web.budgets.peopleNear": "{{warned}} gewarnt, {{ended}} am Ende",

@@ -27272,6 +27272,7 @@
   "web.budgets.organisation": "L’organisation",
   "web.budgets.organisation_personalSpace": "Votre espace personnel",
   "web.budgets.ownUse": "Voir votre propre utilisation",
+  "web.budgets.part.more": "{{used}} dollars américains comptent pour votre propre budget, dont {{today}} aujourd’hui. C’est plus que le coût ici, car les noms, les suggestions, les vérifications et les réponses arrêtées comptent aussi.",
   "web.budgets.part.none": "Rien de tout cela ne compte pour votre propre budget.",
   "web.budgets.part.some": "Sur ce montant, {{used}} dollars américains comptent pour votre propre budget, dont {{today}} aujourd’hui.",
   "web.budgets.peopleNear": "{{warned}} averti, {{ended}} à la fin",

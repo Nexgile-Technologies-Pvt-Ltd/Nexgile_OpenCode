@@ -595,6 +595,10 @@ Without the key they skip. Each run makes its own organisation and repository on
 database, where one row tries to give it orders. `screen-real.nightly.e2e.ts` runs the same way (a minute and about 2 cents with DeepSeek): the model looks at a desktop program on
 the workspace's screen, repairs the wrong label it finds there and shows a film of it.
 
+`money-real.nightly.e2e.ts` runs the same way (eight minutes and a few cents with DeepSeek): a chat with tools, a helper agent, a summary, a second chat and a
+stopped answer, each held against what the provider says that it counted, and a budget of one dollar that ends at one dollar. Prices are entered a hundred times as
+high, so that one call too few or too many is seen. Change no file of the platform while it runs: a restart breaks connections, and the page then logs errors.
+
 `guides-alone.nightly.e2e.ts` runs the same way, without a runner (three minutes and about 12 cents with DeepSeek): the model has ten wishes of a person, the
 guides of `docs/cloud` and the page as a screen reader has it, and nothing else. A program looks afterwards whether what was wished for is there. Where a guide
 and the page do not agree, it writes that down, and the run prints it. `WISH=budget,role` tries some of them, `STEPS=1` prints each step.

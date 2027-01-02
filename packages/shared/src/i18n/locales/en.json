@@ -77864,6 +77864,7 @@
   "web.budgets.organisation": "The organisation",
   "web.budgets.organisation_personalSpace": "Your personal space",
   "web.budgets.ownUse": "See your own use",
+  "web.budgets.part.more": "{{used}} US dollars count for your own budget, {{today}} of them today. That is more than the cost here, because names, suggestions, checks and stopped answers count too.",
   "web.budgets.part.none": "Nothing of this counts for your own budget.",
   "web.budgets.part.some": "Of this, {{used}} US dollars count for your own budget, {{today}} of them today.",
   "web.budgets.peopleNear": "{{warned}} warned, {{ended}} at the end",

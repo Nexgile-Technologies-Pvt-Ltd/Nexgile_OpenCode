@@ -23504,6 +23504,7 @@
   "web.budgets.organisation": "A organização",
   "web.budgets.organisation_personalSpace": "Seu espaço pessoal",
   "web.budgets.ownUse": "Ver seu próprio uso",
+  "web.budgets.part.more": "{{used}} dólares americanos contam para o seu próprio orçamento, {{today}} deles hoje. Isso é mais do que o custo aqui, porque nomes, sugestões, verificações e respostas interrompidas também contam.",
   "web.budgets.part.none": "Nada disso conta para o seu próprio orçamento.",
   "web.budgets.part.some": "Disso, {{used}} dólares americanos contam para o seu próprio orçamento, {{today}} deles hoje.",
   "web.budgets.peopleNear": "{{warned}} avisados, {{ended}} no limite",

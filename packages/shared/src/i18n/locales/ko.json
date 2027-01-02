@@ -21564,6 +21564,7 @@
   "web.budgets.organisation": "조직",
   "web.budgets.organisation_personalSpace": "개인 공간",
   "web.budgets.ownUse": "내 사용량 보기",
+  "web.budgets.part.more": "{{used}} 미국 달러가 내 예산에 포함되며, 오늘은 그중 {{today}}입니다. 이름, 제안, 검사, 중단된 답변도 포함되므로 여기 표시된 비용보다 많습니다.",
   "web.budgets.part.none": "이 중 내 예산에 포함되는 항목은 없습니다.",
   "web.budgets.part.some": "이 중 {{used}} 미국 달러가 내 예산에 포함되며, 그중 {{today}}은 오늘 사용했습니다.",
   "web.budgets.peopleNear": "경고 {{warned}}명, 한도 도달 {{ended}}명",

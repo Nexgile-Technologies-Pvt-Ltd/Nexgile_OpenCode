@@ -21565,6 +21565,7 @@
   "web.budgets.organisation": "组织",
   "web.budgets.organisation_personalSpace": "你的个人空间",
   "web.budgets.ownUse": "查看自己的用量",
+  "web.budgets.part.more": "{{used}} 美元计入你自己的预算，其中今天用了 {{today}}。这比这里的费用高，因为名称、建议、检查和已停止的回答也计入其中。",
   "web.budgets.part.none": "这些都不计入你的个人预算。",
   "web.budgets.part.some": "其中 {{used}} 美元计入你的个人预算，今天用了 {{today}} 美元。",
   "web.budgets.peopleNear": "{{warned}} 人已警告，{{ended}} 人已用完",
