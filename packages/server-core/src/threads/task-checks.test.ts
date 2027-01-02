@@ -110,7 +110,7 @@ describe('an event of GitHub that a task sees by itself', () => {
   const opened = (number: number): GitHubEvent => pullEvents('pr_opened', parsePulls([{
     number, html_url: `https://github.com/acme/web/pull/${number}`, title: `Change ${number}`, body: '', user: { login: 'sam' }, author_association: 'MEMBER', base: { ref: 'main' }, head: { ref: 'b', sha: 'a'.repeat(40) }, state: 'open',
     created_at: '2026-12-31T10:00:00Z', updated_at: '2026-12-31T10:00:00Z',
-  }]), undefined, { urls: new Set() }, new Date('2026-12-31T10:05:00Z'))[0]!
+  }]), undefined, { urls: new Set(), branches: new Set() }, new Date('2026-12-31T10:05:00Z'))[0]!
 
   it('goes to the check when the task has one, and starts nothing here; every other way starts it as before', async () => {
     const [seen, began]: [string[], Array<string | undefined>] = [[], []]

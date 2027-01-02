@@ -137,7 +137,7 @@ const pull = (number: number, over: Record<string, unknown> = {}) => ({
   created_at: '2026-12-31T10:00:00Z', updated_at: '2026-12-31T10:00:00Z', ...over,
 })
 const NOW = new Date('2026-12-31T10:05:00Z')
-const noOwn = { urls: new Set<string>() }
+const noOwn = { urls: new Set<string>(), branches: new Set<string>() }
 const opened = (number: number): GitHubEvent => pullEvents('pr_opened', parsePulls([pull(number)]), undefined, noOwn, NOW)[0]!
 const drafted = (number: number, at: string): GitHubEvent => pullEvents('pr_draft', parsePulls([pull(number, { draft: true })]), { [number]: { sha: 'b'.repeat(40), draft: false } }, noOwn, new Date(at))[0]!
 
