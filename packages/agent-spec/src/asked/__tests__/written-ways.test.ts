@@ -30,7 +30,7 @@ describe('what is the same', () => {
   test('keys in which capitals count stay two: of a customer in a CRM, of a short link', () => {
     for (const [one, other] of [['0015g00000ABCde', '0015g00000ABCDe'], ['0015g00000abcde', '0015g00000abcDe'], ['dQw4w9WgXcQ', 'dQw4w9WgXCQ'], ['x-7bQ2k', 'x-7bq2k']] as const) expect([one, other, alike(one) === alike(other)]).toEqual([one, other, false])
     expect(otherWays('0015g00000ABCde')).toEqual(['0015g00000ABCde ', ' 0015g00000ABCde'])
-    expect(alikeOf({ object: 'invoice', field: 'account_id', of: '"Account" of "Invoice"' }, ['0015g00000ABCde', '0015g00000ABCDe', '0015g00000ABCdE'])).toBeNull()
+    expect(alikeOf({ object: 'invoice', field: 'account_id', of: '"Account" of "Invoice"' }, ['0015g00000ABCde', '0015g00000ABCDe', '0015g00000ABCdE'], true)).toBeNull()
   })
   test('what a source is asked for is the same as what the question says, and never the same text', () => {
     for (const text of ['Stuttgart', 'Frankfurt am Main', 'Müller GmbH & Co. KG', 'PL', '東京', 'Baden-Baden', "L'Aquila"]) {
@@ -86,7 +86,7 @@ describe('the lines of an answer and the different values', () => {
   test('the source counts all ways of one town together, in the order of their signs, and a town that nobody filled in stays by itself', () => {
     const question = checked('SELECT town, count(*) AS n FROM customer GROUP BY town')
     const [{ values: _, asks: __, ...column }] = columnsOfLines(question, askable, [], false) as [ReturnType<typeof columnsOfLines>[number]]
-    const found = alikeOf(column, values)!
+    const found = alikeOf(column, values, true)!
     expect(found.groups).toEqual([{ name: 'Bonn', ways: ['Bonn'] }, { name: 'Köln', ways: ['KOELN', 'Köln'] }, { name: 'Ulm', ways: ['ULM', 'Ulm', 'ulm '] }])
     const [key] = writtenAlike(question, askable, [found]).keys
     expect(key!.kind === 'choice' && [key.cases.map(({ when, then }) => [read(when), then]), key.otherwise]).toEqual([[['one_of(t0.town, "Bonn")', 'Bonn'], ['one_of(t0.town, "KOELN", "Köln")', 'Köln'], ['one_of(t0.town, "ULM", "Ulm", "ulm ")', 'Ulm']], null])
@@ -110,7 +110,11 @@ describe('the lines of an answer and the different values', () => {
   })
   test('with too many towns to name them all, or none that is written twice, nothing is put together', () => {
     const column = { object: 'customer', field: 'town', of: '"Town" of "Customers"' }
-    expect(alikeOf(column, ['Ulm', 'Bonn'])).toBeNull()
-    expect(alikeOf(column, ['Ulm', 'ULM', ...Array.from({ length: 400 }, (_, n) => `Town ${n}`)])!.groups).toEqual([])
+    expect(alikeOf(column, ['Ulm', 'Bonn'], true)).toBeNull()
+    expect(alikeOf(column, ['Ulm', 'ULM', ...Array.from({ length: 400 }, (_, n) => `Town ${n}`)], true)!.groups).toEqual([])
+  })
+  test('with only a part of the towns nothing is put together, because all others would be one line without a name', () => {
+    const found = alikeOf({ object: 'customer', field: 'town', of: '"Town" of "Customers"' }, ['Ulm', 'ULM', 'Bonn'], false)!
+    expect([found.ways, found.groups]).toEqual([['Ulm', 'ULM'], []])
   })
 })

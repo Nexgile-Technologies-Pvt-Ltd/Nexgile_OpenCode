@@ -408,12 +408,12 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     })
   }
   /** A small question beside this one, to one source: in the name of the same person, over the same way and with the same limits. */
-  async function askBeside(asks: CheckedQuestion, until: AbortSignal, among: AmongKeys | null = null, tables?: readonly AskableTable[]): Promise<ReadonlyArray<ReadonlyArray<string | null>>> {
+  async function askBeside(asks: CheckedQuestion, until: AbortSignal, among: AmongKeys | null = null, tables?: readonly AskableTable[], { ofApps = false }: { ofApps?: boolean } = {}): Promise<ReadonlyArray<ReadonlyArray<string | null>>> {
     const plan = ready.planOf(asks, tables, { isBeside: true })
     const [part] = plan.parts
     const { row } = places.get(part!.connection)!
     // an app is asked as it is at this moment, and no job fills it
-    if (plan.parts.length > 1 || plan.last !== null || isDataApp(row.system)) throw new NotWritten('Nobody asks this for its newest row.')
+    if (plan.parts.length > 1 || plan.last !== null || (isDataApp(row.system) && !ofApps)) throw new NotWritten('Nobody asks this for its newest row.')
     // its line stands in the record of the source, and not among the parts of the question: it says nothing about what was asked
     const own = new Map([[part!.id, recordOf(part!, places, plan.parts)]])
     const name = `p${named++}`
@@ -552,8 +552,10 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
     if (asking.map) return null
     const until = AbortSignal.any([signal, AbortSignal.timeout(QUICK_MS)])
     const columns = (await Promise.all(columnsOfLines(question, ready.askable, rows, isCut || rows.length >= question.limit).map(async ({ asks, values, ...column }) => {
-      const all = asks === null ? values : await askBeside(asks, until, null, tablesOfSums(ready.askable.tables)).then((found) => found.flatMap(([value]) => (value?.trim() ? [value] : [])), () => values)
-      return alikeOf(column, all) ?? []
+      if (asks === null) return alikeOf(column, values, true) ?? []
+      // what stands in the lines that are shown is not all there is: with only these put together, everything else would be in one line without a name
+      const all = await askBeside(asks, until, null, tablesOfSums(ready.askable.tables), { ofApps: true }).then((found) => found.flatMap(([value]) => (value?.trim() ? [value] : [])), () => null)
+      return alikeOf(column, all ?? values, all !== null) ?? []
     }))).flat()
     if (columns.length === 0) return null
     const isWhole = columns.every(({ groups }) => groups.length > 0)

@@ -188,13 +188,13 @@ export function columnsOfLines(question: CheckedQuestion, askable: Askable, rows
 }
 /** One column with its values, those that are written alike together and called as most people would write them. */
 export interface AlikeColumn extends ColumnOfLines { ways: string[]; groups: Array<{ name: string; ways: string[] }> }
-/** Null: no two of the values are the same. `groups` is empty when there are too many to put them together. */
-export function alikeOf({ object, field, of }: ColumnOfLines, values: readonly string[]): AlikeColumn | null {
+/** Null: no two of the values are the same. `groups` is empty when there are too many to put them together. `isAll`: the column has no others. Without them nothing is put together. */
+export function alikeOf({ object, field, of }: ColumnOfLines, values: readonly string[], isAll: boolean): AlikeColumn | null {
   const found = foundIn(values)
   if (found === null) return null
   // the same name whichever line came first, and the order that the source has for texts
   const each = [...Map.groupBy([...new Set(values)].toSorted(bySigns), alike).values()].map((ways) => ({ name: ways.find(isWell) ?? plain(ways[0]!), ways }))
-  const isWhole = values.length < MOST_VALUES && new Set(values).size <= MOST_TOGETHER
+  const isWhole = isAll && values.length < MOST_VALUES && new Set(values).size <= MOST_TOGETHER
   return { object, field, of, ways: found.ways, groups: isWhole ? each.toSorted((one, other) => bySigns(one.name, other.name)) : [] }
 }
 /** The same question with one line for all ways of writing one thing. */

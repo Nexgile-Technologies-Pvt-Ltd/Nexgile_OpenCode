@@ -265,7 +265,7 @@ export function chanceTests(title: string, open: OpenShops, questions: number, {
       const asked = ways.filter(({ asks }) => asks !== null)
       const values = asked.length === 0 ? [] : await inOne(asked.map(({ asks }) => asks!))
       for (const [place, one] of asked.entries()) one.values = values[place]!.rows.flatMap(([value]) => (value?.trim() ? [value] : []))
-      const alike = Map.groupBy(ways.flatMap(({ at, asks: _, values: all, ...column }) => { const one = alikeOf(column, all); return one === null ? [] : [{ at, one }] }), ({ at }) => at)
+      const alike = Map.groupBy(ways.flatMap(({ at, asks: _, values: all, ...column }) => { const one = alikeOf(column, all, true); return one === null ? [] : [{ at, one }] }), ({ at }) => at)
       const changed = [...alike].map(([at, columns]) => ({ at, columns: columns.map(({ one }) => one) }))
       const together = changed.length === 0 ? [] : inEuros
         ? (await Promise.all(changed.map(({ at, columns }) => answersOfOne([writtenAlike(found[at]!.truth, inEuros, columns)], inEuros.tables, rowsInEuros(own, rows, WAYS[at % 2]!), 'boss', anyCapitals)))).flat()
