@@ -450,6 +450,12 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
+  /** What the description says about an action that answers a customer. */
+  function answeredOf(asked: JsonObject): ActionDescription['answered'] {
+    const { success, data } = WriteOperationSchema.safeParse(asked)
+    return success && Object.hasOwn(apps, data.app) ? actionIn(apps[data.app]!, data)?.answered : undefined
+  }
+
   /** Who else has written to the customer, in the words of the function in `answered`. It asks and changes nothing. */
   async function answeredBy(system: System, call: Asker, name: string, given: Given, own: ObjectData['properties'], asked: Pick<AnsweredParts, 'since' | 'ours'>, notes: Set<string>): Promise<AnsweredThere> {
     const { app } = system.settings
@@ -919,21 +925,27 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       }, signal))
     },
 
-    answered(call, { since, ours }, signal) {
-      const operation = operationOf('write', call.operation) as z.infer<typeof WriteOperationSchema>
-      const about = Object.hasOwn(apps, operation.app) ? actionIn(apps[operation.app]!, operation)?.answered : undefined
-      if (about === undefined) return null
-      return withNewFields(call, () => through('read', call, async (opened) => {
-        const { system, action, input, needs } = await prepared('write', operation, call, opened)
-        return telling(system, { needs }, async () => {
-          const notes = new Set<string>()
-          const { own } = openedFor(action, outputSchemaOf(call.outputSchema))
-          const written = ours.map((one) => ({ attempt: one.attemptId ?? '', uuid: runOf({ ...one, expectVersion: null }).uuid, at: one.at, input: one.input, output: one.output }))
-          const there = await answeredBy(system, call, about.code, { input, run: runOf(call) }, own, { since, ours: written }, notes)
-          const output: AnsweredSince = { ...there, shownBy: about.shown_by }
-          return { kind: 'done', output: output as unknown as JsonObject, at: now().toISOString(), version: null, more: false, notes: [...notes] }
-        })
-      }, signal))
+    answered: {
+      isFor: (asked) => answeredOf(asked) !== undefined,
+      since(call, { since, ours }, signal) {
+        const operation = operationOf('write', call.operation) as z.infer<typeof WriteOperationSchema>
+        const about = answeredOf(operation)!
+        return withNewFields(call, () => through('read', call, async (opened) => {
+          const { system, action, input, needs } = await prepared('write', operation, call, opened)
+          return telling(system, { needs }, async () => {
+            const notes = new Set<string>()
+            const { own } = openedFor(action, outputSchemaOf(call.outputSchema))
+            const look = (written: AnsweredParts['ours']) => answeredBy(system, call, about.code, { input, run: runOf(call) }, own, { since, ours: written }, notes)
+            let there = await look([])
+            if (there.answers.length > 0) {
+              const written = (await ours()).map((one) => ({ attempt: one.attemptId ?? '', uuid: runOf({ ...one, expectVersion: null }).uuid ?? '', at: one.at, input: one.input, output: one.output }))
+              if (written.length > 0) there = await look(written)
+            }
+            const output: AnsweredSince = { ...there, shownBy: about.shown_by }
+            return { kind: 'done', output: output as unknown as JsonObject, at: now().toISOString(), version: null, more: false, notes: [...notes] }
+          })
+        }, signal))
+      },
     },
 
     /** Only when the change carries the version, and both name the same record in the same words. */

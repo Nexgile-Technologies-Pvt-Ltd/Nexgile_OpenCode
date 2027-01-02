@@ -70,6 +70,8 @@ export interface GatewayFacts {
   /** Null: there is no such run in this area. */
   run(areaId: string, runId: string): Promise<RunFacts | null>
   person(areaId: string, personId: string): Promise<PersonFacts | null>
+  /** Since when somebody can have done the work of this run by hand, and in whose name it works, as `beginningOf` of the store says it. Null: there is no such run. */
+  beginningOf(areaId: string, runId: string): Promise<{ since: Time; forPerson: string | null } | null>
   /** Of these runs, those in which somebody talks with an agent, and those that such a run has started: whoever wrote the message. */
   talkers(areaId: string, runIds: readonly string[]): Promise<ReadonlyMap<string, string>>
   /**

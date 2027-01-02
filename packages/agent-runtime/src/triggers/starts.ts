@@ -536,7 +536,7 @@ export class Starts {
     const { by, forPerson, accessKey, passOn } = asked
     const { id: runId } = run
     await addRun(tx, { id: runId, caseId, releaseId: row.releaseId, package: row.package, workflow: row.workflow, state: 'queued', startedBy: by, isTest: this.options.isTest ?? false, input, whole, forPerson, passOn, connections, mailSender: asked.happened?.mailSender ?? null, at, deadlineAt: new Date(at.getTime() + start.deadlineMs) })
-    await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits })
+    await addStart(tx, { runId, triggerId: row.id, forPerson, accessKey, content: content as unknown as Json, at, waits, ...(asked.happened?.at && { happenedAt: asked.happened.at }) })
     await this.options.classes?.stateIn(tx, { caseId, runId }, classOfCase(start, whole, run), 'workflow')
     await this.options.classes?.stateIn(tx, { caseId, runId }, asked.class, 'person', by.kind === 'person' ? by.id : undefined)
     const tries = seriesOf(this.triesOf(asked, row), start.workflow.safe_again)

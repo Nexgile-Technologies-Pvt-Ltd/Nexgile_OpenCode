@@ -36,6 +36,7 @@ import {
   countAttemptsForPeople,
   listAttempts,
   listDoneBefore,
+  listWrittenSince,
   memoriesOfRun,
   lockAttempt,
   markAttemptAnswered,
@@ -207,10 +208,16 @@ export class PostgresLedger implements Ledger {
 
   /** What of these actions was done for the same piece of work as the run `runId`, the newest first. */
   async doneBefore({ areaId, runId }: { areaId: string; runId: string }, actions: readonly string[]): Promise<LedgerAttempt[]> {
-    const rows = await this.store.inArea(areaId, async (tx) => {
-      const found = await listDoneBefore(tx, runId, actions)
-      return Promise.all(found.map((id) => getAttempt(tx, id)))
-    }, 'ledger.done_before')
+    return this.each(areaId, (tx) => listDoneBefore(tx, runId, actions), 'ledger.done_before')
+  }
+
+  /** The same with what may have happened and what takes something back, and only since a time. */
+  async writtenSince({ areaId, runId }: { areaId: string; runId: string }, actions: readonly string[], since: Date): Promise<LedgerAttempt[]> {
+    return this.each(areaId, (tx) => listWrittenSince(tx, runId, actions, since), 'ledger.written_since')
+  }
+
+  private async each(areaId: string, find: (tx: AreaTx) => Promise<string[]>, name: string): Promise<LedgerAttempt[]> {
+    const rows = await this.store.inArea(areaId, async (tx) => Promise.all((await find(tx)).map((id) => getAttempt(tx, id))), name)
     return Promise.all(rows.filter((row) => row !== null).map((row) => this.whole(areaId, row)))
   }
 

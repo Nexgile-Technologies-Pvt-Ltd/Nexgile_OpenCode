@@ -715,15 +715,20 @@ export interface ToolConnector {
    */
   shows?(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> | null
 
-  /**
-   * For a write that answers a customer: who has written to them since (`AnsweredSince`, as the output). An answer can wait a day for a yes, and meanwhile a
-   * colleague has written by hand. `ours` is no answer of somebody else. Null: this action answers nobody, or nobody can find it out.
-   *
-   * - Repeat: only reads.
-   * - Restart: call again.
-   * - Cancel: ends the reads.
-   */
-  answered?(call: ToolCall, asked: { since: Time; ours: readonly OwnWrite[] }, signal?: AbortSignal): Promise<ToolOutcome> | null
+  /** For a write that answers a customer: an answer can wait a day for a yes, and meanwhile a colleague has written by hand. */
+  answered?: {
+    /** Whether this action answers somebody, and its system can say who else has. */
+    isFor(operation: JsonObject): boolean
+    /**
+     * Who has written to them since (`AnsweredSince`, as the output). `ours` is no answer of somebody else, and is asked for only when something was written
+     * there. Only for an operation of `isFor`.
+     *
+     * - Repeat: only reads.
+     * - Restart: call again.
+     * - Cancel: ends the reads.
+     */
+    since(call: ToolCall, asked: { since: Time; ours: () => Promise<readonly OwnWrite[]> }, signal?: AbortSignal): Promise<ToolOutcome>
+  }
 
   /**
    * The files of the case that a call opens, by the numbers that stand in its input. The gateway looks whether the case has them and whether they
