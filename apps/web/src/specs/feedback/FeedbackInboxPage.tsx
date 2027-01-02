@@ -32,6 +32,7 @@ import { notRead } from '../components/choices'
 import type { SpecsProblem } from '../specs-errors'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useProjectEventsOf } from '../design-docs/links-store'
 import { MessageSquareText } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -39,7 +40,7 @@ import { useInAddress } from '../hooks/useInAddress'
 import { WithProject } from '../pages/WithProject'
 import { feedbackItemPath, themePath } from '../paths'
 import { comesWords } from './alarm-model'
-import { ALL_FEEDBACK, asksForList, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
+import { ALL_FEEDBACK, asksForList, FEEDBACK_DAYS, feedbackProblem, filtersOfSearch, hasFilters, isFeedbackEvent, listQueryOf, mayTriage, NO_FILTERS, searchOfFilters, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, type FeedbackProblem, type InboxFilters } from './model'
 import { KindBadge } from './FromApplication'
 import { changeItem } from './lookups'
 import { NewFeedbackForm } from './NewFeedbackForm'
@@ -336,15 +337,18 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
   const params = { orgId: org.orgId, projectId: project.id }
 
   const themesRound = useRef(0)
+  const areThemesRead = useRef(false)
   const loadThemes = useCallback(() => {
     const mine = ++themesRound.current
     void client.call('specs.themes.list', { params: { orgId: org.orgId, projectId: project.id }, query: {} }).then(
       (answer) => {
         if (mine !== themesRound.current) return
+        areThemesRead.current = true
         setThemes(answer.items)
         setThemesUnread(null)
       },
-      (error: unknown) => { if (mine === themesRound.current) setThemesUnread(notRead('themes', error)) },
+      // the ones that were read before stay when only a later look fails
+      (error: unknown) => { if (mine === themesRound.current && !areThemesRead.current) setThemesUnread(notRead('themes', error)) },
     )
   }, [client, org.orgId, project.id])
 
@@ -397,6 +401,10 @@ function InboxController({ org, project, client }: { org: CurrentOrg; project: S
     loadThemes()
   }, [again, loadThemes])
   useAppliedFeedback(org.orgId, reloadAll)
+  // a message came, or somebody else sorted one: the same list again, as long as it was. A change of ticked messages reads it itself
+  useProjectEventsOf(org.orgId, project.id, isFeedbackEvent, () => {
+    if (!bulkBusy) reloadAll()
+  })
 
   const suggest = useSuggestStore(client, org.orgId, project.id, reloadAll)
   const suggestState = useSyncExternalStore(suggest.subscribe, suggest.snapshot, suggest.snapshot)

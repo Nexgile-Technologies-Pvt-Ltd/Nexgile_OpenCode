@@ -227,6 +227,8 @@ export function hasFilters(filters: InboxFilters): boolean {
 
 /** FDB-2: the list of all feedback without a filter; the plain address asks what should happen. */
 export const ALL_FEEDBACK = '?view=list'
+/** An event of the project that a message or a theme changed, or a new one came. */
+export const isFeedbackEvent = (event: { type: string }): boolean => event.type.startsWith('feedback')
 /** Whether the address asks for the list: by name, or with a filter as links of before have it. */
 export const asksForList = (search: string): boolean => new URLSearchParams(search).get('view') === 'list' || hasFilters(filtersOfSearch(search))
 
