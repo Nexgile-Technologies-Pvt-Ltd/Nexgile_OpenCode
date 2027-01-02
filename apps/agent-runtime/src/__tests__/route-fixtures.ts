@@ -1277,7 +1277,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'start_lists.check': { who: 'any_role', onlyFor: ['operator', 'builder'], saysNo: true, keys: false, status: 200, request: async (program) => (await ordersIn(program), { path: `${START_LISTS}/check`, body: linesOfOrders() }) },
   'start_lists.begin': { who: 'any_role', onlyFor: ['operator', 'builder'], saysNo: true, keys: false, status: 201, request: async (program) => (await ordersIn(program), { path: START_LISTS, body: { id: crypto.randomUUID(), name: 'Returns of December', first: 1, ...linesOfOrders() } }) },
   'start_lists.list': { who: 'any_role', keys: false, status: 200, request: at(START_LISTS) },
-  'start_lists.of_run': { who: 'any_role', keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/start-lists` }) },
+  'start_lists.of_run': { who: 'any_role', keys: false, onlyFor: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/start-lists` }) },
   'start_lists.get': { who: 'any_role', keys: false, status: 200, request: startList() },
   'start_lists.lines': { who: 'any_role', keys: false, status: 200, request: startList('/lines') },
   'start_lists.hold': { who: 'any_role', keys: false, status: 200, request: startList('/hold') },
@@ -1686,8 +1686,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'files.link': { who: 'any_role', programKey: ['files'], status: 400, onlyFor: ['operator', 'builder'], saysNo: true, request: async () => ({ path: '/api/v1/areas/finance/files/links', body: { place: 'plans', path: 'Hall 2/measurements.csv' } }) },
   'files.go_on': { who: 'any_role', programKey: ['files'], status: 200, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller, null)).id}?from=0`, body: BYTES }) },
   'files.drop': { who: 'any_role', programKey: ['files'], status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },
-  // it needs no password. What becomes of one that does is in locked-files.integration.ts
-  'files.open': { who: 'any_role', programKey: ['files'], status: 409, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}/open`, body: { password: 'maple-42' } }) },
+  // whoever sees a file may open it, and this one is the caller's own. It needs no password: what becomes of one that does is in locked-files.integration.ts
+  'files.open': { who: 'any_role', programKey: ['files'], status: 409, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}/open`, body: { password: 'maple-42' } }) },
   'files.get': { who: 'any_role', programKey: ['files', 'start'], programStatus: 404, status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}` }) },
   'files.content': { who: 'any_role', programKey: ['files', 'start'], programStatus: 404, status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}/content` }) },
   // that a program runs again, and for whom, is tested in calculate.integration.ts: here is no box
