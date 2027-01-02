@@ -1531,7 +1531,7 @@ describe('the same question again', () => {
   test('whose copy is gone is only counted by the next one, with what it had written down', async () => {
     model.reset(first([withMap()]))
     const { id } = await ask()
-    await w.sql`update company_map_asked set state = 'running', held_by = gen_random_uuid(), held_until = now() - interval '1 hour', ended_at = null where id = ${id}`
+    await w.sql`update company_map_asked set state = 'running', held_by = gen_random_uuid(), held_until = ${new Date(w.x.w.clock.now - 3_600_000)}, ended_at = null where id = ${id}`
     const { answer } = await ask(undefined, { id })
     expect([answer!.card!.value, answer!.isAgain, model.asked.length]).toEqual([openTurnover(), true, 1])
   })
