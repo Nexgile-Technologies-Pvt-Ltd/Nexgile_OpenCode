@@ -76,12 +76,15 @@ import { SCHEDULE_NAME_MAX } from '@nexgile/shared/automations/project-schedules
 import type { ThreadRecord } from '@nexgile/shared/threads/types'
 import { useOpenThreadPane } from './threads/useOpenThreadPane'
 import { useThreadDesktopActions } from './threads/desktop-only'
-import { ScheduleTimesChoice, type ScheduleTimes } from './ScheduleTimesChoice'
-import { DEFAULT_GITHUB_TRIGGER, ScheduleGitHubTrigger, githubDraftProblem, type GitHubTriggerDraft } from './ScheduleGitHubTrigger'
+import { ScheduleTimesChoice } from './ScheduleTimesChoice'
+import { ScheduleGitHubTrigger, githubDraftProblem } from './ScheduleGitHubTrigger'
+import { bothSchedules, newScheduleDraft, sameSchedule, scheduleDraftOf, scheduleText, type ScheduleDraft } from './schedule-draft'
+import { ChangedMeanwhile } from '@/components/ui/changed-meanwhile'
+import { useMeanwhile } from '@/hooks/useMeanwhile'
+import { isChangedMeanwhile } from '@/lib/meanwhile'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
 
-const DEFAULT_CRON = '0 9 * * 1-5'
 const HISTORY_LIMIT = 20
 const HISTORY_REFRESH_MS = 15_000
 
@@ -345,6 +348,7 @@ export function ProjectSchedulesSection({ workspaceId, projectId, projectName, p
 
       <ProjectScheduleDialog
         form={form}
+        saved={form?.mode === 'edit' ? schedules.find(schedule => schedule.id === form.task.id) ?? null : null}
         onClose={() => setForm(null)}
         workspaceId={workspaceId}
         projectId={projectId}
@@ -528,6 +532,8 @@ function ScheduleRow({
 
 interface ProjectScheduleDialogProps {
   form: FormState | null
+  /** The task that the form changes as it is saved now: somebody else may change it meanwhile. null: it was deleted. */
+  saved: AutomationListItem | null
   onClose: () => void
   workspaceId: string
   /** The project of the task; null for a task of the workspace, which this dialog only edits (AUT-2, from the task's own page). */
@@ -537,22 +543,18 @@ interface ProjectScheduleDialogProps {
   threadsEnabled?: boolean
 }
 
-export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, projectName, threadsEnabled = false }: ProjectScheduleDialogProps) {
+export function ProjectScheduleDialog({ form, saved, onClose, workspaceId, projectId, projectName, threadsEnabled = false }: ProjectScheduleDialogProps) {
   const { t } = useTranslation()
   const open = form !== null
-  const [name, setName] = React.useState('')
-  const [prompt, setPrompt] = React.useState('')
-  const [repeat, setRepeat] = React.useState<ScheduleTimes>('repeat')
-  const [cron, setCron] = React.useState(DEFAULT_CRON)
-  const [onceAt, setOnceAt] = React.useState(defaultOnceValue())
-  const [runMode, setRunMode] = React.useState<'new_thread' | 'inside_thread'>('new_thread')
-  const [github, setGithub] = React.useState<GitHubTriggerDraft>({ on: false, trigger: DEFAULT_GITHUB_TRIGGER })
+  const [draft, setDraft] = React.useState<ScheduleDraft>(newScheduleDraft)
+  const { name, prompt, repeat, cron, onceAt, runMode, github } = draft
+  const change = (patch: Partial<ScheduleDraft>) => setDraft(now => ({ ...now, ...patch }))
   const [saving, setSaving] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   // Schedules made here run on this computer's clock, stored by the zone's current name (`Asia/Kolkata`, not the
   // `Asia/Calcutta` Chromium answers)
   const localZone = React.useMemo(() => localTimeZone() ?? undefined, [])
-  const timezone = zoneToKeep(form?.mode === 'edit' ? form.task : null, localZone)
+  const timezone = zoneToKeep(form?.mode === 'edit' ? saved ?? form.task : null, localZone)
   // A cloud workspace wakes for its tasks: nobody has to keep the app open
   const inWorkspace = useHostCapabilities().kind === 'web'
 
@@ -564,36 +566,33 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
     if (!form) return
     setSaving(false)
     setError(null)
-    setRunMode(form.mode === 'edit' && form.task.runMode === 'inside_thread' ? 'inside_thread' : 'new_thread')
-    setGithub(form.mode === 'edit' && form.task.githubTrigger
-      ? { on: true, trigger: form.task.githubTrigger }
-      : { on: form.mode === 'edit' && form.add === 'github_event', trigger: DEFAULT_GITHUB_TRIGGER })
     if (form.mode === 'edit') {
-      const task = form.task
-      const action = task.actions.find(a => a.type === 'prompt')
-      setName(task.name)
-      setPrompt(action && action.type === 'prompt' ? action.prompt : '')
-      setRepeat(form.add === 'once' ? 'once' : form.add === 'schedule' ? 'repeat' : task.runAt ? 'once' : task.cron ? 'repeat' : 'none')
-      setCron(task.runAt ? DEFAULT_CRON : (task.cron ?? DEFAULT_CRON))
-      setOnceAt(task.runAt ? toLocalInputValue(task.runAt) : defaultOnceValue())
+      const task = scheduleDraftOf(form.task)
+      setDraft({
+        ...task,
+        ...(form.add === 'once' ? { repeat: 'once' as const } : form.add === 'schedule' ? { repeat: 'repeat' as const } : {}),
+        ...(form.add === 'github_event' ? { github: { ...task.github, on: true } } : {}),
+      })
     } else if (form.template) {
-      setName(t(`projectSchedules.template.${form.template.id}.name`))
-      setPrompt(t(`projectSchedules.template.${form.template.id}.prompt`))
-      setRepeat('repeat')
-      setCron(form.template.cron)
-      setOnceAt(defaultOnceValue())
+      setDraft(newScheduleDraft({
+        name: t(`projectSchedules.template.${form.template.id}.name`),
+        prompt: t(`projectSchedules.template.${form.template.id}.prompt`),
+        cron: form.template.cron,
+      }))
     } else {
-      setName('')
-      setPrompt('')
-      setRepeat('repeat')
-      setCron(DEFAULT_CRON)
-      setOnceAt(defaultOnceValue())
+      setDraft(newScheduleDraft())
     }
   }, [form, t])
 
+  // Two people can have the same task open: what one saves does not take away what the other types
+  const meanwhile = useMeanwhile<ScheduleDraft>({
+    of: form, now: form?.mode === 'edit' && saved ? scheduleDraftOf(saved) : null,
+    draft, setDraft, same: sameSchedule, merge: bothSchedules,
+  })
+
   const runAt = repeat === 'once' ? fromLocalInputValue(onceAt) : null
   const githubProblem = threadsEnabled ? githubDraftProblem(github, t) : null
-  const canSave = prompt.trim().length > 0 && !saving && !githubProblem &&
+  const canSave = prompt.trim().length > 0 && !saving && !githubProblem && !meanwhile.theirs &&
     (repeat === 'once' ? !!runAt : repeat === 'none' || !cronProblem(cron))
 
   const sameOpening = useSameOpening(form)
@@ -621,7 +620,9 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
     }
     try {
       if (form.mode === 'edit') {
-        await window.electronAPI.updateProjectSchedule({ ...input, id: form.task.id })
+        // Deleted meanwhile, and the person wants it back: it is made anew
+        if (meanwhile.begun) await window.electronAPI.updateProjectSchedule({ ...input, id: form.task.id, basedOn: meanwhile.begun.stored })
+        else await window.electronAPI.createProjectSchedule({ ...input, githubTrigger: input.githubTrigger ?? undefined })
         toast.success(t('projectSchedules.saved'))
       } else {
         const goFromHere = navigateFromHere()
@@ -632,13 +633,17 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
       }
       if (isThisOne()) onClose()
     } catch (err) {
-      const message = cleanError(err)
+      const message = isChangedMeanwhile(err) ? t('changedMeanwhile.refused') : cleanError(err)
       toast.error(form.mode === 'edit' ? t('projectSchedules.saveFailed') : t('projectSchedules.createFailed'), { description: message })
       if (!isThisOne()) return
       setError(message)
       setSaving(false)
     }
   }
+
+  const formatDateTime = useDateTimeFormat()
+  const timesInWords = ({ repeat, cron, onceAt }: ScheduleDraft) =>
+    scheduleInWords(describeSchedule(repeat === 'repeat' ? cron : undefined, (repeat === 'once' && fromLocalInputValue(onceAt)) || undefined), t, formatDateTime)
 
   const title = form?.mode === 'edit' ? t('projectSchedules.editTitle') : t('projectSchedules.dialogTitle')
 
@@ -663,7 +668,7 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
             value={name}
             placeholder={t('projectSchedules.namePlaceholder')}
             maxLength={SCHEDULE_NAME_MAX}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => change({ name: e.target.value })}
           />
         </label>
 
@@ -674,17 +679,17 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
             value={prompt}
             placeholder={t('projectSchedules.promptPlaceholder')}
             className="min-h-24 max-h-60"
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e) => change({ prompt: e.target.value })}
           />
         </label>
 
-        <ScheduleTimesChoice value={repeat} onChange={setRepeat} />
+        <ScheduleTimesChoice value={repeat} onChange={repeat => change({ repeat })} />
 
-        {repeat === 'repeat' && <CronBuilder value={cron} onChange={setCron} timezone={timezone} />}
+        {repeat === 'repeat' && <CronBuilder value={cron} onChange={cron => change({ cron })} timezone={timezone} />}
         {repeat === 'once' && (
           <label className="block">
             <div className="mb-1.5 text-label font-medium text-foreground">{t('projectSchedules.onceAtLabel')}</div>
-            <Input type="datetime-local" value={onceAt} onChange={(e) => setOnceAt(e.target.value)} className="w-64" />
+            <Input type="datetime-local" value={onceAt} onChange={(e) => change({ onceAt: e.target.value })} className="w-64" />
             <div className="mt-1 text-label-sm text-tertiary">{t('projectSchedules.onceHint')}</div>
           </label>
         )}
@@ -699,7 +704,7 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
                   type="button"
                   role="radio"
                   aria-checked={runMode === mode}
-                  onClick={() => setRunMode(mode)}
+                  onClick={() => change({ runMode: mode })}
                   data-testid={`schedule-run-mode-${mode}`}
                   className={cn(
                     'inline-flex h-control-sm items-center rounded-sm px-2.5 text-label-sm font-medium',
@@ -714,13 +719,14 @@ export function ProjectScheduleDialog({ form, onClose, workspaceId, projectId, p
           </div>
         )}
 
-        {threadsEnabled && <ScheduleGitHubTrigger draft={github} onChange={setGithub} />}
+        {threadsEnabled && <ScheduleGitHubTrigger draft={github} onChange={github => change({ github })} />}
         {githubProblem && <div className="text-label-sm text-destructive">{githubProblem}</div>}
         </SavingFields>
 
-        {error && (
+        {error && !meanwhile.theirs && (
           <div role="alert" className="rounded-lg bg-destructive-tint px-3 py-2 text-label text-destructive">{error}</div>
         )}
+        {!saving && <ChangedMeanwhile meanwhile={meanwhile} text={value => scheduleText(value, t, timesInWords)} />}
         </DialogBody>
 
         <DialogFooter>

@@ -30,6 +30,7 @@ export type { ProjectSessionDefaults } from './session-defaults.ts';
 
 // Icons (PRJ-11)
 export { PROJECT_ICON_IDS, isProjectIconId } from './icons.ts';
+export { onMemoryWritten } from './memory-written.ts';
 export { PROJECT_COLOR_PALETTE, NEW_PROJECT_COLORS, newProjectColor } from './colors.ts';
 export type { ProjectIconId } from './icons.ts';
 

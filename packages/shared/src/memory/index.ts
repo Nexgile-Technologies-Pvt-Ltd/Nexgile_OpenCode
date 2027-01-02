@@ -34,6 +34,7 @@ export {
   deleteGlobalMemoryEntry,
   getMemoryOverview,
   deleteMemoryEntry,
+  addProjectMemoryEntry,
   updateProjectMemoryEntry,
   updateMemoryEntry,
   clearProjectMemory,

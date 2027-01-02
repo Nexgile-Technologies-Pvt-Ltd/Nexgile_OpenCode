@@ -6,7 +6,7 @@
  */
 
 import * as React from 'react'
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertCircle } from 'lucide-react'
 import {
@@ -24,23 +24,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Info_Alert } from '@/components/info'
 import { useRegisterModal } from '@/context/ModalContext'
 import {
-  DEFAULT_HOOK_TIMEOUT_SECONDS,
   HOOK_TRIGGERS,
   canHookTriggerBlock,
   canHookTriggerConfirm,
   maxHookTimeoutMs,
   type HookActionType,
-  type HookConfirm,
-  type HookDefinitionInput,
   type HookFileScope,
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
 import type { LoadedHook } from '../../../shared/types'
-import { confirmOptionsText, hookMatcherRest, hookMatcherText, hookActionTypeName, hookEventLabel, hookCommandHint, hookTriggerHint, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
+import { hookDraftOf, hookInputOf, hookText, bothHooks, sameHook, type HookDraft } from './hook-draft'
+import { hookMatcherRest, hookActionTypeName, hookEventLabel, hookCommandHint, hookTriggerHint, triggerTakesMatcher } from './hook-format'
+import { ChangedMeanwhile } from '@/components/ui/changed-meanwhile'
+import { useMeanwhile } from '@/hooks/useMeanwhile'
+import { isChangedMeanwhile } from '@/lib/meanwhile'
 import { useSameOpening } from '@/hooks/useTypedOn'
 import { SavingFields } from '@/components/ui/saving-fields'
 import { toast } from 'sonner'
-import { readTypedNumber } from '@nexgile/ui/typed-number'
 import { typedNumberWords } from '@/lib/typed-number-words'
 
 export interface HookFormDialogProps {
@@ -50,6 +50,8 @@ export interface HookFormDialogProps {
   workingDirectory?: string
   /** The hook to edit; a new hook when omitted. */
   hook?: LoadedHook
+  /** That hook as it is saved now: somebody else may change it meanwhile. null: it was deleted. */
+  saved?: LoadedHook | null
   onSaved?: (saved: LoadedHook) => void
 }
 
@@ -63,67 +65,39 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   )
 }
 
-export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirectory, hook, onSaved }: HookFormDialogProps) {
+export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirectory, hook, saved = null, onSaved }: HookFormDialogProps) {
   const { t } = useTranslation()
   useRegisterModal(open, () => onOpenChange(false))
   const editing = !!hook
 
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
+  const [draft, setDraft] = useState<HookDraft>(hookDraftOf)
+  const { name, description, trigger, matcher, actionType, command, cwd, prompt, timeout, enabled, askFirst, confirmMessage, confirmOptions } = draft
+  const change = (patch: Partial<HookDraft>) => setDraft(now => ({ ...now, ...patch }))
   const [scope, setScope] = useState<HookFileScope>('project')
-  const [trigger, setTrigger] = useState<HookTrigger>('manual')
-  const [matcher, setMatcher] = useState('')
-  const [actionType, setActionType] = useState<HookActionType>('shell')
-  const [command, setCommand] = useState('')
-  const [cwd, setCwd] = useState('')
-  const [prompt, setPrompt] = useState('')
-  const [timeout, setTimeoutText] = useState(String(DEFAULT_HOOK_TIMEOUT_SECONDS))
-  const [enabled, setEnabled] = useState(true)
-  const [askFirst, setAskFirst] = useState(false)
-  const [confirmMessage, setConfirmMessage] = useState('')
-  const [confirmOptions, setConfirmOptions] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  // Reset the fields each time the dialog opens
-  useEffect(() => {
+  // Fill the fields each time the dialog opens, and only then: the page reads its hook again whenever any hook or
+  // scheduled task changes, and what is being typed is not to go away with it
+  const opened = useRef(hook)
+  opened.current = hook
+  useLayoutEffect(() => {
     if (!open) return
-    const def = hook?.hook
-    setName(def?.name ?? '')
-    setDescription(def?.description ?? '')
-    setScope(hook?.scope ?? 'project')
-    setTrigger(def?.trigger ?? 'manual')
-    setMatcher(hookMatcherText(def?.matcher))
-    setActionType(def?.action.type ?? 'shell')
-    setCommand(def?.action.type === 'shell' ? def.action.command : '')
-    setCwd(def?.action.type === 'shell' ? def.action.cwd ?? '' : '')
-    setPrompt(def?.action.type === 'agent' ? def.action.prompt : '')
-    setTimeoutText(String(def?.timeout ?? DEFAULT_HOOK_TIMEOUT_SECONDS))
-    setEnabled(def?.enabled ?? true)
-    const confirm = def?.confirm
-    setAskFirst(confirm !== undefined && confirm !== false)
-    setConfirmMessage(typeof confirm === 'object' ? confirm.message ?? '' : '')
-    setConfirmOptions(typeof confirm === 'object' ? confirmOptionsText(confirm.options) : '')
+    setDraft(hookDraftOf(opened.current?.hook))
+    setScope(opened.current?.scope ?? 'project')
     setError(null)
     setSaving(false)
-  }, [open, hook])
+  }, [open])
+  const meanwhile = useMeanwhile<HookDraft>({
+    of: open, now: saved ? hookDraftOf(saved.hook) : null, draft, setDraft, same: sameHook, merge: bothHooks,
+  })
 
   const matcherKind = triggerTakesMatcher(trigger)
   const actionText = actionType === 'shell' ? command : prompt
-  const canSave = name.trim().length > 0 && actionText.trim().length > 0 && !saving
+  const canSave = name.trim().length > 0 && actionText.trim().length > 0 && !saving && !meanwhile.theirs
   const confirmEditable = canHookTriggerConfirm(trigger)
   // Kept as the file has it as long as the event stays the same (`hookDefinitionToEntry`)
   const fileLimits = hook && hook.hook.trigger === trigger ? hookMatcherRest(t, hook).join(' · ') : ''
-
-  /** The confirm block to save: edited for Agent Stop hooks, kept as it was for other triggers. */
-  const confirmToSave = (): HookConfirm | undefined => {
-    if (!confirmEditable) return hook?.hook.confirm
-    if (!askFirst) return undefined
-    const options = parseConfirmOptionsField(confirmOptions)
-    const message = confirmMessage.trim()
-    if (!message && options.length === 0) return true
-    return { ...(message ? { message } : {}), ...(options.length > 0 ? { options } : {}) }
-  }
 
   const sameOpening = useSameOpening(open)
   const handleSave = async () => {
@@ -133,32 +107,21 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
       setError(`${t('hooks.form.timeout')}: ${timeoutProblem}`)
       return
     }
-    const timeoutRead = readTypedNumber(timeout)
-    const input: HookDefinitionInput = {
-      name: name.trim(),
-      ...(description.trim() ? { description: description.trim() } : {}),
-      enabled,
-      trigger,
-      ...(matcherKind && parseMatcherField(matcher) !== undefined ? { matcher: parseMatcherField(matcher) } : {}),
-      action: actionType === 'shell'
-        ? { type: 'shell', command: command.trim(), ...(cwd.trim() ? { cwd: cwd.trim() } : {}) }
-        : { type: 'agent', prompt: prompt.trim() },
-      ...(timeoutRead.is === 'number' ? { timeout: timeoutRead.value } : {}),
-      ...(confirmToSave() !== undefined ? { confirm: confirmToSave() } : {}),
-    }
     setSaving(true)
     setError(null)
     const isThisOne = sameOpening()
     try {
-      const saved = await window.electronAPI.saveHook(
+      const basedOn = meanwhile.begun?.stored
+      const stored = await window.electronAPI.saveHook(
         workspaceId,
-        { scope, ...(hook ? { id: hook.id } : {}), hook: input, createOnly: !editing },
+        // What the form does not show is kept as the file has it now
+        { scope, ...(hook ? { id: hook.id } : {}), hook: hookInputOf(basedOn ? { ...draft, stored: basedOn } : draft), createOnly: !editing, ...(basedOn ? { basedOn } : {}) },
         workingDirectory,
       )
       if (isThisOne()) onOpenChange(false)
-      onSaved?.(saved)
+      onSaved?.(stored)
     } catch (err) {
-      const message = err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err)
+      const message = isChangedMeanwhile(err) ? t('changedMeanwhile.refused') : err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err)
       if (!isThisOne()) {
         toast.error(message)
         return
@@ -183,10 +146,10 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
         >
           <SavingFields saving={saving} className="space-y-3.5">
           <Field id="hook-name" label={t('hooks.form.name')}>
-            <Input id="hook-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('hooks.form.namePlaceholder')} autoFocus />
+            <Input id="hook-name" value={name} onChange={(e) => change({ name: e.target.value })} placeholder={t('hooks.form.namePlaceholder')} autoFocus />
           </Field>
           <Field id="hook-description" label={t('hooks.form.description')}>
-            <Input id="hook-description" value={description} onChange={(e) => setDescription(e.target.value)} />
+            <Input id="hook-description" value={description} onChange={(e) => change({ description: e.target.value })} />
           </Field>
           {!editing && (
             <Field id="hook-location" label={t('hooks.form.location')}>
@@ -206,7 +169,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
             label={t('hooks.form.trigger')}
             hint={hookTriggerHint(t, trigger, canHookTriggerBlock(trigger))}
           >
-            <Select value={trigger} onValueChange={(v) => setTrigger(v as HookTrigger)}>
+            <Select value={trigger} onValueChange={(v) => change({ trigger: v as HookTrigger })}>
               <SelectTrigger id="hook-trigger" aria-label={t('hooks.form.trigger')}>
                 <SelectValue />
               </SelectTrigger>
@@ -227,7 +190,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
                 spellCheck={false}
                 id="hook-matcher"
                 value={matcher}
-                onChange={(e) => setMatcher(e.target.value)}
+                onChange={(e) => change({ matcher: e.target.value })}
                 placeholder={matcherKind === 'file' ? 'src/**/*.ts' : matcherKind === 'spec' ? 'checkout, billing-*' : 'write, @mcp'}
                 className="font-mono"
               />
@@ -235,7 +198,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
           )}
           {fileLimits && <p className="text-label-sm text-secondary">{t('hooks.form.fileLimits', { limits: fileLimits })}</p>}
           <Field id="hook-action" label={t('hooks.form.action')}>
-            <Select value={actionType} onValueChange={(v) => setActionType(v as HookActionType)}>
+            <Select value={actionType} onValueChange={(v) => change({ actionType: v as HookActionType })}>
               <SelectTrigger id="hook-action" aria-label={t('hooks.form.action')}>
                 <SelectValue />
               </SelectTrigger>
@@ -248,21 +211,21 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
           {actionType === 'shell' ? (
             <>
               <Field id="hook-command" label={t('hooks.form.command')} hint={hookCommandHint(t, trigger)}>
-                <Input spellCheck={false} id="hook-command" value={command} onChange={(e) => setCommand(e.target.value)} placeholder="bun run lint" className="font-mono" />
+                <Input spellCheck={false} id="hook-command" value={command} onChange={(e) => change({ command: e.target.value })} placeholder="bun run lint" className="font-mono" />
               </Field>
               <Field id="hook-cwd" label={t('hooks.form.cwd')}>
-                <Input spellCheck={false} id="hook-cwd" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder={t('hooks.form.cwdPlaceholder')} className="font-mono" />
+                <Input spellCheck={false} id="hook-cwd" value={cwd} onChange={(e) => change({ cwd: e.target.value })} placeholder={t('hooks.form.cwdPlaceholder')} className="font-mono" />
               </Field>
             </>
           ) : (
             <Field id="hook-prompt" label={t('hooks.form.prompt')}>
-              <Textarea id="hook-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} />
+              <Textarea id="hook-prompt" value={prompt} onChange={(e) => change({ prompt: e.target.value })} rows={3} />
             </Field>
           )}
           {confirmEditable && (
             <div className="space-y-2.5 rounded-md border border-border p-2.5">
               <label className="flex items-center gap-2 text-label text-foreground">
-                <Switch checked={askFirst} onCheckedChange={setAskFirst} aria-label={t('hooks.form.confirm')} />
+                <Switch checked={askFirst} onCheckedChange={askFirst => change({ askFirst })} aria-label={t('hooks.form.confirm')} />
                 <span aria-hidden>{t('hooks.form.confirm')}</span>
               </label>
               <p className="text-label-sm text-tertiary">{t('hooks.form.confirmHint', { placeholder: '{{confirm.value}}' })}</p>
@@ -272,7 +235,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
                     <Input
                       id="hook-confirm-message"
                       value={confirmMessage}
-                      onChange={(e) => setConfirmMessage(e.target.value)}
+                      onChange={(e) => change({ confirmMessage: e.target.value })}
                       placeholder={t('hooks.form.confirmMessagePlaceholder')}
                     />
                   </Field>
@@ -280,7 +243,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
                     <Input
                       id="hook-confirm-options"
                       value={confirmOptions}
-                      onChange={(e) => setConfirmOptions(e.target.value)}
+                      onChange={(e) => change({ confirmOptions: e.target.value })}
                       placeholder="Unit tests=unit, All tests=all"
                     />
                   </Field>
@@ -291,16 +254,17 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
           <div className="flex items-end gap-4">
             <div className="w-40">
               <Field id="hook-timeout" label={t('hooks.form.timeout')}>
-                <Input id="hook-timeout" inputMode="decimal" autoComplete="off" value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
+                <Input id="hook-timeout" inputMode="decimal" autoComplete="off" value={timeout} onChange={(e) => change({ timeout: e.target.value })} />
               </Field>
             </div>
             <label className="flex h-control-lg items-center gap-2 text-label text-foreground">
-              <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('hooks.enabled')} />
+              <Switch checked={enabled} onCheckedChange={enabled => change({ enabled })} aria-label={t('hooks.enabled')} />
               <span aria-hidden>{t('hooks.enabled')}</span>
             </label>
           </div>
           </SavingFields>
-          {error && (
+          {!saving && <ChangedMeanwhile meanwhile={meanwhile} text={hookText} filePath="hook.json" />}
+          {error && !meanwhile.theirs && (
             <Info_Alert variant="error" inline icon={<AlertCircle />} role="alert">
               <Info_Alert.Description className="whitespace-pre-wrap break-words">{error}</Info_Alert.Description>
             </Info_Alert>

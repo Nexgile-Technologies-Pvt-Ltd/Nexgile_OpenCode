@@ -120,6 +120,8 @@ export type ErrorCode =
   | 'TRUST_OUTSIDE_LINKS'
   /** Somebody else changed the limits of a task since the caller read them (AUT-5). */
   | 'TASK_LIMITS_CHANGED'
+  /** What the person began to change is no longer what is stored: somebody else saved it meanwhile, and nothing was written over (`basedOn`). */
+  | 'CHANGED_MEANWHILE'
   /** A rule of the organisation does not let these words go to a model, or nobody could look at them (CTL-13): the message says which one and whom to ask. */
   | 'MESSAGE_RULES'
   /** Such a rule asks first; `data.rules` names them, one to a line. The same call with `AboutRules` and `data.of` in it is the answer. */
@@ -155,6 +157,7 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'TRUST_STALE_HEAD',
   'TRUST_OUTSIDE_LINKS',
   'TASK_LIMITS_CHANGED',
+  'CHANGED_MEANWHILE',
   'MESSAGE_RULES',
   'MESSAGE_RULE_ASKS',
   'RATE_LIMITED',

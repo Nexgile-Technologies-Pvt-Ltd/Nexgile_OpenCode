@@ -4,10 +4,12 @@
 import { describe, expect, it } from 'bun:test'
 import {
   basePortProblem,
+  bothEnvironments,
   canSaveEnvironment,
   environmentFormFromConfig,
   environmentInputFromForm,
   newVariableRow,
+  sameEnvironment,
   variableRowProblem,
 } from '../project-environment'
 
@@ -40,5 +42,33 @@ describe('Environment form', () => {
     expect(basePortProblem('0')).toBe(true)
     expect(basePortProblem('abc')).toBe(true)
     expect(basePortProblem('70000')).toBe(true)
+  })
+})
+
+describe('two people change the environment at the same time', () => {
+  const form = (variables: Record<string, string>, more: object = {}) => environmentFormFromConfig({ environment: { variables: Object.entries(variables).map(([name, value]) => ({ name, value })), ...more } })
+  const begun = form({ REGION: 'eu', LEVEL: '1' }, { runCommand: 'bun run dev' })
+
+  it('each variable and command counts for itself', () => {
+    const both = bothEnvironments(begun, form({ REGION: 'eu', LEVEL: '2', MINE: 'm' }, { runCommand: 'bun run dev' }), form({ REGION: 'us', THEIRS: 't', LEVEL: '1' }, { runCommand: 'bun run dev', basePort: 3000 }))!
+    expect(environmentInputFromForm(both)).toEqual({
+      variables: [{ name: 'REGION', value: 'us' }, { name: 'THEIRS', value: 't' }, { name: 'LEVEL', value: '2' }, { name: 'MINE', value: 'm' }],
+      runCommand: 'bun run dev', basePort: 3000,
+    })
+    expect(both.stored).toMatchObject({ basePort: 3000 })
+  })
+
+  it('the same variable with two values, or one takes out what the other changes: a choice', () => {
+    expect(bothEnvironments(begun, form({ REGION: 'a', LEVEL: '1' }), form({ REGION: 'b', LEVEL: '1' }))).toBeNull()
+    expect(bothEnvironments(begun, form({ LEVEL: '1' }, { runCommand: 'bun run dev' }), form({ REGION: 'b', LEVEL: '1' }, { runCommand: 'bun run dev' }))).toBeNull()
+  })
+
+  it('a name that stands twice in the form is not thrown away on the way', () => {
+    const twice = { ...begun, variables: [...begun.variables, newVariableRow('REGION', 'x')] }
+    expect(bothEnvironments(begun, twice, form({ REGION: 'eu', LEVEL: '3' }, { runCommand: 'bun run dev' }))).toBeNull()
+  })
+
+  it('an empty row is no change', () => {
+    expect(sameEnvironment(begun, { ...begun, variables: [...begun.variables, newVariableRow()] })).toBe(true)
   })
 })

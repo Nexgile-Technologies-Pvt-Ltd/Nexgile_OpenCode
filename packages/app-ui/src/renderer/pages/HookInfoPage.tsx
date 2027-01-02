@@ -27,7 +27,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { useSharedWorkspace, useRoleCheck } from '@/host'
 import { canHookTriggerBlock, canHookTriggerConfirm, hookRunRecordOutcome, type HookRunOutcome, type HookRunRecord } from '@nexgile/shared/hooks/types'
 import { writtenOut } from '@nexgile/shared/utils/written-out'
-import type { HookDetailResult, HookScope } from '../../shared/types'
+import type { HookDetailResult, HookScope, LoadedHook } from '../../shared/types'
 
 interface HookInfoPageProps {
   scope: HookScope
@@ -113,6 +113,8 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
   const [lastRun, setLastRun] = useState<HookRunRecord | null>(null)
   const [pendingNote, setPendingNote] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
+  // The hook that the form was opened for: it stays, with what was typed, also when somebody deletes the hook meanwhile
+  const [edited, setEdited] = useState<LoadedHook | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [converting, setConverting] = useState(false)
 
@@ -286,6 +288,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
   // ---------------------------------------------------------------- hook file
   const title = def?.name ?? detail?.issue?.name ?? hookId
   return (
+    <>
     <Info_Page loading={loading} error={error ?? undefined} empty={!detail && !loading && !error ? t('hooks.detail.notFound') : undefined}>
       <Info_Page.Header />
       {detail && (
@@ -303,7 +306,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                   </Button>
                 )}
                 {loaded && may('hooks:save') && (
-                  <Button variant="secondary" onClick={() => setEditOpen(true)}>{t('hooks.detail.edit')}</Button>
+                  <Button variant="secondary" onClick={() => { setEdited(loaded); setEditOpen(true) }}>{t('hooks.detail.edit')}</Button>
                 )}
               </>
             }
@@ -428,19 +431,20 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
             <div className="border-b border-separator px-3.5 py-2.5 font-mono text-mono-ui text-secondary [overflow-wrap:anywhere]">{filePath}</div>
             <Pre label={t('hooks.detail.json')}>{detail.raw ?? ''}</Pre>
           </Info_Section>
-
-          {loaded && (
-            <HookFormDialog
-              open={editOpen}
-              onOpenChange={setEditOpen}
-              workspaceId={workspaceId}
-              workingDirectory={workingDirectory}
-              hook={loaded}
-              onSaved={() => { void load() }}
-            />
-          )}
         </Info_Page.Content>
       )}
     </Info_Page>
+    {edited && (
+      <HookFormDialog
+        open={editOpen}
+        onOpenChange={setEditOpen}
+        workspaceId={workspaceId}
+        workingDirectory={workingDirectory}
+        hook={edited}
+        saved={loaded ?? null}
+        onSaved={() => { void load() }}
+      />
+    )}
+    </>
   )
 }

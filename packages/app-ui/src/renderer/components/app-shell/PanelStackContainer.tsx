@@ -215,7 +215,7 @@ export function PanelStackContainer({
       }
     }
     const resizes = new ResizeObserver(check)
-    const observeColumns = () => { for (const column of Array.from(row.children)) resizes.observe(column) }
+    const observeColumns = () => { for (const column of columnsOf(row)) resizes.observe(column) }
     resizes.observe(scroller)
     observeColumns()
     const columns = new MutationObserver(() => { observeColumns(); check() })
@@ -329,81 +329,32 @@ export function PanelStackContainer({
     else panelEls.current.delete(id)
   }, [])
 
-  // === COMPACT BRANCH ===
-  // Single-panel layout with iOS-style slide between navigator and detail.
-  // Both stay in the DOM; CompactPanelTransition transforms whichever should be
-  // off-screen, and nobody can swipe it into view. Sidebar is hidden by AppShell in compact mode (sidebarWidth = 0).
-  if (isCompact) {
-    const focusedEntry = visiblePanels[0]
-    return (
-      <div
-        ref={scrollRef}
-        data-mobile-menu-root="true"
-        className="flex-1 min-w-0 relative overflow-x-clip panel-scroll @container/shell"
-        style={{
-          paddingBlock: PANEL_STACK_VERTICAL_OVERFLOW,
-          marginBlock: -PANEL_STACK_VERTICAL_OVERFLOW,
-          // The shell ends where the bar of a phone begins: a panel that went on 6px further had its last row behind it
-          marginBottom: 0,
-          paddingBottom: 0,
-          '--compact-panel-stack-top': `${PANEL_STACK_VERTICAL_OVERFLOW + COMPACT_PANEL_TOP_GAP}px`,
-        } as React.CSSProperties}
-      >
-        {/* Navigator slot — full width, slides left to -30% when detail focused. */}
-        {hasNavigator && !showComposer && (
-          <CompactPanelTransition role="navigator" isDetailActive={hasSelectedContent}>
-            <div
-              data-panel-role="navigator"
-              className="shell-card h-full w-full overflow-hidden relative bg-paper shadow-elev-0"
-              style={{
-                // Compact mode runs flush to the viewport floor — no rounded bottom.
-                borderTopLeftRadius: RADIUS_INNER,
-                borderBottomLeftRadius: 0,
-                borderTopRightRadius: RADIUS_INNER,
-                borderBottomRightRadius: 0,
-              }}
-            >
-              {navigatorSlot}
-            </div>
-          </CompactPanelTransition>
-        )}
+  // A window that gets narrow or wide (a phone that is turned, a window put on half of the screen) changes the layout at once
+  const wasCompactRef = useRef(isCompact)
+  useEffect(() => { wasCompactRef.current = isCompact }, [isCompact])
 
-        {/* Content slot — full width, slides in from the right when detail focused. */}
-        {focusedEntry && (
-          <CompactPanelTransition role="detail" isDetailActive={hasSelectedContent}>
-            <div className="h-full w-full flex">
-              <PanelSlot
-                key={focusedEntry.id}
-                entry={focusedEntry}
-                isOnly={true}
-                isFocusedPanel={true}
-                isSidebarAndNavigatorHidden={isSidebarAndNavigatorHidden}
-                isAtLeftEdge={isLeftEdge}
-                isAtRightEdge={true}
-                proportion={focusedEntry.proportion}
-                isCompact={true}
-              />
-            </div>
-          </CompactPanelTransition>
-        )}
-      </div>
-    )
-  }
-
-  // === DESKTOP BRANCH ===
-  const flipEnabled = animateLayout && !isResizing
+  const flipEnabled = animateLayout && !isResizing && !isCompact && !wasCompactRef.current
   const layoutKey = `${hasSidebar ? 1 : 0}:${hasNavigator ? 1 : 0}:${sidebarWidth}`
   const { order } = layout
   // A collapsed column cancels the flex gap on its inner side (towards the content)
   const collapseMargin = sidebarOnRight ? 'marginLeft' : 'marginRight'
   const lastIndex = visiblePanels.length - 1
 
+  // One tree for both layouts: the content panel stands at the same place in it, so that whoever turns a phone or narrows the
+  // window keeps the page as it is, with an open dialog and what was typed in it. Two trees began the page anew.
+  // Compact: one panel with an iOS-style slide between navigator and detail. Both stay in the DOM; CompactPanelTransition
+  // transforms whichever should be off-screen, and nobody can swipe it into view. There is no sidebar then.
   return (
     <div
       ref={scrollRef}
       data-mobile-menu-root="true"
-      className="flex-1 min-w-0 flex relative z-panel panel-scroll @container/shell"
-      style={{
+      className={cn('flex-1 min-w-0 relative panel-scroll @container/shell', isCompact ? 'overflow-x-clip' : 'flex z-panel')}
+      style={isCompact ? {
+        // Only above: the shell ends where the bar of a phone begins, and a panel that went on 6px further had its last row behind it
+        paddingTop: PANEL_STACK_VERTICAL_OVERFLOW,
+        marginTop: -PANEL_STACK_VERTICAL_OVERFLOW,
+        '--compact-panel-stack-top': `${PANEL_STACK_VERTICAL_OVERFLOW + COMPACT_PANEL_TOP_GAP}px`,
+      } as React.CSSProperties : {
         overflowX: 'auto',
         overflowY: 'hidden',
         // No vertical overflow: the flush panels cast no shadow above or below, and any slack
@@ -416,10 +367,10 @@ export function PanelStackContainer({
       <FlipOnChange value={layoutKey} enabled={flipEnabled} getTargets={getFlipTargets} axis="x" onPlay={handleFlipPlayed}>
         <div
           ref={rowRef}
-          className="flex h-full relative"
-          data-sidebar-position={layout.sidebarPosition}
-          data-editor-position={layout.editorPosition}
-          style={{
+          className={isCompact ? 'contents' : 'flex h-full relative'}
+          data-sidebar-position={isCompact ? undefined : layout.sidebarPosition}
+          data-editor-position={isCompact ? undefined : layout.editorPosition}
+          style={isCompact ? undefined : {
             gap: PANEL_GAP,
             flexGrow: 1,
             minWidth: 0,
@@ -429,7 +380,7 @@ export function PanelStackContainer({
           }}
         >
           {/* === SIDEBAR SLOT === (flush on the navigator canvas — no card) */}
-          <div
+          {!isCompact && <div
             ref={sidebarElRef}
             data-panel-role="sidebar"
             // On the right, the sidebar's first row clears the window actions (TitleBarNav)
@@ -461,10 +412,22 @@ export function PanelStackContainer({
                 style={{ width: PANEL_GAP, [sidebarOnRight ? 'right' : 'left']: '100%' }}
               />
             )}
-          </div>
+          </div>}
 
-          {/* === NAVIGATOR SLOT === (the sidebar-side half of the shared paper card) */}
-          <div
+          {/* === NAVIGATOR SLOT === (compact: full width, slides left to -30% when the detail is in front;
+              wide: the sidebar-side half of the shared paper card) */}
+          {isCompact ? hasNavigator && !showComposer && (
+            <CompactPanelTransition role="navigator" isDetailActive={hasSelectedContent}>
+              <div
+                data-panel-role="navigator"
+                className="shell-card h-full w-full overflow-hidden relative bg-paper shadow-elev-0"
+                // Compact mode runs flush to the viewport floor — no rounded bottom.
+                style={{ borderRadius: `${RADIUS_INNER}px ${RADIUS_INNER}px 0 0` }}
+              >
+                {navigatorSlot}
+              </div>
+            </CompactPanelTransition>
+          ) : <div
             ref={navigatorElRef}
             data-panel-role="navigator"
             data-panel-edge-right={layout.rightmost === 'navigator' ? '' : undefined}
@@ -488,34 +451,35 @@ export function PanelStackContainer({
                 {navigatorSlot}
               </PanelRightEdgeProvider>
             </div>
-          </div>
+          </div>}
 
           {/* === CODE EDITOR === (placed before or after the content panels by its flex order) */}
-          {editorSlot}
+          {!isCompact && editorSlot}
 
-          {/* === CONTENT PANELS WITH SASHES === (flex order 0: they keep their stack order) */}
-          {visiblePanels.length === 0 ? (
+          {/* === CONTENT PANELS WITH SASHES === (flex order 0: they keep their stack order; compact: full width, slides in from the right) */}
+          {visiblePanels.length === 0 ? !isCompact && (
             <div className="flex-1 flex items-center justify-center" />
           ) : (
             visiblePanels.map((entry, index) => (
+              <CompactPanelTransition key={entry.id} role="detail" isDetailActive={hasSelectedContent} isCompact={isCompact}>
               <PanelSlot
-                key={entry.id}
                 entry={entry}
                 index={index}
                 count={visiblePanels.length}
                 isOnly={visiblePanels.length === 1}
                 isFocusedPanel={isMultiPanel ? entry.id === focusedPanelId : true}
                 // Only the leftmost header insets past the title-bar controls at the window's left
-                isSidebarAndNavigatorHidden={false}
-                isAtLeftEdge={index === 0 && layout.leftmost === 'panels' && leadingInset}
-                isAtRightEdge={index === lastIndex && layout.rightmost === 'panels'}
+                isSidebarAndNavigatorHidden={isCompact && isSidebarAndNavigatorHidden}
+                isAtLeftEdge={isCompact ? isLeftEdge : index === 0 && layout.leftmost === 'panels' && leadingInset}
+                isAtRightEdge={isCompact || index === lastIndex && layout.rightmost === 'panels'}
                 joinedToNavigator={
-                  layout.navigatorJoin === 'first' && index === 0 ? 'left'
+                  isCompact ? null
+                    : layout.navigatorJoin === 'first' && index === 0 ? 'left'
                     : layout.navigatorJoin === 'last' && index === lastIndex ? 'right'
                       : null
                 }
                 proportion={entry.proportion}
-                isCompact={false}
+                isCompact={isCompact}
                 onElements={registerPanel}
                 sash={index > 0 ? (
                   <PanelResizeSash
@@ -524,12 +488,18 @@ export function PanelStackContainer({
                   />
                 ) : undefined}
               />
+              </CompactPanelTransition>
             ))
           )}
         </div>
       </FlipOnChange>
     </div>
   )
+}
+
+/** The columns of the row; a content panel and its sash stand in a frame that has no box of its own in the wide layout. */
+function columnsOf(row: Element): Element[] {
+  return Array.from(row.children).flatMap((child) => child.hasAttribute('data-panel-frame') ? Array.from(child.children) : [child])
 }
 
 /**
@@ -540,8 +510,9 @@ export function scrollPanelIntoView(scroller: HTMLElement, panel: HTMLElement): 
   const view = scroller.getBoundingClientRect()
   let left = view.left
   let right = view.right - PANEL_SCROLL_END_PADDING
-  const row = panel.parentElement
-  for (const column of Array.from(row?.children ?? [])) {
+  const frame = panel.parentElement
+  const row = frame?.hasAttribute('data-panel-frame') ? frame.parentElement : frame
+  for (const column of row ? columnsOf(row) : []) {
     if (column === panel || !(column instanceof HTMLElement)) continue
     if (getComputedStyle(column).position !== 'sticky') continue
     const rect = column.getBoundingClientRect()

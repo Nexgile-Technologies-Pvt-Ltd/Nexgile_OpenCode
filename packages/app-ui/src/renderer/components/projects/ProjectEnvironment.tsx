@@ -27,13 +27,19 @@ import { localPort } from '@/lib/local-port'
 import { cn } from '@/lib/utils'
 import {
   basePortProblem,
+  bothEnvironments,
   canSaveEnvironment,
   environmentFormFromConfig,
   environmentInputFromForm,
+  environmentText,
   newVariableRow,
+  sameEnvironment,
   variableRowProblem,
   type EnvironmentForm,
 } from './project-environment'
+import { ChangedMeanwhile } from '@/components/ui/changed-meanwhile'
+import { useMeanwhile } from '@/hooks/useMeanwhile'
+import { isChangedMeanwhile } from '@/lib/meanwhile'
 import { unlessTypedOn } from '@/hooks/useTypedOn'
 import { useInOrder } from '@/hooks/useInOrder'
 
@@ -61,16 +67,10 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
 
   // A save elsewhere (or a broadcast) reloads the project: take its saved environment
   const savedKey = JSON.stringify({ v: project.config.environment?.variables, s: project.config.environment?.setupCommand, r: project.config.environment?.runCommand, p: project.config.environment?.basePort })
-  // … but never over what the person typed since the save, or has not saved yet
-  const savedForm = React.useRef(form)
-  const sentForm = React.useRef<EnvironmentForm | null>(null)
-  React.useEffect(() => {
-    const before = savedForm.current
-    const saved = environmentFormFromConfig(project.config)
-    savedForm.current = saved
-    setForm(now => (now === before || now === sentForm.current ? saved : now))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [savedKey])
+  // … but never over what the person typed since the save, or has not saved yet: they are told, and choose
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const savedForm = React.useMemo(() => environmentFormFromConfig(project.config), [savedKey])
+  const meanwhile = useMeanwhile({ of: project.config.id, now: savedForm, draft: form, setDraft: setForm, same: sameEnvironment, merge: bothEnvironments })
 
   const updateRow = (key: string, patch: { name?: string; value?: string }) =>
     setForm(prev => ({ ...prev, variables: prev.variables.map(row => (row.key === key ? { ...row, ...patch } : row)) }))
@@ -88,12 +88,14 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
 
   const handleSave = async () => {
     setSaving(true)
-    sentForm.current = form
+    const ownSaved = meanwhile.sending()
     try {
-      await window.electronAPI.saveProjectEnvironment(workspaceId, slug, environmentInputFromForm(form))
+      await window.electronAPI.saveProjectEnvironment(workspaceId, slug, environmentInputFromForm(form), meanwhile.begun?.stored ?? {})
+      ownSaved()
       toast.success(t('projectEnvironment.saved'))
     } catch (err) {
-      toast.error(t('projectEnvironment.saveFailed'), { description: cleanError(err) })
+      if (isChangedMeanwhile(err)) toast.warning(t('changedMeanwhile.refused'))
+      else toast.error(t('projectEnvironment.saveFailed'), { description: cleanError(err) })
     } finally {
       setSaving(false)
     }
@@ -126,7 +128,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
     }
   }
 
-  const canSave = canSaveEnvironment(form, secretNames) && !saving
+  const canSave = canSaveEnvironment(form, secretNames) && !saving && !meanwhile.theirs
 
   return (
     <Info_Section title={t('projectEnvironment.title')} description={t('projectEnvironment.hint')}>
@@ -276,6 +278,7 @@ export function ProjectEnvironmentSection({ workspaceId, project }: SectionProps
         <div className="-mt-3 text-label-sm text-tertiary">{t('projectEnvironment.runCommandHint')}</div>
         {basePortProblem(form.basePort) && <div id={`${id}-port-problem`} className="text-label-sm text-destructive">{t('projectEnvironment.problem.port')}</div>}
 
+        {!saving && <ChangedMeanwhile meanwhile={meanwhile} text={value => environmentText(value, t)} filePath="environment.sh" />}
         <div className="flex justify-end">
           <Button variant="primary" disabled={!canSave} onClick={() => void handleSave()}>
             {saving ? t('common.saving') : t('projectEnvironment.save')}

@@ -316,6 +316,13 @@ before anything is accepted or rejected. **Restore**, **Edit** and **Undo** refu
 after you were asked, so that you can look at it first. When two people answer the same request of the agent, the first
 answer counts, and the other person is told that theirs came too late.
 
+When two people, or two of your own tabs, change the same **instructions**, **environment**, **note of the memory**, **rule**,
+**hook** or **scheduled task**, nobody's words are lost. Whoever did not save yet reads **This was changed while you were
+typing**, and what they typed is still in the form. **Keep both** puts the two changes together and is there when they do not
+touch each other, **Keep mine** lets you save yours in place of the newer one, **Take the newer one** lets go of yours, and
+**Show the difference** compares the two line by line. When it was deleted meanwhile, **Put it back** keeps your words. It is
+the same when an agent wrote the note or the file of the rule.
+
 Somebody who has no place in the workspace can still be shown one chat of it, to read or to write in: **Share** at the top of the chat ([Share one chat](share-a-chat.md)).
 
 If the owner changes your role while you have the workspace open, the page reloads at the same place with your new role.

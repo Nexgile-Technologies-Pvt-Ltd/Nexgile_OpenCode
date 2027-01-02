@@ -3,7 +3,12 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { SteeringFile, SteeringFileInput, SteeringListResult, SteeringScope } from '@nexgile/shared/steering'
+import { pickSaved } from '@nexgile/shared/utils/same-saved'
 import type { HandlerDeps } from '../handler-deps'
+import { refuseIfChangedSince } from './changed-meanwhile'
+
+/** What the page of a rule file changes: two people may have it open. */
+const STEERING_FIELDS = ['inclusion', 'fileMatchPattern', 'description', 'body'] as const satisfies readonly (keyof SteeringFileInput)[]
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.steering.LIST,
@@ -85,12 +90,13 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
     return created
   })
 
-  server.handle(RPC_CHANNELS.steering.SAVE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput): Promise<SteeringFile> => {
+  server.handle(RPC_CHANNELS.steering.SAVE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput, basedOn?: SteeringFileInput): Promise<SteeringFile> => {
     assertWritableScope(scope)
     const { workspace, dirs } = await resolveDirs(workspaceId, workingDirectory)
     const { findSteeringFile, findSteeringReferences, saveSteeringFile } = await import('@nexgile/shared/steering')
     const existing = findSteeringFile(dirs, scope, name)
     if (!existing) throw new Error(`Steering file not found: ${name}`)
+    if (basedOn) refuseIfChangedSince(pickSaved(existing, STEERING_FIELDS), pickSaved(basedOn, STEERING_FIELDS))
     if (input.name.toLowerCase() !== existing.name.toLowerCase() && findSteeringFile(dirs, scope, input.name)) {
       throw new Error(`A ${scope} steering file named "${input.name}" already exists.`)
     }

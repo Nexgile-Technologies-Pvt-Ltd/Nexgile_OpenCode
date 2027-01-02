@@ -11,7 +11,9 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import type { RaisedLimits, TaskLimitsView } from '@nexgile/shared/automations/task-limits'
 import { filterOfRenamedBranch, githubTriggerSchema } from '@nexgile/shared/threads/github-events'
 import { sessionRuntimeHooks } from '../../sessions/session-manager/runtime'
+import { pickSaved } from '@nexgile/shared/utils/same-saved'
 import type { HandlerDeps } from '../handler-deps'
+import { refuseIfChangedSince } from './changed-meanwhile'
 
 // History file name — matches AUTOMATIONS_HISTORY_FILE from @nexgile/shared/automations/constants
 const HISTORY_FILE = 'automations-history.jsonl'
@@ -437,7 +439,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     const workspace = getWorkspaceByNameOrId(input?.workspaceId)
     if (!workspace) throw new Error('Workspace not found')
     if (typeof input.id !== 'string' || !input.id) throw new Error('Scheduled task not found')
-    const { applyScheduleEdit, uniqueScheduleName } = await import('@nexgile/shared/automations/project-schedules')
+    const { SCHEDULE_FIELDS, applyScheduleEdit, scheduleAsTyped, uniqueScheduleName } = await import('@nexgile/shared/automations/project-schedules')
 
     return withConfigMutex(workspace.rootPath, async () => {
       const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
@@ -447,6 +449,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
       const index = Array.isArray(scheduled) ? scheduled.findIndex(m => m?.id === input.id) : -1
       if (!Array.isArray(scheduled) || index < 0) throw new Error('Scheduled task not found')
       const existing = scheduled[index]
+      if (input.basedOn) refuseIfChangedSince(pickSaved(scheduleAsTyped(existing), SCHEDULE_FIELDS), pickSaved(input.basedOn, SCHEDULE_FIELDS))
       const projectId = typeof existing.projectId === 'string' && existing.projectId ? existing.projectId : undefined
       const taken = scheduled
         .filter((m, i) => m && i !== index && (typeof m.projectId === 'string' && m.projectId ? m.projectId : undefined) === projectId)

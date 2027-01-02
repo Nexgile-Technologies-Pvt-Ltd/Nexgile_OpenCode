@@ -1,8 +1,12 @@
+import { resolve } from 'node:path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
+import { getWorkspaceProjectsPath, loadWorkspaceProjects, onMemoryWritten } from '@nexgile/shared/projects'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { pickSaved } from '@nexgile/shared/utils/same-saved'
 import { updateAutomationsFile } from './automations'
+import { refuseIfChangedSince } from './changed-meanwhile'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.projects.GET,
@@ -47,6 +51,24 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
       getThreadsService().goals?.saved(workspaceId, ids)
     }
   }
+
+  // The notes of a workstream changed (a colleague, an agent, the look through them): the windows that show them read them
+  // again. Several notes in a row are one message.
+  const toTell = new Map<string, ReturnType<typeof setTimeout>>()
+  onMemoryWritten((file) => {
+    const workspace = getWorkspaces().find(({ rootPath }) => resolve(getWorkspaceProjectsPath(rootPath)) === resolve(file, '../..'))
+    if (!workspace || toTell.has(workspace.id)) return
+    const soon = setTimeout(() => {
+      toTell.delete(workspace.id)
+      try {
+        pushTyped(server, RPC_CHANNELS.projects.CHANGED, { to: 'workspace', workspaceId: workspace.id }, workspace.id, loadWorkspaceProjects(workspace.rootPath))
+      } catch (error) {
+        log.warn(`The windows were not told of the changed notes: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }, 50)
+    soon.unref?.()
+    toTell.set(workspace.id, soon)
+  })
 
   /**
    * A workstream being deleted: its threads' chats, its coordinator's chats (the current one and
@@ -202,9 +224,12 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     workspaceId: string,
     projectSlug: string,
     input: import('@nexgile/shared/projects').ProjectEnvironmentInput,
+    basedOn?: import('@nexgile/shared/projects').ProjectEnvironmentInput,
   ) => {
-    const { workspace, project } = await projectFor(workspaceId, projectSlug)
     const { normalizeProjectEnvironment, updateProject } = await import('@nexgile/shared/projects')
+    const { workspace, project } = await projectFor(workspaceId, projectSlug)
+    const { secretNames: _secretNames, ...stored } = project.config.environment ?? {}
+    refuseIfChangedSince(stored, basedOn)
     const environment = normalizeProjectEnvironment(input, project.config.environment?.secretNames ?? [])
     const updated = updateProject(workspace.rootPath, projectSlug, { environment })
     await broadcastChanged(workspaceId, workspace.rootPath)
@@ -276,16 +301,19 @@ export function registerProjectsHandlers(server: RpcServer, deps: HandlerDeps): 
     return stopProjectRun(host, project.config)
   })
 
-  // Update project (partial patch). Slug stays stable.
+  // Update project (partial patch). Slug stays stable. `basedOn`: the same fields as the person began from, an empty one as '' or null (a field that is
+  // undefined does not arrive); whoever saved one of them meanwhile is not written over.
   server.handle(RPC_CHANNELS.projects.UPDATE, async (
     _ctx,
     workspaceId: string,
     projectSlug: string,
     patch: import('@nexgile/shared/projects').ProjectConfigPatch,
+    basedOn?: import('@nexgile/shared/projects').ProjectConfigPatch,
   ) => {
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
-    const { updateProject } = await import('@nexgile/shared/projects')
+    const { loadProject, updateProject } = await import('@nexgile/shared/projects')
+    if (basedOn) refuseIfChangedSince(pickSaved(loadProject(workspace.rootPath, projectSlug)?.config, Object.keys(basedOn)), basedOn)
     // The environment changes only through SAVE_ENVIRONMENT / SET_SECRET (checked there), and the
     // thread settings only through threads:updateProjectSettings (THR-21)
     const { environment: _environment, threadSettings: _threadSettings, ...rest } = patch ?? {}

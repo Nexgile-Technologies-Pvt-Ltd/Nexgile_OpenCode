@@ -63,6 +63,7 @@ import {
 } from '@nexgile/shared/hooks'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
+import { refuseIfChangedSince } from './changed-meanwhile'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.hooks.LIST,
@@ -294,6 +295,9 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     if (payload.createOnly && hookIdExists(projectRoot, scope, id)) {
       throw new Error(`A hook named "${id}" already exists`)
     }
+    // What does not load (a hand-written mistake) has nothing to hold it against: the person puts it right
+    const stored = payload.basedOn ? loadHook(projectRoot, scope, id)?.hook?.hook : undefined
+    if (stored) refuseIfChangedSince(stored, payload.basedOn)
     const saved = saveHookFile(projectRoot, scope, id, payload.hook)
     // A project hook the user writes in the app is theirs: approve it as saved (MSH-15)
     if (scope === 'project') approveSavedProjectHook(projectRoot, saved)

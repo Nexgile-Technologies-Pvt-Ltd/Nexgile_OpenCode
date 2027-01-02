@@ -6,6 +6,9 @@
 
 import { projectEnvNameProblem } from '@nexgile/shared/projects/environment'
 import type { ProjectConfig, ProjectEnvironmentInput } from '@nexgile/shared/projects/types'
+import { sameSaved } from '@nexgile/shared/utils/same-saved'
+import type { TFunction } from 'i18next'
+import { bothFields, bothLists } from '@/lib/meanwhile'
 
 export interface VariableRow {
   /** Stable React key */
@@ -20,6 +23,8 @@ export interface EnvironmentForm {
   runCommand: string
   /** As typed (a number field may hold "") */
   basePort: string
+  /** The environment as it is stored: what a save says that it began from */
+  stored?: ProjectEnvironmentInput
 }
 
 let rowCounter = 0
@@ -35,6 +40,7 @@ export function environmentFormFromConfig(config: Pick<ProjectConfig, 'environme
     setupCommand: env?.setupCommand ?? '',
     runCommand: env?.runCommand ?? '',
     basePort: env?.basePort ? String(env.basePort) : '',
+    stored: { variables: env?.variables, setupCommand: env?.setupCommand, runCommand: env?.runCommand, basePort: env?.basePort },
   }
 }
 
@@ -50,6 +56,28 @@ export function environmentInputFromForm(form: EnvironmentForm): ProjectEnvironm
     ...(form.runCommand.trim() ? { runCommand: form.runCommand.trim() } : {}),
     ...(port ? { basePort: Number(port) } : {}),
   }
+}
+
+export const sameEnvironment = (a: EnvironmentForm, b: EnvironmentForm): boolean => sameSaved(environmentInputFromForm(a), environmentInputFromForm(b))
+
+/** Two people changed it at the same time: both changes in one, or null when they are about the same variable or command. */
+export function bothEnvironments(begun: EnvironmentForm, mine: EnvironmentForm, theirs: EnvironmentForm): EnvironmentForm | null {
+  const [was, own, other] = [begun, mine, theirs].map(environmentInputFromForm) as [ProjectEnvironmentInput, ProjectEnvironmentInput, ProjectEnvironmentInput]
+  const variables = bothLists(was.variables ?? [], own.variables ?? [], other.variables ?? [], variable => variable.name.toUpperCase())
+  const rest = bothFields({ ...was, variables: undefined }, { ...own, variables: undefined }, { ...other, variables: undefined })
+  return variables && rest ? { ...environmentFormFromConfig({ environment: { ...rest, variables } }), stored: theirs.stored } : null
+}
+
+/** The environment as lines, for "Show the difference". */
+export function environmentText(form: EnvironmentForm, t: TFunction): string {
+  const { variables = [], setupCommand, runCommand, basePort } = environmentInputFromForm(form)
+  return [
+    ...variables.map(({ name, value }) => `${name}=${value}`),
+    ...(setupCommand ? [`# ${t('projectEnvironment.setupCommand')}`, setupCommand] : []),
+    ...(runCommand ? [`# ${t('projectEnvironment.runCommand')}`, runCommand] : []),
+    ...(basePort ? [`# ${t('projectEnvironment.basePort')}`, String(basePort)] : []),
+    '',
+  ].join('\n')
 }
 
 export type VariableProblem = 'empty' | 'invalid' | 'reserved' | 'duplicate' | 'secret'

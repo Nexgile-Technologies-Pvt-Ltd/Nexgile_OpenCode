@@ -824,7 +824,8 @@ export function registerSettingsHandlers(server: RpcServer, deps: HandlerDeps): 
   server.handle(RPC_CHANNELS.memory.UPDATE_ENTRY, async (
     ctx,
     workspaceId: string,
-    input: { projectId: string; id: string; content: string },
+    // `putBack`: the note was deleted while the person changed it, and they keep their words as a note of their own
+    input: { projectId: string; id: string; content: string; putBack?: boolean },
   ) => {
     if (!input || typeof input.projectId !== 'string' || typeof input.id !== 'string' || typeof input.content !== 'string') {
       throw new Error('Invalid memory entry')

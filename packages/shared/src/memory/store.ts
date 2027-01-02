@@ -30,6 +30,7 @@ import {
   loadWorkspaceProjects,
 } from '../projects/storage.ts';
 import { projectMemoryNoteText } from '../projects/memory-note.ts';
+import { memoryWritten } from '../projects/memory-written.ts';
 import type { LoadedProject } from '../projects/types.ts';
 import { followedOf } from './left-out.ts';
 import { getMemorySettings } from './settings.ts';
@@ -205,6 +206,7 @@ export function deleteProjectMemoryEntry(workspaceRootPath: string, projectSlug:
   if (!next.trim()) next = '';
   else if (!next.endsWith('\n')) next += '\n';
   replaceProjectFile(path, next.replace(/^\n+/, ''));
+  memoryWritten(path);
   return true;
 }
 
@@ -214,6 +216,7 @@ export function writeMemoryFile(path: string, content: string): void {
   if (!next.trim()) next = '';
   else if (!next.endsWith('\n')) next += '\n';
   replaceProjectFile(path, next);
+  memoryWritten(path);
 }
 
 /**
@@ -251,6 +254,19 @@ export function updateProjectMemoryEntry(
 }
 
 /**
+ * A person's own note at the end of a project's MEMORY.md: they were changing one that somebody else deleted meanwhile,
+ * and want to keep what they wrote. Null when there is nothing in it.
+ */
+export function addProjectMemoryEntry(workspaceRootPath: string, projectSlug: string, content: string, now: Date = new Date()): MemoryEntry | null {
+  const text = projectMemoryNoteText(content);
+  if (!text) return null;
+  const path = getProjectMemoryPath(workspaceRootPath, projectSlug);
+  const note = `## ${userEditHeading(now)}\n\n${text}`;
+  writeMemoryFile(path, [readFileOrEmpty(path), `${note}\n`].filter(part => part.trim()).join('\n'));
+  return listProjectMemoryEntries(workspaceRootPath, projectSlug).findLast((entry) => entry.id === entryId('project', note)) ?? null;
+}
+
+/**
  * Empty a project's MEMORY.md (the project page's "Clear project memory"). The file stays,
  * empty, so sessions keep appending to the same path. Returns how many entries it held.
  */
@@ -260,6 +276,7 @@ export function clearProjectMemory(workspaceRootPath: string, projectSlug: strin
   if (!current) return 0;
   const count = parseProjectMemory(current).length;
   replaceProjectFile(path, '');
+  memoryWritten(path);
   return count;
 }
 
@@ -362,11 +379,12 @@ export function getProjectMemoryView(
 /** Change one project entry's text (see updateProjectMemoryEntry), by project id. */
 export function updateMemoryEntry(
   workspaceRootPath: string | undefined,
-  input: { projectId: string; id: string; content: string },
+  input: { projectId: string; id: string; content: string; putBack?: boolean },
 ): MemoryEntry | null {
   if (!workspaceRootPath || !input.projectId) return null;
   const project = loadProjectById(workspaceRootPath, input.projectId);
   if (!project) return null;
+  if (input.putBack) return addProjectMemoryEntry(workspaceRootPath, project.config.slug, input.content);
   return updateProjectMemoryEntry(workspaceRootPath, project.config.slug, input.id, input.content);
 }
 

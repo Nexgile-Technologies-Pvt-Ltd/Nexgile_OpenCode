@@ -1540,6 +1540,8 @@ export interface CreateProjectScheduleInput {
 /** PRJ-06 Edit: the task (by automations.json id) and its new name, prompt and schedule. */
 export interface UpdateProjectScheduleInput extends Omit<CreateProjectScheduleInput, 'projectId'> {
   id: string
+  /** What the person began from: something else stored by now is not written over (`CHANGED_MEANWHILE`) */
+  basedOn?: Pick<CreateProjectScheduleInput, 'name' | 'prompt' | 'cron' | 'timezone' | 'runAt' | 'runMode' | 'githubTrigger'>
 }
 
 export type TestAutomationActionResult =
@@ -1685,6 +1687,8 @@ export interface SaveHookPayload {
   hook: import('@nexgile/shared/hooks/types').HookDefinitionInput
   /** Fail instead of replacing an existing file. */
   createOnly?: boolean
+  /** The hook that the person began from: another one in the file by now is not written over (`CHANGED_MEANWHILE`). */
+  basedOn?: import('@nexgile/shared/hooks/types').HookDefinitionInput
 }
 
 /**

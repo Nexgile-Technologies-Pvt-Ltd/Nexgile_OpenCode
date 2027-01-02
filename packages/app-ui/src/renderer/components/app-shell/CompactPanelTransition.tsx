@@ -27,6 +27,11 @@ interface CompactPanelTransitionProps {
   role: CompactPanelRole
   /** True when the detail panel should be the active foreground. */
   isDetailActive: boolean
+  /**
+   * False in the wide layout, where the panel is a column of the row: the frame stays in the tree, so that the panel inside
+   * stays as it is when the window gets narrow or wide, and has no box of its own.
+   */
+  isCompact?: boolean
   children: React.ReactNode
 }
 
@@ -40,17 +45,22 @@ interface CompactPanelTransitionProps {
 export function CompactPanelTransition({
   role,
   isDetailActive,
+  isCompact = true,
   children,
 }: CompactPanelTransitionProps) {
-  const isOffscreen = role === 'navigator' ? isDetailActive : !isDetailActive
+  // The window got narrow just now: the panel stands at its place at once, only a tap slides it
+  const wasCompact = React.useRef(isCompact)
+  React.useEffect(() => { wasCompact.current = isCompact }, [isCompact])
+  const isOffscreen = isCompact && (role === 'navigator' ? isDetailActive : !isDetailActive)
   // Navigator parallaxes (-30%) to feel layered behind the incoming detail panel.
   // Detail slides fully off (100%) so it never bleeds in over the navigator.
   const offscreenX = role === 'navigator' ? '-30%' : '100%'
 
   return (
     <motion.div
-      className="absolute left-0 right-0 bottom-0"
-      style={{
+      data-panel-frame={role === 'detail' ? '' : undefined}
+      className={!isCompact ? 'contents' : role === 'detail' ? 'absolute left-0 right-0 bottom-0 flex' : 'absolute left-0 right-0 bottom-0'}
+      style={!isCompact ? undefined : {
         top: 'var(--compact-panel-stack-top, 0px)',
         // Detail layers above navigator during the transition.
         zIndex: role === 'detail' ? 10 : 0,
@@ -65,7 +75,7 @@ export function CompactPanelTransition({
       {...{ inert: isOffscreen ? '' : undefined }}
       initial={false}
       animate={{ x: isOffscreen ? offscreenX : '0%' }}
-      transition={SPRING.panel}
+      transition={wasCompact.current && isCompact ? SPRING.panel : { duration: 0 }}
     >
       {children}
     </motion.div>

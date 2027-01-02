@@ -991,7 +991,8 @@ export interface ElectronAPI {
   listSteering(workspaceId: string, workingDirectory?: string | null): Promise<SteeringListResult>
   getSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<SteeringFile | null>
   createSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, input: SteeringFileInput): Promise<SteeringFile>
-  saveSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput): Promise<SteeringFile>
+  /** `basedOn` (here and below): what the person began from. Somebody saved another one meanwhile: it fails with CHANGED_MEANWHILE, and nothing is written over */
+  saveSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string, input: SteeringFileInput, basedOn?: SteeringFileInput): Promise<SteeringFile>
   deleteSteering(workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<void>
   onSteeringChanged(callback: (workspaceId: string) => void): () => void
   // Claude Code sync (#65): skills and plugins kept in step with ~/.claude
@@ -1198,7 +1199,7 @@ export interface ElectronAPI {
   deleteMemoryEntry(workspaceId: string | null, entry: { scope: import('@nexgile/shared/memory').MemoryScope; id: string; projectId?: string }): Promise<boolean>
   // Memory section of a project's page (PRJ-03)
   getProjectMemory(workspaceId: string, projectId: string): Promise<import('@nexgile/shared/memory').ProjectMemoryView | null>
-  updateMemoryEntry(workspaceId: string, entry: { projectId: string; id: string; content: string }): Promise<import('@nexgile/shared/memory').MemoryEntry | null>
+  updateMemoryEntry(workspaceId: string, entry: { projectId: string; id: string; content: string; putBack?: true }): Promise<import('@nexgile/shared/memory').MemoryEntry | null>
   clearProjectMemory(workspaceId: string, projectId: string): Promise<number>
   /** WIS-7: what the look through the notes of a memory found and changed; null where notes are not looked through. */
   getMemoryTidy(workspaceId: string, scope: import('@nexgile/shared/memory/tidy/types').TidyScope): Promise<import('@nexgile/shared/memory/tidy/types').TidyView | null>
@@ -1949,7 +1950,7 @@ export interface ElectronAPI {
   getProjects(workspaceId: string): Promise<unknown>
   getProject(workspaceId: string, projectIdOrSlug: string): Promise<unknown | null>
   createProject(workspaceId: string, input: import('@nexgile/shared/projects/types').CreateProjectInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
-  updateProject(workspaceId: string, projectSlug: string, patch: import('@nexgile/shared/projects/types').ProjectConfigPatch): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  updateProject(workspaceId: string, projectSlug: string, patch: import('@nexgile/shared/projects/types').ProjectConfigPatch, basedOn?: import('@nexgile/shared/projects/types').ProjectConfigPatch): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   /** THR-23: the thread worktrees kept because they hold unpushed work. */
   deleteProject(workspaceId: string, projectSlug: string, options?: { unpushed?: boolean; artifacts?: 'keep' | 'delete' }): Promise<{ keptWorktrees: string[] } | undefined>
   archiveProject(workspaceId: string, projectSlug: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
@@ -1972,7 +1973,7 @@ export interface ElectronAPI {
   /** "Before you start": can the folder be read, and does Git run there when it is a repository (PRJ-01). */
   checkProjectFolder(workspaceId: string, path: string): Promise<import('@nexgile/shared/projects/types').ProjectFolderCheck>
   // Environment (PRJ-07): secret values go in, never come back out
-  saveProjectEnvironment(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').ProjectEnvironmentInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
+  saveProjectEnvironment(workspaceId: string, projectSlug: string, input: import('@nexgile/shared/projects/types').ProjectEnvironmentInput, basedOn?: import('@nexgile/shared/projects/types').ProjectEnvironmentInput): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   setProjectSecret(workspaceId: string, projectSlug: string, name: string, value: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   deleteProjectSecret(workspaceId: string, projectSlug: string, name: string): Promise<import('@nexgile/shared/projects/types').ProjectConfig>
   runProject(workspaceId: string, projectSlug: string, kind: import('@nexgile/shared/projects/types').ProjectRunKind): Promise<import('@nexgile/shared/projects/types').ProjectRunStatus>

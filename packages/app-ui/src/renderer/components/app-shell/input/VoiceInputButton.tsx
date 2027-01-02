@@ -213,8 +213,9 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
         <DropdownMenuTrigger asChild>
           <button
             type="button"
+            // Two pixels with letters of any size: with larger ones it lay over the microphone
             // Not on a phone: it has one microphone, or its system chooses, and the row below the text has no room for both
-            className={cn(CHIP, 'w-6 -ml-0.5 in-data-compact:pointer-coarse:hidden')}
+            className={cn(CHIP, 'w-6 -ml-[2px] in-data-compact:pointer-coarse:hidden')}
             disabled={disabled || busy}
             aria-label={t('voice.options')}
             data-testid="voice-options"
