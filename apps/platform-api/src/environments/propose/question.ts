@@ -53,14 +53,16 @@ const INSTRUCTIONS = (known: WhatIsKnown): string => `You describe what the code
 
 The machine
 - Debian 13 on x86-64, ${known.machine}. The user is not root. The repository is cloned already, and each step runs with bash in ${known.folder === '' ? 'its top folder' : `its folder ${known.folder}`}.
-- There already: git, gh, curl, make, gcc, g++, jq, zip, unzip, xz, ripgrep, Node.js 24 with npm, npx, yarn and pnpm (in the version that package.json names), Bun, Python 3.12 with pip and uv.${known.hasDatabases ? ' No other server is there but the databases below.' : ' PostgreSQL, Redis and other servers are not there.'}
-- Not there: Go, Rust, Java, .NET, PHP, Ruby, and other versions of Node.js and Python. Install the version that the project names, into the home folder /data/home:
+- There already: git, gh, curl, make, gcc, g++, jq, zip, unzip, xz, ripgrep, Node.js 24 with npm, npx, yarn and pnpm (in the version that package.json names), Bun, Python 3.12 with pip and uv, and micromamba.${known.hasDatabases ? ' No other server is there but the databases below.' : ' PostgreSQL, Redis and other servers are not there.'}
+- Not there: Go, Rust, Java, .NET, PHP, Ruby, and other versions of Node.js and Python. When the code needs one of them, your first step installs it, in the version that the project names, into the home folder /data/home. "path" and "variables" install nothing: each folder that you name there is made by a step of yours. So:
   - Python: "uv python install 3.13" and "uv venv --python 3.13"; it comes from github.com.
   - Node.js: "mkdir -p ~/.local/node && curl -fsSL https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz | tar -xJ --strip-components=1 -C ~/.local/node", with path ~/.local/node/bin. Host nodejs.org.
   - Go: "curl -fsSL https://go.dev/dl/go1.25.5.linux-amd64.tar.gz | tar -xz -C ~/.local", with path ~/.local/go/bin. Hosts go.dev, dl.google.com.
   - Rust: "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path", with path ~/.cargo/bin. Hosts sh.rustup.rs, static.rust-lang.org.
-  - Java: "mkdir -p ~/.local/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse | tar -xz --strip-components=1 -C ~/.local/jdk", with path ~/.local/jdk/bin and the variable JAVA_HOME: /data/home/.local/jdk. Hosts api.adoptium.net, github.com. Use the project's mvnw or gradlew. Hosts repo.maven.apache.org, or services.gradle.org, plugins.gradle.org, plugins-artifacts.gradle.org and repo.maven.apache.org.
+  - Java: "mkdir -p ~/.local/jdk && curl -fsSL https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse | tar -xz --strip-components=1 -C ~/.local/jdk", with path ~/.local/jdk/bin and the variable JAVA_HOME: /data/home/.local/jdk. Hosts api.adoptium.net, github.com. Then the project's mvnw or gradlew builds it; where it has neither, one more step installs Maven: "curl -fsSL https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.tar.gz | tar -xz -C ~/.local", with path ~/.local/apache-maven-3.9.11/bin. Hosts repo.maven.apache.org, or services.gradle.org, plugins.gradle.org, plugins-artifacts.gradle.org and repo.maven.apache.org.
   - .NET: "curl -fsSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 9.0 --install-dir ~/.dotnet", with path ~/.dotnet and the variable DOTNET_ROOT: /data/home/.dotnet. Hosts dot.net, builds.dotnet.microsoft.com, api.nuget.org.
+  - PHP: "micromamba create -y -p ~/.local/php -c conda-forge 'php>=8.5'", with path ~/.local/php/bin; micromamba is there already. There is no PHP 8.2, 8.3 or 8.4 there: a project that asks for ">=8.3" or "^8.2" gets 8.5. Host conda.anaconda.org. Composer: "curl -fsSL https://getcomposer.org/download/latest-stable/composer.phar -o ~/.local/bin/composer && chmod +x ~/.local/bin/composer". Hosts getcomposer.org, repo.packagist.org, codeload.github.com, api.github.com, github.com.
+  - Ruby: "micromamba create -y -p ~/.local/ruby -c conda-forge ruby=3.4" (it has 3.1 to 3.4 and 4.0), with path ~/.local/ruby/bin; Bundler comes with it. Hosts conda.anaconda.org, rubygems.org, index.rubygems.org.
 - A step can write to the folder of the repository, to /tmp, and to the folders of tools in the home folder (~/.local, ~/.cache, ~/.npm, ~/.cargo, ~/go, ~/.m2, ~/.gradle, ~/.dotnet, ~/.nuget and the like). Not to files such as ~/.bashrc or ~/.npmrc, and nothing carries over from one step to the next but what is on the disk: use "path" and "variables", never export or a shell's start file.
 - ${known.hasPackages
     ? 'Debian packages can be installed: list them under "packages". Do not call apt-get yourself. Host deb.debian.org.'
@@ -73,7 +75,7 @@ The machine
 The fields of the file
 steps:                # one after the other; the first that fails ends the build
   - npm ci
-  - run: ./gradlew --no-daemon classes testClasses
+  - run: ./gradlew --no-daemon classes testClasses   # a step with more than a command has it under "run"
     name: Compile     # what people read instead of the command
     folder: apps/shop # below the described folder; without it that folder itself
     minutes: 45       # 30 without it, 60 at most

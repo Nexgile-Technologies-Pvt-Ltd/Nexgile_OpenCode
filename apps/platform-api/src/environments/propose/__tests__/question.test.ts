@@ -49,6 +49,8 @@ describe('the question', () => {
     const { instructions, message } = firstQuestion(known)
     expect(instructions).toContain('registry.npmjs.org, *.githubusercontent.com')
     expect(instructions).toContain('Debian packages, sudo and Docker cannot be used here')
+    // 14 of 36 answers for Java, Go, .NET, PHP and Ruby named the folder of the language in "path", and no step put it there (#2305)
+    expect(instructions).toContain('"path" and "variables" install nothing')
     expect(instructions).toContain('NPM_TOKEN')
     expect(message).toContain('<file path="package.json">')
     expect(firstQuestion({ ...known, hasPackages: true, secrets: [] }).instructions).toContain('There are no secrets for builds')
