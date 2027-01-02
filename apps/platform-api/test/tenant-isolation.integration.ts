@@ -223,7 +223,7 @@ describe('the suite catches what it exists to catch', () => {
     expect(cross).toEqual({ problems: [], calls: 1 })
     const touch = await mixedIdsPass(only('test.touch'))
     expect(touch.calls).toBe(1)
-    expect(touch.problems).toEqual(['test.touch [mixed ids, B owner]: a row of A changed'])
+    expect(touch.problems).toEqual(['test.touch [mixed ids, B owner]: a row of A changed: invitations'])
   })
 
   test('the callers of a route share its fixture until one of them changes a row of A: then the next one gets its own', async () => {
@@ -261,10 +261,10 @@ describe('the suite catches what it exists to catch', () => {
       return { problems, calls, made }
     }
     expect(await walk(false)).toEqual({ problems: [], calls: 4, made: 1 })
-    expect(await walk(true)).toEqual({ problems: ['owner', 'admin', 'editor', 'viewer'].map((role) => `test.once [B ${role}]: a row of A changed`), calls: 4, made: 4 })
+    expect(await walk(true)).toEqual({ problems: ['owner', 'admin', 'editor', 'viewer'].map((role) => `test.once [B ${role}]: a row of A changed: invitations`), calls: 4, made: 4 })
   })
 
-  test("a write to one of A's spec documents or versions changes the snapshot, even one of the same values (they count by xmin)", async () => {
+  test("a write to one of A's spec documents or versions changes the snapshot, even one of the same values", async () => {
     const owner = ctx.members.A.owner.userId
     const sctx = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => w.clock.now }
     const project = await w.t.db.withOrg(ctx.orgA.id, (tx) => createProject(tx, sctx, { userId: owner, source: 'person' }, { name: 'Snapshot check', key: 'SNAPX', description: 'x', visibility: 'organisation' }), { userId: owner })

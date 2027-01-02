@@ -172,6 +172,8 @@ export interface FixtureSetup {
   mixed?: FixtureRequest
   /** What a member of B gets (default 404). */
   expect?: number
+  /** The tables of A that a call of somebody else may write to, and only these: the secret of a sign-in works once, so whoever brings it has used it up, and gets nothing for it. */
+  usesUp?: readonly string[]
   /** What somebody of no organisation gets, where that is another answer: a route about the caller's own data that one of their organisations has to have. */
   expectOfNoOrg?: number
   /**
@@ -9305,7 +9307,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     setup: async (ctx) => ({ input: { body: { items: [{ orgId: A(ctx), type: 'thread.finished', channel: 'email', enabled: true }] } }, ids: [] }),
   },
   // WEB-15: resetting A's switches as B's member is 404, as the PUT is.
-  'me.notificationPreferences.emailAgain': { setup: async () => ({ input: {}, ids: [] }) },
+  'me.notificationPreferences.emailAgain': { setup: async (ctx) => ({ input: {}, ids: [await aNotification(ctx)], expect: 200 }) },
   'me.notificationPreferences.reset': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx) } }, ids: [] }) },
 
   // EVR-1. A person's devices are their own: B's members get 200 with none of A's owner, and 404 for the id of theirs. The switch is one of
@@ -9389,6 +9391,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
         input: { query: { state: s.state, code: 'iso-code' } },
         ids: [s.workspaceId, s.slug],
         expect: 303,
+        usesUp: ['source_sign_ins'],
         signedOutRedirect: { status: 303, location: '/oauth/done?result=signed_out' },
       }
     },
@@ -11086,7 +11089,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.systems.callback': {
     setup: async (ctx) => {
       const s = await aSystemSignIn(ctx)
-      return { input: { query: { state: s.state, code: 'iso-code' } }, ids: s.ids, expect: 303, signedOutRedirect: { status: 303, location: '/oauth/done?kind=system&result=signed_out' } }
+      return { input: { query: { state: s.state, code: 'iso-code' } }, ids: s.ids, expect: 303, usesUp: ['connected_system_sign_ins'], signedOutRedirect: { status: 303, location: '/oauth/done?kind=system&result=signed_out' } }
     },
   },
   'specs.figma.get': figmaFixture(),
@@ -11119,7 +11122,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'chatPrograms.installed': {
     setup: async (ctx) => {
       const c = await aChatInstall(ctx)
-      return { input: { query: { state: c.state, code: 'iso-code' } }, ids: [c.programId, ctx.orgA.slug], expect: 303, signedOutRedirect: { status: 303, location: '/' } }
+      return { input: { query: { state: c.state, code: 'iso-code' } }, ids: [c.programId, ctx.orgA.slug], expect: 303, usesUp: ['cowork_chat_installs'], signedOutRedirect: { status: 303, location: '/' } }
     },
   },
   'chatPrograms.update': chatProgramFixture((c) => ({ params: { programId: c.id }, body: { paused: true, version: 1 } })),
