@@ -8,7 +8,7 @@ export { writeFormula, writeNumber, type FormulaValues, type NumberQuery, type N
 export { alphabetOf, ENCODING_OF_POSTGRES, type InAlphabet, KEPT_IN_ORACLE, lostInOracle, signsOf } from './alphabet.ts'
 export { canBeKey, commonKeySql, keyIsNear, keyIsOneOf, NoKeyColumn, type KeyColumn, type KeyEngine } from './key-sql.ts'
 export { writeQuestion, type QuestionTable, type WrittenQuestion } from './question.ts'
-export { partRead } from './read.ts'
+export { isChangedAmount, partRead } from './read.ts'
 export { missingOf, questionOfNewest, reachesOf, saidOfReach, type Missing, type Reach } from './reach.ts'
 export { KnownReaches, type ReachAt } from './known-reaches.ts'
 export { duckdb } from './duckdb.ts'

@@ -8,6 +8,7 @@ import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
 import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
 import type { KeyReading, ObjectField } from '@nexgile/agent-spec/schema'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
+import { DIGITS_OF_PART, isChangedAmount } from './read.ts'
 
 export type AnswerValue = string | number | boolean | null
 export interface AnswerTable {
@@ -236,7 +237,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
   const shown = (number: Exact, column: CheckedColumn | undefined, isDivided: boolean): string => {
     if (column?.kind === 'day') return writeDay(parseDay('1900-01-01')! + Number(number.over / number.under))
     if (column && column.digits !== null) return writtenWith(number, column.digits)
-    return isDivided ? written(number, /^[A-Z]{3}$/.test(column?.unit ?? '') ? 2 : 4) : written(number, isPart ? ALL_DIGITS : 10)
+    return isDivided ? written(number, isPart ? DIGITS_OF_PART : /^[A-Z]{3}$/.test(column?.unit ?? '') ? 2 : 4) : written(number, isPart ? ALL_DIGITS : 10)
   }
   /** What a formula comes to over these rows, and whether something was divided in it. */
   const worked = (expr: Expr, group: readonly Line[]): Exact | null => {
@@ -290,7 +291,7 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
   return sorted.slice(0, question.limit + 1).map(({ group }) => question.columns.map((column) => {
     if ('key' in column.from) return group.keys[column.from.key]!.text
     const number = worked(column.from.formula, group.lines)
-    return number && shown(number, column, isDivision(column.from.formula))
+    return number && shown(number, column, column.isChanged === true || isDivision(column.from.formula) || isChangedAmount(column.from.formula, (path) => { const [as, name] = place(path); return keptOf(tables(ids.get(as)!).fields[name] as ObjectField) !== null }))
   }))
 }
 

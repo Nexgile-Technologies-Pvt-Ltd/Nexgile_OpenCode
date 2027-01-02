@@ -133,7 +133,7 @@ export function writeQuestion(sql: QuestionSql, question: CheckedQuestion, table
       return (cells: ReadonlyArray<string | null>) => keyRead(key, column, byClock(cells[own] ?? null), question.isPart, sql.dayRead)
     }
     const { uses, read } = asks[at]!
-    const isDivided = uses.isDivided || isChangedAmount(source.formula, (id) => rows.isKept(id))
+    const isDivided = uses.isDivided || column.isChanged === true || isChangedAmount(source.formula, (id) => rows.isKept(id))
     return (cells: ReadonlyArray<string | null>) => numberRead(column, read((value) => cells[functionPlaces.get(value)!] ?? null), isDivided, question.isPart, sql.dayRead)
   })
   const functionPlaces = new Map<number, number>()

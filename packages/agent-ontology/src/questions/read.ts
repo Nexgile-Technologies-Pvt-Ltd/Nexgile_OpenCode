@@ -146,10 +146,12 @@ export function keyRead(key: CheckedKey, column: CheckedColumn, cell: string | n
 export const isChangedAmount = (expr: Expr, isKept: (id: string) => boolean): boolean =>
   [...partsOf(expr)].some((part) => part.kind === 'math' && ([part.left, part.right].some((one) => [...partsOf(one)].some((inside) => inside.kind === 'call' && inside.name === RATE_IN_ROW)) || part.op === '*' && [[part.left, part.right], [part.right, part.left]].some(([one, by]) => columnsIn(one!).some(isKept) && columnsIn(by!).length > 0)))
 
-/** More digits than somebody reads come from a division alone. */
+/** Behind the point, of an amount that was divided, or changed with a rate, and that a program adds up with others. Two would be wrong by a cent after some lines, and all of them leave no room for the sum. */
+export const DIGITS_OF_PART = 15
+/** More digits than somebody reads come from a division alone. `isPart`: a program goes on with it. */
 export function numberRead({ digits, kind, unit }: CheckedColumn, value: Exact | null, isDivided: boolean, isPart = false, dayRead = asCounted): string | null {
   if (value === null) return null
   if (kind === 'day') return writeDay(dayRead(FIRST + Number(value.over / value.under)))
   if (digits !== null) return writtenWith(value, digits)
-  return isDivided ? writtenWith(value, /^[A-Z]{3}$/.test(unit ?? '') ? 2 : 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : written(value, isPart ? MOST_DIGITS : 10)
+  return isDivided ? writtenWith(value, isPart ? DIGITS_OF_PART : /^[A-Z]{3}$/.test(unit ?? '') ? 2 : 4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : written(value, isPart ? MOST_DIGITS : 10)
 }

@@ -107,6 +107,18 @@ describe('a question', () => {
     expect([said(number.formula!), said(number.where!), number.columns]).toEqual(['(sum((net * rate_in_row(kurs, currency, EUR))) / count(((net * rate_in_row(kurs, currency, EUR)) > 5)))', '(((net * rate_in_row(kurs, currency, EUR)) > 1) and (kurs > 0))', ['net', 'kurs', 'currency']])
   })
 
+  test('takes them behind ON too, in the question and in what only chooses rows', () => {
+    const only = (query: string): string[] => {
+      const found = check(query)
+      if (!found.ok) throw new Error(`${query}: ${found.problems.map(({ message }) => message).join(' ')}`)
+      return [...found.question.tables, ...(found.question.chosen ?? []).flatMap(({ tables }) => tables)].flatMap(({ on }) => (on?.only ? [said(on.only)] : []))
+    }
+    expect(only('select count(*) as n from posting p join invoice i on i.no = p.invoice_no and i.net * i.kurs < 20')).toEqual(['((t1.net * rate_in_row(t1.kurs, t1.currency, EUR)) < 20)'])
+    expect(only('select count(*) as n from posting p left join invoice i on i.no = p.invoice_no and p.amount / p.factor > 5')).toEqual(['((t0.amount / rate_in_row(t0.factor, EUR, t0.currency_code)) > 5)'])
+    expect(only('select count(*) as n from customer_row c where exists (select 1 from invoice i join posting p on p.invoice_no = i.no and p.amount / p.factor > 5 where i.customer_no = c.customer_no)')).toEqual([expect.stringMatching(/^\(\(t\d\.amount \/ rate_in_row\(t\d\.factor, EUR, t\d\.currency_code\)\) > 5\)$/)])
+    // alone it is what stands there
+    expect(only('select count(*) as n from posting p join invoice i on i.no = p.invoice_no and i.kurs > 2')).toEqual(['(t1.kurs > 2)'])
+  })
   test('over the lines of another query has the amount changed already', () => {
     const over = (query: string) => { const found = checkQuestion(query, askable, { today: '2026-12-31', limit: 500, overLines: 1000 }); return found.ok ? found.question.over !== undefined : found.problems[0]!.message }
     expect(over('select sum(n * k) as net from (select no, net as n, kurs as k from invoice) as x')).toContain('"k" is the exchange rate of its row')
@@ -119,6 +131,12 @@ describe('a question', () => {
       if (!found.ok) throw new Error(found.problems[0]!.message)
       return amountsWithoutRate(found.question, askable).map(({ asks, alone, note }) => [said(asks.where!), asks.tables.length, alone && said(alone.asks.where!), note([['2']]), alone && alone.note([['1']]), note([['0']])])
     }
+    // behind ON the row is left out for want of its rate as well, and the condition would hide it
+    const behindOn = check('select count(*) as n from posting p join invoice i on i.no = p.invoice_no and i.net * i.kurs < 20 and i.pieces > 3')
+    if (!behindOn.ok) throw new Error(behindOn.problems[0]!.message)
+    expect(amountsWithoutRate(behindOn.question, askable).map(({ asks, note }) => [said(asks.where!), asks.tables.map(({ on }) => on?.only && said(on.only)), note([['1']])])).toEqual([[
+      '((not is_missing(t1.currency) and not (t1.currency == EUR)) and (is_missing(t1.kurs) or (t1.kurs == 0)))', [undefined, '(t1.pieces > 3)'], '1 row of "Invoices" in another currency has no exchange rate in "Kurs", so its amount is left out here.',
+    ]])
     const KURS = '((not is_missing(t0.currency) and not (t0.currency == EUR)) and (is_missing(t0.kurs) or (t0.kurs == 0)))'
     const left = (many: string, has: string, its: string) => `${many} of "Invoices" in another currency ${has} no exchange rate in "Kurs", so ${its} left out here.`
     expect(beside('select sum(net * kurs) as net from invoice')).toEqual([[KURS, 1, null, left('2 rows', 'have', 'their amounts are'), null, null]])

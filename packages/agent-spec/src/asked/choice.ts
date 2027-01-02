@@ -28,7 +28,7 @@ export function joined(join: AskedJoin, scope: Scope, rows: Rows): CheckedTable 
   }
   const by = scope.link(own, parts === null ? null : pairs, join)
   scope.joins.set(own, by)
-  return { as: own.as, id: own.table.id, isOptional: join.isLeft, on: onOf(scope.askable, own, by, others.map((one) => rows.condition(one)), join) }
+  return { as: own.as, id: own.table.id, isOptional: join.isLeft, on: onOf(scope.askable, own, by, others.map((one) => withRates(rows.condition(one), scope.ratesAt)), join) }
 }
 function onOf(askable: Askable, own: UsedTable, by: JoinedBy, others: readonly Expr[], spot: Spot): NonNullable<CheckedTable['on']> {
   const when = by.link.when === null ? [] : [whenOf(by.link.from.table === own.table.id ? own : by.other, by.link.when, spot)]

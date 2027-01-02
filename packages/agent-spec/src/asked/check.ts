@@ -73,6 +73,8 @@ export interface CheckedColumn {
   currencyFrom?: string
   /** It is an exchange rate, which belongs to the amounts of its own row. */
   isRate?: true
+  /** In the last step over several sources: a source has already changed this amount with the rate of its row, so it is shown with as many digits as where one source does all of it. */
+  isChanged?: true
   /** Of a column that names the unit or the currency of another one in the same answer: what that one has in `unitFrom` or `currencyFrom`. */
   namesFor?: string
   /** The number with one meaning that stands here. */

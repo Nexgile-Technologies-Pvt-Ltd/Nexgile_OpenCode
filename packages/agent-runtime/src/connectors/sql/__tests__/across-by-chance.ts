@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import type { BusinessObject } from '@nexgile/agent-spec/schema'
-import { answersOfOne, askThree, asShown, columnsKept, keptCompany, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, NUMBERS_TODAY, NumbersByChance, type OddKind, oddQuestion, pairsSeen, rowsInFull, tablesInFull, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
+import { answersOfOne, askThree, asShown, columnsKept, keptCompany, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, NUMBERS_TODAY, NumbersByChance, type OddKind, oddQuestion, pairsSeen, ratedCompany, rowsInEuros, rowsInFull, shownInEuros, tablesInFull, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves, withOddValues, withRates } from '@nexgile/data-across/bench'
 import { isAcross } from '@nexgile/data-across/numbers'
 import type { JsonObject, ToolConnector, ToolOutcome } from '../../../contracts/index.ts'
 import { columnIn, type FigureRow, endlessStatements, tableStatements } from '../../../testing/figures.ts'
@@ -98,9 +98,7 @@ class Company {
   }
   async close(): Promise<void> { for (const source of new Set(Object.values(this.sources))) await source.close() }
 
-  askable(role: string): Askable {
-    return askableOf(this.map, Object.keys(this.map.objects), () => true, [role], { ...THREE_ACROSS, things: Object.keys(this.map.things!) })
-  }
+  askable(role: string): Askable { return askableIn(this.map, role) }
   /** As the gateway asks it (`across` in `gateway.ts`). */
   async ask(question: CheckedQuestion, { tables, overThings }: Askable, role: string): Promise<Answered | { refused: string }> {
     const all = { question, tables, matches: Object.fromEntries(this.matches.map((match) => [match.id, match])) as never, asker: { ...MIA, roles: [role] }, limit: LIMIT, others: () => ({}), seesAll: () => true, outputSchema: null }
@@ -122,17 +120,22 @@ async function forEach<T>(all: readonly T[], work: (one: T, at: number) => Promi
   await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let at = next++; at < all.length; at = next++) await work(all[at]!, at) }))
 }
 
+const askableIn = (map: MapEntries, role: string): Askable => askableOf(map, Object.keys(map.objects), () => true, [role], { ...THREE_ACROSS, things: Object.keys(map.things!) })
+/** One question after the other multiplies with the rate of the row, or divides by it. */
+const WAYS = ['by', 'per'] as const
+
 /** `open`: the sources of the CRM, the ERP and the support. `odd`: with values on which programs stumble. So many questions are asked for each of two people. */
-export function acrossByChance(title: string, open: Open, { kind = 'plain', isSmall = false, odd = null, matched, isKept = false }: { kind?: ChanceKind; isSmall?: boolean; odd?: OddKind | null; /** The sources have cents and thousands. */ isKept?: boolean; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind } = {}, questions = QUESTIONS): void {
+export function acrossByChance(title: string, open: Open, { kind = 'plain', isSmall = false, odd = null, matched, isKept = false, isRated = false }: { /** The amounts are in several currencies, each with the exchange rate of its row. */ isRated?: boolean; kind?: ChanceKind; isSmall?: boolean; odd?: OddKind | null; /** The sources have cents and thousands. */ isKept?: boolean; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind } = {}, questions = QUESTIONS): void {
   describe(`questions by chance of an agent over ${title}`, () => {
     const known = matched ? matchedCompany(matched, threeSources(SEED + 4, 80), SEED) : null
     const kept = isKept ? keptCompany(THREE_MAP, threeSources(SEED + 4, 80)) : null
-    const map: MapEntries = known?.map ?? kept?.map ?? structuredClone(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
+    const rated = isRated ? ratedCompany(THREE_MAP, threeSources(SEED + 4, 80), SEED) : null
+    const map: MapEntries = known?.map ?? kept?.map ?? rated?.map ?? structuredClone(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
     let company: Company
     beforeAll(async () => {
       const plain = odd ? withOddValues(threeSources(SEED + 4, isSmall ? 6 : 80), SEED, { kind: odd }) : threeSources(SEED + 4, isSmall ? 6 : 80)
       const given = kind === 'plain' ? plain : withMoves(plain, SEED)
-      company = await Company.open(open, map, known?.rows ?? kept?.rows ?? { ...given, person: given.contact! }, known?.matches)
+      company = await Company.open(open, map, known?.rows ?? kept?.rows ?? rated?.rows ?? { ...given, person: given.contact! }, known?.matches)
     }, 300_000)
     afterAll(() => company?.close(), 60_000)
 
@@ -141,17 +144,22 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
         const { rows, anyCapitals } = company
         const isAny = anyCapitals.length > 0
         const askable = company.askable(role)
-        const found: Array<{ text: string; question: CheckedQuestion }> = []
+        const inEuros = rated && askableIn(rated.inEuros, role)
+        /** `truth`: the same question to the company that has everything in euros. */
+        const found: Array<{ text: string; question: CheckedQuestion; truth: CheckedQuestion }> = []
         for (let at = (SEED * 2 + (role === 'boss' ? 0 : 1)) * 5_000_000; found.length < questions; at++) {
           const asked = odd ? oddQuestion(askThree(at), odd) : askThree(at)
-          const text = isAny ? asked.replaceAll("'kern'", "'Kernig'") : asked
+          const plain = isAny ? asked.replaceAll("'kern'", "'Kernig'") : asked
+          const text = rated ? withRates(plain, WAYS[found.length % 2]!) : plain
           const checked = checkQuestion(text, askable, { today: THREE_TODAY, limit: LIMIT })
-          if (checked.ok) found.push({ text, question: checked.question })
+          const truth = inEuros ? checkQuestion(plain, inEuros, { today: THREE_TODAY, limit: LIMIT }) : checked
+          if (checked.ok && truth.ok && (!rated || text !== plain)) found.push({ text, question: checked.question, truth: truth.question })
         }
         // nobody gets a pair out of a list that they may not see as a whole (docs/agents/matching.md), and the answer says so
         const isWhole = ({ from, to }: MatchedCompany['matches'][number]): boolean => [from, to].every(({ object }) => askable.tables.find(({ id }) => id === object)!.seen?.where === null)
         const open = known?.matches.filter(isWhole) ?? []
-        const right = await answersOfOne(found.map(({ question }) => question), kept ? tablesInFull(askable.tables) : askable.tables, kept ? rowsInFull(map, rows) : rows, role, anyCapitals, known ? pairsSeen(known.pairs, open, askable.tables, rows, role) : {})
+        const ofRates = rated && inEuros ? await Promise.all(WAYS.map((way) => answersOfOne(found.map(({ truth }) => truth), inEuros.tables, rowsInEuros(map, rows, way), role, anyCapitals))) : null
+        const right = ofRates ? found.map((_, at) => ofRates[at % 2]![at]!) : await answersOfOne(found.map(({ question }) => question), kept ? tablesInFull(askable.tables) : askable.tables, kept ? rowsInFull(map, rows) : rows, role, anyCapitals, known ? pairsSeen(known.pairs, open, askable.tables, rows, role) : {})
         const wrong: unknown[] = []
         const refused = new Map<string, number>()
         let [several, unkept, byMatch] = [0, 0, 0]
@@ -171,7 +179,7 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
           // where capitals and accents stand in the order of a text, says the database, when one of them has all that the question needs (docs/agents/questions.md)
           const inOrder = question.order.length > 0 && !isOne
           const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
-          const [got, wanted] = [sorted(linesOf(outcome)), sorted(kept ? asShown(one.rows, question, askable.tables) : one.rows)]
+          const [got, wanted] = [sorted(linesOf(outcome)), sorted(kept ? asShown(one.rows, question, askable.tables) : rated ? shownInEuros(one.rows, question) : one.rows)]
           // of a list without an order that is longer than what may come back, each choice of lines is right
           const isOpen = one.more && !inOrder
           const first = got.findIndex((line, place) => line !== wanted[place])

@@ -28,6 +28,7 @@ export function mysqlTests(system: 'mysql' | 'mariadb'): void {
   acrossByChance(`${system} and a PostgreSQL, with strange days`, besidePostgres(openAsked), { odd: 'days' })
   acrossByChance(`${system} and a PostgreSQL, with wide numbers`, besidePostgres(openAsked), { odd: 'wide' })
   acrossByChance(`${system} and a PostgreSQL, with cents and thousands`, besidePostgres(openAsked), { isKept: true })
+  acrossByChance(`${system} and a PostgreSQL, with an exchange rate in each row`, besidePostgres(openAsked), { isRated: true })
   acrossByChance(`${system} and a PostgreSQL, with customers whom only a match knows`, besidePostgres(openAsked), { matched: 'erp' })
   acrossByChance(`${system} and a PostgreSQL, with customers who have an old and a new number`, besidePostgres(openAsked), { kind: 'moved' })
   numbersByChance(`${system} and a PostgreSQL`, besidePostgres(openAsked), { ignoresCase: true })

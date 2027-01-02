@@ -8,9 +8,10 @@
  *   and so they are a group here. Only one part does so, because two of them would count the rows of each other.
  * - **Nothing else.** An order and a limit stay, except for the first lines of a list that no other part can make shorter.
  */
+import { isChangedAmount } from '@nexgile/agent-ontology/questions'
 import type { CheckedChoice, CheckedColumn, CheckedKey, CheckedQuestion, CheckedTable, CommonKey, DayPart, PairedBy } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
-import { columnOf, columnsIn, type Columns, RATE_IN_ROW, rightsOf } from '@nexgile/agent-spec/meanings'
+import { columnOf, columnsIn, type Columns, keptOf, RATE_IN_ROW, rightsOf } from '@nexgile/agent-spec/meanings'
 import type { KeyReading } from '@nexgile/agent-spec/schema'
 import { isAlone, isChosen, type UsedTable } from './expand.ts'
 import type { Group, Grouped } from './groups.ts'
@@ -219,12 +220,13 @@ export function divide(question: CheckedQuestion, { groups, groupOf, where, ofCh
     }
   })
 
+  const isChanged = (expr: Expr): boolean => isChangedAmount(expr, (path) => keptOf(partAt(path).fieldAt(path)) !== null)
   const formula = (expr: Expr): Expr => withFunctions(expr, (one) => (sums === null ? { ...one, args: one.args.map(inLast) } : ofSums(one, parts.get(sums.id)!, inLast)))
   return {
     parts: [...parts.values()], once, needs: fromTheEnd(needs),
     last: {
       tables: ofLines, where: together(where.map(inLast)), ...(chosen.length > 0 && { chosen }), keys, isGrouped: question.isGrouped,
-      columns: columns.map((one) => ('formula' in one.from ? { ...one, from: { formula: formula(one.from.formula) } } : one)),
+      columns: columns.map((one) => ('formula' in one.from ? { ...one, from: { formula: formula(one.from.formula) }, ...(isChanged(one.from.formula) && { isChanged: true as const }) } : one)),
       having: question.having && formula(question.having),
       order: question.order.map((one) => ('formula' in one.by ? { ...one, by: { formula: formula(one.by.formula) } } : one)),
       limit: question.limit, today: question.today, used: question.used, notes: question.notes,

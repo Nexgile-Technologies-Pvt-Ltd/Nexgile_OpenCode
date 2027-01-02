@@ -139,7 +139,7 @@ export function tableStatements(engine: SqlEngine, fields: BusinessObject['field
     if (format === 'decimal' && most > 12) return types.amount.replace('14, 2', '38, 2').replace('numeric', engine === 'bigquery' ? 'bignumeric' : 'numeric')
     if (type === 'boolean') return types.yes
     // a rate has more digits than an amount
-    if (format === 'decimal') return name === 'weight' ? types.weight : name === 'euros' ? types.amount.replace('14, 2', '18, 6') : types.amount
+    if (format === 'decimal') return name === 'weight' ? types.weight : name === 'euros' ? types.amount.replace('14, 2', '18, 6') : /_(?:by|per)$/.test(name) ? types.amount.replace('14, 2', '18, 9') : types.amount
     return format === 'date' ? types.day : format === 'date-time' ? (LOCAL.has(name) ? types.local : types.instant) : types.text(80)
   }
   const cell = (name: string, value: FigureValue): string => {
