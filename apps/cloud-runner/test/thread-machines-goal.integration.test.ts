@@ -45,7 +45,7 @@ describe.skipIf(!!threadMachinesSkip)('a goal and a thread on a machine of its o
     world.home.platform.setHeartbeatAnswer({ enabledFeatures: ['cloud.workstream_goal'] })
     await world.settings({ worksOn: { own: true } })
   }, 120_000)
-  afterAll(async () => { await world?.stop() })
+  afterAll(async () => { await world?.stop() }, 60_000)
 
   it('spends no more than the week has, waits there, and goes on when the goal has more', async () => {
     for (const end = Date.now() + 30_000; ;) {

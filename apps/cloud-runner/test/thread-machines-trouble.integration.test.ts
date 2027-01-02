@@ -58,7 +58,7 @@ describe.skipIf(!!threadMachinesSkip)('trouble between a workspace and the machi
     world = await ThreadMachinesWorld.start({ respond: doesWhatIsWritten })
     await world.settings({ worksOn: { own: true } })
   }, 120_000)
-  afterAll(async () => { await world?.stop() })
+  afterAll(async () => { await world?.stop() }, 60_000)
 
   for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
     it(`the thread goes on while its workspace is ${signal === 'SIGTERM' ? 'asleep' : 'dead'}, and the workspace shows all of it when it is back`, async () => {
