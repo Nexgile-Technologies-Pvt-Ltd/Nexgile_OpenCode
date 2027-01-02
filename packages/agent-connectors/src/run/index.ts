@@ -168,6 +168,8 @@ export interface FunctionParts {
   fields(kind: string, names?: readonly string[]): Promise<RecordKind>
   /** A program without a person has signed in: it has no calendar and no files of its own, so nothing is asked in its name where a system wants to know whose. */
   isProgram: boolean
+  /** The time zone of the area, for a time that an agent reads. Left out, or null: nobody knows it. */
+  zone?(): Promise<string | null>
   /** The number of the account of the connection, as `account` of the description reads it. It is kept for an hour. */
   me(): Promise<string>
   /** The file behind a number that stands in the input. */
@@ -225,7 +227,7 @@ export type AppFunction = (parts: FunctionParts) => Promise<Json>
  * only to read.
  */
 export type Prepare = (parts: PrepareParts) => JsonObject | Promise<JsonObject>
-export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'settings' | 'now' | 'isProgram' | 'own' | 'fields' | 'me' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes' | 'asFile' | 'prepares' | 'mayRepeat'>): Promise<AskedAnswer> }
+export type PrepareParts = Pick<FunctionParts, 'input' | 'run' | 'settings' | 'now' | 'zone' | 'isProgram' | 'own' | 'fields' | 'me' | 'note'> & { ask(request: AppRequest, values?: JsonObject, how?: Pick<AskHow, 'takes' | 'asFile' | 'prepares' | 'mayRepeat'>): Promise<AskedAnswer> }
 
 /** How a system says which fields its records have in this company. */
 export interface FieldReader {

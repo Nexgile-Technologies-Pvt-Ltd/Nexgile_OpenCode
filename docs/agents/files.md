@@ -384,7 +384,7 @@ What a mail program packs around an email is opened:
 - **A digital signature** (S/MIME or PGP). Many companies sign each email, and then a file `smime.p7m` can hold all of it. The agent gets the text and the files. Nobody checks here whether the signature is right.
 - **`winmail.dat`**, in which Outlook sends files to other programs. The agent gets the files that are in it, and the text with its tables where the email itself holds only the words.
 - **The text of Outlook.** An email that is saved from Outlook (`.msg`) keeps its page only in a packed form that no other program writes. It is opened, so the agent gets the tables, the links, the lists and what is struck out. A screenshot, an Excel sheet or a file that somebody has put between two lines is one of its files, and the text says where it stands. Where the packed form is damaged, the plain text counts.
-- **An invitation.** The agent hears the day, the time with its time zone, and the place.
+- **An invitation, or the answer to one.** The agent hears the day, the time with its time zone and the place, and [who comes, who does not, and which other time is proposed](invitations.md).
 - **An encrypted email** cannot be opened here. The agent hears that it is encrypted.
 
 - **Photos and scans in it** are [recognised](#scans-and-photos) like others, and shown to a model that can see, where the area says so. In the Console a person chooses in the tab Files which file of the archive they look at, and corrects a word there.

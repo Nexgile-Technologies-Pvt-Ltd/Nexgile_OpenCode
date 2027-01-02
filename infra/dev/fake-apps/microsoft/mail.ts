@@ -70,6 +70,8 @@ export interface Mail {
   report?: { type: string; bytes: Buffer }
   /** Fields that only an invitation has. */
   more: Record<string, unknown>
+  /** Of an invitation or an answer to one: the event in the calendar of whoever got it. Null: it is not there any more. */
+  event?(): Record<string, unknown> | null
 }
 interface Folder { id: string; displayName: string; known: string | null; parent: string }
 interface Box {
@@ -213,6 +215,9 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     const item = shown(mail, how(c))
     const files = expanded(c, 'attachments')
     if (files && !how(c).basic) item.attachments = mail.attachments.map(a => picked(shownAttachment(a), files.get('$select')))
+    // https://learn.microsoft.com/en-us/graph/api/eventmessage-get
+    const event = expanded(c, 'microsoft.graph.eventMessage/event')
+    if (event && mail.event) item.event = mail.event() && picked(mail.event()!, event.get('$select'))
     const marks = /singleValueExtendedProperties\s*\(\s*\$filter\s*=\s*(.*)\)/i.exec(c.query.get('$expand') ?? '')
     if (marks) {
       const ids = [...marks[1]!.matchAll(/id eq '([^']*)'/gi)].map(found => found[1])
@@ -225,7 +230,7 @@ export function createMail(base: GraphBase, subscriptions: Subscriptions): MailA
     }
     // What was asked for with `$expand` comes although `$select` does not name it
     const select = c.query.get('$select')
-    return select === null ? item : Object.fromEntries(Object.entries(item).filter(([key]) => key === 'id' || key.startsWith('@') || key === 'attachments' || key === 'singleValueExtendedProperties' || select.split(',').some(name => name.trim().toLowerCase() === key.toLowerCase())))
+    return select === null ? item : Object.fromEntries(Object.entries(item).filter(([key]) => key === 'id' || key.startsWith('@') || key === 'attachments' || key === 'event' || key === 'singleValueExtendedProperties' || select.split(',').some(name => name.trim().toLowerCase() === key.toLowerCase())))
   }
 
   // ── The text of a mail as it goes over the net ────────────────────────────────────────────────────────────────────

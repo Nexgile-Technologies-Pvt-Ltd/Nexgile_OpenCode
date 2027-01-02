@@ -5,8 +5,9 @@
  *
  * Beside each name stands one place with this clock. Every other place gets the name of a place whose clock shows the same all year.
  */
-import { clockAt, isZone } from '@nexgile/agent-spec/expr'
-import { DAY } from '../clock.ts'
+import { clockAt, isZone } from '../expr/index.ts'
+
+const DAY = 86_400_000
 
 const NAMES = `
 UTC=Etc/UTC;Dateline Standard Time=Etc/GMT+12;UTC-11=Etc/GMT+11;Aleutian Standard Time=America/Adak;Hawaiian Standard Time=Pacific/Honolulu;Marquesas Standard Time=Pacific/Marquesas;Alaskan Standard Time=America/Anchorage;

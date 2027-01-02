@@ -99,4 +99,4 @@ function invited(message: Message, part: MessagePart): boolean {
   message.meeting = meeting
   return true
 }
-const inWords = ({ title, when, where }: NonNullable<Message['meeting']>): string => [title, when, where].join('\n')
+const inWords = ({ title, when, where, answer }: NonNullable<Message['meeting']>): string => [title, when, where, answer].join('\n')

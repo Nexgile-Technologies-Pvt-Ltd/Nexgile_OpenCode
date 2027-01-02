@@ -48,7 +48,9 @@ describe('a meeting', () => {
     expect(inbox('mia')).toMatchObject([{ subject: 'Accepted: Review', type: 'eventMessageResponse', from: 'room-berlin@fabrikam.test' }])
     // As a mail it says what it is
     const reader = await asPerson('adam', 'Mail.Read')
-    expect((await get('/me/messages', {}, reader)).body.value[0]).toMatchObject({ '@odata.type': '#microsoft.graph.eventMessageRequest', meetingMessageType: 'meetingRequest', startDateTime: { dateTime: '2027-01-12T10:00:00.0000000', timeZone: BERLIN } })
+    expect((await get('/me/messages', {}, reader)).body.value[0]).toMatchObject({ '@odata.type': '#microsoft.graph.eventMessageRequest', meetingMessageType: 'meetingRequest', startDateTime: { dateTime: '2027-01-12T09:00:00.0000000', timeZone: 'UTC' } })
+    const [asked] = (await get('/me/messages?$select=id', {}, reader)).body.value
+    expect((await get(`/me/messages/${asked.id}?$expand=microsoft.graph.eventMessage/event($select=originalStartTimeZone)`, {}, reader)).body.event).toMatchObject({ originalStartTimeZone: BERLIN })
   })
 
   it('that is made again with the same transactionId is the one that is there', async () => {

@@ -306,26 +306,30 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
   }
   const copyOf = (owner: Owner, uid: string) => calendarOf(owner).find(m => m.uid === uid)
 
-  function post(from: Address, to: Address, m: Meeting, subject: string, type: string, kind: string, text = ''): void {
+  /** Another time that somebody proposes with their answer. */
+  interface Other { start: number; end: number }
+  function post(from: Address, to: Address, m: Meeting, subject: string, type: string, kind: string, text = '', other: Other | null = null): void {
     const owner = inside(to.address)
     if (!owner) {
       toOutside.push({ at: nowText(), from: from.address, to: to.address, subject, what: kind })
       return
     }
     if (owner.kind === 'room') return
-    const when = (at: number, zone: string) => ({ dateTime: clockText(at, zoneOf(zone)!), timeZone: zone })
+    // by the clock of UTC, as the event does: https://learn.microsoft.com/en-us/graph/api/eventmessage-get
+    const when = (at: number) => ({ dateTime: clockText(at, 'UTC'), timeZone: 'UTC' })
     mail.arrive(owner, {
       subject, from, type,
       body: { contentType: 'html', content: `<html><body>${text === '' ? '' : `<p>${escaped(text)}</p>`}${m.body.contentType === 'html' ? m.body.content : escaped(m.body.content)}</body></html>` },
-      more: { meetingMessageType: kind, startDateTime: when(m.start, m.startZone), endDateTime: when(m.end, m.endZone), isOutOfDate: false, isAllDay: m.allDay, isDelegated: false, type: m.pattern ? 'seriesMaster' : 'singleInstance', ...(m.location === '' ? {} : { location: { displayName: m.location } }) },
+      more: { meetingMessageType: kind, startDateTime: when(m.start), endDateTime: when(m.end), isOutOfDate: false, isAllDay: m.allDay, isDelegated: false, type: m.pattern ? 'seriesMaster' : 'singleInstance', ...(m.location === '' ? {} : { location: { displayName: m.location } }), ...(other && { proposedNewTime: { start: when(other.start), end: when(other.end) } }) },
+      event: () => { const theirs = copyOf(owner, m.uid); return theirs ? shown(owner, theirs, usual) : null },
     })
   }
   /** Tells the organizer what somebody said. */
-  function said(m: Meeting, who: Address, response: Response, kind: string, word: string, comment = '', sends = true): void {
+  function said(m: Meeting, who: Address, response: Response, kind: string, word: string, comment = '', sends = true, other: Other | null = null): void {
     const organizer = inside(m.organizer.address)
     const theirs = organizer ? copyOf(organizer, m.uid) : undefined
     if (organizer && theirs) change(organizer, theirs, { attendees: theirs.attendees.map(a => (a.address.address.toLowerCase() === who.address.toLowerCase() ? { ...a, response, at: nowText() } : a)) })
-    if (sends) post(who, m.organizer, m, `${word}: ${m.subject}`, 'eventMessageResponse', kind, comment)
+    if (sends) post(who, m.organizer, m, `${word}: ${m.subject}`, 'eventMessageResponse', kind, comment, other)
   }
   /** "the server accepts or rejects the meeting request based on the free/busy schedule of the resource" */
   function askRoom(room: Owner, m: Meeting): void {
@@ -587,15 +591,17 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
         },
       },
       respond: {
-        takes: '`{ person, ical, answer: "accept" \\| "decline" \\| "tentativelyAccept", comment? }` a person who was invited answers in Outlook',
+        takes: '`{ person, ical, answer: "accept" \\| "decline" \\| "tentativelyAccept", comment?, other_start?, other_end? }` a person who was invited answers in Outlook, or proposes another time with the answer',
         run(input) {
-          onlyFields(input, 'person', 'ical', 'answer', 'comment')
+          onlyFields(input, 'person', 'ical', 'answer', 'comment', 'other_start', 'other_end')
           const owner = ownerIn(input.person)
           const m = copyOf(owner, textIn(input, 'ical'))
           const answer = textIn(input, 'answer')
           if (!m || m.organizer.address === owner.mail) throw new BadCommand('this person was not invited to such a meeting')
           if (!ANSWERS[answer]) throw new BadCommand(`answer is one of ${Object.keys(ANSWERS).join(', ')}`)
-          respond(owner, m, answer, textIn(input, 'comment', ''), true)
+          const other = input.other_start === undefined ? null : { start: Date.parse(textIn(input, 'other_start')), end: Date.parse(textIn(input, 'other_end')) }
+          if (other && (!(other.end > other.start) || answer === 'accept')) throw new BadCommand('other_start and other_end are two moments such as 2027-01-15T09:00:00Z, and nobody accepts and proposes another time')
+          respond(owner, m, answer, textIn(input, 'comment', ''), true, other)
           return { answered: answer }
         },
       },
@@ -610,9 +616,9 @@ export function createCalendar(base: GraphBase, mail: MailArea, subscriptions: S
     },
   }
 
-  function respond(owner: Owner, m: Meeting, name: string, comment: string, sends: boolean): void {
+  function respond(owner: Owner, m: Meeting, name: string, comment: string, sends: boolean, other: Other | null = null): void {
     const { response, mail: kind, word } = ANSWERS[name]!
-    said(m, me(owner), response, kind, word, comment, sends)
+    said(m, me(owner), response, kind, word, comment, sends, other)
     if (name === 'decline') drop(owner, m)
     else change(owner, m, { response: { response, time: nowText() }, showAs: name === 'accept' ? 'busy' : 'tentative' })
   }

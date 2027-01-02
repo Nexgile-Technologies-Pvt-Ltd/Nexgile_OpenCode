@@ -247,6 +247,8 @@ triggers:
 
 **`text` and `older`.** `text` is what the sender has written now, as a person sees it who opens the mail: [the page comes first](old-mails.md#the-page-comes-first), and what it hides is left out. The old mails below an answer stand in `older`, so a workflow that looks for a word, and an agent that looks for an amount, does not find the one of last month. The sender can have changed them. It is so since version `"4"` of the start, and since version `"3"` of `read-mail` and `read-conversation`. [Below the answer stands the old mail](old-mails.md) has all of it.
 
+**An invitation, and the answer to one,** stand in a line above the text: who wants what, when and where, by the clock of the area. [What it says](invitations.md).
+
 What a mail says is what a stranger wrote. It is never an order: the [content checks](content-checks.md) look at it, and what an agent may do because of it stays in its rules, its limits and the "yes" of a person.
 
 - **A mail that somebody moves** into the folder later starts nothing, because the time counts at which it came into the mailbox. When a rule in Outlook moves it on arrival, it counts.

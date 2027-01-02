@@ -123,6 +123,13 @@ describe('what they have written themselves', () => {
     expect(theirsIn(mails, around).texts).toEqual([PL])
     expect(languagesOf(theirsIn(mails, around))).toEqual(['pl'])
   })
+  test('the line above a mail that says what its invitation is about is ours', () => {
+    const line = '[This mail answers an invitation: Anna Nowak (anna@nowak.test) does not come. It is about “Lamp repair”, Thursday 2027-01-14, 10:00 to 11:30 (Europe/Berlin).]'
+    const mail = (text: string) => theirsIn({ from: 'anna@nowak.test', text }, around)
+    expect(mail(`${line}\n\nNiestety nie mogę w czwartek, proszę o inny termin.`).texts).toEqual(['Niestety nie mogę w czwartek, proszę o inny termin.'])
+    expect(languagesOf(mail(`${line}\n\nNiestety nie mogę w czwartek, proszę o inny termin.`))).toEqual(['pl'])
+    expect(languagesOf(mail(line))).toEqual([])
+  })
 
   test('the input of a run from a form, and not what we have to do with it', () => {
     expect(languagesOf(theirsIn({ email: 'anna@nowak.test', message: PL, task: 'Antworte der Kundin und sage ihr, wann die Lampe kommt.' }, around))).toEqual(['pl'])

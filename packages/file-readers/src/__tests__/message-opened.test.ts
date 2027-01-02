@@ -204,6 +204,17 @@ describe('an invitation', () => {
     expect(text.slice(4)).toEqual(['- Meeting: Site visit, 2027-01-14 10:00 to 11:30 (Europe/Berlin)', '- Attached: second.ics', '', 'Please come.'])
   })
 
+  test('an answer says who answers what, and another time that is proposed is not the time of the meeting', async () => {
+    const answered = (method: string, line: string, ...more: string[]) =>
+      calendar(...WHEN, line, ...more).replace('METHOD:REQUEST', `METHOD:${method}`)
+    const facts = async (bytes: string) => (await read(emlFile({ ...WRITTEN, attachments: [invite(bytes)] }))).text.slice(4)
+    const meeting = '- Meeting: Site visit, 2027-01-14 10:00 to 11:30 (Europe/Berlin)'
+    expect(await facts(answered('REPLY', 'ATTENDEE;CN=Anna Miller;PARTSTAT=DECLINED:mailto:anna@hill.test', 'COMMENT:I am away.'))).toEqual(['- Answer: Anna Miller (…@hill.test) does not come. They write: “I am away.”', meeting])
+    expect(await facts(answered('REPLY', 'ATTENDEE;PARTSTAT=ACCEPTED:mailto:anna@hill.test'))).toEqual(['- Answer: …@hill.test comes.', meeting])
+    const other = answered('COUNTER', 'ATTENDEE;CN=Anna Miller;PARTSTAT=TENTATIVE:mailto:anna@hill.test', 'X-MS-OLK-ORIGINALSTART:20270113T090000Z', 'X-MS-OLK-ORIGINALEND:20270113T100000Z')
+    expect(await facts(other)).toEqual(['- Answer: Anna Miller (…@hill.test) proposes another time, 2027-01-14 10:00 to 11:30 (Europe/Berlin). Nobody has agreed to it yet.', '- Meeting: Site visit, 2027-01-13 09:00 to 10:00 (UTC)'])
+  })
+
   test('each way to write a time', async () => {
     expect(await whenOf('DTSTART:20270114T090000Z', 'DTEND:20270114T103000Z')).toBe('2027-01-14 09:00 to 10:30 (UTC)')
     expect(await whenOf('DTSTART:20270114T090000')).toBe('2027-01-14 09:00')
@@ -232,5 +243,8 @@ describe('an invitation', () => {
     expect((await made('IPM.Appointment')).text).toEqual(lines('Meeting'))
     expect((await made('IPM.Schedule.Meeting.Canceled')).text).toEqual(lines('Meeting, called off'))
     expect((await made('IPM.Note')).text).toEqual([...FACTS, '', 'Please come.'])
+    const answers = await Promise.all(['Neg', 'Pos', 'Tent'].map((says) => made(`IPM.Schedule.Meeting.Resp.${says}`)))
+    expect(answers.map(({ text }) => text.find((line) => line.startsWith('- Answer')))).toEqual(['does not come', 'comes', 'may come, and does not know it yet'].map((says) => `- Answer: Ada Example (…@acme.test) ${says}.`))
+    expect(answers[0]!.text).toContain('- Meeting: 2027-01-14 09:00 to 10:30 (UTC)')
   })
 })

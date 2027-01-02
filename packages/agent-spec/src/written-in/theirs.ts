@@ -2,6 +2,7 @@
  * What somebody has written themselves, in the answers of systems and in the input of a run, and the language that a system names for them. Two things must
  * not count: what we have written to them, and what a colleague has noted about them. So a text counts only where the record says who wrote it.
  */
+import { withoutInvitation } from '../invitations/index.ts'
 import { addressesAt, addressIn } from '../mail-addresses/index.ts'
 import { splitMail } from '../mail-text/index.ts'
 import { writtenIn } from './language.ts'
@@ -102,7 +103,8 @@ export function theirsIn(value: unknown, { who, numbers = [], customers = new Se
         const code = /^\s*([a-z]{2,3})(?:[-_][a-z\d]{2,8})*\s*$/iu.exec(each)?.[1]?.toLowerCase()
         if (code !== undefined) found.named.push(code === 'nb' || code === 'nn' ? 'no' : code)
       } else if (/\s/u.test(each.trim()) || /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}]{4}/u.test(each)) {
-        if (writer.isWriter || SENT.has(name)) found.texts.push(splitMail(each).text)
+        // the line about an invitation is ours, and English
+        if (writer.isWriter || SENT.has(name)) found.texts.push(splitMail(withoutInvitation(each)).text)
       }
     }
   }

@@ -55,6 +55,7 @@ export async function convertMessage(bytes: FileBytes, contentType: MessageConte
       ['To', people(message.to, write)],
       ['Cc', people(message.cc, write)],
       ['Date', message.date ? time(message.date) : ''],
+      ['Answer', meeting?.answer ?? ''],
       [meeting?.isCancelled ? 'Meeting, called off' : 'Meeting', meeting ? [message.subject.includes(meeting.title) ? '' : meeting.title, meeting.when].filter((part) => part !== '').join(', ') : ''],
       ['Where', meeting?.where ?? ''],
       ['Attached', names.join('; ')],

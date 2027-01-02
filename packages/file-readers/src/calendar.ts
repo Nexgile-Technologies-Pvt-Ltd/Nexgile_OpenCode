@@ -1,44 +1,16 @@
-/** A meeting in an email: the day, the time and the place of an invitation stand only in a part for calendars (iCalendar, RFC 5545), and a person sees them as buttons of the mail program. */
+/** A meeting in an email: the day, the time and the place of an invitation, and who answers it, stand only in a part for calendars, and a person sees them as buttons of the mail program. */
+import { answerInWords, type CalendarTime as Time, type Invitation, invitationIn } from '@nexgile/agent-spec/invitations'
 
+export type { Time }
 export interface Meeting {
   title: string
-  /** As a person writes it: `2027-01-14 10:00 to 11:30 (Europe/Berlin)`. */
+  /** As a person writes it: `2027-01-14 10:00 to 11:30 (Europe/Berlin)`. Empty: an answer does not say what it is about. */
   when: string
   where: string
   about: string
   isCancelled: boolean
-}
-
-interface Line {
-  name: string
-  of: Map<string, string>
-  value: string
-}
-
-/** A long line goes on in the next one, which begins with a space. */
-const linesIn = (text: string): Line[] =>
-  text.replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n').flatMap((line) => {
-    // a value of a parameter can have a colon in quotes
-    const [, head, value] = /^((?:[^":]|"[^"]*")+):(.*)$/.exec(line) ?? []
-    if (head === undefined) return []
-    const [name, ...rest] = head.match(/(?:[^";]|"[^"]*")+/g) ?? []
-    const of = rest.map((part): [string, string] => [part.slice(0, part.indexOf('=')).toUpperCase(), part.slice(part.indexOf('=') + 1).replaceAll('"', '')])
-    return [{ name: name!.toUpperCase(), of: new Map(of), value: value! }]
-  })
-
-const plain = (value: string | undefined): string => (value ?? '').replace(/\\([\\;,nN])/g, (_, sign: string) => (sign.toLowerCase() === 'n' ? '\n' : sign)).trim()
-
-export interface Time {
-  day: string
-  /** Null: the whole day. */
-  time: string | null
-  zone: string
-}
-
-function timeOf({ of, value }: Line): Time | null {
-  const [, year, month, day, time] = /^(\d{4})(\d\d)(\d\d)(?:T(\d{4})\d\d)?/.exec(value.trim()) ?? []
-  if (year === undefined) return null
-  return { day: `${year}-${month}-${day}`, time: time === undefined ? null : `${time.slice(0, 2)}:${time.slice(2)}`, zone: time === undefined ? '' : value.trim().endsWith('Z') ? 'UTC' : plain(of.get('TZID')) }
+  /** `Anna Miller (anna@hill.test) does not come.` Empty: nobody answers in it. */
+  answer: string
 }
 
 const before = (day: string): string => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
@@ -59,30 +31,22 @@ export function timeInWords(start: Time, end: Time | null): string {
 
 /** Null: there is none in it, or several ones, which are no invitation. */
 export function meetingIn(text: string): Meeting | null {
-  const lines = linesIn(text)
-  const events: Line[][] = []
-  let depth = 0
-  for (const line of lines) {
-    const what = line.value.trim().toUpperCase()
-    if (line.name === 'BEGIN' && (depth > 0 || what === 'VEVENT')) {
-      if (depth === 0) events.push([])
-      depth++
-    } else if (line.name === 'END' && depth > 0) depth--
-    // an alarm in it has words and times of its own
-    else if (depth === 1) events.at(-1)!.push(line)
+  const one = invitationIn(text)
+  return one && {
+    title: one.title, where: one.where, about: one.about, answer: answerOf(one), isCancelled: one.does === 'cancels',
+    // of another time that is proposed, this is the one that it was
+    when: [one.does === 'proposes' ? one.before : one.when].map((span) => (span === null ? '' : `${timeInWords(span.start, span.end)}${one.isRepeated ? ', and again after that' : ''}`))[0]!,
   }
-  const of = (event: readonly Line[], name: string): Line | undefined => event.find((line) => line.name === name)
-  const [event] = events
-  if (!event || events.some((other) => plain(of(other, 'UID')?.value) !== plain(of(event, 'UID')?.value))) return null
-  const start = timeOf(of(event, 'DTSTART') ?? { name: '', of: new Map(), value: '' })
-  if (!start) return null
-  const end = of(event, 'DTEND')
-  const method = lines.find(({ name }) => name === 'METHOD')?.value.trim().toUpperCase()
-  return {
-    title: plain(of(event, 'SUMMARY')?.value),
-    when: `${timeInWords(start, end ? timeOf(end) : null)}${of(event, 'RRULE') ? ', and again after that' : ''}`,
-    where: plain(of(event, 'LOCATION')?.value),
-    about: plain(of(event, 'DESCRIPTION')?.value),
-    isCancelled: method === 'CANCEL' || of(event, 'STATUS')?.value.trim().toUpperCase() === 'CANCELLED',
-  }
+}
+function answerOf(one: Invitation): string {
+  const answer = answerInWords(one, ({ start, end }) => timeInWords(start, end))
+  return answer === null ? '' : [answer.says, answer.wrote].filter((part) => part !== '').join(' ')
+}
+/** A message that Outlook has saved says it with its class: https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxocal */
+export function answerOfClass(kind: string, [who]: ReadonlyArray<{ name?: string | undefined; address?: string | undefined }>): string {
+  const says = /^ipm\.schedule\.meeting\.resp\.(pos|neg|tent)/i.exec(kind)?.[1]?.toLowerCase()
+  if (says === undefined) return ''
+  const does = { pos: 'accepts', neg: 'declines', tent: 'maybe' } as const
+  const one: Invitation = { does: does[says as keyof typeof does], title: '', when: null, before: null, where: '', about: '', comment: '', who: who ? { name: who.name ?? null, address: who.address ?? null } : null, to: null, isRepeated: false, isOneOfSeries: false, isChanged: false }
+  return answerOf(one)
 }

@@ -5,6 +5,7 @@
  * second one for it. What it does with the number a while later nobody has written down, so a second try looks for the event first.
  */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { placeOf, windowsOf } from '@nexgile/agent-spec/invitations'
 import { BadInput, ChangedThere } from '../../calls/fill.ts'
 import { asText } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
@@ -15,7 +16,6 @@ import { DAY, dateOf, dayAt, dayOf, MINUTE, minuteAt, momentAt, weekday, written
 import { inAnswer, isText } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
 import { boxOf, listed } from './common.ts'
-import { placeOf, windowsOf } from './zones.ts'
 
 interface When { dateTime: string; timeZone: string }
 interface Address { name?: string; address?: string }

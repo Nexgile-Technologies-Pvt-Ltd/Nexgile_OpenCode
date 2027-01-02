@@ -1,5 +1,6 @@
 /** What a mail says: what its sender has written now, and what it carries along from the mails before. https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/docs/agents/old-mails.md */
 import { startOf } from '@nexgile/agent-spec/cut'
+import { type Invitation, invitationInWords } from '@nexgile/agent-spec/invitations'
 import { type MailText, type OlderMail as Found, splitMail } from '@nexgile/agent-spec/mail-text'
 import { type PictureSeen, seenIn } from '../../calls/html.ts'
 import type { Json, JsonObject } from '../../json.ts'
@@ -15,7 +16,13 @@ export interface Written {
   pages: readonly string[]
   /** The names of the pictures that stand in it (`MailPictures`). Without it the text names only those that say something in words. */
   pictureOf?: (one: PictureSeen) => string | null
+  /** What a mail program shows above the text as a box with buttons: an invitation, or an answer to one. `zone`: of whoever reads it. */
+  invitation?: { of: Invitation; zone: string | null } | null
 }
+/** In front of the text, because a person sees it there. What the invitation tells is the text of a mail that has none. */
+const withInvitation = (text: string, { invitation }: Written): string =>
+  invitation ? [invitationInWords(invitation.of, invitation), text === '' ? startOf(invitation.of.about, MOST_ABOUT) : text].filter((part) => part !== '').join('\n\n') : text
+const MOST_ABOUT = 20_000
 
 /** `picture`: one that stands between the texts, and the address that the page would have for it. */
 interface Shape<Part> { type: string; parts: readonly Part[]; isText: boolean; picture?: string | null }
@@ -71,7 +78,7 @@ function lettersIn(text: string): string {
  * All of it, in one text. The page comes first, because that is what people see: nobody notices when the text alone says something else, and it knows no
  * struck words and no tables.
  */
-export function wholeText(written: Written): Shown {
+function ownText(written: Written): Shown {
   const names = new Set<string>()
   const page = shownOn({ ...written, ...(written.pictureOf && { pictureOf: (one) => { const name = written.pictureOf!(one); if (name !== null) names.add(name); return name } }) })
   // the page says how large each picture is, so it comes first
@@ -83,6 +90,11 @@ export function wholeText(written: Written): Shown {
   const hasLostLines = !page.text.includes('\n') && plain.includes('\n') && lettersIn(page.text) === lettersIn(plain)
   if (plain !== '' && hasLostLines) return { ...page, text: beside }
   return plain !== '' && saysNothing(page.text) && !(names.size > 0 && saysNothing(plain)) ? { ...page, text: beside, isBeside: true } : page
+}
+/** All of it, in one text, below what it says as an invitation. */
+export function wholeText(written: Written): Shown {
+  const shown = ownText(written)
+  return { ...shown, text: withInvitation(shown.text, written) }
 }
 const plainOf = ({ plain, pictureOf }: Written): string => (pictureOf ? withNames(plain, pictureOf) : plain)
 /** Somebody can have hidden them from people, and not from programs. */
@@ -110,7 +122,7 @@ function beginWith(text: string, letters: string): string | null {
 const isOnlyPictures = (text: string): boolean => withoutPictures(text).trim() === ''
 
 function partsOf(written: Written, subject: string): MailText & Omit<Shown, 'text'> {
-  const { text, ...hidden } = wholeText(written)
+  const { text, ...hidden } = ownText(written)
   const plain = plainOf(written)
   const own = plain === '' ? null : splitMail(plain, subject)
   if (own !== null && text.endsWith(plain) && isOnlyPictures(text.slice(0, -plain.length))) return { ...own, text: `${text.slice(0, -plain.length)}${own.text}`, ...hidden }
@@ -138,7 +150,7 @@ export function inParts(written: Written, subject: string, most: number, note: (
   }
   const all = (mails: readonly OlderMail[]): number => mails.reduce((sum, one) => sum + (one.head?.length ?? 0) + one.text.length, 0)
   if (all(kept) < all(older)) note(`${name} carries more of older mails along than stands here.`)
-  return { text: startOf(text, most), older: kept, passesOn }
+  return { text: startOf(withInvitation(text, written), most), older: kept, passesOn }
 }
 
 /** An agent hears once what the older ones are. */

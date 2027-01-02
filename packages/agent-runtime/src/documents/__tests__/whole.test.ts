@@ -176,6 +176,18 @@ describe('which reader takes a file', () => {
     expect(textOf(await readWhole(made, readerTypeOf({ name: 'fees.xls', type: TYPES.xlsm }) as ReadableContentType))).toContain('| DE | 4')
   }, 60_000)
 
+  test('an invitation that lies there as a file begins with what it says, and its lines stay where they are', async () => {
+    const lines = ['BEGIN:VCALENDAR', 'METHOD:REQUEST', 'BEGIN:VEVENT', 'UID:1', 'SUMMARY:Lamp repair', 'DTSTART;TZID=Europe/Berlin:20270325T100000', 'DTEND;TZID=Europe/Berlin:20270325T113000', 'LOCATION:Hill Street 4', 'END:VEVENT', 'END:VCALENDAR', '']
+    const bytesOf = (all: string[]): Uint8Array => new TextEncoder().encode(all.join('\r\n'))
+    const readAs = async (name: string, bytes: Uint8Array): Promise<ReadFile> => readWhole(bytes, readerTypeOf({ name, type: (await kindOfBytes(bytes, name)).type }) as ReadableContentType)
+    const read = await readAs('invite.ics', bytesOf(lines))
+    expect(textOf(read)).toBe(`[This file is an invitation: “Lamp repair”, Thursday 2027-03-25, 10:00 to 11:30 (Europe/Berlin), at “Hill Street 4”.]\n${lines.slice(0, -1).join('\n')}`)
+    // a whole calendar is as it was, and so is a letter that only speaks of one
+    const two = [...lines.slice(0, 9), 'BEGIN:VEVENT', 'UID:2', 'DTSTART:20270326T090000Z', 'END:VEVENT', 'END:VCALENDAR']
+    expect(textOf(await readAs('plan.ics', bytesOf(two)))).toBe(two.join('\n'))
+    expect(textOf(await readAs('letter.txt', bytesOf(['Dear team,', ...lines])))).toStartWith('Dear team,')
+  })
+
   test('there is a reader for every ending that a test may write with a text', () => {
     for (const ending of [...READABLE_ENDINGS, ...OFFICE_ENDINGS]) expect([ending, readerTypeOf({ name: `letter.${ending}`, type: 'application/octet-stream' }) !== null || ending === 'zip']).toEqual([ending, true])
     for (const ending of PICTURE_ENDINGS) expect([ending, readerTypeOf({ name: `photo.${ending}`, type: 'application/octet-stream' })]).toEqual([ending, null])

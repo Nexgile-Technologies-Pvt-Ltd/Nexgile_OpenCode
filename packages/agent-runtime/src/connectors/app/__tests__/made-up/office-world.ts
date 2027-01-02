@@ -60,7 +60,7 @@ export function officeWorld(app: AppDescription, connected: () => Promise<AppCon
   const connect = (sign_in: Json, secretOf: () => string, scope: string | null = null, tokenFor?: (scope: string) => Promise<string>): AppConnector => {
     signedIn = sign_in
     return createAppConnector({
-      ...code, apps: { [app.id]: app }, now: () => time, fetch: sent, eventsOf: async () => events, connectionOf: async () => ({ settings: { app: app.id, sign_in, made_up: apps.url, ...settings }, secret: secretOf(), scope, ...(tokenFor && { tokenFor }) }),
+      ...code, apps: { [app.id]: app }, now: () => time, fetch: sent, zoneOf: async () => 'Europe/Berlin', eventsOf: async () => events, connectionOf: async () => ({ settings: { app: app.id, sign_in, made_up: apps.url, ...settings }, secret: secretOf(), scope, ...(tokenFor && { tokenFor }) }),
     })
   }
 

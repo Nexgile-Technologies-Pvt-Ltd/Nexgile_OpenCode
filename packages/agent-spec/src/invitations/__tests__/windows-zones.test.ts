@@ -1,6 +1,6 @@
-import { clockAt } from '@nexgile/agent-spec/expr'
 import { describe, expect, test } from 'bun:test'
-import { placeOf, windowsOf } from '../zones.ts'
+import { clockAt } from '../../expr/index.ts'
+import { placeOf, windowsOf } from '../windows-zones.ts'
 
 const [SUMMER, YEAR] = [Date.parse('2027-07-01T00:00:00Z'), Date.parse('2027-01-01T00:00:00Z')]
 const HOUR = 3_600_000

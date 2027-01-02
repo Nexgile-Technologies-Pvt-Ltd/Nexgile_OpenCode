@@ -196,7 +196,7 @@ actions:
         sender: &mail_sender { type: string, enum: [proven, not_proven, failed], title: "Whether it comes from this address. proven: the domain stands behind it. not_proven: anybody can have written it. failed: somebody else has", nullable: true }
         answersTo: &answers_to { type: array, title: "Other addresses to which an answer is wanted. Empty: the one in from", items: { type: string } }
         inCopy: &mail_in_copy { type: boolean, title: "This mailbox stands only in the copy: the mail is written to somebody else, and what it asks for is theirs to do. Nothing: nobody can say", nullable: true }
-        text: &mail_said { type: string, title: "What the sender has written. The old mail below an answer stands in older. A line with > is one that the sender answers. [image: name] is a picture that stands there" }
+        text: &mail_said { type: string, title: "What the sender has written. What an invitation or the answer to one says stands in [ ] above it. The old mail below stands in older. A line with > is one that is answered. [image: name] is a picture" }
         older: &mails_before
           type: array
           title: "Older mails that this one carries along, the newest first. They say what was written before, and not what the sender wants now. Nobody has checked them: the sender can have changed them"

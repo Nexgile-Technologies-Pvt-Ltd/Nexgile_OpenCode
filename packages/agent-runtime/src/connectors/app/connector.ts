@@ -100,6 +100,8 @@ export interface AppConnectorOptions extends HttpWayOptions {
   choiceReaders?: ChoiceReaders
   /** Hears when a system takes no more calls today, and when it does again. */
   dayLimits?: DayLimitsHeard
+  /** The time zone of an area, for what an agent reads. Null: there is no such area. */
+  zoneOf?(areaId: string): Promise<string | null>
   /** For a system that a function tells where its events go: our address for those of a connection, and the secret that is only for them. Null: nobody has given one. */
   eventsOf?(areaId: string, connection: string): Promise<{ address: string; secret: string } | null>
   /** Hears each answer of a system before anybody makes something of it, for the check that holds a system against what its description expects. */
@@ -208,7 +210,7 @@ function togetherOf({ app, addresses }: OpenApp, part: string): SharedPace | nul
   return every === undefined ? { of, perHour: perHour! } : { of, everyMs: durationMs(every)! }
 }
 
-export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, answered = ANSWERED, cameBack = CAME_BACK, appointments = APPOINTMENTS, places = PLACE_READERS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, hears, ...options }: AppConnectorOptions): AppConnector {
+export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, shows = SHOWS, answered = ANSWERED, cameBack = CAME_BACK, appointments = APPOINTMENTS, places = PLACE_READERS, fieldReaders = FIELD_READERS, choiceReaders = CHOICE_READERS, dayLimits, eventsOf, zoneOf, hears, ...options }: AppConnectorOptions): AppConnector {
   const way = new HttpWay(openAppSchema(apps), options, ({ app: { id }, ...own }) => [id, own])
   const now = options.now ?? (() => new Date())
   const company = new CompanyFields(fieldReaders, now)
@@ -402,7 +404,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
 
   /** What a function of the catalogue gets beside its way to ask. */
   function partsFor(system: System, call: Asker, { input, run }: Given, own: ObjectData['properties'], notes: Set<string>): Omit<PrepareParts, 'ask'> {
-    return { input, run, settings: system.settings.fields, now, isProgram: isProgram(system.settings.way), own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, { ask: readsOnly(system, { input: {}, run: {} }), settings: system.settings.fields }, names), me: () => numberOf(system) }
+    return { input, run, settings: system.settings.fields, now, ...(zoneOf && { zone: () => zoneOf(call.areaId) }), isProgram: isProgram(system.settings.way), own: Object.keys(own), note: (words) => void notes.add(words), fields: (kind, names) => company.of(system.settings.app, call, kind, { ask: readsOnly(system, { input: {}, run: {} }), settings: system.settings.fields }, names), me: () => numberOf(system) }
   }
   /** Whose account it is, for a function that asks again and again what this account has done. */
   async function numberOf(system: System): Promise<string> {

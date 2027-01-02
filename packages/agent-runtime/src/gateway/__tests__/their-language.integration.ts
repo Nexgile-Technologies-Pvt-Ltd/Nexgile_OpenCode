@@ -1,5 +1,6 @@
 /** The customer writes in Polish, and the letter comes in German (#2215, docs/agents/their-language.md). */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { type Invitation, invitationInWords } from '@nexgile/agent-spec/invitations'
 import { analystPackage, type AnalystOptions } from '../../calculations/__tests__/analyst.ts'
 import { CalculatingWorld, over } from '../../calculations/__tests__/world.ts'
 import type { Json, JsonObject } from '../../contracts/index.ts'
@@ -88,6 +89,18 @@ describe('a letter of an agent in another language than the one of whoever gets 
     expect((await acts([reads, sends(GERMAN), sends(POLISH)])).asked).toBeNull()
     expect(sent()).toEqual([POLISH])
     expect(c.heard()[1]).toStartWith('Refused (other_language): Whoever gets this writes in another language')
+    expect(c.heard()[1]).toContain('- "text" is in German. Write it in Polish.')
+  })
+
+  test('the line about an invitation above a mail is ours, and the letter to them stays one in their language', async () => {
+    const one: Invitation = { does: 'proposes', title: 'Naprawa lampy', when: { start: { day: '2027-01-14', time: '09:00', zone: 'UTC' }, end: { day: '2027-01-14', time: '10:30', zone: 'UTC' } }, before: null, where: '', about: '', who: { name: 'Anna Nowak', address: ANNA }, comment: '', to: null, isRepeated: false, isOneOfSeries: false, isChanged: false }
+    const line = invitationInWords(one, { zone: 'Europe/Berlin' })
+    const below = 'Niestety nie mogę w środę, proszę o inny termin.'
+    const [german, polish] = ['Der Donnerstag um zehn Uhr passt uns gut. Wir kommen dann zu Ihnen und reparieren die Lampe.', 'Czwartek o dziesiątej nam pasuje. Przyjedziemy wtedy do Pani i naprawimy lampę.']
+    expect((await acts([reads, sends(german), sends(polish)], [mail(`${line}\n\n${below}`)])).asked).toBeNull()
+    expect(sent()).toEqual([polish])
+    // the agent reads the day and the time, and both languages stay apart
+    expect(c.heard()[0]).toContain('Anna Nowak (anna@hill.test) proposes another time, Thursday 2027-01-14, 10:00 to 11:30 (Europe/Berlin). Nobody has agreed to it yet.')
     expect(c.heard()[1]).toContain('- "text" is in German. Write it in Polish.')
   })
 

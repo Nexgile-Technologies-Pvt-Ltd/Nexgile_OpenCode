@@ -18,6 +18,7 @@ const LOOKS_INTO_IT: Readonly<Record<string, string>> = {
   'google/mail.ts': 'mails and their files as base64 in JSON',
   'microsoft/excel-cells.ts': 'cells as JSON',
   'microsoft/excel-tables.ts': 'cells as JSON',
+  'microsoft/invitations.ts': 'the day, the time and the place of an invitation stand beside the text of its mail',
   'microsoft/mail-came.ts': 'a mail as JSON',
   'microsoft/mail-care.ts': 'a mail as JSON',
   'microsoft/mail.ts': 'a mail as JSON, and the files in it, of which a mail has 25 MB',

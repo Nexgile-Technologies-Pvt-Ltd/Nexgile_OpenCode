@@ -3,7 +3,7 @@ import { isSmallPicture } from '@nexgile/agent-spec/page-looks'
 import PostalMime, { type Address } from 'postal-mime'
 import { AttachedNames } from './attached-names.ts'
 import { type FileBytes, partOf, viewOf, wholeOf } from './bytes.ts'
-import { type Meeting, type Time, timeInWords } from './calendar.ts'
+import { answerOfClass, type Meeting, type Time, timeInWords } from './calendar.ts'
 import { codePage } from './code-pages.ts'
 import { decodeText } from './encoding.ts'
 import { hasStream } from './file-kind.ts'
@@ -207,18 +207,20 @@ async function readMsg(file: FileBytes): Promise<Message & { hasOwnText: boolean
   const parts = new Map<MsgFile, MsgPart>()
   for (const file of given) parts.set(file, objects.has(file) ? await partOfObject(file, reader, parts.size) : partOfFile(file, reader))
   const files = given.filter((file) => (places.get(file) ?? NOWHERE) !== NOWHERE).sort((a, b) => places.get(a)! - places.get(b)!).map((file) => placedFile(parts.get(file)!))
+  const from: Person[] = mail.senderName || mail.senderEmail || mail.senderSmtpAddress ? [{ name: mail.senderName, address: mail.senderSmtpAddress ?? mail.senderEmail }] : []
+  const answer = answerOfClass(kind, from)
   const ofRich = (): string | null => (mail.compressedRtf && !(stale.has(mail) && text) ? pageOfRich({ packed: mail.compressedRtf, text, files }) : null)
   return {
     subject: mail.subject ?? '',
     date: date && !Number.isNaN(date.getTime()) ? date : null,
-    from: mail.senderName || mail.senderEmail || mail.senderSmtpAddress ? [{ name: mail.senderName, address: mail.senderSmtpAddress ?? mail.senderEmail }] : [],
+    from,
     to: recipients('to'),
     cc: recipients('cc'),
     html: mail.bodyHtml ?? (mail.html ? pageText(mail.html, page) : ofRich()),
     text,
     // Outlook hides the pictures of the text from the list of the files
     attachments: [...parts.values()].filter((part) => !part.isHidden || OF_PICTURE.test(part.name)),
-    meeting: start ? { title: '', when: timeInWords(start, timeOf(mail.apptEndWhole)), where: mail.apptLocation ?? '', about: '', isCancelled: /\.canceled$/i.test(kind) } : null,
+    meeting: start || answer !== '' ? { title: '', when: start ? timeInWords(start, timeOf(mail.apptEndWhole)) : '', where: mail.apptLocation ?? '', about: '', answer, isCancelled: /\.canceled$/i.test(kind) } : null,
     isEncrypted: false,
     hasOwnText: /^ipm\.note\.(?:secure|smime)/i.test(kind),
   }

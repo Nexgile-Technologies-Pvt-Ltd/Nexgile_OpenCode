@@ -21,6 +21,7 @@ import { isInCopy, noteInCopy } from '../in-copy.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { listed } from './common.ts'
 import { htmlWith, wordsWith } from '../texts/below.ts'
+import { invitationOf, isCalendar, MOST_OF_INVITATION } from '../texts/invitation.ts'
 import { letterOf, pageOf } from '../texts/letter.ts'
 import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { MailPictures, nameFor, placeIn } from '../texts/mail-pictures.ts'
@@ -147,7 +148,7 @@ async function bytesOf({ ask }: Asks, mail: string, { body }: Part, most: number
 }
 
 interface Content { written: Written; all: Piece[]; pictures: MailPictures<Piece> }
-async function contentOf(parts: Asks, mail: Mail): Promise<Content> {
+async function contentOf(parts: Asks & Pick<FunctionParts, 'zone'>, mail: Mail): Promise<Content> {
   const head = (part: Part, name: string): string | undefined => part.headers?.find((one) => one.name.toLowerCase() === name)?.value
   const pieces = new Map(filesIn(mail).map((part, at): [Part, Piece] => {
     const isInline = /^\s*inline/i.test(head(part, 'content-disposition') ?? '')
@@ -159,7 +160,8 @@ async function contentOf(parts: Asks, mail: Mail): Promise<Content> {
     type: part.mimeType ?? '', parts: part.mimeType === 'message/rfc822' ? [] : (part.parts ?? []), isText: /^text\/(?:plain|html)$/i.test(part.mimeType ?? '') && !isFile(part), picture: placeIn(pieces.get(part)),
   })
   const written = await writtenIn<Part>(mail.payload ?? {}, everyPart(mail.payload ?? {}), look, async (part) => textFrom(await bytesOf(parts, mail.id, part, 5 * MB), head(part, 'content-type')))
-  return { written: { ...written, pictureOf: pictures.nameOf }, all, pictures }
+  const calendars = everyPart(mail.payload ?? {}).filter((part) => isCalendar({ type: part.mimeType, name: part.filename }) && (part.body?.size ?? 0) <= MOST_OF_INVITATION)
+  return { written: { ...written, pictureOf: pictures.nameOf, invitation: await invitationOf(parts, calendars, async (part) => textFrom(await bytesOf(parts, mail.id, part, MOST_OF_INVITATION), head(part, 'content-type'))) }, all, pictures }
 }
 const nameIn = (mail: Mail): string => `The mail of ${instant(Number(mail.internalDate ?? 0))}`
 /** The text of a mail: in its parts, or in one piece as the older versions say it. */

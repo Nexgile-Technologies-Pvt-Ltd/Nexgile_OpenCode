@@ -4,6 +4,7 @@
  * program for them (FIL-2). This runs only in the process of `child.ts`.
  */
 import { convertText, type Converted, cut, type Cutting, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
+import { invitationIn, invitationInWords } from '@nexgile/agent-spec/invitations'
 import { type FileBytes, wholeOf } from '@nexgile/file-readers/bytes'
 import { isMessageType, isOldOfficeType, OFFICE_COMMAND, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
@@ -94,13 +95,19 @@ function daysOf({ bytes, contentType }: { bytes: FileBytes; contentType: string 
 const withDays = (days: OwnDays | undefined): { days?: OwnDays } => (days?.made === undefined && days?.changed === undefined ? {} : { days })
 
 function blocksOf(text: string, type: string): Converted {
-  if (type === 'text/plain') return convertText(text, 'text')
+  if (type === 'text/plain') return ofCalendar(text, convertText(text, 'text'))
   // the text says that something is struck out by itself
   const read = convertText(text.replaceAll('~~ (removed)', '~~'), 'markdown')
   if (type === 'text/markdown' || read.kind !== 'text') return read
   const plain = hasSigns(type) ? plainText : (words: string) => words
   // the lines are those of the converted text, which nobody sees who opens the file
   return { ...read, blocks: read.blocks.map(({ line: _, ...block }) => ({ ...block, text: plain(block.text) })), ...(read.tables && { tables: read.tables.map(plain) }) }
+}
+
+/** An invitation that lies there as a file is a text for programs: what it says stands in words in front of it. A whole calendar stays as it is. */
+function ofCalendar(text: string, read: Converted): Converted {
+  const one = read.kind === 'text' && /^\uFEFF?\s*BEGIN:VCALENDAR/i.test(text) ? invitationIn(text) : null
+  return one && read.kind === 'text' ? { ...read, blocks: [{ text: invitationInWords(one, { in: 'file' }) }, ...read.blocks] } : read
 }
 
 function told(read: Converted, noticed: readonly Noticed[], holds: AboutFile['holds'], cutting: Cutting | undefined, beside: BesidePages[]): WholeFile {

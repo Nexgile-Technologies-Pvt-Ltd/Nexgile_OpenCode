@@ -20,14 +20,18 @@ import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import { type Addressed, hasCopy, isInCopy, noteInCopy } from '../in-copy.ts'
 import { filesAt, type Piece, withAll } from '../mail-files.ts'
 import { htmlWith, wordsWith } from '../texts/below.ts'
+import { invitationOf, isCalendar, MOST_OF_INVITATION } from '../texts/invitation.ts'
 import { letterOf } from '../texts/letter.ts'
 import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { MailPictures, nameFor, namesPictures, placeIn } from '../texts/mail-pictures.ts'
 import { everyPart, type MimePart, partsOf, textFrom } from '../texts/mime.ts'
 import { boxOf, listed, quoted, sentInParts, timeOf } from './common.ts'
+import { invitationOfMail } from './invitations.ts'
 
 export interface Somebody { emailAddress?: { name?: string; address?: string } }
 export interface Mail {
+  /** Graph says it only of a mail that is more than one, such as an invitation. */
+  '@odata.type'?: string
   id: string
   conversationId?: string
   subject?: string | null
@@ -235,7 +239,7 @@ const isText_ = ({ type, name }: MimePart): boolean => name === null && (type ==
 
 /** What a mail holds. A signed one comes from Graph as one file, with the text and the files in it. */
 interface Content { written: Written; all: Piece[]; pictures: MailPictures<Piece> }
-export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box: Box, mail: Mail, attached: readonly Attached[]): Promise<Content> {
+export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note' | 'zone'>, box: Box, mail: Mail, attached: readonly Attached[]): Promise<Content> {
   const [first] = attached.filter((one) => one.isInline !== true)
   if (first && isSealed(first)) parts.note(`The mail of ${timeOf(mail.receivedDateTime)} is encrypted. Only the mail program of whoever got it can read it.`)
   if (first && isSigned(first)) {
@@ -247,7 +251,8 @@ export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box:
     const all = [...pieces.values()]
     const pictures = new MailPictures(all)
     const look = (one: MimePart) => ({ type: one.type, parts: one.parts, isText: isText_(one), picture: placeIn(pieces.get(one)) })
-    return { written: { ...(await writtenIn(whole, every, look, (one) => textFrom(one.bytes, one.line))), pictureOf: pictures.nameOf }, all, pictures }
+    const invitation = await invitationOf(parts, every.filter((one) => isCalendar(one) && one.bytes.length <= MOST_OF_INVITATION), async (one) => textFrom(one.bytes, one.line))
+    return { written: { ...(await writtenIn(whole, every, look, (one) => textFrom(one.bytes, one.line))), pictureOf: pictures.nameOf, invitation }, all, pictures }
   }
   const { contentType = 'text', content = '' } = mail.body ?? {}
   const all = attached.map((one): Piece => {
@@ -261,7 +266,7 @@ export async function contentOf(parts: Pick<FunctionParts, 'ask' | 'note'>, box:
     }
   })
   const pictures = new MailPictures(all)
-  return { written: { ...(contentType.toLowerCase() === 'html' ? { plain: '', pages: [content] } : { plain: plain(content), pages: [] }), pictureOf: pictures.nameOf }, all, pictures }
+  return { written: { ...(contentType.toLowerCase() === 'html' ? { plain: '', pages: [content] } : { plain: plain(content), pages: [] }), pictureOf: pictures.nameOf, invitation: await invitationOfMail(parts, box, mail) }, all, pictures }
 }
 
 const nameIn = (mail: Mail): string => `The mail of ${timeOf(mail.receivedDateTime)}`
