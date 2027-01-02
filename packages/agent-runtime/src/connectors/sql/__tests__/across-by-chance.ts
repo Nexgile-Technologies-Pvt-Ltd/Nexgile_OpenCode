@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Askable, askableOf, checkQuestion, type CheckedQuestion, type MapEntries } from '@nexgile/agent-spec/asked'
 import type { BusinessObject } from '@nexgile/agent-spec/schema'
-import { answersOfOne, askThree, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, NUMBERS_TODAY, NumbersByChance, type OddKind, oddQuestion, pairsSeen, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
+import { answersOfOne, askThree, asShown, columnsKept, keptCompany, matchedCompany, type MatchedCompany, type MatchedKind, namingMap, NUMBERS_TODAY, NumbersByChance, type OddKind, oddQuestion, pairsSeen, rowsInFull, tablesInFull, THREE_ACROSS, THREE_MAP, THREE_MOVED_MAP, THREE_TODAY, threeSources, withMoves, withOddValues } from '@nexgile/data-across/bench'
 import { isAcross } from '@nexgile/data-across/numbers'
 import type { JsonObject, ToolConnector, ToolOutcome } from '../../../contracts/index.ts'
 import { columnIn, type FigureRow, endlessStatements, tableStatements } from '../../../testing/figures.ts'
@@ -87,7 +87,9 @@ class Company {
       const rows = given[id]!.map((row) => row.map((value, at) => (source.held ? source.held(own(value), named[at]![1]) : own(value))))
       company.rows[id] = rows
       const all = rows.map((row): FigureRow => Object.fromEntries(named.map(([name, { type }], at) => [name, type === 'boolean' && row[at] !== null ? row[at] === 'true' : row[at]!])))
-      Object.assign(object, await source.make(id, object.fields, all))
+      const made = await source.make(id, columnsKept(object.fields), all)
+      // what the map says of a field, and where its column lies
+      Object.assign(object, { ...made, fields: Object.fromEntries(named.map(([name, field]) => [name, { ...field, ...('column' in made.fields[name]! && { column: made.fields[name].column }) }])) })
     }
     return company
   }
@@ -118,15 +120,16 @@ async function forEach<T>(all: readonly T[], work: (one: T, at: number) => Promi
 }
 
 /** `open`: the sources of the CRM, the ERP and the support. `odd`: with values on which programs stumble. So many questions are asked for each of two people. */
-export function acrossByChance(title: string, open: Open, { kind = 'plain', isSmall = false, odd = null, matched }: { kind?: ChanceKind; isSmall?: boolean; odd?: OddKind | null; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind } = {}, questions = QUESTIONS): void {
+export function acrossByChance(title: string, open: Open, { kind = 'plain', isSmall = false, odd = null, matched, isKept = false }: { kind?: ChanceKind; isSmall?: boolean; odd?: OddKind | null; /** The sources have cents and thousands. */ isKept?: boolean; /** With customers who moved, and matches that know partners of some. */ matched?: MatchedKind } = {}, questions = QUESTIONS): void {
   describe(`questions by chance of an agent over ${title}`, () => {
     const known = matched ? matchedCompany(matched, threeSources(SEED + 4, 80), SEED) : null
-    const map: MapEntries = known?.map ?? structuredClone(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
+    const kept = isKept ? keptCompany(THREE_MAP, threeSources(SEED + 4, 80)) : null
+    const map: MapEntries = known?.map ?? kept?.map ?? structuredClone(kind === 'plain' ? THREE_MAP : kind === 'moved' ? THREE_MOVED_MAP : namingMap('crm'))
     let company: Company
     beforeAll(async () => {
       const plain = odd ? withOddValues(threeSources(SEED + 4, isSmall ? 6 : 80), SEED, { kind: odd }) : threeSources(SEED + 4, isSmall ? 6 : 80)
       const given = kind === 'plain' ? plain : withMoves(plain, SEED)
-      company = await Company.open(open, map, known?.rows ?? { ...given, person: given.contact! }, known?.matches)
+      company = await Company.open(open, map, known?.rows ?? kept?.rows ?? { ...given, person: given.contact! }, known?.matches)
     }, 300_000)
     afterAll(() => company?.close(), 60_000)
 
@@ -145,7 +148,7 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
         // nobody gets a pair out of a list that they may not see as a whole (docs/agents/matching.md), and the answer says so
         const isWhole = ({ from, to }: MatchedCompany['matches'][number]): boolean => [from, to].every(({ object }) => askable.tables.find(({ id }) => id === object)!.seen?.where === null)
         const open = known?.matches.filter(isWhole) ?? []
-        const right = await answersOfOne(found.map(({ question }) => question), askable.tables, rows, role, anyCapitals, known ? pairsSeen(known.pairs, open, askable.tables, rows, role) : {})
+        const right = await answersOfOne(found.map(({ question }) => question), kept ? tablesInFull(askable.tables) : askable.tables, kept ? rowsInFull(map, rows) : rows, role, anyCapitals, known ? pairsSeen(known.pairs, open, askable.tables, rows, role) : {})
         const wrong: unknown[] = []
         const refused = new Map<string, number>()
         let [several, unkept, byMatch] = [0, 0, 0]
@@ -165,7 +168,7 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
           // where capitals and accents stand in the order of a text, says the database, when one of them has all that the question needs (docs/agents/questions.md)
           const inOrder = question.order.length > 0 && !isOne
           const sorted = (lines: Lines): string[] => { const all = lines.map((line) => (isAny ? JSON.stringify(line).toLowerCase() : JSON.stringify(line))); return inOrder ? all : all.sort() }
-          const [got, wanted] = [sorted(linesOf(outcome)), sorted(one.rows)]
+          const [got, wanted] = [sorted(linesOf(outcome)), sorted(kept ? asShown(one.rows, question, askable.tables) : one.rows)]
           // of a list without an order that is longer than what may come back, each choice of lines is right
           const isOpen = one.more && !inOrder
           const first = got.findIndex((line, place) => line !== wanted[place])
@@ -182,16 +185,17 @@ export function acrossByChance(title: string, open: Open, { kind = 'plain', isSm
 }
 
 /** Numbers of the map, each held against a count by hand. `ignoresCase`: `Open` and `open` are one word in one of the sources. */
-export function numbersByChance(title: string, open: Open, { ignoresCase = false }: { ignoresCase?: boolean } = {}, count = NUMBERS): void {
+export function numbersByChance(title: string, open: Open, { ignoresCase = false, isKept = false }: { ignoresCase?: boolean; /** The sources have cents and thousands, and the smallest coins of each currency. */ isKept?: boolean } = {}, count = NUMBERS): void {
   describe(`numbers by chance of an agent over ${title}`, () => {
     const numbers = new NumbersByChance(SEED, count, ignoresCase)
     let company: Company
-    beforeAll(async () => { company = await Company.open(open, numbers.map(), numbers.rows) }, 300_000)
+    const { map, rows } = isKept ? keptCompany(numbers.map(), numbers.rows, { isPlain: true }) : { map: numbers.map(), rows: numbers.rows }
+    beforeAll(async () => { company = await Company.open(open, map, rows) }, 300_000)
     afterAll(() => company?.close(), 60_000)
 
     test('each is what somebody counts by hand', async () => {
       const askable = company.askable('boss')
-      const asked = numbers.questions(company.rows)
+      const asked = numbers.questions(isKept ? rowsInFull(map, company.rows) : company.rows)
       await forEach(asked, async (one) => {
         const checked = checkQuestion(one.text, askable, { today: NUMBERS_TODAY, limit: LIMIT })
         if (!checked.ok) return numbers.hold(one, { why: checked.problems.map(({ message }) => message).join(' ') })

@@ -3,4 +3,6 @@ import { postgresShop } from './by-chance.ts'
 import { numberTests } from './numbers-by-chance.ts'
 
 const NUMBERS = Number(process.env.TEST_CHANCE_QUESTIONS ?? 30)
-numberTests('three PostgreSQL', async () => ({ crm: await postgresShop(), support: await postgresShop(), close: async () => undefined }), NUMBERS)
+const three = async () => ({ crm: await postgresShop(), support: await postgresShop(), close: async () => undefined })
+numberTests('three PostgreSQL', three, NUMBERS)
+numberTests('three PostgreSQL, with cents and thousands', three, NUMBERS, { isKept: true })

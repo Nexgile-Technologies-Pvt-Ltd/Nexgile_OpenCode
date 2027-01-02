@@ -26,9 +26,11 @@ acrossByChance('oracle and a PostgreSQL, with strange values', besidePostgres(op
 acrossByChance('oracle and a PostgreSQL, with amounts of 14 digits', besidePostgres(openAsked), { odd: 'large' })
 acrossByChance('oracle and a PostgreSQL, with strange days', besidePostgres(openAsked), { odd: 'days' })
 acrossByChance('oracle and a PostgreSQL, with wide numbers', besidePostgres(openAsked), { odd: 'wide' })
+acrossByChance('oracle and a PostgreSQL, with cents and thousands', besidePostgres(openAsked), { isKept: true })
 acrossByChance('oracle and a PostgreSQL, with customers whom only a match knows', besidePostgres(openAsked), { matched: 'erp' })
 acrossByChance('oracle and a PostgreSQL, with customers who have an old and a new number', besidePostgres(openAsked), { kind: 'moved' })
 numbersByChance('oracle and a PostgreSQL', besidePostgres(openAsked))
+numbersByChance('oracle and a PostgreSQL, with cents and thousands', besidePostgres(openAsked), { isKept: true })
 sourceChangesTests('Oracle', changesOn('oracle'))
 systemTests(
   {
