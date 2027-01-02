@@ -23,6 +23,7 @@ import { countsFirstDay, evidenceOf, type Evidence, saidOfRate, saysCurrency, sa
 import { happenedIn, saysItsDay } from './happened.ts'
 import { signedBy, termsIn, type Term } from './money.ts'
 import { leavesOutIn, speaksOf } from './left-out.ts'
+import { singular, wordsOf } from '../../from-sql/names.ts'
 import { calledIn, isQuantity, namesMoney, saysNothingAddedUp } from './names.ts'
 import { isOfLast, longAgoIn, saidBeside, speaksOfNone } from './nothing.ts'
 import { countedBy, onlyKey, onlyKeyOfHistory, thingsFrom } from './homes.ts'
@@ -91,6 +92,9 @@ export interface ReadingWith {
 }
 
 const MOST_NUMBERS = 80
+/** Its words, in whatever order they stand. */
+const inAnyOrder = (title: string): string => wordsOf(title).map(singular).filter((word) => word !== 'of' && word !== 'the').toSorted().join(' ')
+const isOneName = (a: string, b: string): boolean => calledIn(a, null).name === calledIn(b, null).name || inAnyOrder(a) === inAnyOrder(b)
 const MOST_PROBLEMS = 2
 /** Things to which a table leads and that are tried for a number. */
 const MOST_HOMES = 5
@@ -150,8 +154,8 @@ export function readNumbers(json: Record<string, unknown>, { given, data, found,
         // counted the same way is the same number, whatever it is called
         const twin = [...taken.values()].find((one) => one.limit === null && number.limit === null && isSame(one.measure, number.measure))
         if (twin) { if (!twin.also.includes(number.title) && twin.title !== number.title) twin.also.push(number.title); continue }
-        // the first one stands: a model that says one name twice has no second number
-        if ([...taken.values()].some((one) => calledIn(one.title, null).name === calledIn(number.title, null).name)) continue
+        // the first one stands: a model that says one name twice has no second number, also as "Overdue amount" and "Amount overdue"
+        if ([...taken.values()].some((one) => isOneName(one.title, number.title))) continue
         taken.set(id, number)
         result.numbers.push(number)
         // the next one over the same table goes over that thing too

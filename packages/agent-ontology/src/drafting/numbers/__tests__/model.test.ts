@@ -602,6 +602,9 @@ describe('what code takes of the answer', () => {
     const { numbers, problems } = read([{ name: 'a', title: 'Lessons' }, { name: 'b', title: 'All lessons' }, { name: 'c', title: 'Number of lessons', where: 'state != "C"' }, { name: 'd', title: 'Lessons', where: 'state == "C"' }])
     expect(numbers.map(({ id, title, also }) => [id, title, also])).toEqual([['a', 'Lessons', ['All lessons']], ['c', 'Number of lessons', []]])
     expect(problems).toEqual([])
+    // nobody knows which of them is which when both stand in one list
+    const turned = read([{ name: 'fee', title: 'Lesson minutes', formula: 'sum(minutes)' }, { name: 'left', title: 'Minutes of the lesson', formula: 'sum(minutes)', where: 'state != "C"' }])
+    expect([turned.numbers.map(({ title }) => title), turned.problems]).toEqual([['Lesson minutes'], []])
   })
   test('a number of others comes after them, and two that are made of each other are none', () => {
     const { numbers, problems } = read([{ name: 'share', title: 'Lessons for each pupil', formula: 'lessons / all_pupils' }, { name: 'lessons', title: 'Lessons', day: 'held_on' }, { name: 'all_pupils', title: 'Pupils', over: 'pupil' }, { name: 'x', title: 'Left', formula: '2 * y' }, { name: 'y', title: 'Right', formula: '2 * x' }])

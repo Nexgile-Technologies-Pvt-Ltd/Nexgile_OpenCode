@@ -107,7 +107,8 @@ export function ProposalsCard({ proposals, byKey, names, open, sure, minutes, hi
 /** "Contract is signed by Customer", or the name with what it is. */
 export function saidOf(entry: GraphEntry, byKey: ReadonlyMap<string, GraphEntry>): { from: string; word: string; to: string } | null {
   const [from, to] = entry.kind === 'link' ? [byKey.get(entry.from ?? ''), byKey.get(entry.to ?? '')] : []
-  return from && to ? { from: nameOf(from), word: nameOf(entry), to: nameOf(to) } : null
+  // one that a program found is called "Contract → Customer" and has no word of its own
+  return from && to && !nameOf(entry).includes(' → ') ? { from: nameOf(from), word: nameOf(entry), to: nameOf(to) } : null
 }
 /** In one line: what was counted for it, or which paper says it, or where it stands. */
 function restsOn(t: TFunction, entry: GraphEntry, names: Names | undefined): string {

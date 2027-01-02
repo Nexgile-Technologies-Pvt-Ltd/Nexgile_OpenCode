@@ -53,3 +53,10 @@ test('a new name of an end is there at once, also for somebody who sees only wha
   await m.decide('object/contact', { decision: 'approve', seen: entry.digest, revision: entry.revision })
   expect(await links(m.viewer)).toEqual([['contact-customer', 'belongs to', { ...CONTACT, from: 'People' }]])
 })
+
+test('a link that a program found is called by its two ends already, and they stand there once', async () => {
+  await m.addApproved('link/contact-customer-found', { title: 'People → Customer', from: { object: 'contact', fields: ['customer'] }, to: { thing: 'customer' }, source: from('crm') }, m.owner)
+  expect((await links()).find(([id]) => id === 'contact-customer-found')).toEqual(['contact-customer-found', 'People → Customer', undefined])
+  const { uses } = CompanyMapUses.parse(await get('/uses?entries=object%2Fcontact'))
+  expect(uses.map(({ title }) => title)).toContain('People → Customer')
+})
