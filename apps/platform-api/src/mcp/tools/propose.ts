@@ -159,7 +159,7 @@ import { pathInProject } from '../../specs/folders/for-agent.ts'
 import { readFolders } from '../../specs/folders/store.ts'
 import { FOLDERS_FLAG } from '../../specs/folders/service.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
-import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
+import { isReadOnly, SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
 import { designLinkProblems, designLinksNote, REFUSED_AGAIN, REPLACES, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
@@ -211,6 +211,8 @@ export interface TurnPlace {
 export async function turnPlace(deps: McpToolDeps, ctx: McpToolContext, name: string): Promise<TurnPlace> {
   const place = await chatPlace(deps, ctx, name, 'Proposals belong to an answer of Ask the agent: only the chat can make them.')
   await checkTurnWrite(deps, ctx, { orgId: place.org.id, projectId: place.projectId })
+  // RPL-9: asked here, since a tool that writes for its own run alone asks for no right of its person
+  if (await inOrg(deps, ctx, place.org, name, (tx) => isReadOnly(tx, place.projectId))) throw new SpecsForbidden('document.suggest', 'read_only')
   return place
 }
 
