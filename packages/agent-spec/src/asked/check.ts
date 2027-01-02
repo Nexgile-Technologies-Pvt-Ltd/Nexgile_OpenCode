@@ -19,6 +19,7 @@ import { checkBeside, checkNumbers, insideAll } from './numbers.ts'
 import { fieldAt, type OverLines, overLinesOf, splitOff } from './over-lines.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, inUnits, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
 import { aboutYear } from './business-year.ts'
+import { askedByLines, handedOver } from './own-words.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
@@ -194,6 +195,18 @@ const bare = (expr: unknown): string => JSON.stringify(expr, (key, value: unknow
 const isSame = (a: unknown, b: unknown): boolean => bare(a) === bare(b)
 
 export function checkQuestion(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
+  const found = checkAsked(text, askable, options)
+  if (found.ok) return found
+  return { ok: false, problems: found.problems.map((problem) => {
+    const handed = handedOver.get(problem)
+    const parsed = parseQuery(text, { mayChoose: askable.isAcross === true, mayWorkOn: options.overLines !== undefined })
+    const whole = handed !== undefined && parsed.ok ? askedByLines(text, parsed.query, handed) : null
+    // only what can be asked is handed over
+    if (handed === undefined || whole === null || !checkAsked(whole, askable, options).ok) return problem
+    return { ...problem, message: `${problem.message.slice(0, -handed.tail.length)}${whole}${handed.ends}${handed.day !== null && whole.includes(handed.day) ? '' : handed.time}` }
+  }) }
+}
+function checkAsked(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
   if (options.overLines === undefined) return checkLines(text, parseQuery(text, { mayChoose: askable.isAcross === true }), askable, options)
   const parsed = parseQuery(text, { mayChoose: askable.isAcross === true, mayWorkOn: true })
   const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null

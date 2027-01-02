@@ -44,6 +44,8 @@ export function insideOfSpan(expr: AskedExpr, part: string): AskedExpr | 'own da
   const longest = LONGEST[part]
   return unit === null || longest === undefined || !SPANS.includes(unit) || SPANS.indexOf(unit) > SPANS.indexOf(longest) ? null : (of ?? 'own day')
 }
+/** `date_trunc('month')`, of the day by which a number counts. */
+export const isOwnSpan = (expr: AskedExpr): expr is Extract<AskedExpr, { kind: 'call' }> => expr.kind === 'call' && TRUNCS.has(expr.name) && expr.args.length === 1 && unitIn(expr.args[0]) !== null
 /** The last one of each: a comparison with a number that is none of them finds nothing, or everything. */
 const LAST_PART: Readonly<Record<string, number>> = { quarter_of: 4, month_of: 12, day_of: 31, weekday_of: 7 }
 const WEEKDAYS = 'weekday(…) counts from Monday, which is 1, to Sunday, which is 7'

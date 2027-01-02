@@ -10,8 +10,8 @@ import type { AskableTable } from './askable.ts'
 import { isKeptInCents } from './cents.ts'
 import { placeOf } from './things.ts'
 
-/** `sum`: the formula with the amount of a line in place of the one of the whole. `where`, `day`: its rows, and the column of their days. `steps`: what its rules look at, each with the link that leads there. */
-export interface ByLines { sum: string; where: string | null; day: string | null; steps: Step[] }
+/** `sum`: the formula with the amount of a line in place of the one of the whole, and with a condition more for each of its sums. `where`, `day`: its rows, and the column of their days. `steps`: what its rules look at, each with the link that leads there. */
+export interface ByLines { sum: (only: string | null) => string; where: string | null; day: string | null; steps: Step[] }
 
 const SIGNS = { '==': '=', '!=': '<>', '<': '<', '<=': '<=', '>': '>', '>=': '>=' } as const
 /** These have the same name in a question. */
@@ -44,20 +44,20 @@ export function byLines(number: AcrossNumber, tables: readonly AskableTable[], {
     return isMoney(name, whole) && isMoney(amount!, ofLine) && isKeptInCents(name, whole) === isKeptInCents(amount!, ofLine) && !differByTax(whole, ofLine)
   }
   /** `amounts`: inside of a sum, where the amount of the whole becomes the one of its line. */
-  const written = (expr: Expr, amounts: string[] | null, isInside = true): string => {
+  const written = (expr: Expr, amounts: string[] | null, isInside = true, more: string | null = null): string => {
     const both = (left: Expr, op: string, right: Expr): string => {
-      const text = [left, right].map((one) => written(one, amounts, expr.kind !== 'logic' || one.kind !== 'compare')).join(` ${op} `)
+      const text = [left, right].map((one) => written(one, amounts, expr.kind !== 'logic' || one.kind !== 'compare', more)).join(` ${op} `)
       return isInside ? `(${text})` : text
     }
     switch (expr.kind) {
       case 'literal': return expr.type === 'boolean' ? String(expr.value).toUpperCase() : expr.type === 'whole' || expr.type === 'decimal' ? expr.value : `'${expr.value.replaceAll("'", "''")}'`
-      case 'not': return `NOT ${written(expr.of, amounts)}`
-      case 'minus': return `-${written(expr.of, amounts)}`
+      case 'not': return `NOT ${written(expr.of, amounts, true, more)}`
+      case 'minus': return `-${written(expr.of, amounts, true, more)}`
       case 'compare': return both(expr.left, SIGNS[expr.op], expr.right)
       case 'math': return both(expr.left, expr.op, expr.right)
       case 'logic': return both(expr.left, expr.op.toUpperCase(), expr.right)
       case 'call': {
-        const args = expr.args.map((one) => written(one, amounts, false))
+        const args = expr.args.map((one) => written(one, amounts, false, more))
         if (expr.name === 'one_of') return `${args[0]!} IN (${args.slice(1).join(', ')})`
         if (!SAME.has(expr.name)) throw new NotInQuery()
         return `${expr.name}(${args.join(', ')})`
@@ -65,25 +65,30 @@ export function byLines(number: AcrossNumber, tables: readonly AskableTable[], {
       case 'reference': {
         const [object, field] = expr.reference.root === 'row' ? expr.reference.path : []
         if (object === undefined || field === undefined) throw new NotInQuery()
-        if (object === part.name) return sumOf(part.calls[Number(field)]!)
+        if (object === part.name) return sumOf(part.calls[Number(field)]!, more)
         if (amounts !== null && isAmount(object, field)) { amounts.push(field); return `${line.name}.${amount!}` }
         return columnOf(object, field)
       }
     }
   }
-  const sumOf = ({ args: [added, only] }: Extract<Expr, { kind: 'call' }>): string => {
+  const sumOf = ({ args: [added, only] }: Extract<Expr, { kind: 'call' }>, more: string | null): string => {
     // (whoever asks for it has looked that it is made of sums, or is how many there are)
-    if (added === undefined) return `count(DISTINCT ${line.name}.${count!})`
+    const rows = [...(only === undefined ? [] : [written(only, null, only.kind === 'logic' && only.op === 'or')]), ...(more === null ? [] : [more])].join(' AND ')
+    const behind = rows === '' ? '' : ` FILTER (WHERE ${rows})`
+    if (added === undefined) return `count(DISTINCT ${line.name}.${count!})${behind}`
     const amounts: string[] = []
     const text = written(added, amounts, false)
     // a line has one amount: in place of two of the whole it would count twice, and a sum without any is none of money
     if (amounts.length !== 1) throw new NotInQuery()
-    return `sum(${text})${only === undefined ? '' : ` FILTER (WHERE ${written(only, null, false)})`}`
+    return `sum(${text})${behind}`
   }
   // `a = 1 OR b = 2` beside another condition keeps its brackets
   const rulesOf = (expr: Expr): string => (expr.kind === 'logic' && expr.op === 'and' ? `${rulesOf(expr.left)} AND ${rulesOf(expr.right)}` : written(expr, null, expr.kind !== 'compare'))
   try {
-    return { sum: written(number.values[0]!.formula, null, false), where: part.where === null ? null : rulesOf(part.where), day: part.day === null ? null : columnOf(part.day.object, part.day.field), steps }
+    const sum = (only: string | null): string => written(number.values[0]!.formula, null, false, only)
+    // what cannot be written is found here, and not when somebody asks for it
+    sum(null)
+    return { sum, where: part.where === null ? null : rulesOf(part.where), day: part.day === null ? null : columnOf(part.day.object, part.day.field), steps }
   } catch (error) {
     if (error instanceof NotInQuery) return null
     throw error
