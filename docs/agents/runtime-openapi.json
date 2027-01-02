@@ -27717,7 +27717,7 @@
           "200": {
             "description": "An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).",
             "content": {
-              "application/a2a+json": {
+              "application/json": {
                 "schema": {}
               },
               "text/event-stream": {
@@ -276402,7 +276402,7 @@
           "200": {
             "description": "An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).",
             "content": {
-              "application/a2a+json": {
+              "application/json": {
                 "schema": {}
               },
               "text/event-stream": {
