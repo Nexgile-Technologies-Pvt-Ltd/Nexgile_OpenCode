@@ -4,9 +4,11 @@
  */
 import { type Expr, parseExpression, type Reference } from '../expr/index.ts'
 import type { Place, PlaceCheck } from '../places/index.ts'
-import { type Action, type Agent, agentOfStep, type DataSchema, filePath, type ProblemPath, type Workflow } from '../schema/index.ts'
+import { compareDecimals } from '../schema/data.ts'
+import { type Action, type AddedUp, addedUpIn, type Agent, agentOfStep, type DataSchema, DECIMAL_PATTERN, filePath, limitsOf, needsApproval, type ProblemPath, type Workflow } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known, PlacedStep } from './known.ts'
+import type { Writes } from './writes.ts'
 
 /** What compares a text with others, and is true when it fits. */
 const FITS: ReadonlySet<string> = new Set(['contains', 'starts_with', 'ends_with', 'matches', 'one_of'])
@@ -26,6 +28,73 @@ export function checkApprovals(known: Known, add: Add): void {
       message: `A person is asked about "${action.id}" only when ${listed(fields, 3)} ${fields.length === 1 ? 'has' : 'have'} certain words in ${fields.length === 1 ? 'it' : 'them'}, and ${who} writes ${fields.length === 1 ? 'it' : 'them'} freely. The same in other letters or other words goes past the approval.`,
       fix: `Name the possible values of "${field}" with "enum" in "input". Or turn the condition around ${HERE}, so that each word that you do not know leads to a person: \${input.${field}} != "…". Or write "when: always".`,
     })
+  }
+}
+
+/** An amount from which on a person is asked, for each action alone. And actions that are added up with each other by their name, and cannot be. */
+export function checkParts(known: Known, add: Add, writes: Pick<Writes, 'isSameForCases'>): void {
+  const first = new Map<string, { id: string; parts: AddedUp }>()
+  for (const { id, approval } of Object.values(known.pkg.actions)) {
+    const parts = addedUpIn(approval)
+    if (parts?.name === undefined) continue
+    const other = first.get(parts.name)
+    if (!other) first.set(parts.name, { id, parts })
+    else if (other.parts.currency !== parts.currency || other.parts.same.length !== parts.same.length) {
+      const isMoney = other.parts.currency !== parts.currency
+      const said = (one: AddedUp) => (isMoney ? (one.currency ?? 'pieces') : `${one.same.length} ${one.same.length === 1 ? 'value' : 'values'} in "same"`)
+      add({
+        code: 'PARTS_DO_NOT_MEET', file: filePath('actions', id), path: ['approval', 'in_parts', isMoney ? 'currency' : 'same'],
+        message: `"${id}" and "${other.id}" are added up as "${parts.name}", and one has ${said(parts)}, the other ${said(other.parts)}. So each of them has a sum of its own.`,
+        fix: isMoney ? 'Count both in the same currency, or give them different names: nothing is converted.' : 'Write the same values into "same" of both, in the same order, such as the number of the customer alone.',
+      })
+    }
+  }
+  for (const action of Object.values(known.pkg.actions)) {
+    const { approval } = action
+    if (!needsApproval(approval) || approval.when === 'always' || approval.in_parts) continue
+    const read = parseExpression(approval.when)
+    const from = read.ok ? largeIn(read.expr, true, action) : undefined
+    // what a limit refuses needs no person: more than that never goes out, in whatever parts
+    if (!from || writes.isSameForCases(action.id) || isOnceForEach(known, action) || limitsOf(action).some((limit) => 'sum_of' in limit && limit.per !== 'case' && limit.currency === from.currency && compareDecimals(limit.max, from.least) <= 0)) continue
+    add({
+      code: 'APPROVAL_IN_PARTS', file: filePath('actions', action.id), path: ['approval'],
+      message: `A person is asked about "${action.id}" when "${from.field}" is large (${from.least} ${from.currency}), and each one is looked at alone. Several smaller ones for the same customer go out, and nobody is asked.`,
+      fix: `Write beside "when" ${HERE} what is added up: in_parts: { sum_of: "\${input.${from.field}}", currency: ${from.currency}, over: "${from.least}", within: 30d, same: ["\${input.customerId}"] }. "same" names the field that says for whom it is. When several small ones are fine, write in_parts: { over: none, reason: "..." } with the true reason.`,
+    })
+  }
+}
+
+/**
+ * One refund for one invoice, in whatever case: the key is what the thing itself is found by, and nothing more. So nothing of one thing goes out in parts.
+ * With the case in the key, each letter of a customer pays the same invoice once more.
+ */
+function isOnceForEach({ pkg }: Known, action: Action): boolean {
+  const { object, key, check } = action
+  const read = typeof check === 'object' && 'read' in check ? pkg.reads[check.read] : undefined
+  if (!read || (read.object !== undefined && read.object !== object)) return false
+  const passed = 'with' in check && check.with ? Object.values(check.with) : Object.keys(action.input.properties ?? {}).filter((name) => fieldAt(read.input, [name])).map((name) => `\${input.${name}}`)
+  // a check that asks for nothing has a finding of its own
+  return key.every((template) => /^\$\{input\.[^.}]+\}$/.test(template) && (passed.length === 0 || passed.includes(template)))
+}
+
+/** The field with the money that leads to a person when it is large, and from where on. `asks`: where it is true, somebody is asked. */
+function largeIn(expr: Expr, asks: boolean, action: Action): { field: string; currency: string; least: string } | undefined {
+  switch (expr.kind) {
+    case 'not': return largeIn(expr.of, !asks, action)
+    case 'logic': return largeIn(expr.left, asks, action) ?? largeIn(expr.right, asks, action)
+    case 'compare': {
+      const isMore = expr.op === '>' || expr.op === '>='
+      if (!isMore && expr.op !== '<' && expr.op !== '<=') return undefined
+      const [large, small] = isMore === asks ? [expr.left, expr.right] : [expr.right, expr.left]
+      const amount = large.kind === 'call' && large.name === 'decimal' && large.args[0] ? large.args[0] : large
+      if (amount.kind !== 'reference' || amount.reference.root !== 'input' || small.kind !== 'literal') return undefined
+      const { path } = amount.reference
+      const schema = fieldAt(action.input, path)
+      const currency = schema && 'currency' in schema && typeof schema.currency === 'string' ? schema.currency : undefined
+      const least = String(small.value)
+      return currency !== undefined && DECIMAL_PATTERN.test(least) ? { field: path.join('.'), currency, least } : undefined
+    }
+    default: return undefined
   }
 }
 

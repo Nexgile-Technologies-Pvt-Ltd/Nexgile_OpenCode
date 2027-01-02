@@ -1,5 +1,5 @@
 /** What an agent may do, as facts of its package. The pages make sentences of them, in the language of the reader. */
-import { type Action, type Approval, connectionsOfRead, needsApproval, promptReadsOf, toolOf } from '@nexgile/agent-spec/schema'
+import { type Action, addedUpIn, type Approval, connectionsOfRead, durationMs, needsApproval, promptReadsOf, toolOf } from '@nexgile/agent-spec/schema'
 import { canEverAllow, policyHeads } from '@nexgile/agent-spec/policy'
 import type { AgentInUse, Named } from './in-use.ts'
 import type { ShownLimit, UsedLimits } from './limits.ts'
@@ -22,14 +22,26 @@ export interface ToolRight extends Named {
     /** The action that takes it back. */
     undo: Named | null
     /** Null: nobody has to say yes. `when`: `always`, or the condition of the package. */
-    approval: { when: string; by: string; people: number } | null
+    approval: { when: string; by: string; people: number; inParts: PartsInUse | null } | null
     limits: ShownLimit[]
     /** Why it has no limit. */
     noLimit: string | null
   } | null
 }
 
-const approvalOf = (approval: Approval) => (needsApproval(approval) ? { when: approval.when, by: approval.by, people: approval.people ?? 1 } : null)
+/** Small ones are added up, and a person is asked when they are more than `over` together. `same`: what belongs together, as the package has it. */
+interface PartsInUse {
+  over: string
+  currency: string | null
+  withinMs: number
+  same: string[]
+}
+
+const partsOf = (approval: Approval): PartsInUse | null => {
+  const parts = addedUpIn(approval)
+  return parts ? { over: parts.over, currency: parts.currency ?? null, withinMs: durationMs(parts.within)!, same: parts.same } : null
+}
+const approvalOf = (approval: Approval) => (needsApproval(approval) ? { when: approval.when, by: approval.by, people: approval.people ?? 1, inParts: partsOf(approval) } : null)
 const roleOf = (by: string): string => by.replace(/^role:/, '')
 
 export function rightsOf(one: AgentInUse, limits: UsedLimits, accounts: Readonly<Record<string, string>> | null): ToolRight[] {

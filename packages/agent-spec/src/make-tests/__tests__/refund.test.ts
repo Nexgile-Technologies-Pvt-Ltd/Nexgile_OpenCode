@@ -59,6 +59,15 @@ describe('the cases of the refund example', () => {
     expect(ofAction.filter(({ at }) => at !== '2027-01-15T12:00:00Z').map(({ at, expect: { state } }) => [at, state])).toEqual([['2026-12-31T12:00:00Z', 'failed'], ['2027-01-01T12:00:00Z', 'waiting']])
   })
 
+  test('where small ones are added up, the edge is the sum from which a person is asked: nothing went out before in such a test', async () => {
+    const action = pkg.actions['book-refund']!
+    const in_parts = { sum_of: '${input.amount}', currency: 'EUR', over: '300.00', within: '30d', same: ['${input.invoiceId}'] }
+    const [found] = await makeTests({ ...pkg, actions: { 'book-refund': { ...action, approval: { ...action.approval, in_parts } as Action['approval'] } } }, { only: ['action:book-refund'] })
+    const states = (value: string) => found!.tests.filter((one) => amount(value)(one) && one.input.invoiceId === 'INV-1' && one.at === '2027-01-15T12:00:00Z').map(({ expect: { state }, answers }) => [state, answers?.[0]?.answer ?? null])
+    expect(states('300.00')).toEqual([['done', null]])
+    expect(states('300.01')).toContainEqual(['waiting', null])
+    expect(states('499.99')).toContainEqual(['waiting', null])
+  })
   test('only a case in which the action happens has a start, and it is the one of a test by hand', () => {
     for (const { expect: { state }, start } of ofAction) expect(start).toEqual(state === 'done' ? pkg.tests['small-refund']!.start : undefined)
   })

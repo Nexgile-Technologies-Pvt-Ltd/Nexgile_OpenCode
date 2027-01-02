@@ -233,6 +233,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['action.limit.kind', { as: v.limit }],
   ['action.output', { as: v.fieldNames }],
   ['action.undo', { as: v.undo }],
+  ['approval.in_parts', { as: v.inParts }],
   ['approval.kind', { as: v.approval }],
   ['approval.own', { reason: true, other: ({ kind, before, after }) => (kind === 'added' && of(after, 'only') ? 'alone' : kind !== 'changed' || of(before, 'only') === of(after, 'only') ? null : of(after, 'only') ? 'alone' : 'together') }],
   ['approval.together', { as: v.together, reason: true, other: ({ kind, before, after }) => (kind === 'changed' && JSON.stringify(of(before, 'max_amount')) === JSON.stringify(of(after, 'max_amount')) ? 'reason' : null) }],

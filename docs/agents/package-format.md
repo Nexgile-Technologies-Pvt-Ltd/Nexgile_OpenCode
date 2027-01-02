@@ -1969,7 +1969,7 @@ output:
   required: [refundId]
 effect: final            # money that is gone does not come back by itself
 undo: null
-key: ["${run.caseId}", "${input.invoiceId}"]
+key: ["${input.invoiceId}"]
 key_sent_as: { header: Idempotency-Key }
 check: { read: get-refund, expect: "${output.status} == 'booked'" }
 limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
@@ -2109,6 +2109,15 @@ reason: The rule decides, and the amount is below 500 euros.
 | `stand_in` | yes | text | Who is asked when nobody decided before the deadline. |
 | `give_up` |  | text | After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes. |
 | `clock` |  | `working_days`, `working_hours` | Which part of the time counts for the times here: "working_days" leaves out the days on which nobody works in the area, and "working_hours" the nights too, so "16h" are two days of eight hours. Without it all of the time counts, also nights and weekends. |
+| `in_parts` |  | fields | A person is also asked when several small ones are a large one together. With "when", each action is looked at alone. |
+| `in_parts.over` | yes | `none` | Nothing is added up: several small ones are fine. |
+| `in_parts.reason` | yes | text | Why this was decided. A person reads it at the release. |
+| `in_parts.sum_of` | yes | text | What is added up of each one: "${input.amount}". |
+| `in_parts.currency` |  | text | The currency of this amount: EUR, USD. Leave it out for a number that is no money, such as pieces. |
+| `in_parts.over` | yes | text | A person is asked when it is more than this together, in quotes: "500.00". |
+| `in_parts.within` | yes | text | What went out without a yes in this time is added up, such as "30d". |
+| `in_parts.same` | yes | list: text | What belongs together: ["${input.customerId}"]. All actions with the same values here are added up, over all cases. When one of them is missing, a person is asked. |
+| `in_parts.name` |  | text | Actions of this package that have the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself. |
 | `own` |  | fields | A person may approve what they started themselves, for this reason. Not possible without this field. |
 | `own.reason` | yes | text | Why this was decided. A person reads it at the release. |
 | `own.only` |  | `true` | Nobody else is asked: only the person for whom the run works, when they have the role in "by". Nobody else sees what they want before the deadline. A run without such a person asks everybody in "by". |

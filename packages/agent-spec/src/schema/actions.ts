@@ -52,6 +52,33 @@ export type CountLimit = z.infer<typeof CountLimitSchema>
 export type NoLimit = z.infer<typeof NoLimitSchema>
 export type Limit = z.infer<typeof LimitSchema>
 
+/** So that somebody is asked for five small ones as for a large one: the sum of what went out without a yes, for the same customer. */
+const AddedUpSchema = z
+  .strictObject({
+    sum_of: ExpressionSchema.describe('What is added up of each one: "${input.amount}".'),
+    currency: CurrencySchema.describe('The currency of this amount: EUR, USD. Leave it out for a number that is no money, such as pieces.').optional(),
+    over: PositiveDecimalSchema.describe('A person is asked when it is more than this together, in quotes: "500.00".'),
+    within: DurationSchema.describe('What went out without a yes in this time is added up, such as "30d".'),
+    same: z
+      .array(TemplateSchema)
+      .min(1)
+      .max(PACKAGE_LIMITS.fieldsOfSame)
+      .describe('What belongs together: ["${input.customerId}"]. All actions with the same values here are added up, over all cases. When one of them is missing, a person is asked.'),
+    name: IdSchema.describe('Actions of this package that have the same name here are added up with each other, such as a refund and a voucher. Without it, each action by itself.').optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (durationMs(value.within)! < durationMs('1h')!) ctx.addIssue({ code: 'custom', message: 'This has to be an hour or longer. Whoever waits that long gets around it.', path: ['within'] })
+    if (durationMs(value.within)! > PACKAGE_LIMITS.addedUpDays * durationMs('1d')!) ctx.addIssue({ code: 'custom', message: `This is at most ${PACKAGE_LIMITS.addedUpDays} days.`, path: ['within'] })
+  })
+const NotAddedUpSchema = z.strictObject({ over: z.literal('none').describe('Nothing is added up: several small ones are fine.'), reason: ReasonSchema })
+export const InPartsSchema = z
+  .union([NotAddedUpSchema, AddedUpSchema], {
+    error: 'Say what is added up: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 30d, same: ["${input.customerId}"] }. When several small ones are fine, write { over: none, reason: "why" }.',
+  })
+  .meta({ id: 'InParts' })
+export type AddedUp = z.infer<typeof AddedUpSchema>
+export type InParts = z.infer<typeof InPartsSchema>
+
 export const NeededApprovalSchema = z
   .strictObject({
     when: ExpressionSchema.refine((value) => value !== 'never', { error: 'For "never" write only { when: never, reason: "why" }.' }).describe('"always", or an expression: "decimal(${input.amount}) > 500".'),
@@ -61,6 +88,7 @@ export const NeededApprovalSchema = z
     stand_in: RoleSchema.describe('Who is asked when nobody decided before the deadline.'),
     give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes.').optional(),
     clock: AnswerClockSchema.optional(),
+    in_parts: InPartsSchema.describe('A person is also asked when several small ones are a large one together. With "when", each action is looked at alone.').optional(),
     own: z
       .strictObject({
         reason: ReasonSchema,
@@ -82,6 +110,7 @@ export const NeededApprovalSchema = z
     mailForOutside(value, ctx)
     endBeforeDeadline(value, ctx)
     hoursOfWork(value, ctx)
+    if (value.when === 'always' && value.in_parts) ctx.addIssue({ code: 'custom', message: 'A person is asked every time already, so nothing has to be added up. Leave "in_parts" out.', path: ['in_parts'] })
     if (value.own?.only && value.people === 2) ctx.addIssue({ code: 'custom', message: 'One person cannot say yes twice. Leave out "people: 2", or "only" when somebody else has to say yes too.', path: ['own', 'only'] })
     if (value.stand_in === value.by) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be another role than the one in "by".', path: ['stand_in'] })
     if (value.give_up !== undefined && durationMs(value.give_up)! <= durationMs(value.deadline)!) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}), or the stand-in has no time.`, path: ['give_up'] })
@@ -178,6 +207,12 @@ export type Action = z.infer<typeof ActionSchema>
 export function limitsOf(action: Pick<Action, 'limit'>): (SumLimit | CountLimit)[] {
   if (Array.isArray(action.limit)) return action.limit
   return 'reason' in action.limit ? [] : [action.limit]
+}
+
+/** What is added up before this action goes out without a yes. Null: each one is looked at alone. */
+export function addedUpIn(approval: Approval): AddedUp | null {
+  const parts = needsApproval(approval) ? approval.in_parts : undefined
+  return parts === undefined || parts.over === 'none' ? null : (parts as AddedUp)
 }
 
 /** True when a person may have to approve this action. */

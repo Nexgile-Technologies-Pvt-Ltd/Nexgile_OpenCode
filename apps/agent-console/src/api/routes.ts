@@ -4282,6 +4282,12 @@ export interface ApiRoutes {
               when: string
               by: string
               people: number
+              inParts: {
+                over: string
+                currency: string | null
+                withinMs: number
+                same: Array<string>
+              } | null
             } | null
             limits: Array<{
               per: "hour" | "day" | "week" | "month" | "case"
@@ -31975,6 +31981,16 @@ export interface ApiRoutes {
         person: string | null
         at: string
       } | null
+      inParts: {
+        before: {
+          sum: string
+          count: number
+          since: string | null
+        } | null
+        over: string
+        currency: string | null
+        same: Array<string>
+      } | null
       because: string | null
       ownAllowed: string | null
       together: string | null
@@ -32614,6 +32630,16 @@ export interface ApiRoutes {
           person: string | null
           at: string
         } | null
+        inParts: {
+          before: {
+            sum: string
+            count: number
+            since: string | null
+          } | null
+          over: string
+          currency: string | null
+          same: Array<string>
+        } | null
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -33128,6 +33154,16 @@ export interface ApiRoutes {
           person: string | null
           at: string
         } | null
+        inParts: {
+          before: {
+            sum: string
+            count: number
+            since: string | null
+          } | null
+          over: string
+          currency: string | null
+          same: Array<string>
+        } | null
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -33639,6 +33675,16 @@ export interface ApiRoutes {
         takenBack: {
           person: string | null
           at: string
+        } | null
+        inParts: {
+          before: {
+            sum: string
+            count: number
+            since: string | null
+          } | null
+          over: string
+          currency: string | null
+          same: Array<string>
         } | null
         because: string | null
         ownAllowed: string | null

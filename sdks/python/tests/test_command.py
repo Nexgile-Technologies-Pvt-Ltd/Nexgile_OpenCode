@@ -89,7 +89,7 @@ def test_what_the_kit_refuses_leads_to_the_line_too(folder: Path, capsys: pytest
         ('money("0.20", "EUR")', "money(0.20, 'EUR')", "money(0.20, 'EUR')", "A float loses digits"),
         ("verdict.output.allowed, title", "verdict.output.allowed and True, title", "verdict.output.allowed and True", "all_of"),
         # the function of one line is right, and the kit refuses what it gives
-        ("key=lambda c: [c.run.case_id, c.input.invoiceId]", "key=lambda c: c.input.invoiceId", "book_refund = action(", "A key is a list"),
+        ("key=lambda c: [c.input.invoiceId]", "key=lambda c: c.input.invoiceId", "book_refund = action(", "A key is a list"),
     ]:
         assert before in given
         code.write_text(given.replace(before, after), "utf-8")

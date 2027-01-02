@@ -101,3 +101,52 @@ describe('a branch goes by what an agent has written', () => {
     expect(finding!.fix).toBe('Name the possible values of "reliable" with "enum" in "output" of agents/credit-expert.yaml: then the agent can write no other one.')
   })
 })
+
+describe('a large amount goes out in small parts', () => {
+  const REFUND = 'ontology/actions/book-refund.yaml'
+  const WARNING = `APPROVAL_IN_PARTS ${REFUND} approval`
+  const IN_PARTS = ', in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}"] }'
+  const key = (text: string) => swap(REFUND, 'key: ["${input.invoiceId}"]', `key: ${text}`)
+  /** Each case pays once. So several letters of one customer are several refunds of the same invoice. */
+  const inEachCase = key('["${run.caseId}", "${input.invoiceId}"]')
+  const END = 'stand_in: role:finance-head }'
+  const parts = (text: string) => swap(REFUND, END, END.replace(' }', `${text} }`))
+  const when = (condition: string) => swap(REFUND, 'when: "decimal(${input.amount}) > 500"', `when: ${JSON.stringify(condition)}`)
+  const limit = (text: string) => swap(REFUND, 'limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }', `limit: ${text}`)
+
+  for (const condition of [
+    'decimal(${input.amount}) > 500', '${input.amount} >= 500', '500 < ${input.amount}', '500.00 <= decimal(${input.amount})', 'not (${input.amount} <= 500)', 'not (500 >= ${input.amount})',
+    "${input.amount} > 500 or ${input.invoiceId} == 'inv-1'", "${input.invoiceId} != 'inv-1' and ${input.amount} > 500",
+  ]) {
+    test(`warns: ${condition}`, () => expect(codes('refund', inEachCase, when(condition))).toEqual([WARNING]))
+    test(`is quiet when they are added up: ${condition}`, () => expect(codes('refund', inEachCase, parts(IN_PARTS), when(condition))).toEqual([]))
+  }
+  for (const condition of ['${input.amount} < 5', "${input.invoiceId} != 'inv-1'", 'true', '${input.amount} == 500'])
+    test(`is quiet: ${condition}`, () => expect(codes('refund', inEachCase, when(condition))).toEqual([]))
+
+  test('is quiet when the package says why several small ones are fine', () =>
+    expect(codes('refund', inEachCase, parts(', in_parts: { over: none, reason: The bank adds them up. }'))).toEqual([]))
+  test('is quiet when a limit refuses more than that anyway, and not when that counts for each case, or something else', () => {
+    const upTo = (max: string, per: string) => limit(`{ sum_of: "\${input.amount}", currency: EUR, max: "${max}", per: ${per}, for: area }`)
+    expect(codes('refund', inEachCase, upTo('500.00', 'month'))).toEqual([])
+    expect(codes('refund', inEachCase, upTo('500.01', 'month'))).toEqual([WARNING])
+    expect(codes('refund', inEachCase, upTo('500.00', 'case'))).toEqual([WARNING])
+    expect(codes('refund', inEachCase, limit('{ count_of: actions, max: 1, per: day, for: area }'))).toEqual([WARNING])
+  })
+  test('is quiet when the same thing is done once at most: the key is what it is found by, and nothing more', () => {
+    expect(codes('refund')).toEqual([])
+    // what the check looks up is another thing: nobody can tell what there is one of
+    expect(codes('refund', swap('ontology/reads/get-refund.yaml', 'connection: ledgerly', 'object: letter\nconnection: ledgerly'))).toContain(WARNING)
+    // the refund of one amount, or of one letter: the next one for the same invoice is another refund
+    for (const other of ['["${run.caseId}", "${input.invoiceId}"]', '["${input.invoiceId}", "${input.amount}"]', '["${run.caseId}"]', '["lower(${input.invoiceId})"]']) expect(codes('refund', key(other))).toContain(WARNING)
+  })
+  test('the repair stands in the message, with the field, the currency and the amount of this package', () => {
+    const [finding] = found('refund', inEachCase)
+    expect(finding).toMatchObject({ severity: 'warning', fix: expect.stringContaining('in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500", within: 30d, same: ["${input.customerId}"] }') })
+  })
+  test('what stands in it is checked as every expression: another currency, a field that is not there', () => {
+    const other = (from: string, to: string) => codes('refund', inEachCase, parts(IN_PARTS.replace(from, to)))
+    expect(other('currency: EUR', 'currency: USD')).toEqual([expect.stringContaining('approval.in_parts.sum_of')])
+    expect(other('${input.invoiceId}', '${input.customerId}')).toEqual([expect.stringContaining('approval.in_parts.same[0]')])
+  })
+})

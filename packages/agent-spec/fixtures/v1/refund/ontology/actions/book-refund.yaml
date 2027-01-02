@@ -16,7 +16,7 @@ output:
   required: [refundId]
 effect: final            # money that is gone does not come back by itself
 undo: null
-key: ["${run.caseId}", "${input.invoiceId}"]
+key: ["${input.invoiceId}"]
 key_sent_as: { header: Idempotency-Key }
 check: { read: get-refund, expect: "${output.status} == 'booked'" }
 limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }

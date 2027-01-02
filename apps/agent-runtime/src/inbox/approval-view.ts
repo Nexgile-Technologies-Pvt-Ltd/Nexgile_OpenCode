@@ -138,6 +138,13 @@ export const ApprovalView = z.object({
   push: z.object({ step: z.string(), repository: z.string(), branch: z.string(), into: z.string().nullable(), commit: z.string() }).nullable(),
   /** The same was done before, and this person has taken it back. A yes does it once more. */
   takenBack: z.object({ person: z.string().nullable(), at: Time }).nullable(),
+  /**
+   * The package adds small ones up. This one is small, and more than `over` together with those that went out before without a yes: `before` says how much, in how many actions, and when the first of
+   * them was. Null there: nobody can tell what this one belongs to. `same`: for whom they are added up, such as the number of the customer. Null: that is not why somebody is asked.
+   */
+  inParts: z.object({
+    before: z.object({ sum: z.string(), count: z.int(), since: Time.nullable() }).nullable(), over: z.string(), currency: z.string().nullable(), same: z.array(z.string()),
+  }).nullable(),
   because: z.string().nullable(),
   ownAllowed: z.string().nullable(),
   /** The package lets equal small ones be decided at once, for this reason. */
@@ -298,7 +305,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
       judged: judged ? { question: judged.question, severity: judged.severity, sets: judged.sets, sentence: shows ? judged.sentence : null, words: shows ? judged.words : null } : null,
     })), asksFirst: request?.asksFirst ?? [], hasOpenDocuments: request?.hasOpenDocuments ?? false, isMarked: request?.isMarked ?? false, isCalculated: request?.isCalculated ?? false,
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
-    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, twoWays: shows && request ? twoWaysView(request) : [], notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
@@ -335,6 +342,9 @@ export function pushOf(requestKey: string, action: AgentPackage['actions'][strin
   if (typeof repository !== 'string' || typeof branch !== 'string' || typeof commit !== 'string') return null
   return { step: requestKey.slice(0, requestKey.lastIndexOf('/')), repository, branch, into: typeof into === 'string' ? into : null, commit }
 }
+
+const partsOf = ({ before, over, currency, same }: NonNullable<ApprovalRequest['inParts']>): z.input<typeof ApprovalView>['inParts'] =>
+  ({ before: before && { ...before, since: before.since === null ? null : new Date(before.since) }, over, currency, same })
 
 async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['takenBack']> {
   if (!request?.takenBack) return null

@@ -150,7 +150,7 @@ The key of an action is the same for two pieces of work, such as a key of the da
 ```diff
  undo: null
 -key: ["refund", "${run.startedAt}"]
-+key: ["${run.caseId}", "${input.invoiceId}"]
++key: ["${input.invoiceId}"]
  key_sent_as: { header: Idempotency-Key }
 ```
 
@@ -3273,6 +3273,38 @@ them leads to a person. A word for nothing, such as `none`, is not reported: no 
 
 - **The check says:** A person is asked about "move-delivery" only when "reason" has certain words in it, and the agent "dispatcher" writes it freely. The same in other letters or other words goes past the approval.
 - **Repair:** Name the possible values of "reason" with "enum" in "input". Or turn the condition around in line 30 of ontology/actions/move-delivery.yaml, so that each word that you do not know leads to a person: ${input.reason} != "…". Or write "when: always".
+
+### APPROVAL_IN_PARTS
+
+**A warning.** A person is asked from a certain amount on, and nothing adds up what goes out in smaller parts. Five refunds of 499 to one customer are 2,495, and nobody is asked. Somebody does it on purpose, or an agent does it because the smaller one worked.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}"] } }
+ state: approved
+```
+
+- **The check says:** A person is asked about "book-refund" when "amount" is large (500 EUR), and each one is looked at alone. Several smaller ones for the same customer go out, and nobody is asked.
+- **Repair:** Write beside "when" in line 23 of ontology/actions/book-refund.yaml what is added up: in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500", within: 30d, same: ["${input.customerId}"] }. "same" names the field that says for whom it is. When several small ones are fine, write in_parts: { over: none, reason: "..." } with the true reason.
+
+### PARTS_DO_NOT_MEET
+
+Two actions say that they are added up with each other, and they never can be. They have the same name there, and one counts euros and the other dollars, or one says the customer and the other also the order. Each then has a sum of its own, and nobody notices.
+
+`ontology/actions/give-voucher.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+-approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}", "${run.caseId}"], name: money-back } }
++approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head, in_parts: { sum_of: "${input.amount}", currency: EUR, over: "500.00", within: 90d, same: ["${input.invoiceId}"], name: money-back } }
+ state: approved
+```
+
+- **The check says:** "give-voucher" and "book-refund" are added up as "money-back", and one has 2 values in "same", the other 1 value in "same". So each of them has a sum of its own.
+- **Repair:** Write the same values into "same" of both, in the same order, such as the number of the customer alone.
 
 ### BRANCH_BY_A_WORD
 

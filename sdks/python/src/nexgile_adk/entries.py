@@ -34,6 +34,7 @@ from nexgile_adk.part import (
     day_text,
     expression_text,
     json_of,
+    list_of_values,
     maybe_duration,
     maybe_expression,
     moment_text,
@@ -709,17 +710,10 @@ def action(
         "effect": effect,
         "undo": used.id(undo),
         **written(
-            key=_key(key), key_sent_as=key_sent_as.value if isinstance(key_sent_as, SentAs) else key_sent_as, check=check.value, limit=limits,
+            key=list_of_values(key, "A key is a list: key=lambda c: [c.run.case_id, c.input.invoiceId]."), key_sent_as=key_sent_as.value if isinstance(key_sent_as, SentAs) else key_sent_as, check=check.value, limit=limits,
             approval=approval.value, depends_on=depends_on,
         ),
         **rest_of(state, source, owner, valid_from, valid_until, approved),
     }  # fmt: skip
     used.parts.extend(check.uses)
     return Action(id, value, place_of_caller(), tuple(used.parts))
-
-
-def _key(key: Callable[[Given], Sequence[Value]] | Sequence[str]) -> list[Json]:
-    parts = key(Given()) if callable(key) else key
-    if isinstance(parts, str) or not isinstance(parts, Sequence):
-        raise WrongPackage("A key is a list: key=lambda c: [c.run.case_id, c.input.invoiceId].")
-    return [json_of(part) for part in parts]

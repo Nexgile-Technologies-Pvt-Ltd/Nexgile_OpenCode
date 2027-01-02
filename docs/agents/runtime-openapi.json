@@ -36757,12 +36757,45 @@
                                       },
                                       "people": {
                                         "type": "number"
+                                      },
+                                      "inParts": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "over": {
+                                            "type": "string"
+                                          },
+                                          "currency": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "withinMs": {
+                                            "type": "number"
+                                          },
+                                          "same": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "over",
+                                          "currency",
+                                          "withinMs",
+                                          "same"
+                                        ]
                                       }
                                     },
                                     "required": [
                                       "when",
                                       "by",
-                                      "people"
+                                      "people",
+                                      "inParts"
                                     ]
                                   },
                                   "limits": {
@@ -248951,6 +248984,62 @@
                         "at"
                       ]
                     },
+                    "inParts": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "before": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sum": {
+                              "type": "string"
+                            },
+                            "count": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "since": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "sum",
+                            "count",
+                            "since"
+                          ]
+                        },
+                        "over": {
+                          "type": "string"
+                        },
+                        "currency": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "same": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "before",
+                        "over",
+                        "currency",
+                        "same"
+                      ]
+                    },
                     "because": {
                       "type": [
                         "string",
@@ -250293,6 +250382,7 @@
                     "workbench",
                     "push",
                     "takenBack",
+                    "inParts",
                     "because",
                     "ownAllowed",
                     "together",
@@ -253088,6 +253178,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -254430,6 +254576,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",
@@ -256273,6 +256420,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -257615,6 +257818,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",
@@ -259439,6 +259643,62 @@
                             "at"
                           ]
                         },
+                        "inParts": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "before": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "sum": {
+                                  "type": "string"
+                                },
+                                "count": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "sum",
+                                "count",
+                                "since"
+                              ]
+                            },
+                            "over": {
+                              "type": "string"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "same": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "before",
+                            "over",
+                            "currency",
+                            "same"
+                          ]
+                        },
                         "because": {
                           "type": [
                             "string",
@@ -260781,6 +261041,7 @@
                         "workbench",
                         "push",
                         "takenBack",
+                        "inParts",
                         "because",
                         "ownAllowed",
                         "together",

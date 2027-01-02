@@ -2727,6 +2727,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endReadingTest: { call: (tx) => store.endReadingTest(tx, READING_TEST.id, { state: 'stopped', at }), answer: null },
   forgetReadingTests: { call: (tx) => store.forgetReadingTests(tx, 0), answer: undefined },
   holdTestMoney: { call: (tx) => store.holdTestMoney(tx, { day: '2026-12-05', usd: '0.9', isAgain: false, mostADay: '1' }), answer: true },
+  // amounts-in-parts.ts
+  lockParts: { call: (tx) => store.lockParts(tx, 'whose'), answer: undefined },
+  addAmountInParts: { call: (tx, ids) => store.addAmountInParts(tx, { attemptId: ids.attemptId, belongs: 'whose', currency: 'EUR', amount: '5', at }), answer: 'refused' },
+  sumOfParts: { call: (tx) => store.sumOfParts(tx, { belongs: ['whose'], currency: 'EUR', since: new Date(0), own: null }), answer: { sum: '0', count: 0, since: null } },
+  deleteOldAmountsInParts: { call: (tx) => store.deleteOldAmountsInParts(tx, new Date('2100-01-01')), answer: undefined },
   // files-met.ts
   addFilesMet: { call: (tx, ids) => store.addFilesMet(tx, ids.runId, [{ file: FILE_MET, mark: '2', size: 3, digest: null }], { observationId: null, at }), answer: 'refused' },
   getFileMet: { call: (tx, ids) => store.getFileMet(tx, ids.runId, FILE_MET), answer: null },
@@ -3208,6 +3213,7 @@ beforeAll(async () => {
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
     await store.addAttempt(tx, attemptIn(runId, 'attempt'))
     await store.reserveAmount(tx, { attemptId: 'attempt', counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '5', max: '10', at })
+    await store.addAmountInParts(tx, { attemptId: 'attempt', belongs: 'whose', currency: 'EUR', amount: '5', at })
     await store.markAttemptSent(tx, 'attempt', { at, answerBy: at, lateMs: 1 })
     await store.contradictAttempt(tx, 'attempt', { kind: 'more_than_once' })
     await store.appendRunEvent(tx, runId, 'start', () => NEW_EVENT)

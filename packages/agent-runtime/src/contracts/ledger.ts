@@ -45,6 +45,25 @@ export interface LimitUse {
   timeZone: string
 }
 
+/** What an action that goes out without a yes is added up with (`approval.in_parts` of the package). */
+export interface PartUse {
+  /** Whose sum it is: the name of the sum, and the values that say for whom it is. Only a digest of it is kept. */
+  belongs: readonly string[]
+  /** 0 or more. */
+  amount: Decimal
+  /** Null: it counts something else than money. Another currency has a sum of its own, and nothing is converted. */
+  currency: string | null
+  /** A person is asked when it is more than this, with what went out before and without a yes. */
+  over: Decimal
+  withinMs: number
+}
+/** What of it went out before without a yes: how much, in how many actions, and when the first of them was. */
+export interface PartsBefore {
+  sum: Decimal
+  count: number
+  since: Time | null
+}
+
 export interface Claim {
   scope: RunScope
   requestKey: string
@@ -55,6 +74,8 @@ export interface Claim {
   keyIsSent: boolean
   /** All of them have to leave room, or none is used. */
   limits: LimitUse[]
+  /** What the package adds up. Whoever claims with the yes of a person leaves it out, because only what nobody has looked at is added up. */
+  part?: PartUse
 }
 
 export type ClaimResult =
@@ -66,6 +87,8 @@ export type ClaimResult =
   | { kind: 'key_reused'; attempt: Attempt }
   /** Nothing was claimed. `counter` names the first limit in the way, and `left` what it would still take. */
   | { kind: 'over_limit'; counter: string; left: Decimal }
+  /** Nothing was claimed: together with what went out before it is too much without a yes of a person. */
+  | { kind: 'adds_up'; before: PartsBefore }
   /** Nothing was claimed: an amount is not one, or has another currency than its counter. */
   | { kind: 'refused'; code: 'bad_amount' | 'other_currency'; message: string }
 

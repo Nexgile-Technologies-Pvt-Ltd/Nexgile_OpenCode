@@ -68,7 +68,7 @@ test('an agent is shown with who answers for it, where it works and what it may 
       { kind: 'read', id: 'get-invoice', title: 'Read an invoice', connection: 'ledgerly', account: 'ledgerly', also: [], isForHelpers: false, isRefused: false, change: null },
       {
         kind: 'action', id: 'book-refund', title: 'Book a refund', isRefused: false,
-        change: { effect: 'final', undo: null, approval: { when: 'decimal(${input.amount}) > 500', by: 'finance-lead', people: 1 }, noLimit: null, limits: [{ per: 'day', for: 'agent', currency: 'EUR', max: '5000.00', used: '0', workflow: null, isNear: false, isFull: false }] },
+        change: { effect: 'final', undo: null, approval: { when: 'decimal(${input.amount}) > 500', by: 'finance-lead', people: 1, inParts: null }, noLimit: null, limits: [{ per: 'day', for: 'agent', currency: 'EUR', max: '5000.00', used: '0', workflow: null, isNear: false, isFull: false }] },
       },
     ],
   })

@@ -42,8 +42,12 @@ test('what an agent may do with a tool', () => {
   expect(toolSentences(en, TOOL)[0]).toBe('It may do “Book a refund” in “ledgerly”.')
   expect(said({})).toBe('“Cancel a refund” takes it back. Nobody has to say yes before.')
   expect(said({ isForHelpers: true }, { effect: 'compensated' })).toBe('Only its helpers use it. Afterwards, “Cancel a refund” can make up for it. Nobody has to say yes before.')
-  expect(said({}, { effect: 'final', undo: null, approval: { when: 'always', by: 'finance-lead', people: 1 } })).toBe('That cannot be taken back. 1 person with the role “finance lead” has to say yes each time.')
-  expect(said({}, { approval: { when: 'amount > 500', by: 'finance-lead', people: 2 } })).toBe('“Cancel a refund” takes it back. Each of 2 people with the role “finance lead” has to say yes under a condition.')
+  expect(said({}, { effect: 'final', undo: null, approval: { when: 'always', by: 'finance-lead', people: 1, inParts: null } })).toBe('That cannot be taken back. 1 person with the role “finance lead” has to say yes each time.')
+  expect(said({}, { approval: { when: 'amount > 500', by: 'finance-lead', people: 2, inParts: null } })).toBe('“Cancel a refund” takes it back. Each of 2 people with the role “finance lead” has to say yes under a condition.')
+  const inParts = { over: '500.00', currency: 'EUR', withinMs: 30 * 86_400_000, same: ['${input.customerId}', '${run.caseId}'] }
+  const small = { ...TOOL, change: { ...CHANGE, approval: { when: 'amount > 500', by: 'finance-lead', people: 1, inParts } } }
+  expect(plain(toolSentences(en, small).join(' '))).toEndWith('has to say yes under a condition. Small ones are added up too: when more than EUR 500.00 in 30 d would go out without a yes for the same customerId and ${run.caseId}, somebody is asked.')
+  expect(plain(toolSentences(de, small).at(-1)!)).toBe('Auch kleine Beträge werden addiert: Wenn in 30 T. ohne ein Ja mehr als 500,00 EUR für dieselben Werte von customerId und ${run.caseId} hinausginge, wird jemand gefragt.')
   expect(said({}, { noLimit: 'It only sends a letter' })).toBe('“Cancel a refund” takes it back. Nobody has to say yes before. It has no limit, and this is the reason: It only sends a letter')
   // what no policy allows is not described as if it worked
   expect(toolSentences(en, { ...TOOL, isRefused: true })).toEqual(['It names “Book a refund”, but no policy allows it. Every call is refused.'])
@@ -52,7 +56,7 @@ test('what an agent may do with a tool', () => {
 })
 
 test('the condition of an approval is shown only when there is one', () => {
-  const withApproval = (when: string): Tool => ({ ...TOOL, change: { ...CHANGE, approval: { when, by: 'finance-lead', people: 1 } } })
+  const withApproval = (when: string): Tool => ({ ...TOOL, change: { ...CHANGE, approval: { when, by: 'finance-lead', people: 1, inParts: null } } })
   expect([TOOL, { ...TOOL, change: null }, withApproval('always'), withApproval('amount > 500')].map(approvalCondition)).toEqual([null, null, null, 'amount > 500'])
 })
 

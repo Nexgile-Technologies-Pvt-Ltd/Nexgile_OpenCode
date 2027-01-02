@@ -41,7 +41,7 @@ describe('the digest', () => {
 
   test.each([
     ['smallest', '1918a88172e7e00bcc91f95a79139983084711ae590b8a61206a0922a51f6417'],
-    ['refund', 'a6ae2356e8a2829b58836af111e8557e3f53c6626357a4f89a4ecb4a3d8b35a7'],
+    ['refund', 'b734f4aa239a8cd8ecd4b5512a3615df7906c8639315000a7290350210b4e992'],
     ['complaints', 'f5e5619eb78b5f1b35f4fd4a58e5551105045ca073ccfc3489e6b36a4472a27e'],
     ['credit', '284190ee71ef21b56fbf3b5e667a1da207c2e1fe39bc2fc3c68bfd65d6529c16'],
   ])('%s keeps its digest while the format grows: a new field is shown in "everything" or in a new folder', async (name, digest) => {
