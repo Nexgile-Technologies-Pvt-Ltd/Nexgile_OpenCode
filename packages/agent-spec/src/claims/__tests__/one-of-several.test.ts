@@ -180,6 +180,16 @@ describe('how an answer looks', () => {
     expect(tells([LETTER], [search(JSON.stringify(ALL))])).toEqual(['nothing'])
   })
 
+  test('two files of one mail: its subject is the name of the mail, and each file has one of its own', () => {
+    const [prices, map] = [{ file: 'file-1a', name: 'prices.txt', mail: 'AAk1', subject: 'Our prices' }, { file: 'file-2b', name: 'map.png', mail: 'AAk1', subject: 'Our prices' }]
+    const mails = search([{ mail: 'AAk1', fromName: 'Otto Outside', subject: 'Our prices' }], { from: 'otto@one.test' })
+    const files = search([prices, map], { mails: ['AAk1'] })
+    expect(look(['Make a page of it.'], [mails, files], { picture: 'file-2b' }).filter(({ by }) => by === 'name')).toEqual([])
+    // without a name of its own, a ticket is called like its subject
+    const tickets = search([{ ticket: 'T-1001', subject: 'Broken lamp' }, { ticket: 'T-1002', subject: 'Broken lamp' }], { query: 'Broken lamp' })
+    expect(look(['Please close the ticket "Broken lamp".'], [tickets], { ticket: 'T-1001' })).toMatchObject([{ by: 'name', name: 'Broken lamp' }])
+  })
+
   test('the key that the package names', () => {
     const rows = [{ account: 'north', name: 'Anna Miller' }, { account: 'south', name: 'Anna Miller' }]
     expect(look([LETTER], [search(rows)], { account: 'north' })).toEqual([])

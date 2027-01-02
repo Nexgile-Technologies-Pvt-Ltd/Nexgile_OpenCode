@@ -244,12 +244,19 @@ function byKey(rows: readonly Row[], value: Scalar, keys: readonly string[]): { 
 const plain = (text: string): string[] =>
   text.toLowerCase().replaceAll('ß', 'ss').normalize('NFKD').replace(/\p{M}/gu, '').replace(/ae/gu, 'a').replace(/oe/gu, 'o').replace(/ue/gu, 'u').split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
 
+const OWN_NAMES = setOf('name title filename documentname')
+/** What a record is called. Two files came with one mail, and its subject is the name of the mail: files have names of their own. */
+function calledIn({ fields }: Row): Array<[field: string, name: string]> {
+  const hasOwn = [...fields.keys()].some((field) => OWN_NAMES.has(words(field).join('')))
+  return [...fields].flatMap(([field, value]) => (typeof value === 'string' && isNameField(field) && !(hasOwn && lastWord(field) === 'subject') ? [[field, value]] : []))
+}
+
 /** The names of a record: each by itself, and the first one with the last one. */
 function namesOf({ rows }: Member): string[][] {
-  const all = rows.flatMap(({ fields }) => {
-    const names = [...fields].filter(([field, value]) => typeof value === 'string' && isNameField(field))
+  const all = rows.flatMap((row) => {
+    const names = calledIn(row)
     const parts = names.filter(([field]) => PARTS_OF_A_NAME.has(words(field).slice(-2)[0]!) || PARTS_OF_A_NAME.has(lastWord(field)))
-    return [...names.map(([, value]) => String(value)), ...(parts.length > 1 ? [parts.map(([, value]) => String(value)).join(' ')] : [])]
+    return [...names.map(([, value]) => value), ...(parts.length > 1 ? [parts.map(([, value]) => value).join(' ')] : [])]
   })
   return all.map(plain).filter((name) => name.length > 0 && name.length <= 12)
 }
@@ -518,7 +525,7 @@ function lookAt({ answers, at, place, field, members, mine, people, byPeople }: 
 
   // the names under which they were looked for, or that the record has, as far as somebody in the case has said them
   const asked = leavesOf(opened(answer.input)).flatMap(({ value }) => (typeof value === 'string' ? [value] : []))
-  const called = mine.rows.flatMap(({ fields }) => [...fields].flatMap(([name, value]) => (typeof value === 'string' && isNameField(name) ? [value] : [])))
+  const called = mine.rows.flatMap((row) => calledIn(row).map(([, name]) => name))
   const looked = [...called, ...asked].map((text) => ({ text, name: plain(text) }))
     .filter(({ name }) => name.join('').length > 2 && name.length <= 12 && fits(own, name) > 0 && standsIn(saidWords, name))
   const by = looked.length === 0 ? 'list' : 'name'

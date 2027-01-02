@@ -225,18 +225,20 @@ test('a list with five kinds of columns, ten entries, and the mails of a supplie
   expect((await attempts(id)).map(({ state: how }) => how)).toEqual(['done', 'done', 'done'])
 }, 90_000)
 
-test('a file that somebody else has checked out is not changed, and the agent hears who has it. After the check-in it is', async () => {
+test('a file that somebody else has checked out is not changed: the run waits, and goes on by itself after the check-in', async () => {
   const content = () => use('mails', { from: 'otto@northwind.test' })
-  const change = (name: string) => work(name, content(), ([mails]) => use('mail-files', { mails: mails.map(({ mail }: any) => mail), }), ([, got]) => use('replace', { ...at, content: got.find((one: any) => one.name === 'prices.txt').file }))
   await microsoft('check_out', { in: 'Finance/Contracts', path: LOAN, by: 'eddie' })
   const text = async () => {
     const { headers } = await graph.call(await graph.asPerson('mia', 'Files.Read.All'), 'GET', `/drives/${CONTRACTS}/root:/${LOAN.split('/').map(encodeURIComponent).join('/')}:/content`)
     return (await fetch(headers.get('location')!)).text()
   }
-  expect((await change('checked out')).said.at(-1)).toMatch(/is checked out by editor@acme\.test/)
+  const id = await start('checked out', inTurn(content(), ([mails]) => use('mail-files', { mails: mails.map(({ mail }: any) => mail) }), ([, got]) => use('replace', { ...at, content: got.find((one: any) => one.name === 'prices.txt').file })))
+  await until('the change was refused, and the run waits', async () => (await attempts(id)).some(({ action, state }) => action === 'replace' && state === 'failed'))
+  expect((await world.ask(otto!, 'GET', `${AREA}/runs/${id}`)).body.state).toBe('running')
   expect(await text()).toBe('Loan of 2026')
   await microsoft('check_out', { in: 'Finance/Contracts', path: LOAN, by: 'eddie', on: false, comment: 'Done' })
-  await change('checked in')
+  const run = await done(id)
+  expect([run.state, run.error]).toEqual(['done', null])
   expect(await text()).toBe('Norway 180')
 }, 90_000)
 
