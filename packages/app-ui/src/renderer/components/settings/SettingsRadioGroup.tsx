@@ -64,7 +64,7 @@ export interface SettingsRadioGroupProps<T extends string = string> {
  * SettingsRadioGroup - Container for radio card options
  *
  * @example
- * <SettingsRadioGroup label={t('…')} value={model} onValueChange={setModel}>
+ * <SettingsRadioGroup label={name} value={model} onValueChange={setModel}>
  *   <SettingsRadioCard value="opus" label="Opus 4.8" description="Most capable" />
  *   <SettingsRadioCard value="sonnet" label="Sonnet 4.6" description="Balanced" />
  * </SettingsRadioGroup>
