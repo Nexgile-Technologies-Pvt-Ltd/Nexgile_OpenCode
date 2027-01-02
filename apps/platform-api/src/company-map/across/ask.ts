@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums, timesWithoutLine } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums, timesWithoutLine } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
@@ -704,7 +704,7 @@ function saidBy(askable: OpenMap['askable'], { kind, id }: Rests, question: Chec
   const needed = (over?.number?.parts ?? []).flatMap(({ ways }) => [...ways.keys()]).map((object) => ({ id: askable.tables.find(({ thing }) => thing?.parts.some(({ table }) => table.id === object))?.id ?? object, by: [object] }))
   const beside = [...named, ...needed].filter(({ id: one, by }) => !counted.includes(one) && by.some((object) => !sources.has(sourceOf(object)))).map(({ id: one }) => one)
   const apart = [...new Set(isSeveral ? counted : counted.length > 0 && beside.length > 0 ? [...beside, ...counted] : [])].flatMap((one) => tables.get(one)?.title ?? objects.get(one)?.title ?? [])
-  return { number: { formula: said.written.formula, where: said.written.where, apart: [...new Set(apart)].slice(0, 20), isSeveral } }
+  return { number: { formula: inTitles(said.written.formula, said.table, askable), where: said.written.where && inTitles(said.written.where, said.table, askable), apart: [...new Set(apart)].slice(0, 20), isSeveral } }
 }
 
 /** Over which connections an entry is asked. */

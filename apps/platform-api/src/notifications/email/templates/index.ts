@@ -128,7 +128,7 @@ function dataAnswer(data: NotificationPayload<'data.answer'>, ctx: RenderContext
   const { title, unit, value } = data
   if (ctx.detail === 'minimal') return { subject: { key: `${base}.minimal.subject` }, heading: { key: `${base}.minimal.subject` }, paragraphs: [{ key: `${base}.minimal.body` }], action: { label: { key: `${base}.action` }, href: dataPagePath(ctx, data.pageId) }, reason: reason(ctx) }
   const say = (key: string, values: Record<string, unknown>) => String(ctx.t(key, values))
-  const amount = (number: string) => [numberInWords(number, unit, readerLocale()), unitBeside(unit)].filter(Boolean).join(' ')
+  const amount = (number: string) => [numberInWords(number, unit, readerLocale()), unitBeside(unit, readerLocale())].filter(Boolean).join(' ')
   const change = changeOf(data, readerLocale())
   const time = `${new Intl.DateTimeFormat(readerLocale('en-GB'), { dateStyle: 'long', timeStyle: 'short', timeZone: data.timeZone }).format(new Date(data.askedAt))} (${data.timeZone})`
   const line = (text: string): Msg => ({ key: `${base}.line`, params: { text } })
@@ -2237,7 +2237,7 @@ function numberToldEmail(data: NotificationPayload<'company_map.number_told'>, c
     const subject: Msg = { key: `${base}.minimal.subject` }
     return { subject, heading: subject, paragraphs: [...(ctx.detail === 'minimal' ? [] : watchedBy), { key: title === null ? `${base}.closed` : `${base}.minimal.body` }], action, reason: reason(ctx) }
   }
-  const amount = (words: string) => [words, unitBeside(unit)].filter(Boolean).join(' ')
+  const amount = (words: string) => [words, unitBeside(unit, readerLocale())].filter(Boolean).join(' ')
   const against = is === 'changes' ? data.before : data.limit
   const params = {
     title, value: data.value === null ? '' : amount(heldInWords(data.value, against ?? data.value, unit, readerLocale())), before: data.before === null ? '' : amount(heldInWords(data.before, data.value ?? data.before, unit, readerLocale())),

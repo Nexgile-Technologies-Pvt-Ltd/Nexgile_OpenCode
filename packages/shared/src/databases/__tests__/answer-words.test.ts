@@ -1,6 +1,6 @@
 /** How the numbers of an answer are written, and a value beside the limit that it is held against (USE-6). */
 import { describe, expect, test } from 'bun:test'
-import { checkOf, exactInWords, heldInWords, numberInWords, otherOf, countedOnce, lineName } from '../answer-words.ts'
+import { checkOf, exactInWords, heldInWords, numberInWords, otherOf, countedOnce, lineName, unitBeside } from '../answer-words.ts'
 
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -43,6 +43,14 @@ test('a word that is called like the number or the thing beside it is named once
   expect(countedOnce([word, other])).toHaveLength(2)
 })
 
+test('days, hours and minutes, which a program writes in English, are in the language of whoever reads', () => {
+  const beside = (language: string) => ['days', 'hours', 'minutes', 'Days', '円', 'EUR', '%', null].map((unit) => unitBeside(unit, language))
+  // what a person wrote stays as it is, and a currency and a percent stand at the number itself
+  expect(beside('en')).toEqual(['days', 'hours', 'minutes', 'Days', '円', null, null, null])
+  expect(beside('de')).toEqual(['Tage', 'Stunden', 'Minuten', 'Days', '円', null, null, null])
+  expect(beside('ja').slice(0, 3)).toEqual(['日', '時間', '分'])
+  expect(beside('pt-BR').slice(0, 3)).toEqual(['dias', 'horas', 'minutos'])
+})
 describe('the second way of counting', () => {
   const check = (state: 'same' | 'differs' | 'none', value: string | null, sources?: string[]) => ({ state, statement: null, value, how: null, because: null, ...(sources && { sources }) })
   test('says in which other system the same was counted', () => {

@@ -70,7 +70,7 @@ export function UseNumberDialog({ place: { client, orgId }, page, onSaved, onOld
   const take = () => { if (tried) taking.run(async () => onSaved((await ask(true)).page)); else tryIt() }
   const { kept, othersSchedules, mySchedules } = page
   const schedules = othersSchedules + mySchedules.length
-  const before = kept?.value == null ? null : [numberInWords(kept.value, kept.unit, activeLanguage()), unitBeside(kept.unit)].filter(Boolean).join(' ')
+  const before = kept?.value == null ? null : [numberInWords(kept.value, kept.unit, activeLanguage()), unitBeside(kept.unit, activeLanguage())].filter(Boolean).join(' ')
   const fields = offer?.splits.filter(({ isPrivate }) => !isPrivate) ?? []
   return (
     <SettingsDialog

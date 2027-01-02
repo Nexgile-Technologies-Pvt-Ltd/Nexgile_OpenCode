@@ -21,7 +21,7 @@ import { Columns } from '../studio/ontology/questions/AskedCards'
 import { numberWords } from '../studio/ontology/questions/asked-words'
 import { CHIP, StateChip } from './Chips'
 import { GivenFrom } from './GivenFrom'
-import { ownerWord } from './graph/words'
+import { ownerWord, unitWord } from './graph/words'
 import { KeyTable } from './KeyTable'
 import { fieldsOfOthers, namedIn, plainOf, type Named } from './plain'
 import { useRead } from './read'
@@ -127,7 +127,7 @@ export function EntryCard({ entry, calls, heading, hrefOf, area, usedBy, onAnswe
   const waitsFor = entry.state === 'approved' ? entry.names.filter(({ counts }) => counts === false) : []
   const valid = (content.valid ?? {}) as { from?: unknown; until?: unknown }
   const facts: Fact[] = [
-    ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: words.unit }] : []),
+    ...(words?.unit ? [{ name: 'unit', label: t('companyMap.card.countedIn'), value: unitWord(words.unit) }] : []),
     ...(entry.sources.length > 0 ? [{ name: 'sources', label: t('companyMap.card.sources', { count: entry.sources.length }), value: formatList([...new Set(entry.sources.map(nameOf))]) }] : []),
     ...(entry.from ? [{ name: 'given', label: t('companyMap.card.given'), value: <GivenFrom {...entry.from} /> }] : []),
     { name: 'owner', label: t('studio.map.field.owner'), value: entry.ownerPerson?.name ?? (entry.owner?.startsWith('person:') ? t('companyMap.card.ownerGone') : ownerWord(t, entry.owner ?? undefined)) },

@@ -83,6 +83,13 @@ export function fieldNameOf(column: string, taken: ReadonlySet<string>): string 
   return free
 }
 
+/** `受注日` becomes `field_3`, and `заказ` becomes `zakaz`: a name has Latin letters alone, so what the column is called is its title until somebody finds a better one. */
+const OTHER_LETTERS = /(?=\p{L})\P{Script=Latin}/u
+function titleOf(column: string): { title?: string } {
+  const title = [...withoutStrange(column)].slice(0, PACKAGE_LIMITS.title).join('').trim()
+  return OTHER_LETTERS.test(title) && textProblem(title, 'one') === null && !speaksToModel(title) ? { title } : {}
+}
+
 /** A comment that speaks to a model and not to people. No model gets to see it, and the draft of the table says so. */
 export const isOrder = (comment: string | undefined): boolean => comment !== undefined && speaksToModel(withoutStrange(comment.toWellFormed()))
 
@@ -136,6 +143,7 @@ export function fieldsOf(table: TableDescription, first: ReadonlySet<string>, li
     names.set(column.name, name)
     fields[name] = {
       ...shape,
+      ...(name === own ? {} : titleOf(own)),
       ...descriptionFrom(column.comment),
       ...(name === column.name ? {} : { column: column.name }),
       ...(looksPersonal(table, column) ? { personal: true } : {}),

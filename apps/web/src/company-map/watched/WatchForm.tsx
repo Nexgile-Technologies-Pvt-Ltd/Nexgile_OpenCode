@@ -138,7 +138,7 @@ export function WatchForm({ place, number, before, onSaved, onOld, onCancel }: {
               type="text" inputMode="decimal" autoComplete="off" dir="ltr" aria-label={t(is === 'changes' ? 'companyMap.watched.percentLabel' : 'companyMap.watched.limitLabel')} value={is === 'changes' ? draft.percent : draft.limit} disabled={busy} maxLength={40}
               onChange={({ target }) => change(is === 'changes' ? { percent: target.value } : { limit: target.value })} className={`${SELECT} w-28`} data-watch-limit="" {...invalid('limit', 'limitMany', 'percent')}
             />
-            <span dir="auto" className="text-label text-secondary">{is === 'changes' || isPercent(number.unit) ? '%' : (unitBeside(number.unit) ?? number.unit)}</span>
+            <span dir="auto" className="text-label text-secondary">{is === 'changes' || isPercent(number.unit) ? '%' : (unitBeside(number.unit, activeLanguage()) ?? number.unit)}</span>
           </span>
         )}
       </div>

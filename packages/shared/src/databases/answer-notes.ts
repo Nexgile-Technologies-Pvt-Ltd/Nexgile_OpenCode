@@ -25,6 +25,8 @@ const numbersIn = (text: string, language: string): string => {
 };
 /** What one source says of itself begins with its name. */
 const whereOf = (source: string | undefined, table: string): string => (source === undefined ? table : `${source}, ${table}`);
+/** A condition with the titles of the map, when its names do not say it: `field_6` is "状態" (`inOwnWords` of `@nexgile/agent-spec/asked`). */
+const ownWords: Read = ([, of, where, ownOf, own]) => ({ of: ownOf ?? of!, where: own ?? where! });
 /** Why something has no number: what is said where it is the only line, and where it is some of many. */
 const WHY: Readonly<Record<string, { one: string; some: string }>> = {
   'nothing is there that counts': { one: 'dataAnswer.says.noNumber.nothing', some: 'dataAnswer.says.noNumberIn.nothing' },
@@ -58,8 +60,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.chosenBy', is: /^What is found here is decided by "(.+?)", which counts only the rows with /, read: ([, number]) => ({ number: number! }) },
   { key: 'dataAnswer.says.leftOutWith', is: /^Not counted here: rows of "(.+?)" that have (".+")\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
   { key: 'dataAnswer.says.leftOutYes', is: /^Not counted here: rows of "(.+?)" where (".+") is yes\.$/, read: ([, of, fields], language) => ({ of: of!, fields: anyOf(fields!, language) }) },
-  { key: 'dataAnswer.says.countedMore', is: /^Counted without a number of the company: most of them take only the rows of (.+?) with (.+), and this question says nothing about that\.$/, read: ([, of, where]) => ({ of: of!, where: where! }) },
-  { key: 'dataAnswer.says.lookedInMore', is: /^Looked for among all rows of (.+?): most numbers of the company take only those with (.+), and this question says nothing about that\.$/, read: ([, of, where]) => ({ of: of!, where: where! }) },
+  { key: 'dataAnswer.says.countedMore', is: /^Counted without a number of the company: most of them take only the rows of (.+?) with (.+), and this question says nothing about that\.(?: In the words of the company: (.+?) with (.+)\.)?$/, read: ownWords },
+  { key: 'dataAnswer.says.lookedInMore', is: /^Looked for among all rows of (.+?): most numbers of the company take only those with (.+), and this question says nothing about that\.(?: In the words of the company: (.+?) with (.+)\.)?$/, read: ownWords },
   {
     key: 'dataAnswer.says.countedNumbers', isBeside: true, is: /^Counted by "(.+?)" of (.+?): two of them can stand for one and the same of "(.+)", and then it counts twice\. To count each once, join \S+ and take \S+\.$/,
     read: ([, field, of, thing]) => ({ field: field!, of: of!, thing: thing! }),
@@ -128,8 +130,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.matched', is: /^For ([\d,]+) records? without a number in common, or with a wrong one, the match "(.+)" says which one of the other source it is\.$/, read: ([, count, match], language) => ({ count: number(count!, language), match: match! }) },
   { key: 'dataAnswer.says.twice', is: /^([\d,]+) rows? of "(.+)" ha(?:s|ve) a key that another row there has too, and only one row of each key counts here\.$/, read: ([, count, table], language) => ({ count: number(count!, language), table: table! }) },
   {
-    key: ([, , , where]) => (where === undefined ? 'dataAnswer.says.hasNumber' : 'dataAnswer.says.hasNumberWhere'), is: /^The company has a number of its own for this: (\S{1,200}) \((.+?)\)\.(?: It counts only rows with (.+), and this query counts all\.)?$/,
-    read: ([, , title, where]) => ({ title: title!, ...(where !== undefined && { where }) }),
+    key: ([, , , where]) => (where === undefined ? 'dataAnswer.says.hasNumber' : 'dataAnswer.says.hasNumberWhere'), is: /^The company has a number of its own for this: (\S{1,200}) \((.+?)\)\.(?: It counts only rows with (.+), and this query counts all\.(?: In the words of the company: (.+)\.)?)?$/,
+    read: ([, , title, where, own]) => ({ title: title!, ...(where !== undefined && { where: own ?? where }) }),
   },
   { key: 'dataAnswer.says.otherWay', is: /^"(.+)" finds its "(.+)" over (".+"), as the map says, and not over (".+"), as the query is written\.$/, read: ([, number, of, taken], language) => ({ number: number!, of: of!, links: quotedList(taken!, language) }) },
   { key: 'dataAnswer.says.open', is: /^"(.+)" of (.+) stands in (".+"), and nobody has decided which of them counts\. This answer has the value of "(.+)"\.$/, read: ([, field, of, sources, taken], language) => ({ field: field!, of: of!, sources: quotedList(sources!, language), taken: taken! }) },

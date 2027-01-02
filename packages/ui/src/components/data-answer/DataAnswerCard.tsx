@@ -57,7 +57,7 @@ export function DataAnswerCard({ card, actions, said, marks, beside: below, hasT
   const row = card.look?.row ?? 'all'
   const change = changeOf(card, language)
   const [checked, other] = [checkOf(check, language), otherOf(card, language)]
-  const beside = unitBeside(unit)
+  const beside = unitBeside(unit, language)
   // rows without a name are numbers of nobody knows what: an approved one is called what the company calls it
   const approved = card.counted?.find((one) => one.kind === 'number' && one.id === card.checkedNumber)?.title
   const ofRows = approved === undefined ? beside : beside === null || approved.toLowerCase().includes(beside.toLowerCase()) ? approved : `${approved} (${beside})`

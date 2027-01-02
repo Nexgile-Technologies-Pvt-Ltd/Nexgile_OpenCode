@@ -37,7 +37,7 @@ export const PLACE_OF: Readonly<Record<CompanyMapUsePart, (typeof USE_PLACES)[nu
 }
 
 /** A number of the source as people write it, with its unit. */
-export const valueInWords = (value: string, unit: string | null): string => [numberInWords(value, unit, activeLanguage()), unitBeside(unit)].filter(Boolean).join(' ')
+export const valueInWords = (value: string, unit: string | null): string => [numberInWords(value, unit, activeLanguage()), unitBeside(unit, activeLanguage())].filter(Boolean).join(' ')
 
 /** `December 2026`, `2026`: a day without a time, so it is the same for everybody. */
 export function periodName(t: TFunction, { period, from }: Pick<CompanyMapValues['periods'][number], 'period' | 'from'>): string {

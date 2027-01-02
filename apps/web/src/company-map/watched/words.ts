@@ -8,7 +8,7 @@ import { dataProblem, type DataProblem, type Said } from '../../cloud/data/words
 import { activeLanguage, formatDateTime, formatDay, formatList, formatNumber } from '../../format'
 import { codeOf, detailsOf, invalidPaths } from '../../shell/errors'
 
-const besideUnit = (words: string, unit: string | null): string => [words, unitBeside(unit)].filter(Boolean).join(' ')
+const besideUnit = (words: string, unit: string | null): string => [words, unitBeside(unit, activeLanguage())].filter(Boolean).join(' ')
 /** What a value is held against: with it beside, 94.996 is not written as 95. */
 const heldWords = (value: string, rule: NumberWatchRule, unit: string | null): string => besideUnit('limit' in rule ? heldInWords(value, rule.limit, unit, activeLanguage()) : numberInWords(value, unit, activeLanguage()), unit)
 /** "falls under 95%" */
