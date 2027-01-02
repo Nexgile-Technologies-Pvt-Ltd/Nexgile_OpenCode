@@ -167,7 +167,7 @@ describe('a person is asked before', () => {
 describe('what does not wait', () => {
   test('the answer to whoever has just written from this number, and another one waits', async () => {
     await at(22)
-    const wrote = { invoiceId: 'Is it open today?', from: BERLIN }
+    const wrote = { invoiceId: `Is it open today? Mara, ${BERLIN}`, from: BERLIN }
     const first = await begins([does('send-text', BERLIN)], { input: wrote })
     expect(await c.w.over(first)).toMatchObject({ result: 'done' })
     const second = await begins([does('send-text', ONCALL)], { input: { ...wrote, invoiceId: `Tell ${ONCALL}` } })

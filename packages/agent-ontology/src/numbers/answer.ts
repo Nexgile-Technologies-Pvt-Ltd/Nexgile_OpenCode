@@ -60,23 +60,30 @@ export function answerOf(question: AcrossQuestion, worked: Worked, titles: Title
     if ((key.kind === 'field' && (kind === 'number' || kind === 'whole')) || (key.kind === 'part' && isCycle(key.part))) return Number(minus(exactOf(left)!, exactOf(right)!).over > 0n) - Number(minus(exactOf(left)!, exactOf(right)!).over < 0n)
     return (kind === 'text' && collator?.compare(left, right)) || isBelow(left, right)
   }
-  const ofValues = (formula: Expr) => (a: WorkedLine, b: WorkedLine): number | null => {
-    const [left, right]: Array<Exact | null> = [valueOf(formula, a).value, valueOf(formula, b).value]
+  const ofValues = (left: Exact | null, right: Exact | null): number | null => {
     if (!left || !right) return left === right ? 0 : null
     const sign = minus(left, right).over
     return sign < 0n ? -1 : sign > 0n ? 1 : 0
   }
-  /** What is empty stands at the end, whichever way it goes. */
-  const isEmpty = (by: CheckedQuestion['order'][number]['by'], line: WorkedLine): boolean => ('key' in by ? keyAt(line, by.key) : valueOf(by.formula, line).value) === null
-  const all = [...order, ...keys.map((_, key) => ({ by: { key }, isDescending: false }))].map(({ by, isDescending }) => {
-    const compare = 'key' in by ? ofKeys(by.key) : ofValues(by.formula)
-    return (a: WorkedLine, b: WorkedLine): number => { const found = compare(a, b); return found === null ? Number(isEmpty(by, a)) - Number(isEmpty(by, b)) : isDescending ? -found : found }
+  /** What a line is put in its order by is worked out once: of 20,000 lines each is looked at some thirty times. */
+  interface Placed { line: WorkedLine; values: ReadonlyArray<Exact | null> }
+  const placed = (line: WorkedLine): Placed => ({ line, values: order.map(({ by }) => ('key' in by ? null : valueOf(by.formula, line).value)) })
+  const all = [...order, ...keys.map((_, key) => ({ by: { key }, isDescending: false }))].map(({ by, isDescending }, at) => {
+    const ofKey = 'key' in by ? ofKeys(by.key) : null
+    const isEmpty = ({ line, values }: Placed): boolean => ('key' in by ? keyAt(line, by.key) : values[at]!) === null
+    return (a: Placed, b: Placed): number => {
+      const found = ofKey ? ofKey(a.line, b.line) : ofValues(a.values[at]!, b.values[at]!)
+      // what is empty stands at the end, whichever way it goes
+      return found === null ? Number(isEmpty(a)) - Number(isEmpty(b)) : isDescending ? -found : found
+    }
   })
 
   /** What belongs to no line, such as the claims of somebody whom the other system does not know. It is none of the largest: it stands behind all that have a name, and where it is cut off, a note says so. */
   const isNameless = (line: WorkedLine): boolean => keys.length > 0 && keys.every((_, at) => keyAt(line, at) === null)
-  const lines = worked.lines.filter((line) => having === null || holds(having, line))
-    .sort((a, b) => { const last = Number(isNameless(a)) - Number(isNameless(b)); if (last !== 0) return last; for (const compare of all) { const found = compare(a, b); if (found !== 0) return found } return 0 })
+  const [named, nameless]: [Placed[], Placed[]] = [[], []]
+  for (const line of worked.lines) if (having === null || holds(having, line)) (isNameless(line) ? nameless : named).push(placed(line))
+  const inOrder = (a: Placed, b: Placed): number => { for (const compare of all) { const found = compare(a, b); if (found !== 0) return found } return 0 }
+  const lines = [...named.sort(inOrder), ...nameless.sort(inOrder)].map(({ line }) => line)
   const shown = lines.slice(0, limit)
   const cut = lines.slice(limit).find(isNameless)
   const divided = new Map(asked.map(({ number }, at) => [String(at), isDivided(number)]))

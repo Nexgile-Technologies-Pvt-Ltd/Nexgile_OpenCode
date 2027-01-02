@@ -75,7 +75,7 @@ describe('a formula', () => {
     expect(said('summe(pieces)')[0]).toContain('is no function of a formula')
     expect(said('counts()')[0]).toContain('Did you mean count?')
     expect(said('sum(max(pieces))')[0]).toContain('"max" stands inside "sum"')
-    expect(said('sum(starts_with(region, "D"))')[0]).toContain('Only + - * /, days_between and minutes_between are')
+    expect(said('sum(starts_with(region, "D"))')[0]).toContain('Only + - * /, days_between, working_days_between and minutes_between are')
     const time = { type: 'string', format: 'date-time', agents_may: ['show'] }
     const times = { ...order, fields: { ...order.fields, opened: time, closed: time } } as typeof order
     expect(said('average(minutes_between(opened, closed)) / 60', times)).toEqual([])

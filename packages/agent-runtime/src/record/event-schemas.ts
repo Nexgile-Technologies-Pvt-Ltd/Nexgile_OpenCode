@@ -85,6 +85,11 @@ const document = z.strictObject({
   why: z.enum(LEFT_OUT).nullable(),
   approval: z.strictObject({ owner: name, until: z.iso.date(), holdsFor: z.record(name, z.array(name).max(100)) }).nullable(),
 })
+/** With the days on which it holds, and its numbers that stand in the answer. */
+const datedDocument = document.extend({
+  holds: z.strictObject({ spans: z.array(z.strictObject({ from: z.iso.date().nullable(), until: z.iso.date().nullable(), by: z.enum(['owner', 'field', 'opening', 'words']) })).max(1_000), says: z.array(words).max(100) }).optional(),
+  on: z.iso.date().optional(),
+})
 /** A program has at most 256 KB (`MOST_PROGRAM`), and what it prints as much as the service of the boxes allows: 64 MB at most. */
 const program = z.string().max(300_000)
 const printed = z.string().max(70_000_000)
@@ -253,6 +258,9 @@ const databasePutTogetherOverMap = databasePutTogether.extend({
   v: v2,
   map: z.array(z.strictObject({ entry: name, title: name, from: name.nullable() })).max(10_000),
   partners: z.array(partnersFound).max(1_000).nullable(),
+})
+const caseCameAgain = z.strictObject({
+  type: z.literal('case.came_again'), v: v1, number: count, start: name, startedBy: z.strictObject({ kind: z.enum(['person', 'event', 'api']), id: name }), input: personal(jsonObject), changed: z.array(name).max(1_000), waits: z.boolean(),
 })
 const caseGivenOut = z.strictObject({
   type: z.literal('case.given_out'),
@@ -801,6 +809,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       before: z.boolean(),
       leaves: z.strictObject({ system: name, docs: page, hours: count, stays: z.array(name).max(20) }).nullable(),
     }),
+    7: z.strictObject({
+      type: z.literal('action.done'),
+      v: z.literal(7),
+      requestKey: name,
+      receipt: name,
+      output: personal(json),
+      allowedBy: z.array(name).max(1_000),
+      saw: personal(words.nullable()),
+      notes: z.array(words).max(100),
+      documents: personal(z.array(datedDocument).max(1_000)),
+      used: z.strictObject({ statedBytes: count.nullable(), readBytes: count.nullable(), ms: milliseconds, documents: count.optional() }).nullable(),
+      before: z.boolean(),
+      leaves: z.strictObject({ system: name, docs: page, hours: count, stays: z.array(name).max(20) }).nullable(),
+    }),
   },
   'results.left': {
     1: z.strictObject({
@@ -1155,11 +1177,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       noSummary: name.nullable(),
     }),
   },
-  'case.came_again': {
-    1: z.strictObject({
-      type: z.literal('case.came_again'), v: v1, number: count, start: name, startedBy: z.strictObject({ kind: z.enum(['person', 'event', 'api']), id: name }), input: personal(jsonObject), changed: z.array(name).max(1_000), waits: z.boolean(),
-    }),
-  },
+  'case.came_again': { 1: caseCameAgain, 2: caseCameAgain.extend({ v: v2, waits: z.literal(false) }) },
   'case.looked_at': { 1: z.strictObject({ type: z.literal('case.looked_at'), v: v1, person: name, upTo: count }) },
   'case.given_out': {
     1: caseGivenOut,

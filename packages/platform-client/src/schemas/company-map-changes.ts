@@ -42,12 +42,13 @@ export type CompanyMapTableName = z.infer<typeof CompanyMapTableName>
  */
 export const COMPANY_MAP_CHANGE_CODES = ['gone', 'other_sort', 'type', 'partners', 'word'] as const
 /**
- * `waiting`: a whole table is missing, and a second look decides. `asked`: nobody knows whether the entries are still right; they stay in use until `until`. `stopped`: nobody gets an answer out of
- * them. `back`: the source is as it was, and one press makes them count again.
+ * `waiting`: a whole table is missing, or a column of which no list knew when somebody wrote it into an entry, and a second look decides. `asked`: nobody knows whether the entries are still
+ * right; they stay in use until `until`. `stopped`: nobody gets an answer out of them. `back`: nothing speaks against them any more, and one press makes them count again. Mostly the source is as
+ * it was (`isLeft`).
  */
 export const COMPANY_MAP_CHANGE_STATES = ['stopped', 'asked', 'waiting', 'back'] as const
 export type CompanyMapChangeState = (typeof COMPANY_MAP_CHANGE_STATES)[number]
-/** `same`: it is the same under another name. `right`: the entries are right as they are. `again`: the source is as it was. */
+/** `same`: it is the same under another name. `right`: the entries are right as they are. `again`: they have all that they need again. */
 export const COMPANY_MAP_CHANGE_ANSWERS = ['same', 'right', 'again'] as const
 export type CompanyMapChangeAnswer = (typeof COMPANY_MAP_CHANGE_ANSWERS)[number]
 
@@ -73,6 +74,8 @@ export const CompanyMapSourceChange = z.strictObject({
   isLikely: z.boolean(),
   /** It is there, and the account of the connection may not read it. */
   isForbidden: z.boolean(),
+  /** With `back`: it is not as it was. Somebody has written another table or column into the map, and nothing needs this one any more. */
+  isLeft: z.boolean(),
   /**
    * For `partners`: the other source, which share of the keys finds a partner there now and did when the entry was right, from 0 to 1, and how many keys were looked at. Null for every other change,
    * and for somebody who may not ask both sources or gets only some of their rows.

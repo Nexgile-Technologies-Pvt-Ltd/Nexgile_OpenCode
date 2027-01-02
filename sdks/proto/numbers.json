@@ -101,7 +101,8 @@
       "connections": [37,"list .Run.Connection"],
       "bases": [38,"map string"],
       "more_children": [39,"int64"],
-      "came_again": [40,".CameCount"]
+      "came_again": [40,".CameCount"],
+      "held_at": [41,"string"]
     },
     "Starter": {
       "kind": [1,"string"],
@@ -860,7 +861,10 @@
       "counts_at": [82,"string"],
       "take_back_seconds": [83,"int64"],
       "puts_back": [84,".Approval.PutsBack"],
-      "wanted": [85,".WantedDay"]
+      "wanted": [85,".WantedDay"],
+      "other_day": [86,".Approval.OtherDay"],
+      "phones": [87,"list .Approval.Phone"],
+      "also_by": [88,"list string"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1594,7 +1598,8 @@
     "CameCount": {
       "came": [1,"int64"],
       "read": [2,"int64"],
-      "run": [3,"string"]
+      "run": [3,"string"],
+      "to_read": [4,"int64"]
     },
     "CameAgain": {
       "came": [1,"int64"],
@@ -1610,7 +1615,8 @@
       "by": [4,".Starter"],
       "waits": [5,"bool"],
       "differs": [6,".CameAgain.Last.DiffersList"],
-      "has_more": [7,"bool"]
+      "has_more": [7,"bool"],
+      "only_thanks": [8,"bool"]
     },
     "CameAgain.Last.Differ": {
       "path": [1,"list string"],
@@ -1623,7 +1629,8 @@
     "Approval.Unread": {
       "path": [1,"list string"],
       "address": [2,"string"],
-      "near": [3,"list string"]
+      "near": [3,"list string"],
+      "phone": [4,".Approval.Unread.Phone"]
     },
     "SentenceCheck.Asks": {
       "asked": [1,"int64"],
@@ -1716,7 +1723,8 @@
       "came": [3,"string"],
       "sentences": [4,".Strings"],
       "state": [5,"string"],
-      "may_open": [6,"bool"]
+      "may_open": [6,"bool"],
+      "file": [7,"string"]
     },
     "File.Lock": {
       "state": [1,"string"],
@@ -1772,7 +1780,8 @@
       "day": [2,"string"],
       "is_over": [3,"bool"],
       "in_talk": [4,"bool"],
-      "is_last": [5,"bool"]
+      "is_last": [5,"bool"],
+      "file": [6,"string"]
     },
     "File.PapersLeft": {
       "from_where": [1,"int64"],
@@ -1783,6 +1792,38 @@
     },
     "Approval.File.PapersLeftList": {
       "items": [1,"list .File.PapersLeft"]
+    },
+    "Approval.OtherDay": {
+      "says": [1,"list string"],
+      "documents": [2,"list .Approval.OtherDay.Document"],
+      "of": [3,".Approval.OtherDay.Of"],
+      "asked_on": [4,"string"]
+    },
+    "Approval.OtherDay.Document": {
+      "title": [1,"string"],
+      "address": [2,"string"],
+      "from_where": [3,"string"],
+      "until": [4,"string"]
+    },
+    "Approval.OtherDay.Of": {
+      "kind": [1,"string"],
+      "day": [2,"string"]
+    },
+    "Approval.Phone": {
+      "path": [1,"list string"],
+      "country": [2,"string"],
+      "kind": [3,"string"],
+      "is_home": [4,"bool"],
+      "from_where": [5,".Approval.Phone.From"]
+    },
+    "Approval.Phone.From": {
+      "by": [1,"string"],
+      "title": [2,"string"]
+    },
+    "Approval.Unread.Phone": {
+      "is_what": [1,"string"],
+      "country": [2,"string"],
+      "read": [3,"string"]
     },
     "Approval.PutsBack.InTurns": {
       "times": [1,"int64"],
@@ -1796,7 +1837,9 @@
       "kind": [5,"string"],
       "id": [6,"string"],
       "title": [7,"string"],
-      "run_id": [8,"string"]
+      "within": [8,"string"],
+      "is_talk": [9,"bool"],
+      "run_id": [10,"string"]
     }
   },
   "calls": {

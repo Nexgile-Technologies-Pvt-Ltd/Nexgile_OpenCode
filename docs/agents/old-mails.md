@@ -72,6 +72,7 @@ So an agent gets what a person sees who opens the mail. This is so for `text` an
 | A table | One line for each row, with a bar between the cells: `Bolt \| 12` |
 | A list | `- Bolt`, or `1. Bolt` |
 | A link | Its words with the address behind them: `Pay here (https://shop.test/pay)`. So an agent sees when the words name another address |
+| A smiley, a tick or an arrow that a program writes as a letter in a font of signs, as Outlook does | The sign: `Thank you ☺` and not `Thank you J`, `✓` and not `ü` |
 | A picture with a text of its own | `[image: Our new shop]` |
 | A picture that came with the mail, such as a screenshot that somebody has pasted | `[image: image001.png]`. [The picture itself comes along](#a-picture-that-somebody-has-pasted) |
 | Words that nobody sees: hidden, without a size, in the colour of the page, or moved out of it | Nothing. A note says that there were some |
@@ -106,7 +107,7 @@ With `read-mail` of Gmail and Microsoft 365, version `"4"`, the pictures come al
 - **A photo that a phone puts between two lines** stands there in the text as well. What belongs to the text and stands nowhere in it, such as a PDF from a phone, is in `files`.
 - **A picture from the internet is not loaded,** because its sender would see that somebody has opened the mail.
 
-In a ticket it is the same, with an action of its own: [the pictures and files of a ticket](customer-systems.md#the-pictures-and-files-of-a-ticket).
+In a ticket it is the same, with an action of its own: [the pictures and files of a ticket](customer-systems.md#the-pictures-and-files-of-a-ticket). And in an email that somebody has saved as a file (`.eml`, `.msg`), its pictures are [files of that email](files.md#archives-and-emails-with-files).
 
 `read-conversation` and the start `mail-came` say where a picture stands, and give no files. Read the mail with its number to get it. In the older versions of `read-mail` the text says it too. There, Gmail has the pictures among the `files`, and Microsoft 365 does not give them.
 
@@ -127,6 +128,7 @@ A block counts only when it has a subject or an address in it. "From: Hamburg, T
 - **A page can hide words in ways that only a browser finds.** What is hidden by the styles of the mail itself is found. What a picture shows, or lies over, is not. So a mail can never be a rule for an agent, whatever it says ([content checks](content-checks.md)).
 - **When nothing marks the old mail, all of it is in `text`.** Some old programs and some phones put it there without a sign. Then you have what you had before.
 - **The signature stays in `text`.** It is the sender's own, and it often holds a number that somebody needs.
+- **When the new text says nothing but "Thank you!",** the old mail below tells whether you had asked something. So the Runtime knows [a letter that nobody has to answer](only-thanks.md).
 - **An answer with nothing new has an empty `text`.** Somebody pressed Send too early, or wrote only into the subject.
 - **At most 50 old mails stand apart.** The last one holds all that is older still. Of Gmail and Microsoft 365, at most 100,000 signs of `text` come, and as many of `older`; of a start 20,000 each. A note says when there was more.
 - **Each mail is looked at by itself, and nobody is asked for it.** No model takes part, so it costs nothing, and the same mail gives the same parts every time.

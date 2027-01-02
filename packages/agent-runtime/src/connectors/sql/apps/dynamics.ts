@@ -68,14 +68,14 @@ type Row = Record<string, unknown>
 interface Words { UserLocalizedLabel: { Label: string } | null }
 interface ColumnSaid {
   LogicalName: string; MetadataId: string; AttributeOf?: string | null; AttributeTypeName: { Value: string } | null; DisplayName?: Words | null; Description?: Words | null
-  IsSecured?: boolean | null; IsValidForRead?: boolean | null; IsValidODataAttribute?: boolean | null; IsPrimaryId?: boolean | null; MaxLength?: number | null; Precision?: number | null; SourceType?: number | null
+  IsSecured?: boolean | null; IsValidForRead?: boolean | null; IsValidODataAttribute?: boolean | null; IsPrimaryId?: boolean | null; MaxLength?: number | null; Precision?: number | null; PrecisionSource?: number | null; SourceType?: number | null
   Format?: string | { Value?: string } | null; DateTimeBehavior?: { Value: string } | null; Targets?: string[] | null; OptionSet?: { Options?: Array<{ Value: number; Label: Words }>; TrueOption?: unknown } | null
 }
 interface TableSaid {
   LogicalName: string; EntitySetName: string | null; DisplayName?: Words | null; Description?: Words | null; PrimaryIdAttribute: string; TableType?: string | null; IsRetentionEnabled?: boolean | null
   Privileges?: Array<{ PrivilegeId: string; PrivilegeType: string }> | null; Attributes?: ColumnSaid[] | null
 }
-const COLUMN = ['LogicalName', 'MetadataId', 'AttributeOf', 'AttributeTypeName', 'DisplayName', 'Description', 'IsSecured', 'IsValidForRead', 'IsValidODataAttribute', 'IsPrimaryId', 'MaxLength', 'Precision', 'SourceType', 'Format', 'DateTimeBehavior', 'Targets', 'OptionSet']
+const COLUMN = ['LogicalName', 'MetadataId', 'AttributeOf', 'AttributeTypeName', 'DisplayName', 'Description', 'IsSecured', 'IsValidForRead', 'IsValidODataAttribute', 'IsPrimaryId', 'MaxLength', 'Precision', 'PrecisionSource', 'SourceType', 'Format', 'DateTimeBehavior', 'Targets', 'OptionSet']
 const wordsOf = (words: Words | null | undefined): string | null => words?.UserLocalizedLabel?.Label || null
 /** Tables that people search in. Beside them there are hundreds for the works of the system. */
 const SHOWN = [['IsValidForAdvancedFind', 'Boolean', 'true'], ['IsPrivate', 'Boolean', 'false']] as const
@@ -148,10 +148,11 @@ export class Dynamics implements App {
     const { privileges, secured } = await this.rights(signal)
     if (!mayRead(said, privileges)) return null
     const columns = (said.Attributes ?? []).filter((one) => one.IsValidForRead !== false && one.IsValidODataAttribute !== false && !one.AttributeOf)
+    const currencies = columns.some(({ AttributeTypeName: of }) => of?.Value === 'MoneyType') ? await this.currencies(signal) : null
     const fields = columns.flatMap((one) => {
       const right = one.IsSecured === true ? secured.get(one.MetadataId.toLowerCase()) : { isPlain: true }
       // it would come empty, as if nobody had written anything
-      const made = right && fieldOf(one, right.isPlain)
+      const made = right && fieldOf(one, right.isPlain, currencies?.behind ?? null)
       return made ? [made] : []
     })
     const hidden = columns.filter((one) => one.IsSecured === true && !secured.has(one.MetadataId.toLowerCase())).length
@@ -160,7 +161,7 @@ export class Dynamics implements App {
     return {
       schema: this.schema, name, set: said.EntitySetName, about: about === '' ? null : startOf(about, 1_000), fields, key: [said.PrimaryIdAttribute],
       kind: said.TableType === 'Virtual' || said.TableType === 'Elastic' ? said.TableType : 'Standard',
-      hasOneCurrency: fields.some(({ kind }) => kind === 'MoneyType') && (await this.hasOneCurrency(signal)),
+      hasOneCurrency: currencies?.isOne === true,
     }
   }
 
@@ -207,13 +208,16 @@ export class Dynamics implements App {
     })
   }
 
-  private hasOneCurrency(signal: AbortSignal): Promise<boolean> {
+  /** Whether there is only one, and the most digits behind the point that one of them keeps. Null: nobody says it. */
+  private currencies(signal: AbortSignal): Promise<{ isOne: boolean; behind: number | null }> {
     return this.once('dynamics currencies', async () => {
       try {
-        const { body } = await this.client.get(`${DATA}/transactioncurrencies?${queryOf({ $select: CURRENCY, $top: 2 })}`, signal, HEADERS)
-        return rowsIn(body, 'transactioncurrencies').rows.length === 1
+        const { body } = await this.client.get(`${DATA}/transactioncurrencies?${queryOf({ $select: `${CURRENCY},currencyprecision`, $orderby: 'currencyprecision desc', $top: 2 })}`, signal, HEADERS)
+        const { rows } = rowsIn(body, 'transactioncurrencies')
+        const behind = rows[0]?.currencyprecision
+        return { isOne: rows.length === 1, behind: typeof behind === 'number' ? behind : null }
       } catch (error) {
-        if (error instanceof SaidNo && error.code !== 'no_login') return false
+        if (error instanceof SaidNo && error.code !== 'no_login') return { isOne: false, behind: null }
         throw error
       }
     })
@@ -437,16 +441,21 @@ const CHOICES: ReadonlySet<string> = new Set(['PicklistType', 'StateType', 'Stat
 const MOST_CHOICES = 50
 /** What it stores at least, and at the most when the column says so: an exchange rate has twelve digits behind the point, and an amount of money up to ten. People see fewer. */
 const DIGITS: Readonly<Record<string, { before: number; behind: number; most: number }>> = { MoneyType: { before: 15, behind: 4, most: 10 }, DecimalType: { before: 13, behind: 10, most: 12 } }
-function digitsOf(kind: string, precision: number | null | undefined): readonly [number, number] {
+/**
+ * An amount of money can take its digits from somewhere else than its column: from its currency (2), which is what a new column does, or from what the
+ * company has set for prices (1). Who does not know them reads as many as there can be, because a price of 0.000125 that is rounded to 0.0001 makes a wrong sum.
+ */
+function digitsOf(kind: string, { Precision: own, PrecisionSource: from }: Pick<ColumnSaid, 'Precision' | 'PrecisionSource'>, ofCurrencies: number | null): readonly [number, number] {
   const { before, behind: least, most } = DIGITS[kind]!
-  const behind = Math.min(most, Math.max(least, precision ?? 0))
+  const said = kind !== 'MoneyType' || !from ? (own ?? 0) : from === 2 ? (ofCurrencies ?? most) : most
+  const behind = Math.min(most, Math.max(least, said))
   return [before + behind, behind]
 }
 /** Worked out when somebody looks at it, in part out of other tables. */
 const WORKED_OUT: ReadonlySet<number> = new Set([1, 3])
 
 /** Null for what is no single value: a picture, a file, the people of a mail. */
-function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Description, IsPrimaryId: isKey, MaxLength: most, Precision: precision, SourceType: source, Format: format, DateTimeBehavior: behavior, Targets: targets, OptionSet: options }: ColumnSaid, isPlain: boolean): DyField | null {
+function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Description, IsPrimaryId: isKey, MaxLength: most, Precision, PrecisionSource, SourceType: source, Format: format, DateTimeBehavior: behavior, Targets: targets, OptionSet: options }: ColumnSaid, isPlain: boolean, ofCurrencies: number | null): DyField | null {
   const kind = of?.Value ?? ''
   const usual = TYPES[kind]
   if (usual === undefined || !NAME.test(name)) return null
@@ -479,7 +488,7 @@ function fieldOf({ LogicalName: name, AttributeTypeName: of, DisplayName, Descri
   return {
     name, kind, type, property: isLink ? `_${name}_value` : name,
     said: isLink && leads.length > 0 ? `${short}(${leads.join(', ')})` : type === 'text' && most ? `${short}(${most})` : isTime ? `DateTime(${behavior?.Value ?? 'UserLocal'})` : short, about: about === '' ? null : startOf(about, 1_000),
-    ...(type === 'decimal' && { digits: digitsOf(kind, precision) }),
+    ...(type === 'decimal' && { digits: digitsOf(kind, { Precision, PrecisionSource }, ofCurrencies) }),
     ...(kind !== 'MultiSelectPicklistType' && choices.length > 0 && choices.length <= MOST_CHOICES && { choices: choices.map(({ Value: value }) => String(value)) }),
     ...(isLink && leads.length > 0 && { to: leads.map((table) => ({ table, field: `${table}id` })) }),
     ...(isKey === true && { isFilled: true as const }),

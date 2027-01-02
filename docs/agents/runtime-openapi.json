@@ -310,6 +310,9 @@
       "name": "telemetry"
     },
     {
+      "name": "telephones"
+    },
+    {
       "name": "tools"
     },
     {
@@ -87414,6 +87417,27 @@
                               "page"
                             ]
                           },
+                          "file": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
                           "run": {
                             "type": "object",
                             "properties": {
@@ -87499,6 +87523,7 @@
                           "cameAt",
                           "foundAt",
                           "by",
+                          "file",
                           "run",
                           "state",
                           "note",
@@ -87808,6 +87833,27 @@
                         "page"
                       ]
                     },
+                    "file": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
                     "run": {
                       "type": "object",
                       "properties": {
@@ -87893,6 +87939,7 @@
                     "cameAt",
                     "foundAt",
                     "by",
+                    "file",
                     "run",
                     "state",
                     "note",
@@ -91672,6 +91719,27 @@
                               "agent"
                             ]
                           },
+                          "file": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
                           "due": {
                             "type": [
                               "string",
@@ -91757,6 +91825,7 @@
                           "came",
                           "cameAt",
                           "by",
+                          "file",
                           "due",
                           "isLate",
                           "run",
@@ -92010,6 +92079,27 @@
                         "agent"
                       ]
                     },
+                    "file": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
                     "due": {
                       "type": [
                         "string",
@@ -92095,6 +92185,7 @@
                     "came",
                     "cameAt",
                     "by",
+                    "file",
                     "due",
                     "isLate",
                     "run",
@@ -92452,6 +92543,27 @@
                               "others_data"
                             ]
                           },
+                          "file": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ]
+                          },
                           "person": {
                             "type": [
                               "object",
@@ -92598,6 +92710,7 @@
                           "isLast",
                           "sentence",
                           "words",
+                          "file",
                           "person",
                           "due",
                           "saysDay",
@@ -92802,6 +92915,27 @@
                         "others_data"
                       ]
                     },
+                    "file": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ]
+                    },
                     "person": {
                       "type": [
                         "object",
@@ -92948,6 +93082,7 @@
                     "isLast",
                     "sentence",
                     "words",
+                    "file",
                     "person",
                     "due",
                     "saysDay",
@@ -186559,11 +186694,19 @@
                                   "null"
                                 ],
                                 "format": "int64"
+                              },
+                              "perSender": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "format": "int64"
                               }
                             },
                             "required": [
                               "atOnce",
-                              "perHour"
+                              "perHour",
+                              "perSender"
                             ]
                           },
                           "line": {
@@ -186584,6 +186727,55 @@
                             "required": [
                               "waiting",
                               "since"
+                            ]
+                          },
+                          "held": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "runId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "runs": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "since": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "runId",
+                                "runs",
+                                "since"
+                              ]
+                            }
+                          },
+                          "thanks": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "letters": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "lastAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "letters",
+                              "lastAt"
                             ]
                           },
                           "event": {
@@ -186817,6 +187009,8 @@
                           "isForYou",
                           "limit",
                           "line",
+                          "held",
+                          "thanks",
                           "event",
                           "schedule",
                           "app"
@@ -186912,6 +187106,347 @@
         ],
         "x-roles": [
           "*"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/starts/{start}/held/{run}/go-on": {
+      "post": {
+        "tags": [
+          "starts"
+        ],
+        "operationId": "starts.sender_goes_on",
+        "summary": "One sender has begun more runs within an hour than the package allows, and what came after them waits for a person. All of it goes on: it stands in the line with the others, and what else comes from this sender is counted anew.",
+        "description": "Needs the role operator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "runs": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "runs"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/starts/{start}/held/{run}/cancel": {
+      "post": {
+        "tags": [
+          "starts"
+        ],
+        "operationId": "starts.sender_cancel",
+        "summary": "Everything that waits for a person because one sender has sent so much is canceled, and never begins. At most 1000 runs with one request. What else comes from this sender is held as before, for as long as it comes this fast.",
+        "description": "Needs the role operator in the area. Not with an access key.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ended": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "left": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "ended",
+                    "left"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "wrong_type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "operator"
         ]
       }
     },
@@ -232187,6 +232722,185 @@
         "x-feature": "flows"
       }
     },
+    "/api/v1/areas/{area}/telephones": {
+      "get": {
+        "tags": [
+          "telephones"
+        ],
+        "operationId": "telephones.get",
+        "summary": "Which telephones agents and workflows of the area reach: in which country a number is at home that says none, to which countries nothing goes, and what happens with a number that costs more than an ordinary call. An administrator says it with the setting `telephones`. Countries stand here by ISO 3166.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "home": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "usualHome": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "countries": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{2}$"
+                      }
+                    },
+                    "beyond": {
+                      "type": "string",
+                      "enum": [
+                        "ask",
+                        "refuse"
+                      ]
+                    },
+                    "costly": {
+                      "type": "string",
+                      "enum": [
+                        "ask",
+                        "refuse"
+                      ]
+                    },
+                    "numbers": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "choices": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Z]{2}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "home",
+                    "usualHome",
+                    "countries",
+                    "beyond",
+                    "costly",
+                    "numbers",
+                    "choices"
+                  ]
+                },
+                "example": {
+                  "home": "DE",
+                  "usualHome": "DE",
+                  "countries": [
+                    "AT",
+                    "CH",
+                    "DE"
+                  ],
+                  "beyond": "ask",
+                  "costly": "refuse",
+                  "numbers": 1,
+                  "choices": [
+                    "AT",
+                    "CH",
+                    "DE",
+                    "FR"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "flows"
+      }
+    },
     "/api/v1/areas/{area}/my-tours": {
       "get": {
         "tags": [
@@ -234120,12 +234834,17 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200
+                        },
+                        "toRead": {
+                          "type": "integer",
+                          "format": "int64"
                         }
                       },
                       "required": [
                         "came",
                         "read",
-                        "run"
+                        "run",
+                        "toRead"
                       ]
                     },
                     "isSettled": {
@@ -234685,6 +235404,9 @@
                         "isHeld",
                         "message"
                       ]
+                    },
+                    "heldAt": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -254174,6 +254896,196 @@
         ]
       }
     },
+    "/api/v1/areas/{area}/runs/{run}/brought": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "operationId": "runs.brought",
+        "summary": "What a run has been started with, also before it begins: until then its events say nothing of it. For whoever decides whether what waits in a line may begin.",
+        "description": "Needs a role in the area, also one that only a package names.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "input": {
+                      "anyOf": [
+                        {},
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fields": {
+                      "type": "object",
+                      "properties": {
+                        "titles": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "forms": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "enum": [
+                                  "decimal",
+                                  "date-time"
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "currencyField": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "currency",
+                              "currencyField"
+                            ]
+                          }
+                        },
+                        "people": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "titles",
+                        "forms"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "input",
+                    "fields"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/runs/{run}/came-again": {
       "get": {
         "tags": [
@@ -254228,6 +255140,10 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200
+                        },
+                        "toRead": {
+                          "type": "integer",
+                          "format": "int64"
                         },
                         "things": {
                           "type": "array",
@@ -254299,6 +255215,9 @@
                               },
                               "hasMore": {
                                 "type": "boolean"
+                              },
+                              "onlyThanks": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -254308,7 +255227,8 @@
                               "by",
                               "waits",
                               "differs",
-                              "hasMore"
+                              "hasMore",
+                              "onlyThanks"
                             ]
                           }
                         },
@@ -254409,6 +255329,7 @@
                         "came",
                         "read",
                         "run",
+                        "toRead",
                         "things",
                         "fields",
                         "looked"
@@ -254590,6 +255511,10 @@
                           "minLength": 1,
                           "maxLength": 200
                         },
+                        "toRead": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
                         "things": {
                           "type": "array",
                           "items": {
@@ -254660,6 +255585,9 @@
                               },
                               "hasMore": {
                                 "type": "boolean"
+                              },
+                              "onlyThanks": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -254669,7 +255597,8 @@
                               "by",
                               "waits",
                               "differs",
-                              "hasMore"
+                              "hasMore",
+                              "onlyThanks"
                             ]
                           }
                         },
@@ -254770,6 +255699,7 @@
                         "came",
                         "read",
                         "run",
+                        "toRead",
                         "things",
                         "fields",
                         "looked"
@@ -259816,6 +260746,12 @@
                     "askedBy": {
                       "type": "string"
                     },
+                    "alsoBy": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "agent": {
                       "type": [
                         "string",
@@ -260427,6 +261363,15 @@
                                   "title": {
                                     "type": "string"
                                   },
+                                  "within": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "isTalk": {
+                                    "type": "boolean"
+                                  },
                                   "runId": {
                                     "type": [
                                       "string",
@@ -260444,6 +261389,8 @@
                                   "kind",
                                   "id",
                                   "title",
+                                  "within",
+                                  "isTalk",
                                   "runId"
                                 ]
                               }
@@ -260843,6 +261790,9 @@
                             },
                             "hasMore": {
                               "type": "boolean"
+                            },
+                            "onlyThanks": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -260852,7 +261802,8 @@
                             "by",
                             "waits",
                             "differs",
-                            "hasMore"
+                            "hasMore",
+                            "onlyThanks"
                           ]
                         },
                         "fields": {
@@ -260945,6 +261896,12 @@
                         },
                         "isLast": {
                           "type": "boolean"
+                        },
+                        "file": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -260952,7 +261909,8 @@
                         "day",
                         "isOver",
                         "inTalk",
-                        "isLast"
+                        "isLast",
+                        "file"
                       ]
                     },
                     "oneOf": {
@@ -261199,6 +262157,104 @@
                         "amounts"
                       ]
                     },
+                    "otherDay": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "says": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "documents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "address": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "from": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date"
+                              },
+                              "until": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "address",
+                              "from",
+                              "until"
+                            ]
+                          }
+                        },
+                        "of": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "order",
+                                "purchase",
+                                "contract",
+                                "booking",
+                                "trip",
+                                "expense",
+                                "damage"
+                              ]
+                            },
+                            "day": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "day"
+                          ]
+                        },
+                        "askedOn": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date"
+                        }
+                      },
+                      "required": [
+                        "says",
+                        "documents",
+                        "of",
+                        "askedOn"
+                      ]
+                    },
                     "unfinished": {
                       "type": "array",
                       "items": {
@@ -261224,7 +262280,10 @@
                               "language",
                               "letters",
                               "promised",
-                              "for_colleagues"
+                              "for_colleagues",
+                              "known",
+                              "signed",
+                              "human"
                             ]
                           },
                           "written": {
@@ -261318,6 +262377,77 @@
                         "parts"
                       ]
                     },
+                    "phones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "country": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "kind": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "mobile",
+                              "landline",
+                              "costly",
+                              "satellite",
+                              null
+                            ]
+                          },
+                          "isHome": {
+                            "type": "boolean"
+                          },
+                          "from": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "by": {
+                                "type": "string",
+                                "enum": [
+                                  "system",
+                                  "person",
+                                  "answer",
+                                  "others",
+                                  "package"
+                                ]
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "title"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "country",
+                          "kind",
+                          "isHome",
+                          "from"
+                        ]
+                      }
+                    },
                     "danger": {
                       "type": "array",
                       "items": {
@@ -261355,6 +262485,12 @@
                               "type": "string"
                             }
                           },
+                          "file": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "state": {
                             "type": [
                               "string",
@@ -261377,6 +262513,7 @@
                           "says",
                           "came",
                           "sentences",
+                          "file",
                           "state",
                           "mayOpen"
                         ]
@@ -261518,12 +262655,48 @@
                             "items": {
                               "type": "string"
                             }
+                          },
+                          "phone": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "properties": {
+                              "is": {
+                                "type": "string",
+                                "enum": [
+                                  "nowhere",
+                                  "added",
+                                  "other_country",
+                                  "dropped",
+                                  "landline"
+                                ]
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "read": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "is",
+                              "country",
+                              "read"
+                            ]
                           }
                         },
                         "required": [
                           "path",
                           "address",
-                          "near"
+                          "near",
+                          "phone"
                         ]
                       }
                     },
@@ -262743,6 +263916,7 @@
                     "seenLeftOut",
                     "seenOnBench",
                     "askedBy",
+                    "alsoBy",
                     "agent",
                     "checks",
                     "asksFirst",
@@ -262778,8 +263952,10 @@
                     "wanted",
                     "oneOf",
                     "promised",
+                    "otherDay",
                     "unfinished",
                     "papers",
+                    "phones",
                     "danger",
                     "moving",
                     "answered",
@@ -265393,6 +266569,12 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "alsoBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "agent": {
                           "type": [
                             "string",
@@ -266004,6 +267186,15 @@
                                       "title": {
                                         "type": "string"
                                       },
+                                      "within": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "isTalk": {
+                                        "type": "boolean"
+                                      },
                                       "runId": {
                                         "type": [
                                           "string",
@@ -266021,6 +267212,8 @@
                                       "kind",
                                       "id",
                                       "title",
+                                      "within",
+                                      "isTalk",
                                       "runId"
                                     ]
                                   }
@@ -266420,6 +267613,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -266429,7 +267625,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -266522,6 +267719,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -266529,7 +267732,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "oneOf": {
@@ -266776,6 +267980,104 @@
                             "amounts"
                           ]
                         },
+                        "otherDay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  },
+                                  "until": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "address",
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            },
+                            "of": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "order",
+                                    "purchase",
+                                    "contract",
+                                    "booking",
+                                    "trip",
+                                    "expense",
+                                    "damage"
+                                  ]
+                                },
+                                "day": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "day"
+                              ]
+                            },
+                            "askedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "documents",
+                            "of",
+                            "askedOn"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -266801,7 +268103,10 @@
                                   "language",
                                   "letters",
                                   "promised",
-                                  "for_colleagues"
+                                  "for_colleagues",
+                                  "known",
+                                  "signed",
+                                  "human"
                                 ]
                               },
                               "written": {
@@ -266895,6 +268200,77 @@
                             "parts"
                           ]
                         },
+                        "phones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "mobile",
+                                  "landline",
+                                  "costly",
+                                  "satellite",
+                                  null
+                                ]
+                              },
+                              "isHome": {
+                                "type": "boolean"
+                              },
+                              "from": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "person",
+                                      "answer",
+                                      "others",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "country",
+                              "kind",
+                              "isHome",
+                              "from"
+                            ]
+                          }
+                        },
                         "danger": {
                           "type": "array",
                           "items": {
@@ -266932,6 +268308,12 @@
                                   "type": "string"
                                 }
                               },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "state": {
                                 "type": [
                                   "string",
@@ -266954,6 +268336,7 @@
                               "says",
                               "came",
                               "sentences",
+                              "file",
                               "state",
                               "mayOpen"
                             ]
@@ -267095,12 +268478,48 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "phone": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nowhere",
+                                      "added",
+                                      "other_country",
+                                      "dropped",
+                                      "landline"
+                                    ]
+                                  },
+                                  "country": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "read": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "is",
+                                  "country",
+                                  "read"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "address",
-                              "near"
+                              "near",
+                              "phone"
                             ]
                           }
                         },
@@ -268320,6 +269739,7 @@
                         "seenLeftOut",
                         "seenOnBench",
                         "askedBy",
+                        "alsoBy",
                         "agent",
                         "checks",
                         "asksFirst",
@@ -268355,8 +269775,10 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "otherDay",
                         "unfinished",
                         "papers",
+                        "phones",
                         "danger",
                         "moving",
                         "answered",
@@ -269956,6 +271378,12 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "alsoBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "agent": {
                           "type": [
                             "string",
@@ -270567,6 +271995,15 @@
                                       "title": {
                                         "type": "string"
                                       },
+                                      "within": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "isTalk": {
+                                        "type": "boolean"
+                                      },
                                       "runId": {
                                         "type": [
                                           "string",
@@ -270584,6 +272021,8 @@
                                       "kind",
                                       "id",
                                       "title",
+                                      "within",
+                                      "isTalk",
                                       "runId"
                                     ]
                                   }
@@ -270983,6 +272422,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -270992,7 +272434,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -271085,6 +272528,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -271092,7 +272541,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "oneOf": {
@@ -271339,6 +272789,104 @@
                             "amounts"
                           ]
                         },
+                        "otherDay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  },
+                                  "until": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "address",
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            },
+                            "of": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "order",
+                                    "purchase",
+                                    "contract",
+                                    "booking",
+                                    "trip",
+                                    "expense",
+                                    "damage"
+                                  ]
+                                },
+                                "day": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "day"
+                              ]
+                            },
+                            "askedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "documents",
+                            "of",
+                            "askedOn"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -271364,7 +272912,10 @@
                                   "language",
                                   "letters",
                                   "promised",
-                                  "for_colleagues"
+                                  "for_colleagues",
+                                  "known",
+                                  "signed",
+                                  "human"
                                 ]
                               },
                               "written": {
@@ -271458,6 +273009,77 @@
                             "parts"
                           ]
                         },
+                        "phones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "mobile",
+                                  "landline",
+                                  "costly",
+                                  "satellite",
+                                  null
+                                ]
+                              },
+                              "isHome": {
+                                "type": "boolean"
+                              },
+                              "from": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "person",
+                                      "answer",
+                                      "others",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "country",
+                              "kind",
+                              "isHome",
+                              "from"
+                            ]
+                          }
+                        },
                         "danger": {
                           "type": "array",
                           "items": {
@@ -271495,6 +273117,12 @@
                                   "type": "string"
                                 }
                               },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "state": {
                                 "type": [
                                   "string",
@@ -271517,6 +273145,7 @@
                               "says",
                               "came",
                               "sentences",
+                              "file",
                               "state",
                               "mayOpen"
                             ]
@@ -271658,12 +273287,48 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "phone": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nowhere",
+                                      "added",
+                                      "other_country",
+                                      "dropped",
+                                      "landline"
+                                    ]
+                                  },
+                                  "country": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "read": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "is",
+                                  "country",
+                                  "read"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "address",
-                              "near"
+                              "near",
+                              "phone"
                             ]
                           }
                         },
@@ -272883,6 +274548,7 @@
                         "seenLeftOut",
                         "seenOnBench",
                         "askedBy",
+                        "alsoBy",
                         "agent",
                         "checks",
                         "asksFirst",
@@ -272918,8 +274584,10 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "otherDay",
                         "unfinished",
                         "papers",
+                        "phones",
                         "danger",
                         "moving",
                         "answered",
@@ -274518,6 +276186,12 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "alsoBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "agent": {
                           "type": [
                             "string",
@@ -275129,6 +276803,15 @@
                                       "title": {
                                         "type": "string"
                                       },
+                                      "within": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "isTalk": {
+                                        "type": "boolean"
+                                      },
                                       "runId": {
                                         "type": [
                                           "string",
@@ -275146,6 +276829,8 @@
                                       "kind",
                                       "id",
                                       "title",
+                                      "within",
+                                      "isTalk",
                                       "runId"
                                     ]
                                   }
@@ -275545,6 +277230,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -275554,7 +277242,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -275647,6 +277336,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -275654,7 +277349,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "oneOf": {
@@ -275901,6 +277597,104 @@
                             "amounts"
                           ]
                         },
+                        "otherDay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  },
+                                  "until": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "address",
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            },
+                            "of": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "order",
+                                    "purchase",
+                                    "contract",
+                                    "booking",
+                                    "trip",
+                                    "expense",
+                                    "damage"
+                                  ]
+                                },
+                                "day": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "day"
+                              ]
+                            },
+                            "askedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "documents",
+                            "of",
+                            "askedOn"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -275926,7 +277720,10 @@
                                   "language",
                                   "letters",
                                   "promised",
-                                  "for_colleagues"
+                                  "for_colleagues",
+                                  "known",
+                                  "signed",
+                                  "human"
                                 ]
                               },
                               "written": {
@@ -276020,6 +277817,77 @@
                             "parts"
                           ]
                         },
+                        "phones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "mobile",
+                                  "landline",
+                                  "costly",
+                                  "satellite",
+                                  null
+                                ]
+                              },
+                              "isHome": {
+                                "type": "boolean"
+                              },
+                              "from": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "person",
+                                      "answer",
+                                      "others",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "country",
+                              "kind",
+                              "isHome",
+                              "from"
+                            ]
+                          }
+                        },
                         "danger": {
                           "type": "array",
                           "items": {
@@ -276057,6 +277925,12 @@
                                   "type": "string"
                                 }
                               },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "state": {
                                 "type": [
                                   "string",
@@ -276079,6 +277953,7 @@
                               "says",
                               "came",
                               "sentences",
+                              "file",
                               "state",
                               "mayOpen"
                             ]
@@ -276220,12 +278095,48 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "phone": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nowhere",
+                                      "added",
+                                      "other_country",
+                                      "dropped",
+                                      "landline"
+                                    ]
+                                  },
+                                  "country": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "read": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "is",
+                                  "country",
+                                  "read"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "address",
-                              "near"
+                              "near",
+                              "phone"
                             ]
                           }
                         },
@@ -277445,6 +279356,7 @@
                         "seenLeftOut",
                         "seenOnBench",
                         "askedBy",
+                        "alsoBy",
                         "agent",
                         "checks",
                         "asksFirst",
@@ -277480,8 +279392,10 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "otherDay",
                         "unfinished",
                         "papers",
+                        "phones",
                         "danger",
                         "moving",
                         "answered",
@@ -279081,6 +280995,12 @@
                         "askedBy": {
                           "type": "string"
                         },
+                        "alsoBy": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
                         "agent": {
                           "type": [
                             "string",
@@ -279692,6 +281612,15 @@
                                       "title": {
                                         "type": "string"
                                       },
+                                      "within": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "isTalk": {
+                                        "type": "boolean"
+                                      },
                                       "runId": {
                                         "type": [
                                           "string",
@@ -279709,6 +281638,8 @@
                                       "kind",
                                       "id",
                                       "title",
+                                      "within",
+                                      "isTalk",
                                       "runId"
                                     ]
                                   }
@@ -280108,6 +282039,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -280117,7 +282051,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -280210,6 +282145,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -280217,7 +282158,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "oneOf": {
@@ -280464,6 +282406,104 @@
                             "amounts"
                           ]
                         },
+                        "otherDay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "says": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "documents": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "address": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "from": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  },
+                                  "until": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
+                                  }
+                                },
+                                "required": [
+                                  "title",
+                                  "address",
+                                  "from",
+                                  "until"
+                                ]
+                              }
+                            },
+                            "of": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "order",
+                                    "purchase",
+                                    "contract",
+                                    "booking",
+                                    "trip",
+                                    "expense",
+                                    "damage"
+                                  ]
+                                },
+                                "day": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "day"
+                              ]
+                            },
+                            "askedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            }
+                          },
+                          "required": [
+                            "says",
+                            "documents",
+                            "of",
+                            "askedOn"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -280489,7 +282529,10 @@
                                   "language",
                                   "letters",
                                   "promised",
-                                  "for_colleagues"
+                                  "for_colleagues",
+                                  "known",
+                                  "signed",
+                                  "human"
                                 ]
                               },
                               "written": {
@@ -280583,6 +282626,77 @@
                             "parts"
                           ]
                         },
+                        "phones": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "country": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "kind": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "mobile",
+                                  "landline",
+                                  "costly",
+                                  "satellite",
+                                  null
+                                ]
+                              },
+                              "isHome": {
+                                "type": "boolean"
+                              },
+                              "from": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "by": {
+                                    "type": "string",
+                                    "enum": [
+                                      "system",
+                                      "person",
+                                      "answer",
+                                      "others",
+                                      "package"
+                                    ]
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "by",
+                                  "title"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "country",
+                              "kind",
+                              "isHome",
+                              "from"
+                            ]
+                          }
+                        },
                         "danger": {
                           "type": "array",
                           "items": {
@@ -280620,6 +282734,12 @@
                                   "type": "string"
                                 }
                               },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
                               "state": {
                                 "type": [
                                   "string",
@@ -280642,6 +282762,7 @@
                               "says",
                               "came",
                               "sentences",
+                              "file",
                               "state",
                               "mayOpen"
                             ]
@@ -280783,12 +282904,48 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "phone": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ],
+                                "properties": {
+                                  "is": {
+                                    "type": "string",
+                                    "enum": [
+                                      "nowhere",
+                                      "added",
+                                      "other_country",
+                                      "dropped",
+                                      "landline"
+                                    ]
+                                  },
+                                  "country": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "read": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "is",
+                                  "country",
+                                  "read"
+                                ]
                               }
                             },
                             "required": [
                               "path",
                               "address",
-                              "near"
+                              "near",
+                              "phone"
                             ]
                           }
                         },
@@ -282008,6 +284165,7 @@
                         "seenLeftOut",
                         "seenOnBench",
                         "askedBy",
+                        "alsoBy",
                         "agent",
                         "checks",
                         "asksFirst",
@@ -282043,8 +284201,10 @@
                         "wanted",
                         "oneOf",
                         "promised",
+                        "otherDay",
                         "unfinished",
                         "papers",
+                        "phones",
                         "danger",
                         "moving",
                         "answered",
@@ -284359,6 +286519,9 @@
                             },
                             "hasMore": {
                               "type": "boolean"
+                            },
+                            "onlyThanks": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
@@ -284368,7 +286531,8 @@
                             "by",
                             "waits",
                             "differs",
-                            "hasMore"
+                            "hasMore",
+                            "onlyThanks"
                           ]
                         },
                         "fields": {
@@ -284461,6 +286625,12 @@
                         },
                         "isLast": {
                           "type": "boolean"
+                        },
+                        "file": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
@@ -284468,7 +286638,8 @@
                         "day",
                         "isOver",
                         "inTalk",
-                        "isLast"
+                        "isLast",
+                        "file"
                       ]
                     },
                     "askedAt": {
@@ -286283,6 +288454,9 @@
                                 },
                                 "hasMore": {
                                   "type": "boolean"
+                                },
+                                "onlyThanks": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -286292,7 +288466,8 @@
                                 "by",
                                 "waits",
                                 "differs",
-                                "hasMore"
+                                "hasMore",
+                                "onlyThanks"
                               ]
                             },
                             "fields": {
@@ -286385,6 +288560,12 @@
                             },
                             "isLast": {
                               "type": "boolean"
+                            },
+                            "file": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             }
                           },
                           "required": [
@@ -286392,7 +288573,8 @@
                             "day",
                             "isOver",
                             "inTalk",
-                            "isLast"
+                            "isLast",
+                            "file"
                           ]
                         },
                         "askedAt": {

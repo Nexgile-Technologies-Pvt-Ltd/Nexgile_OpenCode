@@ -162,6 +162,8 @@ test('by a column: every table closes first, one after the other is opened, and 
   await whose(page).locator('[data-take-over]').click()
   await saveRows(page)
   await expect(page.locator('[data-rows-closed="1"]')).toBeVisible()
+  // the tables above say so too, without the page being opened anew
+  await expect(page.locator('[data-source-tables]')).toContainText(en('web.data.tables.state.rows_not_set'))
   expect((await count(asMia.request, org, erp.id, 'erp.cities')).state).toBe('refused')
   await table(page, 'erp.cities').locator('[data-say]').click()
   await whose(page).locator('[data-sees="all"]').check()

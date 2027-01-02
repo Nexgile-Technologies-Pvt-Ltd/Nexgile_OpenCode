@@ -92,7 +92,12 @@ export async function readSource(env: Pick<WatchEnv, 'isDataOn' | 'now'>, tx: Or
   return { source, way, now: { engine: engineOf(source.system), tables: sorted, ...(isCut && { isCut }) }, readAt: way.readAt, newestAt, contents: digestOfText(JSON.stringify([LOOKS, isCut, sorted])) }
 }
 
-export const asWatched = ({ kind, content, digest, state, approved }: TextRow): WatchedText => ({ key: { kind, id: content.id }, title: titleOf(content), content, digest, state, approvedAt: new Date(approved.at) })
+/** An entry that a person stopped while a program still asked about it is no matter of a program any more. */
+export const isStoppedByHand = ({ state, outdated }: Pick<TextRow, 'state' | 'outdated'>): boolean => state === 'outdated' && outdated?.by.kind === 'person'
+
+export const asWatched = (text: TextRow): WatchedText => ({
+  key: { kind: text.kind, id: text.content.id }, title: titleOf(text.content), content: text.content, digest: text.digest, state: text.state, ...(isStoppedByHand(text) && { isStoppedByHand: true }), approvedAt: new Date(text.approved.at),
+})
 
 /** Whether an entry holds keys of two places against each other, which are counted again each night (count.ts). */
 export function holdsKeys({ kind, content }: Pick<TextRow, 'kind' | 'content'>): boolean {

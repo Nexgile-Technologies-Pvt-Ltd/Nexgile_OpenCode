@@ -22,6 +22,7 @@ Nothing is said where nobody can tell, and it is narrow on purpose:
 - when the customer has written nothing that the agent has read, or only a few words, and no field names their language;
 - about a text of fewer than six words, such as a title, and about a field that is no text for a person, such as a query or a choice;
 - about a letter **in two languages**, when one of them is right: a part of it is enough;
+- about what stands **in quotation marks**: an answer in English may quote a contract in German, word for word;
 - when the person has asked for it: "Can you send me that in English?", "Translate it into French, please";
 - about Danish and Norwegian, Czech and Slovak, Croatian and Serbian among each other. Whoever reads one of them reads the other, and a short text does not say which one it is.
 

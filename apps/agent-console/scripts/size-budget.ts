@@ -70,6 +70,9 @@ const largestOf = (pages: readonly PageSize[]): PageSize => pages.reduce((most, 
 /** The pages for employees have a frame of their own, which loads the page in it. */
 const WORK = /\/work\/WorkApp\.tsx$/
 
+/** A page that is one of its parts at a time: the inbox is the list, or one request. It counts with the largest of them. */
+const IN_PARTS = /\/src\/pages\/Inbox\.tsx$/
+
 /** The page of visitors stands beside the Console, and is no part of its start. */
 const isOfVisitors = (name: string, file: Files[string]): boolean => name === 'talk.html' || (file.type === 'chunk' && file.isEntry && /\/talk\.html$/.test(file.facadeModuleId ?? ''))
 export const talkSize = (files: Files): number => {
@@ -103,7 +106,10 @@ export function startSize(files: Files): { bytes: number; page: string; work: Pa
   // a page that opens in the frame for employees alone has the budget of that front
   const inConsole = new Set(Object.entries(files).flatMap(([name, file]) => (file.type === 'chunk' && name !== frame ? (file.dynamicImports ?? []) : [])))
   const isTheirsAlone = (name: string): boolean => frame !== undefined && !inConsole.has(name) && ((files[frame] as Chunk).dynamicImports?.includes(name) ?? false)
-  const largest = largestOf(pages.filter((name) => !isTheirsAlone(name)).map((name) => ({ name, bytes: sizeWith(name) })))
+  const inParts = pages.filter((name) => IN_PARTS.test((files[name] as Chunk).facadeModuleId ?? ''))
+  /** A part with the page around it. */
+  const withWhole = (name: string): string[] => [name, ...inParts.filter((whole) => (files[whole] as Chunk).dynamicImports?.includes(name))]
+  const largest = largestOf(pages.filter((name) => !isTheirsAlone(name)).map((name) => ({ name, bytes: sizeWith(...withWhole(name)) })))
   const work = frame === undefined ? null : largestOf(pages.filter((name) => (files[frame] as Chunk).dynamicImports?.includes(name)).map((name) => ({ name, bytes: alone + sizeWith(frame, name) })))
   return { bytes: alone + largest.bytes, page: largest.name, work }
 }

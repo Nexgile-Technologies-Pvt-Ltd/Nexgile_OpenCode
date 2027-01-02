@@ -22,7 +22,7 @@ export interface CameLaterProps {
   area: AreaOfMe
   run: string
   /** As the page of the run knows it: with another one, this asks again. */
-  stand: { came: number; read: number }
+  stand: { came: number; read: number; toRead: number }
   times: Times
   isPrint: boolean
   /** The run may go on now. */
@@ -53,13 +53,13 @@ export function CameLaterOf({ area, run, stand, times, isPrint, refresh, onKnown
     if (isThere) onKnown?.()
   }, [isThere])
   // the answer got lost, and the page has heard since that somebody has read it: whoever stands in the record now
-  const isLost = state.kind === 'unsure' && isHeard(known.at, state.since) && !!later && later.read >= later.came
+  const isLost = state.kind === 'unsure' && isHeard(known.at, state.since) && !!later && later.read >= later.toRead
   useEffect(() => {
     if (isLost) refresh?.()
   }, [isLost])
   if (!later) return error ? <Failed error={error} refresh={known.refresh} /> : null
   const mayLook = maySee({ needs: 'runs.read_came_again' }, area.roles)
-  const isUnread = later.read < later.came
+  const isUnread = later.read < later.toRead
   const says = said ?? (isLost ? (later.looked?.person.id === me?.id ? 'read' : 'known') : null)
   const look = (): void => {
     setSaid(null)
@@ -91,9 +91,10 @@ export function CameLaterOf({ area, run, stand, times, isPrint, refresh, onKnown
           <li key={`${one.number} ${one.at}`} className="space-y-2 py-3">
             <p className="break-words">
               {whence(texts, one, times)}
-              {one.number > later.read && <strong className="font-semibold"> · {t('came.unread')}</strong>}
+              {!one.onlyThanks && one.number > later.read && <strong className="font-semibold"> · {t('came.unread')}</strong>}
             </p>
-            <Different came={one} fields={later.fields} times={times} />
+            {one.onlyThanks && <p data-only-thanks>{t('came.onlyThanks')}</p>}
+            <Different came={one.onlyThanks ? saidIn(one) : one} fields={later.fields} times={times} />
           </li>
         ))}
       </ol>
@@ -114,9 +115,12 @@ export function CameLaterOf({ area, run, stand, times, isPrint, refresh, onKnown
   )
 }
 
-function Looked({ later: { looked, came }, times }: { later: CameLater; times: Times }) {
+/** Of a letter that says nothing but thanks, its words: that it names no amount any more says nothing. */
+const saidIn = ({ differs, hasMore }: CameLater['things'][number]) => ({ differs: differs && differs.filter((one) => Object.hasOwn(one, 'now')), hasMore })
+
+function Looked({ later: { looked, toRead }, times }: { later: CameLater; times: Times }) {
   const { t } = useTexts()
   if (looked === null) return null
   const said = { who: looked.person.name === null ? t('shell.somebody') : visible(looked.person.name), at: times.moment(looked.at) }
-  return <p data-looked={looked.upTo}>{t(looked.upTo < came ? 'came.looked.before' : 'came.looked', said)}</p>
+  return <p data-looked={looked.upTo}>{t(looked.upTo < toRead ? 'came.looked.before' : 'came.looked', said)}</p>
 }

@@ -22,6 +22,8 @@ Each address that an agent gives to an action has to stand in something that it 
 
 **Where the Runtime does not look:** when a file came of which no program could read all, such as a scan without text. The address can stand in there, and only the model sees it. An address in the middle of a letter is no address that it goes to. It is held against the same, and the request says it with what else is [not finished in the letter](unfinished-letters.md#what-the-agent-has-read-nowhere).
 
+**A telephone number** is held against what the agent has read in the same way, and there [the country in front of it](telephone-numbers.md) can be wrong too.
+
 ## People who do not know each other
 
 An agent writes an email to several people, invites them to one event or begins a chat with them. Everybody reads the addresses in "To" and "Cc", and everybody sees the guests and who is in the chat. The Runtime asks whether these people know each other:

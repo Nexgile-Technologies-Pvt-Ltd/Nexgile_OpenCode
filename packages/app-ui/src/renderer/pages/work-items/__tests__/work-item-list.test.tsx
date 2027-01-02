@@ -39,10 +39,10 @@ const item = (key: string, title: string, status: CloudWorkItemSummary['status']
 })
 const DEFAULT: WorkItemListFilters = { status: 'open', project: 'all', assignee: 'me' }
 
-function draw(items: CloudWorkItemSummary[], filters = DEFAULT, selected: { organisation: string; key: string } | null = null): string {
+function draw(items: CloudWorkItemSummary[], filters = DEFAULT, selected: { organisation: string; key: string } | null = null, unread = false): string {
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <WorkItemList items={items} projects={PROJECTS} filters={filters} onFiltersChange={() => {}} selected={selected} onSelect={() => {}} loading={false} hasMore={false} onLoadMore={() => {}} />
+      <WorkItemList items={items} projects={PROJECTS} filters={filters} onFiltersChange={() => {}} selected={selected} onSelect={() => {}} loading={false} unread={unread} hasMore={false} onLoadMore={() => {}} />
     </I18nextProvider>,
   )
 }
@@ -70,6 +70,10 @@ describe('WorkItemList', () => {
   test('an empty list says no items are assigned, or that none match the filters', () => {
     expect(draw([])).toContain('No work items are assigned to you.')
     expect(draw([], { ...DEFAULT, status: 'done' })).toContain('No work items match these filters.')
+    // A list that could not be read does not say that it is empty
+    const unread = draw([], DEFAULT, null, true)
+    expect(unread).toContain('data-testid="work-items-status"')
+    expect(unread).not.toContain('No work items')
   })
 })
 

@@ -36,7 +36,11 @@ export function ChangedBack({ area, back: { at, fields: all, isTheirs, takenBack
   }
   const side = (field: string, value: string | null) => (value === null ? <span className="text-secondary">{t('runs.none')}</span> : <One row={rowOf(field, value)} times={times} />)
   const columns = [{ id: 'field', name: t('inbox.far.back.field') }, { id: 'now', name: t('inbox.far.back.now') }, { id: 'wanted', name: t('inbox.far.back.wanted') }]
-  const nameOf = ({ kind, title }: Turn) => t(kind === 'agent' ? 'inbox.far.turns.agent' : 'inbox.far.turns.workflow', { title: visible(title) })
+  const nameOf = ({ kind, title, within, isTalk }: Turn) => {
+    if (kind === 'workflow') return t('inbox.far.turns.workflow', { title: visible(title) })
+    if (isTalk) return t('inbox.far.turns.talk', { title: visible(title) })
+    return within === null ? t('inbox.far.turns.agent', { title: visible(title) }) : t('inbox.far.turns.within', { title: visible(title), within: visible(within) })
+  }
   const other = inTurns?.by.find(({ isSame }) => !isSame)
   return (
     <Notice title={t(other ? 'inbox.far.turns' : 'inbox.far.back')}>

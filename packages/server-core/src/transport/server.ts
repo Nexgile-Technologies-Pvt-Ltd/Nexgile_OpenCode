@@ -12,6 +12,7 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
 import { randomUUID } from 'node:crypto'
 import {
+  CodedError,
   PROTOCOL_VERSION,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_MAX_MISSED,
@@ -1124,7 +1125,8 @@ export class WsRpcServer implements RpcServer {
  * other error's fields stay on the server.
  */
 export function codedErrorData(err: unknown): Record<string, string | number | boolean> | undefined {
-  if (!(err instanceof Error) || err.name !== 'CodedError') return undefined
+  // By its name too: one made by another copy of the module is none of this class, and a kind of its own may have another name
+  if (!(err instanceof CodedError) && !(err instanceof Error && err.name === 'CodedError')) return undefined
   const data = (err as { data?: unknown }).data
   if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
   const facts: Record<string, string | number | boolean> = {}

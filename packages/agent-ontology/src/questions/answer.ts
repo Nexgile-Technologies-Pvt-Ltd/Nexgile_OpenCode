@@ -5,8 +5,11 @@
 import { type CheckedColumn, type CheckedKey, type CheckedQuestion, type CheckedTable, everyTableOf, FIRST_MONDAY, ON_LAST_DAY, ON_LAST_PERIOD, placesOfLevel } from '@nexgile/agent-spec/asked'
 import { clockAt, minuteOf, parseDay, parseMoment, writeDay, type Expr } from '@nexgile/agent-spec/expr'
 import { commonKeyMaker } from '@nexgile/agent-spec/key-rules'
-import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin, RATE_IN_ROW } from '@nexgile/agent-spec/meanings'
+import { columnOf as pathOf, type Columns, columnsIn, factorOf, keptOf, placesOfCoin, RATE_IN_ROW, WORKING_DAY_IN_ROW } from '@nexgile/agent-spec/meanings'
 import type { KeyReading, ObjectField } from '@nexgile/agent-spec/schema'
+import { holidayOn } from '@nexgile/agent-spec/holidays'
+import { HOLIDAY_YEARS, numberOfWorkingDay } from '@nexgile/agent-spec/working-days'
+import { WEEKDAYS } from '@nexgile/agent-spec/work-times'
 import { by, exactOf, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 import { DIGITS_OF_PART, isChangedAmount } from './read.ts'
 
@@ -25,6 +28,27 @@ export interface AnswerAsker { today: string; person?: { id: string; email: stri
  * new number of a row that got one. Where a key stands in it, that is the key of the row.
  */
 export interface AnswerAmong { columns: readonly string[]; rule: KeyReading | null; moved?: string; keys: readonly string[] }
+
+/** How many working days there are up to this day, since a Monday long ago: counted one by one. */
+const counting = new Map<string, number[]>()
+function workingDaysTo(text: string, day: string): number {
+  const first = parseDay(FIRST_MONDAY)!
+  const at = parseDay(day)! - first
+  let all = counting.get(text)
+  if (!all) {
+    const [week, place, closed] = text.split('; ') as [string, string, string]
+    const [days, off] = [new Set(week.split(' ')), new Set(closed.split(' '))]
+    let count = 0
+    all = Array.from({ length: 60_000 }, (_, index) => {
+      const one = writeDay(first + index)
+      const isHoliday = place !== '-' && one >= `${HOLIDAY_YEARS.first}` && one < `${HOLIDAY_YEARS.last + 1}` && holidayOn(place, (first + index) * 86_400_000) !== null
+      return (count += days.has(WEEKDAYS[index % 7]!) && !isHoliday && !off.has(one) ? 1 : 0)
+    })
+    counting.set(text, all)
+  }
+  // before that Monday and after 2064 nobody has a day here that is free
+  return at >= 0 && at < all.length ? all[at]! : numberOfWorkingDay(text, day)
+}
 
 type Line = Readonly<Record<string, Readonly<Record<string, AnswerValue>> | null>>
 type Side = { is: 'text' | 'day' | 'flag'; value: string | null } | { is: 'number'; value: Exact | null }
@@ -79,6 +103,11 @@ export function answerOf(question: CheckedQuestion, tables: (id: string) => Answ
       case 'call': {
         if (expr.name === 'today') return { is: 'day', value: asker.today }
         if (expr.name === RATE_IN_ROW) return { is: 'number', value: rateInRow(expr.args, line) }
+        if (expr.name === WORKING_DAY_IN_ROW) {
+          // day by day, so that the numbers of `working-days` are held against it
+          const day = side(expr.args[0]!, line).value as string | null
+          return { is: 'number', value: day === null ? null : exactOf(String(workingDaysTo((expr.args[1] as { value: string }).value, day))) }
+        }
         if (expr.name === 'days_between') {
           const [from, to] = expr.args.map((arg) => side(arg, line).value as string | null)
           return { is: 'number', value: from && to ? exactOf(String(parseDay(to)! - parseDay(from)!)) : null }

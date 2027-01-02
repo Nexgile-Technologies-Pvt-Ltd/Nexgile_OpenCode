@@ -709,6 +709,9 @@ describe('a question over two systems', () => {
     model.reset(first([withMap({ query: "SELECT count(*) AS invoices FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no WHERE customer.region <> 'North'", no_check: 'One way.', unit: 'invoices' })]))
     const byHand = (await ask('How many invoices did we write?')).answer!.card!
     expect([model.asked.length, byHand.says]).toEqual([1, ['What has "North" as "region" of "Customer" does not count here.']])
+    // and nothing where some of the North do count
+    model.reset(first([withMap({ query: "SELECT count(*) AS invoices FROM invoice JOIN customer ON customer.customer_no = invoice.customer_no WHERE (customer.region <> 'North' OR invoice.no < 100)", no_check: 'One way.', unit: 'invoices' })]))
+    expect((await ask('How many invoices did we send?')).answer!.card!.says ?? []).toEqual([])
     // in another language the question can have said so, and then only the model knows
     model.reset(first([some('<>')], [some('<>')]))
     expect((await ask('Wie hoch ist unser Umsatz ohne den Norden?')).answer!.card!.says ?? []).toEqual([])
@@ -1118,6 +1121,19 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([share]))
     expect(Number((await ask('What share of them came in January?')).answer!.card!.value)).toBeCloseTo(100 / 12, 1)
     expect(model.asked).toHaveLength(1)
+    // "how many" stands in these too, and a part of a hundred is what they ask for
+    for (const question of ['How many of a hundred bills came in January?', 'Wie viele von hundert Rechnungen kamen im Januar?', '100件の請求書のうち、1月に届いたのは何件ですか？', 'How much of our business came in January?']) {
+      model.reset(first([share]))
+      expect(Number((await ask(question)).answer!.card!.value), question).toBeCloseTo(100 / 12, 1)
+      expect(model.asked, question).toHaveLength(1)
+    }
+    model.reset(first([withMap({ query: "SELECT count(*) AS n FROM invoice WHERE during('2026-01')", no_check: 'One way.' })], [share]))
+    expect(Number((await ask('How many of a hundred bills came in January 2026?')).answer!.card!.value)).toBeCloseTo(100 / 12, 1)
+    expect(told()).toContain('The question asks for a share or a change in percent')
+    // "/ 100" makes an amount of a share again
+    model.reset(first([withMap({ query: "SELECT 12 * count(*) FILTER (WHERE during('2026-01')) / 100 AS n FROM invoice", no_check: 'One way.' })], [share]))
+    await ask('How many of every hundred bills came in January 2026?')
+    expect(told()).toContain('The question asks for a share or a change in percent')
   })
   test('hears once that one of two numbers is no answer to which one is more', async () => {
     const both = withMap({ query: 'SELECT turnover, count(*) AS bills FROM invoice', value_column: 'turnover' })
@@ -1166,6 +1182,13 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([withMap({ query: 'SELECT received FROM complaint', unit: 'complaints' })]))
     expect((await ask('How many complaints are there?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length) })
     expect(model.asked).toHaveLength(1)
+    // the same where it counts the rows by itself and calls them customers (#2481)
+    const rows = withMap({ query: 'SELECT count(*) AS n FROM complaint t JOIN customer c ON c.account_no = t.account_no', no_check: 'One way.', unit: 'customers' })
+    model.reset(first([rows], [customers]))
+    expect((await ask('How many customers wrote to us with a complaint?')).answer!.card).toMatchObject({ value: String(new Set(COMPLAINTS.map(({ customer }) => customer)).size), unit: 'customers' })
+    expect(told()).toContain('unit says "customers", and query counts Complaint: one of customer can have several of them.')
+    model.reset(first([rows], [rows]))
+    expect((await ask('How many customers were not content with us?')).answer!.card).toMatchObject({ value: String(COMPLAINTS.length), says: expect.arrayContaining(['This is how many Complaint there are, and the question asks for customers.']) })
   })
   test('hears once that the company has a number for how many customers there are, in whatever language somebody asks', async () => {
     await w.write('number/customers', { title: 'Customers', description: 'Whoever we deliver to in the North.', object: 'account', formula: 'count()', where: "region == 'North'", unit: 'customers' })
@@ -1859,6 +1882,16 @@ test('what somebody stopped gives no number, and the person reads why: by its na
     expect(JSON.stringify(model.asked[0])).toContain('The ERP is being moved.')
     const again = await countAgain(env, { orgId: w.x.A, userId: w.owner.userId, manages: true }, { connectionId: null, plan }, new AbortController().signal)
     expect(again).toMatchObject({ no })
+    // a model that credits it for a number which has nothing of it hears that once
+    const id = /\[([0-9a-f]{12})\] .{0,3}Turnover/.exec(JSON.stringify(model.asked[0]))?.[1]
+    expect(id).toBeString()
+    const all = { query: 'SELECT count(*) AS n FROM debtor', row: 'last', no_check: 'No other table has them.' }
+    model.reset(first([['count_with_map', { ...all, notes: [id] }] as Call], [['count_with_map', all] as Call]))
+    expect((await ask('How many debtors are in the books?')).answer).toMatchObject({ result: 'card' })
+    expect(model.asked[1]!.talk.join(' ')).toContain('that does not count any more: ')
+    model.reset(first([['count_with_map', { ...all, notes: [id] }] as Call], [['count_with_map', { ...all, notes: [id] }] as Call]))
+    expect((await ask('How many debtors stand in the books?')).answer).toMatchObject({ result: 'no', no })
+    expect(model.asked).toHaveLength(2)
   } finally {
     await w.approve('number/turnover')
   }
@@ -2022,7 +2055,7 @@ describe('how something stood on a day that is over (#2481)', () => {
     const { card } = (await ask('How many held invoices did we have at the end of June 2026?')).answer!
     expect([Number(card!.value), card!.says ?? []]).toEqual([held('2026-07-01'), []])
     expect(held('2026-07-01')).toBeGreaterThan(0)
-    expect(told()).toContain(`${says} It says how things are today. How it was on 2025-12-31, when that day was over: SELECT count(*) FROM invoice WHERE sent_on < '2026-01-01' AND (held_until IS NULL OR held_until >= '2026-01-01').`)
+    expect(told()).toContain(`${says} It says how things are today. How it was on 2019-08-14, when that day was over: SELECT count(*) FROM invoice WHERE sent_on < '2019-08-15' AND (held_until IS NULL OR held_until >= '2019-08-15').`)
   })
   test('a number with both days in it, of which the question moves the first one: what was paid since would be missing', async () => {
     await w.write('number/late', { title: 'Late', object: 'invoice', formula: 'count()', where: 'sent_on < today() and is_missing(held_until)' })
@@ -2030,7 +2063,7 @@ describe('how something stood on a day that is over (#2481)', () => {
     const late = (where: string) => withMap({ query: `SELECT late FROM invoice WHERE ${where}`, unit: 'invoices', row: 'last' })
     model.reset(first([late("sent_on < '2026-07-01' AND (held_until IS NULL OR held_until >= '2026-07-01')")], [byHand(AT_JUNE)]))
     expect(Number((await ask('How many invoices were late on 30 June 2026?')).answer!.card!.value)).toBe(held('2026-07-01'))
-    expect(told()).toContain('late takes only what has not ended until today, also with these conditions beside it, so what ended since then is missing. Write no late in query, and count the rows themselves in its place: SELECT count(*) FROM invoice WHERE sent_on < \'2025-12-31\' AND (held_until IS NULL OR held_until >= \'2026-01-01\'). Any other day in the same way')
+    expect(told()).toContain('late takes only what has not ended until today, also with these conditions beside it, so what ended since then is missing. Write no late in query, and count the rows themselves in its place: SELECT count(*) FROM invoice WHERE sent_on < \'2019-08-14\' AND (held_until IS NULL OR held_until >= \'2019-08-15\'). Any other day in the same way')
     // nobody is told so who asks for what is late for so long today
     model.reset(first([late("sent_on < '2026-07-01'")], [late("sent_on < '2026-07-01'")]))
     const { card } = (await ask('How many invoices are late for more than 180 days?')).answer!
@@ -2072,7 +2105,7 @@ describe('how something stood on a day that is over (#2481)', () => {
   test('who says that nobody knows it hears once that it can be counted, and for a state nobody is sent on', async () => {
     model.reset(first([NOBODY], [byHand(AT_JUNE)]))
     expect(Number((await ask('How many held invoices were there on 30 June 2026?')).answer!.card!.value)).toBe(held('2026-07-01'))
-    expect(told()).toContain('The map has held, and both days that it takes. It says how things are today. How it was on 2025-12-31')
+    expect(told()).toContain('The map has held, and both days that it takes. It says how things are today. How it was on 2019-08-14')
     model.reset(first([NOBODY], [NOBODY]))
     expect((await ask('How many held invoices were there on 30 June 2025?')).answer!.result).toBe('none')
     await w.write('number/waiting-now', { title: 'Waiting tickets', object: 'complaint', formula: 'count()', where: 'state == "open"' })
@@ -2222,7 +2255,7 @@ describe('two numbers of which one has no day', () => {
     model.reset(first([call], [call]))
     const { card } = (await ask(ASKED)).answer!
     expect(told()).toContain('the number that the card would show counts everything that there ever was')
-    expect(card).toMatchObject({ checkedNumber: 'complaints', period: null, says: ['Only "Complaints" stands here. Ask for this by itself: "Turnover".'] })
+    expect(card).toMatchObject({ checkedNumber: 'complaints', period: null, says: ['"Complaints" counts all days here: only another number of this answer has the time of the question.', 'Only "Complaints" stands here. Ask for this by itself: "Turnover".'] })
     expect(card!.points!.series[0]!.values.reduce((sum, value) => sum + Number(value), 0)).toBe(COMPLAINTS.length)
   })
   test('of two numbers that stand on the card both, the time is the one of both of them or none', async () => {

@@ -36,6 +36,11 @@ export interface HighestUse {
   /** In billionths of a US dollar. `null`: nobody has set a price for the model. */
   cost: number | null
   tokens: number
+  /**
+   * How much of it is for words that the Runtime adds by itself, such as how to answer somebody who was hurt. Whoever has set the limit could not know them. So each call of
+   * the step may use this much more, or exactly the letters that matter most would have no answer.
+   */
+  ofRuntime?: { cost: number; tokens: number }
 }
 
 /** `budget_over`: a budget of the area has no room (docs/agents/budgets.md). The others are limits of the step itself. */
@@ -60,7 +65,8 @@ export function limitForModelCall(use: StepUse, limits: StepLimits, highest: Hig
       message: `The step may call its model ${times(limits.modelCalls)}, and has done so without a final answer.`,
     }
   }
-  if (limits.tokens !== null && use.tokens + highest.tokens > limits.tokens) {
+  const calls = use.modelCalls + 1
+  if (limits.tokens !== null && use.tokens + highest.tokens - calls * (highest.ofRuntime?.tokens ?? 0) > limits.tokens) {
     return {
       code: 'too_many_tokens',
       message:
@@ -77,7 +83,7 @@ export function limitForModelCall(use: StepUse, limits: StepLimits, highest: Hig
           'Set the price of the model in the settings. For a model that costs nothing it is "0".',
       }
     }
-    if (use.cost + highest.cost > moneyToBillionths(limits.costUsd)) {
+    if (use.cost + highest.cost - calls * (highest.ofRuntime?.cost ?? 0) > moneyToBillionths(limits.costUsd)) {
       return {
         code: 'budget_reached',
         message:

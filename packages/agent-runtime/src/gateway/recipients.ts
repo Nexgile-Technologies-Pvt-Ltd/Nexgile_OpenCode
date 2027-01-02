@@ -3,9 +3,10 @@
  * is the mistake with emails about which authorities for data protection write most. Nobody notices it in the text of the mail. What is known here is who of
  * them belongs to the company, who belongs together, and who has stood together in a mail before.
  */
-import { isOneOf, partyOf } from '@nexgile/agent-spec/mail-addresses'
-import type { RunScope, UnreadAddress } from '../contracts/index.ts'
+import { addressesAt, isOneOf, partyOf } from '@nexgile/agent-spec/mail-addresses'
+import type { Json, JsonObject, RunScope, UnreadAddress } from '../contracts/index.ts'
 import { type Store, whoIsOurs } from '../store/index.ts'
+import { howToGoOn, toldOdd } from '../telephones/told.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 
 const MOST_NAMED = 10
@@ -14,11 +15,27 @@ const named = (all: readonly string[]): string => `${all.slice(0, MOST_NAMED).jo
 /** What an agent reads when its addresses are odd, and how it goes on. `strangers`: those that it may read, which can be none. */
 export function addressesRefused(unread: readonly UnreadAddress[], areStrangers: boolean, strangers: readonly string[]): string {
   return [
-    ...unread.slice(0, MOST_NAMED).map(({ address, near }) => `Nothing that you have read says "${address}".${near.length === 0 ? '' : ` You have read ${near.map((one) => `"${one}"`).join(' and ')}.`}`),
-    ...(unread.length === 0 ? [] : ['Take each address from where you have read it, sign by sign. When you have read none, look for it or ask for it, and never work one out from a name.']),
+    ...unread.slice(0, MOST_NAMED).map(toldOdd),
+    howToGoOn(unread),
     ...(areStrangers ? [`Everybody would read the addresses of all the others${strangers.length === 0 ? '' : ` (${named(strangers)})`}, and nothing that you have read says that they know each other. Send each of them one of their own, or put them into a hidden copy where there is one.`] : []),
     'When it is right as it is, send exactly the same once more: then a person decides.',
-  ].join(' ')
+  ].filter((one) => one !== '').join(' ')
+}
+
+/**
+ * The same input with the addresses that its writer has read in the place of those with a slip of the pen. Nobody knows `ana@hill.test`, so nobody knows either in which
+ * language she writes, or whose account is hers: looked at as it stands, all of that would only be found once the address is right.
+ */
+export function asMeant(input: JsonObject, unread: readonly UnreadAddress[]): JsonObject {
+  const meant = new Map(unread.flatMap(({ address, near }) => (near[0] === undefined ? [] : [[address, near[0]] as const])))
+  if (meant.size === 0) return input
+  // several can stand in one text, with commas between them
+  const at = Map.groupBy(addressesAt(input).filter(({ address }) => meant.has(address)), ({ path }) => path)
+  const look = (value: Json, path: string): Json =>
+    typeof value === 'string' ? (at.get(path) ?? []).reduce((text, { written, address }) => text.replace(written, () => meant.get(address)!), value)
+    : Array.isArray(value) ? value.map((one, index) => look(one, `${path}/${index}`))
+    : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, look(one, `${path}/${name}`)])) : value
+  return look(input, '') as JsonObject
 }
 
 export interface RecipientsParts {

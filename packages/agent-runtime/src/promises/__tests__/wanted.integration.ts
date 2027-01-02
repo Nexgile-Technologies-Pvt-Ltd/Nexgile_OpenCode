@@ -252,7 +252,7 @@ describe('who hears of it', () => {
     expect([all[1]!.until, all[1]!.orderedBy]).toEqual([new Date('2027-01-15T12:00:00Z'), new Date('2027-01-12T23:00:00Z')])
     expect((await inbox({ after: all[1], limit: 5 })).map(({ id }) => id)).toEqual(['calm'])
     expect((await inbox({ until: new Date('2027-01-13T00:00:00Z') })).map(({ id }) => id)).toEqual(['soon', 'angry'])
-    expect(await x.w.t.store.inArea(AREA, (tx) => listWantedOfRuns(tx, [angry.runId, calm.runId], 'petra'))).toEqual([{ runId: angry.runId, what: 'answer', dueOn: '2027-01-12', inTalk: false, isLast: true }])
+    expect(await x.w.t.store.inArea(AREA, (tx) => listWantedOfRuns(tx, [angry.runId, calm.runId], 'petra'))).toEqual([{ runId: angry.runId, what: 'answer', dueOn: '2027-01-12', inTalk: false, isLast: true, inFile: null }])
   })
 
   test('whoever has said it themselves in their conversation is not told so, and a colleague is; what stands in a letter that the agent read for them, they are told too', async () => {

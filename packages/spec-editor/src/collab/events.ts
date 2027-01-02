@@ -30,6 +30,13 @@
  *   event how many pages hear it. What is not about the page (`notePageIsAbout`, `isAbout`) waits longer than what is.
  * - A page that is online again, or whose computer slept, opens the stream again too (`comes-back.ts`): the old one may be dead
  *   without a word, and what its last event asked for may not have been read any more.
+ * - The server does not hear either that a connection is dead, and counts it for a quarter of an hour. So every stream of a page says
+ *   which page it belongs to (`window`), and the server ends the one that this page had before.
+ * - A stream gives a sign of life at once and every 25 seconds (`STREAM_ALIVE_EVENT`). One that gave none for `SILENT_MS` is dead, and is
+ *   opened again. Where none comes at all (something on the way holds the answer back until it is complete, or the server refuses the
+ *   stream because too many are open), the page asks every `ASK_EVERY_MS` what changed (`once`), until a stream comes through.
+ * - A server that is a release older than the page (one that was taken back, or machines that change one after the other) refuses
+ *   `window` and `once`. Where both the stream and the question were refused, the page leaves the words out.
  */
 import { backoffDelay } from './backoff.ts'
 import { onComesBack } from './comes-back.ts'
@@ -64,6 +71,15 @@ export interface EventSourceLike {
 
 /** `AGENTS_AT_WORK_EVENT` of `@nexgile/platform-client`: something that agents do in the project changed. It says no more than how many pages hear it. */
 export const AGENTS_AT_WORK_EVENT = 'agents-at-work'
+
+/** `SPECS_STREAM_ALIVE_EVENT` of `@nexgile/platform-client`: the sign of life of a stream, and the end of an answer that is none (`once`). */
+export const STREAM_ALIVE_EVENT = 'alive'
+/** Without a stream the page asks this often what changed. */
+export const ASK_EVERY_MS = 30_000
+/** A stream that gave no sign of life for so long is dead: the server gives one every 25 seconds. */
+export const SILENT_MS = 60_000
+/** One that never gave any is tried again after this time: the way may be another one by then. */
+export const AGAIN_MS = 5 * 60_000
 
 export type EventSourceFactory = new (url: string, init: { withCredentials: boolean }) => EventSourceLike
 
@@ -131,6 +147,8 @@ export interface SubscribeProjectEventsOptions {
   afterDownloadMs?: readonly number[]
   /** Calls its listener when the page is online again or the computer woke up (default `onComesBack`; tests pass a fake). */
   comesBack?: (listener: () => void) => () => void
+  /** Default `ASK_EVERY_MS`, `SILENT_MS` and `AGAIN_MS` (tests). */
+  lifeTimes?: { askEveryMs: number; silentMs: number; againMs: number }
   /** The time of `crowd.ts` (tests). */
   crowdClock?: CrowdClock
   /** This computer's clock, for the time between two moments (tests). */
@@ -179,6 +197,7 @@ export const READ_BEFORE_MS = 2_000
 /** `SPECS_EVENTS_READ_MS_MAX` of `@nexgile/platform-client`. */
 const READ_MS_MAX = 60_000
 
+const OPEN = 1
 const CLOSED = 2
 const EVENT_ID = /^[1-9][0-9]{0,18}$/
 
@@ -261,11 +280,17 @@ function isAboutPage(projectId: string, e: ProjectEvent): boolean {
   return !all || [...all].some((ids) => isEventAbout(e, ids))
 }
 
-export function projectEventsUrl(baseUrl: string, orgId: string, projectId: string, lastEventId: string | null, role?: string, readMs?: number): string {
+/** The open page, for the server: all its streams of one project are one, and the last one counts. Nothing where the browser makes no such names (no HTTPS). */
+const pageWindow = globalThis.crypto?.randomUUID?.()
+
+export function projectEventsUrl(baseUrl: string, orgId: string, projectId: string, lastEventId: string | null, role?: string, readMs?: number, which: { window?: string | undefined; once?: boolean } = {}): string {
   const path = `${baseUrl.replace(/\/$/, '')}/api/v1/orgs/${encodeURIComponent(orgId)}/spec-projects/${encodeURIComponent(projectId)}/events`
-  const query = [...(lastEventId && EVENT_ID.test(lastEventId) ? [`lastEventId=${lastEventId}`] : []), ...(role ? [`role=${encodeURIComponent(role)}`] : []), ...(readMs !== undefined ? [`readMs=${readMs}`] : [])]
+  const query = [...(lastEventId && EVENT_ID.test(lastEventId) ? [`lastEventId=${lastEventId}`] : []), ...(role ? [`role=${encodeURIComponent(role)}`] : []), ...(readMs !== undefined ? [`readMs=${readMs}`] : []), ...(which.window ? [`window=${which.window}`] : []), ...(which.once ? ['once=true'] : [])]
   return query.length > 0 ? `${path}?${query.join('&')}` : path
 }
+
+/** The servers, by `baseUrl`, that know neither `window` nor `once` and give no sign of life, so that a stream which is open counts as alive. */
+const olderServers = new Set<string>()
 
 /** One open stream and what it tells: the events and its status. */
 interface StreamListener {
@@ -345,44 +370,131 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
   const now = opts.now ?? Date.now
   const began = Math.min(now(), opts.readAt ?? Infinity)
   let reopening: ReturnType<typeof setTimeout>[] = []
+  const life = opts.lifeTimes ?? { askEveryMs: ASK_EVERY_MS, silentMs: SILENT_MS, againMs: AGAIN_MS }
+  const server = opts.baseUrl ?? ''
+  // a stream of its own, beside the one that the page shares, has a name of its own
+  const window = opts.lastEventId === undefined ? pageWindow : globalThis.crypto?.randomUUID?.()
+  let silence: ReturnType<typeof setTimeout> | null = null
+  let asking: ReturnType<typeof setTimeout> | null = null
+  let answer: EventSourceLike | null = null
+  /** The page asks, and is answered: it knows what changed until this moment. Null: it is not, or a stream tells it. */
+  let knownAt: number | null = null
+
+  const hear = (m: { data: string }) => {
+    const e = parseProjectEvent(m.data)
+    if (!e) return
+    // of two changes made at the same moment the one with the lower number may come second
+    if (lastId === null || !EVENT_ID.test(lastId) || BigInt(e.id) > BigInt(lastId)) lastId = e.id
+    to.onEvent(e)
+  }
+  const hearAgents = (ev?: { data?: string }) => to.onAgentsAtWork(pagesOfAgentsAtWork(ev?.data))
+
+  const endAnswer = () => {
+    answer?.close()
+    answer = null
+  }
+  const stopAsking = () => {
+    if (asking) clearTimeout(asking)
+    asking = null
+    endAnswer()
+  }
+  const waitToAsk = () => {
+    asking ??= setTimeout(ask, life.askEveryMs)
+  }
+  /** What changed since the page knew, where no stream tells it. */
+  const ask = () => {
+    asking = null
+    if (stopped || asleep) return
+    waitToAsk()
+    // one that has no end after all this time never comes
+    if (answer) noAnswer()
+    const asked = now()
+    const es = new ES(projectEventsUrl(server, orgId, projectId, lastId, rolesRead.get(projectId), Math.min(READ_MS_MAX, Math.max(0, Math.round(asked - (knownAt ?? began))) + READ_BEFORE_MS), { once: true }), { withCredentials: true })
+    answer = es
+    es.onmessage = hear
+    es.addEventListener?.(AGENTS_AT_WORK_EVENT, hearAgents)
+    es.addEventListener?.(STREAM_ALIVE_EVENT, () => {
+      if (answer !== es) return
+      endAnswer()
+      const wasKnown = knownAt !== null
+      knownAt = asked
+      // whoever heard of a drop reads again what it shows, once
+      if (!wasKnown) to.onStatus('open')
+    })
+    es.onerror = () => {
+      if (answer !== es) return
+      const isRefused = es.readyState === CLOSED
+      noAnswer()
+      if (!isRefused || attempt === 0 || olderServers.has(server)) return
+      // the stream was refused too: the next one goes without the words that an older server does not know
+      olderServers.add(server)
+      if (timer) clearTimeout(timer)
+      source?.close()
+      connect()
+    }
+  }
+  const noAnswer = () => {
+    endAnswer()
+    knownAt = null
+    missed = true
+    if (source?.readyState !== OPEN) to.onStatus('reconnecting')
+  }
+
+  const isHeard = () => {
+    stopAsking()
+    if (silence) clearTimeout(silence)
+    silence = null
+  }
+  const isAlive = () => {
+    isHeard()
+    silence = setTimeout(reopen, life.silentMs)
+  }
 
   const connect = () => {
     timer = null
     if (stopped) return
-    to.onStatus(attempt === 0 && !missed ? 'connecting' : 'reconnecting')
+    waitToAsk()
+    if (silence) clearTimeout(silence)
+    silence = setTimeout(reopen, life.againMs)
+    if (knownAt === null) to.onStatus(attempt === 0 && !missed ? 'connecting' : 'reconnecting')
     const asked = now()
     const readMs = lastId === null ? Math.min(READ_MS_MAX, Math.max(0, Math.round(asked - began)) + READ_BEFORE_MS) : undefined
-    const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId, rolesRead.get(projectId), readMs), { withCredentials: true })
+    const isOlder = olderServers.has(server)
+    const es = new ES(projectEventsUrl(server, orgId, projectId, lastId, rolesRead.get(projectId), readMs, isOlder ? {} : { window }), { withCredentials: true })
     source = es
     /** Its first request has no answer yet, and nobody was told that something may be missing. */
     let isAsking = readMs !== undefined && attempt === 0 && !missed
     es.onopen = () => {
-      // the server does not know how long the request waited in the browser
-      if (isAsking && now() - asked > READ_BEFORE_MS) to.onStatus('reconnecting')
+      // the server does not know how long the request waited in the browser, and nobody what came since the page asked last
+      if (knownAt !== null || (isAsking && now() - asked > READ_BEFORE_MS)) to.onStatus('reconnecting')
+      knownAt = null
       isAsking = false
       attempt = 0
       missed = false
+      if (isOlder) isHeard()
       to.onStatus('open')
     }
-    es.onmessage = (m) => {
-      const e = parseProjectEvent(m.data)
-      if (!e) return
-      // of two changes made at the same moment the one with the lower number may come second
-      if (lastId === null || !EVENT_ID.test(lastId) || BigInt(e.id) > BigInt(lastId)) lastId = e.id
-      to.onEvent(e)
-    }
-    es.addEventListener?.(AGENTS_AT_WORK_EVENT, (ev) => to.onAgentsAtWork(pagesOfAgentsAtWork(ev?.data)))
+    es.onmessage = hear
+    es.addEventListener?.(AGENTS_AT_WORK_EVENT, hearAgents)
+    es.addEventListener?.(STREAM_ALIVE_EVENT, () => {
+      if (source !== es) return
+      olderServers.delete(server)
+      isAlive()
+    })
     es.onerror = () => {
       if (stopped || source !== es) return
       isAsking = false
+      waitToAsk()
       if (es.readyState === CLOSED) {
         // the browser gave up on this one (an error answer): a new one, later, from the last event seen
         es.close()
         source = null
+        // refused without the words as well: they were not the reason
+        if (isOlder) olderServers.delete(server)
         timer = setTimeout(connect, backoffDelay(attempt++, min, max, opts.random))
         to.onRefused()
       }
-      to.onStatus('reconnecting')
+      if (knownAt === null) to.onStatus('reconnecting')
     }
   }
 
@@ -391,8 +503,14 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
     if (stopped || !visibility.hidden()) return
     asleep = true
     missed = true
-    if (timer) clearTimeout(timer)
+    letGo()
+  }
+  const letGo = () => {
+    for (const one of [timer, silence]) if (one) clearTimeout(one)
     timer = null
+    silence = null
+    stopAsking()
+    knownAt = null
     source?.close()
     source = null
   }
@@ -440,9 +558,7 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
       offComesBack()
       for (const one of reopening) clearTimeout(one)
       if (hiding) clearTimeout(hiding)
-      if (timer) clearTimeout(timer)
-      source?.close()
-      source = null
+      letGo()
     },
   }
 }
@@ -483,6 +599,17 @@ export function sharedProjectStreams(ES: EventSourceFactory): number {
 export function tellProjectEvent(event: ProjectEvent, orgId: string, projectId: string, ES: EventSourceFactory | undefined = (globalThis as { EventSource?: EventSourceFactory }).EventSource): void {
   const entry = ES && shared.get(ES)?.get(projectEventsUrl('', orgId, projectId, null))
   if (entry) tellEach(entry.listeners, (l) => l.onEvent(event))
+}
+
+/**
+ * What a page asked for after an event or a drop found no server, and now there is one again: whoever follows a project on this page hears
+ * what they hear after a drop, and reads again. A stream that is not open says so itself when it is.
+ */
+export function tellMissed(ES: EventSourceFactory | undefined = (globalThis as { EventSource?: EventSourceFactory }).EventSource): void {
+  for (const entry of [...((ES && shared.get(ES)?.values()) ?? [])]) {
+    if (entry.status !== 'open') continue
+    for (const status of ['reconnecting', 'open'] as const) tellEach(entry.listeners, (l) => l.onStatus(status))
+  }
 }
 
 /**

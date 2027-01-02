@@ -98,16 +98,30 @@ test('the list shows what starts runs, with the address of its events, its next 
   await until('one of the three has begun', async () => (await list()).body.starts[0].line?.waiting === 2)
   const { status, body } = await list()
   expect(status).toBe(200)
-  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null }, line: null, app: null, event: null, schedule: null }
+  const none = { workflowTitle: 'Take back an order', openTo: [], isForYou: false, limit: { atOnce: null, perHour: null, perSender: null }, line: null, held: [], app: null, event: null, schedule: null, thanks: null }
   const { address } = program.runtime.settings
   const eventsAt = `${address.origin}${address.path}/api/v1/events/finance`
   expect(body.starts).toEqual([
-    { ...none, id: 'orders.returns.desk', package: 'orders', workflow: 'returns', name: 'desk', title: 'Taken back at the desk', kind: 'manual', isForYou: true, limit: { atOnce: null, perHour: 1 }, line: { waiting: 2, since: expect.any(String) } },
+    { ...none, id: 'orders.returns.desk', package: 'orders', workflow: 'returns', name: 'desk', title: 'Taken back at the desk', kind: 'manual', isForYou: true, limit: { atOnce: null, perHour: 1, perSender: null }, line: { waiting: 2, since: expect.any(String) } },
     { ...none, id: 'orders.returns.from-app', package: 'orders', workflow: 'returns', name: 'from-app', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-app`, proof: 'access_key', form: null, hasSecret: true } },
     // The settings of this Runtime name no secret for it
     { ...none, id: 'orders.returns.from-shop', package: 'orders', workflow: 'returns', name: 'from-shop', title: null, kind: 'event', event: { address: `${eventsAt}.orders.returns.from-shop`, proof: 'signature', form: null, hasSecret: false } },
     { ...none, id: 'orders.returns.nightly', package: 'orders', workflow: 'returns', name: 'nightly', title: null, kind: 'schedule', schedule: { cron: '30 2 * * *', timeZone: 'Europe/Berlin', isNeverLate: true, nextAt: expect.any(String), lastAt: null, pausedAt: null } },
   ])
+})
+
+test('a start that begins no run with a letter that says nothing but thanks: the other system hears that all is well, and the list counts it', async () => {
+  const files = workflow({ triggers: '- { id: letters, kind: event, proof: access_key, thanks: nothing }', more: '    text: { type: string, maxLength: 2000 }\n' })
+  await activate(program, files, 'finance', 'letters')
+  const comes = async (id: string, input: object) => call(program, { ...shop, headers: { ...shop.headers, 'webhook-id': id } }, 'POST', '/api/v1/events/finance.letters.returns.letters', input)
+  const counted = async () => (await call(program, mia, 'GET', '/api/v1/areas/finance/starts')).body.starts.find(({ id }: { id: string }) => id === 'letters.returns.letters').thanks
+  expect(await counted()).toEqual({ letters: 0, lastAt: null })
+  for (const _ of [1, 2]) expect(await comes('letter-1', { order: 'T-1', text: 'Thank you so much!\n\nAnna' })).toMatchObject({ status: 202, body: { runId: null, isNew: false } })
+  expect(await counted()).toEqual({ letters: 1, lastAt: expect.any(String) })
+  const asks = await comes('letter-2', { order: 'T-1', text: 'Thank you! And when does it come?' })
+  expect(asks).toMatchObject({ status: 202, body: { runId: expect.any(String), isNew: true } })
+  expect(await counted()).toMatchObject({ letters: 1 })
+  expect((await call(program, mia, 'GET', '/api/v1/areas/finance/troubles')).body.troubles.filter(({ about }: any) => about.trigger === 'letters.returns.letters')).toEqual([])
 })
 
 test('above a limit a run waits, visible as queued, until the one before it is over', async () => {

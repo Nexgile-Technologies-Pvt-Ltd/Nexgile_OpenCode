@@ -1613,6 +1613,11 @@ exports[`every event has a sentence in every language en 1`] = `
     With: amount 82.00"
 ,
   
+"case.came_again: A letter came for this case that says nothing but thanks. Nobody has to read it, and no second run began.
+    (plain)
+    With: note Thank you, Ada Example"
+,
+  
 "case.looked_at: Olivia Owner has read what came for the case.
     (plain)"
 ,
@@ -3547,6 +3552,14 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example · amount 300.00"
 ,
   
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: You have 14 days.
+    Documents: Terms of sale Nobody has approved it for decisions · version 3.0 · holds from Friday, 1 January 2027 on · Old terms Nobody has approved it for decisions · version 2.0 · searched for Monday, 28 December 2026 · Prices Nobody has approved it for decisions · holds until Thursday, 31 December 2026 · holds from Monday, 1 February 2027 to Sunday, 28 February 2027
+    Found and not used: Next terms It does not hold on Monday, 28 December 2026"
+,
+  
 "results.left: What Google Maps and Trade fairs answered left this record after the run, because the terms do not allow to keep it.
     (plain)
     What left: Answers 2 · Entries without their values 3 · Results of steps “read” and “pay” · Files 1
@@ -4155,6 +4168,22 @@ exports[`every event has a sentence in every language en 1`] = `
     (bad)
     With: customer Ada Example · amount 300.00
     Details: The account of Ada Example is closed."
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. Its text names something that belongs to somebody else than whoever would get it.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: 3 things are odd about this, and here is all of it.
+    Also odd about it: Its text is in another language than the one of whoever gets it.
+    Also odd about it: Several records fit just as well, and nothing in the case says which one is meant.
+    Details: names 1.path /text · names 1.value 5 Oak Road"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. Its values stand in several documents that lie one behind the other in the same file, such as invoices in one scan.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: 2 things are odd about this, and here is all of it.
+    Also odd about it: It would go to people of different companies at once, and each of them would see the addresses of the others."
 ,
   
 "action.refused: “Refund to the customer” was refused, and nothing happened. A check of the content does not let it through.
@@ -6018,6 +6047,11 @@ exports[`every event has a sentence in every language de 1`] = `
 "case.came_again: Zu diesem Fall kam noch etwas, von einem anderen System gesendet. Ein zweiter Lauf begann nicht.
     (plain)
     Mit: amount 82.00"
+,
+  
+"case.came_again: Zu diesem Fall kam ein Brief, in dem nur ein Dank steht. Niemand muss ihn lesen, und ein zweiter Lauf begann nicht.
+    (plain)
+    Mit: note Thank you, Ada Example"
 ,
   
 "case.looked_at: Olivia Owner hat gelesen, was zu dem Fall kam.
@@ -7954,6 +7988,14 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: customer Ada Example · amount 300.00"
 ,
   
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: You have 14 days.
+    Dokumente: Terms of sale Niemand hat es für Entscheidungen freigegeben · Version 3.0 · gilt ab Freitag, 1. Januar 2027 · Old terms Niemand hat es für Entscheidungen freigegeben · Version 2.0 · gesucht für Montag, 28. Dezember 2026 · Prices Niemand hat es für Entscheidungen freigegeben · gilt bis Donnerstag, 31. Dezember 2026 · gilt von Montag, 1. Februar 2027 bis Sonntag, 28. Februar 2027
+    Gefunden und nicht verwendet: Next terms Es gilt nicht am Montag, 28. Dezember 2026"
+,
+  
 "results.left: Die Antworten von Google Maps und Trade fairs haben dieses Protokoll nach dem Lauf verlassen, weil die Bedingungen das Aufbewahren nicht erlauben.
     (plain)
     Was gegangen ist: Antworten 2 · Einträge ohne ihre Werte 3 · Ergebnisse von Schritten „read“ und „pay“ · Dateien 1
@@ -8562,6 +8604,22 @@ exports[`every event has a sentence in every language de 1`] = `
     (bad)
     Mit: customer Ada Example · amount 300.00
     Einzelheiten: The account of Ada Example is closed."
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Der Text nennt etwas, das jemand anderem gehört als dem, der ihn bekäme.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: 3 things are odd about this, and here is all of it.
+    Außerdem aufgefallen: Der Text ist in einer anderen Sprache als der, die der Empfänger schreibt.
+    Außerdem aufgefallen: Mehrere Datensätze passen gleich gut, und nichts im Fall sagt, welcher gemeint ist.
+    Einzelheiten: names 1.path /text · names 1.value 5 Oak Road"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Die Werte stehen in mehreren Dokumenten, die in derselben Datei hintereinander liegen, etwa Rechnungen in einem Scan.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: 2 things are odd about this, and here is all of it.
+    Außerdem aufgefallen: Es würde an Menschen verschiedener Firmen zugleich gehen, und alle würden die Adressen der anderen sehen."
 ,
   
 "action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Eine Prüfung des Inhalts lässt es nicht durch.

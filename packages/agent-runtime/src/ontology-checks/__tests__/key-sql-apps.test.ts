@@ -10,6 +10,7 @@ import { rateTests } from './rate-tests.ts'
 import { keySqlTests } from './key-sql-tests.ts'
 import type { MeaningsServer } from './meanings-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
+import { workingDaysTests } from './working-days-tests.ts'
 
 const KINDS: ReadonlyArray<readonly [RegExp, ColumnDescription['kind']]> = [[/INT(?:EGER)?$/, 'integer'], [/^(?:DECIMAL|DOUBLE|FLOAT)/, 'decimal'], [/^DATE$/, 'date'], [/^UUID$/, 'uuid']]
 
@@ -40,3 +41,4 @@ keptInTests('sap', place)
 // with the division that the process of the answers has
 rateTests('sap', async () => { const server = await place(); await server.run(QUOTIENT); return server })
 insideTests('sap', place)
+workingDaysTests('sap', place)

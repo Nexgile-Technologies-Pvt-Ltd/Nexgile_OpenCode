@@ -233,8 +233,9 @@ function SearchPaletteBody({
     const all = searchItems(scoped, q, i => (i.kind === "artifact" ? [i.title, i.artifact.description] : [i.title]))
     const pinned = all.filter(isPinned)
     if (pinned.length > 0) out.push({ id: "pinned", title: t("artifacts.gallery.pinned"), items: pinned })
-    const matches = all.filter(i => !isPinned(i)).slice(0, LIST_LIMIT)
-    if (matches.length > 0) out.push({ id: "results", title: t("searchPalette.results"), items: matches })
+    const matches = all.filter(i => !isPinned(i))
+    const title = matches.length > LIST_LIMIT ? t("searchPalette.firstResults", { shown: LIST_LIMIT, count: matches.length }) : t("searchPalette.results")
+    if (matches.length > 0) out.push({ id: "results", title, items: matches.slice(0, LIST_LIMIT) })
     if (sessionTab) {
       const actions: PaletteItem[] = [{ kind: "action", key: "action:compose", title: t("searchPalette.composeWith", { query: trimmed }), ts: 0 }]
       if (trimmed.length >= INSIDE_SEARCH_MIN_LENGTH) {
@@ -460,7 +461,7 @@ function PaletteRow({
       onMouseMove={onHover}
       onClick={onActivate}
       className={cn(
-        "group flex h-10 cursor-default items-center gap-3 rounded-lg px-3 text-[0.9375rem] text-foreground",
+        "group flex min-h-10 cursor-default items-center gap-3 rounded-lg px-3 text-[0.9375rem] text-foreground",
         active && "bg-fill-selected",
       )}
     >
@@ -474,7 +475,8 @@ function PaletteRow({
             />
           )}
         </span>
-        <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        {/* Names that begin alike are told apart by their end: a phone gives them a second line */}
+        <span className="min-w-0 flex-1 truncate max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:wrap-anywhere max-sm:py-1" title={item.title}>{item.title}</span>
         {item.kind === "session" && item.workstream !== undefined && (
           <span className="max-w-40 shrink-0 truncate text-label-sm text-tertiary" data-testid="search-palette-session-workstream">{item.workstream}</span>
         )}

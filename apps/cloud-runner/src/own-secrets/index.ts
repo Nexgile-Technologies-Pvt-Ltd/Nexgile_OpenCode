@@ -10,6 +10,8 @@
  *   about is not given: the command starts without it and says which name is missing. So is everything when nothing was heard for {@link AWAY_MS}.
  * - Without a version (the switch `cloud.personal_secrets` is off, or the organisation allows none) there is nothing, and what was given is taken back.
  *
+ * The secrets of the workspace itself are in the environment of each program. What of them changes while one works lies here too, for each chat ({@link ChangedSecrets}).
+ *
  * Values are in memory and below a folder of the container's own memory that no command sees, never on the volume. Everything that was handed out is kept there too,
  * so that the results of tools can be cleaned of it, in the processes of the agents as well.
  */
@@ -21,6 +23,7 @@ import { OWN_SECRETS_FILES, ownSecretsEnv, ownSecretsFolder, ownSecretsGrant, ow
 import { emptyFolder } from '../empty-folder.ts'
 import { logEvent, registerSecretValue } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
+import { ChangedSecrets } from './changed.ts'
 import { onlyVariables, put, shellText, writeShellFile } from './files.ts'
 
 export interface OwnSecretsOptions {
@@ -98,9 +101,11 @@ export class OwnSecrets implements OwnSecretsHost {
   private isStopped = false
   private readonly now: () => number
   private readonly scale: number
+  private readonly changed: ChangedSecrets
 
   constructor(private readonly o: OwnSecretsOptions) {
     this.root = o.root
+    this.changed = new ChangedSecrets({ root: o.root, everybodys: o.everybodys, ruledOut: (names, sessionId) => o.ruledOut(names, sessionId, null) })
     this.now = o.now ?? Date.now
     this.scale = o.timeScale ?? 1
     // what an earlier run left belongs to work that this one does not know yet
@@ -167,10 +172,26 @@ export class OwnSecrets implements OwnSecretsHost {
 
   forget(sessionId: string): void {
     for (const place of [...this.places.values()]) if (place.sessionId === sessionId) this.drop(place)
+    this.changed.forget(sessionId)
   }
 
   commandEnv(sessionId: string): Record<string, string> {
-    return ownSecretsEnv(this.places.get(sessionId)?.folder ?? null)
+    return { ...ownSecretsEnv(this.places.get(sessionId)?.folder ?? null), ...this.changed.env(sessionId) }
+  }
+
+  agentBegins(sessionId: string): void {
+    if (!this.isStopped) this.changed.begins(sessionId)
+  }
+
+  /** Somebody changed secrets of the workspace itself: commands that start from now on have the new ones, and the old ones stay hidden in results. */
+  everybodysChanged(before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>): void {
+    if (this.isStopped) return
+    const differ = (one: Readonly<Record<string, string>>, other: Readonly<Record<string, string>>) => Object.fromEntries(Object.entries(one).filter(([name, value]) => other[name] !== value))
+    this.remember(differ(before, after))
+    this.remember(differ(after, before))
+    this.changed.happened()
+    // what comes back where a person's own is gone
+    for (const place of this.places.values()) this.write(place)
   }
 
   /** Before the shell of one person starts, or their editor; `id` is the terminal's. */
@@ -201,6 +222,7 @@ export class OwnSecrets implements OwnSecretsHost {
   /** The sets of rules say something else now (CTL-6). */
   rulesChanged(): void {
     for (const place of this.places.values()) this.write(place)
+    this.changed.write()
   }
 
   /** Text that others may read, without a value that was handed out here. */

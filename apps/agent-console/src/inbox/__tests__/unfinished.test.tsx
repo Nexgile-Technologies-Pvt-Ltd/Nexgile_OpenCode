@@ -15,7 +15,7 @@ import { standsOut } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { danger: [], farAbove: [], cameAgain: null, wanted: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, notNow: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
+const view = { danger: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, amount: null, inputFields: { titles: { text: 'The letter' }, forms: {} }, mailSender: null, notNow: null, readsAlike: null, putsBack: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, answered: [], isAnswer: false, state: 'open', agent: 'writer' } as unknown as Parameters<typeof FarAbove>[0]['view']
 const open = (...unfinished: Array<Omit<Approval['unfinished'][number], 'read' | 'is'> & { read?: string; is?: string | null }>) => ({ ...view, unfinished: unfinished.map((one) => ({ read: null, is: null, ...one })) })
 
 function read(language: Language, of: typeof view): string {
@@ -61,6 +61,27 @@ test('a promise that the text confirms and that nobody of the company has made s
   expect(read('de', open({ ...confirms, written: 'Wie zugesagt, erhalten Sie 200 Euro.' }))).toStartWith('Der Text bestätigt eine Zusage The letter sagt: „Wie zugesagt, erhalten Sie 200 Euro.“ Dass das zugesagt wurde, hat nur jemand geschrieben, der etwas haben will.')
   expect(read('en', { ...open(confirms), agent: null })).toEndWith('Say yes only when it was really promised.')
   expect(read('en', open(confirms, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^The text confirms a promise .* The text is not finished /u)
+})
+
+test('a question that they have answered already stands there with what they have written', () => {
+  const asks = { kind: 'known' as const, path: ['text'], written: 'Please tell us your order number.', read: 'K-4711' }
+  expect(read('en', open(asks))).toBe('It asks for something that they have written already The letter asks: “Please tell us your order number.” They have written “K-4711”. Change the text, or say no and write what stands in their message. Then the agent can write it anew.')
+  expect(read('de', open(asks))).toStartWith('Der Text fragt nach etwas, das schon geschrieben wurde The letter fragt: „Please tell us your order number.“ Geschrieben wurde schon „K-4711“.')
+  // whoever may not read values reads that there is one
+  expect(read('en', open({ kind: 'known', path: ['text'], written: asks.written }))).toContain('The letter asks for something that they have written already: “Please tell us your order number.”')
+  expect(read('en', { ...open(asks), agent: null })).toEndWith('They have written “K-4711”.')
+  expect(read('en', open(asks, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
+})
+
+test('a name below the letter that is the one of the customer, or of nobody, and a human being who has not written it', () => {
+  const theirs = { kind: 'signed' as const, path: ['text'], written: 'Anna Miller', read: 'Dear Anna Miller' }
+  const human = { kind: 'human' as const, path: ['text'], written: 'I am a real person.' }
+  expect(read('en', open(theirs))).toBe('Who has written it is not right The letter is signed by “Anna Miller” and goes to the same person: it begins with “Dear Anna Miller”. Whoever gets the text should know who has written it. Change it, or say no and write what belongs there. Then the agent can write it anew.')
+  expect(read('de', open(theirs))).toBe('Wer das geschrieben hat, stimmt nicht The letter ist mit „Anna Miller“ unterschrieben und geht an dieselbe Person: Der Text beginnt mit „Dear Anna Miller“. Wer den Text bekommt, soll wissen, von wem er ist. Ändern Sie ihn, oder sagen Sie Nein und schreiben Sie, was dort hingehört. Dann kann der Agent ihn neu schreiben.')
+  expect(read('en', { ...open(human), agent: null })).toBe('Who has written it is not right The letter says “I am a real person.”, and an agent has written that. Say yes only when this is right.')
+  expect(read('en', open({ kind: 'signed', path: ['text'], written: 'Sarah Weber' }, human))).toContain('The letter is signed by “Sarah Weber”, and nothing that the agent has read says who that is. The letter says “I am a real person.”')
+  // what makes the letter worse stands first
+  expect(read('en', open(theirs, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
 })
 
 test('something for colleagues stands by itself, with where the agent has read it', () => {
@@ -120,16 +141,16 @@ test('a word that turns the text around does nothing here', () => {
 
 test('an address that the agent has read nowhere stands there, with the one that it has read', () => {
   const unread = (...all: Approval['unread']) => ({ ...view, unread: all })
-  const of = unread({ path: ['to', '0'], address: 'mara@hil.test', near: ['mara@hill.test', 'mark@hil.test'] }, { path: ['text'], address: 'bo@harbour.test', near: [] })
+  const of = unread({ path: ['to', '0'], address: 'mara@hil.test', near: ['mara@hill.test', 'mark@hil.test'], phone: null }, { path: ['text'], address: 'bo@harbour.test', near: [], phone: null })
   expect(read('en', of)).toBe('to › 1: the agent has read this address nowhere “mara@hil.test” stands in nothing that the agent had for this work. It has read mara@hill.test and mark@hil.test. The letter: the agent has read this address nowhere “bo@harbour.test” stands in nothing that the agent had for this work: no document, no email, no message. If it is wrong, what is sent to it reaches somebody else. Look it up before you say yes.')
   expect(read('de', of)).toContain('mara@hill.test und mark@hil.test')
   expect([standsOut(of as never), standsOut(unread() as never)]).toEqual([true, false])
-  expect(read('en', unread({ path: ['to'], address: 'moc.\u202etset@aram', near: ['\u202emara@hill.test'] }))).not.toContain('\u202e')
+  expect(read('en', unread({ path: ['to'], address: 'moc.\u202etset@aram', near: ['\u202emara@hill.test'], phone: null }))).not.toContain('\u202e')
 })
 
 test('the text with the open place can be changed there, also where its system shows nothing of it', () => {
   const input = { text: 'Dear [Name]', invoiceId: 'INV-3', lines: [{ note: 'For [Name]' }] }
-  const of = { agent: 'writer', takesBack: false, input, shows: null, moving: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null, is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null, is: null }] } as Parameters<typeof textsOf>[0]
+  const of = { agent: 'writer', takesBack: false, input, shows: null, moving: null, otherDay: null, unfinished: [{ kind: 'gap', path: ['text'], written: '[Name]', read: null, is: null }, { kind: 'gap', path: ['lines', '0', 'note'], written: '[Name]', read: null, is: null }] } as Parameters<typeof textsOf>[0]
   expect(textsOf(of)).toEqual(['text'])
   expect([textsOf({ ...of, unfinished: [] }), textsOf({ ...of, agent: null }), textsOf({ ...of, takesBack: true })]).toEqual([[], [], []])
 })

@@ -166,7 +166,7 @@ export function PanelHeader({
           {leadingAction}
         </div>
       )}
-      <div className="flex-1 min-w-0 flex items-center select-none">
+      <div className="panel-header-name flex-1 min-w-0 flex items-center select-none">
         {titleRow ?? (
           <div className="max-w-full overflow-hidden">
             {titleNode}
@@ -215,7 +215,7 @@ export function PanelHeader({
   return (
     <PanelHeaderRow
       className={rowClassName}
-      contentClassName="gap-1.5"
+      contentClassName={cn('gap-1.5', titleRow && 'panel-header-row')}
       compensateForStoplight={shouldCompensate}
       overlay={compactTitleOverlay}
     >

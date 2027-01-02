@@ -211,7 +211,7 @@ export default function HooksSettingsPage() {
       className={cn('flex flex-col gap-1 border-l-2 py-1.5 pl-3', item.active ? 'border-success' : 'border-separator')}
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="text-label font-medium text-foreground">{item.id}</span>
+        <span className="min-w-0 text-label font-medium text-foreground">{item.id}</span>
         <Info_Badge color="default" className="shrink-0">{item.event}</Info_Badge>
         {item.plugin && <Info_Badge color="default" className="shrink-0">{t('settings.hooks.fromPlugin', { plugin: item.plugin })}</Info_Badge>}
         <span title={t(`settings.hooks.actionHint.${item.action}`)} data-testid="hook-setting-action">
@@ -247,7 +247,7 @@ export default function HooksSettingsPage() {
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <AlertCircle className="size-3.5 shrink-0 text-destructive" aria-hidden />
-        <span className="text-label font-medium text-foreground">{issue.name ?? issue.id}</span>
+        <span className="min-w-0 text-label font-medium text-foreground">{issue.name ?? issue.id}</span>
         <Info_Badge color="destructive" className="shrink-0">{t('hooks.invalid')}</Info_Badge>
       </div>
       {issue.messages.map(message => (

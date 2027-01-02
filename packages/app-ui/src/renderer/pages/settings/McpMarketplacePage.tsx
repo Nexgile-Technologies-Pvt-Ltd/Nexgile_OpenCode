@@ -631,7 +631,7 @@ export default function McpMarketplacePage() {
           action={refreshButton}
         >
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <div className="relative min-w-48 flex-1">
+            <div className="relative min-w-[min(12rem,100%)] flex-1">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tertiary" aria-hidden />
               <Input
                 aria-label={t('mcpMarketplace.search')}

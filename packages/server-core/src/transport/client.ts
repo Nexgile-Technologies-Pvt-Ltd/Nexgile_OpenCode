@@ -124,7 +124,8 @@ export interface WsRpcClientOptions {
    * Asked for the handshake's token on every connect and reconnect, before the socket opens; its answer takes the place
    * of `token` (HND-05: a cloud workspace opened from the desktop gets a fresh gateway token each time, and nothing
    * keeps it). A failure fails that attempt with an `auth` error, code `TOKEN_UNAVAILABLE` and the provider's message,
-   * and the client's backoff tries again, asking again.
+   * and the client's backoff tries again, asking again. One whose `data.isAway` is true says that nobody answered who
+   * could give a token: the attempt fails as one that found no connection, and nobody has to sign in.
    */
   tokenProvider?: () => Promise<string>
   /**
@@ -512,7 +513,9 @@ export class WsRpcClient implements RpcClient {
   /** The attempt's token could not be had (`tokenProvider` failed): the attempt fails, and the backoff tries again. */
   private tokenUnavailable(error: unknown): void {
     const message = error instanceof Error && error.message ? error.message : 'No token for this connection'
-    const err = this.createConnectionError('auth', message, 'TOKEN_UNAVAILABLE')
+    const isAway = (error as { data?: { isAway?: unknown } } | null)?.data?.isAway === true
+    // The words as of a socket that did not open: of an error that crosses the desktop's bridge only the message is left, and the app knows it by that
+    const err = isAway ? this.createConnectionError('network', `WebSocket error during connection setup: ${message}`, 'WS_ERROR') : this.createConnectionError('auth', message, 'TOKEN_UNAVAILABLE')
     this.connectError = err
     this.failReady(err)
     this.setConnectionState({

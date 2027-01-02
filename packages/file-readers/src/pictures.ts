@@ -74,11 +74,11 @@ export class Pictures {
   readonly #keys = new Map<string, Found>()
 
   /**
-   * The mark for a picture, or '' for one that is too small. `place` is null when the heading over it says where it is.
+   * The mark for a picture, or '' for one that is too small, unless its reader knows that and says no size. `place` is null when the heading over it says where it is.
    * One without bytes is known by its name.
    */
-  mark(picture: { name: string; bytes: () => Uint8Array | null; viewable?: boolean; width: number; height: number; place: string | null }): string {
-    if (picture.width < MIN_SIDE || picture.height < MIN_SIDE) return ''
+  mark(picture: { name: string; bytes: () => Uint8Array | null; viewable?: boolean; width: number | null; height: number | null; place: string | null }): string {
+    if ((picture.width ?? MIN_SIDE) < MIN_SIDE || (picture.height ?? MIN_SIDE) < MIN_SIDE) return ''
     let known = this.#keys.get(picture.name)
     if (!known) {
       const bytes = picture.bytes()
@@ -118,7 +118,9 @@ export class Pictures {
 export const withoutPicture = (before: string, markdown: string, from: number): number =>
   before === '' || before.endsWith('\n\n') ? from + /^\n*/.exec(markdown.slice(from, from + 2))![0].length : from
 
-const MARKS = new RegExp(`${PICTURE_START}(\\d+)${PICTURE_END}`, 'g')
+export const MARKS = new RegExp(`${PICTURE_START}(\\d+)${PICTURE_END}`, 'g')
+/** A text without the marks of its pictures. */
+export const withoutPictures = (text: string): string => text.replace(MARKS, '')
 
 /** A part of a package that is not larger than a picture may be. */
 export const pictureBytes = (read: (max: number) => Uint8Array | null) => (): Uint8Array | null => {

@@ -33,7 +33,7 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
   const reads: string[] = []
   /** What the platform was asked of a helper, and its answers in their order: a value, a failure, or one that is given later. */
   const asked: string[] = []
-  const server: { message: AgentChatMessage; down: boolean; /** Something on the way keeps every stream to itself. */ isHeld: boolean; helper: unknown[] } = { message, down: false, isHeld: false, helper: [] }
+  const server: { message: AgentChatMessage; down: boolean; /** Something on the way keeps every stream to itself. */ isHeld: boolean; /** It answers this in place of a stream. */ no: Error | null; helper: unknown[] } = { message, down: false, isHeld: false, no: null, helper: [] }
   const timers = new Map<number, { fn: () => void; at: number }>()
   let clock = 0
   let handles = 0
@@ -60,6 +60,7 @@ function platform(message: AgentChatMessage = answer(), pages: Array<{ items: Ag
     },
     async events(_route: string, _input: unknown, opts: { signal: AbortSignal; lastEventId?: string }) {
       if (server.down) throw new Error('offline')
+      if (server.no) throw server.no
       let out!: ReadableStreamDefaultController<Uint8Array>
       const body = new ReadableStream<Uint8Array>({ start: (c) => void (out = c) })
       // as the platform greets each stream
@@ -317,6 +318,33 @@ describe('the connection breaks', () => {
     p.server.message = answer({ status: 'done', text: 'I look. It is there!', seq: 5, finishedAt: at(9) })
     await p.pass(1_000)
     expect([p.message().text, p.message().status, p.store.snapshot().current?.streaming, p.timers.size, p.streams.length]).toEqual(['I look. It is there!', 'done', false, 0, 1])
+  })
+
+  test('dead streams have taken every place of the person: the page asks instead, and nobody is told of a break (#2563)', async () => {
+    const no = (details: unknown) => Object.assign(new Error('no'), { status: 429, code: 'rate_limited', details })
+    const p = platform()
+    await p.opened()
+    p.streams[0]!.send('step', { seq: 1, step: step(1) })
+    await settle()
+    p.server.no = no({ limit: 'agent_chat_streams', max: 5 })
+    p.streams[0]!.end()
+    await settle()
+    p.server.message = answer({ text: 'I look.', seq: 3 })
+    await p.pass(3_000)
+    expect([p.message().text, again(p)]).toEqual(['I look.', false])
+    p.server.message = answer({ status: 'done', text: 'I look. It is there!', seq: 5, finishedAt: at(9) })
+    await p.pass(BREAK_SAID_AFTER_MS)
+    expect([p.message().text, p.message().status, again(p), p.timers.size, p.streams.length]).toEqual(['I look. It is there!', 'done', false, 0, 1])
+
+    // somebody who asks too often hears the same number: to ask each second would make it worse
+    const q = platform()
+    await q.opened()
+    q.server.no = no({ retryAfterSeconds: 20 })
+    q.streams[0]!.end()
+    await settle()
+    q.server.message = answer({ text: 'I look.', seq: 3 })
+    await q.pass(BREAK_SAID_AFTER_MS + 2_000)
+    expect([q.message().text, again(q)]).toEqual(['', true])
   })
 
   test('a tab that nobody sees gives its stream back, and goes on where it was when somebody looks', async () => {

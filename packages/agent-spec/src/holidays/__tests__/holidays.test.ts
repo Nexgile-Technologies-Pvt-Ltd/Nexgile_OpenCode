@@ -3,7 +3,7 @@
  * compared with an independent one when it was written (docs/agents/schedules.md).
  */
 import { describe, expect, test } from 'bun:test'
-import { easterOf, holidayCalendars, holidayOn, holidaysOf, isHolidayPlace } from '../holidays.ts'
+import { easterOf, holidayCalendars, holidayOn, holidaysOf, isHolidayPlace } from '../index.ts'
 
 const inYear = (place: string, year: number): string => holidaysOf(place, year).map((day) => day.slice(5)).join(' ')
 const dayOf = (day: string): number => Date.parse(`${day}T00:00Z`)
@@ -87,4 +87,18 @@ test('a country with regions is no place by itself, and what is not known has no
   expect(['de', 'ch', 'xx', 'de-xx', 'at-w', ''].map(isHolidayPlace)).toEqual([false, false, false, false, false, false])
   expect(holidayOn('de', dayOf('2027-01-01'))).toBeNull()
   expect(holidayOn('de-be', dayOf('2027-01-02'))).toBeNull()
+})
+
+test('years that are over keep the days that they had: for 2016 to 2031 compared with an independent list, and here is what a law or an event has changed', () => {
+  const places = holidayCalendars().flatMap(({ id, regions }) => (regions.length === 0 ? [id] : regions.map((one) => one.id)))
+  const withDay = (day: string): string => places.filter((place) => holidayOn(place, dayOf(day)) !== null).join(' ')
+  // 500 years of the Reformation: once in all of Germany, and since then in the north too
+  expect([2016, 2017, 2018].map((year) => withDay(`${year}-10-31`).match(/de-/g)!.length)).toEqual([5, 17, 9])
+  expect([2019, 2020, 2021, 2025].map((year) => holidayOn('de-be', dayOf(`${year}-05-08`)) !== null)).toEqual([false, true, false, true])
+  expect([2022, 2023, 2024].map((year) => holidaysOf('dk', year).length)).toEqual([11, 11, 10])
+  expect(holidayOn('dk', dayOf('2023-05-05'))).toEqual({ en: 'Great Prayer Day', de: 'Großer Gebetstag' })
+  expect([inYear('gb-eaw', 2020), inYear('gb-eaw', 2022), inYear('gb-eaw', 2023)]).toEqual([
+    '01-01 04-10 04-13 05-08 05-25 08-31 12-25 12-26 12-28', '01-01 01-03 04-15 04-18 05-02 06-02 06-03 08-29 09-19 12-25 12-26 12-27', '01-01 01-02 04-07 04-10 05-01 05-08 05-29 08-28 12-25 12-26'])
+  expect([withDay('2022-03-18'), withDay('2018-11-12'), withDay('2018-05-09'), withDay('2019-05-09')]).toEqual(['ie', 'ca pl us', '', 'lu'])
+  expect([2020, 2021].map((year) => holidaysOf('ca', year).includes(`${year}-09-30`))).toEqual([false, true])
 })

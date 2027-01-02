@@ -98,6 +98,27 @@ describe('WsRpcClient with a tokenProvider', () => {
     expect(n).toBe(2)
   })
 
+  test('a provider that nobody answers is no missing sign-in: the attempt found no connection, and a call waits for the next one', async () => {
+    let isAway = true
+    const c = new WsRpcClient('ws://127.0.0.1:1/rpc', { tokenProvider: async () => {
+      if (isAway) throw Object.assign(new Error('Could not reach Nexgile Cloud at https://cloud.test.'), { data: { isAway: true } })
+      return 'tok-ok'
+    }, maxReconnectDelay: 20, connectTimeout: 60_000, waitForConnection: 5_000 })
+    clients.push(c)
+    c.connect()
+    await settle()
+    expect(c.getConnectionState()).toMatchObject({ status: 'reconnecting', lastError: { kind: 'network', code: 'WS_ERROR' } })
+    const answer = c.invoke('system:homeDir')
+    await settle()
+    isAway = false
+    while (FakeSocket.made.length === 0) await Bun.sleep(5)
+    FakeSocket.made[0]!.accept('c1')
+    while (FakeSocket.made[0]!.sent.length < 2) await Bun.sleep(5)
+    const asked = JSON.parse(FakeSocket.made[0]!.sent[1]!) as { id: string; channel: string }
+    FakeSocket.made[0]!.onmessage!({ data: JSON.stringify({ id: asked.id, type: 'response', channel: asked.channel, result: '/home/mira' }) })
+    expect(await answer).toBe('/home/mira')
+  })
+
   test('a provider that fails fails the attempt with TOKEN_UNAVAILABLE and the backoff asks again', async () => {
     let fail = true
     let asked = 0

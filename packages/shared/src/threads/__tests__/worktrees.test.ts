@@ -27,7 +27,7 @@ describe('where a thread works', () => {
     const folder = '/home/me/.nexgile/worktrees/thread-shop-01234567'
     expect(buildThreadFirstMessage({ ...base, folder })).toContain(`## In which language\n${THREAD_LANGUAGE_RULE}`)
     // who changes no file writes only to the person
-    for (const more of [{ folder, mode: 'chat' }, { folder: null }]) {
+    for (const more of [{ folder, mode: 'chat' }, { folder: '' }]) {
       const text = buildThreadFirstMessage({ ...base, ...more })
       expect(text).toContain(`## In which language\n${THREAD_ANSWER_LANGUAGE_RULE}\n`)
       expect(text).not.toContain('git log -10')

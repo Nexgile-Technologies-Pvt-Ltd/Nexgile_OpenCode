@@ -3,13 +3,14 @@
  * database would find that only when somebody asks. The map of a project of Studio asks it (view.ts), and the map of the company (company-map/view.ts); `Look` says what each of them has.
  */
 import type { EntryKind } from '@nexgile/agent-ontology'
-import { exampleProblems } from '@nexgile/agent-ontology/checks'
+import { exampleProblems, wordsOfDays } from '@nexgile/agent-ontology/checks'
 import { currenciesElsewhere, fieldOf, namedInNumber, referencesIn, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { namedIn } from '@nexgile/agent-spec/asked'
-import { checkAcross, checkNumber } from '@nexgile/agent-spec/meanings'
+import { checkAcross, checkNumber, countsWorkingDays } from '@nexgile/agent-spec/meanings'
 import { checkRatesOf, checkRowsOfRoles } from '@nexgile/agent-spec/places'
 import { isObjectNumber, PACKAGE_PARTS, readPart, type AgentPackage, type BusinessObject, type PackageExample, type PackageNumber } from '@nexgile/agent-spec/schema'
 import { wholeRuleOf } from '@nexgile/agent-spec/tables'
+import { workingDaysIn } from '@nexgile/agent-spec/working-days'
 import { STUDIO_MAP_LIMITS as L, type StudioMapProblem } from '@nexgile/platform-client'
 import { partOfKind } from './catch-up.ts'
 
@@ -20,6 +21,8 @@ export interface Look {
   linksAmong(objects: readonly string[]): Promise<MapEntry[]>
   /** The links and the things that name one of these (`object/order`). */
   beside(names: readonly string[]): Promise<MapEntry[]>
+  /** The words that say when the business year begins, or which days are working days. */
+  ofDays(): Promise<MapEntry[]>
 }
 
 interface Found { path: readonly (string | number)[]; message: string; code?: string; from?: number; to?: number }
@@ -45,8 +48,11 @@ export async function problemsIn(look: Look, { kind, content }: { kind: EntryKin
   if (!object.ok) return wrong(`Something is missing in the business object "${number.object}", so nobody can work out a number over its rows.`)
   const table = object.value as BusinessObject
   if (!table.questions) return wrong(`Agents are not asked about the business object "${number.object}" yet. Say there in which database it lies, and which rows each role sees.`)
-  return asProblems(checkNumber(number, table).problems.filter(({ severity }) => severity === 'error'))
+  return asProblems(checkNumber(number, table, workingDaysIn(await daysOf(look, number))).problems.filter(({ severity }) => severity === 'error'))
 }
+
+/** What the map says of working days, for a number that counts them. */
+const daysOf = async (look: Look, number: PackageNumber): Promise<ReturnType<typeof wordsOfDays>> => (countsWorkingDays(number) ? wordsOfDays(await look.ofDays()) : {})
 
 /** How far from the things of a number the map is read: no way of a question is longer. */
 const FAR = 6
@@ -60,7 +66,8 @@ const MOST_AROUND = 2_000
 async function problemsAcross(look: Look, number: PackageNumber): Promise<{ path: readonly (string | number)[]; message: string }[]> {
   const around = new Around(look, [])
   around.take([{ kind: 'number', content: number as unknown as EntryContent } as MapEntry])
-  const { map, unfinished } = around
+  const { unfinished } = around
+  const map = { ...around.map, words: await daysOf(look, number) }
   let result = checkAcross(number.id, map)
   for (let far = 0; far < FAR; far++) {
     const isMore = await around.goOn()
@@ -79,14 +86,15 @@ async function problemsAcross(look: Look, number: PackageNumber): Promise<{ path
 /** Why nobody can ask the query of an example. One about a thing, or a number over several sources, needs the links around it too, and they are read when nothing nearer answers it. */
 async function problemsOfExample(look: Look, example: PackageExample): Promise<{ path: string[]; message: string }[]> {
   const today = new Date().toISOString().slice(0, 10)
-  const near = exampleProblems(example, await namedByQuery(look, example.query), today)
+  const ofDays = await look.ofDays()
+  const near = exampleProblems(example, [...(await namedByQuery(look, example.query)), ...ofDays], today)
   if (near.length === 0) return near
   const around = new Around(look, idsIn(example.query).flatMap((id) => [`thing/${id}`, `object/${id}`, `number/${id}`]))
   let problems = near
   for (let far = 0; far < FAR; far++) {
     const isMore = await around.goOn()
     if (far === 0 && Object.keys(around.map.things).length + Object.keys(around.map.numbers).length === 0) return near
-    problems = exampleProblems(example, around.entries, today)
+    problems = exampleProblems(example, [...around.entries, ...ofDays], today)
     if (problems.length === 0 || !isMore) break
   }
   return problems

@@ -4,6 +4,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { dayOf, fullDayIn } from '../../ui/time.ts'
 import type { Times } from '../../runs/times.ts'
 import type { Approval } from '../words.ts'
+import { InFile } from './InFile.tsx'
 
 export interface WantedByProps {
   wanted: NonNullable<Approval['wanted']>
@@ -11,9 +12,11 @@ export interface WantedByProps {
   until: string
   goesOut?: boolean
   times: Times
+  /** The files that the notices above this one show already. */
+  above?: readonly (string | null)[]
 }
 
-export function WantedBy({ wanted: { what, day, isOver, inTalk, isLast }, until, goesOut = false, times }: WantedByProps) {
+export function WantedBy({ wanted: { what, day, isOver, inTalk, isLast, file }, until, goesOut = false, times, above = [] }: WantedByProps) {
   const { t, language } = useTexts()
   return (
     <Notice kind={isOver ? 'bad' : 'info'} title={t(`inbox.far.wanted.${what}`, { day: fullDayIn(language, day) })} data-wanted={day}>
@@ -21,6 +24,7 @@ export function WantedBy({ wanted: { what, day, isOver, inTalk, isLast }, until,
         {t(`inbox.far.wanted.${inTalk ? 'talk' : 'letter'}${isLast ? '.last' : ''}`)} {t(isOver ? 'inbox.far.wanted.over' : 'inbox.far.wanted.open')}
         {!isOver && dayOf(Date.parse(until), times.timeZone) > day && ` ${t(goesOut ? 'inbox.far.wanted.goes' : 'inbox.far.wanted.later', { until: times.moment(until) })}`}
       </p>
+      <InFile file={file} isAbove={above.includes(file)} />
     </Notice>
   )
 }

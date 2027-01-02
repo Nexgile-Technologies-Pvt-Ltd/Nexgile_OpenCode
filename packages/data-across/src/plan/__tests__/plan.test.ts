@@ -38,6 +38,14 @@ describe('who is asked for what', () => {
     expect(made.last!.where).toBeNull()
     expect(tellPlan(made, (connection) => ({ support: 'Support', erp: 'the ERP' })[connection]!)).toEqual(['First Support: Ticket.', 'Then the ERP: Invoice, only what belongs to Ticket.', 'At the end the rows of Support and the ERP are put together, and nothing of them is kept.'])
   })
+  test('a thing beside a table of its own source, or looked for there, is found by what the question found it by (#2558)', () => {
+    const one = (sql: string): unknown[] => { const { parts } = plan(sql, { isOnce: () => true }); const { tables, chosen, where } = parts[0]!.asks; return [parts.length, tables, (chosen ?? []).map(({ isNot, tables, where }) => [isNot, tables, where && columnsIn(where)]), where && columnsIn(where)] }
+    const at = (as: string, id: string, pairs: string[][] | null, isOptional = false) => ({ as, id, isOptional, on: pairs && { pairs, only: null } })
+    expect(one("select sum(i.amount) from invoice i join customer c on c.kunnr = i.kunnr where c.country = 'DE'")).toEqual([1, [at('t0', 'invoice', null), at('t1', 'debtor', [['t1.kunnr', 't0.kunnr']])], [], ['t1.country']])
+    expect(one('select i.no, c.country from invoice i left join customer c on c.kunnr = i.kunnr').slice(0, 2)).toEqual([1, [at('t0', 'invoice', null), at('t1', 'debtor', [['t1.kunnr', 't0.kunnr']], true)]])
+    expect(one("select sum(i.amount) from invoice i where not exists (select 1 from customer c where c.kunnr = i.kunnr and c.country = 'DE')")).toEqual([1, [at('t0', 'invoice', null)], [[true, [at('t1', 'debtor', [['t1.kunnr', 't0.kunnr']])], ['t1.country']]], null])
+    expect(one('select count(*) from customer c where exists (select 1 from invoice i where i.kunnr = c.kunnr and i.amount > 5) and exists (select 1 from invoice j where j.kunnr = c.kunnr)')).toEqual([1, [at('t0', 'debtor', null)], [[false, [at('t1', 'invoice', [['t1.kunnr', 't0.kunnr']])], ['t1.amount']], [false, [at('t2', 'invoice', [['t2.kunnr', 't0.kunnr']])], null]], null])
+  })
   test('a thing becomes its parts: the one that leads, and those that the question needs', () => {
     expect(short(plan('select kunnr, country from customer'))).toEqual({ steps: ['p0'], parts: ['p0 erp.debtor, rows, kunnr country'] })
     expect(short(plan('select kunnr, region from customer'))).toEqual({ steps: ['p0', 'p1'], parts: ['p0 erp.debtor, rows, kunnr', 'p1 crm.account, rows, number region, for p0.kunnr_key'] })

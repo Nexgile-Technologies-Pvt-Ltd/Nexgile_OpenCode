@@ -4,7 +4,7 @@ import { mediaTypeOf, PICTURE_ENDINGS, READABLE_ENDINGS, type TestFile } from '@
 import { bombFile, zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { madeUpPicture } from '@nexgile/text-recognition/testing'
 import { addTryCase, sha256 } from '../../store/index.ts'
-import { formOf } from '../../documents/index.ts'
+import { createDocumentReader, formOf } from '../../documents/index.ts'
 import { bytesTold } from '../../files/index.ts'
 import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile } from '../../testing/made-up-documents.ts'
 import type { PageOfFile } from '../../recognition/index.ts'
@@ -66,6 +66,28 @@ test('one that is lost, or that somebody changed in the object store, is not rea
   expect(await files.read(scope, id)).toEqual({ name: 'note.txt', kind: 'no_text', why: 'lost' })
   await w.t.store.objects.deleteUnder(`finance/runs/${runId}/`)
   expect(await files.read(scope, id)).toEqual({ name: 'note.txt', kind: 'no_text', why: 'lost' })
+})
+
+test('a file is opened once for all who ask one after the other, and each time it has to be there still', async () => {
+  const real = createDocumentReader()
+  const opened: string[] = []
+  const keys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+  const counting = new StoredCaseFiles({ store: w.t.store, keys, reader: { ...real, read: (form, ...more) => (opened.push(form), real.read(form, ...more)) } })
+  const { runId, id, scope } = await given('letter.pdf', pdfFile([{ lines: ['We have moved.'] }]))
+  const first = await counting.read(scope, id)
+  expect(first).toMatchObject({ kind: 'text', parts: [{ text: 'We have moved.' }] })
+  expect([await counting.read(scope, id), await counting.read(scope, id)]).toEqual([first, first])
+  expect(opened).toEqual(['pdf'])
+  // a scan has no text, and that is no other one a moment later. What is damaged is opened again: the machine may have had no room for it
+  const scan = await given('scan.pdf', pdfFile([{ isScan: true }]))
+  const damaged = await given('not a.pdf', '<html>')
+  for (const one of [scan, scan, damaged, damaged]) expect(await counting.read(one.scope, one.id)).toMatchObject({ kind: 'no_text' })
+  expect(opened).toEqual(['pdf', 'pdf', 'pdf', 'pdf'])
+
+  expect(await counting.read({ ...scope, areaId: 'sales' }, id)).toBeNull()
+  expect(await counting.read(scan.scope, id)).toBeNull()
+  await w.t.store.objects.deleteUnder(`finance/runs/${runId}/`)
+  expect(await counting.read(scope, id)).toEqual({ name: 'letter.pdf', kind: 'no_text', why: 'lost' })
 })
 
 test('whoever ends the step ends the reading', async () => {

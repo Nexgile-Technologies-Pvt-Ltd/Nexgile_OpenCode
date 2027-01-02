@@ -271,6 +271,17 @@ describe('only the documents that fit (#1997)', () => {
   test('the age, with numbers outside of the limits, is refused', () => {
     for (const age of ['{ half_after_days: 0 }', '{ half_after_days: 36501 }', '{ half_after_days: 2.5 }', '{ half_after_days: 90, never_below: 0 }', '{ half_after_days: 90, never_below: 1 }']) expect(said(`age: ${age}`)).toHaveLength(1)
   })
+  test('the day on which a document has to hold is a field of the input, or a day (#2215)', () => {
+    for (const day of ['"${input.customerId}"', '"${ input.customerId }"', '"2026-12-28"', '2026-12-28']) expect(said(`holds_on: ${day}`)).toEqual([])
+    for (const day of ['last December', '"28 December 2026"', '"2026-02-30"']) expect(said(`holds_on: ${day}`)).toEqual(['call.holds_on: Write a field of the input that holds the day, such as "${input.day}", or a day in quotes such as "2026-12-28".'])
+    expect(said('holds_on: "${input.orderDay}"')[0]).toStartWith('call.holds_on: ')
+  })
+  test('each connection with documents of the company knows when they hold, and the web does not', () => {
+    for (const kind of ['kind: documents', 'kind: sharepoint', 'kind: knowledge, base: terms']) {
+      expect(codes('credit', ...asks('limit: 5, holds_on: "${input.customerId}"', kind), write('documents/letters.md', '---\nid: letters\ntitle: Letters\n---\n\n# Letters\n\nHow customers write.\n'))).toEqual([])
+    }
+    expect(codes('credit', ...asks('limit: 5, holds_on: "${input.customerId}"', 'kind: web'))).toContain(`WRONG_CONNECTION ${READ} call.holds_on`)
+  })
   test('only a knowledge base has fields, and settings that say how many', () => {
     const LETTER = write('documents/letters.md', '---\nid: letters\ntitle: Letters\n---\n\n# Letters\n\nHow customers write.\n')
     for (const kind of ['kind: documents', 'kind: sharepoint']) {

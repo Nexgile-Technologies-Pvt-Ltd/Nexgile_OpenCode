@@ -290,8 +290,10 @@ export const ChatHeader = React.memo(function ChatHeader({
   const projects = useAtomValue(projectsAtom)
   const project = item?.projectId ? projects.find(p => p.config.id === item.projectId) : undefined
 
+  // The chat's name goes first: in a narrow row (a list and a pane beside the chat) the mode leaves, then the project.
+  // The mode stays in Session info, the project in the sidebar.
   const titleRow = (
-    <div ref={setTitleRowEl} className="flex min-w-0 flex-1 items-center gap-1.5">
+    <div ref={setTitleRowEl} className="@container/titlerow flex min-w-0 flex-1 items-center gap-1.5">
       {project && !compact && (
         <>
           <button
@@ -299,12 +301,12 @@ export const ChatHeader = React.memo(function ChatHeader({
             onClick={() => navigate(routes.view.projects(project.config.slug))}
             title={t('chat.backToProject', { name: project.config.name })}
             data-title-row-fixed
-            className="titlebar-no-drag h-control max-w-40 shrink-0 truncate rounded-md px-1.5 text-label-lg text-tertiary hover:bg-fill-hover hover:text-foreground"
+            className="titlebar-no-drag hidden h-control max-w-40 shrink-0 truncate rounded-md px-1.5 text-label-lg text-tertiary hover:bg-fill-hover hover:text-foreground @min-[18rem]/titlerow:block"
             data-testid="chat-header-project"
           >
             {project.config.name}
           </button>
-          <ChevronRight className="-mx-1 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
+          <ChevronRight className="-mx-1 hidden size-3.5 shrink-0 text-tertiary @min-[18rem]/titlerow:block" aria-hidden="true" />
         </>
       )}
       {item && sessionStatuses.length > 0 && (
@@ -324,7 +326,7 @@ export const ChatHeader = React.memo(function ChatHeader({
           <button
             type="button"
             onClick={openRename}
-            title={t('chat.renameSession')}
+            title={`${title}\n${t('chat.renameSession')}`}
             className={cn(
               // Renaming is a tap target in the compact header too: 44px tall there, like its buttons.
               'titlebar-no-drag block h-control in-data-compact:h-11 max-w-full truncate rounded-md px-1.5 text-left',
@@ -340,7 +342,7 @@ export const ChatHeader = React.memo(function ChatHeader({
       {/* Mode (MSH-01): the role the session works in */}
       {item && (
         <span
-          className="shrink-0 rounded-sm bg-fill-hover px-1.5 py-0.5 text-label-sm text-tertiary whitespace-nowrap"
+          className="hidden shrink-0 rounded-sm bg-fill-hover px-1.5 py-0.5 text-label-sm text-tertiary whitespace-nowrap @min-[30rem]/titlerow:inline"
           data-title-row-fixed
           data-chat-header-mode={normalizeSessionModeSlug(item.modeSlug)}
           title={t('modes.picker.label')}

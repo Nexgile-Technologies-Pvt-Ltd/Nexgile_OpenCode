@@ -324,7 +324,7 @@ export class PostgresApprovals implements Approvals {
       const stop = answer === 'yes' ? await stopIn(tx, { areaId, toolId: request.actionId, runId: row.runId }) : null
       if (stop) return refused('stopped', 'This cannot be approved at the moment. Try it again later.')
       // that they have read the sentence about it does not say that anybody here has read what came
-      if (answer === 'yes' && ((await newsOfRun(tx, row.runId))?.came ?? 0) > cameAgain) return CAME_AGAIN
+      if (answer === 'yes' && ((await newsOfRun(tx, row.runId))?.toRead ?? 0) > cameAgain) return CAME_AGAIN
       const words = await listDecisions(tx, row.id)
       const before = votesOf(words)
       const person = outsidePerson(outsideId)

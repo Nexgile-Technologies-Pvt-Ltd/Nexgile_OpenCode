@@ -20,9 +20,9 @@
  */
 import { isFoldLabel, isHiddenExcerpt, readableStorage, readConfluence, TASK_LIST } from './confluence.ts'
 import { childElement, childrenOf, element, elementsOf, hasClass, hasWords, inlineStyle, isBlock, isElement, parseHtml, remove, replace, textNode, type HtmlElement, type HtmlNode } from './html-dom.ts'
-import { htmlToMarkdown, TASK_ELEMENT } from './html-markdown.ts'
+import { htmlToMarkdown, PICTURE_ELEMENT, TASK_ELEMENT } from './html-markdown.ts'
 import { dropLinksToThemselves, isLabelOfABox, linesOfCode } from './html-of-sites.ts'
-import { followSheets, isPutAway, keepLines, raiseLetters } from './html-looks.ts'
+import { followSheets, isPutAway, keepLines, raiseLetters, readSigns } from './html-looks.ts'
 import { markUnseen } from './html-unseen.ts'
 import { renderMarks, STRUCK_END, STRUCK_START, withoutMarks } from './marks.ts'
 import type { ReadingNote } from './notes.ts'
@@ -158,23 +158,59 @@ function unwrapLayout(page: HtmlElement): void {
   }
 }
 
-/** The page's text as Markdown, and the notes of what it holds beside plain text. `mail`: it is the page of an email. `isQuick`: see `parseHtml`. */
-export function convertHtml(html: string, { mail = false, isQuick = false }: { mail?: boolean; isQuick?: boolean } = {}): { markdown: string; notes: ReadingNote[] } {
-  return convertPage(parseHtml(readableStorage(withoutMarks(html)), { isQuick }), { mail, hasStyleSheet: hasStyles(html) })
+/** A picture as a page names it, with the size that it is shown with, where the page says one. */
+export interface PageImage {
+  address: string
+  alt: string
+  width: number | null
+  height: number | null
+}
+/** What stands in the text for a picture that a person sees on the page. Null: only its own words (`alt`). */
+type SayPicture = (image: PageImage) => string | null
+
+const PIXELS: Readonly<Record<string, number>> = { px: 1, pt: 96 / 72, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, em: 16, rem: 16 }
+/** A part of the width of the window is no size. */
+function shownSide(image: HtmlElement, side: 'width' | 'height'): number | null {
+  const [, number, unit = ''] = /^(\d{1,6}(?:\.\d{1,9})?)\s*([a-z]*)/.exec(inlineStyle(image, side)) ?? []
+  const pixels = PIXELS[unit]
+  if (number !== undefined && pixels !== undefined) return Number(number) * pixels
+  const [, plain] = /^\s*(\d{1,6})(?:\.\d*)?\s*(?:px)?\s*$/i.exec(image.getAttribute(side) ?? '') ?? []
+  return plain === undefined ? null : Number(plain)
+}
+function sayPictures(page: HtmlElement, say: SayPicture): void {
+  for (const el of elementsOf(page)) {
+    if (el.localName !== 'img') continue
+    const said = say({ address: el.getAttribute('src') ?? '', alt: el.getAttribute('alt') ?? '', width: shownSide(el, 'width'), height: shownSide(el, 'height') })
+    if (said !== null) replace(el, element(el, PICTURE_ELEMENT, [said]))
+  }
+}
+
+interface PageOptions {
+  /** It is the page of an email. */
+  mail?: boolean
+  picture?: SayPicture
+}
+
+/** The page's text as Markdown, and the notes of what it holds beside plain text. `isQuick`: see `parseHtml`. */
+export function convertHtml(html: string, { isQuick = false, ...options }: PageOptions & { isQuick?: boolean } = {}): { markdown: string; notes: ReadingNote[] } {
+  return convertPage(parseHtml(readableStorage(withoutMarks(html)), { isQuick }), { ...options, hasStyleSheet: hasStyles(html) })
 }
 
 export const hasStyles = (html: string): boolean => /<style\b|<link\b[^>]*stylesheet/i.test(html)
 
 /** The same for a page that is a tree already, or for one part of it. The tree is another one afterwards. */
-export function convertPage(page: HtmlElement, { mail = false, hasStyleSheet }: { mail?: boolean; hasStyleSheet: boolean }): { markdown: string; notes: ReadingNote[] } {
+export function convertPage(page: HtmlElement, { mail = false, picture, hasStyleSheet }: PageOptions & { hasStyleSheet: boolean }): { markdown: string; notes: ReadingNote[] } {
   dropLinksToThemselves(page)
   const isUnknown = followSheets(page, mail)
   const hidden = dropHidden(page, mail)
   markUnseen(page, hasStyleSheet && isUnknown)
+  readSigns(page)
   keepLines(page)
   const macros = readConfluence(page)
   const struck = markStruck(page)
   raiseLetters(page)
+  // after the words that nobody sees: a picture often stands where letters have no size
+  if (picture) sayPictures(page, picture)
   if (mail) unwrapLayout(page)
   prepare(page)
   const markdown = renderMarks(htmlToMarkdown(page))

@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto'
 import { CLIENT_OPEN_EXTERNAL } from '@nexgile/server-core/transport'
 import type { ProviderUsageResult } from '@nexgile/shared/config/provider-usage'
 import { recoverProjectConnections } from './connection-recovery'
+import { connectionsChanged } from './threads-background'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 
 // Local OAuth state
@@ -485,6 +486,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       // Clear "Setup later" flag now that user has configured a provider
       setSetupDeferred(false)
 
+      connectionsChanged()
       return { success: true }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
@@ -744,6 +746,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       }
       await sessionManager.refreshDefaultSessionModels()
       pushTyped(server, RPC_CHANNELS.llmConnections.CHANGED, { to: 'all' })
+      connectionsChanged()
       return { success: true }
     } catch (error) {
       deps.platform.logger?.error('Failed to save LLM connection:', error)
@@ -780,6 +783,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
           pushTyped(server, RPC_CHANNELS.threads.CHANGED, { to: 'workspace', workspaceId: event.workspaceId }, event)
         }
         pushTyped(server, RPC_CHANNELS.llmConnections.CHANGED, { to: 'all' })
+        connectionsChanged()
         deps.platform.logger?.info(`LLM connection deleted: ${slug}`)
       }
       return { success }
@@ -855,6 +859,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         await sessionManager.reinitializeAuth()
         await sessionManager.refreshDefaultSessionModels()
         pushTyped(server, RPC_CHANNELS.llmConnections.CHANGED, { to: 'all' })
+        connectionsChanged()
       }
       return { success, error: success ? undefined : 'Connection not found' }
     } catch (error) {
@@ -895,6 +900,7 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       saveWorkspaceConfig(workspace.rootPath, config)
       await sessionManager.refreshDefaultSessionModels(undefined, workspaceId)
       pushTyped(server, RPC_CHANNELS.llmConnections.CHANGED, { to: 'all' })
+      connectionsChanged()
       deps.platform.logger?.info(`Workspace ${workspaceId} default LLM connection set to: ${slug}`)
       return { success: true }
     } catch (error) {

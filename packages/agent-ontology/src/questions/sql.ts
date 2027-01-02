@@ -7,6 +7,7 @@
 import type { ColumnSort } from '../from-sql/plain.ts'
 import type { AskedEngine } from '../from-sql/describe.ts'
 import { dayOfOldCalendar, type DayRead } from './clock.ts'
+import { countedInTexts } from './counted.ts'
 import { APP_SQL } from './duckdb.ts'
 import { bigqueryDay, databricksDay, type DayOfWritten, mysqlDay, oracleDay, postgresDay, redshiftDay, snowflakeDay, sqlserverDay } from './written-day.ts'
 
@@ -103,6 +104,10 @@ export interface QuestionSql {
   minutesOfDay?: string
   /** The minutes of a time by the clock of UTC since 1970, with the time written only once. Without it they are put together from its day, its hour and its minute. */
   minuteOf?(time: string): string
+  /** How many whole weeks these days are, and those before the first one are -1. Not there: `floor(days / 7.0)`, which is exact everywhere. */
+  weeksIn?(days: string): string
+  /** How many of these whole numbers are not above a number that the row has. They are some hundreds, the smallest first, and no list of conditions (`counted.ts`). */
+  upTo(number: string, sorted: readonly number[]): string
   /** A number of the answer as a text with all its digits. */
   written(number: string): string
   /** Of a day or a time, as a whole number. */
@@ -204,6 +209,9 @@ const postgres: QuestionSql = {
   // without date_trunc the last moment of the year 9999 would be rounded up, for some versions count the seconds as a `double precision`
   minuteOf: (time) => `extract(epoch from date_trunc('minute', ${time}))::bigint / 60`,
   isEndless: true,
+  // in its own exact numbers this took six times as long for three million rows, and no day is so far away that a double does not hold it
+  weeksIn: (days) => `floor(${days} / 7::float8)::integer`,
+  upTo: (number, sorted) => `width_bucket(${number}, '{${sorted.join(',')}}'::integer[])`,
   written: (number) => `(${number})::text`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -264,6 +272,7 @@ const mysql: QuestionSql = {
   later: (time, minutes) => `(${time} + interval ${minutes} minute)`,
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
+  upTo: (number, sorted) => `interval(${number}, ${sorted.join(', ')})`,
   written: (number) => `cast(${number} as char)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   // "position" makes them the same already
@@ -316,6 +325,7 @@ const sqlserver: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   // the days of a million rows are more than its usual whole number holds
   daysBetween: (from, to) => `cast(datediff(day, ${from}, ${to}) as bigint)`,
+  upTo: (number, sorted) => countedInTexts(number, sorted, (text, from, length) => `cast(substring('${text}', cast(${from} as int), ${length}) as int)`),
   written: (number) => `cast(${number} as varchar(80))`,
   part: (unit, time) => `datepart(${unit}, ${time})`,
   // the order of letters of "position" does it
@@ -358,6 +368,7 @@ const oracle: QuestionSql = {
   dayOf: (time) => `trunc(cast(${time} as date))`,
   daysBetween: (from, to) => `(${to} - ${from})`,
   dayRead: dayOfOldCalendar,
+  upTo: (number, sorted) => countedInTexts(number, sorted, (text, from, length) => `to_number(substr('${text}', ${from}, ${length}))`),
   written: (number) => `to_char(${number}, 'TM9')`,
   part: (unit, time) => `extract(${unit} from ${unit === 'hour' || unit === 'minute' ? `cast(${time} as timestamp)` : time})`,
   anyCase: (text) => `lower(${text})`,
@@ -392,6 +403,7 @@ const snowflake: QuestionSql = {
   later: (time, minutes) => `dateadd(minute, ${minutes}, ${time})`,
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  upTo: (number, sorted) => countedInTexts(number, sorted, (text, from, length) => `cast(substr('${text}', cast(${from} as integer), ${length}) as integer)`),
   written: (number) => `to_varchar(${number})`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -429,6 +441,7 @@ const databricks: QuestionSql = {
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(${to}, ${from})`,
   minutesOfDay: 'cast(1440 as bigint)',
+  upTo: (number, sorted) => countedInTexts(number, sorted, (text, from, length) => `cast(substr('${text}', cast(${from} as int), ${length}) as int)`),
   written: (number) => `cast(${number} as string)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -464,6 +477,7 @@ const bigquery: QuestionSql = {
   later: (time, minutes) => `(${time} + interval (${minutes}) minute)`,
   dayOf: (time) => `date(${time})`,
   daysBetween: (from, to) => `date_diff(${to}, ${from}, day)`,
+  upTo: (number, sorted) => `range_bucket(${number}, [${sorted.join(', ')}])`,
   written: (number) => `cast(${number} as string)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,
@@ -501,6 +515,7 @@ const redshift: QuestionSql = {
   later: (time, minutes) => `dateadd(minute, cast(${minutes} as integer), ${time})`,
   dayOf: (time) => `cast(${time} as date)`,
   daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  upTo: (number, sorted) => countedInTexts(number, sorted, (text, from, length) => `cast(substring('${text}', cast(${from} as integer), ${length}) as integer)`),
   written: (number) => `cast(${number} as varchar)`,
   part: (unit, time) => `extract(${unit} from ${time})`,
   anyCase: (text) => `lower(${text})`,

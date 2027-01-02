@@ -31,6 +31,8 @@ const NO_PART = list('me us you them it its this these those that their there he
   + 'noi voi loro nostro nostra primi primo secondo terzo quarto prima metà ultimo ultimi migliori più meno numero somma importo valore percentuale quota variazione crescita tendenza confronto tabella elenco grafico nome nomi dettagli rapporto riunione azienda società anno anni mese mesi settimana settimane giorno giorni trimestre periodo esempio vendita '
   + 'mim nós vocês nosso nossa primeiros primeiro terceiro metade últimos melhores mais número soma montante porcentagem percentagem mudança crescimento tendência comparação tabela gráfico nome nomes detalhes relatório reunião ano anos mês semana semanas dia dias trimestre exemplo venda '
   + 'हमें मुझे संख्या कुल राशि प्रतिशत साल वर्ष महीने महीना तिमाही दिन सप्ताह आज नाम لنا عدد مجموع إجمالي مبلغ نسبة سنة عام شهر ربع يوم أسبوع اليوم اسم')
+/** Beside what somebody did. */
+const DID = list('have has had did do does done got get gets can could would will been being haben hat hatte hatten habt wird werden wurde wurden worden kann können ont avait avaient été peuvent han había habían tienen tiene tenían hanno aveva avevano stati state avuto têm tem tinha tinham foram')
 /** Written without spaces. What stands between it and the next small word of the sentence. */
 const JOINED = [
   /(?:^|[はがをにでとのも、。\s])((?:(?![はがをにでとのもへや、。])[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}ーA-Za-z]){2,12})(?:だけ|のみ)(?!教|を教|知|表示|見せ|で)/u,
@@ -79,6 +81,13 @@ export function partsAsked(question: string): Array<{ said: string; words: strin
   return [...named, ...JOINED.flatMap((pattern) => { const found = pattern.exec(question); return found ? [{ said: found[0].replace(/^[はがをにでとのも、。\s]/u, ''), words: wordsOf(found[1]!), isSure: true }] : [] })]
 }
 
+/** "Customers who rented a crane", until the sentence goes on: who they are, and what is said of them. */
+const WHOM = new RegExp(String.raw`(?<!\p{L})(?:customers?|clients?|buyers?|debtors?|companies|firms|kunden|kundinnen|firmen|debitoren|clientes|empresas|entreprises|clienti|aziende)(?:\s*,)?\s+(?:who|that|which|whose|having|die|deren|denen|welche|qui|dont|ayant|que|cuy[oa]s?|quienes|che|cui|cuj[oa]s?)\s+([^,;:.?!]+)`, 'iu')
+/** "A crane" behind it is something that they have or did, and one word is enough. */
+const ONE_OF = /(?<!\p{L})(?:an?|any|ein(?:e[nmrs]?)?|une?|una|uno|uma?)\s+([\p{L}\p{M}'’-]+(?:\s+[\p{L}\p{M}'’-]+)?)/giu
+/** "Customers who bought the most" chooses nobody by what they bought: it puts them in order. */
+const IN_ORDER = /(?<!\p{L})(?:most|least|more|fewe[rs]t?|best|largest|biggest|highest|meisten?|wenigsten?|mehr|weniger|größten?|höchsten?|plus|moins|más|menos|mais|più|meno)(?!\p{L})/iu
+
 const isDay = (value: string): boolean => /^\d{4}(?:\D|$)/.test(value)
 const IS_TIME = /^(?:during|date_trunc|trunc|today|now|current_date|year|quarter|month|week|day|weekday|extract|date|datetrunc|year_month)$/i
 /** Whether a query takes some rows and leaves others out, by more than their day, by what a number of the company says anyway (`own`), and by whether they were cancelled. */
@@ -120,20 +129,40 @@ function choosesSome(text: string, question: CheckedQuestion, { tables }: Askabl
   return (query.where !== null && chooses(query.where)) || query.joins.some(({ on }) => on !== null && chooses(on)) || query.items.some(({ expr }) => inside(expr))
 }
 
+const BY_LINES = / Or (?:count them in|add up the amounts of) [^\n]*$/u
+/**
+ * "Turnover by quarter with customers who rented a crane": a query that brings the cranes along with JOIN hears how the turnover is counted by the lines of the invoices, and only what the cranes brought
+ * is in that. Everything of these customers was asked for (#2558). `told`: what the query was refused with.
+ */
+export function ofThemAll(asking: string, told: string): string {
+  const whom = WHOM.exec(asking)
+  if (whom === null || IN_ORDER.test(whom[1]!) || partsAsked(asking).some(({ said }) => !isOnlyThem(asking, whom, said))) return told
+  return told.replace(BY_LINES, ` The question says "${whom[0].trim()}", so everything of them counts, also what has nothing to do with that. Keep the number of the company as it is, and take what chooses them out of JOIN: WHERE EXISTS (SELECT 1 FROM … WHERE … = the key of the customer AND …), with its tables and its conditions inside.`)
+}
+/** "Mit Kunden, die …" names them by what comes behind it. */
+const isOnlyThem = (asking: string, whom: RegExpExecArray, said: string): boolean => asking.slice(0, whom.index + whom[0].search(/[\s,]/u)).endsWith(said)
+
 /**
  * The part that the question names and the query never takes, as it was said. `unit`: what the answer says that it counts, in the language of the question. Null: there is none, or the query takes some
  * part. `isSure`: whoever reads the answer hears it too. "Sterne für die Reklamationen" over a map in English is the same as its claims, and no program sees that, so only the model is asked about it.
  */
 export function partLeftOut(asking: string, text: string, question: CheckedQuestion, askable: Askable, unit: string | null = null): { said: string; isSure: boolean } | null {
-  const parts = partsAsked(asking)
-  if (parts.length === 0) return null
+  const [parts, whom] = [partsAsked(asking), WHOM.exec(asking)]
+  if (parts.length === 0 && whom === null) return null
   const ids = new Set(question.used.numbers)
   if (choosesSome(text, question, askable, [...askable.numbers, ...(askable.overThings?.numbers ?? [])].filter(({ id }) => ids.has(id)).map(({ written }) => written.where ?? ''))) return null
   const left = new Set(wordsLeft(asking, text, question, askable))
   const counted = wordsOf(unit ?? '')
   const times = new Set([...timesIn(asking), ...monthsIn(asking).map(({ said }) => said)].flatMap(wordsOf))
-  const isOpen = (word: string): boolean => left.has(word) && !isNoPart(word) && !times.has(word) && !counted.some((one) => isFormOf(one, word))
+  // "customers that Support knows": Support is the source that the query reads
+  const sources = askable.tables.filter(({ id }) => question.tables.some((one) => one.id === id)).flatMap(({ connection }) => wordsOf(connection))
+  const isOpen = (word: string): boolean => left.has(word) && !isNoPart(word) && !times.has(word) && ![...counted, ...sources].some((one) => isFormOf(one, word))
+  // "turnover with customers who rented a tower crane" came as the turnover of everybody (#2558)
+  if (whom !== null && !IN_ORDER.test(whom[1]!)) {
+    const isOne = [...whom[1]!.matchAll(ONE_OF)].some(([, named]) => wordsOf(named!).some(isOpen))
+    if (isOne || new Set(wordsOf(whom[1]!).filter((word) => isOpen(word) && !DID.has(word) && !BESIDE.has(word))).size > 1) return { said: whom[0].trim(), isSure: true }
+  }
   // "only forklift revenue": the revenue is counted, and one word that nothing has is enough
-  const part = parts.find(({ words }) => words.some(isOpen))
+  const part = parts.find(({ said, words }) => !(whom !== null && isOnlyThem(asking, whom, said)) && words.some(isOpen))
   return part === undefined ? null : { said: part.said, isSure: part.isSure }
 }

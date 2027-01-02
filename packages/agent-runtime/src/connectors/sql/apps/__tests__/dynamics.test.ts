@@ -145,6 +145,26 @@ describe('what it says about its tables', () => {
     for (const [where, count] of [['new_rate = 0.006134969325', 1], ['new_rate > 0.006134969324', 1], ['new_price < 0.0000012346', 1]] as const) expect([where, (await ask(of(app), `select count(*) from new_thing where ${where}`)).rows]).toEqual([where, [[String(count)]]])
   })
 
+  test('an amount that takes its digits from its currency or from the prices of the company is not rounded', async () => {
+    const columns = { new_own: { type: 'Money', digits: 2 }, new_gram: { type: 'Money', digits: 2, digitsOf: 'currency' }, new_price: { type: 'Money', digits: 2, digitsOf: 'prices' }, new_count: { type: 'Integer' } }
+    const rows = [{ new_own: 12.5, new_gram: 0.000125, new_price: 0.0000012345, new_count: 1_000_000 }, { new_own: 1, new_gram: 0.5, new_price: 2, new_count: 2 }]
+    const digits = async (app: Dynamics) => Object.fromEntries((await app.object({ schema: null, name: 'new_thing' }, signal))!.fields.flatMap(({ name, digits: one }) => (one && name !== 'exchangerate' ? [[name, one[1]]] : [])))
+    const start = (currencies: unknown[]) => { const { dynamics } = table(columns, rows) as { dynamics: object }; return { dynamics: { ...dynamics, currencies } } }
+
+    const gold = dynamicsWorld(apps, start(['USD', { code: 'XAU', digits: 6 }]))
+    expect(await digits(gold.app)).toEqual({ new_own: 4, new_gram: 6, new_price: 10 })
+    const asked = 'select sum(new_gram * new_count) as gold, sum(new_price * new_count) as price, min(new_gram) as least from new_thing'
+    expect((await ask(of(gold.app), asked)).rows.map((row) => row.map(Number))).toEqual([[126, 5.2345, 0.000125]])
+    expect((await ask(of(gold.app), 'select count(*) from new_thing where new_gram = 0.000125')).rows).toEqual([['1']])
+
+    // most companies have two digits, and read what they have read until now
+    expect(await digits(dynamicsWorld(apps, start([])).app)).toEqual({ new_own: 4, new_gram: 4, new_price: 10 })
+    // who may not read the currencies reads as many digits as there can be
+    const closed = gold.another({ fetch: (async (input, init) => (/transactioncurrencies/.test(String(input instanceof Request ? input.url : input)) ? Response.json({ error: { code: '0x80040220', message: 'Principal user is missing prvReadTransactionCurrency privilege' } }, { status: 403 }) : fetch(input, init))) as typeof fetch })
+    expect(await digits(closed)).toEqual({ new_own: 4, new_gram: 10, new_price: 10 })
+    expect((await ask(of(closed), asked)).rows.map((row) => row.map(Number))).toEqual([[126, 5.2345, 0.000125]])
+  })
+
   test('choices, lookups, yes and no, days and times are asked for in its own words', async () => {
     const people = [guid('ann'), guid('bob')]
     const columns = { new_kind: { type: 'Picklist', choices: { 1: 'Large', 2: 'Small' } }, new_kinds: { type: 'MultiSelectPicklist', choices: { 1: 'Red', 2: 'Blue' } }, new_who: { type: 'Lookup', to: 'contact' }, new_on: { type: 'Boolean' }, new_day: { type: 'DateTime', day: true }, new_at: { type: 'DateTime' }, new_wall: { type: 'DateTime', withoutZone: true }, new_rate: { type: 'Decimal', digits: 10 }, new_long: { type: 'BigInt' } }

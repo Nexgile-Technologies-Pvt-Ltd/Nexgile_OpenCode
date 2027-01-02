@@ -5,6 +5,7 @@ import type { Expr } from '@nexgile/agent-spec/expr'
 import type { Columns } from '@nexgile/agent-spec/meanings'
 import { type ClosedFailure, type ClosedProcess, closedProcess, type MadeKey, type Part, putTogether, type Row, type Together, type TogetherResult } from '../index.ts'
 import { partsOf, salesAndClients, STEPS_MAP, STEPS_TODAY } from '../../../bench/index.ts'
+import { hasLongNumber } from '../sql.ts'
 
 const world = salesAndClients(3, 60)
 const step = (query: string): CheckedQuestion => {
@@ -144,6 +145,11 @@ describe('what it says when there is no answer', () => {
 })
 
 describe('numbers', () => {
+  test('one of the question with too many digits is found, and digits between quotes are none: days and the texts by which working days are counted', () => {
+    const long = '9'.repeat(39)
+    for (const sql of [`select ${long}`, `select x from t where x > '2027-01-04' and x < ${long}`, `select '${long}' || ${long}`, `select 1${'0'.repeat(30)}.${'0'.repeat(9)}`]) expect([sql, hasLongNumber(sql)]).toEqual([sql, true])
+    for (const sql of [`select '${long}'`, `select substr('${long}${long}', x, 3) from t`, `select ${'9'.repeat(38)}`, `select "${long}" from t`, `select 'it''s ${long}'`]) expect([sql, hasLongNumber(sql)]).toEqual([sql, false])
+  })
   const one = closedProcess({ ready: 0 })
   const sum = async (sql: string): Promise<string | null | undefined> => {
     const answer = await one.ask({ tables: [], statements: [{ sql: `select (${sql})::varchar`, limit: 1 }] })

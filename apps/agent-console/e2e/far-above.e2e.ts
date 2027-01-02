@@ -158,7 +158,7 @@ test('whoever says yes to ten in a row without the time to read them hears it, o
   await page.setViewportSize(PHONE)
   await fits(page)
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }))).not.toMatch(/fast|pace/i)
-  expect(sent.filter((one) => one.includes('/decide')).map((one) => one.slice(one.indexOf(' ') + 1))).toEqual(Array.from({ length: 10 }, () => '{"answer":"yes"}'))
+  expect(sent.filter((one) => one.includes('/decide')).map((one) => one.slice(one.indexOf(' ') + 1))).toEqual(Array.from({ length: 10 }, () => '{"answer":"yes","mayTakeBack":true}'))
   // the next one is an ordinary one again
   await press()
   await expect(told).toHaveCount(0)

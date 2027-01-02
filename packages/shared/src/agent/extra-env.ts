@@ -9,7 +9,7 @@
  * after the change, and a running one keeps the environment it started with. `extraCommandEnvKey()`
  * names the set (server-core's restart signature, `runtime-config.ts`), so a session's agent started
  * with another set is started again before its next message: a command already running keeps the old
- * set, the next one gets the new. The provider must leave
+ * set, the next one gets the new. In the cloud the commands of a turn that goes on get it too (`sandbox/session-secrets.ts`). The provider must leave
  * out the variables a connection sets (`CLAUDE_AUTH_ENV_KEYS`, `MANAGED_ANTHROPIC_AUTH_ENV_KEYS`), so
  * a secret can never replace the session's AI connection; the builders apply the connection's own
  * variables after these in any case.
@@ -46,6 +46,22 @@ export function setPlainCommandEnv(next: ExtraCommandEnvProvider | null): void {
 /** A copy of the current extra variables, the secrets among them; `{}` without a provider or when the provider throws. */
 export function getExtraCommandEnv(): Record<string, string> {
   return { ...read(plainProvider), ...getSecretCommandEnv() }
+}
+
+let replaced: ReadonlyArray<readonly [name: string, value: string]> = []
+
+/**
+ * Values that commands had and that hold no more, because somebody replaced or deleted the secret. What began before still has them: another program, a server that
+ * goes on, a file. So what they print stays hidden, until this process ends.
+ */
+export function noteReplacedSecrets(pairs: ReadonlyArray<readonly [name: string, value: string]>): void {
+  const isNew = pairs.filter(([name, value]) => !replaced.some(([n, v]) => n === name && v === value))
+  if (isNew.length > 0) replaced = [...replaced, ...isNew]
+}
+export const replacedSecrets = (): ReadonlyArray<readonly [name: string, value: string]> => replaced
+/** For tests. */
+export function forgetReplacedSecrets(): void {
+  replaced = []
 }
 
 /** Only those that hold secrets. */

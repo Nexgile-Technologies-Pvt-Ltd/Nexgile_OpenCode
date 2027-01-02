@@ -19,6 +19,7 @@ import { sessionLog, sessionRuntimeHooks } from './runtime'
 import type { ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 import { isSourceOnForSession } from './project-tools'
+import { showError } from './turn-errors'
 
 /**
  * Pick up new credentials: at startup, and after onboarding or a settings change (SETUP passes
@@ -400,20 +401,7 @@ export function attemptAuthRetry(
       managed.authRetryInProgress = false
       sessionLog.error(`[auth-retry] Failed to retry after auth refresh for session ${sessionId}:`, retryError)
       sessionRuntimeHooks.captureException(retryError, { errorSource: 'auth-retry', sessionId })
-      const failedMessage: Message = {
-        id: generateMessageId(),
-        role: 'error',
-        content: 'Authentication failed. Please check your credentials.',
-        timestamp: this.monotonic(),
-        errorCode: failureErrorCode,
-      }
-      managed.messages.push(failedMessage)
-      this.sendEvent({
-        type: 'error',
-        sessionId,
-        error: 'Authentication failed. Please check your credentials.',
-        timestamp: failedMessage.timestamp,
-      }, workspaceId)
+      showError.call(this, managed, 'Authentication failed. Please check your credentials.', { errorCode: failureErrorCode })
       this.onProcessingStopped(sessionId, 'error')
     }
   })

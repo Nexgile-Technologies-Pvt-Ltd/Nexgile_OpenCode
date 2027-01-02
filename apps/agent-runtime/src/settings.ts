@@ -54,6 +54,7 @@ import { namesAt, nearest } from './settings-names.ts'
 import { type WorkLook, workSchema } from './work-look.ts'
 import { ASKS_NOBODY, type FilePasswords, filePasswordsSchema } from '@nexgile/agent-runtime/locked-files'
 import { NO_NIGHT_REST, type NightRest, nightRestSchema } from '@nexgile/agent-runtime/night-rest'
+import { NO_TELEPHONES, type TelephonesRule, telephonesSchema } from '@nexgile/agent-runtime/telephones'
 import { NOTHING_SAID, type WorkingTime, workingTimeSchema } from '@nexgile/agent-runtime/work-time'
 import { isUsualFor, type MemoryOfArea, memorySchema } from './memory-part.ts'
 
@@ -172,6 +173,8 @@ export interface AreaSettings {
   workingTime: WorkingTime
   /** When agents may make a telephone ring. Nothing in it: at any hour. */
   nightRest: NightRest
+  /** Which telephones agents reach. Nothing in it: all, and a person decides about one that costs more. */
+  telephones: TelephonesRule
   filePasswords: FilePasswords
   /** How those write who write to this area: which of both 03/04/2027 is, and 1.234. Nothing in it: nobody has said it. */
   writing: WrittenInArea
@@ -580,6 +583,7 @@ export const AREA_VALUES = {
   work: workSchema,
   workingTime: workingTimeSchema,
   nightRest: nightRestSchema,
+  telephones: telephonesSchema,
   filePasswords: filePasswordsSchema,
   writing: writtenSchema,
   checks: z
@@ -792,6 +796,7 @@ export function schemas({ folder, env }: SettingsSource) {
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     workingTime: AREA_VALUES.workingTime.nullish().transform((v): WorkingTime => v ?? NOTHING_SAID),
     nightRest: AREA_VALUES.nightRest.nullish().transform((v): NightRest => v ?? NO_NIGHT_REST),
+    telephones: AREA_VALUES.telephones.nullish().transform((v): TelephonesRule => v ?? NO_TELEPHONES),
     filePasswords: AREA_VALUES.filePasswords.nullish().transform((v): FilePasswords => v ?? ASKS_NOBODY),
     writing: AREA_VALUES.writing.nullish().transform((v): WrittenInArea => v ?? NOT_SAID_HOW),
     memory: memorySchema,

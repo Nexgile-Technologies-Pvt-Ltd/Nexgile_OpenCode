@@ -15,9 +15,10 @@ export const THING_FIELDS = {
   keyRule: KEY_RULE,
   keyReading: KEY_READING,
   value: ['from', 'to'],
-  word: ['also', 'avoid', 'language', 'standsFor', 'businessYear', ...ENTRY_FIELDS],
+  word: ['also', 'avoid', 'language', 'standsFor', 'businessYear', 'workingDays', ...ENTRY_FIELDS],
   standsFor: ['thing', 'number'],
   businessYear: ['beginsIn', 'calledAfter'],
+  workingDays: ['week', 'holidays', 'daysOff'],
   match: ['from', 'to', 'compare', 'sure', 'look', ...ENTRY_FIELDS],
   matchSide: ['object', 'changed'],
   compared: ['as', 'from', 'to'],
@@ -234,6 +235,12 @@ export interface WordSpec extends EntryFields, CopyFields {
    * begins in 2026 (`start`) or that ends in it (`end`). Without it both years have to be said: 2025/26. Such a word stands for nothing else.
    */
   businessYear?: { beginsIn: number; calledAfter?: 'start' | 'end' }
+  /**
+   * The word is the working days of the company: `{ holidays: 'de-be', daysOff: ['2026-12-24', '2026-12-31'] }`. `working_days_between(start, end)` in a question or in a number of the map counts these days.
+   * `week` has the days of the week on which the company works, from Monday to Friday without it. `holidays` is a country or a region whose public holidays are left out, and `daysOff` are the days on which the
+   * company is closed beside them. Such a word stands for nothing else.
+   */
+  workingDays?: { week?: readonly ('mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun')[]; holidays?: string; daysOff?: readonly string[] }
 }
 
 /**
@@ -249,15 +256,17 @@ export function word(id: string, spec: WordSpec): Entry<'words'> {
   return makeEntry('words', id, {}, (compiler) => {
     needs(spec, 'title', 'description')
     only(spec, 'A word', THING_FIELDS.word)
-    const { also, avoid, language, standsFor, businessYear } = spec
+    const { also, avoid, language, standsFor, businessYear, workingDays } = spec
     if (standsFor) only(standsFor, '"standsFor"', THING_FIELDS.standsFor)
     if (businessYear) only(businessYear, '"businessYear"', THING_FIELDS.businessYear)
+    if (workingDays) only(workingDays, '"workingDays"', THING_FIELDS.workingDays)
     return {
       ...headOf(id, spec),
       ...said({
         also: also && [...also], avoid: avoid && [...avoid], language,
         stands_for: standsFor && said({ thing: standsFor.thing && compiler.use(standsFor.thing, 'standsFor.thing', 'things').id, number: standsFor.number && compiler.use(standsFor.number, 'standsFor.number', 'numbers').id }),
         business_year: businessYear && said({ begins_in: businessYear.beginsIn, called_after: businessYear.calledAfter }),
+        working_days: workingDays && said({ week: workingDays.week && [...workingDays.week], holidays: workingDays.holidays, days_off: workingDays.daysOff && [...workingDays.daysOff] }),
       }),
       ...fieldsOf(spec),
     }

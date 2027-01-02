@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 import type { EntryContent, MapEntry } from '../../entry/index.ts'
 import { company, number } from '../../numbers/__tests__/company.ts'
-import { askableMap, checkExampleEntry, exampleProblems } from '../examples.ts'
+import { askableMap, checkExampleEntry, exampleProblems, wordsOfDays } from '../examples.ts'
 
 const TODAY = '2026-12-31'
 const map = company()
@@ -40,4 +40,20 @@ test('a part of a thing that only a match finds can be asked with the match, and
   const query = 'SELECT town, calls, accounts FROM customer GROUP BY town'
   expect(problems(query, all)).toBe('')
   expect(problems(query, all.filter((entry) => entry !== match))).toContain('match')
+})
+
+test('one about a business year or about working days that have a name of the map goes by the words of the map, and says what is missing without them', () => {
+  const word = (title: string, more: object): MapEntry => ({ ...papers, kind: 'word', content: { id: title.toLowerCase(), title, description: 'What we mean by it.', ...more, source: { kind: 'person', ref: 'finance' }, owner: 'role:finance', valid: { from: '2026-01-01', until: null } } as unknown as EntryContent })
+  const words = [word('Year', { business_year: { begins_in: 4 } }), word('Shop', { working_days: { week: ['tue', 'wed', 'thu', 'fri', 'sat'] } }), word('Depot', { working_days: { holidays: 'de-be' } }), word('Lamp', { stands_for: 'order' })]
+  expect(Object.keys(wordsOfDays(words))).toEqual(['year', 'shop', 'depot'])
+  const year = "SELECT turnover WHERE during('last business year')"
+  const days = (name = '') => `SELECT avg(working_days_between(ordered_on, today()${name})) AS days FROM order`
+  expect([year, days(", 'Shop'")].map((query) => problems(query, [...entries, ...words]))).toEqual(['', ''])
+  expect(problems(year)).toContain('The map does not say when the business year of the company begins')
+  // two that differ: the one that is meant has to be named
+  expect(problems(days(), [...entries, ...words])).toContain('Name the one that is meant')
+  expect([problems(days()), problems(days(), [...entries, words[1]!])]).toEqual(['', ''])
+  expect(problems(days(", 'Shop'"))).not.toBe('')
+  // what no longer holds says nothing
+  expect(problems(days(", 'Shop'"), [...entries, { ...words[1]!, state: 'outdated' }])).not.toBe('')
 })

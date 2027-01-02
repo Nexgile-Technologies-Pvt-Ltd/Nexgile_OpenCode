@@ -123,6 +123,13 @@ describe('the steps of a policy (SGN-1)', () => {
     for (const broken of ['x', [], { steps: 'none' }, { steps: [{ ...legal, required: 0 }] }]) expect(policyOf(basePolicyOf(policy), broken)).toEqual({ ...basePolicyOf(policy), requireRehearsal: false })
   })
 
+  test('a field that only a later release knows is left out, and everything else of the policy holds', () => {
+    const policy = { ...patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [legal, security] }), requireRehearsal: true }
+    const stored = { ...basePolicyOf(policy), askTheModel: { first: true } }
+    expect(policyOf(stored, stepRulesOf(policy))).toEqual(policy)
+    expect(stored.askTheModel).toEqual({ first: true })
+  })
+
   test('null takes the steps, the rules by phase and the reminder away; the values that say nothing are not kept', () => {
     const policy = patchedPolicy(DEFAULT_APPROVAL_POLICY, { steps: [legal], phases: { design: { approverRoles: ['owner'], approvers: [], required: 1 } }, remindAfterDays: 2, allowSamePerson: true, earlierApprovals: 'keep' })
     const back = patchedPolicy(policy, { steps: null, phases: null, remindAfterDays: null, allowSamePerson: false, earlierApprovals: 'again_if_changed', approverRoles: ['owner', 'admin'], approvers: [], required: 1 })

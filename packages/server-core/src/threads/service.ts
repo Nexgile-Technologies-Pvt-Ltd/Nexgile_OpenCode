@@ -435,6 +435,7 @@ export class ThreadsService {
           resolveThread: (workspaceId, project, threadId) => this.runner.resolveThread(workspaceId, project.config.id, threadId, 'coordinator'),
           reopenThread: (workspaceId, project, threadId) => this.runner.reopenThread(workspaceId, project.config.id, threadId),
           ...(this.host.coordinatorSilentMs ? { silentMs: this.host.coordinatorSilentMs } : {}),
+          providerAnswers: () => this.runner.providerMayAnswer(),
           // THR-24: Daily cap, over every project of every workspace.
           dailyCapRefusal: from => this.dailyCapRefusal(from),
           machinesOffer: () => this.farThreadsOf()?.knownOffer() ?? null,
@@ -511,6 +512,7 @@ export class ThreadsService {
           },
           sharePreview: (app) => threadPreviewHost()?.(app),
           keepAwake: (on) => this.host.keepAwake?.(on),
+          providerAnswers: () => this.coordinatorIfStarted?.providerMayAnswer(),
           setSessionTools: (sessionId, tools) => this.host.setSessionTools?.(sessionId, tools),
           // THR-06: Verify threads / Second opinion before review, from the project's settings.
           checks: (project) => threadChecksOf(project.config),
@@ -551,6 +553,7 @@ export class ThreadsService {
           resolveThread: (workspaceId, projectId, threadId) => this.runner.resolveThread(workspaceId, projectId, threadId, 'coordinator'),
           endMergeGrant: (thread) => this.runner.endMergeGrant(thread.sessionId),
           lookUpPr: (workspaceId, projectId, threadId) => this.runner.lookUpMissedPr(workspaceId, projectId, threadId),
+          lookForLater: (workspaceId, projectId, threadId, target) => this.runner.lookForLater(workspaceId, projectId, threadId, target),
           keepStacks: { isOn: () => this.runner.stacks.isOn(), now: (workspaceId, project) => this.runner.keepStacks(workspaceId, project) },
           followTemplate: (workspaceId, projectId, threadId, target, base) => this.runner.followTemplate(workspaceId, projectId, threadId, target, base),
           followCode: (workspaceId, projectId, threadId, target, at) => this.runner.followCode(workspaceId, projectId, threadId, target, at),
@@ -995,6 +998,11 @@ export class ThreadsService {
       }
     }
     return made
+  }
+
+  /** The disk of the workspace runs short: threads that nobody works in give their worktrees back until `hasRoom`. Returns how many. */
+  async makeDiskRoom(workspaces: ReadonlyArray<{ id: string; rootPath: string }>, hasRoom: () => boolean): Promise<number> {
+    return this.host.sessions ? this.runner.makeDiskRoom(workspaces, hasRoom) : 0
   }
 
   /** The sets of rules say something else now (CTL-6): threads beyond how many may work at the same time stop, and those that waited look again. */

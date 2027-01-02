@@ -125,6 +125,7 @@ export type RunEvent =
   | OtherAgentAnswered
   | ConversationHeard
   | CaseCameAgain
+  | CaseCameWithThanks
   | CaseLookedAt
   | CaseGivenOut
   | CaseGivenOutWithNote
@@ -1378,7 +1379,7 @@ interface ActionAsked {
   undoes: string | null
 }
 
-type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6
+type ActionDone = ActionDone1 | ActionDone2 | ActionDone3 | ActionDone4 | ActionDone5 | ActionDone6 | ActionDone7
 
 interface ActionDone1 {
   type: 'action.done'
@@ -1401,7 +1402,7 @@ interface ActionDone2 extends Omit<ActionDone1, 'v'> {
 interface ActionDone3 extends Omit<ActionDone2, 'v'> {
   v: 3
   /** Those that a read has found, also what could not be used. Their text is in `output`. */
-  documents: Omit<SourceDocument, 'parts' | 'places'>[]
+  documents: Omit<SourceDocument, 'parts' | 'places' | 'holds'>[]
 }
 
 interface ActionDone4 extends Omit<ActionDone3, 'v'> {
@@ -1420,6 +1421,12 @@ interface ActionDone6 extends Omit<ActionDone5, 'v'> {
   v: 6
   /** The terms of its system do not allow to keep the answer, so it leaves the record after the run (`results.left`). Null: it stays with the run. */
   leaves: LeavesRecord | null
+}
+
+interface ActionDone7 extends Omit<ActionDone6, 'v' | 'documents'> {
+  v: 7
+  /** Of a read that finds documents, also on which days each of them holds (`SourceDocument.holds`). */
+  documents: Omit<SourceDocument, 'parts' | 'places'>[]
 }
 
 /**
@@ -2029,6 +2036,11 @@ interface CaseCameAgain {
   /** The run waits since then until somebody has looked. */
   waits: boolean
 }
+/** It says nothing but thanks (`../came-again/only-thanks.ts`): nobody has to read it, and nothing waits for it. */
+interface CaseCameWithThanks extends Omit<CaseCameAgain, 'v' | 'waits'> {
+  v: 2
+  waits: false
+}
 /** A person has read what came for the case, up to this number. */
 interface CaseLookedAt {
   type: 'case.looked_at'
@@ -2265,7 +2277,7 @@ export const RUN_EVENTS = {
   'model.thought': [1],
   'model.level': [1],
   'action.asked': [1],
-  'action.done': [1, 2, 3, 4, 5, 6],
+  'action.done': [1, 2, 3, 4, 5, 6, 7],
   'results.left': [1],
   'action.refused': [1, 2],
   'action.failed': [1, 2],
@@ -2290,7 +2302,7 @@ export const RUN_EVENTS = {
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],
-  'case.came_again': [1],
+  'case.came_again': [1, 2],
   'case.looked_at': [1],
   'case.given_out': [1, 2],
   'case.kept_back': [1],

@@ -9,7 +9,7 @@ import { ARRIVING_MEETING_LIMITS, WORKSPACE_FAILURE_REASONS, type ChangeRequestO
 import { changeOf, exactInWords, heldInWords, mapChangesInWords, numberInWords, olderInWords, unitBeside } from '@nexgile/shared/databases/answer-words'
 import { noteInWords } from '@nexgile/shared/databases/answer-notes'
 import { restsInWords } from '@nexgile/shared/databases/missing'
-import { NOTIFICATION_TYPES, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
+import { keptPayload, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../../catalogue.ts'
 import { fromOrg, inSpaceWording, renderBody, sentence, type EmailBody, type Msg, type RenderContext, type RenderedEmail } from './layout.ts'
 import { asReadBy, readerLocale } from './reader.ts'
 
@@ -2827,7 +2827,7 @@ export function templateFor<T extends NotificationType>(type: T): EmailTemplate<
  * against the type's schema first.
  */
 export function renderEmail<T extends NotificationType>(type: T, data: unknown, given: RenderContext): RenderedEmail {
-  const payload = NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>
+  const payload = keptPayload(type, data)
   const ctx = { ...inSpaceWording(given), mandatory: notificationTypeSpec(type).mandatory === true }
   return asReadBy(ctx, () => renderBody(templateFor(type)(payload, ctx), ctx))
 }
@@ -2835,7 +2835,7 @@ export function renderEmail<T extends NotificationType>(type: T, data: unknown, 
 /** The same in a line, for a message on a phone (EVR-1): the subject, what it is about where the subject does not say it, and the page. */
 export function renderLine<T extends NotificationType>(type: T, data: unknown, given: RenderContext): { subject: string; about: string | null; path: string | null } {
   const ctx = inSpaceWording(given)
-  const { subject, about, action } = asReadBy(ctx, () => templateFor(type)(NOTIFICATION_TYPES[type].payload.parse(data) as NotificationPayload<T>, ctx))
+  const { subject, about, action } = asReadBy(ctx, () => templateFor(type)(keptPayload(type, data), ctx))
   return { subject: sentence(ctx, subject), about: about ? sentence(ctx, about) : null, path: action?.href ?? null }
 }
 
@@ -2849,7 +2849,7 @@ export function renderDigest(items: DigestItem[], given: RenderContext): Rendere
   if (items.length === 0) throw new Error('a digest needs at least one item')
   const ctx = inSpaceWording(given)
   const lines = items.slice(0, DIGEST_MAX_ITEMS).map((i) => {
-    const payload = NOTIFICATION_TYPES[i.type].payload.parse(i.data)
+    const payload = keptPayload(i.type, i.data)
     const { subject, about, action } = asReadBy(ctx, () => (templateFor(i.type) as EmailTemplate<NotificationType>)(payload as never, ctx))
     // five times "Dana accepted your suggestion" says nothing without where
     const line: Msg = about ? { key: `${P}.digest.item`, params: { subject: sentence(ctx, subject), about: sentence(ctx, about) } } : subject

@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { isWindowsDeviceName } from '@nexgile/shared/slash-commands/command-names'
 import { EntityList, type EntityListGroup } from '@/components/ui/entity-list'
 import { EntityRow } from '@/components/ui/entity-row'
+import { FileName } from '@/components/ui/file-path'
 import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
 import { HeaderIconButton } from '@/components/ui/HeaderIconButton'
 import {
@@ -151,7 +152,7 @@ export function SteeringListPanel({ workspaceId, workingDirectory, selected, cla
         return (
           <EntityRow
             icon={file.scope === 'team' ? <Building2 className="size-4" /> : file.scope === 'global' ? <Globe className="size-4" /> : <FileText className="size-4" />}
-            title={file.name}
+            title={<span className="flex min-w-0" title={file.name}><FileName name={file.name} /></span>}
             titleTrailing={file.untrusted ? t('steering.untrusted') : file.overridden ? t('steering.overridden') : inclusionLabel(file.inclusion)}
             subtitle={subtitle}
             isSelected={selectedKey === steeringKey(file).toLowerCase()}

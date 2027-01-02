@@ -172,7 +172,7 @@ const ISO_DAY = /(?<![\d-])(\d{4})-(\d{1,2})-(\d{1,2})(?![\d-])/gu
 const MONTH_IN_NUMBERS = /(?<![\p{L}\p{N}/_.-])(?:(\d{4})-(0[1-9]|1[0-2])|(0[1-9]|1[0-2])\/(\d{4}))(?![\p{L}\p{N}/_-]|\.\d)/gu
 const DOTTED = /(?<![\d.,])(\d{1,2})([./-])\s?(\d{1,2})\2\s?(\d{4}|\d{2})(?![\d]|[./-]\d)/gu
 const DOTTED_SHORT = /(?<![\p{L}\d.,])(\d{1,2})\.\s?(\d{1,2})\.(?!\s?\d)/gu
-const DAY_MONTH = new RegExp(`${BEFORE}(\\d{1,2})(?:\\.|st|nd|rd|th|er|º|ª)?\\s?(?:of\\s|de\\s|de\\sel\\s)?\\s?(${MONTH_NAMES})${BEHIND}\\.?(?:,?\\s(?:de\\s|del\\s)?(\\d{4})(?!\\d))?`, 'giu')
+const DAY_MONTH = new RegExp(`${BEFORE}(\\d{1,2})(?:\\.|st|nd|rd|th|er|º|ª|°)?\\s?(?:of\\s|de\\s|de\\sel\\s)?\\s?(${MONTH_NAMES})${BEHIND}\\.?(?:,?\\s(?:de\\s|del\\s)?(\\d{4})(?!\\d))?`, 'giu')
 const MONTH_DAY = new RegExp(`${BEFORE}(${MONTH_NAMES})\\.?\\s(\\d{1,2})(?:st|nd|rd|th)?(?![\\d.,:]\\d|\\d|%)(?:,?\\s(\\d{4})(?!\\d))?`, 'giu')
 const MONTH_YEAR = new RegExp(`${BEFORE}(${MONTH_NAMES})\\.?\\s(?:de\\s|del\\s)?(\\d{4})(?!\\d)`, 'giu')
 /** With the number of its country, or with a zero and a gap: whoever writes it puts signs where they like. */

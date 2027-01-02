@@ -1,7 +1,7 @@
 /** The switch that opens each changed page a second time (opened-anew.ts). */
 import { afterAll, describe, expect, test } from 'bun:test'
 import type { Browser } from '@playwright/test'
-import { changeOf, changeOnLine, onlyIn, type OpenedAnew, timeless, withOpenedAnew } from '../opened-anew.ts'
+import { callOnLine, changeOf, isTurnsEnd, onlyIn, type OpenedAnew, timeless, withOpenedAnew } from '../opened-anew.ts'
 
 const LOG = `${process.env.TMPDIR ?? '/tmp'}/opened-anew-${process.pid}-${Date.now()}.jsonl`
 
@@ -37,9 +37,15 @@ describe('the page opened anew', () => {
   })
 
   test('on the line of a workspace a change is a call that a Viewer may not make', () => {
-    const sent = (channel: string, type = 'request') => changeOnLine(JSON.stringify({ id: 'a', type, channel, args: [] }))
+    const sent = (channel: string, type = 'request') => callOnLine(JSON.stringify({ id: 'a', type, channel, args: [] }))
     expect(sent('sessions:create')).toEqual({ id: 'a', change: 'sessions:create' })
-    for (const nothing of [sent('sessions:get'), sent('sessions:create', 'response'), sent('constructor'), changeOnLine('{"type":"request"'), changeOnLine('[]'), changeOnLine('')]) expect(nothing).toBeNull()
+    for (const reads of ['sessions:get', 'constructor']) expect(sent(reads), reads).toEqual({ id: 'a', change: null })
+    for (const nothing of [sent('sessions:create', 'response'), callOnLine('{"type":"request"'), callOnLine('[]'), callOnLine('')]) expect(nothing).toBeNull()
+  })
+
+  test('the end of a turn of a chat is one too', () => {
+    const told = (event: object) => JSON.stringify({ id: 'a', type: 'event', channel: 'session:event', args: [event] })
+    expect([{ type: 'complete', sessionId: 'x' }, { type: 'interrupted', sessionId: 'x' }, { type: 'text_complete', sessionId: 'x' }, { type: 'text_delta', sessionId: 'x', delta: '{"type":"complete","sessionId":' }].map(told).map(isTurnsEnd)).toEqual([true, true, false, false])
   })
 
   test('what time alone changes is no difference, and a line counts as often as it stands there', () => {

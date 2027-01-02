@@ -117,6 +117,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 "We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).
 
+## A text that holds on other days
+
+The new terms hold from 1 January and say 14 days, and the order is of 28 December. The agent hears that beside the document and once more before it writes. When it stays with its "14 days", a person decides and reads both days above the buttons, also where the package asks nobody. How the Runtime knows on which days a document holds and of which day a case is, and what you can do so that nobody has to be asked, stands in [which day counts](which-day-counts.md).
+
 ## One of several
 
 Three customers are called Anna Miller, and the action names one of them. When nothing in the case says that it is this one, the agent hears that first and can look further or ask. When it stays with it, a person decides, sees all of them side by side and can give the agent the right one, also where the package asks nobody. What decides which one is meant, and what is not seen, stands in [one of several](one-of-several.md).
@@ -144,6 +148,10 @@ The other way round, an agent wants to write "as my colleague promised you", and
 The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).
 
 When it was not a person but another one of your agents, and the same field goes to and fro between the two, the page names both, and a yes holds for 30 days: [two agents that do not agree](changed-by-hand.md#two-agents-that-do-not-agree).
+
+## Several of them at once
+
+A letter that is wrong is seldom wrong in one way only. The agent hears all of it in one answer and writes its letter once more. Whoever decides reads all of it on one page, the gravest first, and one yes or one no is for all of it. **No, and put it right** gives the agent the right day, the right customer and the right address with one no. What comes in which order, and what it costs, stands in [one letter with several things wrong at once](several-reasons.md).
 
 ## What a system asks for by itself
 
@@ -278,6 +286,8 @@ Anybody can write any address into an email. When such a mail began the run, or 
 ## It goes to an address that the agent has read nowhere, or to people who do not know each other
 
 An agent can write an address wrongly or make one up, and it can put customers of different companies into one line "To". It hears both once and can do it better. When it stays with it, a person is asked, and reads above the buttons which address stands nowhere and which one the agent has read. The button "No, take mara@hill.test" gives it the right one. [Who gets this email, and who sees whom](who-gets-it.md) says what counts.
+
+A telephone number can have the wrong country in front, be one that costs some euros a minute, or belong to a country where you have no customers. [The right telephone, in the right country](telephone-numbers.md) says what the agent hears, and when a person decides. Below the values of each request that reaches a telephone stands in which country it is, and where its number is from.
 
 The same happens when the letter is in German and whoever gets it writes in Polish. The agent writes it again in their language. When it stays with it, a person reads which language it is, and says yes, or no with the language that they want. Nobody is asked about it a second time in this case. [The language of whoever reads it](their-language.md) says what counts.
 

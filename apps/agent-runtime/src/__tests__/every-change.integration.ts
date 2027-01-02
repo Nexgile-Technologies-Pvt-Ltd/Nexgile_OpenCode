@@ -120,6 +120,8 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'runs.use_workbench': 'workbench.did',
   'secrets.test': 'secret.new_tested',
   'start_lists.hold': 'start_list.held',
+  'starts.sender_cancel': 'start.sender_canceled',
+  'starts.sender_goes_on': 'start.sender_goes_on',
   'stops.cases_by_hand': 'stop.cases_by_hand',
   'stops.cases_go': 'stop.cases_go_on',
   'studio.agree_key': 'studio.key_trusted',

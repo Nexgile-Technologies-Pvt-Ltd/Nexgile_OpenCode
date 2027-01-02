@@ -11,16 +11,23 @@ import type { CheckedQuestion } from './check.ts'
 import { NAME, NO_COLUMN, WORD } from './names-in-text.ts'
 import type { AskedExpr } from './parse.ts'
 import { columnsNamed, conditionsOf, inAQuestion, usualOf } from './usual.ts'
+import { within } from './walk.ts'
 
 const isDay = (field: ObjectField | undefined): boolean => field?.type === 'string' && (field.format === 'date' || field.format === 'date-time')
 
 /** In the line of a number that the map says so: what holds today, and for another day it is another question. */
 export const OF_TODAY = 'It says how things are today.'
 /** Everything that its line says of it, also how it reads for another day. */
-export const TOLD_OF_TODAY = /It says how things are today\. (?:How it was on 2025-12-31, when that day was over: .+? Any other day in the same way, with the day after it\.|No day says since when .+? is not known here\. What is of a month is counted as with any other number\.)/
-/** Behind it stands how it reads for another day, such as this one. */
-export const ON_ANOTHER_DAY = 'How it was on 2025-12-31, when that day was over:'
-const [LAST, NEXT] = ["'2025-12-31'", "'2026-01-01'"]
+export const TOLD_OF_TODAY = /It says how things are today\. (?:How it was on 2019-08-14, when that day was over: .+? Any other day in the same way, with the day after it\.|No day says since when .+? is not known here\. What is of a month is counted as with any other number\.)/
+/**
+ * Behind it stands how it reads for another day, such as this one. It is a day that nobody asks about: the end of 2025 stood here, and "how many were on rent on 31 December 2026?" was counted for the
+ * 31 December of the example, in every second try of a small model (#2558).
+ */
+export const ON_ANOTHER_DAY = 'How it was on 2019-08-14, when that day was over:'
+const LAST = "'2019-08-14'"
+/** The day after the one of the example, as it is written behind `ended >=`. */
+export const DAY_AFTER_IT = "'2019-08-15'"
+const NEXT = DAY_AFTER_IT
 /** Of a number that goes by a mark or a state. */
 export const NO_DAY_SAYS = 'No day says since when'
 /** With this ends what the answer says of a mark in a question about a day that is over. */
@@ -36,7 +43,7 @@ export const CAME_THEN = 'What was there before is left out, also when it had no
 export interface OfToday {
   /** The titles of the columns that say how it is today. */
   by: string[]
-  /** How the number reads for 2025-12-31. Null: no column says since when, or until when. */
+  /** How the number reads for that day of the example. Null: no column says since when, or until when. */
   then: string | null
 }
 /** `own`: no table stands in front of it. */
@@ -71,7 +78,7 @@ export function ofToday(askable: Askable, number: AskableNumber | AskableAcross)
       begins.push(...days.filter(({ name }) => new RegExp(`${RegExp.escape(name)}\\s*(?:<=?|,)\\s*today\\(\\)`, 'u').test(condition)))
       // a question takes the day of a time by its name
       const times = new Set(days.filter(({ field }) => 'format' in field && field.format === 'date-time').map(({ name }) => name))
-      then.push(condition.replaceAll(/\btoday\(\)/g, LAST).replace(/\bdays_between\([^()]*\)/g, (call) => call.replace(NAME, (word) => (times.has(word) ? `date(${word})` : word))))
+      then.push(condition.replaceAll(/\btoday\(\)/g, LAST).replace(/\b(?:working_)?days_between\([^()]*\)/g, (call) => call.replace(NAME, (word) => (times.has(word) ? `date(${word})` : word))))
     } else if (missing !== undefined && days.length === 1 && !isUsual && !worksWith.has(missing)) {
       says(by)
       then.push(isNot ? `${missing} < ${NEXT}` : `(${missing} IS NULL OR ${missing} >= ${NEXT})`)
@@ -196,14 +203,30 @@ export function goesByToday(text: string, question: CheckedQuestion, askable: As
       return found === null ? [] : [{ title: number.title, by: found.by, isMark: found.then === null, on: null, isOne: false }]
     }), ...byHand(question, askable, all, new Set(numbers.flatMap(({ written }) => [...columnsNamed(written.where ?? '')]))), ...statesByHand(question, askable, all)]
     const times = ofNow.length === 0 ? [] : [...own, ...timesOver(question, askable, all)]
+    // "products on sale" with `last_day >= '2025-12-31' OR last_day IS NULL` beside it: 8,893 that are on sale today, and 9,234 were
+    const twice = (by: readonly string[]): TimeOver | undefined => all.flatMap((one) => {
+      const end = endsAfter(one)
+      const field = end === null || end.day >= question.today ? undefined : columnAt(question, askable, [end.path])?.field
+      return field?.title !== undefined && by.includes(field.title) ? [{ title: field.title, isMoment: false, isUntil: true }] : []
+    })[0]
     return ofNow.flatMap(({ title, by, isMark, on, isOne }) => {
       // "the cancelled ones of June" are right by the mark of today, and "how many were open on 30 June" is not
       // "open opportunities at the end of September" as those that close after it: each of them is open today. What is open today and was written since October is right by the day on which it ends
-      const time = times.find((one) => !by.includes(one.title) && (isMark ? (one.isMoment && !isOne) || one.isSince : !one.isSince)) ?? (isMark || isFromToday ? undefined : times.find((one) => one.isUntil && by.includes(one.title)))
+      const time = times.find((one) => !by.includes(one.title) && (isMark ? (one.isMoment && !isOne) || one.isSince : !one.isSince)) ?? (isMark || isFromToday ? undefined : (times.find((one) => one.isUntil && by.includes(one.title)) ?? (on === null ? twice(by) : undefined)))
       return time === undefined ? [] : [{ by, note: `"${title}" goes by ${by.map((one) => `"${one}"`).join(' and ')} as it ${on === null ? 'is today' : `was on ${on}`}. The time here goes by "${time.title}"${time.isSince ? FROM_THERE_ON : ''}.` }]
     })
   })
-  return { notes: [...new Set([...said.map(({ note }) => note), ...countedIn(question, askable).flatMap(({ all, came }) => [...markedToday(question, askable, all), ...cameThen(question, askable, all, came)])])], by: said.flatMap(({ by }) => by) }
+  return { notes: [...new Set([...said.map(({ note }) => note), ...countedIn(question, askable).flatMap(({ all, came }) => [...markedToday(question, askable, all), ...cameThen(question, askable, all, came)]), ...looksToday(question, askable)])], by: said.flatMap(({ by }) => by) }
+}
+/** "Turnover of 2026 with customers who rented a crane", looked for among the contracts that run today: whoever has brought the crane back since is missing, and 2.9 million stood there in place of 15.3 (#2558). */
+function looksToday(question: CheckedQuestion, askable: Askable): string[] {
+  const time = timesOver(question, askable, allIn(question.where)).find(({ isSince }) => !isSince)
+  return time === undefined ? [] : (question.chosen ?? []).flatMap(({ isNot, tables, where }) => {
+    const among = { ...question, tables }
+    const found = isNot ? [] : allIn(where).flatMap((one) => daysAgainst(one, '>')).flatMap(({ path, day }) => (day < question.today ? [] : (columnAt(among, askable, [path]) ?? [])))
+    const by = [...new Set(found.map(({ name, field }) => field.title ?? name))]
+    return by.length === 0 ? [] : [`"${found[0]!.table.title}" goes by ${by.map((one) => `"${one}"`).join(' and ')} as it is today. The time here goes by "${time.title}".`]
+  })
 }
 /** Nothing in it is of some day: it counts what is there now, by hand or with numbers that say how things are today. `text`: the query as it was written. */
 export function isOnlyOfToday(text: string, question: CheckedQuestion, askable: Askable): boolean {
@@ -272,10 +295,15 @@ function byHand(question: CheckedQuestion, askable: Askable, all: readonly Expr[
     return column && isDay(column.field) && !said.has(column.name.toLowerCase()) && !isHabit(askable, [column.table], column.name, true) ? [{ title: column.table.title, by: [column.field.title ?? column.name], isMark: false, on: after === null || isNow ? null : after.day, isOne: false }] : []
   })
 }
-/** "How many key accounts did we have a year ago?": whoever asks for what had not ended by a day of the past, and for a mark beside it, gets the mark of today. */
+/**
+ * "How many key accounts did we have a year ago?": whoever asks for what had not ended by a day of the past, and for a mark beside it, gets the mark of today. And so does who takes everything that had begun
+ * by such a day, and forgets that some of it has ended since: 266 key accounts, and no word about it. A state is left alone there: "the orders before October that were cancelled" are right.
+ */
 function markedToday(question: CheckedQuestion, askable: Askable, all: readonly Expr[]): string[] {
-  if (!all.some((one) => (endsAfter(one)?.day ?? question.today) < question.today)) return []
-  const marks = all.flatMap((one) => (one.kind === 'logic' ? [] : columnsIn(one).flatMap((path) => { const found = columnAt(question, askable, [path]); return found && !isHabit(askable, [found.table], found.name, false) && (found.field.type === 'boolean' || isState(found.name, found.field)) ? [found.field.title ?? found.name] : [] })))
+  const isOpen = all.some((one) => (endsAfter(one)?.day ?? question.today) < question.today)
+  const from = new Set(all.flatMap((one) => daysAgainst(one, '>')).map(({ path }) => path))
+  if (!isOpen && !all.some((one) => daysAgainst(one, '<').some(({ path, day }) => day < question.today && !from.has(path)))) return []
+  const marks = all.flatMap((one) => (one.kind === 'logic' ? [] : columnsIn(one).flatMap((path) => { const found = columnAt(question, askable, [path]); return found && !isHabit(askable, [found.table], found.name, false) && (found.field.type === 'boolean' || (isOpen && isState(found.name, found.field))) ? [found.field.title ?? found.name] : [] })))
   return [...new Set(marks)].map((title) => `"${title}" ${MARK_OF_TODAY}`)
 }
 /** The day by which something had not ended: `closed_at IS NULL OR closed_at >= '2026-12-01'`, and also `closed_at IS NULL OR NOT during(closed_at, '2026-11-30')`. */
@@ -336,5 +364,19 @@ const andIn = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logic' && expr.o
  * "Open claims month by month" as one CASE with a WHEN for the end of each month: 47, 45, 41 in place of 47, 50, 46. A row counts in the first WHEN that fits it, and a claim that was open at the end of
  * three months stands in the first of them only. Null: the rows of this CASE are apart.
  */
-export const standsInSeveral = (cases: ReadonlyArray<{ when: AskedExpr }>): string | null => (cases.filter(({ when }) => wasThere(when)).length < 2 ? null : SEVERAL_DAYS)
-const SEVERAL_DAYS = "A row counts only in the first WHEN that fits it, and what was there on several of these days belongs to each of them. Write one column for each of these days, and no CASE and no GROUP BY for them: the same count or sum as now, with FILTER (WHERE began < '2026-02-01' AND (ended IS NULL OR ended >= '2026-02-01')) AS january, and so on."
+export const standsInSeveral = ({ cases, otherwise }: Pick<Extract<AskedExpr, { kind: 'case' }>, 'cases' | 'otherwise'>, where: AskedExpr | null): string | null => (
+  cases.filter(({ when }) => wasThere(when)).length > 1 || (otherwise !== null && otherwise.kind !== 'nothing' && where !== null && andIn(where).some((one) => isOfTwoDays(one, cases))) ? SEVERAL_DAYS : null
+)
+/**
+ * "More open claims now than three months ago?" as `CASE WHEN closed_at IS NULL THEN 'now' ELSE 'then' END … WHERE closed_at IS NULL OR (written_at < '2026-10-01' AND closed_at >= '2026-10-01')`: what was
+ * open then and still is stands under "now" alone, 38 in place of 47. With the first day outside of OR it is another question and right: which of those that were open then still are.
+ */
+function isOfTwoDays(expr: AskedExpr, cases: ReadonlyArray<{ when: AskedExpr }>): boolean {
+  if (expr.kind !== 'logic' || expr.op !== 'or') return false
+  return [[expr.left, expr.right], [expr.right, expr.left]].some(([now, then]) => {
+    const of = now!.kind === 'missing' && now!.of.kind === 'name' ? now!.of.name.toLowerCase() : null
+    const { begun, notEnded } = daysOf(then!)
+    return of !== null && begun.some(({ name }) => name !== of) && notEnded.some(({ name }) => name === of) && cases.some(({ when }) => within(when).some((one) => one.kind === 'name' && one.name.toLowerCase() === of))
+  })
+}
+const SEVERAL_DAYS = "A row counts only in the first WHEN that fits it, and what was there on several of these days belongs to each of them. Write one column for each of these days, and no CASE and no GROUP BY for them: the same count or sum as now, with FILTER (WHERE began < '2026-02-01' AND (ended IS NULL OR ended >= '2026-02-01')) AS january, and so on. For now it is FILTER (WHERE ended IS NULL)."

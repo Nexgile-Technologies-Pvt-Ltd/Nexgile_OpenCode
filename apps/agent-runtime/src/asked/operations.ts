@@ -132,7 +132,7 @@ function chosenIn({ headers }: Request): NamedChoices | undefined {
 const CODES: Record<StartRefusal, AskedCode> = {
   no_such_workflow: 'NOT_THERE', not_started_this_way: 'NOT_THERE', not_open: 'NOT_ALLOWED', case_taken: 'UNSUPPORTED_OPERATION', say_which: 'INVALID_PARAMS', release_revoked: 'AWAY', release_unusable: 'AWAY', no_connection: 'AWAY',
   input_wrong: 'INVALID_PARAMS', no_case_key: 'INVALID_PARAMS', case_key_hidden: 'INVALID_PARAMS', content_refused: 'INVALID_PARAMS', header_wrong: 'INVALID_PARAMS', choice_wrong: 'INVALID_PARAMS', other_choice: 'UNSUPPORTED_OPERATION', no_json: 'INVALID_PARAMS', other_input: 'INVALID_PARAMS', tries_wrong: 'INVALID_PARAMS',
-  busy: 'AWAY', files_wait: 'AWAY', budget_over: 'TOO_MANY', runtime_full: 'AWAY',
+  busy: 'AWAY', files_wait: 'AWAY', budget_over: 'TOO_MANY', runtime_full: 'AWAY', only_thanks: 'UNSUPPORTED_OPERATION',
 }
 function refusedStart({ reason, message, fields, stop, say }: StartRefused, meant: Meant): AskedError {
   const headers = stop ? overBudget(stop).headers : reason === 'busy' || reason === 'files_wait' ? { 'retry-after': '10' } : undefined

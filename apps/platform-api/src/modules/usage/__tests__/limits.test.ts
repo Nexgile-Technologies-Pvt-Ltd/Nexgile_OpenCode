@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY, ConfigError } from '../../../config.ts'
-import { dailyPeriod, effectiveLimits, LIMIT_KEYS, monthlyPeriod, parseOverride, PlansFile, previousPeriod } from '../limits.ts'
+import { billingFeatureOf, dailyPeriod, effectiveLimits, LIMIT_KEYS, monthlyPeriod, parseOverride, PlansFile, previousPeriod } from '../limits.ts'
 
 const DEFAULTS = { membersMax: 50, workspacesMax: 20, runningMax: 3, storageBytesMax: 10_737_418_240 }
 const d = (s: string) => new Date(s)
@@ -23,6 +23,24 @@ describe('effective limits', () => {
     expect(effectiveLimits('default', {}, { 'workspaces.max': 1 }, DEFAULTS)['workspaces.max']).toBe(1)
     // a broken stored value is ignored, not trusted
     expect(effectiveLimits('x', { 'workspaces.max': 'lots' }, {}, DEFAULTS)['workspaces.max']).toBeNull()
+  })
+
+  test('a release that was taken back: a limit and a size that only the later one knows are left out, and every other limit still holds', () => {
+    const plan = { 'members.max': 5, 'ai.cost_estimate_microusd.monthly': 1_000_000, 'runner.resource_classes': ['small', 'quantum'], 'rockets.max': 3 }
+    const limits = effectiveLimits('team-test', plan, { 'workspaces.max': 2, 'rockets.max': 1, 'guests.max': { people: 4 } }, DEFAULTS)
+    expect(limits).toMatchObject({ 'members.max': 5, 'ai.cost_estimate_microusd.monthly': 1_000_000, 'workspaces.max': 2, 'guests.max': null, 'quota.grace_percent': 10 })
+    expect(limits['runner.resource_classes']).toEqual(['small'])
+    expect(limits).not.toHaveProperty('rockets.max')
+    // Only sizes that this release does not know: none of its own is in the plan
+    expect(effectiveLimits('team-test', { 'runner.resource_classes': ['quantum'] }, {}, DEFAULTS)['runner.resource_classes']).toEqual([])
+    for (const nothing of [null, undefined, 'x', []]) expect(effectiveLimits('team-test', nothing, nothing, DEFAULTS)['members.max']).toBeNull()
+  })
+
+  test('a price keeps what this release knows of it', () => {
+    const price = { priceRef: 'price_1', displayPrice: { amountMinor: 900, currency: 'EUR', interval: 'month' as const } }
+    expect(billingFeatureOf({ billing: { ...price, displayPrice: { ...price.displayPrice, perSeat: true }, meteredMeters: ['runner.seconds', 'rockets'], trialDays: 14 } })).toEqual({ ...price, meteredMeters: ['runner.seconds'] })
+    expect(billingFeatureOf({ billing: { ...price, meteredMeters: ['rockets'] } })).toEqual(price)
+    for (const nothing of [{}, { billing: null }, { billing: {} }, null]) expect(billingFeatureOf(nothing)).toBeNull()
   })
 
   test('--override values are JSON and checked per key', () => {

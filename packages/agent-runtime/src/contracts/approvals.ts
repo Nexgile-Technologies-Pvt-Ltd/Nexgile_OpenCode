@@ -155,13 +155,15 @@ export interface UnfinishedText {
    * 2027", and that is a Friday. `of_another`: it was read in a record of somebody who does not get the text. `language`: the text is in another language than the
    * one of whoever gets it (docs/agents/their-language.md). `letters`: a word in other letters than the rest. `promised`: it says that we have promised
    * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md). `for_colleagues`: it was read where it says that it is for colleagues, and somebody outside gets the text (docs/agents/for-colleagues.md).
+   * `known`: it asks them for something that they have written already. No person is asked because of it. `signed`: by a name that stands in nothing that
+   * the agent was given, or by the one of whoever gets the text. `human`: it says that a human being has written it, and an agent has.
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
   written: string
-  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. */
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. For `known`: what they have written. For `signed`: how the text greets whoever gets it, when that is the same name. Left out: the name stands nowhere, and no person is asked because of it. */
   read?: string
   /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null
@@ -178,6 +180,33 @@ export interface UnreadAddress {
   path: string
   address: string
   near: string[]
+  /** It is a telephone number. Left out: an address of an email. */
+  phone?: OddPhone
+}
+/**
+ * What is odd about a telephone number (docs/agents/telephone-numbers.md). `nowhere`: it stands in nothing that the agent was told. `added`: it stands there
+ * without a country, and nothing says that it is this one. `other_country`: it stands there with another one. `dropped`: it stands there with a country, or
+ * beside one, and was given without it. `landline`: a text message goes to a telephone at the wall.
+ */
+export interface OddPhone {
+  is: 'nowhere' | 'added' | 'other_country' | 'dropped' | 'landline'
+  /** Of the number as it was given, by ISO 3166. Null: it says none, or nobody can tell. */
+  country: string | null
+  /** As it stands in what the agent was told, for `added`, `other_country` and `dropped`. */
+  read?: string
+}
+/** A telephone that an action reaches. */
+export interface PhoneReached {
+  /** `/to`, `/people/1/phone` */
+  path: string
+  /** By ISO 3166. Null: it belongs to no country, or nobody can tell. */
+  country: string | null
+  /** `costly`: to ring it costs more than an ordinary call. Null: nobody can tell, such as in the United States. */
+  kind: 'mobile' | 'landline' | 'costly' | 'satellite' | null
+  /** It says no country itself, so `country` is where such a number is at home in this area. */
+  isHome?: true
+  /** Who has said this number in the case. `title`: of the tool that has read it. `package`: it stands in the package itself. Left out: nobody. */
+  from?: { by: 'system' | 'person' | 'answer' | 'others' | 'package'; title?: string }
 }
 
 /** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
@@ -249,6 +278,21 @@ export interface SaidToBePromised {
 }
 
 /**
+ * "14 days" stands in the terms that hold from 1 January, and the order is of December (docs/agents/which-day-counts.md). `says`: what the input takes from such
+ * documents and from nowhere else. Empty: what was decided rests on them. What was read with the access of a person is for nobody else, and so its title, its
+ * address and its day are null.
+ */
+export interface OtherDay {
+  says: string[]
+  /** With the days on which each of them holds. */
+  documents: Array<{ title: string | null; address: string | null; from: string | null; until: string | null }>
+  /** What the case is about, and of which day that is. Null: nobody says so, and they do not hold on the day on which somebody was asked. */
+  of: { kind: 'order' | 'purchase' | 'contract' | 'booking' | 'trip' | 'expense' | 'damage'; day: string | null } | null
+  /** The day that counts. Of a case that only a person may see it is not for whoever decides. */
+  day: string
+}
+
+/**
  * A word of an input that holds only for some days: "tomorrow", "on Friday", "until 8 January", or a field that is a day. `movingWordsIn` of
  * `@nexgile/agent-spec/claims` finds them, and `@nexgile/agent-spec/moved-days` says what each of them is on another day.
  */
@@ -296,6 +340,8 @@ export interface ApprovalRequest {
   limits?: LimitUse[]
   /** The rule or the policy that asks for the approval. */
   askedBy: string
+  /** What else would have asked for it by itself, with the same names. Not there: nothing else, or it was asked before 2027-01-02. */
+  alsoBy?: string[]
   /** The agent that wants to do it. Not there: a step of the workflow does it by itself, or it takes something back. */
   agent?: string
   /**
@@ -318,8 +364,10 @@ export interface ApprovalRequest {
    * the one that was taken. `askedBy` is `reading-check` when a person is asked because of it alone.
    */
   twoWays?: TwoWays[]
-  /** Addresses of the input that the agent has read nowhere. `askedBy` is `address-check` when a person is asked because of it alone. */
+  /** Addresses of the input that the agent has read nowhere. `askedBy` is `address-check` when a person is asked because of it alone, and `phone-check` when it is only about telephone numbers. */
   unread?: UnreadAddress[]
+  /** The telephones that it reaches: where each of them is, and who has said its number. */
+  phones?: PhoneReached[]
   /**
    * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
    * model for whoever works with it, a telephone number that the agent has read nowhere, a wrong "Mr", a sum or a day of the week that is wrong. `askedBy` is
@@ -345,6 +393,8 @@ export interface ApprovalRequest {
    * is `days-check` when a person is asked because of that alone.
    */
   moving?: { words: MovingWord[]; timeZone: string; askedFor?: string }
+  /** What it takes from documents that hold on other days than the one that its case is of. `askedBy` is `day-check` when a person is asked because of that alone. */
+  otherDay?: OtherDay
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */
@@ -386,7 +436,7 @@ export interface ApprovalRequest {
    * not any more, and with `isTheirs`, when the read was made with the own access of a person. `takenBack`: a person did it here, with the undo.
    * `saidNo`: somebody was asked about the same, and there stands still what they wanted to stay. Somebody wants it again, so it is asked once more.
    * `inTurns`: another one of ours has set something else since, and this has stood there `times` times in a week before. `by`: who has set it, the newest first. `isSame`: to what
-   * this one would set it. `isAgreed`: a person had said yes to it then.
+   * this one would set it. `isAgreed`: a person had said yes to it then. `within`: the title of the workflow in which an agent did it, and `isTalk`: it was in a conversation.
    */
   putsBack?: {
     attemptId: string
@@ -397,7 +447,7 @@ export interface ApprovalRequest {
     isTheirs?: true
     takenBack?: { attemptId: string; person: string | null; at: Time }
     saidNo?: { approvalId: string; at: Time }
-    inTurns?: { times: number; by: Array<{ runId: string; at: Time; isSame: boolean; isAgreed?: true; package: string; kind: 'workflow' | 'agent'; id: string; title: string }> }
+    inTurns?: { times: number; by: Array<{ runId: string; at: Time; isSame: boolean; isAgreed?: true; package: string; kind: 'workflow' | 'agent'; id: string; title: string; within?: string; isTalk?: true }> }
   }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null

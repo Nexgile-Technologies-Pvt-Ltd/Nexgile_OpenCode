@@ -45,6 +45,7 @@ export const SETTINGS_OF_PAGES = {
   work: 'one',
   workingTime: 'one',
   nightRest: 'one',
+  telephones: 'one',
   filePasswords: 'one',
   writing: 'one',
 } as const satisfies Record<string, 'one' | 'many'>

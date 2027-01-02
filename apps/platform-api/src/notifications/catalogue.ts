@@ -14,7 +14,7 @@
  * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, AnswerFrom, AnswerMissing, AnswerNotCounted, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, COMPANY_NOTE_CHOICES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, NUMBER_WATCH_IS, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, AnswerFrom, AnswerMissing, AnswerNotCounted, BROWSER_SIGN_IN_STOPS, BUDGET_ASK_SCOPES, BUDGET_PERIODS, BUDGET_WORKS, CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, CODE_FINDING_SEVERITIES, COMPANY_MAP_BECAME, COMPANY_MAP_KINDS, COMPANY_NOTE_CHOICES, FEEDBACK_KEY_PATTERN, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, NUMBER_WATCH_IS, KNOWLEDGE_CONNECTION_KINDS, MEETING_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PAGE_ALERT_KINDS, PARITY_LEVELS, parseNewer, PLUGIN_TROUBLES, PROJECT_REQUEST_KEY_PATTERN, type PushKind, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, SPECS_SHARE_ROLES, SpecsRoleSchema, STUDIO_FINDING_KINDS, STUDIO_GAPS_GROUPS, STUDIO_HOSTED_PROBLEMS, STUDIO_HOSTED_STOPS, STUDIO_HOSTED_USES, STUDIO_LOCK_PARTS, STUDIO_NOT_RIGHT, STUDIO_PROJECT_RIGHTS, SharedChatCan, STUDIO_SEVERITIES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS, WORK_ITEM_QUERY_LIMITS, WORKSPACE_WORK_KINDS } from '@nexgile/platform-client'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
@@ -2547,6 +2547,16 @@ export function isNotificationType(value: unknown): value is NotificationType {
 
 export function notificationTypeSpec(type: NotificationType): NotificationTypeSpec {
   return NOTIFICATION_TYPES[type] as NotificationTypeSpec
+}
+
+/**
+ * What a kept notification holds, for what is sent a moment or a night later. It may have been made by a later release, while one follows another or before one was
+ * taken back: a field that this release does not know is left out, so that the message goes out as this one words it instead of not at all.
+ */
+export function keptPayload<T extends NotificationType>(type: T, data: unknown): NotificationPayload<T> {
+  const { result } = parseNewer<z.ZodType>(NOTIFICATION_TYPES[type].payload, structuredClone(data))
+  if (!result.success) throw result.error
+  return result.data as NotificationPayload<T>
 }
 
 /** The `en.json` key of a type's in-app title. */

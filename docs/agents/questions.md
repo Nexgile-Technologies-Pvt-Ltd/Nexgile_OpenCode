@@ -97,6 +97,8 @@ A table that is filled from a file often keeps everything as text, also `1.234,5
 - **It cannot be added up or compared.** `sum(net_amount)` and `net_amount > 5000` are refused with a sentence that says why.
 - **The first lines by it are refused too.** As texts, `9994.41` comes after `10721.52`, so `ORDER BY net_amount DESC LIMIT 1` would name a wrong invoice. This is told by the values: when the source has numbers of
   different lengths there, nobody can say which are the first ones. Codes of one length, such as `80331`, and words are sorted as before.
+  When the question goes over several sources, the table with this column is asked, and Salesforce, ServiceNow, Dynamics and SAP are asked too. When a source does not say it within five seconds, the lines stand
+  there as they came, and the answer says that nobody could look.
 - **When all lines are there, they are put in order by what the numbers are worth**, such as the weeks 1, 2, 10 and 11.
 
 Let the database give a number, for example in a view: in PostgreSQL `replace(replace(net_amount, '.', ''), ',', '.')::numeric`. Then take the view into the map in place of the table.
@@ -294,7 +296,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | `count(shipped_day <= promised_day)` | how many rows fit the condition |
 | `count_different(customer)` | how many different values the column has |
 
-- Inside a function there can be `+ - * /`, `days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
+- Inside a function there can be `+ - * /`, `days_between(…)`, `working_days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes, and `average(working_days_between(order_day, shipped_day))` [how many working days](#how-many-working-days).
 - **How long something took in hours** is `average(minutes_between(opened, closed)) / 60`, for two columns that hold a time. Each time counts without its seconds. An hour that is there twice in the night in which the clock changes counts twice, also when the two times come from two sources. A day without a time has no minutes, and is refused.
 - A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`.
 - Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error. By how many percent something has changed is no answer either when it was 0 or less before (`packages/agent-spec/src/asked/change.ts`).
@@ -481,7 +483,7 @@ is_missing(shipped_day) and promised_day < today()
 days_between(order_day, shipped_day) > 14
 ```
 
-- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, `minutes_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
+- There are `one_of`, `is_missing`, `starts_with`, `contains`, `today`, `days_between`, `working_days_between`, `minutes_between`, comparisons, `and`, `or`, `not` and `+ - * /`.
 - **An empty column fits no comparison**, except `!=`: a row without a state is not cancelled, so `state != "cancelled"` takes it.
 - **A yes or no that is empty counts as no:** `not is_test` and `is_test == false` take its rows. In a number of several sources they also take what finds no partner in the source that says it.
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
@@ -570,6 +572,8 @@ group by 1 order by 1
 | `date_trunc('month', order_day)`, also with day, week, quarter and year | a group for each month. A week begins on Monday |
 | `weekday(…)`, `month(…)`, `quarter(…)`, `day(…)`, `year(…)` | a group for each of these numbers: all Mondays together, every January together. See [days of the week](#days-of-the-week-and-months-of-every-year) |
 | `days_between(opened, closed)` | whole days |
+| `working_days_between(opened, closed)` | without the weekends, and without the days on which your company does not work ([how many working days](#how-many-working-days)) |
+| `count(*) / working_days()` | how much there is [per working day](#how-much-there-is-per-working-day) in the time of each line, such as each month |
 | `hours_between(opened, closed)`, `minutes_between(opened, closed)` | of two columns with a time. An hour and a half is 1.5 |
 | `case when … then 'small' else 'large' end` | groups of your own, with fixed texts |
 | `join customer on order.customer = customer.customer_no` | along a link of the map, and no other way |
@@ -739,6 +743,68 @@ business_year: { begins_in: 10, called_after: end }
 
 This was tried with a program that works the days out on its own, for each month in which a year can begin, and with questions over two real databases. No real model was asked.
 
+### How many working days
+
+"How many working days until we answer?" is a question that `days_between` answers wrong: from Friday to Monday it gives 3. `working_days_between(ordered_on, shipped_on)` gives 1, in a query, in the formula and the condition of a number, and in the rows that a role sees.
+
+Which days those are, a word of the map says once:
+
+```yaml
+# ontology/words/working-day.yaml
+id: working-day
+title: Working day
+description: A day on which our warehouse in Berlin sends goods out.
+also: [business day]
+working_days: { week: [mon, tue, wed, thu, fri], holidays: de-be, days_off: [2026-12-24, 2026-12-31] }
+```
+
+`week` are the days of the week on which people work, Monday to Friday without it. `holidays` is the place whose public holidays are left out, one of those that [schedules](schedules.md#public-holidays) know: `at`, `de-be`, `fr-met`. `days_off` are more days on which the company is closed. In the company map it is the question **Does it say which days are working days?** in the form of a word.
+
+| From | To | `days_between` | `working_days_between` without such a word | With the word above |
+| --- | --- | --- | --- | --- |
+| Friday 2026-12-18 | Monday 2026-12-21 | 3 | 1 | 1 |
+| Monday 2026-12-21 | Friday 2026-12-18 | -3 | -1 | -1 |
+| Saturday 2026-12-19 | Sunday 2026-12-20 | 1 | 0 | 0 |
+| Wednesday 2026-12-23 | Monday 2027-01-04 | 12 | 8 | 4 |
+
+- **The first day does not count, and the last one does**, as with `days_between`. What is ordered and shipped on one day took 0 days.
+- **Without such a word, Monday to Friday count** and public holidays count like other days. The answer says so beside the number. With a word, the answer names it and says which days were counted.
+- **Every source counts by the same days.** The database works the number out itself, so a question over millions of rows brings no rows here. It is the same number in every kind of database, in documents, in files, and [between two systems](#a-number-over-several-sources) when the order lies in one and the parcel in the other.
+- **A time counts by its day where the company is**, by the clock of `time_zone`: an order of 23:30 UTC is one of the next day in Berlin.
+- **The map can have several**, such as the days of the office and those of the shop. When they differ, a query names the word that it means: `working_days_between(ordered_on, shipped_on, 'Shop day')`. One that names none is refused with what each of them says. So is a number, and its page in the company map says it.
+- **Whoever asks for working days and gets all days hears it.** An agent is told of `working_days_between` and of your word before it writes a query. In Ask, a question that speaks of working days, in one of many languages, and was counted with `days_between` goes back to the model once. When it stays so, the number says beside it that every day counts.
+- **Public holidays are left out for the years 2000 to 2040**, from 2016 on as they were in that year and before by the rules of 2016. In other years only the days of the week and `days_off` count. A holiday of a single town, or one that a government named for one year, belongs into `days_off`.
+- **What it cannot say:** half days, the holidays of two places in one word, and hours of work. Write two words for two places. The time in which somebody has to answer [an approval](approvals.md#only-while-people-work) goes by the working time of the area, and not by this word.
+- **An older Runtime** does not know the field and refuses a package that has it.
+
+This was tried with a program that walks along the calendar day by day: each day from 2000 to 2040, in PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, MongoDB, in files, and in the SQL of SAP as far as another database can run it. Over 3 million rows in PostgreSQL it took less than a second. No real model was asked.
+
+### How much there is per working day
+
+In Berlin, May 2026 has 18 working days and July has 23. Who holds the turnover of one month against the other sees a drop of a fifth, and nothing has dropped. `working_days()` is the number of working days in the time of a line:
+
+```sql
+SELECT date_trunc('month', order_day) AS month, turnover / working_days() AS per_day
+FROM order WHERE during(order_day, 'this year') GROUP BY 1 ORDER BY 1
+```
+
+| month | turnover | `working_days()` with the word above | per day |
+| --- | --- | --- | --- |
+| 2026-05 | 18,000.00 EUR | 18 | 1,000.00 EUR |
+| 2026-07 | 23,000.00 EUR | 23 | 1,000.00 EUR |
+
+- **The time of a line** is the day, week, month, quarter or year by which it is grouped, as far as the question asks for it: with `order_day >= '2026-03-11'`, March begins on the 11th. Without such a group it is the time in `WHERE`, for everything or for each region. `weekday(order_day)` and `month(order_day)` work too: all Mondays of this year, every May since 2024.
+- **A time that is not over yet counts up to today**, and the answer says so: "2026-12" is not over yet: it has 11 working days up to today, 2026-12-15, and 20 in all. For days that lie ahead, such as what falls due until the end of the month, the second number is the right one. A month that has not begun counts as a whole.
+- **Which days count** says [your word for them](#how-many-working-days), and without one Monday to Friday. `working_days('Shop day')` names one of several.
+- **A program counts them out of the lines**, as with [`OVER`](#out-of-the-lines-of-an-answer), and no source is asked for them. So it is the same over every kind of database, over several sources, and for numbers of the company.
+- **It stands behind `SELECT` and `ORDER BY`**, with `+ - * /` and `round`. To choose lines by it, write a `SELECT` around it: `SELECT month, per_day FROM (SELECT …) WHERE per_day > 100`.
+- **Where no day is a working day**, such as on a Sunday, the line has no number per working day, and the answer says for how many lines that is so.
+- **A query for which nobody knows the time is refused**, with what to write: without a time in `WHERE` and in `GROUP BY`, with single days taken out of it (`weekday(order_day) < 6`), and with a `FILTER` for a part of it.
+- **In Ask**, a question that speaks of working days and was counted with every day goes back to the model once, with `working_days()` and how many there are. The card says which days counted, and how many.
+- **What it cannot say:** it stands in no number of the company map yet. Write it into the question.
+
+This was tried against a program that looks at each day, for 400 times and lines made up by chance. No real model was asked.
+
 ### How a question runs
 
 1. **Before the model writes**, it is told the tables that it may ask: what they and their columns are called and mean, which numbers there are, along which
@@ -832,6 +898,10 @@ nine languages, together with the number of the order in its key.
 
 **A sum around the lines.** `SELECT sum(n) FROM (SELECT day, sum(pieces) AS n FROM stock GROUP BY day)` adds the days up after all, one level higher, and so does a share of `sum(sum(pieces)) OVER ()` beside a line
 for each day. Both are refused with the sentence that says what to write in their place. `avg()` and `max()` around such lines are right and go.
+
+**The share of each line.** Most models write `100 * sum(net) / (SELECT sum(net) FROM bill)`, some put that SELECT into WITH, and some write `sum(net) OVER ()` beside GROUP BY. Where the SELECT inside takes the same
+rows as the one outside, with the same FROM, JOIN and WHERE, each of them is read as `sum(sum(net)) OVER ()`. A group that HAVING leaves out stays in the whole: its condition then chooses as QUALIFY does. A SELECT
+inside that takes other rows is refused, and the sentence says how the share of one part is written (`asked/of-the-whole.ts`).
 
 **From when until when something held.** The customers of a data warehouse have a new row each time that one moves, with a key of its own, and the number of the customer stands beside it. The model reads
 which columns say from when until when a row held, and how it is today: `carrier.is_current`, or the two days. When nothing in the question chooses a time, the answer says that every row counts.

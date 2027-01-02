@@ -413,9 +413,9 @@ export default function WorkspaceSettingsPage() {
               <SettingsToggle
                 key={source.config.slug}
                 label={
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex max-w-full items-center gap-2">
                     <SourceAvatar source={source} size="xs" />
-                    {source.config.name}
+                    <span className="min-w-0">{source.config.name}</span>
                   </span>
                 }
                 description={source.config.tagline}

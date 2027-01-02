@@ -19,7 +19,7 @@
  * - One change, 120 changes, one over two criteria, two on the same word, a text edited under a change, a reload, a second tab.
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 %, light and dark, a finger; axe; the bar never lies over the change.
  */
-import type { Page, Request, Route } from '@playwright/test'
+import type { Locator, Page, Request, Route } from '@playwright/test'
 import { alone } from '../support/alone.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
@@ -495,17 +495,23 @@ test('LIV-5: two people decide thirty changes at random at the same time; box, b
   const statuses: number[] = []
   for (const page of [ana, ben]) page.on('response', (r) => void (/\/(accept|reject)$/.test(new URL(r.url()).pathname) && statuses.push(r.status())))
   // neither request leaves before both people pressed: else the screen of the slower one may already show the next change
-  let pressed = 0
+  const pressed = new Set<Page>()
   let letGo: () => void
   const both = new Promise<void>((resolve) => (letGo = resolve))
   for (const page of [ana, ben]) {
     await page.route(/\/(accept|reject)$/, async (route) => {
-      if (++pressed === 2) letGo()
+      if (pressed.add(page).size === 2) letGo()
       await both
       await route.continue()
     })
   }
-  await Promise.all([accept(ana).click(), reject(ben).click()])
+  // the last of the thirty decisions may have brought this change under the hand just now: then the press is not taken, and is made again
+  const press = (page: Page, button: Locator) =>
+    expect(async () => {
+      await button.click()
+      await expect.poll(() => pressed.has(page), { timeout: 1_000 }).toBe(true)
+    }).toPass({ timeout: 10_000 })
+  await Promise.all([press(ana, accept(ana)), press(ben, reject(ben))])
   await expect.poll(() => waitingIn(team, merge).then((ids) => ids.includes(target!))).toBe(false)
   await expect.poll(() => numbers(ana, merge)).toEqual(same(left - 1))
   await expect.poll(() => statuses.length).toBe(2)
@@ -563,12 +569,15 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await expect.poll(() => numbers(ana, merge)).toEqual(same(3))
   await expect(accept(ana)).toBeFocused()
 
-  // three seconds before the server has it: the button says so, and a second press does nothing
+  // a while before the server has it: the button says so, and a second press does nothing. It is held until all was pressed and not for
+  // some seconds: a busy machine can take longer for these lines, and then "Accept all" does accept
   await expect(accept(ana)).not.toHaveAttribute('aria-busy', 'true')
   let asked = 0
+  let goOn!: () => void
+  const held = new Promise<void>((done) => (goOn = done))
   server = async (route) => {
     asked++
-    await new Promise((done) => setTimeout(done, 3_000))
+    await held
     await route.continue()
   }
   await ana.keyboard.press('Enter')
@@ -576,13 +585,17 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await expect(accept(ana)).toHaveAttribute('aria-busy', 'true')
   await expect(dock(ana).locator('[data-dock-accept-all]')).toHaveAttribute('aria-disabled', 'true')
   await dock(ana).locator('[data-dock-accept-all]').dispatchEvent('click')
+  await holds(async () => (await waitingIn(team, merge)).length, 3, 1_000, 'the changes that wait')
+  goOn()
   await expect.poll(() => numbers(ana, merge), { timeout: 10_000 }).toEqual(same(2))
   expect(asked, 'one request for two presses').toBe(1)
 
-  // the server has it at once and answers after three seconds: the person goes on, and Undo waits until it is known what was decided
+  // the server has it at once and answers later: the person goes on, and Undo waits until it is known what was decided
+  let answers!: () => void
+  const answer = new Promise<void>((done) => (answers = done))
   server = async (route) => {
     const response = await route.fetch()
-    await new Promise((done) => setTimeout(done, 3_000))
+    await answer
     await route.fulfill({ response })
   }
   await expect(accept(ana)).toBeFocused()
@@ -590,6 +603,7 @@ test('LIV-5: who may not decide sees the changes and who can; a server that refu
   await ana.keyboard.press('Enter')
   await expect(counter(ana)).toHaveText('1 of 1 change', { timeout: 2_000 })
   await expect(undo(ana)).toHaveAttribute('aria-disabled', 'true')
+  answers()
   await expect(undo(ana)).not.toHaveAttribute('aria-disabled', 'true', { timeout: 10_000 })
   server = (route) => route.continue()
   await undo(ana).click()

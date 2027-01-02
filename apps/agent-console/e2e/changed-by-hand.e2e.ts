@@ -65,7 +65,7 @@ test('two of our own agents set it in turns: whoever is asked reads which two, a
   const limit = { role, caseKey: 'C-2042', title: 'Set the credit limit of C-2042', input: { customer: 'C-2042', credit_limit: '10000.00' }, amount: null, limits: [], agent: 'limits', askedBy: 'changed-back-check', because: null }
   const before = await bench.tell('ask', { ...limit, caseKey: 'C-2000' })
   const ours = { runId: before.run, isSame: true, package: 'helpdesk', kind: 'workflow', id: 'limits', title: 'Credit limits for customers who order a lot' }
-  const theirs = { runId: 'run-not-here', isSame: false, package: 'collections', kind: 'agent', id: 'late-payers', title: 'Late payers' }
+  const theirs = { runId: 'run-not-here', isSame: false, package: 'collections', kind: 'agent', id: 'late-payers', title: 'Late payers', within: 'Reminders' }
   const by = [{ ...theirs, at: '2026-12-16T01:10:00.000Z' }, { ...ours, at: '2026-12-15T01:02:00.000Z' }, { ...theirs, at: '2026-12-14T01:10:00.000Z', isAgreed: true }, { ...ours, at: '2026-12-13T01:02:00.000Z' }]
   const back = { attemptId: 'done-before', runId: before.run, at: '2026-12-15T01:02:00.000Z', about: 'value', fields: [{ field: 'credit_limit', now: '5000.00', wanted: '10000.00' }] }
   const asked = await bench.tell('ask', { ...limit, putsBack: { ...back, inTurns: { times: 2, by } } })
@@ -73,13 +73,13 @@ test('two of our own agents set it in turns: whoever is asked reads which two, a
   const page = await context.newPage()
   const main = page.getByRole('main')
   await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
-  const title = main.getByText('Another one of your agents sets this differently', { exact: true })
+  const title = main.getByText('Your agents set this differently', { exact: true })
   await expect(title).toBeVisible()
-  await expect(main.getByText(/^The agent “Late payers” has set something else here on 16 Dec 2026, .+\. In the last seven days it went to and fro 2 times\. A yes sets it back once more\./)).toBeVisible()
+  await expect(main.getByText(/^The agent “Late payers” in the workflow “Reminders” has set something else here on 16 Dec 2026, .+\. In the last seven days it went to and fro 2 times\. A yes sets it back once more\./)).toBeVisible()
   await expect(main.getByRole('table', { name: 'What stands there now, and after a yes' }).getByRole('row').nth(1)).toContainText('5000.00')
   const turns = main.getByRole('list', { name: 'Who has set it, the newest first' }).getByRole('listitem')
   await expect(turns).toHaveCount(4)
-  await expect(turns.nth(0)).toContainText('The agent “Late payers” (collections), to something else')
+  await expect(turns.nth(0)).toContainText('The agent “Late payers” in the workflow “Reminders” (collections), to something else')
   await expect(turns.nth(1)).toContainText('The workflow “Credit limits for customers who order a lot” (helpdesk), to what is asked for here')
   await expect(turns.nth(2)).toContainText('after somebody had said yes')
   // a run that is not here, or not theirs to open, has no link
@@ -94,7 +94,7 @@ test('two of our own agents set it in turns: whoever is asked reads which two, a
   await page.setViewportSize(PHONE)
   await fits(page)
   await page.getByLabel('Language').selectOption('de')
-  await expect(main.getByText('Ein anderer Ihrer Agenten setzt das anders', { exact: true })).toBeVisible()
+  await expect(main.getByText('Ihre Agenten setzen das unterschiedlich', { exact: true })).toBeVisible()
   await expect(main.getByText('nach der Zustimmung eines Menschen', { exact: false })).toBeVisible()
   await fits(page)
   await page.getByLabel('Sprache').selectOption('en')

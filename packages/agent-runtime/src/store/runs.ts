@@ -36,7 +36,7 @@ export async function takeCase(tx: AreaTx, input: CaseKey & { caseId: string; ru
       await sql<{ id: string; run_id: string }>`
         insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)
         values (${tx.area}, ${input.caseId}, ${input.package}, ${input.workflow}, ${input.key}, ${input.runId}, ${input.until}, ${input.at})
-        on conflict (area_id, package, workflow, key) do update set run_id = excluded.run_id, key_until = excluded.key_until, came_again = 0, came_read = 0
+        on conflict (area_id, package, workflow, key) do update set run_id = excluded.run_id, key_until = excluded.key_until, came_again = 0, came_read = 0, thanks_from = null, thanks_to = null
           where cases.key_until <= excluded.created_at and cases.data_key_destroyed_at is null
         returning id, run_id`,
     )

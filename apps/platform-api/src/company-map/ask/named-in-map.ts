@@ -154,6 +154,24 @@ export function leftOut(text: string, question: string, query: string): { title:
   return null
 }
 
+/** A condition however its tables are called there: `counted.state != 'X'` and `o.state<>'X'` are the same one. */
+const plain = (sql: string): string => sql.toLowerCase().replaceAll('<>', '!=').replace(/[\p{L}\p{N}_]+\./gu, '').replace(/["\s]+/gu, '')
+/**
+ * "How many of our active customers gave us less than three stars?" looks for an order of the last 90 days, because the map says like this who is active. That order has nothing to do with the stars, and a
+ * query that is told to look for it at the claim with the stars counts 6 in place of 32 (#2558). `looked`: the names of the table with what is looked for. The query writes what the line says, or the question names them.
+ */
+export function saysWhoCounts(text: string, question: string, query: string, looked: readonly string[]): boolean {
+  const [said, asked] = [wordsOf(question), plain(query)]
+  return text.split('\n').some((line) => {
+    const whom = whomIn(line)
+    if (whom === null || !looked.some((name) => name.toLowerCase() === whom.rows)) return false
+    const title = wordsOf(/^- [\p{L}\p{N}_]+(?: \([^)]*\))?: ([^.]{1,200})\./u.exec(line)?.[1] ?? '')
+    // the first one only holds the two together
+    const own = (/\swhere\s(.+)\)$/iu.exec(whom.condition)?.[1] ?? '').split(/\sand\s/iu).slice(1)
+    return (title.length > 1 && isNamed(title, said)) || (own.length > 0 && own.every((one) => asked.includes(plain(one))))
+  })
+}
+
 /** "customers with an open claim", "Kunden, die …": whom the question chooses. */
 const CHOSEN = /([\p{L}\p{N}]+),?\s+(?:with|without|who|that|which|whose|having|mit|ohne|die|deren|avec|sans|qui|dont|con|sin|senza|que|che)\s/giu
 
@@ -266,6 +284,21 @@ export function countsOthers(tables: readonly TableNames[], said: string | null,
   const isOne = (one: TableNames, other: TableNames): boolean => one.name === other.name || one.parts.includes(other.name) || other.parts.includes(one.name)
   if (wanted.length === 0 || got.length === 0 || wanted.some((one) => got.some((other) => isOne(one, other)))) return null
   return { said, wanted: (wanted.find(({ parts }) => parts.length > 0) ?? wanted[0]!).name, counted }
+}
+
+const ROWS = /^\s*select\s+count\(\s*(?:\*|1)\s*\)(?:\s+(?:as\s+)?(?!from\b)"?[\p{L}\p{M}\p{N}_]+"?)?\s+from\s+(?:"?[\p{L}\p{N}_]+"?\.)?"?([\p{L}\p{N}_]+)"?/iu
+/**
+ * "How many customers have a running service contract?" counted as the rows of the contracts: the model wrote the query by itself and called them customers, so nothing held one against the other, and 498
+ * contracts stood there as 498 customers (#2481). `unit`: what the answer says that it counts. Null: these are its rows, or the query counts something else than rows.
+ */
+export function countsRows(tables: readonly TableNames[], unit: string | null, query: string): { said: string; wanted: string; counted: string } | null {
+  const outside = withoutLooks(query)
+  const name = ROWS.exec(outside)?.[1]?.toLowerCase()
+  const table = name === undefined || /\bgroup\s+by\b/i.test(outside) ? undefined : tables.find((one) => one.name.toLowerCase() === name)
+  if (table === undefined) return null
+  // whoever reads it knows the title "Contracts", and not the name `contract`
+  const found = table.words.flatMap((own) => countsOthers(tables, unit, own) ?? [])[0]
+  return found === undefined ? null : { ...found, counted: table.words[1] ?? table.name }
 }
 
 /** What stands right behind it is what is counted: "how many active contracts do we have?". */

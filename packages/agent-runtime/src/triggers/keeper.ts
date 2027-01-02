@@ -242,7 +242,7 @@ export class StartKeeper {
       const limits = row ? limitOf(row) : NO_LIMIT
       const now = await store.inArea(areaId, (tx) => letStartsIn(tx, line.triggerId, { ...limits, most: PAGE, now: clock.now() }), 'starts.let_in')
       letIn.push(...now)
-      waiting += line.waiting - now.length
+      waiting += Math.max(0, line.waiting - now.length)
     }
     return { letIn, waiting }
   }

@@ -467,6 +467,10 @@ whether that branch is still there:
   tells people to do in their own clones. The threads that started from it are compared with the new one and updated from it, and their
   pull requests go into it. A project whose **Base branch** named the earlier one names the new one (`threads/renamed-branch.ts`).
 
+Nobody tells a clone on a person's own computer. There the app finds it out when the earlier branch cannot be fetched any more, for a new thread or for
+**Update from base**: the server says that the branch is gone and which one is the default now (`services/coding-repos/default-branch.ts`). Threads and projects
+follow as above. The person's own branches keep their names.
+
 A submodule is found by the address in `.gitmodules`: when that one still has the earlier name, its repository counts as not connected
 ([the code index](code-index.md)).
 

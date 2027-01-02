@@ -135,6 +135,24 @@ and the question says so. Chats and tasks that used the connection go on with th
 connection stops the workspace using the key; the key itself keeps working wherever else you use it, so revoke it at
 the provider too if you no longer want it.
 
+## When the provider does not answer
+
+Providers have bad days: they are overloaded, they are down for an hour, a limit of the account is reached, a bill is
+not paid. Nothing that was asked gets lost, and nobody has to watch:
+
+| What the provider says | A chat | A thread, a run of a work item and a workstream's coordinator |
+|---|---|---|
+| It fails for a moment: an error in the middle of an answer, a connection that breaks, "overloaded" | The same question is asked again, up to four times within half a minute | The same, and then again after a quarter of a minute, a minute and four minutes |
+| It does not answer at all | The chat says so, with **Retry** | It waits and asks again by itself, every ten minutes at the most, for a day |
+| It takes no more requests for now (a limit) | The chat says so, with **Retry** | It waits and asks again by itself, once an hour at the most, for a day |
+| It refuses the key or the account (an unpaid bill, a key that was taken back) | The chat says what the provider said, with a way to the settings | It waits for three days. Its person is told once for each workstream. As soon as the connection is put right, it goes on by itself |
+| Its safeguards stopped the answer | The chat says so: put it in other words, or choose another model | The thread says so and stops |
+
+While it waits, the thread's card says why and what the provider said, and a message to the thread has it ask at once (on
+the page of a run: **Try now**). As soon as one thread of the workspace has an answer again, the others that wait ask
+too. When the days are over, the thread stops with the provider's words, and a message goes on with it where it was.
+Messages to the coordinator stay where they are and are answered in their order.
+
 ## Limits
 
 The runner keeps these, and the form checks them before sending:

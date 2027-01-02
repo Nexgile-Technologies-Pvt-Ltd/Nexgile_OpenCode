@@ -348,7 +348,7 @@ function ProjectCard({
               <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[0.9375rem] text-foreground">{project.config.name}</span>
+              <span className="truncate text-[0.9375rem] text-foreground" title={project.config.name}>{project.config.name}</span>
               <span className="truncate text-label text-tertiary">
                 {date}
                 {threadsLine && <span data-testid="project-threads-line"> · {threadsLine}</span>}

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_APPROVAL_POLICY, type ApprovalPolicy } from '@nexgile/platform-client'
 import { basePolicyOf, stepRulesOf } from '../../approval-policy.ts'
-import { ruleOfTemplate } from '../store.ts'
+import { changeRequestSettingsOf, ruleOfTemplate } from '../store.ts'
 
 const ANA = '01a2b400-0000-7000-8000-00000000000a'
 const BEN = '01a2b400-0000-7000-8000-00000000000b'
@@ -33,4 +33,10 @@ describe('the rule of a template', () => {
     const design = { ...DEFAULT_APPROVAL_POLICY, phases: { design: { approverRoles: [], approvers: [ANA], required: 1 } } }
     expect(ruleOfTemplate(stored(design)).steps.map((s) => s.approverRoles)).toEqual([['owner', 'admin']])
   })
+})
+
+test('the settings of a project: a field that only a later release knows leaves the rest as it was set', () => {
+  const settings = { changeRequests: { required: true, templateId: ANA, remindAfterDays: 3 }, other: 1 }
+  expect(changeRequestSettingsOf(settings)).toEqual({ required: true, templateId: ANA })
+  for (const nothing of [null, {}, { changeRequests: { required: 'yes' } }]) expect(changeRequestSettingsOf(nothing)).toEqual({ required: false, templateId: null })
 })

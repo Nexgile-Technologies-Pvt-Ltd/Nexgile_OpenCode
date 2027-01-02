@@ -6,6 +6,7 @@ import type { Wiki, WikiProblem } from '@nexgile/platform-client'
 import { written } from '@nexgile/agent-spec/signs'
 import { formatDate, formatDateTime, formatNumber, formatRelative } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { ShellLink } from '../../shell/ShellLink'
 import { CARD, LINK } from '../looks'
 import { FOR_GOOD, OF_THE_MODEL, PROBLEM_KEYS } from './problems'
@@ -14,6 +15,8 @@ import { holds } from './words'
 
 const SHOWN = 3
 export const isWriting = (wiki: Pick<Wiki, 'run'>): boolean => wiki.run?.state === 'waiting' || wiki.run?.state === 'running'
+/** It is written again at any moment, as after its settings were changed: nobody has begun yet, and nothing stands in the way. */
+export const isDue = (wiki: Pick<Wiki, 'nextAt' | 'problem'>, now = serverNow()): boolean => wiki.nextAt !== null && wiki.problem === null && Date.parse(wiki.nextAt) <= now
 /** What stopped the last run, or stands in the way of the next one. A person who stopped it knows. */
 export const problemOf = (wiki: Wiki): WikiProblem | null => wiki.problem ?? (isWriting(wiki) ? null : wiki.run?.problem ?? null)
 

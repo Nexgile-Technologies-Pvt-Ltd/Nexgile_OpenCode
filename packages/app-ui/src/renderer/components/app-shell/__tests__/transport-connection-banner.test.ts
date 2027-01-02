@@ -140,6 +140,14 @@ describe('getTransportBannerCopy for a cloud workspace', () => {
     expect(copy.signIn).toBe(true)
   })
 
+  it('only reconnects while the cloud cannot be reached for a token: nobody has to sign in (#2305)', () => {
+    for (const status of ['failed', 'reconnecting'] as const) {
+      const copy = cloud({ status, lastError: { kind: 'network', message: 'WebSocket error during connection setup: Could not reach Nexgile Cloud at https://cloud.test.', code: 'WS_ERROR' } })
+      expect(copy.signIn).toBeUndefined()
+      expect(`${copy.title} ${copy.description}`).not.toMatch(/sign in|cloud\.test/i)
+    }
+  })
+
   it('never names a server address, a token variable or "remote"', () => {
     const states: Partial<TransportConnectionState>[] = [
       { status: 'connecting' },

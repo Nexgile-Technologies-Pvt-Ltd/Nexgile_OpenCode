@@ -34,7 +34,7 @@
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { availableParallelism, freemem, tmpdir, totalmem } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, IMAGE_GIT_HELPERS_DIR, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
@@ -514,6 +514,8 @@ const verifierCfg: RunnerConfig = session && cfg.mode === 'platform'
 let pushStatus: ((state: DiskState) => void) | null = null
 /** Sends a heartbeat at once, so the platform hears of a full or freed disk without waiting for the next beat. */
 let beatNow: (() => Promise<unknown>) | null = null
+/** Makes room when the disk runs short (`disk-room.ts`), once the engine can say who works in what. */
+let makeRoom: ((state: DiskState) => Promise<void>) | null = null
 const disk = createDiskWatch({
   dataDir: cfg.dataDir,
   ...(cfg.system ? { tmpDir: tmpdir() } : {}),
@@ -528,6 +530,7 @@ const disk = createDiskWatch({
     pushStatus?.(state)
     void beatNow?.()
   },
+  onCheck: state => void makeRoom?.(state),
 })
 disk.start()
 // A runner outside of its image shares `/tmp` with whoever works on that machine: there nothing is taken away
@@ -574,7 +577,7 @@ const [
   { installRunnerHosts },
   { ensureEngineWorkspace },
   { installRunnerCredentials },
-  { getExtraCommandEnv, getSecretCommandEnv, ruledOutSecrets, setExtraCommandEnv, setPlainCommandEnv },
+  { getExtraCommandEnv, getSecretCommandEnv, noteReplacedSecrets, ruledOutSecrets, setExtraCommandEnv, setPlainCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS, isThreadSession },
   { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, setHostFolderTrustRule, setHostTrustableRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
@@ -1163,6 +1166,10 @@ const workspaceSecrets = platformApi && session
     // WEB-16: the platform's own Google, Microsoft and Slack clients go to the engine's sign-ins, never to process.env
     // (which every agent command and MCP server inherits), at each fetch and cleared at the stop
     onPlatformEnv: env => setBuiltInOAuthClients(env),
+    onChange: (before, after) => {
+      noteReplacedSecrets(Object.entries(before).filter(([name, value]) => after[name] !== value))
+      ownSecrets?.everybodysChanged(before, after)
+    },
   })
   : null
 if (workspaceSecrets) {
@@ -1969,6 +1976,8 @@ if (platformApi && session && orgPolicyFile) {
         await sm.reinitializeAuth().catch(() => {})
         await sm.refreshDefaultSessionModels().catch(() => {})
         sm.broadcastLlmConnectionsChanged()
+        // #2305: what waited for a key or an account that somebody had to repair goes on
+        if (changed.length > 0) threadsBackground.connectionsChanged()
       })
     },
   })
@@ -2636,7 +2645,12 @@ if (github) {
   const { followRenames } = await import('./github/renamed-repositories.ts')
   void loadedChats().then(() => {
     g.onSynced(() => void followRenames(g.checkouts, {
-      threads: renamed => threadsBackground.followRenamedRepository(renamed),
+      threads: async (renamed) => {
+        const followed = await threadsBackground.followRenamedRepository(renamed)
+        // The platform tells of a merge or a review only for what it knows that a thread waits for, by the name of now
+        if (followed) beatSoon?.()
+        return followed
+      },
       chats: renamed => chats?.renameBoundPrs(renamed),
       index: codeIndex && (fullName => codeIndex!.removeFiles(fullName)),
       branch: renamed => threadsBackground.followRenamedDefaultBranch(renamed),
@@ -2651,6 +2665,27 @@ observeStartSeconds()
 void machine?.goOn()
 pushStatus = (state) => instance!.wsServer.push(STATUS_CHANGED_PUSH, { to: 'all' }, { diskFull: state.full })
 if (disk.isFull()) pushStatus(disk.state())
+if (!building && !cfg.copyOf) {
+  const [{ createDiskRoom, readRoom }, { removePackageCaches }, { removeOldRecords }, { tidyCodebaseIndexes }] = await Promise.all([import('./disk-room.ts'), import('./package-caches.ts'), import('@nexgile/shared/agent/engine-records'), import('@nexgile/shared/codebase-index')])
+  const isOwnHome = cfg.homeDir.startsWith(cfg.dataDir + sep)
+  makeRoom = createDiskRoom({
+    read: () => readRoom(cfg.dataDir),
+    steps: [
+      { name: 'index_copies', run: async () => (await tidyCodebaseIndexes()).files },
+      { name: 'thread_folders', run: threadsBackground.makeDiskRoom },
+      // Loaded again with the next install, so only once nobody can start new work. A runner outside of its image may have the home folder of its developer
+      { name: 'package_caches', run: async hasRoom => (disk.isFull() && isOwnHome ? removePackageCaches(cfg.homeDir, hasRoom) : 0) },
+      // A chat of more than a month ago goes on with what was said in it
+      { name: 'engine_records', run: async hasRoom => (disk.isFull() && isOwnHome ? removeOldRecords(hasRoom) : 0) },
+    ],
+    log: event => {
+      logEvent('runner.disk_room', { ...event }, event.failed ? 'warn' : 'info')
+      // Whether new work is taken again is known now, not at the next check
+      disk.check()
+    },
+  })
+  void makeRoom(disk.state())
+}
 
 // PLT-15's heartbeat: RUN-04's credential file key id and the answer's versions (when to fetch the secrets or the
 // data keys again), RUN-09's disk state, and RUN-08's busy and idle report, drain and switched-off features.

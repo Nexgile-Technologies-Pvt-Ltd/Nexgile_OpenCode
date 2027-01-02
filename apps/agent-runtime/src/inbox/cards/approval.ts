@@ -62,11 +62,11 @@ export async function takeBackThere(runtime: Runtime, { areaId, channel, personI
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, papers, moving, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, putsBack, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, otherDay, unfinished, papers, moving, unread, phones, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain, wanted }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], putsBack && [putsBack.at, putsBack.fields], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.filter(counts).map(({ person, answer }) => [person, answer]),
     // a card of Monday says what "tomorrow" means on Monday: on Wednesday nobody may say yes with it
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, ...(otherDay ? [otherDay] : []), unfinished, ...(papers ? [papers] : []), movedOf(moving).map(({ path, written: there, reads }) => [path, there, reads]), unread, ...(phones.length > 0 ? [phones] : []), answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ...aboutWanted(wanted),
   ])
 }
@@ -126,6 +126,13 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
   const fieldsOf = ({ in: part, source }: Pick<Change, 'in' | 'source'>): Fields => (part === 'input' ? view.inputFields : (part === 'data' && view.seen.find((one) => one.source.id === source)?.fields) || NO_FIELDS)
   const fromTo = (before: string, after: string): string => say('from_to', { before, now: after })
   const came = cameOnCard(view.cameAgain, writer)
+  const openIn = (isOfThese: (one: ApprovalView['unfinished'][number]) => boolean): string[] =>
+    view.unfinished.filter(isOfThese).map(({ path, kind, written: there, read, is, language = '', theirs = [], inField }) => {
+      const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
+      if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
+      if (kind === 'for_colleagues' && read !== null) return say(inField ? 'open_for_colleagues_field' : 'open_for_colleagues_read', { ...words, read: written(read) })
+      return say(read === null ? `open_${kind}` : kind === 'of_another' ? 'open_of_another_read' : kind === 'known' ? 'open_known_read' : kind === 'signed' ? 'open_signed_read' : 'open_salutation_read', { ...words, read: written(read ?? ''), language: writer.languageName(language || 'und'), theirs: writer.either(theirs.map((one) => writer.languageName(one))) })
+    })
   return {
     title: titleOf(view, writer),
     asked: writer.asked(view),
@@ -164,6 +171,9 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ]),
     ],
     notes: [
+      // the letter itself stands on the page: a card goes to another program
+      ...view.danger.map(({ says }) => say('danger', { says: writer.list(says.map((one) => say(`danger_${one}`))) })),
+      ...(view.danger.some(({ file }) => file !== null) ? [say('danger_in_file')] : []),
       ...(now?.kind === 'changed' ? [say('changed'), ...(now.isCut ? [say('more_changed')] : [])] : now?.kind === 'cannot_tell' ? [say(`cannot_tell_${now.why ?? 'unavailable'}`)] : []),
       ...came.notes,
       ...[...(now?.answered ?? []), ...view.answered].map(({ by, at, text }) => say(text === '' ? 'answered_hidden' : 'answered', { who: written(by ?? say('somebody')), at: writer.moment(at), text: writer.text(text) })),
@@ -171,12 +181,28 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(view.isAnswer && now !== null && now.kind !== 'cannot_tell' && now.answered === null ? [say('answered_unknown')] : []),
       ...(view.mailSender === null ? [] : [say(`mail_${view.mailSender}`)]),
       ...(view.notNow === null ? [] : [say(`not_now_${view.notNow.because}`, { place: written(view.notNow.zone.split('/').at(-1)!.replaceAll('_', ' ')), at: writer.moment(view.notNow.until) })]),
-      ...view.farAbove.map(({ what, before, highest, half, since }) => {
-        const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
-        return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
-      }),
       ...(view.readsAlike === null ? [] : [say('reads_alike', { what: writer.list([...(view.readsAlike.key === null ? [] : [writer.text(view.readsAlike.key)]), ...(view.readsAlike.amount === null ? [] : [writer.money(view.readsAlike.amount)]), writer.moment(view.readsAlike.at)]) }), ...(view.readsAlike.isDone ? [] : [say('reads_alike_open')])]),
       ...(view.putsBack === null ? [] : changedBackOnCard(view.putsBack, view.inputFields, writer)),
+      ...view.unread.map(({ path, address, near, phone }) => {
+        const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
+        if (phone !== null && phone.is !== 'nowhere') {
+          const meant = near.length === 0 || phone.is === 'other_country' ? '' : ` ${say('phone_meant', { near: writer.either(near.map((one) => written(one))) })}`
+          return say(`phone_${phone.is}`, { ...words, read: written(phone.read ?? ''), country: writer.countryName(phone.country) }) + meant
+        }
+        return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })
+      }),
+      ...view.oneOf.map((one) => severalOnCard(one, writer)),
+      ...openIn(({ kind }) => kind === 'of_another' || kind === 'for_colleagues'),
+      ...(view.promised === null ? [] : [promisedOnCard(view.promised, writer)]),
+      ...openIn(({ kind }) => kind === 'promised'),
+      ...(view.otherDay === null ? [] : [otherDayOnCard(view.otherDay, writer)]),
+      ...papersOnCard(view, writer),
+      ...movedOf(view.moving).map(({ path, written: there, says, writtenOn, meant, reads }) => {
+        const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there ?? ''), from: writer.weekday(writtenOn), on: writer.weekday(view.moving!.on) }
+        const named = (day: string): string => (says === 'week' ? say('moved_week', { from: writer.weekday(day) }) : says === 'month' ? writer.month(day) : says === 'moment' ? writer.moment(day) : writer.weekday(day))
+        if (says === 'moment' || says === 'date') return say(there === null ? 'moved_field_over' : 'moved_over', { ...words, meant: named(meant) })
+        return say(reads === null ? 'moved_either' : 'moved', { ...words, meant: named(meant), ...(reads !== null && { reads: named(reads) }) })
+      }),
       ...view.twoWays.map(({ path, kind, written: there, took, other, tells, by, writtenOn, timeZone }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
         if (kind === 'moment') return say(other === took ? 'two_whose' : 'two_moment', { ...words, zone: written(timeZone ?? ''), other: writer.onClock(other), took: writer.onClock(took) })
@@ -184,27 +210,15 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`
       }),
-      ...view.oneOf.map((one) => severalOnCard(one, writer)),
-      ...(view.promised === null ? [] : [promisedOnCard(view.promised, writer)]),
-      ...view.unfinished.map(({ path, kind, written: there, read, is, language = '', theirs = [], inField }) => {
-        const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
-        if (kind === 'sum' || kind === 'weekday') return is === null ? say(`open_${kind}_unknown`, words) : say(`open_${kind}`, { ...words, is: kind === 'sum' ? written(is) : writer.dayOfWeek(Number(is)) })
-        if (kind === 'for_colleagues' && read !== null) return say(inField ? 'open_for_colleagues_field' : 'open_for_colleagues_read', { ...words, read: written(read) })
-        return say(read === null ? `open_${kind}` : kind === 'of_another' ? 'open_of_another_read' : 'open_salutation_read', { ...words, read: written(read ?? ''), language: writer.languageName(language || 'und'), theirs: writer.either(theirs.map((one) => writer.languageName(one))) })
+      ...openIn(({ kind }) => !['of_another', 'for_colleagues', 'promised'].includes(kind)),
+      ...view.farAbove.map(({ what, before, highest, half, since }) => {
+        const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
+        return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
       }),
-      ...movedOf(view.moving).map(({ path, written: there, says, writtenOn, meant, reads }) => {
-        const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there ?? ''), from: writer.weekday(writtenOn), on: writer.weekday(view.moving!.on) }
-        const named = (day: string): string => (says === 'week' ? say('moved_week', { from: writer.weekday(day) }) : says === 'month' ? writer.month(day) : says === 'moment' ? writer.moment(day) : writer.weekday(day))
-        if (says === 'moment' || says === 'date') return say(there === null ? 'moved_field_over' : 'moved_over', { ...words, meant: named(meant) })
-        return say(reads === null ? 'moved_either' : 'moved', { ...words, meant: named(meant), ...(reads !== null && { reads: named(reads) }) })
+      ...view.phones.map(({ path, country, kind, isHome }) => {
+        const words = { field: written(nameOf(wayOf(path), view.inputFields)), country: writer.countryName(country) }
+        return `${country === null ? say('phone_unknown', words) : say(isHome ? 'phone_home' : 'phone_in', words)}${kind === null ? '' : ` ${say(`phone_kind_${kind}`)}`}`
       }),
-      ...view.unread.map(({ path, address, near }) => {
-        const words = { field: written(nameOf(wayOf(path), view.inputFields)), address: written(address) }
-        return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })
-      }),
-      ...papersOnCard(view, writer),
-      // the letter itself stands on the page: a card goes to another program
-      ...view.danger.map(({ says }) => say('danger', { says: writer.list(says.map((one) => say(`danger_${one}`))) })),
       say(view.effect),
       ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),
@@ -238,7 +252,7 @@ function changedBackOnCard({ at, fields, isTheirs, takenBack, saidNo, inTurns }:
   const say = writer.say.bind(writer)
   const value = (field: string, one: string | null): string => (one === null ? say('changed_back_nothing') : writer.line(one, insideOf(field.split('.'), inputFields)))
   const other = inTurns?.by.find(({ isSame }) => !isSame)
-  const turns = inTurns && other ? say(inTurns.times > 1 ? 'turns_often' : 'turns_once', { at: writer.moment(other.at), who: say(`turns_${other.kind}`, { title: written(other.title) }), count: writer.number(String(inTurns.times)) }) : null
+  const turns = inTurns && other ? say(inTurns.times > 1 ? 'turns_often' : 'turns_once', { at: writer.moment(other.at), who: say(other.kind === 'workflow' ? 'turns_workflow' : other.isTalk ? 'turns_talk' : other.within === null ? 'turns_agent' : 'turns_within', { title: written(other.title), within: written(other.within ?? '') }), count: writer.number(String(inTurns.times)) }) : null
   return [
     [turns ?? (takenBack ? say('changed_back_undone', { at: writer.moment(at), who: takenBack.person === null ? say('changed_back_somebody') : written(takenBack.person), undone: writer.moment(takenBack.at) }) : say('changed_back', { at: writer.moment(at) })), ...(fields.length > 0 ? [] : [say(isTheirs ? 'changed_back_theirs' : 'changed_back_list')])].join(' '),
     ...fields.map(({ field, now, wanted }) => say(wanted === null ? 'changed_back_row' : 'changed_back_will', { field: written(nameOf(field.split('.'), inputFields)), now: value(field, now), wanted: value(field, wanted) })),
@@ -254,6 +268,20 @@ function promisedOnCard({ sentences, more, isTheirs, amounts }: NonNullable<Appr
     ...(more > 0 ? [say('promised_more', { count: writer.number(String(more)) })] : []),
     ...(isTheirs && sentences.length > 0 ? [say('promised_theirs')] : []),
     say(amounts.length > 0 ? 'promised_amount' : 'promised_look', { amounts: writer.list(amounts.map(({ value, currency }) => (currency === null ? writer.number(value) : writer.money({ value, currency })))) }),
+  ].join(' ')
+}
+
+/** It rests on a text that holds on other days than the one of the order. */
+function otherDayOnCard({ says, documents, of, askedOn }: NonNullable<ApprovalView['otherDay']>, writer: CardWriter): string {
+  const say = writer.say.bind(writer)
+  const held = documents.map(({ title, from, until }) => {
+    const days = { from: from === null ? '' : writer.longDay(from), until: until === null ? '' : writer.longDay(until) }
+    return say(from === null ? 'terms_until' : until === null ? 'terms_from' : 'terms_between', { title: title === null ? say('terms_theirs') : `“${written(title)}”`, ...days })
+  })
+  return [
+    of === null ? say('terms_nobody', { day: writer.longDay(askedOn!) }) : of.day === null ? say('terms_hidden') : say(`terms_of_${of.kind}`, { day: writer.longDay(of.day) }),
+    ...held,
+    says.length === 0 ? say('terms_all') : say('terms_says', { says: writer.list(says.map((one) => `“${written(one)}”`)) }),
   ].join(' ')
 }
 

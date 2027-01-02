@@ -10,7 +10,8 @@ in the chat's title bar. They show only when the workspace's runner offers them.
   chat's folder on the runner. Commands run there, in the workspace's sandbox, with the workspace's network rules.
 - **Dev servers the agent starts** get their own tab, named "Nexgile: <command>", and the panel opens on it.
 - **After a dropped connection**, the page says it is reconnecting. Once it is back, each terminal shows the runner's copy
-  of its screen. What was printed meanwhile is there, once.
+  of its screen. What was printed meanwhile is there, once. What you typed meanwhile goes to the terminal then, each key
+  once; after more than a minute, or when the process is another one by then, it is thrown away and the page says so.
 - **Links.** Only `http:` and `https:` links open when you click them. A link to an address inside the workspace
   (`localhost`, `127.0.0.1`, `[::1]` or `0.0.0.0`, such as a dev server's) opens in the chat's Browser panel, because your
   own browser cannot reach the runner. Any other address opens in a new tab of your browser.

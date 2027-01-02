@@ -8,7 +8,8 @@
  *   because a notification can be lost.
  * - Each read asks again who the person is, what they may ask, and whether the map is switched on for them. A stream whose person lost it ends, and a new one is refused by the route.
  * - A page whose person looks at the graph hears who else does (GRF-5, graph/looking.ts), and the others hear of it until this stream ends.
- * - A stream ends with the sign-in that it was opened with.
+ * - A stream ends with the sign-in that it was opened with, and when the same page opens another one. Nobody tells the service that a line is dead: after some changes of the network the dead
+ *   ones of one page took every place of its person, and the page stood still (#2563).
  * - A page opens its stream first and reads the map when it is open: what changes from then on it is told. A stream that comes back (`Last-Event-ID`) hears `map` at once, since nobody
  *   knows what its person was allowed to see when it broke off.
  */
@@ -57,8 +58,9 @@ export class TooManyMapStreams extends ApiError {
 interface Stream {
   orgId: string
   userId: string
-  /** What the page calls it, and the sign-in that it was opened with. */
+  /** What the page calls it, which page that is, and the sign-in that it was opened with. */
   window: string | null
+  page: string | null
   sessionId: string | null
   /** Who else looks at the graph: what was told last, and which state of it that was. */
   lookers: string
@@ -127,15 +129,17 @@ export class CompanyMapStreams {
   }
 
   /** A new stream for somebody whom the route let in. */
-  async open(tx: OrgTx, { userId, isBack, window = null, sessionId = null }: { userId: string; isBack: boolean; window?: string | null; sessionId?: string | null }): Promise<ReadableStream<Uint8Array>> {
+  async open(tx: OrgTx, { userId, isBack, window = null, page = null, sessionId = null }: { userId: string; isBack: boolean; window?: string | null; page?: string | null; sessionId?: string | null }): Promise<ReadableStream<Uint8Array>> {
     if (this.closed) throw new ApiError('unavailable', 'The server is shutting down.')
     const max = this.deps.maxPerPerson ?? L.streams
     // counted before anything is waited for, so many requests at the same moment are counted too
     const set = this.byOrg.get(tx.orgId) ?? new Set<Stream>()
-    if ([...set].filter((one) => one.userId === userId).length >= max) throw new TooManyMapStreams(max)
+    const own = [...set].filter((one) => one.userId === userId)
+    const before = page === null ? [] : own.filter((one) => one.page === page)
+    if (own.length - before.length >= max) throw new TooManyMapStreams(max)
     let controller: ReadableStreamDefaultController<Uint8Array> | null = null
     const stream: Stream = {
-      orgId: tx.orgId, userId, window, sessionId, lookers: '', lookedAt: null, last: 0, told: 0, sight: '', closed: false, reading: null, again: false, timers: [],
+      orgId: tx.orgId, userId, window, page, sessionId, lookers: '', lookedAt: null, last: 0, told: 0, sight: '', closed: false, reading: null, again: false, timers: [],
       send: (text) => {
         if (stream.closed || !controller) return
         try {
@@ -156,6 +160,7 @@ export class CompanyMapStreams {
     }
     set.add(stream)
     this.byOrg.set(tx.orgId, set)
+    for (const one of before) one.end()
     try {
       await this.listen()
       const sight = await sightOf(tx, userId)

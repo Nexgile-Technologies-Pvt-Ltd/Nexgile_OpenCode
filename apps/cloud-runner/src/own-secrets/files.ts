@@ -17,7 +17,8 @@ export interface OwnValues {
   everybodys: Readonly<Record<string, string>>
 }
 
-const quoted = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`
+/** A value as a shell reads it, whatever is in it. */
+export const quoted = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`
 
 /** The names that a shell can take: the platform refuses the others when they are saved, and this is the last look before a file that a shell runs. */
 export const onlyVariables = (env: Readonly<Record<string, string>>): Record<string, string> =>

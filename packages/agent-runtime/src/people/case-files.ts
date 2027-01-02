@@ -21,6 +21,7 @@ import { allOf, type GivenBytes, isAskedFor } from '../own-process/index.ts'
 import { nameOfNumber, type OwnerOfFile, type PageOfFile, type PageWaits, papersOfPicture, papersWithPictures, picturesOn, type ReadPages, recognise, type Written } from '../recognition/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type AreaTx, asOpened, type FileRow, getFile, getQuestionFile, hasGoneOnFrom, isLocked, listCaseWithBefore, listGivenFilesOfCase, listQuestionFilesOfCase, loadFile, noteFoundInFile, PERSONAL_KINDS, type Store } from '../store/index.ts'
+import { KeptReads } from './kept-reads.ts'
 
 /** Those that are text already are read as such. For PDF and Word, the text is what the reader would have found: a PDF has no headings, only pages. */
 const AS_TOLD: Readonly<Record<Form, Form>> = { pdf: 'text', docx: 'markdown', html: 'html', markdown: 'markdown', table: 'table', text: 'text' }
@@ -89,6 +90,7 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
   private readonly parts: FileParts
   /** What was found in files, those that were asked last behind the others. Each question about a table needs it again, and a file never changes. */
   private readonly found = new Map<string, { read: Promise<TablesOfFile>; size: number }>()
+  private readonly texts = new KeptReads<ReadFile>(MOST_KEPT_TEXT)
 
   constructor(private readonly deps: { store: Store; keys: RuntimeKeys; reader?: DocumentReader; pictures?: PicturesOfCases; locked?: OpensLocked }) {
     this.reader = deps.reader ?? createDocumentReader()
@@ -174,7 +176,7 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     if (form === undefined && !isPicture) return { name, kind: 'no_text', why: isRead ? 'other_file' : 'other_kind' }
     if (told === 'nothing') return { name, kind: 'no_text', why: isPicture ? 'unclear' : form === 'pdf' ? 'scan' : 'empty' }
     const as = told && form ? AS_TOLD[form] : (form ?? 'text')
-    const read = await this.reading(areaId, found, signal, async (bytes) => withBegin(as === 'table' || as === 'markdown' || as === 'text', bytes, (begin) => this.reader.read(as, begin, signal)), noText)
+    const read = await this.reading(areaId, found, signal, async (bytes) => this.once(`${areaId}/${id}/${as}`, bytes, () => withBegin(as === 'table' || as === 'markdown' || as === 'text', bytes, (begin) => this.reader.read(as, begin, signal))), noText)
     if (read.kind === 'no_text') return { name, ...read }
     const parts = read.kind !== 'text' ? [] : told ? read.parts.map((part) => ({ ...part, place: form ? placeIn(form, part.place) : '' })) : read.parts
     return { name, ...asOfCase(read.kind === 'text' ? { ...read, parts } : read) }
@@ -301,6 +303,16 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     }
   }
 
+  /** A file never changes, but one that lies in another system can. What did not open may have found no room on the machine, so the next one tries again. */
+  private async once<R extends ReadFile>(key: string, bytes: GivenBytes, reads: () => Promise<R>): Promise<R> {
+    if (isLinked(bytes)) return reads()
+    const known = this.texts.of(key)
+    if (known) return known as R
+    const read = await reads()
+    if (read.kind === 'text' || read.why === 'scan') this.texts.keep(key, read, 1_000 + (read.kind === 'text' ? read.parts.reduce((all, { text }) => all + text.length, 0) : 0))
+    return read
+  }
+
   private async readWhole(found: FileFound, bytes: GivenBytes, owner: OwnerOfFile, readBy: ContentOf, by: Waiting | null, signal?: AbortSignal): Promise<Told> {
     const { id, name, type: said } = (found.ofRun ?? found.ofAnswer)!
     // somebody has looked into a file with which a run began. Of one with an answer, only the browser of the person has said something
@@ -314,7 +326,7 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
     }
     const reader = readerTypeOf({ type, name })
     if (reader === null) return { kind: 'no_text', why: PICTURE_TYPES.includes(mediaTypeOf(name)) ? 'damaged' : 'other_file', about: { holds: {}, noticed: [] } }
-    const whole = await withBegin(BEGINS_ARE_READ.has(reader), bytes, (begin) => this.reader.readWhole(reader, begin, signal))
+    const whole = await this.once(`${owner.areaId}/${id}/whole/${reader}`, bytes, () => withBegin(BEGINS_ARE_READ.has(reader), bytes, (begin) => this.reader.readWhole(reader, begin, signal)))
     const { scans, about, beside: _, files, papers: __, ...read } = whole
     const papers = papersWithPictures(whole)
     return papers.length === 0 ? toldOf(whole) : { ...(await this.recognised(file, papers, { read, ...(files && !scans && { files }) }, signal)), about }
@@ -344,6 +356,8 @@ export class StoredCaseFiles implements CaseFiles, ReadsGivenTables {
 /** So many tables of files can be asked in one conversation. */
 const MOST_GIVEN_TABLES = 50
 const TOO_MANY_TABLES = `At most ${MOST_GIVEN_TABLES} tables of files can be asked in one conversation, and there are as many already.`
+/** So many characters of files stay here for the next check of the same action. */
+const MOST_KEPT_TEXT = 20_000_000
 /** So many characters of tables stay here for the next question. */
 const MOST_KEPT_BYTES = 200_000_000
 

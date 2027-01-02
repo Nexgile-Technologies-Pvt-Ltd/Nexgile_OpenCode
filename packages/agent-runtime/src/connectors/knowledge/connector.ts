@@ -28,10 +28,10 @@ import { IndexAway, StoreProblem } from '../../search/stores/index.ts'
 import { type FoundDocumentRow, getBase, getBaseDocument, readDocumentParts, type Store } from '../../store/index.ts'
 import { CallFailure, outcomeOf, SIGN_IN_NEEDED } from '../failure.ts'
 import { foundOf, type ReadDocument } from '../found-documents.ts'
-import { fromIndex, notesOf } from '../from-index.ts'
+import { type AboutRow, fromIndex, heldParts, MOST_LEFT, notesOf, openingsOf } from '../from-index.ts'
 import { howItWent, isAllUnder, nothingFits } from '../how-it-went.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { operationOf, questionOf } from '../search.ts'
+import { heldOnIn, operationOf, questionOf } from '../search.ts'
 import { baseOfAccount, baseOfNumber, groupOfAccount, KNOWLEDGE, numberOfDocument } from './account.ts'
 import { factsAsked, notesOnFacts, rowsOfFacts } from './facts.ts'
 import { createGroupReader, type GroupReaderParts } from './group.ts'
@@ -102,7 +102,7 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
     const places = new Map([...known].map(([name, document]) => [document, [...new Set(answer.facts.flatMap((fact) => (fact.document?.name === name && fact.place !== '' ? [fact.place] : [])))]]))
     return {
       kind: 'done', at, version: version && `${base.id} ${version.number}`, more: answer.more, output: fitted(schema, rowsOfFacts(answer, ({ document }) => known.get(document!.name)!, schema), system),
-      documents: [...known.values()].map((document) => foundOf(document, null, [], { places })),
+      documents: [...known.values()].map((document) => foundOf(document, null, [], { places, texts: new Map() })),
       notes: [...(version ? [`Asked in version ${version.number} of ${system}.`] : []), ...notesOnFacts(answer)],
     }
   }
@@ -146,7 +146,10 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         const question = questionOf(searched, call)
         if (searchWords(question).length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = clock.now().toISOString()
-        const here = await open(call)
+        const on = heldOnIn(call.operation, call)
+        const now = await open(call)
+        // what was approved for that day counts, and not what is approved today
+        const here = on === null ? now : { ...now, day: on }
         const { base, index, version, settings, reader, day, timeZone } = here
         const system = `the knowledge base "${base.id}"`
         const nothing = `Nothing was found in ${system}.`
@@ -154,12 +157,16 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         const approved = approvedOf(here)
         const beside = await recordsBeside({ records, call, bases: [{ id: base.id, version: version?.number ?? null }], ends, signal })
         const only = conditionsOf(where, day)
-        const { answer: asked, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day, timeZone, ...own, where: only, ...(beside.only && { marks: beside.only.marks }), isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
-        const answer = asked?.begins && !isForDecision ? { ...asked, parts: asked.begins, said: [...(asked.said ?? []), ONLY_BEGINS] } : asked
+        const { answer: asked, by, limit, notDrafted } = await askBase({ search, ...(drafts && { drafts }) }, { areaId: call.areaId, base: base.id, version: version?.number ?? 0, settings, withinMs: Math.max(1, ends - performance.now()), reader, question, day: now.day, on, timeZone, ...own, where: only, ...(beside.only && { marks: beside.only.marks }), isForDecision, ...(call.from?.release !== undefined && { forRelease: call.from.release }), signal })
+        const all = asked?.begins && !isForDecision ? { ...asked, parts: asked.begins, said: [...(asked.said ?? []), ONLY_BEGINS] } : asked
+        const byDay = on === null || all === null ? null : heldParts(all.parts, on, index === null ? await openingsOf(store, call.areaId, all.parts) : new Map())
+        const answer = byDay === null || all === null ? all : { ...all, parts: byDay.parts }
         const isHeld = isForDecision && !approved
-        const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision)
-        await classes?.tookDocuments(call.areaId, index === null ? idsIn(chosen, left) : [])
-        const about = aboutOf(addressOf, call.areaId, here)
+        const { chosen, left } = isHeld ? { chosen: [], left: documentsIn(answer) } : choose(answer, limit, isForDecision, on !== null)
+        const ofOthers = byDay?.left.slice(0, MOST_LEFT) ?? []
+        await classes?.tookDocuments(call.areaId, index === null ? idsIn(chosen, [...left, ...ofOthers]) : [])
+        const openings = index === null ? await openingsOf(store, call.areaId, chosen) : new Map<string, string>()
+        const about = (row: FoundDocumentRow): AboutRow => ({ ...aboutOf(addressOf, call.areaId, here)(row), ...(openings.has(row.id) && { opening: openings.get(row.id)! }) })
         const names = await beside.of(index === null ? chosen : [])
         // there is nothing to look for again: none of it may be used
         const found = fromIndex(chosen, !isHeld && answer !== null && (answer.more || answer.parts.length > chosen.length), schema, about, names.of)
@@ -173,12 +180,12 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
             ...(answer?.said ?? []),
             ...(answer?.notAsked ?? []).map(notAsked),
             ...names.notes,
-            ...(left.length > 0 && chosen.length === 0 ? [] : isAllUnder(answer) ? [nothingFits(system, settings!.least)] : notesOf(nothing, by, answer, found)),
+            ...(left.length + ofOthers.length > 0 && chosen.length === 0 ? [] : isAllUnder(answer) ? [nothingFits(system, settings!.least)] : notesOf(nothing, by, answer, found)),
             ...whichDocuments([...(settings?.where ?? []), ...where].map(({ field }) => field), system),
             ...(chosen.length > 0 ? newerFirst([ageAsked(own.age, settings?.age ?? null)]) : []),
             ...(answer ? howItWent(answer, { least: settings?.least ?? 0, notDrafted }) : []),
           ],
-          documents: [...[...found.shown].map((one) => said(one as ReadDocument, null)), ...left.map((of) => said({ ...about(of), title: of.title, parts: [] }, why))],
+          documents: [...[...found.shown].map((one) => said(one as ReadDocument, null)), ...left.map((of) => said({ ...about(of), title: of.title, parts: [] }, why)), ...ofOthers.map((of) => said({ ...about(of), title: of.title, parts: [] }, 'not_now'))],
         }
       }, outer, signal)
     },
@@ -206,7 +213,8 @@ export function createKnowledgeConnector({ store, clock, search, outside, there 
         if (!found) return { kind: 'done' as const, at, document: null, notes: [] }
         await classes?.tookDocuments(asking.areaId, [found.row.id])
         const about = aboutOf(addressOf, asking.areaId, here)(found.row)
-        const approved = approvedOf(here)
+        // also when its last day is over: whoever searched for a day before that asks whether it held then
+        const approved = approvedOf({ ...here, day: '0001-01-01' })
         return { kind: 'done' as const, at, document: { ...foundOf({ ...about, title: found.row.title, parts: [] }, null, found.parts), ...(approved && { approved }) }, notes: about.notes }
       }, outer, signal)
     },

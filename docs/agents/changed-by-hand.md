@@ -47,7 +47,7 @@ Two requests can be one and the same, because they have the same [key](gateway.m
 
 One agent of finance sets the credit limit of a customer to EUR 10,000 in the night, because the customer orders a lot. Another one, for late payers, sets it to 5,000 in the next night. Each of them does what its package says, each action is done without an error, and the limit goes to and fro for weeks.
 
-So with each thing done the ledger also keeps which fields it has set, and whose run it was. When an action wants to set a field to what stood there before, and another agent or workflow of this area has set something else since, it is the other one that the program speaks of, and not "somebody". It does not matter whether the two use the same action, or are in the same package. They need the same connection, and a read that asks for the record at the same address.
+So with each thing done the ledger also keeps which fields it has set, and whose run it was. When an action wants to set a field to what stood there before, and another agent or workflow of this area has set something else since, it is the other one that the program speaks of, and not "somebody". It does not matter whether the two use the same action, or are in the same package. One agent that works in two workflows, or also talks with people, counts as another one in each, because there it does other work. They need the same connection, and a read that asks for the record at the same address.
 
 | How often it went to and fro in seven days | An agent | A step of a workflow |
 | --- | --- | --- |

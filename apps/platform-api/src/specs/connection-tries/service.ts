@@ -14,9 +14,9 @@ import { CONNECTION_TRY_LIMITS as L, TRY_PLACES, TRY_SWITCHES, type ConnectionNu
 import type { Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit.ts'
 import { orgIdForSlug } from '../../beta/allowlist.ts'
-import { FlagRulesSchema, type FlagRules, type PlaceRule } from '../../flags/flags.ts'
+import type { FlagRules, PlaceRule } from '../../flags/flags.ts'
 import { flagDefinition } from '../../flags/registry.ts'
-import { changeFlagIn, FlagChangeError } from '../../flags/store.ts'
+import { changeFlagIn, FlagChangeError, rulesIn } from '../../flags/store.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ConnectionCaller } from '../../knowledge/connections/service.ts'
@@ -49,7 +49,7 @@ const notTrying = () => conflict('not_trying', 'Nobody tries this connection now
 
 async function rulesOf(tx: Tx): Promise<Rules> {
   const rows = await tx.named('specs.connection_tries.rules')<{ key: string; rules: unknown }>`select key, rules from feature_flags where key = any(${SWITCHES}::text[])`
-  return new Map(rows.map((row) => [row.key, FlagRulesSchema.parse(row.rules)]))
+  return new Map(rows.map((row) => [row.key, rulesIn(row.rules)]))
 }
 
 const isOffByHand = (env: TriesEnv, rules: FlagRules | undefined): boolean => rules !== undefined && (!rules.enabled || (rules.environments !== undefined && !rules.environments.includes(env.config.env)))

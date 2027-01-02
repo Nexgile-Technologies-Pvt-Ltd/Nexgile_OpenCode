@@ -85,6 +85,9 @@ describe('what a model is told', () => {
     // each condition counts alone, and " and " inside of a text or of brackets divides nothing
     expect(text('state != "cancelled" and region != "salt and sand"', 'region != "salt and sand" and net_amount > 0', 'region != "salt and sand" and state != "cancelled"')).toContain(line("state != 'cancelled'", "region != 'salt and sand'"))
     expect(text('(net_amount > 0 and region == "DE") and state != "cancelled"', 'state != "cancelled"', 'net_amount > 0')).toContain(line("state != 'cancelled'"))
+    // what runs today is no habit of a question about last year
+    expect(text('order_day <= today()', 'order_day <= today()')).toContain(`${line('order_day <= today()')} What is held against today() there belongs only to a question about now. One about a year, a month or what somebody ever had leaves it out.`)
+    expect(text('state != "cancelled"', 'state != "cancelled"')).not.toContain('belongs only to a question about now')
     // one number alone, a choice, and what the smaller part of them says hold for nobody else
     for (const wheres of [['state != "cancelled"'], ['state != "cancelled"', undefined], ['state == "open" or net_amount > 0', 'state == "open" or net_amount > 0'], ['state != "cancelled"', 'state != "cancelled"', undefined, undefined, undefined]]) expect(text(...wheres)).not.toContain('What counts here')
   })

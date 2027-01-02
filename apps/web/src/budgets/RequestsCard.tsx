@@ -14,6 +14,7 @@ import { ProblemNotice } from '../settings/components/ProblemNotice'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
+import { useBeside } from '../settings/components/use-beside'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
 import { useToldApartInOrg } from '../settings/told-apart-in-org'
@@ -29,7 +30,7 @@ const SEARCH_FROM = 8
 
 
 /** `whenSome`: nothing is shown while nobody asks, on a page that is about something else. `onOpened`: how many wait, once, when they are first read. */
-export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: { orgId: string; whenSome?: boolean; onAnswered?(): void; onOpened?(waiting: number): void }) {
+export function RequestsCard({ orgId, whenSome = false, onOpened }: { orgId: string; whenSome?: boolean; onOpened?(waiting: number): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
@@ -41,6 +42,7 @@ export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: 
   )
   const head = useSaidBeside(snapshot)
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
+  const tellOthers = useBeside(`budgets:${orgId}`, () => void list.refresh())
   const isOpened = useRef(false)
   useEffect(() => {
     if (!head || isOpened.current) return
@@ -54,7 +56,7 @@ export function RequestsCard({ orgId, whenSome = false, onAnswered, onOpened }: 
   if (whenSome && search === '' && snapshot.items.length === 0) return null
   const done = () => {
     void list.refresh()
-    onAnswered?.()
+    tellOthers()
   }
   return (
     <section id="budget-requests" aria-labelledby={id} className={`${BOX} flex flex-col gap-3 text-label-sm`} data-budget-requests={head?.waiting ?? ''}>

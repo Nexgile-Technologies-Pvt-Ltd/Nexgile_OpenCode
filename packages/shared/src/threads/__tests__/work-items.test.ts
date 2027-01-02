@@ -26,6 +26,7 @@ import {
   workItemThreadChangeKey,
   workItemThreadTask,
   workItemThreadTitle,
+  waitReasonOf,
   type WorkItemThreadInput,
 } from '../work-items.ts'
 
@@ -474,6 +475,9 @@ describe('workItemThreadChange (step 3: what the runner tells the platform)', ()
     expect(unpaid.summary).not.toContain(key)
     expect(waiting('provider_limit', 'Too many requests')).toMatchObject({ state: 'working', stopReason: 'ai_limit', summary: 'Too many requests' })
     expect(waiting('failed')).not.toHaveProperty('summary')
+    // #2305: a provider that is away, and an account that somebody has to repair, are no limit, however long they last
+    const reasonOf = (trouble?: 'limit' | 'away' | 'account') => waitReasonOf({ kind: 'provider_limit', trouble })
+    expect([reasonOf(), reasonOf('limit'), reasonOf('away'), reasonOf('account')]).toEqual(['ai_limit', 'ai_limit', 'ai_failed', 'ai_failed'])
     // that it waits, and that it goes on, are changes of their own; another try of the same is none
     const works = workItemThreadChange({ ...base, sessionId: 's1', running: true, lastReport: report } as never, at)!
     expect(works).not.toHaveProperty('stopReason')

@@ -6,6 +6,7 @@
 import type { PromiseKind } from '@nexgile/agent-spec/promises'
 import type { WantedKind } from '@nexgile/agent-spec/set-days'
 import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
+import { type LetterFile, letterFile, letterFileOf, type RawLetterFile } from './letter-files.ts'
 
 export const PROMISE_STATES = ['open', 'kept', 'none', 'elsewhere'] as const
 export type PromiseState = (typeof PROMISE_STATES)[number]
@@ -48,10 +49,12 @@ export interface PromiseRow {
   decidedAt: Date | null
   /** In whose name its run worked. Null: nobody's. */
   forPerson: string | null
+  /** Of a day that a letter sets: the attached file in which the letter stands. Null: the words of the mail or the form itself say it. */
+  file: LetterFile | null
 }
-interface Raw extends Omit<PromiseRow, 'done'> { doneAction: string | null; doneRun: string | null; doneAt: Date | null }
+interface Raw extends Omit<PromiseRow, 'done' | 'file'>, RawLetterFile { doneAction: string | null; doneRun: string | null; doneAt: Date | null }
 
-const rowOf = ({ doneAction, doneRun, doneAt, said, ...row }: Raw): PromiseRow => ({ ...row, said: said && new Uint8Array(said), done: doneAction === null ? null : { action: doneAction, runId: doneRun!, at: doneAt! } })
+const rowOf = ({ doneAction, doneRun, doneAt, said, inFile, fileName, ...row }: Raw): PromiseRow => ({ ...row, file: letterFile({ inFile, fileName }), said: said && new Uint8Array(said), done: doneAction === null ? null : { action: doneAction, runId: doneRun!, at: doneAt! } })
 
 type Part = ReturnType<ReturnType<typeof partOf>>
 /** Of an action with this id: it happened, or may have. What failed did not, unless somebody has seen that it did. */
@@ -86,7 +89,7 @@ const columns = (tx: AreaTx): Part => partOf(tx)`
   (select a.action from action_attempts a where a.area_id = p.area_id and a.id = p.attempt_id) as action, d.action as "doneAction", d.run_id as "doneRun", coalesce(d.ended_at, d.sent_at, d.claimed_at) as "doneAt",
   (select w.id from runs w where w.area_id = p.area_id and w.case_id = p.case_id and w.ended_at is null order by w.created_at desc, w.id desc limit 1) as "openRun",
   case when p.state = 'open' then ${waitsFor(tx)} end as "waitsFor",
-  p.said, p.state, p.decided_by as "decidedBy", p.decided_at as "decidedAt", (select s.for_person from starts s where s.area_id = p.area_id and s.run_id = p.run_id) as "forPerson"`
+  p.said, p.state, p.decided_by as "decidedBy", p.decided_at as "decidedAt", (select s.for_person from starts s where s.area_id = p.area_id and s.run_id = p.run_id) as "forPerson", ${letterFileOf(tx, 'p')}`
 const withDone = (tx: AreaTx): Part => partOf(tx)`promises p left join action_attempts d on d.area_id = p.area_id and d.id = p.planned_by and ${isDone(tx)}`
 
 export interface NewPromise extends Pick<PromiseRow, 'id' | 'madeAt' | 'dueOn' | 'saysDay' | 'caseId' | 'runId'> {
@@ -114,7 +117,7 @@ export async function addPromise(tx: AreaTx, { id, what, madeAt, dueOn, saysDay,
     returning id`).length > 0
 }
 
-export type NewWanted = Pick<NewPromise, 'id' | 'madeAt' | 'dueOn' | 'caseId' | 'runId' | 'prints' | 'said'> & Pick<PromiseRow, 'what' | 'isLast'> & { inTalk?: boolean }
+export type NewWanted = Pick<NewPromise, 'id' | 'madeAt' | 'dueOn' | 'caseId' | 'runId' | 'prints' | 'said'> & Pick<PromiseRow, 'what' | 'isLast'> & { inTalk?: boolean; /** The number of the file in which the letter stands. */ file?: string | undefined }
 /** Before the first `addWanted` of a transaction: two agents that read the same letter at the same moment note its day once. The run first, as whoever lets a second letter join it does. */
 export async function holdWanted(tx: AreaTx, runId: string): Promise<void> {
   await sqlOf(tx)`select 1 from runs where area_id = ${tx.area} and id = ${runId} for key share`
@@ -124,10 +127,10 @@ export async function holdWanted(tx: AreaTx, runId: string): Promise<void> {
  * The day that a letter sets us. A letter that is read again says nothing new, whatever a person has said about it, and the newest letter of a case says until
  * when. False: nobody has to hear of it.
  */
-export async function addWanted(tx: AreaTx, { id, what, madeAt, dueOn, isLast, inTalk = false, caseId, runId, prints, said }: NewWanted, { countsTests = false }: { countsTests?: boolean } = {}): Promise<boolean> {
+export async function addWanted(tx: AreaTx, { id, what, madeAt, dueOn, isLast, inTalk = false, caseId, runId, prints, said, file = null }: Omit<NewWanted, 'file'> & { file?: string | null | undefined }, { countsTests = false }: { countsTests?: boolean } = {}): Promise<boolean> {
   const added = (await sqlOf(tx)`
-    insert into promises (area_id, id, from_them, what, made_at, due_on, says_day, in_talk, is_last, case_id, run_id, package, workflow, prints, said)
-    select r.area_id, ${id}::uuid, true, ${what}, ${madeAt}, ${dueOn}::text::date, true, ${inTalk}, ${isLast}, ${caseId}, r.id, r.package, r.workflow, ${listOf(tx, prints)}, ${said}
+    insert into promises (area_id, id, from_them, what, made_at, due_on, says_day, in_talk, is_last, case_id, run_id, package, workflow, prints, said, in_file)
+    select r.area_id, ${id}::uuid, true, ${what}, ${madeAt}, ${dueOn}::text::date, true, ${inTalk}, ${isLast}, ${caseId}, r.id, r.package, r.workflow, ${listOf(tx, prints)}, ${said}, ${file}
     from runs r where r.area_id = ${tx.area} and r.id = ${runId} and (not r.is_test or ${countsTests})
       and not exists (select 1 from promises e where e.area_id = r.area_id and e.package = r.package and e.workflow = r.workflow and e.what = ${what} and e.from_them and e.state = 'elsewhere')
       and not exists (select 1 from promises p where p.area_id = r.area_id and p.from_them and p.due_on = ${dueOn}::text::date and p.what = ${what} and (p.case_id = ${caseId} or p.prints && ${listOf(tx, prints)}))
@@ -143,7 +146,11 @@ export async function answerWanted(tx: AreaTx, { caseId, runId, putOffUntil, at 
 }
 
 /** A day by which somebody outside wants something, in the matter of a run. */
-export interface WantedOfRun extends Pick<PromiseRow, 'what' | 'dueOn' | 'inTalk' | 'isLast'> { runId: string }
+export interface WantedOfRun extends Pick<PromiseRow, 'what' | 'dueOn' | 'inTalk' | 'isLast'> {
+  runId: string
+  /** The number of the attached file in which the letter stands. Null: the mail or the form itself says it. */
+  inFile: string | null
+}
 /** Whoever has said it themselves knows it. */
 const isNews = (tx: AreaTx, personId: string): Part => partOf(tx)`not (p.in_talk and exists (select 1 from conversations c where c.area_id = ${tx.area} and c.case_id = p.case_id and c.person_id = ${personId}))`
 /** The open runs for which somebody waits outside, with the nearest day of each, for this person. */
@@ -154,7 +161,7 @@ export const wantedRuns = (tx: AreaTx, personId: string): Part => partOf(tx)`
 export async function listWantedOfRuns(tx: AreaTx, runIds: readonly string[], personId: string): Promise<WantedOfRun[]> {
   if (runIds.length === 0) return []
   return all(await sqlOf(tx)`
-    select distinct on (r.id) r.id as "runId", p.what, to_char(p.due_on, 'YYYY-MM-DD') as "dueOn", p.in_talk as "inTalk", p.is_last as "isLast" from runs r join promises p on p.area_id = r.area_id and p.case_id = r.case_id
+    select distinct on (r.id) r.id as "runId", p.what, to_char(p.due_on, 'YYYY-MM-DD') as "dueOn", p.in_talk as "inTalk", p.is_last as "isLast", p.in_file as "inFile" from runs r join promises p on p.area_id = r.area_id and p.case_id = r.case_id
     where r.area_id = ${tx.area} and r.id = any (${listOf(tx, runIds)}) and p.state = 'open' and p.from_them and ${isMade(tx)} and not ${isDone(tx)} and ${isNews(tx, personId)} order by r.id, p.due_on, p.id`)
 }
 

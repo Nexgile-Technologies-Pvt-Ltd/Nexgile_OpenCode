@@ -13,17 +13,18 @@ function InlineContent({ content }: { content: Inline[] }) {
   return (
     <>
       {content.map((part, index) => {
+        const inside = 'parts' in part && part.parts ? <InlineContent content={part.parts} /> : part.text
         switch (part.type) {
           case 'strong':
-            return <strong key={index} className="font-semibold">{part.text}</strong>
+            return <strong key={index} className="font-semibold">{inside}</strong>
           case 'code':
             return <code key={index} className="rounded bg-foreground/5 px-1 font-mono text-[0.9em]">{part.text}</code>
           case 'link':
-            if (!isSafeHref(part.href)) return <Fragment key={index}>{part.text}</Fragment>
+            if (!isSafeHref(part.href)) return <Fragment key={index}>{inside}</Fragment>
             return /^https:/i.test(part.href) ? (
-              <a key={index} href={part.href} target="_blank" rel="noopener noreferrer" className={LINK}>{part.text}</a>
+              <a key={index} href={part.href} target="_blank" rel="noopener noreferrer" className={LINK}>{inside}</a>
             ) : (
-              <a key={index} href={part.href} className={LINK}>{part.text}</a>
+              <a key={index} href={part.href} className={LINK}>{inside}</a>
             )
           default:
             return <Fragment key={index}>{part.text}</Fragment>

@@ -17,6 +17,7 @@ import { openSources, type Viewer } from '../access.ts'
 import type { Reader } from '../across/source.ts'
 import { seenEntry } from '../counting.ts'
 import { nameOf } from '../needs.ts'
+import { daysFor } from '../numbers/days.ts'
 import { askNumber, NoNumber, type NumberEnv, type NumberPlace, numberStatement, type NumberTexts, placeOfNumber, type ReadNumber, readNumber, type WrittenNumber } from '../numbers/value.ts'
 import { MapRefused } from '../service.ts'
 import { readHead } from '../store.ts'
@@ -53,7 +54,7 @@ async function textsFor(tx: OrgTx, viewer: Viewer, id: string, of: CompanyMapVal
     const written = await seenEntry(tx, viewer, object)
     return written && written.state !== 'outdated' ? written.content : null
   }
-  return { number, object: await named(number?.object) }
+  return { number, object: await named(number?.object), days: await daysFor(tx, open, number, { version, isWritten: 'revision' in of }) }
 }
 
 /** Over the rows of one object it is counted in the table there, and over things it is asked of all their sources. */

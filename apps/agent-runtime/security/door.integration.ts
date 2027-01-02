@@ -17,7 +17,7 @@ import { AREA_FEATURES } from '../src/features.ts'
 import type { Program } from '../src/program.ts'
 import { ROUTES } from '../src/routes/index.ts'
 
-setDefaultTimeout(60_000)
+setDefaultTimeout(240_000)
 
 const EXAMPLE = join(import.meta.dir, '../../../packages/agent-runtime/examples/refund-clerk')
 const files = new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))]))

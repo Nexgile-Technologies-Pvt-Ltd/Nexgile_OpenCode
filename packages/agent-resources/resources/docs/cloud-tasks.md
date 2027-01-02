@@ -73,6 +73,12 @@ and reach the thread.
 
 The thread's branch and pull request stay on GitHub even if the workspace is deleted.
 
+**After the merge** the thread is resolved. Write to it again when you want more: it is open again, brings the newest main branch into its
+own, and its new work goes into a second pull request. A pull request that is merged takes no more commits. The same happens when
+somebody merges while the thread still works: it stays open until its turn is over, and what came after the merge gets a pull request of
+its own. When you **closed** a pull request without merging it, the thread opens no other one by itself. Ask it for one, or press
+**Create PR** on its card.
+
 ## What is different in Cloud
 
 - **The work goes on without you.** Closing the tab stops nothing. A workspace with work in progress does not stop for

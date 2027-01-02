@@ -65,6 +65,7 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
   const { orgId, slug, personal } = useCurrentOrg()
   const [dialog, setDialog] = useState<'change' | 'join' | 'takeOut' | CompanySourceWay | null>(null)
   const [done, setDone] = useState<{ words: string; key: string | null } | null>(null)
+  const [closings, setClosings] = useState(0)
   const params = { orgId, source: sourceKey }
   const read = useAnswer(`${orgId}|${sourceKey}`, async (signal) => {
     try {
@@ -144,8 +145,8 @@ export function OneSource({ sourceKey, onOff }: { sourceKey: string; onOff(): vo
           <p className="pt-2 text-label-sm text-secondary">{t('companyMap.sources.rowsStay')}</p>
         </section>
       </div>
-      {manage && isInCowork(source) && <Suspense fallback={<div data-answer-waits="" />}><SourceRows source={source} /></Suspense>}
-      <TablesCard source={source} />
+      {manage && isInCowork(source) && <Suspense fallback={<div data-answer-waits="" />}><SourceRows source={source} onChanged={() => setClosings((n) => n + 1)} /></Suspense>}
+      <TablesCard source={source} closings={closings} />
       {dialog === 'change' && <ChangeDialog source={source} onClose={close} onSave={save} />}
       {dialog === 'join' && (
         <JoinDialog

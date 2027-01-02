@@ -17,7 +17,7 @@ import { NoSuchPage } from '../shell/NoSuchPage.tsx'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { LISTS, listsPath, TABLE } from '../start-lists/paths.ts'
 import { areaPath } from '../state/address.ts'
-import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
+import { type Shown, useAnswer, useConsole, useNow, usePlace, useTexts } from '../state/console.tsx'
 import { FIELD } from '../ui/field.ts'
 import { Link, LinkButton } from '../ui/Link.tsx'
 import { ListField, ListForm, useIsLong } from '../ui/ListForm.tsx'
@@ -32,6 +32,8 @@ import { isHere, seesAllRuns, type AreaOfMe, type ConsolePageProps } from './ind
 const BY_HAND = { path: 'starts/by-hand', load: async () => (await withLateTexts(import('../starts/pages/StartByHand.tsx'), 'files', 'files.password', 'inbox.field', 'runs.budget', 'sending', 'starts', 'starts.form', 'starts.refused', 'unsure')).StartByHand }
 const CHOICES = { path: 'starts/choices', load: async () => (await withLateTexts(import('../choices/pages/BesideStart.tsx'), 'alerts', 'changes', 'choices', 'connect.kind', 'setting')).ChoicesBesideStart }
 const CLOCK = { path: 'starts/clock', load: async () => (await withLateTexts(import('../schedules/pages/ByClock.tsx'), 'chosen', 'runs.budget', 'runs.list', 'schedules', 'schedules.call', 'schedules.calls', 'starts', 'starts.form', 'starts.refused', 'tries', 'tries.why')).ByClock }
+/** What waits because one sender has sent so much. Most areas have none of it. */
+const FROM_ONE = { path: 'starts/from-one', load: async () => (await withLateTexts(import('../starts/pages/FromOne.tsx'), 'files', 'inbox.files', 'inbox.values', 'runs.brought', 'starts.sender')).FromOne }
 const OF_TABLE = { path: 'starts/table', load: async () => (await withLateTexts(import('../start-lists/OfTable.tsx'), 'inbox.field', 'lists', 'runs.budget', 'starts', 'starts.form', 'starts.refused', 'unsure')).OfTable }
 const ALL_LISTS = { path: 'starts/lists', load: async () => (await withLateTexts(import('../start-lists/StartLists.tsx'), 'lists')).StartLists }
 const ONE_LIST = { path: 'starts/list', load: async () => (await withLateTexts(import('../start-lists/StartListPage.tsx'), 'inbox.field', 'lists', 'starts', 'starts.refused')).StartListPage }
@@ -53,7 +55,7 @@ const hasWords = ({ workflow, workflowTitle, package: from, name, title, app }: 
 
 /** What each page has. `all`: the area has one page for them, as before it looked after any of them. */
 const KINDS = { all: null, hand: ['manual'], clock: ['schedule'], systems: ['api', 'app', 'event'], others: ['api', 'app'] } as const satisfies Record<string, ReadonlyArray<Start['kind']> | null>
-type Shown = keyof typeof KINDS
+type Kinds = keyof typeof KINDS
 
 export function Starts({ area, me, rest }: ConsolePageProps) {
   const [id, part] = rest
@@ -83,7 +85,7 @@ export function Starts({ area, me, rest }: ConsolePageProps) {
     const shown = id ?? 'hand'
     const own = { area, me, tabs: <StartTabs area={area} shown={shown} /> }
     if (shown === 'clock' && hasClock) return <OpenPage page={CLOCK} key={area.id} {...own} />
-    if (shown === 'systems' && hasAddresses) return <OpenPage page={SYSTEMS} key={area.id} {...own} others={<OtherWays area={area} />} />
+    if (shown === 'systems' && hasAddresses) return <OpenPage page={SYSTEMS} key={area.id} {...own} tabs={<>{own.tabs}<HeldEvents area={area} /></>} others={<OtherWays area={area} />} />
     return <StartsList key={shown} area={area} shown={shown} />
   }
   const tables = !area.roles.some((role) => SEE_CHOICES.includes(role)) ? undefined : ({ package: from, connections }: Answer<'starts.form'>, refresh: () => void) => <OpenPage page={CHOICES} area={area} me={me} from={from} connections={connections} refresh={refresh} />
@@ -96,7 +98,7 @@ function StartTabs({ area, shown }: { area: AreaOfMe; shown: (typeof TABS)[numbe
   return <Tabs label={t('starts.tabs')} tabs={TABS.map(([id, path]) => ({ to: areaPath(area.id, 'starts', ...path), name: t(`starts.tab.${id}`), isShown: id === shown }))} />
 }
 
-function StartsList({ area, shown }: Pick<ConsolePageProps, 'area'> & { shown: Exclude<Shown, 'others'> }) {
+function StartsList({ area, shown }: Pick<ConsolePageProps, 'area'> & { shown: Exclude<Kinds, 'others'> }) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
@@ -128,7 +130,7 @@ function StartsList({ area, shown }: Pick<ConsolePageProps, 'area'> & { shown: E
           </ListForm>
         )}
         {found.length === 0 && <Notice>{nothing}</Notice>}
-        <ByWorkflow area={area} starts={found} />
+        <ByWorkflow area={area} starts={found} known={known} />
       </KnownPart>
     </Page>
   )
@@ -140,19 +142,38 @@ function OtherWays({ area }: Pick<ConsolePageProps, 'area'>): ReactNode {
   const { address } = useConsole()
   usePlace()
   const search = address.query().get('search')?.trim() ?? ''
-  const { data } = useAnswer('starts.list', { params: { area: area.id } })
-  const found = data?.starts.filter((start) => (KINDS.others as readonly string[]).includes(start.kind) && hasWords(start, search)) ?? []
+  const known = useAnswer('starts.list', { params: { area: area.id } })
+  const found = known.data?.starts.filter((start) => (KINDS.others as readonly string[]).includes(start.kind) && hasWords(start, search)) ?? []
   return found.length > 0 && (
     <section aria-labelledby="other-ways" className="border-t pt-4">
       <h2 id="other-ways" className="mb-3 text-title">
         {t('addresses.others')}
       </h2>
-      <ByWorkflow area={area} starts={found} level={3} />
+      <ByWorkflow area={area} starts={found} known={known} level={3} />
     </section>
   )
 }
 
-function ByWorkflow({ area, starts, level = 2 }: Pick<ConsolePageProps, 'area'> & { starts: readonly Start[]; level?: 2 | 3 }) {
+type KnownStarts = Shown<Answer<'starts.list'>>
+
+/** What waits at this start because one sender has sent so much. */
+const Held = ({ area, start: { id, held }, known }: Pick<ConsolePageProps, 'area'> & { start: Start; known: KnownStarts }): ReactNode =>
+  held.length > 0 && <OpenPage page={FROM_ONE} isQuiet area={area.id} id={id} held={held} mayDecide={area.roles.includes('operator')} at={known.at} refresh={() => void known.refresh()} />
+
+/** The same above the addresses for events, whose list knows nothing of it. */
+function HeldEvents({ area }: Pick<ConsolePageProps, 'area'>): ReactNode {
+  const known = useAnswer('starts.list', { params: { area: area.id } })
+  return known.data?.starts.filter(({ kind, held }) => kind === 'event' && held.length > 0).map((start) => (
+    <section key={start.id} aria-labelledby={`held-${start.id}`} className="mb-4 max-w-3xl">
+      <h2 id={`held-${start.id}`} className="text-label-lg font-semibold break-words">
+        {visible(start.title ?? start.name)}
+      </h2>
+      <Held area={area} start={start} known={known} />
+    </section>
+  ))
+}
+
+function ByWorkflow({ area, starts, known, level = 2 }: Pick<ConsolePageProps, 'area'> & { starts: readonly Start[]; known: KnownStarts; level?: 2 | 3 }) {
   const { t } = useTexts()
   const Heading = `h${level}` as const
   return [...Map.groupBy(starts, (start) => `${start.package}.${start.workflow}`)].map(([id, starts]) => (
@@ -169,7 +190,7 @@ function ByWorkflow({ area, starts, level = 2 }: Pick<ConsolePageProps, 'area'> 
       </div>
       <ul className="divide-y divide-subtle rounded-lg border bg-paper">
         {starts.map((start) => (
-          <OneStart key={start.id} start={start} form={start.isForYou ? areaPath(area.id, 'starts', start.id) : null} seesAll={seesAllRuns(area.roles)} level={level} />
+          <OneStart key={start.id} start={start} form={start.isForYou ? areaPath(area.id, 'starts', start.id) : null} seesAll={seesAllRuns(area.roles)} level={level} held={<Held area={area} start={start} known={known} />} />
         ))}
       </ul>
     </section>
@@ -180,14 +201,14 @@ function ByWorkflow({ area, starts, level = 2 }: Pick<ConsolePageProps, 'area'> 
 const MAY_START = ['operator', 'builder'] as const
 
 /** `form`: the page where this person starts it. */
-function OneStart({ start: { name, title, kind, openTo, limit, line, app, event, schedule }, form, seesAll, level }: { start: Start; form: string | null; seesAll: boolean; /** Of the heading above it. */ level: 2 | 3 }) {
+function OneStart({ start: { name, title, kind, openTo, limit, line, app, event, schedule, thanks }, form, seesAll, level, held }: { start: Start; form: string | null; seesAll: boolean; /** Of the heading above it. */ level: 2 | 3; held: ReactNode }) {
   const Heading = level === 2 ? 'h3' : 'h4'
   const texts = useTexts()
   const { t, language } = texts
   const anyOf = (roles: readonly string[]): string => new Intl.ListFormat(language, { type: 'disjunction' }).format([...new Set(roles)].map((role) => roleName(texts, role)))
   /** Somebody sees it who may not start it, such as an approver. */
   const isForOthers = kind === 'manual' && form === null
-  const limits = [limit.atOnce !== null && t('starts.atOnce', { count: limit.atOnce }), limit.perHour !== null && t('starts.perHour', { count: limit.perHour })].filter((text) => text !== false)
+  const limits = [limit.atOnce !== null && t('starts.atOnce', { count: limit.atOnce }), limit.perHour !== null && t('starts.perHour', { count: limit.perHour }), limit.perSender !== null && t('starts.perSender', { count: limit.perSender })].filter((text) => text !== false)
   return (
     <li className="px-4 py-3">
       <Heading className="font-medium break-words">{title ?? name}</Heading>
@@ -210,7 +231,13 @@ function OneStart({ start: { name, title, kind, openTo, limit, line, app, event,
         </div>
       )}
       {limits.length > 0 && <p className="text-label text-secondary">{t('starts.limit', { limits: limits.join(', ') })}</p>}
+      {thanks && (
+        <p data-only-thanks={thanks.letters} className="text-label text-secondary">
+          {thanks.lastAt === null ? t('starts.thanks.none') : t('starts.thanks.some', { count: thanks.letters, at: momentIn(language, Date.parse(thanks.lastAt)) })}
+        </p>
+      )}
       {line && <p className="text-label font-medium">{t('starts.waiting', { count: line.waiting, at: momentIn(language, Date.parse(line.since)) })}</p>}
+      {held}
       {form && (
         <LinkButton to={form} className="mt-2" aria-label={t('starts.start.of', { title: visible(title ?? name) })}>
           {t('starts.start')}

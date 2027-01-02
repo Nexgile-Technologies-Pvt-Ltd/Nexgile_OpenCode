@@ -18,10 +18,10 @@ import type { DocumentSearch, FoundPart } from '../../search/index.ts'
 import { basesOfGroup, type FoundDocumentRow, getChoosing, USUAL_CHOOSING } from '../../store/index.ts'
 import { CallFailure } from '../failure.ts'
 import { foundOf, type ReadDocument } from '../found-documents.ts'
-import { type AboutRow, fromIndex, notesOf, whyOnlyWords } from '../from-index.ts'
+import { type AboutRow, fromIndex, heldParts, MOST_LEFT, notesOf, openingsOf, whyOnlyWords } from '../from-index.ts'
 import { howItWent, inFirstOrder, nothingFits, WHY_NO_MODEL } from '../how-it-went.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { operationOf, questionOf } from '../search.ts'
+import { heldOnIn, operationOf, questionOf } from '../search.ts'
 import { baseOfNumber } from './account.ts'
 import { aboutOf, type AddressOf, approvedOf, notAsked, type Open, openBases, type OpenParts, whyNotApproved } from './open.ts'
 import { ONLY_BEGINS, recordsBeside } from './records.ts'
@@ -56,10 +56,13 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     const at = parts.clock.now().toISOString()
 
     let choosing = USUAL_CHOOSING
-    const all = await openBases(parts, call, async (tx) => {
+    const on = heldOnIn(call.operation, call)
+    const now = await openBases(parts, call, async (tx) => {
       choosing = await getChoosing(tx)
       return await basesOfGroup(tx, group)
     }, `There is no knowledge base ${'label' in group ? `with the label "${group.label}"` : 'of this connection'} in this area in which this work may search.`)
+    // what was approved for that day counts, and not what is approved today
+    const all = on === null ? now : now.map((one) => ({ ...one, day: on }))
     // one without a document would only take the place of another one
     const open = new Map(all.flatMap((one) => (one.version || one.index ? [[one.base.id, one] as const] : [])))
     const { day, timeZone } = all[0]!
@@ -69,7 +72,7 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     const only = conditionsOf(where, day)
     const among = beside.only === null ? [...open.values()] : [...open.values()].filter(({ base }) => beside.only!.bases.includes(base.id))
     const answer = await askGroup(asks, {
-      areaId: call.areaId, choosing, question, day, timeZone, ...own, where: only, ...(beside.only && { marks: beside.only.marks }), isForDecision, withinMs: Math.max(1, ends - performance.now()), signal, ...(call.from?.release !== undefined && { forRelease: call.from.release }),
+      areaId: call.areaId, choosing, question, day: now[0]!.day, on, timeZone, ...own, where: only, ...(beside.only && { marks: beside.only.marks }), isForDecision, withinMs: Math.max(1, ends - performance.now()), signal, ...(call.from?.release !== undefined && { forRelease: call.from.release }),
       bases: among.map(({ base: { id, title, about, examples }, version, settings, reader }) => ({ id, title, about, examples, version: version?.number ?? 0, settings, reader })),
     })
     if (answer.asked.every(({ trouble }) => trouble !== null)) throw answer.asked.find(({ trouble }) => trouble?.error)?.trouble!.error ?? new CallFailure('not_known', 'timeout', `The search in ${SYSTEM} took too long.`)
@@ -80,18 +83,25 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     const seen = [...answer.parts, ...begins].map((part): FoundPart => ({ ...part, of: rowIn(part.base, part.of), alsoIn: [...part.alsoIn.map((row) => rowIn(part.base, row)), ...part.alsoInBases.map(({ base, of }) => rowIn(base, of))] }))
     const isHeld = (row: FoundDocumentRow): boolean => isForDecision && !approvedOf(open.get(baseOfRow(row))!)
     // a text that stands in two bases, and that the owner of one of them has approved, is approved
-    const usable = seen.flatMap((part): FoundPart[] => {
+    const approved = seen.flatMap((part): FoundPart[] => {
       const [of, ...alsoIn] = [part.of, ...part.alsoIn].filter((row) => !isHeld(row))
       return of ? [{ ...part, of, alsoIn, document: of.id }] : []
     })
-    const { chosen, left } = choose({ parts: usable }, answer.limit, isForDecision)
+    const isHere = (row: FoundDocumentRow): boolean => open.get(baseOfRow(row))!.index === null
+    const plainRow = (row: FoundDocumentRow): FoundDocumentRow => ({ ...row, id: row.id.slice(row.id.indexOf('/') + 1) })
+    const openingsIn = (all: readonly FoundPart[]) => openingsOf(parts.store, call.areaId, all.map(({ of, alsoIn }) => [of, ...alsoIn].filter(isHere).map(plainRow)).flatMap(([of, ...alsoIn]) => (of ? [{ of, alsoIn }] : [])))
+    const byDay = on === null ? null : heldParts(approved, on, new Map([...(await openingsIn(approved))].flatMap(([id, text]) => [...open.keys()].map((base) => [`${base}/${id}`, text] as const))))
+    const usable = byDay?.parts ?? approved
+    const ofOthers = byDay?.left.slice(0, MOST_LEFT) ?? []
+    const { chosen, left } = choose({ parts: usable }, answer.limit, isForDecision, on !== null)
     const held = isForDecision ? documentsIn({ parts: seen }).filter(isHeld) : []
     // what an index of the company has found says its class in its text
-    const ofBases = idsIn(chosen, [...left, ...held]).filter((id) => open.get(id.slice(0, id.indexOf('/')))!.index === null).map((id) => id.slice(id.indexOf('/') + 1))
+    const ofBases = idsIn(chosen, [...left, ...held, ...ofOthers]).filter((id) => open.get(id.slice(0, id.indexOf('/')))!.index === null).map((id) => id.slice(id.indexOf('/') + 1))
     await classes?.tookDocuments(call.areaId, ofBases)
+    const openings = await openingsIn(chosen)
     const about = (row: FoundDocumentRow): AboutRow => {
-      const one = open.get(baseOfRow(row))!
-      return { ...aboutOf(addressOf, call.areaId, one)(row), base: one.base.title }
+      const [one, opening] = [open.get(baseOfRow(row))!, isHere(row) ? openings.get(plainRow(row).id) : undefined]
+      return { ...aboutOf(addressOf, call.areaId, one)(row), base: one.base.title, ...(opening !== undefined && { opening }) }
     }
     const names = await beside.of(chosen.filter(({ of }) => open.get(baseOfRow(of))!.index === null).map((part) => ({ ...part, of: { ...part.of, id: part.of.id.slice(part.of.id.indexOf('/') + 1) } })))
     const found = fromIndex(chosen, usable.length > 0 && (answer.more || usable.length > chosen.length), schema, about, names.of && (({ of, ...part }) => names.of!({ ...part, of: { ...of, id: of.id.slice(of.id.indexOf('/') + 1) } })))
@@ -103,8 +113,8 @@ export function createGroupReader({ search, drafts, group: { chooser, again, slo
     const named = (row: FoundDocumentRow): ReadDocument => ({ ...about(row), title: row.title, parts: [] })
     return {
       kind: 'done', at, version: versionsSaid(answer, open), output: fitted(schema, found.output, SYSTEM), more: found.more,
-      notes: notesOn(answer, open, { found, isSilent: chosen.length === 0 && held.length + left.length > 0, conditions: where.map(({ field }) => field), age: own.age, records: [...names.notes, ...(begins.length > 0 ? [ONLY_BEGINS] : [])] }),
-      documents: [...[...found.shown].map((one) => said(one as ReadDocument, null)), ...left.map((row) => said(named(row), 'no_room')), ...held.map((row) => said(named(row), whyNotApproved(open.get(baseOfRow(row))!), false))],
+      notes: notesOn(answer, open, { found, isSilent: chosen.length === 0 && held.length + left.length + ofOthers.length > 0, conditions: where.map(({ field }) => field), age: own.age, records: [...names.notes, ...(begins.length > 0 ? [ONLY_BEGINS] : [])] }),
+      documents: [...[...found.shown].map((one) => said(one as ReadDocument, null)), ...left.map((row) => said(named(row), 'no_room')), ...held.map((row) => said(named(row), whyNotApproved(open.get(baseOfRow(row))!), false)), ...ofOthers.map((row) => said(named(row), 'not_now', false))],
     }
   }
 }
@@ -153,7 +163,7 @@ function notesOn({ chosen, asked, alike, notSorted }: GroupAnswer, open: Readonl
     ...(inTrouble.length > 0 ? [`${namesOf(inTrouble.map(({ base }) => base))} gave no answer${inTrouble.some(({ trouble }) => trouble!.why === 'late') ? ' in time' : ''}, so something can be missing. Say so.`] : []),
     ...there.flatMap(({ got }) => [...(got!.answer?.said ?? []), ...(got!.answer?.notAsked ?? []).map(notAsked)]),
     ...records,
-    ...(isSilent ? [] : isEmpty && under ? [nothingFits(SYSTEM, null)] : isEmpty ? notesOf(`Nothing was found in ${SYSTEM}.`, first?.by ?? 'words', first?.answer ?? null, { ...found, more: false, output: [], places: new Map() }) : [
+    ...(isSilent ? [] : isEmpty && under ? [nothingFits(SYSTEM, null)] : isEmpty ? notesOf(`Nothing was found in ${SYSTEM}.`, first?.by ?? 'words', first?.answer ?? null, { ...found, more: false, output: [], places: new Map(), texts: new Map() }) : [
       ...found.notes,
       ...(onlyWords.length > 0 ? [`In ${namesOf(onlyWords.map(({ base }) => base))} only words were compared this time, not meanings. What says the same in other words can be missing.`] : []),
     ]),

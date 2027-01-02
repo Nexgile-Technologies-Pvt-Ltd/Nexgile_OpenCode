@@ -50,6 +50,8 @@ import {
   watchedPrTargets,
   type BaseFailures,
   type ThreadPrTarget,
+  isPassingFailure,
+  MERGE_TRIES_MS,
   prBehindRepairMessage,
   prChecksMessage,
   prConflictRepairMessage,
@@ -63,6 +65,7 @@ import {
   type PrView,
   type PrWatchEntry,
 } from '@nexgile/shared/threads/pr-watch'
+import { endedRequest, forgetEnded, laterWork, noteEnded, noteOfEnd } from '@nexgile/shared/threads/ended-requests'
 import { prBaseBranch, requestHostOf, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadAfterRename, withRenamedPage, type RenamedRepository } from '@nexgile/shared/threads/renamed-repository'
@@ -83,6 +86,8 @@ const CODE_LIKE_PUBLIC = 'some of its new lines are like public code, and your o
 const CODE_NOT_COMPARED = 'its new lines were not compared with public code yet, and your organisation wants that first'
 /** PRQ-10: how long the checks of a commit that the app pushed may take to begin. */
 const CHECKS_BEGIN_WITHIN_MS = 10 * 60_000
+/** How often a merged PR is looked at again whose host does not say what came after it. */
+const END_TRIES = 20
 /** Keys kept per PR. */
 const SEEN_MAX = 1_000
 const DAY_MS = 24 * 60 * 60_000
@@ -118,10 +123,12 @@ export interface PrWatcherHost {
   notifyFromApp?(workspaceId: string, projectId: string, threadId: string, text: string): boolean
   /** Looks for the PR of a thread whose lookup after its report did not come to its end. */
   lookUpPr?(workspaceId: string, projectId: string, threadId: string): Promise<void>
+  /** What an idle thread has that its merged PR lacks. `unknown`: its host did not say now. */
+  lookForLater?(workspaceId: string, projectId: string, threadId: string, target: ThreadPrTarget): Promise<'pushed' | 'here' | 'unknown' | undefined>
   /** PRQ-10: brings the stacks of a workstream up to date after what was read. Absent: nobody does, and a part of a stack is like any other, but that it never merges by itself before the one below. */
   keepStacks?: { isOn(): boolean; now(workspaceId: string, project: LoadedProject): Promise<void> }
-  /** The thread's PR was merged or closed: a Merge it grant for it ends. */
-  endMergeGrant?(thread: ThreadRecord): void
+  /** The thread's PR was merged or closed: a Merge it grant for it ends. True when there was one. */
+  endMergeGrant?(thread: ThreadRecord): boolean | void
   changed(workspaceId: string, projectId: string): void
   log?: { info(message: string): void; warn(message: string): void }
   now?(): Date
@@ -282,6 +289,7 @@ export class ThreadPrWatcher {
       return next
     }, (entry) => {
       if (on) entry.seen = entry.seen.filter(key => !key.startsWith('merge-failed:'))
+      delete entry.mergeTriedSince
     })
     if (on) void this.poll(workspaceId, this.host.resolve(workspaceId, projectIdOrSlug).config.id, threadId)
     return saved
@@ -358,8 +366,8 @@ export class ThreadPrWatcher {
       for (const target of targetsOf(thread)) {
         const entry = file.threads[target.key]
         // One the thread's own report read as merged or closed first (it merged it itself, on Merge it):
-        // its end is still to be said here, once, and a merged one still resolves the thread.
-        if (!open.has(target.key) && (entry ? entry.ended : only === undefined)) continue
+        // its end is still to be said here, once, and a merged one still resolves the thread. Asked for by its name it is read, as it may be open again.
+        if (!open.has(target.key) && only === undefined && (!entry || entry.ended)) continue
         if (only === undefined && !force && !isPrDue(entry, now.getTime(), every)) continue
         // Read again: a PR read just before may have resolved it or changed what its others wait for.
         const fresh = readThreadsIndex(root, config.slug).threads.find(th => th.id === thread.id)
@@ -415,23 +423,45 @@ export class ThreadPrWatcher {
       const summary = summarizePr(view, pr, at)
 
       if (summary.state === 'merged' || summary.state === 'closed') {
-        if (!target.folder) this.host.endMergeGrant?.(thread)
-        const saved = this.save(workspaceId, project, thread.id, target, summary)
+        // It merged it itself then, as the person asked with Merge it
+        const isItsOwn = !target.folder && this.host.endMergeGrant?.(thread) === true
+        const saved = this.save(workspaceId, project, thread.id, target, summary) ?? thread
+        const ended = { ...entry, ended: true as const }
+        // The same news a second time, or late: the thread may be open again by now, with other work
+        if (endedRequest(saved, pr.url)?.said === summary.state) return ended
+        const note = (change: Parameters<typeof noteEnded>[2]) => this.noteEnd(project, thread.id, pr.url, change)
+        // While it works it stays open: after its turn the runner looks whether there is work that the request lacks (`afterEnds`)
+        const isWorking = !!saved.running && !saved.stack
         if (summary.state === 'merged') {
+          // What its last turn pushed after the merge is in no PR: looked for before anything is said
+          const later = isWorking ? undefined : await this.host.lookForLater?.(workspaceId, projectId, thread.id, target)
+          const tries = (entry.endTries ?? 0) + 1
+          if (later === 'unknown' && tries < END_TRIES) return { ...entry, endTries: tries }
           // Resolved once every one of its PRs is merged; until then the others are still watched.
-          if (!saved || allThreadPrsDone(saved)) {
+          const isLast = allThreadPrsDone(saved)
+          if (isLast && isWorking && isItsOwn) {
+            note({ resolves: true })
+            return ended
+          }
+          note({ said: 'merged', ...(isLast && isWorking ? { resolves: true as const } : {}) })
+          if (!isLast) {
+            say('merged_waiting')
+          } else if (isWorking || later || laterWork(saved)) {
+            say('merged_goes_on')
+          } else {
             await this.host.resolveThread(workspaceId, projectId, thread.id)
             say('merged')
-          } else {
-            say('merged_waiting')
           }
         } else {
+          note({ said: 'closed' })
           say('closed')
         }
-        return { ...entry, ended: true }
+        if (isWorking && !endedRequest(saved, pr.url)?.told && this.host.notifyFromApp?.(workspaceId, projectId, thread.id, noteOfEnd(project.config, saved, summary, { isWorking }))) note({ told: true })
+        return ended
       }
       // Open again on its host: its next end is news
       delete entry.ended
+      if (endedRequest(thread, pr.url)) this.noteEnd(project, thread.id, pr.url, undefined)
       // once for each PR, the first time that it is seen; one that a person changes later stays as they wrote it
       const tries = entry.templateTries
       if (tries !== undefined) {
@@ -532,13 +562,14 @@ export class ThreadPrWatcher {
           say('merge_failed', { detail: entry.codeHeld })
           seen.add(`code-wait:${head}`)
         }
-      } else if (mergeWhenReadyOn && await this.mergeWhenReady(saved, target, cwd, view, summary, entry, seen, say, project)) {
+      } else if (mergeWhenReadyOn && await this.mergeWhenReady(saved, target, cwd, view, summary, entry, seen, say, project, now)) {
         // Read again at the next tick: the merge resolves the thread. Of a stack at once: the next part goes on from there.
         delete entry.polledAt
         if (saved.stack) void this.poll(workspaceId, projectId, thread.id)
       } else {
         const ready = readyKey(view, summary)
-        if (ready && !seen.has(ready)) {
+        // while it is still to be merged by itself, nobody has to merge it
+        if (ready && !seen.has(ready) && !(mergeWhenReadyOn && entry.mergeTriedSince)) {
           say('ready', summary.checks === 'none' ? { detail: PR_READY_NO_CHECKS } : {})
           seen.add(ready)
         }
@@ -579,6 +610,7 @@ export class ThreadPrWatcher {
     seen: Set<string>,
     say: (news: ThreadPrNews, extra?: { method?: ThreadMergeMethod; detail?: string }) => void,
     project: LoadedProject,
+    now: Date,
   ): Promise<boolean> {
     if (!readyToMerge(view, summary)) return false
     const head = view.headRefOid!
@@ -610,10 +642,17 @@ export class ThreadPrWatcher {
       await this.github.prMerge(cwd, target.pr, { method, head, ...(thread.pr?.mergeWhenReadyBy ? { for: [thread.pr.mergeWhenReadyBy] } : {}) })
     } catch (error) {
       this.host.log?.warn(`[threads] ${project.config.slug}: Merge when ready, #${target.pr.number}: ${errorText(error)}`)
+      // The host has no time now, or is not there: the next reads try again, and nobody has to do anything
+      if (isPassingFailure(error)) {
+        if (entry.mergeTriedSince?.head !== head) entry.mergeTriedSince = { head, at: now.toISOString() }
+        if (now.getTime() - Date.parse(entry.mergeTriedSince.at) < MERGE_TRIES_MS) return false
+      }
+      delete entry.mergeTriedSince
       seen.add(failed)
       say('merge_failed', { detail: whyNotMerged(errorText(error)) })
       return false
     }
+    delete entry.mergeTriedSince
     seen.add(asked).add(readyKey(view, summary)!)
     say('merged_when_ready', { method })
     this.host.log?.info(`[threads] ${project.config.slug}: Merge when ready merged #${target.pr.number} (${method})`)
@@ -671,6 +710,16 @@ export class ThreadPrWatcher {
    * The PR as read, on the thread's record (its own `pr`, or its other repository's), the person's
    * switches kept, when it is still that PR. Returns the thread as saved.
    */
+  /** Keeps on the thread what is known of the end of one of its PRs; `undefined`: it is open again. */
+  private noteEnd(project: LoadedProject, threadId: string, url: string, change: Parameters<typeof noteEnded>[2] | undefined): void {
+    updateThreads(project.workspaceRootPath, project.config.slug, threads => {
+      const th = threads.find(one => one.id === threadId)
+      if (!th) return
+      if (change) noteEnded(th, url, change)
+      else forgetEnded(th, url)
+    })
+  }
+
   private save(workspaceId: string, project: LoadedProject, threadId: string, target: ThreadPrTarget, summary: ThreadPr): ThreadRecord | undefined {
     let changed = false
     let saved: ThreadRecord | undefined

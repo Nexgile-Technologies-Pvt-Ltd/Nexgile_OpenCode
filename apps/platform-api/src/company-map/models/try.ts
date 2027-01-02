@@ -9,6 +9,7 @@ import { describedFrom } from '@nexgile/agent-ontology/from-models'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { exactOf } from '@nexgile/agent-ontology/questions'
 import { checkNumber } from '@nexgile/agent-spec/meanings'
+import type { SaidDays } from '@nexgile/agent-spec/working-days'
 import type { PackageNumber } from '@nexgile/agent-spec/schema'
 import { COMPANY_MODEL_LIMITS as L, DATA_LIMITS, type CompanyModelNotTried, type CompanyMapNoValue, type CompanyModelTried, type DataReason } from '@nexgile/platform-client'
 import { memberAllows } from '../../authz/policy.ts'
@@ -20,6 +21,7 @@ import { connectionFor, tablesCalled, type ConnectionRow } from '../../data-conn
 import { askerOf, openSources } from '../access.ts'
 import { lookAt, recordResults } from '../checks.ts'
 import { isGroup } from '../needs.ts'
+import { daysFor } from '../numbers/days.ts'
 import { NoNumber } from '../numbers/value.ts'
 import type { Decider, MapEnv } from '../service.ts'
 import { ofCowork } from '../sources/contents.ts'
@@ -46,6 +48,8 @@ interface Ready {
   connection: ConnectionRow
   table: TableDescription
   closed: ReadonlySet<string>
+  /** What the map says of working days, for a number that counts them. */
+  days: readonly SaidDays[]
   /** Each person gets only their own rows of it (ACR-5), so the value is this person's. */
   ownRows: boolean
 }
@@ -79,7 +83,7 @@ async function readyFor(env: DataEnv, tx: OrgTx, act: Decider, number: MapRow): 
     const [row] = await tablesCalled(tx, connection.id, place, 1)
     if (!row) throw new NotTried('no_table')
     const table = describedFrom(ofCowork(row, asker), connection.system)
-    return { number, object: overRows(object.entry.content, table), connection, table, closed: new Set(Object.keys(row.hidden)), ownRows: row.state === 'own_rows' }
+    return { number, object: overRows(object.entry.content, table), connection, table, closed: new Set(Object.keys(row.hidden)), ownRows: row.state === 'own_rows', days: await daysFor(tx, open, number.entry.content, { isWritten: true }) }
   }
   throw new NotTried(why)
 }
@@ -105,7 +109,7 @@ interface Outcome {
 }
 
 async function workOut(env: DataEnv, orgId: string, act: Decider, ready: Ready, signal: AbortSignal): Promise<Outcome> {
-  const { number: { entry: { content } }, object, connection, table, ownRows } = ready
+  const { number: { entry: { content } }, object, connection, table, ownRows, days } = ready
   const closed = closedIn(ready)
   if (closed.length > 0) throw new NotTried('closed', closed.map((name) => `"${name}"`).join(', '))
   const marked = withPersonalMarks(new Map([[object.id, object]]), [], () => table).get(object.id)!
@@ -120,7 +124,7 @@ async function workOut(env: DataEnv, orgId: string, act: Decider, ready: Ready, 
     const [row] = answer.rows
     return { row: row && Object.fromEntries(answer.columns.map(({ name }, at) => [name, row[at]])) }
   }
-  const { results, numbers } = await checkNumberEntry(content, { object, personal, table, zone: clockOf(connection) ?? 'UTC', rows: numberThrough(connection.system, once) as Parameters<typeof checkNumberEntry>[1]['rows'] }, new Date(env.now()).toISOString().slice(0, 10), false)
+  const { results, numbers } = await checkNumberEntry(content, { object, personal, table, days, zone: clockOf(connection) ?? 'UTC', rows: numberThrough(connection.system, once) as Parameters<typeof checkNumberEntry>[1]['rows'] }, new Date(env.now()).toISOString().slice(0, 10), false)
   const [formula] = results
   if (formula!.outcome !== 'passed') return { why: 'cannot', note: formula!.note ?? null, value: null, ownRows, results }
   // a sum over the rows of a few people says something about them

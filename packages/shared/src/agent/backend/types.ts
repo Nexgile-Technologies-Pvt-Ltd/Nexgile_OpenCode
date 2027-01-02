@@ -298,7 +298,7 @@ export interface CoreBackendConfig {
    */
   onBranchForkInvalidated?: () => void;
 
-  /** Callback to get recent messages for recovery context */
+  /** What was said in the chat before the message that is being sent, for a chat whose engine lost its record (`recoveryContextOf`) */
   getRecoveryMessages?: () => RecoveryMessage[];
 
   /**

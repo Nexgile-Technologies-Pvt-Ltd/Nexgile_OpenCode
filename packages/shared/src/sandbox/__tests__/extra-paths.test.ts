@@ -14,7 +14,7 @@ import { detectSandboxBackend } from '../backends.ts'
 import { canHidePath, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv, type SessionSandboxOptions } from '../session-sandbox.ts'
 import { SESSION_GIT_ENV, sessionGitName } from '../session-git.ts'
 import { SESSION_IDENTITY_ENV, sessionIdentityFolder } from '../session-identity.ts'
-import { OWN_SECRETS_FILES, OWN_SECRETS_ROOT_ENV, ownSecretsFolder, ownSecretsGrant } from '../session-secrets.ts'
+import { changedSecretsFolder, OWN_SECRETS_FILES, OWN_SECRETS_ROOT_ENV, ownSecretsFolder, ownSecretsGrant } from '../session-secrets.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 
 describe('sandboxExtrasFromEnv', () => {
@@ -230,6 +230,33 @@ linux('the runner\'s files in the sandbox (bubblewrap)', () => {
       if (before === undefined) delete process.env[SESSION_IDENTITY_ENV]
       else process.env[SESSION_IDENTITY_ENV] = before
       rmSync(cloudDir, { recursive: true })
+    }
+  })
+
+  it("a command reads what changed of the workspace's secrets for its own chat, also in the middle of it, and cannot change it (LST, #2305)", async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })
+    const ownDir = join(runDir, 'own')
+    const change = (id: string, value: string) => writeFileSync(join(changedSecretsFolder(ownDir, id), OWN_SECRETS_FILES.shell), `export DEPLOY_TOKEN='${value}'\n`)
+    for (const id of ['chat', 'others']) mkdirSync(changedSecretsFolder(ownDir, id), { recursive: true })
+    change('others', 'of others')
+    const before = process.env[OWN_SECRETS_ROOT_ENV]
+    process.env[OWN_SECRETS_ROOT_ENV] = ownDir
+    const sandboxOf = (sessionId: string, more: Partial<SessionSandboxOptions> = { ownSecretsOf: () => sessionId }) => new SessionSandbox({ sessionId, homeDir: join(root, 'data', 'home'), configDir: join(root, 'data', 'config'), loadSettings: () => settings, extraBinds: () => [], extraHiddenPaths: hiddenPaths, ...more })
+    const look = `. "$NEXGILE_CHANGED_SECRETS/env.sh" 2>/dev/null; echo "token=[$DEPLOY_TOKEN] all=[$(find ${ownDir} -type f 2>/dev/null | wc -l)]"`
+    const chat = sandboxOf('chat')
+    try {
+      expect((await sh(chat, look)).out).toContain('token=[] all=[0]')
+      const running = sh(chat, `touch "$PWD/has-begun"; for i in $(seq 200); do [ -e "$NEXGILE_CHANGED_SECRETS/env.sh" ] && break; sleep 0.05; done; ${look}; (echo x >> "$NEXGILE_CHANGED_SECRETS/env.sh") 2>/dev/null && echo changed || echo unchanged`)
+      while (!existsSync(join(cwd, 'has-begun'))) await Bun.sleep(20)
+      change('chat', 'of chat')
+      const { out } = await running
+      for (const line of ['token=[of chat] all=[1]', 'unchanged']) expect(out).toContain(line)
+      for (const sandbox of [sandboxOf('nobody'), sandboxOf('chat', {})]) expect((await sh(sandbox, look)).out).toContain('token=[] all=[0]')
+    } finally {
+      if (before === undefined) delete process.env[OWN_SECRETS_ROOT_ENV]
+      else process.env[OWN_SECRETS_ROOT_ENV] = before
+      rmSync(ownDir, { recursive: true })
+      rmSync(join(cwd, 'has-begun'), { force: true })
     }
   })
 

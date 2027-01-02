@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import WebSocket from 'ws'
 import { CodedError, encodedBytes, PROTOCOL_VERSION, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
 import { WsRpcClient } from '../client'
+import { PlaceError } from '../../handlers/rpc/files-place'
 import { codedErrorData, WsRpcServer } from '../server'
 
 const TOKEN = 'test-token-with-enough-entropy-to-pass'
@@ -109,6 +110,11 @@ describe('a refusal\'s facts for the caller (WEB-09: an export\'s size and limit
     expect((await call('test:coded')).error).toEqual({ code: 'TRANSFER_TOO_LARGE', message: 'too large', data: { size: 20_000_000, limit: 11_744_051 } })
     expect((await call('test:plain')).error).toEqual({ code: 'TRANSFER_TOO_LARGE', message: 'plain' })
     expect((await call('test:none')).error).toEqual({ code: 'TRANSFER_TOO_LARGE', message: 'no facts' })
+  })
+
+  it('so does that of a kind with a name of its own: why a folder takes no file (SHW-8)', async () => {
+    const { call } = await startAndConnect({ 'test:place': () => { throw new PlaceError('closed_folder', 'Files are not added to this folder') } })
+    expect((await call('test:place')).error).toEqual({ code: 'HANDLER_ERROR', message: 'Files are not added to this folder', data: { reason: 'closed_folder' } })
   })
 
   it('codedErrorData keeps only flat strings, finite numbers and booleans', () => {

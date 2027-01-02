@@ -97,6 +97,9 @@ export type SpecsProjectEvent = z.infer<typeof SpecsProjectEvent>
 export const SPECS_EVENT_CROWD = 5
 /** The longest time before its stream that a page may name as the moment when it began to read (`readMs`). */
 export const SPECS_EVENTS_READ_MS_MAX = 60_000
+
+/** The sign of life of a project's event stream: at once, and every 25 seconds. In an answer that is no stream (`once`) it says that this was all. */
+export const SPECS_STREAM_ALIVE_EVENT = 'alive'
 /** At most this many open event streams per person and project (on one instance). */
 export const SPECS_EVENT_STREAMS_PER_PROJECT = 5
 
@@ -142,8 +145,10 @@ export const SPECS_COLLAB_ROUTES = {
      * `lastEventId`: where to resume when the `Last-Event-ID` header cannot be sent (a new EventSource after an error). `role`: the
      * role that the page knows its person has; when it is another one by now, the stream begins with a `member.changed` about them.
      * `readMs`: so many milliseconds ago the page began to read what it shows; a new stream begins with what changed since then.
+     * `window`: the open page. It has one stream of the project: a new one ends the one before, whose connection may have died without a word.
+     * `once`: no stream, only what changed in the last `readMs` milliseconds and after `lastEventId`, and then the end. For a page that no stream reaches.
      */
-    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,18}$/).optional(), role: SpecsRoleSchema.optional(), readMs: z.coerce.number().int().min(0).max(SPECS_EVENTS_READ_MS_MAX).optional() }),
+    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,18}$/).optional(), role: SpecsRoleSchema.optional(), readMs: z.coerce.number().int().min(0).max(SPECS_EVENTS_READ_MS_MAX).optional(), window: Id.optional(), once: z.literal('true').optional() }),
     response: { kind: 'sse' },
     auth: 'session',
     scope: 'org',

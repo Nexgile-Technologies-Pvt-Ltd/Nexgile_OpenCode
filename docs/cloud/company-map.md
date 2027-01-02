@@ -101,7 +101,7 @@ Two writes at the same moment: each change names the `revision` that it is about
 
 ## Limits
 
-At most 20,000 entries in a map, 4 MB for one entry, 50 entries in one decision, and 10 open pages for each person. The list answers in under 0.1 seconds with 10,000 entries and in under 0.2 seconds with 20,000 (measured on 2027-01-01). All of them stand in [limits](limits.md).
+At most 20,000 entries in a map, 4 MB for one entry, 50 entries in one decision, and 10 open pages for each person. A page whose network went away takes the place of its own earlier connection and no second one; a page that gets no connection, or that sits behind something which holds it back, reads the map again every half minute while somebody looks at it. The list answers in under 0.1 seconds with 10,000 entries and in under 0.2 seconds with 20,000 (measured on 2027-01-01). All of them stand in [limits](limits.md).
 
 ## For developers
 

@@ -4,19 +4,25 @@
  */
 
 import { inHex, viewOf } from './bytes.ts'
+import { fileInObject } from './ole-object.ts'
+import { OF_PICTURE } from './picture-names.ts'
+import { isEmptyText, pageOfRich } from './rich-text-body.ts'
+import type { PlacedFile } from './rich-text-words.ts'
 
 export interface WinmailFile {
   name: string
   contentType: string | null
   bytes: Uint8Array
+  /** The number by which its page names a picture (`Content-ID`). */
+  id: string | null
+  /** Outlook does not show it among the files. */
+  isHidden: boolean
 }
 export interface Winmail {
   text: string | null
-  html: Uint8Array | null
-  /** It has a text in Outlook's own format only, which nothing here reads. */
+  html: string | null
+  /** It has a text in Outlook's own format only, and that one is damaged. */
   isTextUnseen: boolean
-  /** The code page of its texts. */
-  page: number
   files: WinmailFile[]
 }
 
@@ -25,29 +31,39 @@ const SIGNATURE = 0x223e9f78
 const [PROPERTIES, CODE_PAGE, PLAIN_BODY] = [0x00069003, 0x00069007, 0x0002800c]
 const [FILE_BEGINS, FILE_TITLE, FILE_DATA, FILE_PROPERTIES] = [0x00069002, 0x00018010, 0x0006800f, 0x00069005]
 /** Properties by their number (MS-OXPROPS). */
-const [BODY, BODY_RICH, BODY_HTML, DISPLAY_NAME, DATA, FILE_NAME, LONG_NAME, MIME, IS_HIDDEN] = [0x1000, 0x1009, 0x1013, 0x3001, 0x3701, 0x3704, 0x3707, 0x370e, 0x7ffe]
+const [BODY, BODY_RICH, BODY_HTML, DISPLAY_NAME, DATA, FILE_NAME, LONG_NAME, MIME, NUMBER, IS_HIDDEN] = [0x1000, 0x1009, 0x1013, 0x3001, 0x3701, 0x3704, 0x3707, 0x370e, 0x3712, 0x7ffe]
 const [STRING, UNICODE, OBJECT, BINARY, MANY] = [0x1e, 0x1f, 0x0d, 0x102, 0x1000]
 /** How many bytes a value of each type has. */
 const SIZES: Readonly<Record<number, number>> = { 0x01: 0, 0x02: 2, 0x03: 4, 0x04: 4, 0x05: 8, 0x06: 8, 0x07: 8, 0x0a: 4, 0x0b: 2, 0x14: 8, 0x40: 8, 0x48: 16 }
 /** Another message as a file: it is a `winmail.dat` of its own, behind these 16 bytes. */
 const IS_MESSAGE = '0703020000000000c000000000000046'
 
+/** An object of another program: a container, behind as many bytes. */
+const IS_OBJECT = '0b00000000000000c000000000000046'
+
 /** What the sender has on the computer, where nothing says it. */
 const DEFAULT_PAGE = 1252
 
+/** A file that stands nowhere in the text. */
+const NOWHERE = 0xffffffff
+
 interface HeldFile {
   title: string
+  /** Before which sign of the text it stands. */
+  place: number
   data: Uint8Array | null
   properties: Map<number, string | Uint8Array>
 }
 
 /** Null: these bytes are no such file, or a damaged one. `textIn`: a text in a code page of Windows. */
-export function openWinmail(bytes: Uint8Array, textIn: (bytes: Uint8Array, page: number) => string): Winmail | null {
+export async function openWinmail(bytes: Uint8Array, textIn: (bytes: Uint8Array, page: number) => string): Promise<Winmail | null> {
   const view = viewOf(bytes)
   if (bytes.length < 6 || view.getUint32(0, true) !== SIGNATURE) return null
-  const out: Winmail = { text: null, html: null, isTextUnseen: false, page: DEFAULT_PAGE, files: [] }
-  const plain = (from: Uint8Array): string => withoutEnd(textIn(from, out.page))
+  const out: Winmail = { text: null, html: null, isTextUnseen: false, files: [] }
+  let page = DEFAULT_PAGE
+  const plain = (from: Uint8Array): string => withoutEnd(textIn(from, page))
   const files: HeldFile[] = []
+  let rich: Uint8Array | null = null
   try {
     for (let at = 6; at + 9 <= bytes.length; ) {
       const id = view.getUint32(at + 1, true)
@@ -55,15 +71,15 @@ export function openWinmail(bytes: Uint8Array, textIn: (bytes: Uint8Array, page:
       const value = bytes.subarray(at + 9, at + 9 + size)
       const file = files.at(-1)
       if (value.length < size) throw new RangeError('cut off')
-      if (id === CODE_PAGE && size >= 4) out.page = view.getUint32(at + 9, true)
+      if (id === CODE_PAGE && size >= 4) page = view.getUint32(at + 9, true)
       else if (id === PLAIN_BODY) out.text = plain(value)
       else if (id === PROPERTIES) {
         const properties = propertiesIn(value, plain)
-        const [text, html] = [properties.get(BODY), properties.get(BODY_HTML)]
+        const [text, html, packed] = [BODY, BODY_HTML, BODY_RICH].map((name) => properties.get(name))
         if (typeof text === 'string') out.text = text
-        out.isTextUnseen = properties.has(BODY_RICH) && !out.text && html === undefined
-        if (html !== undefined) out.html = typeof html === 'string' ? new TextEncoder().encode(html) : html
-      } else if (id === FILE_BEGINS) files.push({ title: '', data: null, properties: new Map() })
+        if (html !== undefined) out.html = typeof html === 'string' ? html : textIn(html, page)
+        if (packed instanceof Uint8Array) rich = packed
+      } else if (id === FILE_BEGINS) files.push({ title: '', place: size >= 6 ? view.getUint32(at + 11, true) : NOWHERE, data: null, properties: new Map() })
       else if (id === FILE_TITLE && file) file.title = plain(value)
       else if (id === FILE_DATA && file) file.data = value
       else if (id === FILE_PROPERTIES && file) file.properties = propertiesIn(value, plain)
@@ -71,17 +87,32 @@ export function openWinmail(bytes: Uint8Array, textIn: (bytes: Uint8Array, page:
     }
   } catch {
     // what came before the damage is there
-    if (files.length === 0 && out.text === null && out.html === null) return null
+    if (files.length === 0 && out.text === null && out.html === null && rich === null) return null
   }
   const text = (value: string | Uint8Array | undefined): string => (typeof value === 'string' ? value : '')
-  for (const { title, data, properties } of files) {
-    if (properties.has(IS_HIDDEN)) continue
+  const placed: Array<PlacedFile & { place: number }> = []
+  for (const { title, place, data, properties } of files) {
     const own = properties.get(DATA)
+    if (own instanceof Uint8Array && inHex(own.subarray(0, 16)) === IS_OBJECT) {
+      const { shown, ...object } = await fileInObject(title || text(properties.get(DISPLAY_NAME)) || 'Object', own.slice(16))
+      const id = `object-${out.files.length}`
+      const isShown = object.contentType?.startsWith('image/') === true
+      out.files.push({ ...object, id: isShown ? id : null, isHidden: false })
+      if (place !== NOWHERE) placed.push({ name: object.name, ...(isShown ? { address: `cid:${id}`, shown } : {}), place })
+      continue
+    }
     const isMessage = own instanceof Uint8Array && inHex(own.subarray(0, 16)) === IS_MESSAGE
-    const name = text(properties.get(LONG_NAME)) || text(properties.get(FILE_NAME)) || title || text(properties.get(DISPLAY_NAME))
+    const said = text(properties.get(LONG_NAME)) || text(properties.get(FILE_NAME)) || title || text(properties.get(DISPLAY_NAME))
+    const name = isMessage && !/\.msg$/i.test(said) ? `${said || 'Message'}.msg` : said
     // nothing here reads a message in this form, so it has a name and no bytes
-    if (isMessage) out.files.push({ name: /\.msg$/i.test(name) ? name : `${name || 'Message'}.msg`, contentType: null, bytes: new Uint8Array() })
-    else out.files.push({ name, contentType: text(properties.get(MIME)) || null, bytes: (data ?? (own instanceof Uint8Array ? own : new Uint8Array())).slice() })
+    const seen = { id: text(properties.get(NUMBER)) || null, isHidden: properties.has(IS_HIDDEN) }
+    if (isMessage) out.files.push({ ...seen, name, contentType: null, bytes: new Uint8Array() })
+    else out.files.push({ ...seen, name, contentType: text(properties.get(MIME)) || null, bytes: (data ?? (own instanceof Uint8Array ? own : new Uint8Array())).slice() })
+    if (place !== NOWHERE) placed.push({ name, isPicture: !isMessage && OF_PICTURE.test(name), place })
+  }
+  if (rich && out.html === null) {
+    out.html = pageOfRich({ packed: rich, text: out.text, files: placed.sort((a, b) => a.place - b.place) })
+    out.isTextUnseen = out.html === null && isEmptyText(out.text)
   }
   return out
 }

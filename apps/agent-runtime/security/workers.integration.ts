@@ -68,7 +68,8 @@ test('P5 the key of a worker opens no other door: every other route refuses it, 
     tried++
   }
   expect(tried).toBeGreaterThan(50)
-}, 60_000)
+  // more than 500 routes, one after the other
+}, 240_000)
 
 test('P5 the ticket of another worker is worth nothing: not with another key of the same connection, not from another area, and not when it is changed', async () => {
   const id = await ask()

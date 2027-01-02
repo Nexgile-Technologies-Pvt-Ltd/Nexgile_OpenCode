@@ -120,7 +120,7 @@ Several programs on one database start each time once, also when one of them is 
 
 ## Public holidays
 
-The days come from rules in the program (`packages/agent-runtime/src/schedules/holidays.ts`), not from a service: a Runtime may have no way out of its network, and a start must not depend on whether somebody else answers. A country whose regions have different days asks for the region.
+The days come from rules in the program (`packages/agent-spec/src/holidays/index.ts`), not from a service: a Runtime may have no way out of its network, and a start must not depend on whether somebody else answers. A country whose regions have different days asks for the region.
 
 | Country | Regions | Published at |
 | --- | --- | --- |
@@ -133,7 +133,9 @@ The days come from rules in the program (`packages/agent-runtime/src/schedules/h
 | Switzerland | The 26 cantons | The list of the cantons of the [Federal Office of Justice](https://www.bj.admin.ch) |
 | United Kingdom | England and Wales, Northern Ireland, Scotland | [gov.uk](https://www.gov.uk/bank-holidays.json) |
 
-**What is not in it:** days that only one town keeps, days that a government names anew each year or for one event, and those that need a tariff or a contract. Write these under **Not on days of its own**. When a law changes, a new version of the Runtime has the new rule, and the years before stay as they were.
+**What is not in it:** days that only one town keeps, days that a government names anew each year or for one event, and those that need a tariff or a contract. Write these under **Not on days of its own**. When a law changes, a new version of the Runtime has the new rule, and the years before stay as they were, back to 2016: questions look back.
+
+A word of the company map names one of these places too, and [questions count working days](questions.md#how-many-working-days) without its holidays.
 
 ## For whoever runs the Runtime
 

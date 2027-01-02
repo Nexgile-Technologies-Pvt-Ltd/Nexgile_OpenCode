@@ -70,26 +70,29 @@ test('whoever may not open the run sees no link, and once it is decided the advi
 })
 
 describe('another one of ours sets it to something else', () => {
-  const turn = { at: '2027-01-04T01:00:00.000Z', isSame: false, isAgreed: false, package: 'collections', kind: 'agent', id: 'limits', title: 'Collections helper', runId: 'run-9' } as const
-  const inTurns: NonNullable<Back['inTurns']> = { times: 2, by: [{ ...turn, isAgreed: true }, { ...turn, at: '2027-01-03T01:00:00.000Z', isSame: true, package: 'refunds', kind: 'workflow', id: 'nightly', title: 'Nightly limits', runId: null }] }
+  const turn = { at: '2027-01-04T01:00:00.000Z', isSame: false, isAgreed: false, package: 'collections', kind: 'agent', id: 'limits', title: 'Collections helper', within: 'Late payers', isTalk: false, runId: 'run-9' } as const
+  const inTurns: NonNullable<Back['inTurns']> = { times: 2, by: [{ ...turn, isAgreed: true }, { ...turn, at: '2027-01-03T01:00:00.000Z', isSame: true, package: 'refunds', kind: 'workflow', id: 'nightly', title: 'Nightly limits', within: null, runId: null }] }
 
   test('who it was, how often it goes to and fro, and everybody in order with their run', () => {
     const en = read('en', { inTurns })
-    expect(en).toStartWith('Another one of your agents sets this differently The agent “Collections helper” has set something else here on 4 Jan 2027, 02:00. In the last seven days it went to and fro 2 times.')
-    expect(en).toContain('There now: EUR 5,000.00 After a yes: EUR 10,000.00 Who has set it, the newest first 4 Jan 2027, 02:00 : The agent “Collections helper” ( collections ) , to something else, after somebody had said yes 3 Jan 2027, 02:00: The workflow “Nightly limits” ( refunds ) , to what is asked for here')
+    expect(en).toStartWith('Your agents set this differently The agent “Collections helper” in the workflow “Late payers” has set something else here on 4 Jan 2027, 02:00. In the last seven days it went to and fro 2 times.')
+    expect(en).toContain('There now: EUR 5,000.00 After a yes: EUR 10,000.00 Who has set it, the newest first 4 Jan 2027, 02:00 : The agent “Collections helper” in the workflow “Late payers” ( collections ) , to something else, after somebody had said yes 3 Jan 2027, 02:00: The workflow “Nightly limits” ( refunds ) , to what is asked for here')
     expect(en).toContain('nobody is asked about this one again for 30 days')
     expect(en).not.toContain('Find out who changed it')
     const page = markup('en', { inTurns })
     expect(page).toContain('/finance/runs/run-9')
     // the run before stands in the list, and only there
     expect(page).not.toContain('/finance/runs/run-7')
-    expect(read('de', { inTurns })).toStartWith('Ein anderer Ihrer Agenten setzt das anders Der Agent „Collections helper“ hat hier am 4. Jan. 2027, 02:00 etwas anderes gesetzt. In den letzten sieben Tagen ging es 2-mal hin und her.')
+    expect(read('de', { inTurns })).toStartWith('Ihre Agenten setzen das unterschiedlich Der Agent „Collections helper“ im Ablauf „Late payers“ hat hier am 4. Jan. 2027, 02:00 etwas anderes gesetzt. In den letzten sieben Tagen ging es 2-mal hin und her.')
   })
 
   test('the first time it does not speak of to and fro, and once it is decided the advice goes', () => {
     const first = read('en', { inTurns: { ...inTurns, times: 1 } }, false)
     expect(first).toContain('A yes sets it back to what stood there before.')
     expect(first).not.toMatch(/to and fro|30 days/)
+    const talk = { ...turn, within: null, isTalk: true }
+    expect(read('en', { inTurns: { times: 1, by: [talk] } })).toContain('The agent “Collections helper” in a conversation has set something else here')
+    expect(read('de', { inTurns: { times: 1, by: [talk] } })).toContain('Der Agent „Collections helper“ in einem Gespräch hat hier')
   })
 
   test('the title of a package cannot turn the text around', () => {

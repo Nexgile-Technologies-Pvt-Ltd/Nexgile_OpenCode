@@ -336,6 +336,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure
 | An answer with a comment and a body | 400 ErrorInvalidRequest | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/message-reply) |
 | A file of 3 MB or more without an upload session, and a smaller one with a session | 413, and 400 ErrorAttachmentSizeShouldNotBeLessThanMinimumSize | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/outlook-large-attachments#errors) |
 | More than 35 MB in one mail, or more than 500 recipients | 413 ErrorMessageSizeExceeded, 400 ErrorExceededMessageLimit | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession) |
+| `contentId` of a file in `$select` without `microsoft.graph.fileAttachment/` before it | 400 RequestBroker--ParseUri | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/resources/fileattachment) |
 | Sending for somebody else without the right | 403 ErrorSendAsDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/outlook-send-mail-from-other-user) |
 | A mail that was moved, by its old id | 404 ErrorItemNotFound | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/outlook-immutable-id) |
 | An own header that does not begin with `x-`, or one that is added later | 400 InvalidInternetMessageHeader | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/resources/message) |
@@ -444,7 +445,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | `POST /_dev/microsoft/expire_tokens` | nothing: every access token ends now, refresh tokens stay |
 | `POST /_dev/microsoft/miss` | `{ "times"?: 1 }` the next notifications of a subscription get lost; an app that gave a lifecycleNotificationUrl hears `missed` |
 | `POST /_dev/microsoft/lifecycle` | `{ "event": "reauthorizationRequired" \| "subscriptionRemoved", "id"?: "…" }` of one subscription or of all: it brings nothing until the app says yes again, or it is gone |
-| `POST /_dev/microsoft/mail` | `{ to, from, subject, text? or html?, name?, cc?, reply_to?, files?, mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, proof?: "good" \\| "none" \\| "bad", sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address |
+| `POST /_dev/microsoft/mail` | `{ to, from, subject, text? or html?, name?, cc?, reply_to?, files?: [{ name, text or base64, type?, cid? }], mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, proof?: "good" \\| "none" \\| "bad", sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address |
 | `POST /_dev/microsoft/mailbox` | `{ mailbox, full?: true, empty?: true, forget_changes?: true }` a mailbox is full (507 ErrorQuotaExceeded) or has room again, or everything in it is gone; the tokens of `delta` of all mailboxes are too old (410) |
 | `POST /_dev/microsoft/mark` | `{ mailbox, id, read?, folder? }` the owner of the mailbox reads a mail in Outlook, or moves it, while the app works on it |
 | `POST /_dev/microsoft/meeting` | `{ person, subject, start, end, zone?: "W. Europe Standard Time", attendees?: ["adam", "room-berlin@fabrikam.test"], show_as?, private?, weekly?: ["monday"], all_day? }` a person makes a meeting in Outlook. `person` is also the address of a room |
@@ -608,7 +609,7 @@ It follows these documents, read on 2026-12-28: [developers.google.com/identity/
 | `POST /_dev/google/lifetime` | `{ "seconds": 5 }` gives the access tokens from now on that lifetime (3599 at the start) |
 | `POST /_dev/google/expire_tokens` | nothing: every access token ends now, refresh tokens stay |
 | `POST /_dev/google/topic` | { "name": "mail", "gmail_may_write"?: false, "push_to"?: "http://127.0.0.1:4150/…", "audience"?: "…", "unsigned"?: true }: a topic to which Gmail may write, with a subscription of the same name. With `push_to` it sends each message there with a signed token, without it the messages wait until the app asks (pull) |
-| `POST /_dev/google/mail` | { "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" \| "base64", "type"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "proof"?: "good" \| "none" \| "bad", "sealed"?: "signed" \| "encrypted" }: a mail arrives |
+| `POST /_dev/google/mail` | { "to": "mia", "from"?: "otto", "subject"?, "text"?, "html"?, "cc"?, "files"?: [{ "name", "text" \| "base64", "type"?, "cid"? }], "answers"?: "<id of a message in this mailbox>", "spam"?: true, "headers"?: { "Auto-Submitted": "auto-replied" }, "proof"?: "good" \| "none" \| "bad", "sealed"?: "signed" \| "encrypted" }: a mail arrives |
 | `POST /_dev/google/raw_mail` | { "to": "mia", "base64": "…" }: a mail arrives exactly as these bytes, for one that a mail program wrote badly |
 | `POST /_dev/google/touch` | { "person": "mia", "message": "<id>", "add"?: ["STARRED"], "remove"?: ["UNREAD"], "delete"?: true }: the person changes a mail in Gmail |
 | `POST /_dev/google/forget_history` | { "person": "mia" }: what changed until now is forgotten. A `startHistoryId` of before answers 404, and the app reads everything once |
@@ -717,7 +718,7 @@ It follows these documents, read on 2026-12-28: [developer.todoist.com/api/v1](h
 
 ### Zendesk: tickets, answers, notes and macros
 
-`zendesk`, at `/acme.zendesk.com`.
+`zendesk`, at `/acme.zendesk.com`, `/p19.zdusercontent.com`.
 
 | It refuses | The answer | Document |
 | --- | --- | --- |
@@ -731,22 +732,23 @@ It follows these documents, read on 2026-12-28: [developer.todoist.com/api/v1](h
 | More than 400 calls in a minute, 100 searches or 10 exports | 429 with Retry-After | [developer.zendesk.com](https://developer.zendesk.com/api-reference/introduction/rate-limits/) |
 | A webhook that answers 409, 429 or 503, or not at all | it comes again, three times | [developer.zendesk.com](https://developer.zendesk.com/api-reference/webhooks/introduction/) |
 
-It does not play: the other hosts: only the site "acme" is there; files, forms, brands, custom statuses, followers, side conversations and merged tickets; the search of anything but tickets, and other properties than status, priority, requester, assignee, organization, tags, updated and created; triggers other than the mail to the customer about a public comment.
+It does not play: the other hosts: only the site "acme" is there; forms, brands, custom statuses, followers, side conversations and merged tickets; the search of anything but tickets, and other properties than status, priority, requester, assignee, organization, tags, updated and created; triggers other than the mail to the customer about a public comment.
 
 It follows these documents, read on 2026-12-28: [developer.zendesk.com/api-reference/ticketing/tickets/tickets](https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/), [developer.zendesk.com/api-reference/ticketing/ticket-management/search](https://developer.zendesk.com/api-reference/ticketing/ticket-management/search/), [developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/), [developer.zendesk.com/api-reference/ticketing/business-rules/macros](https://developer.zendesk.com/api-reference/ticketing/business-rules/macros/), [developer.zendesk.com/api-reference/webhooks/event-types/ticket-events](https://developer.zendesk.com/api-reference/webhooks/event-types/ticket-events/), [developer.zendesk.com/documentation/webhooks/verifying](https://developer.zendesk.com/documentation/webhooks/verifying/), [developer.zendesk.com/api-reference/introduction/rate-limits](https://developer.zendesk.com/api-reference/introduction/rate-limits/).
 
 | Command | What it takes and does |
 | --- | --- |
 | `POST /_dev/zendesk/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
-| `POST /_dev/zendesk/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes, a new ticket or once more to one |
+| `POST /_dev/zendesk/write` | { "customer": "kim", "text": "It is hot" or "html": "<p>…<img src=\"cid:shot\"></p>", "files"?: [{ "name": "a.png", "base64": "…", "cid"?: "shot" }], "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes, a new ticket or once more to one |
 | `POST /_dev/zendesk/change` | { "person": "mia", "ticket": "<number or subject>", "status"?, "priority"?, "answer"?: "…", "note"?: "…" }: a colleague works in Zendesk |
+| `POST /_dev/zendesk/delete_file` | { "name": "invoice.pdf" }: somebody deletes the files of this name over there, and their messages stay |
 | `POST /_dev/zendesk/revoke` | { "person": "mia" }: the person takes the access of the app away |
 | `POST /_dev/zendesk/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
 | `POST /_dev/zendesk/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
 ### HubSpot: contacts, deals, tickets, quotes, marketing emails and records of any kind
 
-`hubspot`, at `/api.hubapi.com`, `/api.hubspot.com`, `/app.hubspot.com`.
+`hubspot`, at `/api.hubapi.com`, `/api.hubspot.com`, `/app.hubspot.com`, `/1234567.fs1.hubspotusercontent-eu1.net`.
 
 | It refuses | The answer | Document |
 | --- | --- | --- |
@@ -768,14 +770,15 @@ It follows these documents, read on 2026-12-28: [developer.zendesk.com/api-refer
 | A call when those of the day are used up | 429 with policyName DAILY | [developers.hubspot.com](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) |
 | A webhook that answers no success, or not within five seconds | it comes again, ten times | [developers.hubspot.com](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide) |
 
-It does not play: orders, invoices, subscriptions, carts and other kinds of records beside those of the state; the schema of a kind of the company, which people make in HubSpot; files and workflows; emails as HubSpot draws them: only their texts are here; which people do not read their mail (suppressGraymail) and who has had much mail (limitSendFrequency); the quotes of before (CUSTOMIZABLE_QUOTE_TEMPLATE); lists with filters of their own: the one with rules holds all customers; the search with BETWEEN.
+It does not play: orders, invoices, subscriptions, carts and other kinds of records beside those of the state; the schema of a kind of the company, which people make in HubSpot; workflows, and files that are in no conversation; emails as HubSpot draws them: only their texts are here; which people do not read their mail (suppressGraymail) and who has had much mail (limitSendFrequency); the quotes of before (CUSTOMIZABLE_QUOTE_TEMPLATE); lists with filters of their own: the one with rules holds all customers; the search with BETWEEN.
 
 It follows these documents, read on 2026-12-31: [developers.hubspot.com/docs/api-reference/latest/crm/understanding-the-crm](https://developers.hubspot.com/docs/api-reference/latest/crm/understanding-the-crm), [developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm](https://developers.hubspot.com/docs/api-reference/latest/crm/search-the-crm), [developers.hubspot.com/docs/api-reference/latest/crm/properties/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide), [developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/activities/notes/guide), [developers.hubspot.com/docs/api-reference/latest/crm/pipelines/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/pipelines/guide), [developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide](https://developers.hubspot.com/docs/api-reference/latest/conversations/conversations/guide), [developers.hubspot.com/docs/api-reference/latest/webhooks/guide](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide), [developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/oauth/working-with-oauth](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/oauth/working-with-oauth), [developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation), [developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines), [developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/objects/quotes/guide), [developers.hubspot.com/docs/api-reference/latest/crm/objects/products/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/objects/products/guide), [developers.hubspot.com/docs/api-reference/latest/crm/objects/line-items/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/objects/line-items/guide), [developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis](https://developers.hubspot.com/docs/api-reference/latest/crm/using-object-apis), [developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/associations/associate-records/guide), [developers.hubspot.com/docs/api-reference/latest/crm/lists/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/lists/guide), [developers.hubspot.com/docs/api-reference/latest/crm/objects/schemas/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/objects/schemas/guide), [developers.hubspot.com/docs/api-reference/latest/crm/objects/feedback-submissions/guide](https://developers.hubspot.com/docs/api-reference/latest/crm/objects/feedback-submissions/guide), [developers.hubspot.com/docs/api-reference/latest/marketing/campaigns/guide](https://developers.hubspot.com/docs/api-reference/latest/marketing/campaigns/guide), [developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide](https://developers.hubspot.com/docs/api-reference/latest/marketing/marketing-emails/guide), [developers.hubspot.com/docs/api-reference/latest/communication-preferences/guide](https://developers.hubspot.com/docs/api-reference/latest/communication-preferences/guide).
 
 | Command | What it takes and does |
 | --- | --- |
+| `POST /_dev/hubspot/delete_file` | { "name": "invoice.pdf" }: somebody deletes the files of this name over there, and their messages stay |
 | `POST /_dev/hubspot/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
-| `POST /_dev/hubspot/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
+| `POST /_dev/hubspot/write` | { "customer": "kim", "text": "It is hot" or "html": "<p>…<img src=\"cid:shot\"></p>", "files"?: [{ "name": "a.png", "base64": "…", "cid"?: "shot" }], "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
 | `POST /_dev/hubspot/change` | { "person": "mia", "ticket": "<number or subject>", "properties"?: { "hs_pipeline_stage": "4" }, "answer"?: "…", "note"?: "…" }: a colleague works in HubSpot |
 | `POST /_dev/hubspot/mark` | { "there": false }: whether an administrator has made the property nexgile_attempt |
 | `POST /_dev/hubspot/day` | { "calls": 0 }: so many calls are left today |
@@ -799,7 +802,7 @@ It follows these documents, read on 2026-12-31: [developers.hubspot.com/docs/api
 
 ### Freshdesk: tickets, answers, notes and customers
 
-`freshdesk`, at `/acme.freshdesk.com`.
+`freshdesk`, at `/acme.freshdesk.com`, `/acme.attachments-euc9.freshdesk.com`, `/attachment.freshdesk.com`.
 
 | It refuses | The answer | Document |
 | --- | --- | --- |
@@ -813,13 +816,14 @@ It follows these documents, read on 2026-12-31: [developers.hubspot.com/docs/api
 | A list of tickets without "updated_since" | 200, only with those of the last 30 days | [developers.freshdesk.com](https://developers.freshdesk.com/api/#list_all_tickets) |
 | More than 400 calls in a minute. "include" counts as two more | 429 with Retry-After | [developers.freshdesk.com](https://developers.freshdesk.com/api/#ratelimit) |
 
-It does not play: the other hosts: only the site "acme" is there; files, products, watchers, forwarded and merged tickets, time entries, archived tickets and views; the ids of a customer beside mail, phone and mobile phone; what its automations send: they sign nothing; the mail that Freshdesk itself sends about a new ticket; the smaller limits for new tickets and for lists.
+It does not play: the other hosts: only the site "acme" is there; products, watchers, forwarded and merged tickets, time entries, archived tickets and views; the ids of a customer beside mail, phone and mobile phone; what its automations send: they sign nothing; the mail that Freshdesk itself sends about a new ticket; the smaller limits for new tickets and for lists.
 
 It follows these documents, read on 2026-12-28: [developers.freshdesk.com/api](https://developers.freshdesk.com/api/), [developers.freshdesk.com/api/#authentication](https://developers.freshdesk.com/api/#authentication), [developers.freshdesk.com/api/#error](https://developers.freshdesk.com/api/#error), [developers.freshdesk.com/api/#ratelimit](https://developers.freshdesk.com/api/#ratelimit), [developers.freshdesk.com/api/#tickets](https://developers.freshdesk.com/api/#tickets), [developers.freshdesk.com/api/#filter_tickets](https://developers.freshdesk.com/api/#filter_tickets), [developers.freshdesk.com/api/#conversations](https://developers.freshdesk.com/api/#conversations), [developers.freshdesk.com/api/#ticket-fields](https://developers.freshdesk.com/api/#ticket-fields), [developers.freshdesk.com/api/#contacts](https://developers.freshdesk.com/api/#contacts), [developers.freshdesk.com/api/#companies](https://developers.freshdesk.com/api/#companies), [developers.freshdesk.com/api/#canned-responses](https://developers.freshdesk.com/api/#canned-responses), [developers.freshdesk.com/api/#solutions](https://developers.freshdesk.com/api/#solutions).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/freshdesk/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
+| `POST /_dev/freshdesk/delete_file` | { "name": "invoice.pdf" }: somebody deletes the files of this name over there, and their messages stay |
+| `POST /_dev/freshdesk/write` | { "customer": "kim", "text": "It is hot" or "html": "<p>…<img src=\"cid:shot\"></p>", "files"?: [{ "name": "a.png", "base64": "…", "cid"?: "shot" }], "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes a mail, a new ticket or once more to one |
 | `POST /_dev/freshdesk/change` | { "person": "mia", "ticket": "<number or subject>", "status"?: "Resolved", "priority"?: 1, "answer"?: "…", "note"?: "…" }: a colleague works in Freshdesk |
 | `POST /_dev/freshdesk/mark` | { "there": false }: whether an administrator has made the ticket field nexgile_attempt |
 | `POST /_dev/freshdesk/role` | { "person": "mia", "only_reads": true }: whether the role of this person lets them only read |
@@ -827,7 +831,7 @@ It follows these documents, read on 2026-12-28: [developers.freshdesk.com/api](h
 
 ### Intercom: conversations, notes, tickets and customers
 
-`intercom`, at `/api.intercom.io`.
+`intercom`, at `/api.intercom.io`, `/downloads.intercomcdn.com`, `/acme.intercom-attachments-7.com`.
 
 | It refuses | The answer | Document |
 | --- | --- | --- |
@@ -842,13 +846,15 @@ It follows these documents, read on 2026-12-28: [developers.freshdesk.com/api](h
 | A search for a customer who is less than three minutes old | 200, without them | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts/searchcontacts) |
 | More than 1,000 calls in a minute | 429 with X-RateLimit-Reset, and without Retry-After | [developers.intercom.com](https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting) |
 
-It does not play: the hosts of Europe and Australia; OAuth: it is for programs that reach the workspaces of others; files, side conversations, ratings, merged and archived contacts, custom objects, calls, news and Fin; webhooks: whoever wants news asks for them; the other versions of the API.
+It does not play: the hosts of Europe and Australia; OAuth: it is for programs that reach the workspaces of others; side conversations, ratings, merged and archived contacts, custom objects, calls, news and Fin; webhooks: whoever wants news asks for them; the other versions of the API.
 
 It follows these documents, read on 2026-12-28: [developers.intercom.com/docs/references/rest-api/errors/error-codes](https://developers.intercom.com/docs/references/rest-api/errors/error-codes), [developers.intercom.com/docs/references/rest-api/errors/rate-limiting](https://developers.intercom.com/docs/references/rest-api/errors/rate-limiting), [developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/conversations), [developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/tickets), [developers.intercom.com/docs/references/rest-api/api.intercom.io/ticket-types](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/ticket-types), [developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/contacts), [developers.intercom.com/docs/references/rest-api/api.intercom.io/companies](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/companies), [developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/data-attributes), [developers.intercom.com/docs/references/rest-api/api.intercom.io/articles](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/articles), [developers.intercom.com/docs/references/rest-api/api.intercom.io/macros](https://developers.intercom.com/docs/references/rest-api/api.intercom.io/macros).
 
 | Command | What it takes and does |
 | --- | --- |
-| `POST /_dev/intercom/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "conversation"?: "<number or subject>", "ticket"?: "<number or title>" }: the customer writes, a new conversation or once more in one |
+| `POST /_dev/intercom/delete_file` | { "name": "invoice.pdf" }: somebody deletes the files of this name over there, and their messages stay |
+| `POST /_dev/intercom/write` | { "customer": "kim", "text": "It is hot" or "html": "<p>…<img src=\"cid:shot\"></p>", "files"?: [{ "name": "a.png", "base64": "…", "cid"?: "shot" }], "subject"?: "My printer", "conversation"?: "<number or subject>", "ticket"?: "<number or title>" }: the customer writes, a new conversation or once more in one |
+| `POST /_dev/intercom/fill_in` | { "customer": "kim", "type"?: "Repair", "title": "The printer burns", "text"?: "…", "fields"?: { "Serial number": "X-17" }, "files"?: [{ "name": "a.png", "base64": "…" }] }: the customer fills in the form of a ticket, with photos |
 | `POST /_dev/intercom/change` | { "person": "mia", "conversation"?: "<number or subject>", "ticket"?: "<number or title>", "state"?: "closed" or "Resolved", "answer"?: "…", "note"?: "…" }: a colleague works in Intercom |
 | `POST /_dev/intercom/scopes` | { "person": "mia", "only_reads": true }: whether the app of this person has only the scopes for reading |
 | `POST /_dev/intercom/revoke` | { "person": "mia" }: the person makes a new token, and the old one ends |
@@ -952,7 +958,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/power
 | Command | What it takes and does |
 | --- | --- |
 | `POST /_dev/dynamics/token` | { "person": "mia" }: an access as the sign-in gives it. Without a person, that of the program in its own name |
-| `POST /_dev/dynamics/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "case"?: "<number or subject>", "queue"?: "Support", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one |
+| `POST /_dev/dynamics/write` | { "customer": "kim", "text": "It is hot", "html"?: "<p>It is hot</p>", "subject"?: "My printer", "case"?: "<number or subject>", "queue"?: "Support", "files"?: [{ "name", "text" }] }: the customer sends a mail, for a new case or once more for one |
 | `POST /_dev/dynamics/make` | { "table": "new_machine", "fields": { "new_name": "X-18" } }: an administrator makes a row. A lookup is { "table", "id" } |
 | `POST /_dev/dynamics/change` | { "table"?: "incident", "id"?: "…", "case"?: "<number or subject>", "fields": { "prioritycode": 1 } }: a colleague changes a row in Dynamics |
 | `POST /_dev/dynamics/merge` | { "table"?: "contact", "gone": "<number>", "into": "<number>" }: a colleague makes one row out of two contacts, accounts, leads or cases. The first one is turned off and names the other |

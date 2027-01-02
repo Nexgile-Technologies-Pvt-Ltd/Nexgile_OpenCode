@@ -15,8 +15,8 @@ import { askedOf, pathToDanger, pathToDangers, saysIn } from '../danger.ts'
 import { whyUnread } from '../pages/Sentences.tsx'
 
 const AT = '2027-01-05T10:00:00.000Z'
-const view = { danger: [], farAbove: [], cameAgain: null, wanted: null, putsBack: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
-const behind = (more: Partial<Approval['danger'][number]> = {}): Approval => ({ ...view, danger: [{ id: 'd-1', says: ['hurt'], came: '2027-01-04', sentences: ["The lamp has burnt my daughter's hand."], state: 'open', mayOpen: true, ...more }] })
+const view = { danger: [], farAbove: [], elsewhere: null, cameAgain: null, wanted: null, putsBack: null, amount: null, inputFields: { titles: {}, forms: {} }, mailSender: null, notNow: null, readsAlike: null, twoWays: [], unfinished: [], unread: [], oneOf: [], promised: null, otherDay: null, answered: [], isAnswer: false, state: 'open', agent: 'clerk', run: { mayOpen: true } } as unknown as Approval
+const behind = (more: Partial<Approval['danger'][number]> = {}): Approval => ({ ...view, danger: [{ id: 'd-1', says: ['hurt'], came: '2027-01-04', sentences: ["The lamp has burnt my daughter's hand."], file: null, state: 'open', mayOpen: true, ...more }] })
 
 function read(language: Language, of: Approval): string {
   const memory = createMemory()
@@ -47,6 +47,16 @@ test('who may not read it hears that it is there, and gets no link that leads no
   expect(hidden).not.toContain('href')
   const gone = words(read('en', behind({ came: null, sentences: null, state: null, mayOpen: false })))
   expect(gone).toContain('Somebody was hurt The letter is not there any more. Before you say yes')
+})
+
+test('where the letter came as a file it says so, and says it in no other case', () => {
+  const inFile = read('en', behind({ file: 'file-1' }))
+  expect(words(inFile)).toContain("hand.” This stands in a letter that came as a file. Nobody looks after it yet.")
+  expect(words(read('de', { ...behind({ file: 'file-1' }) }))).toContain('Das steht in einem Schreiben, das als Datei kam.')
+  expect(read('en', behind())).not.toContain('file')
+  const wanted = { what: 'answer', day: '2027-01-12', isOver: false, inTalk: false, isLast: true, file: 'file-1' } as const
+  expect(words(read('en', { ...view, until: AT, goesAt: null, countsAt: null, wanted }))).toContain('This stands in a letter that came as a file.')
+  expect(words(read('en', { ...view, until: AT, goesAt: null, countsAt: null, wanted: { ...wanted, file: null } }))).not.toContain('file')
 })
 
 test('a sentence that turns the text around does nothing here', () => {

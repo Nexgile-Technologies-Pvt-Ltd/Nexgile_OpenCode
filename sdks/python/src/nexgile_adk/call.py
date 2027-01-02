@@ -453,6 +453,7 @@ def search(
     by: Literal["words", "meaning", "both"] | None = None,
     where: Sequence[Fits] | None = None,
     age: Age | None = None,
+    holds_on: str | Callable[[Requested], Value] | None = None,
     finds: Literal["pages", "news", "pictures", "videos"] | None = None,
     since: str | Callable[[Requested], Value] | None = None,
     until: str | Callable[[Requested], Value] | None = None,
@@ -472,6 +473,10 @@ def search(
     ``age`` says how much newer documents count more, from :func:`age`. It, ``by`` and ``limit`` can be left out there: then the settings of the
     knowledge base say them.
 
+    ``holds_on`` is the day on which a document has to hold, such as the day of the order: ``holds_on=lambda c: c.input.ordered_on``. Documents
+    that say that they do not hold on it are left out, and for a decision counts what its owner has approved for that day. It is for the
+    documents of the package, a knowledge base of the area and SharePoint. Without it, or when it is empty, every document is found.
+
     The others are only for the web. ``finds`` says what is looked for, ``"pages"`` when nothing is written; not every search finds the others.
     ``since`` is ``"day"``, ``"week"``, ``"month"``, ``"year"`` or a day such as ``"2027-01-31"``, and ``until`` the last day that counts beside a first
     one. ``country`` and ``language`` are two letters each, such as ``"DE"`` and ``"de"``.
@@ -488,6 +493,7 @@ def search(
             by=by,
             where=only,
             age=None if age is None else age.value,
+            holds_on=None if holds_on is None else value_with(holds_on, Requested()),
             limit=limit,
             finds=finds,
             **_of_the_web(since, until, country, language),

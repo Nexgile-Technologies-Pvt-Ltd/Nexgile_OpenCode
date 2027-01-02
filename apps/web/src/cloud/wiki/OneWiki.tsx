@@ -29,7 +29,7 @@ import { piecesOf, shortCommit } from './shape'
 import { useWiki, useWikiHits, useWikiPage, type WikiClient } from './use-wiki'
 import { WikiEdit } from './WikiEdit'
 import { WikiSettingsDialog } from './WikiSettingsDialogs'
-import { isWriting, problemOf, ProblemWords, Progress, WikiSide, type SideStep } from './WikiSide'
+import { isDue, isWriting, problemOf, ProblemWords, Progress, WikiSide, type SideStep } from './WikiSide'
 import { partId, WikiPart } from './WikiText'
 import { WikiTree } from './WikiTree'
 import { shortName } from '../repositories'
@@ -86,7 +86,7 @@ export function OneWiki({ client, repositoryId, page: named, isWrongAddress, onO
 
   const [wikiAgain, pageAgain] = [read.again, detail.again]
   const refresh = useCallback(() => { wikiAgain(); pageAgain() }, [wikiAgain, pageAgain])
-  usePeriodicRefresh(refresh, wiki && isWriting(wiki) ? WRITING_MS : REFRESH_MS)
+  usePeriodicRefresh(refresh, wiki && (isWriting(wiki) || isDue(wiki)) ? WRITING_MS : REFRESH_MS)
   const [wikiError, pageError, hitsError] = [read.error, detail.error, hits.error]
   useEffect(() => { for (const error of [wikiError, pageError, hitsError]) if (error !== null) onOff(error) }, [wikiError, pageError, hitsError, onOff])
   useShellTitle(page ? 'web.wiki.title.page' : wiki ? 'web.wiki.title.of' : null, { page: page ? written(page.title) : '', repository: wiki ? shortName(wiki.repository.fullName) : '' })

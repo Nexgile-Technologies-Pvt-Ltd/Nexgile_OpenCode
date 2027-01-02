@@ -180,6 +180,11 @@ export function isCloudUnreachable(error: unknown): boolean {
   return !(error instanceof CloudOAuthError) && !(error instanceof CloudNotSignedInError)
 }
 
+/** The cloud cannot answer now, or what stands before it says so: the sign-in is not in question, and the next try may go through. */
+export function isCloudAway(error: unknown): boolean {
+  return isCloudUnreachable(error) || (error instanceof CloudOAuthError && error.status !== undefined && (error.status >= 500 || error.status === 429))
+}
+
 function defaultCredentialStore(): CloudCredentialStore {
   const id = { type: 'nexgile_cloud' as const }
   const manager = async () => (await import('@nexgile/shared/credentials')).getCredentialManager()

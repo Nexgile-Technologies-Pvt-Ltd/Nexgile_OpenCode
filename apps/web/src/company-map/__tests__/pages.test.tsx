@@ -64,8 +64,8 @@ describe('an entry of the company map', () => {
       const text = textOf(markup)
       const name = `${kind}/${content.id}`
       expect([name, text.includes(String(content.title))]).toEqual([name, true])
-      // a word that stands for nothing else, and is not the business year, says what it means, and not the same once more as a sentence
-      const isOnlyAWord = kind === 'word' && content.stands_for === undefined && content.business_year === undefined
+      // a word that stands for nothing else, and is neither the business year nor the working days, says what it means, and not the same once more as a sentence
+      const isOnlyAWord = kind === 'word' && content.stands_for === undefined && content.business_year === undefined && content.working_days === undefined
       expect([name, markup.includes('data-entry-plain'), markup.includes('data-entry-description')]).toEqual([name, !isOnlyAWord, content.description !== undefined])
       expect([name, RAW.exec(text)?.[0] ?? null]).toEqual([name, null])
       // who is responsible by the words of the role, also in the list of its fields
@@ -272,6 +272,15 @@ describe('the forms', () => {
       expect(markup).toContain(`value="${String(content.title).replaceAll('&', '&amp;').replaceAll("'", '&#x27;')}"`)
     }
     for (const kind of COMPANY_MAP_KINDS) expect([kind, RAW.exec(textOf(form(server, kind, null, {})))?.[0] ?? null]).toEqual([kind, null])
+  })
+
+  test('what a word says of days is asked once, in words, and does not stand below as fields of the format too', () => {
+    const word = { title: 'Our days', description: 'How we count them.' }
+    const said = (more: object): string => form(madeUpMap(), 'word', null, { ...word, ...more })
+    for (const [more, part] of [[{ working_days: { week: ['mon', 'tue'], holidays: 'de-be', days_off: ['2026-12-24'] } }, 'working_days'], [{ business_year: { begins_in: 10, called_after: 'end' } }, 'business_year']] as const) {
+      expect([part, said(more).includes(`data-change-group="${part}"`)]).toEqual([part, true])
+      expect([part, textOf(said(more)).split(i18n.t(`studio.form.label.${part}`)).length - 1]).toEqual([part, 0])
+    }
   })
 
   test('what is written by hand can be approved by somebody else, as it is sent', async () => {

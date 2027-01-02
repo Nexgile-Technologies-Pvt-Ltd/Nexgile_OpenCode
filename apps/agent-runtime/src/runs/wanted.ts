@@ -19,13 +19,17 @@ export const WantedDay = z.object({
 })
 export type WantedDay = z.input<typeof WantedDay>
 
+/** For whoever decides or answers. */
+export const WantedInCase = WantedDay.extend({ /** The number of the attached file in which the letter stands. Null: the mail, the form or the conversation itself says it. */ file: z.string().nullable() })
+export type WantedInCase = z.input<typeof WantedInCase>
+
 export const timeZoneOf = (runtime: Runtime, area: string): string => runtime.settings.areas.find(({ id }) => id === area)!.timeZone
 
 export const wantedView = (runtime: Runtime, area: string, { what, dueOn, inTalk, isLast }: { what: WantedDay['what']; dueOn: string; inTalk: boolean; isLast: boolean }): WantedDay =>
   ({ what, day: dueOn, isOver: dueOn < todayIn(timeZoneOf(runtime, area), runtime.clock.now()), inTalk, isLast })
 
 /** Null: nobody has set one, this person has said it themselves, or what they want was done since. */
-export async function wantedFor(runtime: Runtime, area: string, runId: string, personId: string): Promise<WantedDay | null> {
+export async function wantedFor(runtime: Runtime, area: string, runId: string, personId: string): Promise<WantedInCase | null> {
   const [one] = await runtime.store.inArea(area, (tx) => listWantedOfRuns(tx, [runId], personId), 'inbox.wanted')
-  return one ? wantedView(runtime, area, one) : null
+  return one ? { ...wantedView(runtime, area, one), file: one.inFile } : null
 }

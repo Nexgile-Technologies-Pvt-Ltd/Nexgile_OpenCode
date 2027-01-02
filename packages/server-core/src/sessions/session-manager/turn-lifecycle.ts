@@ -26,7 +26,7 @@ import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
 import { thisProcess } from './process-mark'
 import { noteTurnEnded } from './unfinished-turn'
-import { lastError, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
+import { lastErrorCode, lastErrorText, type SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
 import { stopChainAbove, stopDelegationsOf } from './delegation'
 import { closeTextAsks } from './message-rules'
@@ -37,6 +37,7 @@ import { countOpenTurn } from './turn-usage-count'
 import { sealTurnCheckpoint } from './checkpoints'
 import { endTurnGit } from './person-git'
 import { turnOfTaskEnded } from './task-limits'
+import { showTypedError } from './turn-errors'
 import { beginTurnSignIns, endTurnSignIns, waitsForSignIn } from './own-sign-ins'
 
 /**
@@ -582,7 +583,7 @@ export async function onProcessingStopped(
         finalText: completionResult ?? (turnFinalMessageId
           ? managed.messages.find(m => m.id === turnFinalMessageId)?.content
           : undefined),
-        ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastError(managed.messages)?.errorCode } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
+        ...(reason === 'error' ? { errorText: lastErrorText(managed.messages), errorCode: lastErrorCode(managed.messages) } : reason !== 'complete' && limitNotice ? { errorText: limitNotice } : {}),
         ...(reason !== 'complete' && budgetEnd ? { budgetEnd, ...(managed.budgetWait ? { goesOn: true } : {}) } : {}),
         ...(reason !== 'complete' && mistakes ? { mistakes } : {}),
         ...(waitsFor && !managed.signInNotice ? { waitsFor } : {}),
@@ -706,18 +707,14 @@ export function processNextQueuedMessage(this: SessionManager, sessionId: string
       sessionRuntimeHooks.captureException(err, { errorSource: 'chat-queue', sessionId })
       // Surface a typed error so the UI can show a clear, actionable banner
       // instead of a generic "Unknown error" (#616).
-      this.sendEvent({
-        type: 'typed_error',
-        sessionId,
-        error: {
-          code: 'queued_message_replay_failed',
-          title: 'Queued message could not be sent',
-          message: 'A message you sent while the agent was running could not be re-sent automatically. Tap retry to send it now.',
-          actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
-          canRetry: true,
-          originalError: err instanceof Error ? err.message : String(err),
-        },
-      }, managed.workspace.id)
+      showTypedError.call(this, managed, {
+        code: 'queued_message_replay_failed',
+        title: 'Queued message could not be sent',
+        message: 'A message you sent while the agent was running could not be re-sent automatically. Tap retry to send it now.',
+        actions: [{ key: 'r', label: 'Retry', action: 'retry' }],
+        canRetry: true,
+        originalError: err instanceof Error ? err.message : String(err),
+      })
       // Ends the replay's own turn, or finishes what the turn before it left (the next queued
       // message, or the session's completion); never another turn that holds the session.
       if (claimed || !managed.isProcessing) this.onProcessingStopped(sessionId, 'error')

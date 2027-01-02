@@ -14,7 +14,8 @@ import { platform } from '../../shell/platform'
 import { REREAD_MS } from './SourceList'
 import { TriedCards } from './TriedCards'
 
-export default function SourceRows({ source }: { source: CompanySource }) {
+/** `onChanged`: which tables are closed is another thing now, so what the page says of them above is old. */
+export default function SourceRows({ source, onChanged }: { source: CompanySource; onChanged(): void }) {
   const { orgId, personal } = useCurrentOrg()
   const read = useAnswer(orgId, (signal) => platform.call('data.list', { params: { orgId } }, { signal }))
   const { value } = read
@@ -26,6 +27,7 @@ export default function SourceRows({ source }: { source: CompanySource }) {
     try {
       const { connection } = await platform.call('data.update', { params: { orgId, connectionId: id }, body: { ...body, expectedVersion: version } })
       read.put({ ...value, items: value.items.map((one) => (one.id === id ? connection : one)) })
+      onChanged()
     } catch (refused) {
       // what is on the page is old: the next answer has what somebody else did
       if (dataProblem(refused).isOld) read.again()

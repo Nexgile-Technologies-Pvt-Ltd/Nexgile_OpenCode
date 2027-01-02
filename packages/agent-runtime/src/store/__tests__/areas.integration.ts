@@ -21,7 +21,7 @@ const FOLDER = join(import.meta.dir, '..')
 const FOUND_ON_PAGE = { pieces: 2, unsurePieces: 1, words: 9, unsure: 3, certainty: 80 }
 /** What is no query: opening the store, the object store, errors and constants. */
 // `namesRecord` is a condition of a search: `documentsThatFit` asks with it
-const NO_QUERY = ['wantedRuns', 'MOST_WRONG_PASSWORDS', 'asOpened', 'isLocked', 'PROMISE_STATES', 'PROMISE_LISTS', 'ASK_STATES', 'DANGER_STATES', 'MOST_IN_START_LIST', 'START_LIST_STATES', 'START_LIST_WHYS', 'START_LINE_STATES', 'isReadOf', 'touchedBy', 'MOST_CAME_AGAIN', 'hasUnread', 'SETTLED', 'MARK_KINDS', 'SAID_NO_TO', 'SENDER_DOUBTS', 'senderDoubtIn', 'MAIL_NOT_SENT', 'KEEPS_ROUNDS', 'IN_CIRCLES', 'LEAST_BEFORE', 'MOST_COUNTED', 'MOST_RULES', 'MOST_RUNS_OF_ROW', 'MOST_DAYS_AWAY', 'MOST_DECIDED', 'MOST_IN_RECHECK', 'RECHECK_OUTCOMES', 'RECHECK_RUN_STATES', 'WAITING_LISTS', 'NOT_REACHED', 'headOf', 'LAST_HERE_MS', 'MOST_RECORD_KINDS', 'namesRecord', 'BESIDE_RUNS', 'NOTHING_TAKEN', 'inRow', 'MAKING_FOLDER', 'MODEL_CALLS_DAYS', 'OUTSIDE_COMPUTERS_CHANNEL', 'asViewer', 'asRuntime', 'ownFiles', 'hiddenClasses', 'hiddenNow', 'hiding', 'VISITORS', 'visitorsPerson', 'publicIdOf', 'PUBLIC_DOORS', 'PUBLIC_COUNTS', 'PUBLIC_QUESTION_SAID', 'UNANSWERED_WHY', 'CAME_BY', 'CONFIRMED', 'statesOf', 'FIND_PLACES', 'FIND_STATES', 'PROVEN_HOW', 'IN_THEIR_NAME', 'MAY_OF', 'OVER_A2A', 'PROGRAM_MAY', 'KIND_JOB_STATES', 'KIND_PAUSES', 'CHANGE_RESULTS', 'changesWhere', 'isDone', 'MEMORY_CALLERS', 'MEMORY_COUNTED', 'MEMORY_DID', 'MEMORY_FINDINGS', 'OUT_OF_PAGE', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat', 'sourceColumns', 'toSource', 'LOOK_EVERY_MS', 'nearestFirst', 'A_DAY', 'settingsFrom', 'LEFT_OUTSIDE', 'deleteAreaRows', 'handOverRows']
+const NO_QUERY = ['wantedRuns', 'MOST_WRONG_PASSWORDS', 'asOpened', 'isLocked', 'PROMISE_STATES', 'PROMISE_LISTS', 'ASK_STATES', 'DANGER_STATES', 'MOST_IN_START_LIST', 'START_LIST_STATES', 'START_LIST_WHYS', 'START_LINE_STATES', 'isReadOf', 'touchedBy', 'MOST_CAME_AGAIN', 'hasUnread', 'toReadOf', 'SETTLED', 'MARK_KINDS', 'SAID_NO_TO', 'SENDER_DOUBTS', 'senderDoubtIn', 'MAIL_NOT_SENT', 'KEEPS_ROUNDS', 'IN_CIRCLES', 'MANY_FROM_ONE', 'LEAST_BEFORE', 'MOST_COUNTED', 'MOST_RULES', 'MOST_RUNS_OF_ROW', 'MOST_DAYS_AWAY', 'MOST_DECIDED', 'MOST_IN_RECHECK', 'RECHECK_OUTCOMES', 'RECHECK_RUN_STATES', 'WAITING_LISTS', 'NOT_REACHED', 'headOf', 'LAST_HERE_MS', 'MOST_RECORD_KINDS', 'namesRecord', 'BESIDE_RUNS', 'NOTHING_TAKEN', 'inRow', 'MAKING_FOLDER', 'MODEL_CALLS_DAYS', 'OUTSIDE_COMPUTERS_CHANNEL', 'asViewer', 'asRuntime', 'ownFiles', 'hiddenClasses', 'hiddenNow', 'hiding', 'VISITORS', 'visitorsPerson', 'publicIdOf', 'PUBLIC_DOORS', 'PUBLIC_COUNTS', 'PUBLIC_QUESTION_SAID', 'UNANSWERED_WHY', 'CAME_BY', 'CONFIRMED', 'statesOf', 'FIND_PLACES', 'FIND_STATES', 'PROVEN_HOW', 'IN_THEIR_NAME', 'MAY_OF', 'OVER_A2A', 'PROGRAM_MAY', 'KIND_JOB_STATES', 'KIND_PAUSES', 'CHANGE_RESULTS', 'changesWhere', 'isDone', 'MEMORY_CALLERS', 'MEMORY_COUNTED', 'MEMORY_DID', 'MEMORY_FINDINGS', 'OUT_OF_PAGE', 'OWNERS_POLICIES', 'USUAL_CHOOSING', 'ofKind', 'CASE_SET_STATES', 'MOST_IN_SET', 'SET_LEFT_OUT', 'SET_RUN_SAYS', 'SET_RUN_STATES', 'LEFT_OUT', 'ROUND_STATES', 'MOST_ROUND_WORKS', 'readAsSet', 'NO_ORIGIN', 'originColumns', 'ownerField', 'ownerOfField', 'REPOSITORY_STATES', 'CHECKS_NOW', 'READING', 'TIMES_OF_USE', 'TOLD_USE_OF', 'USE_BY', 'countsByMonth', 'RUNTIME_FULL', 'isFull', 'storeError', 'unlessLeftOut', 'withSameLetters', 'buildSearchIndexes', 'countTables', 'isOneByOne', 'isWebPage', 'stateOfComputer', 'stateOfWorkbench', 'WRONG_ANSWERS', 'pageOf', 'tookTooLong', 'ANY_MODEL', 'RUN_HAS', 'toColumns', 'RUN_SUMS', 'RUN_FILE_STATES', 'MOST_RUN_FILES', 'rowsInOrder', 'ROWS_BY', 'ROW_NUMBERS', 'MORE_NUMBERS', 'RUN_CARDS', 'USUAL_CARDS', 'MOST_CARDS', 'EVENT_OUTCOMES', 'FROM_SYSTEM', 'isSeenBy', 'newHolder', 'BANK_KINDS', 'PERSONAL_KINDS', 'toTrigger', 'triggerColumns', 'ASKING', 'ROLE_ENDS', 'changedAt', 'RUN_GROUPS', 'STEPS_OF_TIMES', 'numbersFrom', 'LAST_WAY', 'CARD_COMES_MS', 'cardKey', 'hashOfClient', 'MOST_DELETED', 'cutName', 'cutOf', 'talkColumns', 'talkOf', 'toTalk', 'waitOf', 'OUTSIDE', 'CASE_TEST_STATES', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'USAGE_BY', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'timeOfPart', 'RUNS_AND_ANSWERS', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone', 'toRepeat', 'sourceColumns', 'toSource', 'LOOK_EVERY_MS', 'nearestFirst', 'A_DAY', 'settingsFrom', 'LEFT_OUTSIDE', 'deleteAreaRows', 'handOverRows']
 
 /** Two lists of starts of sales: one goes on, and one waits for its person. Each has a line that waits. */
 const START_LISTS = { going: 'b6a51c1e-3f0c-4f5e-9d8a-2f6f4f0d7a20', held: 'b6a51c1e-3f0c-4f5e-9d8a-2f6f4f0d7a21' }
@@ -215,6 +215,8 @@ const OVER_ALL_AREAS: Record<string, string> = {
 }
 
 const at = new Date('2026-12-04T10:00:00Z')
+/** Of the area `sales`: a run of it waits for a person, because one sender has sent so much. */
+const HELD_START = 'form'
 const ROUNDS = { rounds: 1, levels: 1, letGo: false }
 const THE_DAY = { from: new Date('2026-12-04T00:00:00Z'), to: new Date('2026-12-05T00:00:00Z') }
 const HAS_VECTOR = await serverHasVector()
@@ -2274,6 +2276,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   tellAskedOfCase: { call: (tx, ids) => store.tellAskedOfCase(tx, ids.caseId), answer: undefined },
   saidBeforeNews: { call: (tx) => store.saidBeforeNews(tx, 'given'), answer: false },
   endTimeOfCase: { call: (tx, ids) => store.endTimeOfCase(tx, ids, at), answer: false },
+  // only-thanks.ts
+  countThanks: { call: (tx) => store.countThanks(tx, 'daily', at), answer: undefined },
+  listThanks: { call: (tx) => store.listThanks(tx), answer: [] },
   // rule-finds.ts
   addRuleFinds: { call: (tx, ids) => store.addRuleFinds(tx, { run: ids.runId }, [FOUND_BY_RULE], at).then(() => store.addRuleFinds(tx, { agent: 'clerk', package: 'refunds' }, [FOUND_BY_RULE], at)), answer: undefined },
   listFoundByRules: { call: (tx) => store.listFoundByRules(tx, { from: new Date(0), to: new Date('2100-01-01') }), answer: [] },
@@ -2282,6 +2287,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   findDoneThings: { call: (tx) => store.findDoneThings(tx, ['thing of sales'], { from: new Date(0), until: new Date('2100-01-01') }), answer: [] },
   findDoneAbout: { call: (tx) => store.findDoneAbout(tx, 'about of sales', { from: new Date(0), until: new Date('2100-01-01') }), answer: [] },
   endCircles: { call: (tx) => store.endCircles(tx), answer: undefined },
+  // senders.ts
+  holdSender: { call: (tx) => store.holdSender(tx, 'camera of sales', { since: new Date(0), most: 10 }), answer: { lately: 0, lastPlace: null } },
+  listHeldSenders: { call: (tx) => store.listHeldSenders(tx), answer: [] },
+  listHeldOfSender: { call: (tx, ids) => store.listHeldOfSender(tx, { triggerId: HELD_START, runId: ids.runId }, 10), answer: [] },
+  letSenderGoOn: { call: (tx, ids) => store.letSenderGoOn(tx, { triggerId: HELD_START, runId: ids.runId }), answer: 0 },
+  heldStartOf: { call: (tx, ids) => store.heldStartOf(tx, ids.runId), answer: null },
+  endManyFromOne: { call: (tx) => store.endManyFromOne(tx), answer: undefined },
   deleteOldRounds: { call: (tx) => store.deleteOldRounds(tx, new Date('2100-01-01')), answer: 0 },
   deleteOldRuleFinds: { call: (tx) => store.deleteOldRuleFinds(tx, new Date('2100-01-01')), answer: 0 },
   // rule-measures.ts
@@ -3501,6 +3513,7 @@ beforeAll(async () => {
     await store.addTry(tx, runId, { number: 2, runId: REPEAT, plannedAt: at, beganAt: at, how: 'clock', by: null })
     await store.moveSeries(tx, runId, { state: 'waits', nextAt: at, at, next: { number: 2, runId: REPEAT } })
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
+    await store.countThanks(tx, 'form', at)
     await store.putEventSecret(tx, 'form', { number: 1, madeHere: true, madeAt: at, madeBy: 'p', ciphertext: new Uint8Array(1), keyId: 'k' }, { oldUntil: at })
     await store.addEventMessage(tx, 'form', { id: 'message-of-sales', at, size: 1, body: new Uint8Array(1), ciphertext: new Uint8Array(1), keyId: 'k' })
     await store.addEventArrival(tx, 'form', arrivalWith('arrival-of-sales', runId, 'message-of-sales'))
@@ -3710,6 +3723,7 @@ beforeAll(async () => {
     await store.addStartRounds(tx, { ...ROUNDS, runId, about: 'about of sales', at })
     await store.addDoneThings(tx, { runId, things: [{ thing: 'thing of sales', isMade: true }], sentAt: at, doneAt: at })
   })
+  await owner`update starts set trigger_id = ${HELD_START}, held_from = 'camera of sales' where run_id = ${waits}`
   await owner`update outside_mails set id = ${OUTSIDE_MAIL}`
   await owner`update channel_cards set id = ${CARD.id}, round = 1, version = 1, sent_at = ${at}`
   await owner`update channel_messages set outside_id = 'there' where id = 'message-of-card'`
@@ -4166,7 +4180,10 @@ describe('no function reaches a row of another area', () => {
       expect(await store.getTriggerEvent(tx, 'form', ['k'])).toEqual({ id: 'event-of-sales', digest: null, runId: ids.runId })
       expect(await store.listNamedStarts(tx, { workflow: 'refund' }, ['k'])).toMatchObject([{ triggerId: 'form', runId: ids.runId }])
       expect(await store.findTriggers(tx, { id: 'form' })).toMatchObject([{ id: 'form', releaseId: ids.releaseId }])
-      expect(await store.listLines(tx)).toMatchObject([{ triggerId: 'form', waiting: 1 }])
+      expect(await store.listLines(tx)).toMatchObject([{ triggerId: HELD_START, waiting: 1, held: 1 }])
+      const [held] = await store.listHeldSenders(tx)
+      expect(held).toMatchObject({ triggerId: HELD_START, runs: 1 })
+      expect([await store.listHeldOfSender(tx, held!, 10), await store.heldStartOf(tx, held!.runId)]).toEqual([[held!.runId], HELD_START])
       expect(await store.makerOfStart(tx, ids.runId)).toBe('p')
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
@@ -4327,6 +4344,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.readAreaStanding(tx, at)).sinceWatch).toBeNull()
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
       expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form', 'tasks'])
+      expect(await store.listThanks(tx)).toEqual([{ triggerId: 'form', letters: 1, lastAt: at }])
       expect(await store.listAppStarts(tx)).toEqual([{ triggerId: 'tasks', since: at, askedUntil: at, nextAt: at, askedAt: null, eventAt: null, failed: 0, problem: null }])
       const operator = { personId: PERSON, who: ['operator'] }
       expect((await store.listInbox(tx, operator)).map((x) => x.id)).toEqual(['approval', 'question'])

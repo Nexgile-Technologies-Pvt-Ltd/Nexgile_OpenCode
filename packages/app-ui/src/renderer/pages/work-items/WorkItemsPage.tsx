@@ -221,6 +221,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
                 selected={selected}
                 onSelect={item => navigate(routes.view.workItems({ organisation: item.organisation, key: item.key }))}
                 loading={loading}
+                unread={problem !== null}
                 hasMore={nextCursor !== null}
                 onLoadMore={() => void loadMore()}
               />

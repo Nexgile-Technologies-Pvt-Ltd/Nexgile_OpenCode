@@ -706,7 +706,11 @@ def date_add(value: Operand, count: Operand, unit: DateUnit, holidays: Operand |
 
 
 def working_days_between(start: Operand, end: Operand, holidays: Operand | None = None) -> Expr:
-    """How many working days the end is after the start: from Friday to Monday it is 1. Below zero when the end is before."""
+    """How many working days the end is after the start: from Friday to Monday it is 1. Below zero when the end is before.
+
+    In a number of the company the words of its map say which days count, and no list of holidays stands there. Where the map has more than one
+    kind, name the title of the word: ``working_days_between(c.row.ordered_on, c.row.shipped_on, "Working day")``.
+    """
     return _call("working_days_between", start, end) if holidays is None else _call("working_days_between", start, end, holidays)
 
 

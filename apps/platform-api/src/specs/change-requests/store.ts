@@ -25,6 +25,7 @@ import {
   type SuggestionSource,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { readSetting } from '../../stored-setting.ts'
 import { numberSought } from '../../text-search/like-words.ts'
 import { approvalProgress, stepsOfPhase, turnToApprove, type ApprovalProgress, type ApprovalStepRule, type ApprovalTurn, type GivenApproval } from '@nexgile/spec-model/approval-steps'
 import { policyOf } from '../approval-policy.ts'
@@ -354,7 +355,7 @@ export async function countUrgentFixes(tx: OrgTx, projectId: string): Promise<nu
 
 /** The project's settings, with the default for each one it did not change (or that no longer fits). */
 export function changeRequestSettingsOf(settings: unknown): ChangeRequestSettings {
-  const parsed = ChangeRequestSettings.safeParse((settings as { changeRequests?: unknown } | null)?.changeRequests)
+  const parsed = readSetting(ChangeRequestSettings, (settings as { changeRequests?: unknown } | null)?.changeRequests).result
   return parsed.success ? parsed.data : DEFAULT_CHANGE_REQUEST_SETTINGS
 }
 

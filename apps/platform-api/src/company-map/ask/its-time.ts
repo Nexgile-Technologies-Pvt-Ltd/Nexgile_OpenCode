@@ -1,5 +1,5 @@
 import { parseQuery } from '@nexgile/agent-spec/asked'
-import { saidAsToday, timeIn } from '@nexgile/shared/databases/asked-in'
+import { monthsIn, saidAsToday, timeIn } from '@nexgile/shared/databases/asked-in'
 import { daysIn, timesIn, withPlainNames } from '@nexgile/shared/databases/model-words'
 import type { TableNames } from '../across/told.ts'
 
@@ -45,7 +45,7 @@ export function isOfSomeTime(asked: string, at: number | null = null): boolean {
 
 const LOOKS_IN = /\b(?:exists|in)\s*\(\s*select\b/giu
 /** Where the bracket that stands at `from` is closed. */
-function closedAt(text: string, from: number): number {
+export function closedAt(text: string, from: number): number {
   let [depth, isText] = [0, false]
   for (let at = from; at < text.length; at++) {
     if (text[at] === "'") isText = !isText
@@ -105,4 +105,22 @@ export function isOneAtTimes(query: string, columns: readonly number[]): boolean
   if (!parsed.ok || parsed.query.around || columns.length < 2) return false
   const written = columns.map((at) => { const one = parsed.query.items[at]; return one ? query.slice(one.from, one.to).replace(/\s+as\s+\S+\s*$/i, '').replace(/\s+/g, ' ').toLowerCase() : '' })
   return new Set(written).size === columns.length && new Set(written.map((text) => text.replace(A_TIME, (_, call?: string) => `${call ?? ''}''`))).size === 1
+}
+
+/** The time belongs to what stands in front of it: "the invoices of the third quarter of 2026". "Invoices in May that were paid" can be read both ways. */
+const OF_THE_TIME = /(?<!\p{L})(?:(?:of|from|vom|von|des|der|aus|du|de|del|della|di|do|da)\s+|d['’])(?:(?!(?:in|im|en|em|during|nel|no)(?!\p{L}))[\p{L}\p{N}.'’]+\s+){0,5}$/iu
+/** It only says which of them. */
+const WHICH_OF_THEM = /^,?\s+(?:that|which|who|die|der|das|welche|qui|que|che)\s+(.+)$/iu
+/**
+ * "How many days did customers take to pay the invoices of the third quarter of 2026 that are paid?" has the quarter of the invoices, and "that are paid" says only which ones. A model that had asked just
+ * that heard of us that the question says "paid", took the day of the payment, and 23.68 became 23.56 (#2558). The question without what stands behind such a time.
+ */
+export function withoutWhichOfThem(question: string): string {
+  const plain = question.replace(/\s+/g, ' ')
+  for (const said of [...timesIn(plain), ...monthsIn(plain).map((month) => month.said)]) {
+    const end = plain.indexOf(said) + said.length
+    const which = plain.includes(said) && OF_THE_TIME.test(plain.slice(0, end - said.length)) ? WHICH_OF_THEM.exec(plain.slice(end))?.[1] : undefined
+    if (which !== undefined && timeIn(which) === null && monthsIn(which).length === 0) return plain.slice(0, end)
+  }
+  return question
 }

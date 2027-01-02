@@ -51,6 +51,18 @@ test('a word can be the business year of the company, and stands for nothing els
   expect(said(year({ businessYear: { beginsIn: 10 }, standsFor: { thing: customer } }))).toEqual(expect.any(String))
 })
 
+test('a word can be the working days of the company, and stands for nothing else then (#2215)', () => {
+  const days = (spec: object) => word('day', { title: 'Working day', description: 'A day on which we send goods out.', ...LIVE, ...spec } as never)
+  const built = of(days({ workingDays: { week: ['mon', 'sat'], holidays: 'de-be', daysOff: ['2026-12-24'] } }))
+  if (!built.ok) throw new Error(JSON.stringify(built.problems))
+  expect(built.package.words.day!.working_days).toEqual({ week: ['mon', 'sat'], holidays: 'de-be', days_off: ['2026-12-24'] })
+  expect(said(days({ workingDays: {} }))).toBeNull()
+  expect(said(days({ workingDays: { days_off: ['2026-12-24'] } }))).toContain('"workingDays" has no field "days_off". Write "daysOff".')
+  for (const wrong of [{ week: [] }, { week: ['monday'] }, { holidays: 'moon' }, { daysOff: ['24.12.2026'] }, { daysOff: ['2026-12-24', '2026-12-24'] }]) expect([wrong, said(days({ workingDays: wrong }))]).toEqual([wrong, expect.any(String)])
+  expect(said(days({ workingDays: {}, standsFor: { thing: customer } }))).toEqual(expect.any(String))
+  expect(said(days({ workingDays: {}, businessYear: { beginsIn: 10 } }))).toEqual(expect.any(String))
+})
+
 test('a part whose partners a match finds', () => {
   const built = of(thing('customer', { in: { crm: { object: account, key: 'no' }, erp: { object: kna1, key: 'kunnr', match: 'debtor-account' } }, leading: 'crm', ...LIVE }))
   if (!built.ok) throw new Error(JSON.stringify(built.problems))

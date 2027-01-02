@@ -10,9 +10,10 @@
  */
 
 import * as React from 'react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, ClipboardList, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleX, ClipboardList, Lightbulb, FolderInput, FolderPlus, FolderX, GitMerge, History, Hourglass, MessagesSquare, Play, RotateCcw, Square, Telescope, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Alert, Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -27,6 +28,7 @@ import { ThreadColorStripe, ThreadStateIcon } from './ProjectOverview'
 import { ThreadSetupLine, threadAction, type ThreadAction } from './ThreadSetup'
 import { ReportDoneWhen, ThreadCardChecks } from './ThreadChecks'
 import { cardDecisions, cardOutcome, type CardAction, type CardDecision } from '@nexgile/shared/threads/cards'
+import { lineToRetry } from '@nexgile/shared/threads/chat-edits'
 import { DecisionCardView, FolderRemovalCardView, SetupCardView,
   InstructionsCardView, PlanCardView, SuggestedThreadsCardView, useProjectCardAction } from './ProjectChatCards'
 import { AttemptKeptLine, AttemptsCardView } from './ProjectAttempts'
@@ -61,6 +63,7 @@ import { ReportPictures, ReportPreviewLine, ThreadAppLine } from './ThreadApp'
 import { ReportArtifacts } from '@/components/projects/ProjectArtifacts'
 import { CoordinatorChatMessage } from './CoordinatorChatMessage'
 import { useFollowNewest } from './follow-newest'
+import { useEarlierEntries, type GoToEntry } from './earlier-entries'
 import { updateFromBaseText, updateFromBaseWentWell } from './update-from-base'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import { CoordinatorModelPicker, ProjectFolderChip } from './ComposerSelect'
@@ -70,6 +73,7 @@ import { ChatReplyContext, type ChatReply } from '@nexgile/ui'
 import { projectReplyKey, replyDraftsAtom, withReplyDraft } from '@/atoms/reply-drafts'
 import { projectSettingsOpenAtom } from '@/atoms/project-page'
 import { ProcessingIndicator } from '@/components/app-shell/chat-display/ProcessingIndicator'
+import { EarlierMessagesHint } from '@/components/app-shell/chat-display/TranscriptStates'
 import type { LoadedProject } from '@nexgile/shared/projects'
 import { reportCardText } from '@nexgile/shared/threads/pane'
 import { ChannelReportLine } from '@/components/projects/goal/GoalChannels'
@@ -182,7 +186,7 @@ export function LoadError({ error }: { error: string }) {
  * thread opened from its card (or What went wrong?), Compare side by side and `/btw` open in the
  * panel at the right of the chat (`ProjectWorkspace`), never in place of it.
  */
-export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, instead, onOpenGoal, onSent, onOpenThread, onSideQuestion, onCommand, onCompare }: {
+export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal, project, state, reload, instead, goToRef, onOpenGoal, onSent, onOpenThread, onSideQuestion, onCommand, onCompare }: {
   workspaceId: string
   projectSlug: string
   projectName: string
@@ -193,6 +197,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   reload: () => void
   /** AUT-7: the page Goal in place of the messages; the message box stays below it. */
   instead?: React.ReactNode
+  /** For the page around it: goes to an entry of the chat, also to one that is not drawn yet. */
+  goToRef?: React.Ref<GoToEntry>
   onOpenGoal?: (() => void) | undefined
   /** The person sent a message. */
   onSent?: () => void
@@ -206,7 +212,19 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
   const onCardAction = useProjectCardAction(workspaceId, projectSlug)
   const scrollRef = useRef<HTMLDivElement>(null)
   // Follows the newest entry while the person is at the bottom, as a chat does
-  const showNewest = useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
+  const { showNewest, leaveNewest } = useFollowNewest(scrollRef, `${state.chat.length} ${state.coordinatorWorking} ${state.coordinatorSilent}`)
+  const entries = React.useMemo(() => orderProjectChat(state.chat), [state.chat])
+  const { above, drawFor } = useEarlierEntries(scrollRef, `${workspaceId}/${projectSlug}`, entries.length)
+  const goTo = useCallback<GoToEntry>((entryId, behavior = slideThere()) => {
+    const index = entries.findIndex(entry => entry.id === entryId)
+    if (index < 0) return null
+    leaveNewest()
+    const canSlide = drawFor(index)
+    const target = scrollRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(entryId)}"]`) ?? null
+    target?.scrollIntoView({ behavior: canSlide ? behavior : 'instant', block: 'center' })
+    return target
+  }, [entries, drawFor, leaveNewest])
+  useImperativeHandle(goToRef, () => goTo, [goTo])
 
   const restart = async () => {
     try {
@@ -256,19 +274,16 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
     reply: (ref) => setReplyDrafts(drafts => withReplyDraft(drafts, replyKey, ref)),
     openOriginal: (messageId) => {
       const original = state.chat.find(entry => entry.id === messageId)
-      const target = original && !(original.kind === 'user_message' && original.deletedAt)
-        ? scrollRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(messageId)}"]`)
-        : null
+      const target = original && !(original.kind === 'user_message' && original.deletedAt) ? goTo(messageId) : null
       if (!target) {
         toast.info(t('chat.reply.originalGone'))
         return
       }
-      target.scrollIntoView({ behavior: slideThere(), block: 'center' })
       target.setAttribute('data-reply-flash', 'true')
       setTimeout(() => target.removeAttribute('data-reply-flash'), 2400)
     },
     assistantLabel: t('threads.chat.coordinator'),
-  }), [replyKey, setReplyDrafts, state.chat, t])
+  }), [replyKey, setReplyDrafts, state.chat, goTo, t])
 
   return (
     <ChatReplyContext.Provider value={mayWrite ? chatReply : null}>
@@ -291,6 +306,8 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
               {mayWrite && <div className="max-w-md text-label text-tertiary">{t('threads.chat.empty')}</div>}
             </div>
           ) : (
+            <>
+            {above > 0 && <EarlierMessagesHint count={above} />}
             <ol
               className={cn(
                 'space-y-3',
@@ -304,12 +321,15 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
                 workspaceId={workspaceId}
                 projectSlug={projectSlug}
                 state={state}
+                chat={entries}
+                above={above}
                 calls={calls}
                 hasGoal={!!onOpenGoal}
                 mayChangeStack={mayWrite && !!project && !state.runningElsewhere}
                 onCardAction={onCardAction}
               />
             </ol>
+            </>
           )}
           {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
           {state.coordinatorSilent && (
@@ -408,10 +428,13 @@ interface ChatCalls {
 }
 
 /** The entries of the chat: drawn again when they, a thread or what a person may do changes, and not because a panel opens beside them. */
-const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, state, calls, hasGoal, mayChangeStack, onCardAction }: {
+const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, state, chat, above, calls, hasGoal, mayChangeStack, onCardAction }: {
   workspaceId: string
   projectSlug: string
   state: ProjectThreadsState
+  /** Its entries in the order of the page, and how many at the top are not drawn yet */
+  chat: readonly ProjectChatEntry[]
+  above: number
   calls: React.MutableRefObject<ChatCalls>
   hasGoal: boolean
   mayChangeStack: boolean
@@ -419,14 +442,11 @@ const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, 
 }) {
   const { t } = useTranslation()
   const threads = new Map(state.threads.map(th => [th.id, th]))
-  const chat = orderProjectChat(state.chat)
   const decisions = cardDecisions(state.chat)
   const startedFor = new Map<string, number>()
   for (const entry of state.chat) if (entry.kind === 'thread_card' && entry.replyTo) startedFor.set(entry.replyTo, (startedFor.get(entry.replyTo) ?? 0) + 1)
   // THR-09: Retry on the coordinator's latest failed turn, while nothing has answered since.
-  const lastFailed = [...state.chat].reverse().find(e => e.kind === 'event' && e.event === 'coordinator_failed')
-  const answeredSince = lastFailed ? state.chat.slice(state.chat.indexOf(lastFailed) + 1).some(e => e.kind === 'coordinator_message' || e.kind === 'thread_card') : true
-  const retryId = !state.coordinatorWorking && lastFailed && !answeredSince ? lastFailed.id : undefined
+  const retryId = state.coordinatorWorking ? undefined : lineToRetry(state.chat)
   const retry = async () => {
     try {
       await window.electronAPI.threads.retryCoordinator(workspaceId, projectSlug)
@@ -438,7 +458,7 @@ const ChatEntries = React.memo(function ChatEntries({ workspaceId, projectSlug, 
   // one list for all cards: each asks which stack it started
   const started = React.useMemo(() => (state.chat.some(entry => entry.kind === 'plan_card' && entry.stack) ? stacksIn(state.threads) : []), [state.chat, state.threads])
   const newestReports = new Set(new Map(chat.flatMap(entry => (entry.kind === 'thread_report' ? [[entry.threadId, entry.id]] : []))).values())
-  return chat.map(entry => (
+  return chat.slice(above).map(entry => (
     <ChatEntry
       key={entry.id}
       entry={entry}
@@ -552,14 +572,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         >
           <ThreadColorStripe color={thread?.color} />
         {/* Its state's mark, its title and badges, then Stop and the arrow that opens it. */}
-        <div className="flex items-center gap-2.5 px-3 py-2.5">
+        <div className="thread-card-row flex items-center gap-2.5 px-3 py-2.5">
           {thread ? <ThreadStateIcon thread={thread} /> : <CircleDashed className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
           {thread ? (
-            <button type="button" dir="auto" className="min-w-0 truncate text-left font-medium hover:underline" onClick={() => onOpen(thread.id)} title={t('threads.card.open')} data-testid="thread-card-open">
+            <button type="button" dir="auto" className="thread-card-name min-w-0 truncate text-left font-medium hover:underline @max-mobile/shell:line-clamp-2 @max-mobile/shell:whitespace-normal @max-mobile/shell:wrap-anywhere" onClick={() => onOpen(thread.id)} title={thread.title} data-testid="thread-card-open">
               {thread.title}
             </button>
           ) : (
-            <span dir="auto" className="min-w-0 truncate font-medium">{entry.title}</span>
+            <span dir="auto" className="thread-card-name min-w-0 truncate font-medium @max-mobile/shell:line-clamp-2 @max-mobile/shell:whitespace-normal @max-mobile/shell:wrap-anywhere" title={entry.title}>{entry.title}</span>
           )}
           {thread?.attempt?.keptAt && <Info_Badge color="success" data-testid="attempt-kept">{t('threads.attempts.kept')}</Info_Badge>}
           {thread?.mode && thread.mode !== 'code' && (
@@ -753,9 +773,9 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         )
       }
       return (
-        <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-          <span className="flex-1">{t('threads.chat.coordinatorFailed', { detail: builtInLine(entry.detail ?? '', t) })}</span>
+        <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="coordinator-failed" data-ai-trouble={entry.trouble}>
+          {entry.trouble ? <Hourglass className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />}
+          <span className="flex-1">{coordinatorFailedWords(t, entry)}</span>
           {/* THR-09: Retry sends what the failed turn carried again. */}
           {retryable && (
             <Button size="sm" variant="secondary" onClick={onRetry} data-testid="coordinator-retry">
@@ -766,6 +786,14 @@ function ChatEntry({ entry, thread, workspaceId, projectSlug, onStop, onAction, 
         </li>
       )
   }
+}
+
+/** Why the coordinator gave no answer. Where it is the provider, it asks again by itself (#2305). */
+function coordinatorFailedWords(t: TFunction, entry: Extract<ProjectChatEntry, { kind: 'event' }>): string {
+  const detail = builtInLine(entry.detail ?? '', t)
+  if (entry.trouble === 'account') return [detail, t('threads.chat.coordinatorAccount')].filter(Boolean).join(' ')
+  if (entry.trouble) return t(entry.trouble === 'limit' ? 'threads.chat.coordinatorLimit' : 'threads.chat.coordinatorAway')
+  return t('threads.chat.coordinatorFailed', { detail })
 }
 
 /** THR-05: how Update from base went, in the project chat. */

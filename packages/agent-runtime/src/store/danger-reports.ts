@@ -4,6 +4,7 @@
  */
 import type { Danger } from '@nexgile/agent-spec/danger'
 import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
+import { type LetterFile, letterFile, letterFileOf, type RawLetterFile } from './letter-files.ts'
 import type { CameBy } from './person-requests.ts'
 
 export const DANGER_STATES = ['open', 'looked_after', 'done', 'none'] as const
@@ -29,12 +30,14 @@ export interface DangerReportRow {
   workflow: string
   /** In whose name that run works. Null: nobody's. */
   forPerson: string | null
+  /** The attached file in which the letter stands. Null: the words of the mail or the form itself say it. */
+  file: LetterFile | null
 }
-type Raw = DangerReportRow
-const rowOf = (row: Raw): DangerReportRow => ({ ...row, said: row.said && new Uint8Array(row.said), note: row.note && new Uint8Array(row.note) })
+type Raw = Omit<DangerReportRow, 'file'> & RawLetterFile
+const rowOf = ({ inFile, fileName, ...row }: Raw): DangerReportRow => ({ ...row, file: letterFile({ inFile, fileName }), said: row.said && new Uint8Array(row.said), note: row.note && new Uint8Array(row.note) })
 const columns = (tx: AreaTx) => partOf(tx)`
   d.id::text as id, d.kinds, d.came_at as "cameAt", d.came_by as "cameBy", d.case_id as "caseId", d.run_id as "runId", d.said, d.state, d.note, d.decided_by as "decidedBy", d.decided_at as "decidedAt", d.found_at as "foundAt",
-  r.package, r.workflow, (select s.for_person from starts s where s.area_id = d.area_id and s.run_id = d.run_id) as "forPerson"`
+  r.package, r.workflow, (select s.for_person from starts s where s.area_id = d.area_id and s.run_id = d.run_id) as "forPerson", ${letterFileOf(tx, 'd')}`
 const withRuns = (tx: AreaTx) => partOf(tx)`danger_reports d join runs r on r.area_id = d.area_id and r.id = d.run_id`
 const listOf = (tx: AreaTx, all: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(all)}::text::jsonb))`
 
@@ -54,21 +57,32 @@ export interface NewDangerReport extends Pick<DangerReportRow, 'id' | 'kinds' | 
   /** The same of its sentences. */
   words: readonly string[]
   place: DangerPlace
+  /** The number of the file in which the letter stands. `mail`: where the mail was read with which it came, and who has sent it: what that one says already is no second report. */
+  file?: { id: string; mail?: { runId: string; readIn: string; senders: readonly string[] } }
+}
+
+/** In an attached letter often stands once more what its mail says, in other words. Among the mails of many people only the one of whoever has sent the letter is that mail. */
+function withMail(tx: AreaTx, kinds: readonly string[], mail: NonNullable<NewDangerReport['file']>['mail']): ReturnType<ReturnType<typeof partOf>> {
+  const part = partOf(tx)
+  if (!mail) return part``
+  const { runId, readIn, senders } = mail
+  return part`or (state in ('open', 'looked_after') and kinds @> ${listOf(tx, kinds)} and (sender = any(${listOf(tx, senders)}) or (${readIn === ''} and (sender is null or ${senders.length === 0})))
+    and exists (select 1 from danger_places p where p.area_id = d.area_id and p.report = d.id and p.run_id = ${runId} and p.read_in = ${readIn}))`
 }
 
 /** `isNew`: a person has to look at it. `isWithPeople`: they have it, and nobody has said that it is none. The same letter in another case, or read once more, is no second one. */
-export async function addDangerReport(tx: AreaTx, { id, kinds, cameAt, cameBy, foundAt, said, senders, words, place }: NewDangerReport): Promise<{ isNew: boolean; isWithPeople: boolean }> {
+export async function addDangerReport(tx: AreaTx, { id, kinds, cameAt, cameBy, foundAt, said, senders, words, place, file }: NewDangerReport): Promise<{ isNew: boolean; isWithPeople: boolean }> {
   const sql = sqlOf(tx)
   // two runs that are given the same letter at one time find each other
   await sql`select pg_advisory_xact_lock(hashtextextended(${`danger ${tx.area} ${words.at(-1)!}`}, 0))`
   const same = one(await sql<{ id: string; state: DangerState }>`
-    select id::text as id, state from danger_reports where area_id = ${tx.area} and words = any(${listOf(tx, words)}) and (sender = any(${listOf(tx, senders)}) or (case_id = ${place.caseId} and (sender is null or ${senders.length === 0})))
+    select id::text as id, state from danger_reports d where area_id = ${tx.area} and ((words = any(${listOf(tx, words)}) and (sender = any(${listOf(tx, senders)}) or (case_id = ${place.caseId} and (sender is null or ${senders.length === 0})))) ${withMail(tx, kinds, file?.mail)})
     order by came_at, id limit 1 for update`)
   if (same) await sql`update danger_reports set came_at = least(came_at, ${cameAt}::timestamptz), sender = coalesce(sender, ${senders[0] ?? null}) where area_id = ${tx.area} and id = ${same.id}::uuid and (came_at > ${cameAt} or (sender is null and ${senders.length > 0}))`
   else {
     await sql`
-      insert into danger_reports (area_id, id, kinds, came_at, came_by, sender, words, case_id, run_id, said, found_at)
-      values (${tx.area}, ${id}::uuid, ${listOf(tx, kinds)}, ${cameAt}, ${cameBy}, ${senders[0] ?? null}, ${words[0]!}, ${place.caseId}, ${place.runId}, ${said}, ${foundAt})`
+      insert into danger_reports (area_id, id, kinds, came_at, came_by, sender, words, case_id, run_id, said, found_at, in_file)
+      values (${tx.area}, ${id}::uuid, ${listOf(tx, kinds)}, ${cameAt}, ${cameBy}, ${senders[0] ?? null}, ${words[0]!}, ${place.caseId}, ${place.runId}, ${said}, ${foundAt}, ${file?.id ?? null})`
   }
   await sql`
     insert into danger_places (area_id, report, run_id, case_id, read_in, names, others) values (${tx.area}, ${same?.id ?? id}::uuid, ${place.runId}, ${place.caseId}, ${place.readIn ?? ''}, ${place.among ? listOf(tx, place.among.names) : null}, ${place.among ? listOf(tx, place.among.others) : null})

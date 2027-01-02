@@ -274,6 +274,14 @@ export async function linksAmong(tx: OrgTx, objects: readonly string[], open: Op
   return rows.map(fromRow)
 }
 
+/** The words that say when the business year begins, or which days are working days, and are not out: these change what a query counts. */
+export async function wordsOfDays(tx: OrgTx, open: OpenSources): Promise<MapRow[]> {
+  const rows = await tx.named('company_map.words_of_days')<EntryRow>`
+    select ${entriesWith(tx, open)} where e.org_id = ${tx.orgId} and e.kind = 'word' and e.state <> 'removed' and ${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}
+      and (e.content->'business_year' is not null or e.content->'working_days' is not null)`
+  return rows.map(fromRow)
+}
+
 /** The entries that name one of these, as they are written now or as they count, as far as this person sees them. An entry that is written now names what its approved text names, too. */
 export async function namersOf(tx: OrgTx, open: OpenSources, table: MapTable, names: readonly string[]): Promise<Array<{ key: CompanyMapKey; names: string[] }>> {
   if (names.length === 0) return []
@@ -640,9 +648,9 @@ export async function readText(tx: OrgTx, { kind, id }: CompanyMapKey, open?: Op
  * The same for several, or for all. `today`: only those that count on this day. `version`: what counted in this version of the map, so that what belongs to one number is read, also while
  * somebody approves. `stillCounts`: of an earlier version only what may still give numbers today. A newer version that waits is not in force, and what it stops is stopped all the same: an entry that
  * was outdated since then, and one that somebody took out by itself. `sources`: only those that rest on one of them, by themselves or through an entry that they name. `state`: only these.
- * `onlyYears`: of the words only those that say when the business year of the company begins: no other word changes a query, and a company has hundreds.
+ * `onlyDays`: of the words only those that say when the business year of the company begins or which days are working days: no other word changes a query, and a company has hundreds.
  */
-export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version, stillCounts = false, state = null, onlyYears = false }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number; stillCounts?: boolean; state?: TextRow['state'] | null; onlyYears?: boolean } = {}): Promise<TextRow[]> {
+export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kinds = null, sources = null, today, version, stillCounts = false, state = null, onlyDays = false }: { keys?: readonly CompanyMapKey[] | null; kinds?: readonly CompanyMapKind[] | null; sources?: readonly string[] | null; today?: string; version?: number; stillCounts?: boolean; state?: TextRow['state'] | null; onlyDays?: boolean } = {}): Promise<TextRow[]> {
   if (keys?.length === 0) return []
   const rows = await tx.named('company_map.texts')<TextDbRow>`
     select ${textsWith(tx)} where t.org_id = ${tx.orgId} and ${isVisible(tx, open, 'texts', tx.fragment`t.needs`)}
@@ -650,7 +658,7 @@ export async function readTexts(tx: OrgTx, open: OpenSources, { keys = null, kin
       and ${stillCounts && version !== undefined ? isNotStopped(tx, version) : tx.fragment`true`}
       and ${keys === null ? tx.fragment`true` : amongKeys(tx, keys, tx.fragment`t`)} and ${kinds === null ? tx.fragment`true` : tx.fragment`t.kind = any(${textList(tx, kinds)})`}
       and ${sources === null ? tx.fragment`true` : tx.fragment`exists (select 1 from unnest(t.needs) condition where string_to_array(condition, '|') && ${textList(tx, sources)})`}
-      and ${state === null ? tx.fragment`true` : tx.fragment`t.state = ${state}`} and ${onlyYears ? tx.fragment`(t.kind <> 'word' or t.content->'business_year' is not null)` : tx.fragment`true`}
+      and ${state === null ? tx.fragment`true` : tx.fragment`t.state = ${state}`} and ${onlyDays ? tx.fragment`(t.kind <> 'word' or t.content->'business_year' is not null or t.content->'working_days' is not null)` : tx.fragment`true`}
       and ${today === undefined ? tx.fragment`true` : tx.fragment`t.state = 'approved' and coalesce(t.valid_from <= ${today}::date, true) and coalesce(t.valid_until >= ${today}::date, true)`}
     order by t.kind, t.entry_id`
   return rows.map(fromText)

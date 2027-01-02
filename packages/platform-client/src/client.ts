@@ -583,7 +583,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
       const canRetry = retryable && tryNo < delays.length
       if (outcome.kind === 'timeout') {
         noAnswer()
-        throw new PlatformApiError({ status: 0, code: 'timeout', message: `${id}: no answer within ${limitMs} ms`, routeId: id })
+        throw new PlatformApiError({ status: 0, code: 'timeout', message: `${id}: no answer within ${limitMs} ms`, routeId: id, method: route.method })
       }
       if (outcome.kind === 'network') {
         noAnswer()

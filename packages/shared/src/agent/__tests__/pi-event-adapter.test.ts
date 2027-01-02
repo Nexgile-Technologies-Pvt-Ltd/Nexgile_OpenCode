@@ -619,6 +619,21 @@ describe('PiEventAdapter', () => {
       });
     });
 
+    // #2305: each provider has its own word for its filter, and a person read that word
+    it.each([
+      ['Provider finish_reason: content_filter', 'content_filter'],
+      ['Provider stopped with: SAFETY', 'SAFETY'],
+      ['Provider stopped with: guardrail_intervened', 'guardrail_intervened'],
+      ['Response incomplete: content_filter', undefined],
+      ['Google prompt blocked: PROHIBITED_CONTENT', undefined],
+      ["400 The response was filtered due to the prompt triggering Azure OpenAI's content management policy.", undefined],
+      ['The model refused to complete the request', 'refusal'],
+      ['This request touches on a subject that the model does not answer.', 'refusal'],
+    ])('says in plain words that the safeguards stopped the answer: %s', (errorMessage, rawStopReason) => {
+      const [event] = collect(adapter.adaptEvent({ type: 'message_end', message: { role: 'assistant', stopReason: 'error', errorMessage, rawStopReason } } as any));
+      expect(event).toMatchObject({ type: 'typed_error', error: { code: 'model_refusal', canRetry: false, originalError: errorMessage } });
+    });
+
     it('should emit typed_error for raw HTML proxy pages', () => {
       const events = collect(adapter.adaptEvent({
         type: 'message_end',
@@ -1265,6 +1280,7 @@ describe('PiEventAdapter', () => {
       expect(adapt({ type: 'provider_wait', status: 503, delayMs: 9_600 })).toEqual([
         { type: 'retry', phase: 'backoff', message: 'Service Unavailable. Retrying in 10s...' },
       ]);
+      expect(adapt({ type: 'provider_silent' })).toEqual([{ type: 'retry', phase: 'backoff', message: 'The AI provider has not begun to answer. Still waiting...' }]);
       expect(adapt({ type: 'provider_wait_end' })).toEqual([{ type: 'retry', phase: 'active' }]);
     });
 

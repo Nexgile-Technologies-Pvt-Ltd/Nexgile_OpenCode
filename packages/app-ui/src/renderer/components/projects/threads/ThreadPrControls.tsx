@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { usePullRequestReview, useRoleAllows, useRoleCheck } from '@/host'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '@nexgile/shared/threads/types'
+import { laterWork } from '@nexgile/shared/threads/ended-requests'
 import { threadState } from '@nexgile/shared/threads/state'
 import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import type { StackHold } from '@nexgile/shared/threads/stacks'
@@ -56,7 +57,7 @@ export function ThreadPrButtons({ thread, hold, onAction }: { thread: ThreadReco
   const { t } = useTranslation()
   const [busy, setBusy] = useState<ThreadPrButton | null>(null)
   const allows = useRoleCheck()
-  const buttons = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed })
+  const buttons = threadPrButtons({ state: threadState(thread), pr: thread.pr, branch: thread.branch, pushed: thread.pushed, later: laterWork(thread) })
     // CTL-3: "Merge it" is there for whoever may merge
     .filter(action => !(hold && action === 'merge_it') && allows('threads:prAction', [undefined, undefined, thread.id, action]))
   if (buttons.length === 0) return null

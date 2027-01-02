@@ -132,12 +132,23 @@ export function budgetsChanged(): void {
   service.coordinatorIfStarted?.budgetsChanged()
 }
 
+/** #2305: a connection to a model was changed: what waits for its provider, or for somebody to repair the connection, tries now. */
+export function connectionsChanged(): void {
+  if (!threadsServiceStarted()) return
+  const service = getThreadsService()
+  service.runner.providerMayAnswer()
+  service.coordinatorIfStarted?.providerMayAnswer()
+}
+
 /** CTL-6: the sets of rules say something else: threads beyond how many may work at the same time stop, and those that waited look again. */
 export async function rulesChanged(): Promise<void> {
   if (!threadsServiceStarted()) return
   const service = getThreadsService()
   await Promise.all(getWorkspaces().map(({ id }) => service.rulesChanged(id)))
 }
+
+/** The disk runs short: threads that nobody works in give their worktrees back until `hasRoom` says that it is enough. Returns how many did. */
+export const makeDiskRoom = (hasRoom: () => boolean): Promise<number> => getThreadsService().makeDiskRoom(getWorkspaces(), hasRoom)
 
 /** AUT-7: goals that are a number were switched on or off here. */
 export function goalsSwitched(): void {

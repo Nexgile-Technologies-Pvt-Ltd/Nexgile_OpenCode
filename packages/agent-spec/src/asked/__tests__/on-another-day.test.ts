@@ -39,8 +39,8 @@ const notes = (query: string, askable = MAP): string[] => asked(query, askable).
 
 describe('how a number of today reads for another day', () => {
   test('what had begun by then and had not ended: the query is right, and the program takes it', () => {
-    expect(numberOf('open-claims')).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE written_at < '2026-01-01' AND (closed_at IS NULL OR closed_at >= '2026-01-01')" })
-    expect(numberOf('contract-fees')).toEqual({ by: ['First day', 'Last day'], then: "SELECT sum(fee) FROM contract WHERE begins_on <= '2025-12-31' AND (is_missing(ends_on) or ends_on >= '2025-12-31')" })
+    expect(numberOf('open-claims')).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE written_at < '2019-08-15' AND (closed_at IS NULL OR closed_at >= '2019-08-15')" })
+    expect(numberOf('contract-fees')).toEqual({ by: ['First day', 'Last day'], then: "SELECT sum(fee) FROM contract WHERE begins_on <= '2019-08-14' AND (is_missing(ends_on) or ends_on >= '2019-08-14')" })
     for (const id of ['open-claims', 'contract-fees']) expect(notes(numberOf(id)!.then!)).toEqual([])
   })
   test('a state has no day, and then nobody knows how it was', () => {
@@ -56,24 +56,24 @@ describe('how a number of today reads for another day', () => {
     // what its formula works with has to be there
     const took = over({ 'days-to-close': { object: 'claim', formula: 'average(days_between(written_at, closed_at))', where: 'not is_missing(closed_at)' } })
     expect(numberOf('days-to-close', took)).toBeNull()
-    expect(numberOf('closed', over({ closed: { object: 'claim', formula: 'count()', where: 'not is_missing(closed_at)' } }))).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE closed_at < '2026-01-01'" })
+    expect(numberOf('closed', over({ closed: { object: 'claim', formula: 'count()', where: 'not is_missing(closed_at)' } }))).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE closed_at < '2019-08-15'" })
   })
   test('what the numbers of each month leave out too is no matter of today, and what only numbers of today have in common is one', () => {
     const fields = { deleted_at: { ...time, nullable: true, title: 'Deleted at' } }
     const kept = 'is_missing(deleted_at)'
     const askable = over({ claims: { object: 'claim', formula: 'count()', where: kept, day: 'written_at' }, 'open-claims': { object: 'claim', formula: 'count()', where: `${kept} and is_missing(closed_at)` }, 'open-and-late': { object: 'claim', formula: 'count()', where: `${kept} and is_missing(closed_at) and kind == "late"` } }, fields)
-    expect(numberOf('open-claims', askable)).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE written_at < '2026-01-01' AND is_missing(deleted_at) AND (closed_at IS NULL OR closed_at >= '2026-01-01')" })
+    expect(numberOf('open-claims', askable)).toEqual({ by: ['Closed at'], then: "SELECT count(*) FROM claim WHERE written_at < '2019-08-15' AND is_missing(deleted_at) AND (closed_at IS NULL OR closed_at >= '2019-08-15')" })
     expect(numberOf('open-and-late', askable)!.then).toEndWith(" AND kind = 'late'")
   })
   test('of two days that are always there nobody guesses the first one, unless the other numbers of the table count by it', () => {
     const more = { known_at: { ...time, title: 'Known at' } }
-    expect(numberOf('open-claims', over({}, more))!.then).toStartWith("SELECT count(*) FROM claim WHERE written_at < '2026-01-01' AND")
+    expect(numberOf('open-claims', over({}, more))!.then).toStartWith("SELECT count(*) FROM claim WHERE written_at < '2019-08-15' AND")
     expect(numberOf('open-claims', over({ claims: { object: 'claim', formula: 'sum(1)', day: 'closed_at' } }, more))!.then).toEndWith(', and only what had begun by then (written_at, known_at)')
   })
   test('stands in the line of the number, and in no other one', () => {
     const lines = tellTables(MAP, ['How many open claims, claims, contract fees, pipeline, deals won?']).text.split('\n')
     const line = (name: string): string => lines.find((one) => one.startsWith(`- ${name}`))!
-    expect(line('open_claims').match(TOLD_OF_TODAY)?.[0]).toContain('How it was on 2025-12-31, when that day was over: SELECT count(*) FROM claim WHERE')
+    expect(line('open_claims').match(TOLD_OF_TODAY)?.[0]).toContain('How it was on 2019-08-14, when that day was over: SELECT count(*) FROM claim WHERE')
     expect(line('pipeline').match(TOLD_OF_TODAY)?.[0]).toBe('It says how things are today. No day says since when "Stage" is as it is, so how many there were on a day that is over is not known here. What is of a month is counted as with any other number.')
     for (const name of ['claims', 'deals_won']) expect(line(name)).not.toContain('how things are today')
   })
@@ -228,4 +228,56 @@ test('now less three months ago: each of the two counts has its own day, and not
   for (const query of [`SELECT ${at('2027-01-01')} - ${at('2026-10-01')} AS more FROM claim`, `SELECT count(*) FILTER (WHERE closed_at IS NULL) - ${at('2026-10-01')} AS more FROM claim`, `SELECT ${at('2027-01-01')} AS now, ${at('2026-10-01')} AS before FROM claim`]) expect([query, notes(query)]).toEqual([query, []])
   // what is open today and was written by October is another number, also as a part of one
   expect(notes("SELECT count(*) FILTER (WHERE closed_at IS NULL AND written_at < '2026-10-01') - count(*) FILTER (WHERE urgent) AS n FROM claim")).toEqual(['"Claim" goes by "Closed at" as it is today. The time here goes by "Written at".'])
+})
+test('now and three months ago as the two groups of one list: what was open on both days stands in one of them only', () => {
+  const problem = (query: string): string | null => { const a = checkQuestion(query, MAP, { today: TODAY, limit: 100 }); return a.ok ? null : a.problems.map(({ message }) => message).join(' ') }
+  const [label, then] = ["CASE WHEN closed_at IS NULL THEN 'now' ELSE 'before' END", "written_at < '2026-10-01' AND closed_at >= '2026-10-01'"]
+  for (const query of [
+    `SELECT ${label} AS at, count(*) AS n FROM claim WHERE closed_at IS NULL OR (${then}) GROUP BY 1`, `SELECT ${label} AS at, count(*) AS n FROM claim WHERE urgent AND ((${then}) OR closed_at IS NULL) GROUP BY 1`,
+    `SELECT CASE WHEN closed_at IS NOT NULL THEN 'before' ELSE 'now' END AS at, count(*) AS n FROM claim WHERE closed_at IS NULL OR (${then}) GROUP BY 1`,
+  ]) expect([query, problem(query)]).toEqual([query, expect.stringContaining('what was there on several of these days belongs to each of them')])
+  // which of those that were open then still are, a split by something else, and two names of one day
+  for (const query of [
+    `SELECT ${label} AS at, count(*) AS n FROM claim WHERE written_at < '2026-10-01' AND (closed_at IS NULL OR closed_at >= '2026-10-01') GROUP BY 1`, `SELECT CASE WHEN urgent THEN 'urgent' ELSE 'others' END AS at, count(*) AS n FROM claim WHERE closed_at IS NULL OR closed_at >= '2026-10-01' GROUP BY 1`,
+    `SELECT ${label} AS at, count(*) AS n FROM claim GROUP BY 1`,
+  ]) expect([query, problem(query)]).toEqual([query, null])
+})
+describe('looked for among what runs today, for a question about a year (#2558)', () => {
+  const fields = { no: text, customer: { ...text, title: 'Customer' } }
+  const entries = {
+    objects: {
+      customer: table('Customer', 'customer_no', { name: text }), invoice: table('Invoice', 'no', { ...fields, sent_on: { ...day, title: 'Invoice day' }, amount: { type: 'string', format: 'decimal', currency: 'EUR', ...may } }),
+      rental: table('Rental', 'no', { ...fields, kind: text, begins_on: { ...day, title: 'First day' }, ends_on: { ...day, nullable: true, title: 'Last day' } }),
+    },
+    links: Object.fromEntries(['invoice', 'rental'].map((id) => [id, { id, title: id, state: 'approved', from: { object: id, fields: ['customer'] }, to: { object: 'customer', fields: ['customer_no'] }, many: 'from' }])), examples: {}, numbers: {}, things: {}, matches: {},
+  }
+  for (const { questions } of Object.values(entries.objects)) Object.assign(questions, { rows: [{ who: 'role:sales', all: true }] })
+  const askable = askableOf(entries as never, Object.keys(entries.objects), () => true, ['sales'], { things: [], connections: ['support'] })
+  const whom = (where: string, time = "during(i.sent_on, '2026-06')", is = 'EXISTS'): string => `SELECT sum(i.amount) AS t FROM invoice i JOIN customer c ON i.customer = c.customer_no WHERE ${time} AND ${is} (SELECT 1 FROM rental r WHERE r.customer = c.customer_no AND r.kind = 'crane'${where})`
+  const [begun, open] = [' AND r.begins_on <= today()', ' AND (r.ends_on IS NULL OR r.ends_on >= today())']
+  const SAID = ['"Rental" goes by "Last day" as it is today. The time here goes by "Invoice day".']
+  test('whoever has brought it back since is missing, and the answer says so', () => {
+    for (const where of [`${begun}${open}`, open, ' AND r.ends_on >= today()', " AND (r.ends_on IS NULL OR r.ends_on > '2027-01-31')"]) expect([where, notes(whom(where), askable)]).toEqual([where, SAID])
+    // split into months there is a time as well
+    expect(notes(`${whom(open, '1 = 1').replace('SELECT', "SELECT date_trunc('month', i.sent_on) AS month,")} GROUP BY 1`, askable)).toEqual(SAID)
+  })
+  test('nothing is said where nothing is missing: all of them, those of that time, a question without a time, and who has none today', () => {
+    for (const query of [whom(''), whom(begun), whom(" AND (r.ends_on IS NULL OR r.ends_on >= '2026-06-01')"), whom(' AND r.ends_on IS NULL'), whom(open, '1 = 1'), whom(open, "i.sent_on >= '2026-06-01'"), whom(open, undefined, 'NOT EXISTS')]) expect([query, notes(query, askable)]).toEqual([query, []])
+  })
+})
+test('a number of today with its own last day beside it, and without the day on which anything began, is still the one of today', () => {
+  const says = ['"Open claims" goes by "Closed at" as it is today. The time here goes by "Closed at".']
+  for (const where of ["closed_at >= '2025-12-31' OR closed_at IS NULL", "closed_at IS NULL OR closed_at >= '2026-10-01'", "during(closed_at, '2025-12-31') OR closed_at IS NULL"]) {
+    expect([where, notes(`SELECT open_claims FROM claim WHERE ${where}`), notes(`SELECT open_claims FILTER (WHERE ${where}) AS n FROM claim`)]).toEqual([where, says, says])
+  }
+  // of today after all, and without the number nothing is as of today
+  for (const query of ['SELECT open_claims FROM claim', "SELECT open_claims FROM claim WHERE closed_at IS NULL OR closed_at >= '2027-01-01'", "SELECT count(*) AS n FROM claim WHERE closed_at IS NULL OR closed_at >= '2026-10-01'"]) expect([query, notes(query)]).toEqual([query, []])
+})
+test('a mark beside everything that had begun by a day is the mark of today, and a state chosen among it is no question of that day', () => {
+  const says = ['"Urgent" is as it is today here, and no day says since when.']
+  for (const where of ["urgent AND written_at < '2026-01-01'", "written_at <= '2025-12-31' AND urgent = TRUE", "not urgent AND written_at < '2026-01-01' AND kind = 'late'"]) expect([where, notes(`SELECT count(*) AS n FROM claim WHERE ${where}`)]).toEqual([where, says])
+  for (const query of [
+    "SELECT count(*) AS n FROM claim WHERE urgent AND written_at >= '2025-01-01' AND written_at < '2026-01-01'", 'SELECT count(*) AS n FROM claim WHERE urgent', "SELECT count(*) AS n FROM claim WHERE urgent AND written_at < '2027-01-01'",
+    "SELECT count(*) AS n FROM claim WHERE written_at < '2026-01-01' AND kind = 'late'", "SELECT count(*) AS n FROM deal WHERE stage = 'won' AND closes_on < '2026-01-01'",
+  ]) expect([query, notes(query)]).toEqual([query, []])
 })

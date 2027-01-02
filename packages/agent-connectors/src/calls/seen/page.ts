@@ -8,7 +8,7 @@
  * Whoever writes the mail writes this page. It is read once from its first sign to its last, and as a browser would: a missing end, a tag in the wrong place
  * or ten thousand parts in each other are nothing special there.
  */
-import { isSeen, type Look, lookOf, type Own, ownOf, PLAIN, Sheet, styleOf, type Tag as Asked } from '@nexgile/agent-spec/page-looks'
+import { isSeen, type Look, lookOf, type Own, ownOf, PLAIN, Sheet, signsIn, styleOf, type Tag as Asked } from '@nexgile/agent-spec/page-looks'
 import { decoded } from './names.ts'
 import { type Tag, tagAt } from './tags.ts'
 
@@ -373,9 +373,10 @@ class Reader {
     else if (name === 'sub') own.raised = 'down'
     else if (name === 'pre' || name === 'listing' || name === 'xmp' || name === 'textarea') own.isPre ??= true
     const [colour, behind] = [name === 'font' ? attrs.get('color') : name === 'body' ? attrs.get('text') : undefined, attrs.get('bgcolor')]
-    const named = ownOf(styleOf(`${colour === undefined ? '' : `color:${hexed(colour)};`}${behind === undefined ? '' : `background-color:${hexed(behind)};`}${attrs.has('background') ? 'background-image:url(x)' : ''}`))
+    const named = ownOf(styleOf(`${colour === undefined ? '' : `color:${hexed(colour)};`}${behind === undefined ? '' : `background-color:${hexed(behind)};`}${attrs.has('background') ? 'background-image:url(x);' : ''}${name === 'font' && attrs.has('face') ? `font-family:${attrs.get('face')!.replace(/;/g, ',')}` : ''}`))
     if (own.colour === undefined && named.colour !== undefined) own.colour = named.colour
     if (own.behind === undefined && named.behind !== undefined) own.behind = named.behind
+    if (own.signs === undefined && named.signs !== undefined) own.signs = named.signs
     // a rule that is not followed here may give them another colour
     if (this.sheet.hasOthers) own.behind = null
     return own
@@ -398,7 +399,9 @@ class Reader {
   private say(html: string, look = this.look): void {
     if (this.isInHead && html.trim() === '') return
     this.isInHead = false
-    const text = decoded(html, '\u00a0').replace(/[\u00ad\u034f\u200b\u2060\ufeff\0]/g, '')
+    const written = decoded(html, '\u00a0')
+    // a smiley of Outlook is the letter J in a font that has signs in place of letters
+    const text = (look.signs === null ? written : signsIn(look.signs, written)).replace(/[\u00ad\u034f\u200b\u2060\ufeff\0]/g, '')
     if (!isSeen(look)) {
       if (!this.isInHidden && hasWords(text)) {
         this.isInHidden = true
@@ -498,7 +501,8 @@ class Reader {
   }
   /** What a picture says in words. One of a single point only tells its sender that somebody has opened the mail. */
   private picture(attrs: ReadonlyMap<string, string>, look: Look): void {
-    const alt = decoded(attrs.get('alt') ?? '').replace(/\s+/g, ' ').trim()
+    // Outlook writes "A screenshot of a computer", an empty line, and "Description automatically generated"
+    const alt = decoded(attrs.get('alt') ?? '').trim().replace(/(?<=[\p{L}\p{N}])[ \t\r]*\n\s*\n\s*/gu, '. ').replace(/\s+/g, ' ')
     const isPoint = ['width', 'height'].some((name) => /^[0-3](?:px)?$/.test(attrs.get(name)?.trim() ?? ''))
     if (!isSeen({ ...look, colour: null, points: 12 })) return
     const name = this.pictureOf?.({ src: decoded(attrs.get('src') ?? '').trim(), width: sizeIn(attrs, 'width'), height: sizeIn(attrs, 'height') }) ?? null

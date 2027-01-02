@@ -274,7 +274,7 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
    project has; 30 new streams a minute per person) is Server-Sent Events, one event
    `{ id, type, verb, objectType, objectId, documentId?, at }` per `spec_activity` row of the project (ids and types,
    never the row's data; `type` is the row's `event_type` or `<objectType>.changed`). `recordSpecsEvent` notifies
-   `spec_activity` in the change's transaction; each stream also reads every 5 s and sends a heartbeat comment every
+   `spec_activity` in the change's transaction; each stream also reads every 5 s and sends a sign of life (`event: alive`) at once and every
    25 s. A reconnect with `Last-Event-ID` (or `?lastEventId=`) gets every event after it. Each read checks the
    person's access again: a stream ends when they lose the project, and events of documents they cannot read are
    left out, apart from the delete row of a project's own document (`specs.project_document.deleted`,
@@ -282,6 +282,10 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
    read), so an open feature tree or list drops it at once (DOC-2.2). What the stream's person may do also changes without
    a row of the project, because their role in the organisation decides too: the stream then sends `member.changed` with the
    verb `specs.member.access_changed` to them alone (woken by `membership_changed`), and open pages follow. At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
+   A connection that died without a word stays open on the server for a quarter of an hour, so a page names itself (`?window=<uuid>`) and its
+   new stream ends the one before. A page opens its stream again when it gave no sign of life for a minute. One that no stream reaches, because
+   something on the way holds the answer back or the stream is refused, asks every half minute with `?once=true&readMs=`: the same events, a sign
+   of life that says that this was all, and the end.
    KB-3: the organisation's knowledge project streams too, to every member (its notes' comments, versions and
    changes reach everyone who has the note open), while its other project routes answer 404.
 

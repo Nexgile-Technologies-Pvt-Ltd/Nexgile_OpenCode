@@ -24,7 +24,8 @@ const COLUMNS = 100
 type Schema = { name: string; tables: number }
 type At = Pick<DataTableEntry, 'schema' | 'name'>
 
-export function TablesCard({ source }: { source: CompanySource }) {
+/** `closings`: how often somebody changed on this page which tables are closed. */
+export function TablesCard({ source, closings }: { source: CompanySource; closings: number }) {
   const { t } = useTranslation()
   const id = useId()
   const { orgId } = useCurrentOrg()
@@ -33,8 +34,8 @@ export function TablesCard({ source }: { source: CompanySource }) {
   const [schema, setSchema] = useState('')
   const [all, setAll] = useState<{ schemas: readonly Schema[]; readAt: string | null } | null>(null)
   const [opened, setOpened] = useState<At | null>(null)
-  // read anew when somebody read the database, and when a way came or went: which of them says what is in it can be another one then
-  const rows = useRows<DataTableEntry>(`${source.key}|${source.readAt}|${source.ways.map(({ id: way, state }) => `${way}${state === 'gone'}`).join()}|${schema}|${query}`, async (page, signal) => {
+  // read anew when somebody read the database, when a way came or went (which of them says what is in it can be another one then), and when tables were closed
+  const rows = useRows<DataTableEntry>(`${source.key}|${source.readAt}|${closings}|${source.ways.map(({ id: way, state }) => `${way}${state === 'gone'}`).join()}|${schema}|${query}`, async (page, signal) => {
     const answer = await platform.call('companySources.tables', { params: { orgId, source: source.key }, query: { ...page, ...(query !== '' && { query }), ...(schema !== '' && { schema }) } }, { signal })
     setAll(({ schemas: answer.schemas, readAt: answer.readAt }))
     return answer

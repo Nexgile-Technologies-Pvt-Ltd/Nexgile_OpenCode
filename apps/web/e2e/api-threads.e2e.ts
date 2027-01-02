@@ -141,6 +141,7 @@ test('the page: nothing of it while it is off; then a host is allowed, its secre
 
   await hostPart(page, 'ci.acme.test').locator('[data-callback-remove]').click()
   await dialog(page, 'callback-remove').getByRole('button', { name: words('hosts.removeConfirm'), exact: true }).click()
+  await expect(card(page).getByText(words('hosts.problem.there', { host: 'CI.acme.test' })), 'it is not on the list any more').toHaveCount(0)
   await expect(hostPart(page, 'ci.acme.test')).toHaveCount(0)
   await page.reload()
   await expect(card(page)).toContainText(words('hosts.none'))

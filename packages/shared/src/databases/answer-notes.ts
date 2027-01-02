@@ -5,11 +5,14 @@
 
 import { lengthInWords, numberInWords } from './answer-words.ts';
 import { marked, markedList, markedWithin, unbroken } from './name-marks.ts';
+import { holidayPlaceInWords, workingDaysInWords } from './working-days.ts';
 
 type Values = Record<string, string | number>;
 type Translate = (key: string, values: Values) => string;
 type Read = (found: readonly string[], language: string, t: Translate) => Values;
 const number = (text: string, language: string): string => new Intl.NumberFormat(language).format(Number(text.replaceAll(',', '')));
+/** `no working day` is 0 of them. */
+const countIn = (text: string, language: string): string => number(text === 'no' ? '0' : text, language);
 /** `USD, GBP and CHF` as the language writes it. */
 const listed = (text: string, language: string): string => new Intl.ListFormat(language).format(text.split(/, | and /));
 const namesIn = (text: string): string[] => text.slice(1, -1).split(/", "|" and "/);
@@ -23,6 +26,14 @@ const anyOf = (text: string, language: string): string => markedList(text.slice(
 const dayOf = (day: string, language: string): string => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 /** `October`, as a program writes it. */
 const monthOf = (month: string, language: string): string => new Intl.DateTimeFormat(language, { month: 'long', timeZone: 'UTC' }).format(new Date(`1 ${month} 2026 00:00 UTC`));
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** `Monday to Thursday and Saturday`, as `mon`, `tue` and so on. */
+const daysIn = (text: string): string[] => text.split(/, (?:and )?| and /).flatMap((run) => {
+  const [first, last = first] = run.split(' to ').map((day) => WEEKDAYS.indexOf(day));
+  return first === undefined || last === undefined || first < 0 ? [] : WEEKDAYS.slice(first, last + 1).map((day) => day.slice(0, 3).toLowerCase());
+});
+/** `Berlin` of `Germany, Berlin`. A German reads Bavaria by another name, and gets the code of it. */
+const regionIn = (place: string, language: string): string | undefined => (language.startsWith('de') ? undefined : /, (.+)$/.exec(place)?.[1]);
 /** `2026-12-31 06:40`, or only a day. It is the time of the company already. */
 const timeOf = (time: string, language: string): string => (time.length > 10 ? new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`${time.slice(0, 10)}T${time.slice(11, 16)}:00Z`)) : dayOf(time, language));
 /** `"Turnover" 1200.5 EUR and "Orders" 3`, each number as the language writes it. */
@@ -83,6 +94,27 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   // the year by which a company counts (`business-year.ts` of agent-spec and of Ask)
   { key: 'dataAnswer.says.byCalendar', isBeside: true, is: /^The question speaks of a business year, and this is counted by the calendar: the company map does not say when the business year begins\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.notTheYear', isBeside: true, is: /^The question speaks of a business year, and these are not the days of one\.$/, read: () => ({}) },
+  // working days (`working-days` of agent-spec, `working-days.ts` of Ask)
+  { key: 'dataAnswer.says.noHolidays', is: /^Working days are Monday to Friday here, and public holidays are counted like them: the company map does not say on which days nobody works\.$/, read: () => ({}) },
+  // how many there are in the time of a line (`working-days-of-lines.ts`)
+  {
+    key: ([, , , today, , all]) => (today === undefined ? 'dataAnswer.says.daysOfTime' : all === undefined ? 'dataAnswer.says.daysToToday' : 'dataAnswer.says.daysToTodayOfAll'),
+    is: /^There (?:is|are) (no|\d+) working days? from (\d{4}-\d\d-\d\d) to (today, )?(\d{4}-\d\d-\d\d)(?:, and (\d+) up to the end of this time, (\d{4}-\d\d-\d\d))?\.$/,
+    read: ([, count, from, , to, all, end], language) => ({ number: countIn(count!, language), from: dayOf(from!, language), to: dayOf(to!, language), ...(all !== undefined && { all: number(all, language), end: dayOf(end!, language) }) }),
+  },
+  {
+    key: 'dataAnswer.says.daysOfOpen', is: /^"(.+)" is not over yet: it has (no|\d+) working days? up to today, (\d{4}-\d\d-\d\d), and (\d+) in all\.$/,
+    read: ([, name, count, day, all], language) => ({ name: marked(name!, language), number: countIn(count!, language), day: dayOf(day!, language), all: number(all!, language) }),
+  },
+  { key: 'dataAnswer.says.daysUntilToday', is: /^This time is not over yet, and its working days are counted up to today, (\d{4}-\d\d-\d\d)\.$/, read: ([, day], language) => ({ day: dayOf(day!, language) }) },
+  { key: 'dataAnswer.says.noWorkingDay', is: /^In (\d+) of these (\d+) lines no working day lies in the time, and nothing is divided by 0 there\.$/, read: ([, count, all], language) => ({ number: number(count!, language), all: number(all!, language) }) },
+  {
+    key: 'dataAnswer.says.workingDays', is: /^Working days are counted as "(.+)" says: ((?:[A-Z][a-z]+day|, and | and |, | to )+?)(?:, without the public holidays of ([^()]+) \(([a-z]{2}(?:-[a-z]+)*)\))?((?:,| and) without (?:one day|\d+ days) on which the company is closed)?\.$/,
+    read: ([, word, week, called, place, closed], language, t) => ({
+      word: marked(word!, language),
+      days: workingDaysInWords({ week: daysIn(week!), holidays: place === undefined ? null : holidayPlaceInWords(place, language, regionIn(called!, language)), closed: closed === undefined ? null : [] }, language, t),
+    }),
+  },
   {
     key: 'dataAnswer.says.calendarQuarter', isBeside: true, is: /^"[^"]*" is counted by the calendar here\. The business year of the company begins in (\w+), and by that it would be (\S+) to (\S+)\.$/,
     read: ([, month, from, to], language) => ({ month: monthOf(month!, language), from: dayOf(from!, language), to: dayOf(to!, language) }),
@@ -174,6 +206,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, field, of, values, , all], language, t) => ({ field: field!, of: of!, values: new Intl.ListFormat(language).format(values!.slice(1, -1).split(/", "|" and "/).map((value) => t('dataAnswer.says.ways.way', { value }))), ...(all && { all: number(all, language) }) }),
   },
   {
+    key: 'dataAnswer.says.sortedAsText', isBeside: true, is: /^"(.+)" of "(.+)" is sorted as a text here, and nobody could look whether it holds numbers\. As texts, "9" comes after "10", so other lines can be the first ones\.$/,
+    read: ([, field, of]) => ({ field: field!, of: of! }),
+  },
+  {
     key: ([, , , , values]) => (values === undefined ? 'dataAnswer.says.looksPast' : 'dataAnswer.says.looksPastSome'), isBeside: true,
     is: /^The map says of "(.+?)" of "(.+?)": "(.+)" Nothing here looks at that, and every row counts(?:: (".*" \d+))?\.$/,
     read: ([, field, of, text, values], language) => ({ field: field!, of: of!, text: text!, ...(values !== undefined && { values: countsIn(values, language) }) }),
@@ -241,6 +277,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     is: /^"(.+?)" of "(.+?)" is taken off here, although it is below zero already\.$/,
     read: ([, amount, of]) => ({ amount: amount!, of: of! }),
   },
+  { key: 'dataAnswer.says.beginsLaterToo', isBeside: true, is: /^"(.+?)" of "(.+?)" is not looked at here, so what only begins later counts too\.$/, read: ([, field, of]) => ({ field: field!, of: of! }) },
   { key: 'dataAnswer.says.allOfTheirs', isBeside: true, is: /^Every row of "(.+?)" counts here whose "(.+?)" has one of "(.+)", also those that have nothing to do with it\.$/, read: ([, counted, of, looked]) => ({ counted: counted!, of: of!, looked: looked! }) },
   { key: 'dataAnswer.says.allOfTheirsSame', isBeside: true, is: /^Each "(.+?)" with one "(.+)" that matches counts here with all of them, also those that do not match\.$/, read: ([, of, counted]) => ({ of: of!, counted: counted! }) },
   { key: 'dataAnswer.says.ofItsKind', isBeside: true, is: /^"(.+?)" of "(.+?)" can be "(.+)", and all the others count here too\.$/, read: ([, field, of, text]) => ({ field: field!, of: of!, text: text! }) },
@@ -255,6 +292,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   { key: 'dataAnswer.says.everyDay', isBeside: true, is: /^The question speaks of working days, and every day of the week counts here\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.mondayToFriday', is: /^Working days are Monday to Friday here, and holidays are among them\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.daysWithRows', isBeside: true, is: /^Only days with at least one row count here, and the others are left out\.$/, read: () => ({}) },
+  { key: 'dataAnswer.says.eachRow', isBeside: true, is: /^This is a mean of each row, and the question asks for how much there is per day\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.goesByTwoDays', isBeside: true, is: /^The time here goes by "(.+?)", and each line goes by "(.+)"\.$/, read: ([, by, line]) => ({ by: by!, line: line! }) },
   { key: 'dataAnswer.says.goesByDay', isBeside: true, is: /^The time here goes by "(.+?)", and the question says "(.+)"\.$/, read: ([, by, word]) => ({ by: by!, word: word! }) },
   { key: 'dataAnswer.says.onlyLate', isBeside: true, is: /^"(.+)" counts only what is late already, and the question asks for all that is not paid\.$/, read: ([, number]) => ({ number: number! }) },
@@ -335,6 +374,8 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , some, , , why]) => WHY[why!]![some === undefined ? 'one' : 'some'], is: new RegExp(`^"(.+)" has no number( in ([\\d,]+) of these ([\\d,]+) lines)?, because (${Object.keys(WHY).join('|')})\\. Say so, and do not write 0\\.$`),
     read: ([, of, , count, lines], language) => ({ of: of!, ...(count !== undefined && { count: number(count, language), lines: number(lines!, language) }) }),
   },
+  { key: 'dataAnswer.says.ofAllDaysAlone', isBeside: true, is: /^"(.+)" counts all days here: only another number of this answer has the time of the question\.$/, read: ([, of]) => ({ of: of! }) },
+  { key: 'dataAnswer.says.ofLastLine', isBeside: true, is: /^The number here is of "(.+)" alone, the last of these lines, and the question asks for one number of all\.$/, read: ([, line]) => ({ line: line! }) },
   { key: 'dataAnswer.says.onlyOne', isBeside: true, is: /^Only "(.+)" stands here\. Ask for this by itself: (".+")\.$/, read: ([, shown, others], language) => ({ shown: shown!, others: markedNames(others!, language) }) },
   { key: 'dataAnswer.says.nobodys', is: /^What belongs to no (.+) is in none of these lines: (.+)\.$/, read: ([, of, values], language) => ({ of: markedNames(of!, language), values: numbersIn(values!, language) }) },
   { key: 'dataAnswer.says.onlyRowsOf', is: /^"(.+)" stands here only for the rows of "(.+)" that the person who asks may see\.$/, read: ([, table, of]) => ({ table: table!, of: of! }) },
@@ -403,6 +444,10 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   { key: 'dataAnswer.says.noMatch', is: /^The match "(.+?)" finds records that have no number in common with the others, and it gives no pairs now\. .*So these records are not in this answer, or stand in it without a partner\.$/, read: ([, match]) => ({ match: match! }) },
 ];
 
+/** One number of several in a query, and the time of the question stands at another one of them. */
+export const ofAllDaysAlone = (of: string): string => `"${of}" counts all days here: only another number of this answer has the time of the question.`;
+/** A line for each month where one number of the year was asked for, and the last line stands on the card. */
+export const ofLastLine = (line: string): string => `The number here is of "${line}" alone, the last of these lines, and the question asks for one number of all.`;
 /** A card has one number for each row. Whoever asked for two of them has to read that the other one was counted too, and is not here. */
 export const onlyOne = (shown: string, others: readonly string[]): string => { const all = others.map((one) => `"${one}"`); return `Only "${shown}" stands here. Ask for this by itself: ${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}.`; };
 
@@ -429,6 +474,10 @@ export const heldInCents = (title: string, cents: number): string => `"${title}"
 /** "How many jobs do we finish per working day?", and Saturdays and Sundays are among the days. */
 export const MONDAY_TO_FRIDAY = 'Working days are Monday to Friday here, and holidays are among them.'
 export const EVERY_DAY = 'The question speaks of working days, and every day of the week counts here.'
+/** "How many invoices per day?", divided by the days that have one: on the others there were none, and per day it is less than that. */
+export const DAYS_WITH_ROWS = 'Only days with at least one row count here, and the others are left out.'
+/** "How much do we turn over per day?", divided by how many invoices there are. */
+export const EACH_ROW = 'This is a mean of each row, and the question asks for how much there is per day.'
 /** "How many credit notes, and over what amount?", and the card shows how many. */
 export const ASKS_MORE = 'The question asks for more than this one number, and the rest is not here.'
 /** "740 credit notes, over 114,142": the amount is of the credit notes, and 740 are all invoices. */
@@ -442,6 +491,8 @@ export const allOfTheirRows = (counted: string, of: string, looked: string): str
 export const ofItsKind = (field: string, table: string, text: string): string => `"${field}" of "${table}" can be "${text.slice(0, 100)}", and all the others count here too.`;
 /** "Turnover with companies" asked as the customers of the kind "P", and nobody has written down what "P" is. */
 export const codeChosen = (field: string, table: string, values: readonly string[]): string => `Only the rows of "${table}" count here in which "${field}" is ${values.slice(0, 20).map((value) => `"${value.slice(0, 100)}"`).join(', ')}, and nobody has explained what that means.`;
+/** What runs until today counts, and the day on which it begins is not looked at (`company-map/ask/not-yet-begun.ts`). Both are titles of the map. */
+export const beginsLaterToo = (field: string, of: string): string => `"${field}" of "${of}" is not looked at here, so what only begins later counts too.`
 /** "How many active contracts do we have?", and the card shows how many customers have one. */
 export const countsOther = (counted: string, said: string): string => `This is how many ${counted} there are, and the question asks for ${said}.`
 /** The time was chosen by one day, and there is a line for each of another one: "jobs for each day on which one was finished", of those planned for December. */

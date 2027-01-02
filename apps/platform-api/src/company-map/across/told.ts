@@ -6,6 +6,7 @@
  * answer now, because its source changed, is told with the reason (`away`), so that nobody works it out in another way. The notes are those of CMP-6 (notes/meanings.ts), of the sources whose tables are told. No value of a source is in it, apart from the ones that people wrote into the map.
  */
 import { type Askable, type AskableTable, type ChosenWords, isDay, meantBy, type Meant, rulesFor, type SaidYear, tellNamed, tellTables } from '@nexgile/agent-spec/asked'
+import type { SaidDays } from '@nexgile/agent-spec/working-days'
 import { wordsOf } from '@nexgile/agent-ontology/sayings'
 import type { OrgTx } from '@nexgile/db'
 import { isInOtherLanguage } from '@nexgile/shared/databases/asked-in'
@@ -45,6 +46,8 @@ export interface ToldMap {
   names: TableNames[]
   /** The words that say when the business year begins: for a program too. */
   years?: readonly SaidYear[] | undefined
+  /** Those that say which days are working days. */
+  workingDays?: readonly SaidDays[] | undefined
   /** How each number is worked out, by its name, also of those that were not told: for a program too. */
   formulas?: ReadonlyMap<string, string> | undefined
   /** The connections of the tables that were told in full, by their ids: for a program too. */
@@ -82,6 +85,7 @@ export async function tellMap(env: DataEnv, tx: OrgTx, who: Viewer & { userId: s
     meant,
     names: askable.tables.map(({ id, name, title, also, thing, fields }) => ({ name, words: [name.replaceAll('_', ' '), title, ...also], parts: thing?.parts.map(({ table }) => table.name) ?? [], leadsTo: ledTo(askable, id), ...(Object.values(fields).some(isDay) && { hasDays: true as const }) })),
     years: askable.businessYears,
+    workingDays: askable.workingDays,
     formulas: new Map([...askable.numbers, ...(askable.overThings?.numbers ?? [])].map(({ name, written }) => [name, written.formula])),
     sources: [...places.values()].flatMap(({ row }) => row?.id ?? []),
   }

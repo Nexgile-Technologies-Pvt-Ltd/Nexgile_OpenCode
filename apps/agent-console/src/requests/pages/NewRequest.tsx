@@ -53,7 +53,7 @@ function FromLetter({ area, ask, ...rest }: { area: AreaOfMe; ask: string; laws:
         <>
           <section aria-label={askName(t, letter)} className="mb-5 max-w-3xl rounded-lg border px-4 py-3">
             <p className="text-label text-secondary">{t('requests.may.letter', { day: dayIn(language, letter.came) })}</p>
-            <Words ask={letter} />
+            <Words area={area.id} ask={letter} />
           </section>
           {letter.state === 'open' ? <Form area={area} ask={letter} {...rest} /> : letter.request === null ? <Notice>{t('requests.may.notOpen')}</Notice> : <Notice><Link to={pathToRequest(area.id, letter.request)} className="underline underline-offset-2">{t('requests.may.noted', { number: String(letter.request) })}</Link></Notice>}
         </>

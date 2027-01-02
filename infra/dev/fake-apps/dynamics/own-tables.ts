@@ -38,9 +38,9 @@ export function ownTablesIn(given: unknown, standard: readonly string[]): OwnTab
 }
 
 function columnIn(name: string, said: unknown, where: string, tables: readonly string[]): Column {
-  if (!isRecord(said)) throw new BadCommand(`${where} is { type, label?, most?, choices?, to?, digits?, secured?, day?, withoutZone? }`)
-  const { type = 'String', label = name, most, choices, to, digits, secured, day, withoutZone, about, ...others } = said
-  if (!/^[a-z][a-z0-9_]{0,79}$/.test(name) || Object.keys(others).length > 0) throw new BadCommand(`${where} is { type, label?, most?, choices?, to?, digits?, secured?, day?, withoutZone? }`)
+  if (!isRecord(said)) throw new BadCommand(`${where} is { type, label?, most?, choices?, to?, digits?, digitsOf?, secured?, day?, withoutZone? }`)
+  const { type = 'String', label = name, most, choices, to, digits, digitsOf, secured, day, withoutZone, about, ...others } = said
+  if (!/^[a-z][a-z0-9_]{0,79}$/.test(name) || Object.keys(others).length > 0) throw new BadCommand(`${where} is { type, label?, most?, choices?, to?, digits?, digitsOf?, secured?, day?, withoutZone? }`)
   if (!TYPES.includes(type as ColumnType) || typeof label !== 'string') throw new BadCommand(`${where}.type is one of ${TYPES.join(', ')}`)
   const ways = to === undefined ? [] : Array.isArray(to) ? to : [to]
   if ((type === 'Lookup') !== (ways.length > 0) || ways.some((way) => !tables.includes(way as string))) throw new BadCommand(`${where}: a lookup says "to" which tables it leads, and nothing else does`)
@@ -50,7 +50,7 @@ function columnIn(name: string, said: unknown, where: string, tables: readonly s
     ...(typeof most === 'number' ? { most } : type === 'String' && { most: 100 }),
     ...(isRecord(choices) && { choices: Object.entries(choices).map(([value, words]) => ({ value: Number(value), label: String(words) })) }),
     ...(ways.length > 0 && { to: (ways as string[]).map((table) => ({ table, as: ways.length > 1 ? `${name}_${table}` : name })) }),
-    ...(typeof digits === 'number' && { digits }), ...(secured === true && { isSecured: true as const }), ...(day === true && { format: 'DateOnly' as const }), ...(withoutZone === true && { isWithoutZone: true as const }), ...(typeof about === 'string' && { about }),
+    ...(typeof digits === 'number' && { digits }), ...((digitsOf === 'prices' || digitsOf === 'currency') && { digitsOf }), ...(secured === true && { isSecured: true as const }), ...(day === true && { format: 'DateOnly' as const }), ...(withoutZone === true && { isWithoutZone: true as const }), ...(typeof about === 'string' && { about }),
   }
 }
 

@@ -48,6 +48,23 @@ describe('whether an answer is in the language of whoever reads it', () => {
     expect(otherLanguageOf(`${PL_ANSWER}\n\nAm 03.12.2026 um 10:12 schrieb Kundendienst:\n> ${DE.replaceAll('\n', '\n> ')}`, ['pl'])).toBeNull()
   })
 
+  test('a contract may be quoted in its own language, and the answer about it is in that of the person', () => {
+    const clause = 'Rechnungen sind innerhalb von 30 Tagen nach ihrem Datum und ohne Abzug zu zahlen. Der Kunde kommt danach ohne eine Mahnung in Verzug.'
+    for (const quoted of [`"${clause}"`, `„${clause}“`, `“${clause}”`, `«${clause}»`, `»${clause}«`, `”${clause}”`]) {
+      expect(otherLanguageOf(`The contract says: ${quoted}`, ['en'])).toBeNull()
+      expect(otherLanguageOf(`${quoted} This is what their contract says about it.`, ['en'])).toBeNull()
+    }
+    // while the quote is still being written
+    expect(otherLanguageOf(`The contract says: "${clause}`, ['en'])).toBeNull()
+    // its own words are in another language than the person's, whatever it quotes
+    expect(otherLanguageOf(`In dem Vertrag steht das so, und es gilt auch für die Lampe: "${EN}"`, ['en'])).toBe('de')
+    // a letter that is nothing but a quote, and the inches of a screen open none
+    expect(otherLanguageOf(`"${DE}" [1]`, ['pl'])).toBe('de')
+    expect(otherLanguageOf('Der Monitor mit 24" ist da, und der mit 27" kommt am Montag mit der Post.', ['en'])).toBe('de')
+    // what somebody asks about a sentence in another language is asked in their own
+    expect(languagesOfTalk(['Wo ist mein Paket, und wann kommt es?', 'Und was heißt "We are sorry for the delay, and you will have it tomorrow"?'])).toEqual(['de'])
+  })
+
   test('a word, a number and a name say nothing', () => {
     for (const text of ['Danke!', 'Rechnung 4711', 'OK, bis morgen', '4711']) expect(otherLanguageOf(text, ['pl'])).toBeNull()
   })

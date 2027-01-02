@@ -83,8 +83,8 @@ class FakeSessions {
     setSessionThinkingLevel: () => {},
   }
 
-  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string, errorText?: string) {
-    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText, ...(errorText ? { errorText } : {}) })
+  end(sessionId: string, reason: SessionCompletionEvent['reason'] = 'complete', finalText?: string, errorText?: string, errorCode?: string) {
+    for (const l of [...this.complete]) l({ sessionId, workspaceId: 'ws', reason, finalText, ...(errorText ? { errorText } : {}), ...(errorCode ? { errorCode } : {}) })
     this.turns.get(sessionId)?.()
   }
 
@@ -290,6 +290,117 @@ describe('Trying again', () => {
     await service.runner.stop('ws', project.id, th.id)
     expect(threadState(record(project.slug, th.id))).toBe('stopped')
     expect(record(project.slug, th.id).retry).toBeUndefined()
+  })
+})
+
+describe('The company that runs the model has a bad day', () => {
+  type Inner = { host: { retryDelays?: unknown; providerBackMs?: number }; isKeepingAwake(): boolean; providerMayAnswer(): void }
+  const inner = () => service.runner as unknown as Inner
+  const asked = (sessionId: string) => sessions.sentTo(sessionId).filter(s => s.hidden && /The wait is over|tries it again by itself/.test(s.text)).length
+  const unpaid = parseError(new Error('402 Insufficient Balance'))
+  const away = parseError(new Error('503 Service Unavailable'))
+  const fails = (sessionId: string, error: { code: string; message: string }) => sessions.end(sessionId, 'error', undefined, error.message, error.code)
+
+  async function started(count = 1) {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const threads = Array.from({ length: count }, (_, n) => addThread(root, project.slug, { title: `Part ${n + 1}` }))
+    await service.runner.schedule('ws', project.id)
+    return { project, threads, sessionOf: (n: number) => record(project.slug, threads[n]!.id).sessionId!, of: (n: number) => record(project.slug, threads[n]!.id) }
+  }
+
+  it('away for ten minutes: after three quick tries it waits, and goes on when the provider answers', async () => {
+    inner().host.retryDelays = { failed: () => 2, providerLimit: () => 2 }
+    const { of, sessionOf } = await started()
+    for (let n = 1; n <= 12; n++) {
+      fails(sessionOf(0), away)
+      expect(of(0).retry).toMatchObject(n <= 3 ? { kind: 'failed', attempt: n } : { kind: 'provider_limit', trouble: 'away', attempt: n - 3, detail: away.message })
+      expect(threadState(of(0))).toBe('working')
+      await until(() => asked(sessionOf(0)) === n)
+    }
+    expect(sessions.sentTo(sessionOf(0)).at(-1)!.text).toContain('gave no answer. The wait is over')
+    sessions.step(sessionOf(0))
+    expect(of(0).retry).toBeUndefined()
+    // the next bad moment begins with quick tries again
+    fails(sessionOf(0), away)
+    expect(of(0).retry).toMatchObject({ kind: 'failed', attempt: 1 })
+  })
+
+  it('an account without money: nobody is asked three times, and it goes on at once when somebody repairs the connection', async () => {
+    Object.assign(inner().host, { retryDelays: { providerLimit: () => 60_000 }, providerBackMs: 2 })
+    const { project, of, sessionOf, threads } = await started(3)
+    for (const n of [0, 1, 2]) fails(sessionOf(n), unpaid)
+    for (const n of [0, 1, 2]) expect(of(n).retry).toMatchObject({ kind: 'provider_limit', trouble: 'account', attempt: 1, detail: unpaid.message })
+    expect(inner().isKeepingAwake()).toBe(false)
+    expect([0, 1, 2].map(n => asked(sessionOf(n)))).toEqual([0, 0, 0])
+    await service.runner.stop('ws', project.id, threads[2]!.id)
+    inner().providerMayAnswer()
+    await until(() => asked(sessionOf(0)) === 1 && asked(sessionOf(1)) === 1)
+    expect(inner().isKeepingAwake()).toBe(true)
+    // a second sign changes nothing for what is on its way, and nothing for the one that a person stopped
+    inner().providerMayAnswer()
+    await Bun.sleep(20)
+    expect([0, 1, 2].map(n => asked(sessionOf(n)))).toEqual([1, 1, 0])
+    expect(threadState(of(2))).toBe('stopped')
+  })
+
+  it('one that has an answer again wakes the others, with a tool or only with words', async () => {
+    Object.assign(inner().host, { retryDelays: { providerLimit: (attempt: number) => (attempt === 1 ? 60_000 : 2) }, providerBackMs: 2 })
+    const { of, sessionOf } = await started(3)
+    fails(sessionOf(1), unpaid)
+    fails(sessionOf(2), unpaid)
+    fails(sessionOf(0), unpaid)
+    inner().providerMayAnswer()
+    await until(() => [0, 1, 2].every(n => asked(sessionOf(n)) === 1))
+    // not repaired after all: two wait on, and the first is asked again earlier
+    inner().host.retryDelays = { providerLimit: () => 60_000 }
+    fails(sessionOf(1), unpaid)
+    fails(sessionOf(2), unpaid)
+    expect(of(1).retry).toMatchObject({ attempt: 2 })
+    sessions.step(sessionOf(0))
+    await until(() => asked(sessionOf(1)) === 2 && asked(sessionOf(2)) === 2)
+    fails(sessionOf(2), unpaid)
+    await getThreadReportCallbacks(sessionOf(1))!.report({ outcome: 'finished', summary: 'Done.', did: '' })
+    sessions.end(sessionOf(1), 'complete', 'Done.')
+    await until(() => asked(sessionOf(2)) === 3)
+  })
+
+  it('a limit is not over for everybody because one got through', async () => {
+    Object.assign(inner().host, { retryDelays: { providerLimit: () => 60_000 }, providerBackMs: 2 })
+    const { of, sessionOf } = await started(2)
+    const limited = parseError(new Error('429 Too Many Requests'))
+    fails(sessionOf(0), limited)
+    inner().providerMayAnswer()
+    await Bun.sleep(20)
+    expect(asked(sessionOf(0))).toBe(0)
+    expect(of(0).retry).toMatchObject({ trouble: 'limit' })
+  })
+
+  it('a restart meanwhile: it waits on, and does not stop', async () => {
+    inner().host.retryDelays = { failed: () => 60_000, providerLimit: () => 60_000 }
+    const { project, of, sessionOf } = await started(2)
+    fails(sessionOf(0), unpaid)
+    fails(sessionOf(1), away)
+    const waits = of(0).retry!
+    const again = new ThreadsService({ resolveWorkspaceRoot: () => root, workspaceRoots: () => [root], sessions: sessions.api as never, settings: () => settings, onChanged: () => {}, worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }) })
+    ;(again.runner as unknown as Inner).host.providerBackMs = 2
+    await again.runner.schedule('ws', project.id)
+    expect(threadState(of(0))).toBe('working')
+    expect(of(0).retry).toEqual(waits)
+    // a quick try that a restart cut off: as any work that it cut off
+    expect(of(1)).toMatchObject({ stopped: { reason: 'app_closed' } })
+    ;(again.runner as unknown as Inner).providerMayAnswer()
+    await until(() => asked(sessionOf(0)) === 1)
+  })
+
+  it('a program of ours that ended is no bad day of the provider: three tries, then it is Failed', async () => {
+    inner().host.retryDelays = { failed: () => 2, providerLimit: () => 2 }
+    const { of, sessionOf } = await started()
+    for (let n = 1; n <= 3; n++) {
+      fails(sessionOf(0), { code: 'unknown_error', message: 'Something went wrong.' })
+      await until(() => asked(sessionOf(0)) === n)
+    }
+    fails(sessionOf(0), { code: 'unknown_error', message: 'Something went wrong.' })
+    expect(threadState(of(0))).toBe('failed')
   })
 })
 

@@ -7,6 +7,8 @@ import type { PackageNumber } from '../schema/numbers.ts'
 import type { ObjectField } from '../schema/objects.ts'
 import { taxOfField, taxOfTree, type TaxSaid } from './tax.ts'
 import { madeTwice, sayMadeTwice } from './kept.ts'
+import type { SaidDays } from '../working-days/index.ts'
+import { withoutKind, withWorkingDays, wrongKind } from './working-days.ts'
 import { changedInRow, rateOf, ratesOfTable, withRates } from './rate.ts'
 import { isMoneyField, unitOfField, unitOfNumber, type UnitOf } from './units.ts'
 import { checkRowsTree, checkRows, columnOf, columnsIn, currencyOf, fixedIn, inWordsOfRows, isNever, partsOf, rightsOf, rowTypes, type AskedTable, type Columns } from './rows.ts'
@@ -23,7 +25,7 @@ export const NUMBER_HELP: Readonly<Record<NumberFunction, { usage: string; help:
   count_different: { usage: 'count_different(column) or count_different(column, condition)', help: 'How many different values a column has. An empty one does not count.' },
 }
 /** What can be worked out for each row beside + - * /: how long something took. */
-const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'minutes_between', 'today'])
+const IN_EACH_ROW: ReadonlySet<string> = new Set(['days_between', 'minutes_between', 'working_days_between', 'today'])
 const isFunction = (name: string): name is NumberFunction => (NUMBER_FUNCTIONS as readonly string[]).includes(name)
 
 export interface CheckedFormula {
@@ -113,7 +115,7 @@ class Formula {
     if (condition) {
       const column = columnOf(condition)
       if (name === 'count' && column !== null && Object.hasOwn(this.table.fields, column) && this.table.fields[column]!.type !== 'boolean') return this.say('wrong_arguments', `"${column}" is no condition. Write count() for all rows, count(not is_missing(${column})) for those that have one, or count_different(${column}) for its different values.`, condition)
-      const checked = checkRowsTree(condition, this.text, this.table, { fixed: this.fixed })
+      const checked = checkRowsTree(condition, this.text, this.table, { fixed: this.fixed, isNumber: true })
       this.errors.push(...checked.errors)
       this.warnings.push(...checked.warnings)
     }
@@ -132,13 +134,13 @@ class Formula {
   private inEachRow(name: Exclude<NumberFunction, 'count'>, value: Expr, condition: Expr | undefined): ExprType | null {
     const { fields } = this.added
     const inner = [...partsOf(value)].find((part) => part.kind === 'call' && !IN_EACH_ROW.has(part.name))
-    if (inner?.kind === 'call') return this.say('not_allowed', isFunction(inner.name) ? `"${inner.name}" stands inside "${name}", and each of them goes through all rows. Write them side by side.` : `"${inner.name}" is not possible inside "${name}". Only + - * /, days_between and minutes_between are.`, inner)
+    if (inner?.kind === 'call') return this.say('not_allowed', isFunction(inner.name) ? `"${inner.name}" stands inside "${name}", and each of them goes through all rows. Write them side by side.` : `"${inner.name}" is not possible inside "${name}". Only + - * /, days_between, working_days_between and minutes_between are.`, inner)
     const never = columnsIn(value).find((column) => Object.hasOwn(fields, column) && isNever(fields[column]))
     if (never !== undefined) return this.say('not_allowed', `Agents may never use "${never}", so no number is made of it. Say in its table what they may do ("agents_may"), or take another column.`, value)
     // sum(net_amount, currency == "EUR") fixes the currency for this function alone
     const fixed = new Map([...this.fixed, ...fixedIn([condition])])
-    const { type, errors, warnings } = checkTree(value, this.text, { row: rowTypes(fields, fixed) })
-    this.errors.push(...errors.map((problem) => inWordsOfRows(problem, value, fields)))
+    const { type, errors, warnings } = checkTree(withoutKind(value), this.text, { row: rowTypes(fields, fixed) })
+    this.errors.push(...wrongKind(value), ...errors.map((problem) => inWordsOfRows(problem, value, fields)))
     this.warnings.push(...warnings.filter(({ code }) => code !== 'may_be_missing'))
     if (!type || errors.length > 0) return null
     const column = columnOf(value)
@@ -218,6 +220,8 @@ export interface CheckedNumber {
   /** In what it is counted, as its fields say. Null: none of them says it, or it is an amount of money. */
   measure: UnitOf | null
   columns: string[]
+  /** The words that say by which working days it counts, when it counts them. Null among them: nobody has said it, and they are Monday to Friday. */
+  days: Array<SaidDays | null>
   problems: NumberProblem[]
 }
 
@@ -232,8 +236,11 @@ export function wrongTax({ tax: said, unit }: Pick<PackageNumber, 'tax' | 'unit'
 /** A unit that this column has in some row, for an example. */
 export const unitLike = (field: ObjectField | undefined): string => String((field?.type === 'string' ? (field.enum?.[0] ?? field.examples?.[0]) : undefined) ?? 'kg')
 
-/** Checks a number against the table over which it is worked out. */
-export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'unit' | 'day' | 'known' | 'tax'> & Partial<Pick<PackageNumber, 'title'>>, table: AskedTable): CheckedNumber {
+/**
+ * Checks a number against the table over which it is worked out. `said`: what the words of the map say of working days. Without it `working_days_between` stays in the trees as it is written, and no
+ * source works it out.
+ */
+export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'unit' | 'day' | 'known' | 'tax'> & Partial<Pick<PackageNumber, 'title'>>, table: AskedTable, said?: readonly SaidDays[]): CheckedNumber {
   const problems: NumberProblem[] = []
   const add = (path: string[], { errors, warnings }: { errors: readonly ExprProblem[]; warnings: readonly ExprProblem[] }) =>
     problems.push(...errors.map((one) => ({ ...one, path, severity: 'error' as const })), ...warnings.map((one) => ({ ...one, path, severity: 'warning' as const })))
@@ -241,7 +248,7 @@ export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'u
 
   const parsed = number.where === undefined ? null : parseExpression(number.where, { inRows: true })
   const fixed = fixedIn([parsed?.ok ? parsed.expr : null])
-  const where = number.where === undefined ? null : checkRows(number.where, table, { fixed })
+  const where = number.where === undefined ? null : checkRows(number.where, table, { fixed, isNumber: true })
   if (where) add(['where'], where)
   const formula = checkFormula(number.formula, table, fixed)
   add(['formula'], formula)
@@ -268,12 +275,21 @@ export function checkNumber(number: Pick<PackageNumber, 'formula' | 'where' | 'u
     } else if (field.type !== 'string' || (field.format !== 'date' && field.format !== 'date-time')) wrong(['day'], 'wrong_type', `"${day}" holds no day and no time. Name a column with "format: date" or "format: date-time".`)
     else if (isNever(field)) wrong(['day'], 'not_allowed', `Agents may never use "${day}", so nobody could ask for a day of it.`)
   }
-  const knownWhere = known?.where === undefined ? null : checkRows(known.where, table, { fixed })
+  const knownWhere = known?.where === undefined ? null : checkRows(known.where, table, { fixed, isNumber: true })
   if (knownWhere) add(['known', 'where'], knownWhere)
-  const made = formula.expr && withRates(formula.expr, ratesOfTable(table.fields))
+  const days = new Set<SaidDays | null>()
+  const inDays = (path: string[], expr: Expr | null): Expr | null => {
+    if (expr === null || said === undefined) return expr
+    const counted = withWorkingDays(expr, said)
+    add(path, { errors: counted.problems, warnings: [] })
+    for (const one of counted.by) days.add(one)
+    return counted.problems.length > 0 ? null : counted.expr
+  }
+  const made = inDays(['formula'], formula.expr && withRates(formula.expr, ratesOfTable(table.fields)))
+  const [rows, knownRows] = [inDays(['where'], where?.expr ?? null), inDays(['known', 'where'], knownWhere?.expr ?? null)]
   return {
-    formula: made, where: where?.expr ?? null, knownWhere: knownWhere?.expr ?? null, currency, tax: number.tax ?? ofFields?.tax?.tax ?? null, measure: inUnits?.unit ?? null,
-    columns: [...new Set([...formula.columns, ...(where?.columns ?? []), ...(knownWhere?.columns ?? []), ...[made, where?.expr, knownWhere?.expr].flatMap((expr) => (expr ? columnsIn(expr) : [])), ...(day === undefined ? [] : [day])])],
+    formula: made, where: rows, knownWhere: knownRows, days: [...days], currency, tax: number.tax ?? ofFields?.tax?.tax ?? null, measure: inUnits?.unit ?? null,
+    columns: [...new Set([...formula.columns, ...(where?.columns ?? []), ...(knownWhere?.columns ?? []), ...[made, rows, knownRows].flatMap((expr) => (expr ? columnsIn(expr) : [])), ...(day === undefined ? [] : [day])])],
     problems,
   }
 }

@@ -208,6 +208,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `stop_cases_go_on`, `stop_cases_by_hand` | info | Somebody has decided about [cases that wait at a stop](stops.md#cases-that-wait), or has done them by hand: `cases` says how many | Nothing |
 | `case_looked_at` | info | Somebody has read [what came for a case](came-again.md) after its run had begun: `run`, `by`, and `up_to`, the number of the last thing | Nothing |
 | `run_settled` | info | Somebody has said that [nothing is left to do](stops.md#nothing-is-left-to-do-here) in a run that ended in the middle | Nothing |
+| `sender_goes_on`, `sender_canceled` | info | Somebody has decided about the many runs [of one sender](starts.md#one-sender-with-very-many): they go on, or all of them are canceled. `runs` says how many | Nothing |
 | `run_not_settled` | warn | This could not be written down for a run: `error` is its kind | Say it again |
 | `stops.case_not_moved` | warn | Something went wrong while a case went on as a new run: `error` is its kind | Nothing. It is tried again after some seconds, later every ten minutes, and the page of the stop says when |
 | `run_question_failed` | warn | A question about runs was not answered because of a mistake | Ask again. Tell us if it stays |
@@ -233,6 +234,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `action_not_looked_after`, `actions_not_looked_after` | warn | Nobody could look what became of an action without an answer | Nothing. When it goes on: [runbook](../runbooks/agent-action-unknown.md) |
 | `an_action_ended_otherwise` | warn | The system says something else about so many actions than the record had | Look at them on the page **Actions** |
 | `gateway_check_failed` | warn | A check before an action got no answer, so the action waits | [Runbook](../runbooks/agent-gateway-refuses-all.md) |
+| `not_looked_before` | warn | An agent's action could not be looked at before its step ends, so the agent hears of one reason at a time. The action itself is looked at as always | Nothing. When it comes often, look at the database: `problem` ([several-reasons.md](several-reasons.md)) |
 | `approval_condition_failed` | warn | The condition that says whether an approval is needed cannot be worked out. So an approval is needed | Correct `when` in the package |
 | `approval_words_failed` | warn | The words of an approval cannot be filled in. The people of the area are asked in the usual words | Correct `asks` in the package: `at` says where |
 | `approvers_not_told` | warn | People said yes, the action was not done, and they could not be told | Tell them, or show them the page of the approval |

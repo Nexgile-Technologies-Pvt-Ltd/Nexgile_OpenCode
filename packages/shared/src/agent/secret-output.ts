@@ -33,7 +33,7 @@ import { SECRET_ENV_NAMES_ENV } from '../sandbox/command-env.ts'
 import { SESSION_IDENTITY_ENV } from '../sandbox/session-identity.ts'
 import { ownSecretsKnown } from '../sandbox/session-secrets.ts'
 import { isEngineOutput } from './core/engine-output.ts'
-import { getSecretCommandEnv } from './extra-env.ts'
+import { getSecretCommandEnv, replacedSecrets } from './extra-env.ts'
 import { secretNamesOf } from './secret-names.ts'
 import { spellingsOf } from './secret-spellings.ts'
 
@@ -248,9 +248,9 @@ export const together = (...masks: Array<SecretMask | null>): SecretMask | null 
   return Object.assign((text: string) => all.reduce((masked, mask) => mask(masked), text), { opensAt: (text: string) => Math.min(...all.map((mask) => mask.opensAt(text))) })
 }
 
-/** The mask of a session: the workspace's secrets (the cloud's; none on the desktop), the project's, from its `envOverrides`, people's own, and the sign-ins to cloud accounts. */
+/** The mask of a session: the workspace's secrets (the cloud's; none on the desktop), also as they were before somebody replaced them, the project's, from its `envOverrides`, people's own, and the sign-ins to cloud accounts. */
 export function sessionSecretMask(envOverrides: Readonly<Record<string, string | undefined>> | undefined, isShellLeftOut = false): SecretMask | null {
-  const mask = createSecretMask({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides, isShellLeftOut) })
+  const mask = createSecretMask([...Object.entries({ ...getSecretCommandEnv(), ...namedSecrets(envOverrides, isShellLeftOut) }), ...replacedSecrets()])
   return together(process.env[SESSION_IDENTITY_ENV] ? maskCloudSignIns : null, ownSecretMask(), mask)
 }
 

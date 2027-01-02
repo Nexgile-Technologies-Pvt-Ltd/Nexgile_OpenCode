@@ -30,6 +30,7 @@ import { WorkstreamGoalNumberData } from './data-numbers.ts'
 import { CodeMeasurement } from '../schemas/code-findings.ts'
 import { UsageSpendFields } from './spend.ts'
 import { TASK_LIMITED_BY, TASK_RUN_STATES } from '../schemas/task-starts.ts'
+import { parseNewer } from '../newer-answers.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
 export const RUNNER_EVENT_DATA_MAX_BYTES = 8 * 1024
@@ -706,7 +707,7 @@ export function runnerEventRejection(event: unknown): RunnerEventRejectReason | 
 }
 
 /** An event is about the workspace of the token that brings it: one that names another is refused, and not read without it. */
-const NEVER_ON_AN_EVENT = new Set(['orgId', 'workspaceId'])
+const NEVER_ON_AN_EVENT = ['orgId', 'workspaceId']
 
 /**
  * An event without the fields that this release does not know, and their names. While one release follows another, and after one was taken back, a runner speaks
@@ -714,23 +715,12 @@ const NEVER_ON_AN_EVENT = new Set(['orgId', 'workspaceId'])
  * wrong with an event stays in it, for `runnerEventRejection`.
  */
 export function knownOfRunnerEvent(raw: unknown): { event: unknown; leftOut: string[] } {
-  const leftOut: string[] = []
-  const known = (schema: z.ZodType, value: unknown, place: string): unknown => {
-    const issues = schema.safeParse(value).error?.issues ?? []
-    if (issues.length === 0 || !issues.every((issue) => issue.code === 'unrecognized_keys' && !(place === '' && issue.keys.some((key) => NEVER_ON_AN_EVENT.has(key))))) return value
-    const copy = structuredClone(value)
-    for (const issue of issues) {
-      if (issue.code !== 'unrecognized_keys') continue
-      const at = issue.path.reduce<unknown>((part, step) => (part as Record<PropertyKey, unknown>)[step], copy) as Record<string, unknown>
-      for (const key of issue.keys) {
-        delete at[key]
-        leftOut.push([...(place ? [place] : []), ...issue.path, key].join('.'))
-      }
-    }
-    return copy
-  }
-  const event = known(RunnerEvent, raw, '')
-  const envelope = RunnerEvent.safeParse(event)
-  if (!envelope.success || !isRunnerEventType(envelope.data.type) || runnerEventDataBytes(envelope.data.data) > RUNNER_EVENT_DATA_MAX_BYTES) return { event, leftOut }
-  return { event: { ...envelope.data, data: known(RUNNER_EVENT_TYPES[envelope.data.type], envelope.data.data, 'data') }, leftOut }
+  if (raw === null || typeof raw !== 'object' || NEVER_ON_AN_EVENT.some((key) => key in raw)) return { event: raw, leftOut: [] }
+  const envelope = parseNewer(RunnerEvent, { ...raw })
+  if (!envelope.result.success) return { event: raw, leftOut: [] }
+  const event = envelope.result.data
+  if (!isRunnerEventType(event.type) || runnerEventDataBytes(event.data) > RUNNER_EVENT_DATA_MAX_BYTES) return { event, leftOut: envelope.leftOut }
+  const data = structuredClone(event.data)
+  const { result, leftOut } = parseNewer<z.ZodType>(RUNNER_EVENT_TYPES[event.type], data)
+  return result.success ? { event: { ...event, data }, leftOut: [...envelope.leftOut, ...leftOut.map((name) => `data.${name}`)] } : { event, leftOut: envelope.leftOut }
 }

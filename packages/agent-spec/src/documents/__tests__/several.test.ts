@@ -33,6 +33,23 @@ describe('where a document begins', () => {
     expect(found('Rechnungsnummer | 4711', 'Rechnungsnummer | 4712')).toEqual(['1-1 4711', '2-2 4712'])
   })
 
+  test('what kind of invoice it is stands between the word and its number', () => {
+    expect(found('Faktura VAT nr FV/112/01/2027', 'Faktura VAT FV/113/01/2027', 'Faktura korygująca nr KOR/7/2027')).toEqual(['1-1 FV/112/01/2027', '2-2 FV/113/01/2027', '3-3 KOR/7/2027'])
+    expect(found("Facture d'acompte n° 2027-04", 'Factura rectificativa nº R-11', 'Fattura elettronica n. 88/2027', 'Pro forma', 'VAT invoice no. 5530', 'Factura N.º 77/A')).toEqual(['1-1 2027-04', '2-2 R-11', '3-4 88/2027', '5-5 5530', '6-6 77/A'])
+  })
+
+  test('one German word says which invoice of a house it is, and the last one names those before it', () => {
+    expect(found('Abschlagsrechnung Nr. 16', 'Abschlagsrechnung Nr. 17', 'Schlussrechnung\nRechnungsnummer: 18\nabzüglich Abschlagsrechnung Nr. 16\nabzüglich Abschlagsrechnung Nr. 17')).toEqual(['1-1 16', '2-2 17', '3-3 18'])
+  })
+
+  test('a telephone number behind the word is none of an invoice', () => {
+    expect(found('Invoice number | Customer\nOI-5530 | C-204\nQuestions about this invoice: 0113 496 0000', 'Rechnungsnummer: 4712\nFragen zu Ihrer Rechnung: 0800 1234567', 'Rechnung 0711/2027')).toEqual(['1-1 OI-5530', '2-2 4712', '3-3 0711/2027'])
+  })
+
+  test('the other way round, the second page of one invoice stands behind another one that counts nothing', () => {
+    expect(found('Rechnung Nr. 4711/2027', 'Übertrag 812,40\nSeite 2 von 2', 'Rechnungsnummer: RE-0811\nSeite 1 von 2', 'Rechnung Nr. 4712/2027')).toEqual(['1-1 4711/2027', '2-3 RE-0811', '4-4 4712/2027'])
+  })
+
   test('a pile that went through the other way round counts down, and a page without a count belongs to the one before it', () => {
     expect(found(invoice('RE-1', 2, 2), invoice('RE-1', 1, 2), invoice('RE-22', 3, 3), invoice('RE-22', 2, 3), invoice('RE-22', 1, 3)).length).toBe(2)
     expect(found(invoice('RE-11', 1, 1), 'Our terms of trade\nno number here', invoice('RE-12', 1, 1))).toEqual(['1-2 RE-11', '3-3 RE-12'])

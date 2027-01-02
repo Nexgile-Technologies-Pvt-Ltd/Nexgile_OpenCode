@@ -7,16 +7,15 @@ import {
   dailyCapRefusal,
   idleDuration,
   idleMinutes,
-  isProviderLimitError,
   nameFromChatTitle,
   nextRetry,
-  PROVIDER_WAIT_TOTAL_MS,
   retryMessage,
   startOfLocalDay,
   THREAD_RETRY_ATTEMPTS,
   THREAD_RETRY_DELAYS_MS,
   threadsMadeSince,
 } from '../limits.ts'
+import { isProviderLimitError } from '../ai-trouble.ts'
 import { projectLineParts, summarizeProjectThreads } from '../state.ts'
 
 const NOW = Date.parse('2026-11-10T15:30:00Z')
@@ -86,36 +85,106 @@ describe('trying again', () => {
   })
 
   it('tries a failed request again three times, each wait longer, then gives up', () => {
-    let retry = nextRetry(undefined, 'socket hang up', NOW)!
+    let retry = nextRetry(undefined, { text: 'socket hang up' }, NOW)!
     expect(retry).toMatchObject({ kind: 'failed', attempt: 1, detail: 'socket hang up' })
     expect(Date.parse(retry.until) - NOW).toBe(THREAD_RETRY_DELAYS_MS[0])
     const waits = [Date.parse(retry.until) - NOW]
     for (let i = 2; i <= THREAD_RETRY_ATTEMPTS; i++) {
-      retry = nextRetry(retry, 'socket hang up', NOW)!
+      retry = nextRetry(retry, { text: 'socket hang up' }, NOW)!
       expect(retry.attempt).toBe(i)
       waits.push(Date.parse(retry.until) - NOW)
     }
     expect(waits).toEqual([...THREAD_RETRY_DELAYS_MS])
-    expect(nextRetry(retry, 'socket hang up', NOW)).toBeNull()
+    expect(nextRetry(retry, { text: 'socket hang up' }, NOW)).toBeNull()
   })
 
+  const DAY = 24 * 60 * 60_000
+  const atOnce = () => 0
+  /** The failures of one run, each as soon as the wait before it is over: how long it waited before each try, and how it ended. */
+  const run = (failures: number, failure: { text?: string; code?: string }, from?: ReturnType<typeof nextRetry>) => {
+    const waits: number[] = []
+    let retry = from ?? undefined
+    let now = retry ? Date.parse(retry.until) : NOW
+    for (let i = 0; i < failures; i++) {
+      const next = nextRetry(retry, failure, now, {}, atOnce)
+      if (!next) return { waits, retry, last: null, hours: (now - NOW) / 3_600_000 }
+      waits.push((Date.parse(next.until) - now) / 60_000)
+      now = Date.parse(next.until)
+      retry = next
+    }
+    return { waits, retry, last: retry, hours: (now - NOW) / 3_600_000 }
+  }
+
   it('waits longer and longer for a provider limit, for about a day', () => {
-    const first = nextRetry(undefined, '429 Too Many Requests', NOW)!
-    expect(first).toMatchObject({ kind: 'provider_limit', attempt: 1, since: new Date(NOW).toISOString() })
-    const second = nextRetry(first, '429', NOW + 60_000)!
-    expect(Date.parse(second.until) - (NOW + 60_000)).toBe(2 * (Date.parse(first.until) - NOW))
-    expect(second.since).toBe(first.since)
-    expect(nextRetry(second, '429', NOW + PROVIDER_WAIT_TOTAL_MS)).toBeNull()
+    const first = nextRetry(undefined, { text: '429 Too Many Requests' }, NOW, {}, atOnce)!
+    expect(first).toMatchObject({ kind: 'provider_limit', trouble: 'limit', attempt: 1, since: new Date(NOW).toISOString() })
+    const all = run(200, { code: 'rate_limited' })
+    expect(all.waits.slice(0, 9)).toEqual([1, 2, 4, 8, 16, 32, 60, 60, 60])
+    expect(all.last).toBeNull()
+    expect(all.hours).toBeGreaterThanOrEqual(24)
+    expect(all.hours).toBeLessThan(25)
+    expect(all.retry?.since).toBe(first.since)
+  })
+
+  it('a provider that does not answer: three quick tries, then every ten minutes at the latest, for about a day', () => {
+    const quick = run(3, { code: 'service_error' })
+    expect(quick.waits).toEqual([0.25, 1, 4])
+    expect(quick.last).toMatchObject({ kind: 'failed', attempt: 3 })
+    expect(quick.last?.trouble).toBeUndefined()
+    const all = run(400, { code: 'service_error', text: 'The AI service is temporarily unavailable.' })
+    expect(all.waits.slice(3, 10)).toEqual([1, 2, 4, 8, 10, 10, 10])
+    expect(all.retry).toMatchObject({ kind: 'provider_limit', trouble: 'away', detail: 'The AI service is temporarily unavailable.' })
+    expect(all.last).toBeNull()
+    expect(all.hours).toBeGreaterThanOrEqual(24)
+    expect(all.hours).toBeLessThan(25)
+  })
+
+  it('a key that is refused or an account without money: no quick tries, and it waits for a weekend', () => {
+    for (const code of ['billing_error', 'invalid_api_key', 'invalid_credentials', 'expired_oauth_token']) {
+      expect(nextRetry(undefined, { code, text: 'Your account has used up its quota.' }, NOW)).toMatchObject({ kind: 'provider_limit', trouble: 'account', attempt: 1 })
+    }
+    const all = run(400, { code: 'billing_error' })
+    expect(all.last).toBeNull()
+    expect(all.hours).toBeGreaterThanOrEqual(72)
+    expect(all.hours).toBeLessThan(74)
+  })
+
+  it('a limit and a provider that is away are one wait; a key that is refused has a time of its own', () => {
+    const limit = run(4, { code: 'rate_limited' }).last!
+    const later = Date.parse(limit.until)
+    expect(nextRetry(limit, { code: 'service_unavailable' }, later)).toMatchObject({ kind: 'provider_limit', trouble: 'away', attempt: 5, since: limit.since })
+    expect(nextRetry(limit, { code: 'billing_error' }, later)).toMatchObject({ trouble: 'account', attempt: 1, since: new Date(later).toISOString() })
+    const unpaid = run(70, { code: 'billing_error' }).last!
+    expect(Date.parse(unpaid.until) - NOW).toBeGreaterThan(2 * DAY)
+    expect(nextRetry(unpaid, { code: 'rate_limited' }, Date.parse(unpaid.until))).toMatchObject({ trouble: 'limit', attempt: 1 })
+    // a record of an older version says no trouble: it was a limit
+    const { trouble: _trouble, ...older } = limit
+    expect(nextRetry(older, { code: 'rate_limited' }, later)).toMatchObject({ trouble: 'limit', attempt: 5 })
+  })
+
+  it('a failure that is none of the provider is tried three times, whatever its words say', () => {
+    for (const code of ['invalid_request', 'context_full', 'model_refusal', 'disk_full']) {
+      expect(nextRetry(undefined, { code, text: 'Error 429: quota' }, NOW)).toMatchObject({ kind: 'failed', attempt: 1 })
+      expect(run(9, { code }).waits).toHaveLength(3)
+    }
+  })
+
+  it('what stopped at the same moment asks again at different moments', () => {
+    const at = (random: number) => Date.parse(nextRetry(undefined, { code: 'rate_limited' }, NOW, {}, () => random)!.until) - NOW
+    expect([at(0), at(0.5), at(1)]).toEqual([60_000, 66_000, 72_000])
   })
 
   it('starts a new run of tries when the kind of failure changes', () => {
-    const limit = nextRetry(undefined, '429', NOW)!
-    expect(nextRetry(limit, 'boom', NOW)).toMatchObject({ kind: 'failed', attempt: 1 })
+    const limit = nextRetry(undefined, { text: '429' }, NOW)!
+    expect(nextRetry(limit, { text: 'boom' }, NOW)).toMatchObject({ kind: 'failed', attempt: 1 })
   })
 
   it('says what the thread reads when it tries again', () => {
     expect(retryMessage({ kind: 'failed', attempt: 2 })).toContain('(2/3)')
     expect(retryMessage({ kind: 'provider_limit', attempt: 4 })).toContain('rate or usage limit')
+    expect(retryMessage({ kind: 'provider_limit', attempt: 4, trouble: 'limit' })).toContain('rate or usage limit')
+    expect(retryMessage({ kind: 'provider_limit', attempt: 4, trouble: 'away' })).toContain('gave no answer. The wait is over: carry on')
+    expect(retryMessage({ kind: 'provider_limit', attempt: 4, trouble: 'account' })).toContain('the key or the account')
   })
 })
 

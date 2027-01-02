@@ -99,6 +99,7 @@ import { ruleFindRoutes } from './rule-finds.ts'
 import { ruleMeasureRoutes } from './rule-measures.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
 import { runLeftRoutes } from './run-left.ts'
+import { broughtRoutes } from './brought.ts'
 import { cameAgainRoutes } from './came-again.ts'
 import { runPictureRoutes } from './run-picture.ts'
 import { runComputerRoutes } from './run-computers.ts'
@@ -135,6 +136,7 @@ import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
 import { workRoutes } from './work.ts'
 import { nightRestRoutes } from './night-rest.ts'
+import { telephonesRoutes } from './telephones.ts'
 import { workingTimeRoutes } from './working-time.ts'
 import { workerRoutes } from './worker.ts'
 import { visitorRoutes } from './visitors.ts'
@@ -246,6 +248,7 @@ export const ROUTES: readonly Route[] = [
   ...workRoutes,
   ...workingTimeRoutes,
   ...nightRestRoutes,
+  ...telephonesRoutes,
   ...toursRoutes,
   ...brokenPageRoutes,
   ...runRoutes,
@@ -257,6 +260,7 @@ export const ROUTES: readonly Route[] = [
   ...runQuestionRoutes,
   ...runPictureRoutes,
   ...runLeftRoutes,
+  ...broughtRoutes,
   ...cameAgainRoutes,
   ...timeRoutes,
   ...actionRoutes,

@@ -37,7 +37,6 @@ import { isPromptOnlySession } from '../session-scoped-tool-callback-registry.ts
 import type {
   PromptBuilderConfig,
   ContextBlockOptions,
-  RecoveryMessage,
 } from './types.ts';
 
 /**
@@ -334,43 +333,6 @@ export class PromptBuilder {
       }
     }
     return formatVolatileGitDeveloperContext(workingDirectory, isIgnored, this.gitAnswers);
-  }
-
-  // ============================================================
-  // Recovery Context
-  // ============================================================
-
-  /**
-   * Build recovery context from previous messages when SDK resume fails.
-   * Called when we detect an empty response during resume.
-   *
-   * @param messages - Previous messages to include in recovery context
-   * @returns Formatted recovery context string, or null if no messages
-   */
-  buildRecoveryContext(messages?: RecoveryMessage[]): string | null {
-    if (!messages || messages.length === 0) {
-      return null;
-    }
-
-    // Format messages as a conversation block
-    const formattedMessages = messages.map((m) => {
-      const role = m.type === 'user' ? 'User' : 'Assistant';
-      // Truncate very long messages to avoid bloating context
-      const content = m.content.length > 1000
-        ? m.content.slice(0, 1000) + '...[truncated]'
-        : m.content;
-      return `[${role}]: ${content}`;
-    }).join('\n\n');
-
-    return `<conversation_recovery>
-This session was interrupted and is being restored. Here is the recent conversation context:
-
-${formattedMessages}
-
-Please continue the conversation naturally from where we left off.
-</conversation_recovery>
-
-`;
   }
 
   // ============================================================

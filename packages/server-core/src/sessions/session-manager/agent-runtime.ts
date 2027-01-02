@@ -9,7 +9,7 @@ import { unregisterSessionScopedToolCallbacks } from '@nexgile/shared/agent'
 import { resolveBackendContext } from '@nexgile/shared/agent/backend'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { toCustomEndpointModel } from '@nexgile/shared/config'
-import { buildBackendRuntimeSignature, buildRestartRequiredSignature } from '../runtime-config'
+import { buildBackendRuntimeSignature, buildRestartRequiredSignature, differsInModelOnly } from '../runtime-config'
 import { forChat } from '@nexgile/shared/rule-sets/in-force'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
@@ -60,10 +60,20 @@ export async function disposeManagedAgentRuntime(this: SessionManager, managed: 
 }
 
 /**
+ * Whether the agent is in the middle of something that a restart would cut off. The program of a Claude chat goes on
+ * between two turns, and `isProcessing()` says yes all that time: with it alone nothing that somebody changed (a secret, a
+ * connection) ever reached an open chat. Its sub-agents may still work in the background, though.
+ */
+export function agentIsMidWork(managed: ManagedSession): boolean {
+  if (!managed.agent?.isProcessing()) return false
+  return !managed.agent.hasIdleProcess?.() || [...managed.backgroundTaskRegistry.values()].some(task => task.status === 'running')
+}
+
+/**
  * Refresh an existing agent's runtime config in place when the session's
  * resolved connection signature has drifted from what the agent was created
  * with. No-ops when the agent doesn't exist, when the signature still
- * matches, or when the agent is mid-stream (the gate is `agent.isProcessing()`
+ * matches, or when the agent is mid-stream (the gate is `agentIsMidWork`
  * — `managed.isProcessing` is not used because `sendMessage` flips it before
  * calling `getOrCreateAgent`, which would make every send-path refresh dead
  * code).
@@ -120,7 +130,9 @@ export async function tryRefreshAgentRuntime(this: SessionManager, managed: Mana
 
   if (!restartRequired && !runtimeChanged) return
 
-  if (managed.agent.isProcessing()) {
+  // Another model alone reaches a Claude chat's program while it goes on (`beginPersistentTurn`)
+  const isForProgram = managed.agent.isProcessing() && !restartRequired && differsInModelOnly(managed.backendRuntimeSignature, runtimeSignature)
+  if (isForProgram || agentIsMidWork(managed)) {
     sessionLog.info(`Runtime config changed for ${managed.id}; deferring refresh until session is idle (${reason})`)
     return
   }

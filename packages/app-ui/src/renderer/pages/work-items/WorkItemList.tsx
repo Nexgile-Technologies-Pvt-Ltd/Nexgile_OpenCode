@@ -51,6 +51,7 @@ export function WorkItemList({
   selected,
   onSelect,
   loading,
+  unread,
   hasMore,
   onLoadMore,
 }: {
@@ -61,6 +62,8 @@ export function WorkItemList({
   selected: { organisation: string; key: string } | null
   onSelect: (item: CloudWorkItemSummary) => void
   loading: boolean
+  /** The list could not be read: then it says nothing about what it holds (the problem stands above it) */
+  unread?: boolean
   hasMore: boolean
   onLoadMore: () => void
 }) {
@@ -114,7 +117,7 @@ export function WorkItemList({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" role="group" aria-label={t('specs.workItems.list.title')} aria-busy={loading}>
-        {items.length === 0 && !loading && (
+        {items.length === 0 && !loading && !unread && (
           <p className="px-2 py-6 text-center text-label text-tertiary">
             {filtered ? t('specs.workItems.list.noMatch') : t('specs.workItems.desktop.noneAssigned')}
           </p>

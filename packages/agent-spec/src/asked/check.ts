@@ -6,7 +6,7 @@ import { startOf } from '../cut/index.ts'
 import { parseDay } from '../expr/dates.ts'
 import type { Expr, Spot } from '../expr/tree.ts'
 import type { RateType } from '../expr/rates.ts'
-import { allOf, type AskedNumber, changedInRow, columnOf, columnsIn, fixedRate, isOpenUnit, openUnit, partsOf, type RateAt, rightsOf, taxOf, type TaxSaid, type UnitOf, unitWith, withRates } from '../meanings/index.ts'
+import { allOf, type AskedNumber, changedInRow, columnOf, columnsIn, fixedRate, isInWorkingDays, isOpenUnit, openUnit, partsOf, type RateAt, rightsOf, taxOf, type TaxSaid, type UnitOf, unitWith, withRates } from '../meanings/index.ts'
 import type { Missing } from '../schema/missing.ts'
 import type { Askable, AskableNumber } from './askable.ts'
 import { withTablesBeside } from './beside.ts'
@@ -19,11 +19,12 @@ import { misreadIn } from './misread.ts'
 import { checkBeside, checkNumbers, insideAll, ofTime } from './numbers.ts'
 import { fieldAt, type OverLines, overLinesOf, splitOff } from './over-lines.ts'
 import { dayPartOf, digitsOf, FUNCTIONS, inUnits, isZero, MEASURES, onlySomeRows, type Outside, partsOfAnd, plainNumber, textsIn, workedOut } from './outside.ts'
+import { daysCounted, notesOfWorkingDays, type SaidDays, whyNoWorkingDays, writeWorkingDays } from '../working-days/index.ts'
 import { aboutYear } from './business-year.ts'
 import { askedByLines, handedOver } from './own-words.ts'
 import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { saysRoundAbout } from './round-about.ts'
-import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
+import { both, call, compare, day, LIKE_WORKING_DAYS, not, onlyOneIn, Rows, typeOf, wordsUsed, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { sameTwice } from './same-twice.ts'
 import { listOf, outOfEach, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
@@ -31,8 +32,9 @@ import { historyOf, isOfOneTime } from './histories.ts'
 import { atLastDays, sayLastDay } from './standings.ts'
 import { byAllDays, changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, sharesOfAllDays, slipsIn, sortedAlone } from './slips.ts'
 import { sumOfCases } from './sum-of-cases.ts'
-import { withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
+import { columnsAsked, withNamesInHaving, withNamesInItems, withOneMeaning, withoutDoubleSums, withOwnCounts } from './sums.ts'
 import { neverThere, standsInSeveral } from './on-another-day.ts'
+import { withSumsOfSums } from './of-the-whole.ts'
 import { aboutTax, saysTax } from './tax.ts'
 import { aboutUnits, type ChosenUnits, howToChoose, inOrderOf, type InOrder, oneUnit, saysUnit, withNamesFor } from './units.ts'
 import { inOwnWords } from './in-titles.ts'
@@ -155,7 +157,7 @@ export interface CheckedQuestion {
   /** The day that "today" was, for a period and for the rows of a person. */
   today: string
   /** `partly`: the tables of which the person who asks may see only some rows. */
-  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[]; /** The words that say when the business year begins, when days rest on them. */ words?: string[] }
+  used: { numbers: string[]; links: string[]; periods: PeriodUsed[]; partly: string[]; /** The words that say when the business year begins, when days rest on them. */ words?: string[]; /** The words by which working days are counted, when they are. Null among them: nobody has said which days those are. */ days?: Array<SaidDays | null> }
   /** The titles of its numbers that count every day there is, because nothing in it chooses a time. */
   allDays?: string[]
   /** For whoever reads the answer, and for the model. */
@@ -236,13 +238,16 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
 function checkAsked(text: string, askable: Askable, options: QuestionOptions): QuestionCheck {
   if (options.overLines === undefined) return checkLines(text, parseQuery(text, { mayChoose: askable.isAcross === true }), askable, options)
   const parsed = parseQuery(text, { mayChoose: askable.isAcross === true, mayWorkOn: true })
-  const split = parsed.ok ? orProblem(() => splitOff(parsed.query)) : null
+  /** By which days of the map `working_days()` counts. */
+  const counted = new Map<string | undefined, SaidDays | null>()
+  const split = parsed.ok ? orProblem(() => splitOff(withSumsOfSums(parsed.query, columnsAsked(parsed.query, askable)), (expr) => { const { days, of } = daysNamed(expr, askable); counted.set(of?.id, of); return writeWorkingDays(days) })) : null
   if (!parsed.ok || split === null) return checkLines(text, parsed, askable, options)
   if ('problems' in split) return split
   if (split.each === null && split.one === null) return checkLines(text, { ok: true, query: split.query }, askable, options)
   const checked = checkLines(text, { ok: true, query: split.query }, askable, { ...options, limit: options.overLines, ...(split.one !== null && { isCounted: true }) })
   if (!checked.ok) return checked
-  const { question } = checked
+  const days = [...new Map([...(checked.question.used.days ?? []).map((one) => [one?.id, one] as const), ...counted]).values()]
+  const question = counted.size === 0 ? checked.question : { ...checked.question, used: { ...checked.question.used, days } }
   /** What the query chooses that whoever reads the number has to hear of. */
   const left = new Set<string>()
   /** What may not be added up in a query may not be added up by a program either: a price, a code, or the amount of an order that stands there once for each of its lines. */
@@ -267,7 +272,17 @@ function checkAsked(text: string, askable: Askable, options: QuestionOptions): Q
   const made = (over.one ?? over.each?.columns ?? []).map(({ column }) => column)
   // what comes out has other names than the columns of the lines
   const ofLines = new Set([...aboutTax(question.columns), ...aboutCents(question.columns)])
-  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...sharesOfAllDays(parsed.query, question, askable), ...aboutTax(made), ...aboutCents(made)])], over } }
+  return { ok: true, question: { ...question, notes: [...new Set([...question.notes.filter((note) => !ofLines.has(note)), ...left, ...unsaid, ...notesOfWorkingDays([...counted.values()]), ...sharesOfAllDays(parsed.query, question, askable), ...aboutTax(made), ...aboutCents(made)])], over } }
+}
+/** `working_days()`, or `working_days('Shop day')` where the map has more than one kind of them. */
+function daysNamed(expr: Extract<AskedExpr, { kind: 'call' }>, { workingDays = [] }: Askable): NonNullable<ReturnType<typeof daysCounted>> {
+  const [kind, more] = expr.args
+  if (more || (kind && kind.kind !== 'text') || expr.isDistinct || expr.only) throw new QueryError('wrong_arguments', "working_days() takes the time of the line by itself: the month by which it is grouped, or the time in WHERE. So write it with nothing between its brackets. Only where the map has more than one kind of working days, the name of one stands there in quotes.", expr.from, expr.to)
+  const named = kind?.kind === 'text' ? kind.value : null
+  const found = daysCounted(workingDays, named)
+  const { from, to } = kind ?? expr
+  if (found === null) throw new QueryError('wrong_arguments', whyNoWorkingDays(named, workingDays, 'working_days()'), from, to)
+  return found
 }
 function orProblem<T>(work: () => T): T | Extract<QuestionCheck, { ok: false }> {
   try {
@@ -307,7 +322,7 @@ function checkLines(text: string, parsed: ParsedQuery, askable: Askable, options
   if (options.isForShape) return checked
   const allDays = ofAllDays(checked.question, askable)
   const ofYear = aboutYear(checked.question.used.periods, checked.question.keys.flatMap((key) => (key.kind === 'part' ? [key.part] : [])), checked.question.today, askable.businessYears)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...sameTwice(query, checked.question), ...saysRoundAbout(checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...ofYear, ...notesOfWorkingDays(checked.question.used.days ?? []), ...aboutTax(checked.question.columns), ...aboutCents(checked.question.columns), ...chosenBy(query, checked.question, askable), ...(withoutNone(query, checked.question, askable) === null ? [] : [WITHOUT_NONE]), ...byAllDays(query, checked.question, askable), ...sameTwice(query, checked.question), ...saysRoundAbout(checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, asked: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
@@ -416,7 +431,7 @@ class Check {
       ok: true, always,
       question: withRatesOf(this.scope.ratesAt, {
         tables, where: both([where, this.pushed].filter((one) => one !== null)), ...(chosen.length > 0 && { chosen }), keys: this.keys, isGrouped, columns: withNamesFor(good, this.keys), having, order: sorted, limit: Math.min(query.limit ?? this.options.limit, this.options.limit), today: this.today(),
-        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed(this.rows, this.choices) },
+        used: { numbers: [...this.numbers].map(({ id }) => id), links: [...new Set([...[...this.scope.joins.values()].map(({ link }) => link.id), ...this.choices.links()])], periods: [...this.rows.periods, ...this.choices.periods], partly, ...wordsUsed([this.rows, this.choices], this.numbers) },
         notes: [...this.notes, ...[...this.units.values()].flatMap(oneUnit), ...this.scope.unsaid, ...aboutUnits({ columns: good, keys: this.keys, order: sorted }, hidden, this.scope.used)],
       }),
     }
@@ -628,7 +643,7 @@ class Check {
   }
 
   private choice({ cases, otherwise, from, to }: Extract<AskedExpr, { kind: 'case' }>): CheckedKey {
-    const several = standsInSeveral(cases)
+    const several = standsInSeveral({ cases, otherwise }, this.query.where)
     if (several !== null) this.fail('counted_twice', several, { from, to })
     const label = (expr: AskedExpr): string => (expr.kind === 'text' || expr.kind === 'number' ? expr.value : this.fail('not_allowed', 'Behind THEN and ELSE stands a text that names the group.', expr))
     return { kind: 'choice', cases: cases.map(({ when, then }) => ({ when: this.rows.condition(when), then: label(then) })), otherwise: otherwise === null || otherwise.kind === 'nothing' ? null : label(otherwise) }
@@ -691,6 +706,7 @@ class Check {
       return of
     }
     if (name === 'nullif' && args.length === 2 && isZero(args[1]!)) return this.outside(args[0]!)
+    if (LIKE_WORKING_DAYS.has(name)) return this.fail('unknown_function', `There is no function "${name}" here. How many working days there are in the time of each line says working_days(): count(*) / working_days() AS per_day.`, expr)
     if (!Object.hasOwn(FUNCTIONS, name)) return this.fail('unknown_function', `There is no function "${name}" here. Over many rows there are sum, avg, min, max, count and count(DISTINCT …), each of them with FILTER (WHERE …), and round and + - * / between them.`, expr)
     const apart = FUNCTIONS[name] === 'sum' ? sumOfCases(expr) : null
     return apart === null ? this.overRows(FUNCTIONS[name]!, expr) : this.outside(apart)
@@ -833,14 +849,14 @@ class Check {
    * whereas `l.pieces + p.price` takes the price again for each of them.
    */
   private repeated(value: Expr): string[] {
-    if (value.kind === 'math') {
+    if (value.kind === 'math' && !isInWorkingDays(value)) {
       const [left, right] = [this.repeated(value.left), this.repeated(value.right)]
       if (value.op !== '*' && value.op !== '/') return [...left, ...right]
       const isOfLine = (side: Expr) => columnsIn(side).some((path) => !this.multiplied.has(this.columnAt(path).used))
       return [...(isOfLine(value.right) ? [] : left), ...(isOfLine(value.left) ? [] : right)]
     }
     // the days from an order to one of its parcels belong to that parcel, also when the order has several
-    if (value.kind === 'call' && (value.name === 'days_between' || value.name === 'minutes_between') && columnsIn(value).some((path) => !this.multiplied.has(this.columnAt(path).used))) return []
+    if (((value.kind === 'call' && (value.name === 'days_between' || value.name === 'minutes_between')) || isInWorkingDays(value)) && columnsIn(value).some((path) => !this.multiplied.has(this.columnAt(path).used))) return []
     return columnsIn(value)
   }
   private once(used: UsedTable, how: string, spot: Spot): void {

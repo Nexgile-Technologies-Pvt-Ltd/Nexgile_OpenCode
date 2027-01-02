@@ -228,6 +228,26 @@ describe.skipIf(fixture.isMissing)('the place of a page', () => {
     })
   }, 60_000)
 
+  test('after Back, an address of the same page with other words in it is a visit of its own, although the history is no longer than before', async () => {
+    await fixture.open(async (page) => {
+      const go = (to: string) => page.evaluate((path) => (window as unknown as { go(path: string): void }).go(path), to)
+      const line = page.getByRole('button', { name: 'Late line' })
+      const grows = '/o/acme/specs/SHOP/grows'
+      await go(`${grows}?find=basket`)
+      await line.click()
+      await go(LIST)
+      await page.goBack()
+      await line.waitFor()
+      expect(await line.getAttribute('aria-expanded')).toBe('true')
+      const length = await page.evaluate(() => window.history.length)
+      // the new entry takes the place of the one that Back left
+      await page.goto(new URL(grows, page.url()).href)
+      await line.waitFor()
+      expect(await page.evaluate(() => window.history.length)).toBe(length)
+      expect(await line.getAttribute('aria-expanded')).toBe('false')
+    })
+  }, 60_000)
+
   test('places that another version of the app has kept in another form: the page begins anew, and does not stop', async () => {
     for (const values of [null, 7, { most: 'many', groups: 7, part: {} }, { groups: [7, null, [1]] }]) {
       await fixture.open(async (page) => {

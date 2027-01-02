@@ -199,6 +199,14 @@ export async function linksAmong(tx: OrgTx, projectId: string, objects: readonly
   return rows.map(fromRow)
 }
 
+/** The words that say when the business year begins, or which days are working days: these change what a query counts. */
+export async function wordsOfDays(tx: OrgTx, projectId: string): Promise<MapRow[]> {
+  const rows = await tx.named('studio.map.words_of_days')<EntryRow>`
+    select ${entriesWith(tx)} where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.kind = 'word' and e.state <> 'removed'
+      and (e.content->'business_year' is not null or e.content->'working_days' is not null)`
+  return rows.map(fromRow)
+}
+
 /** The links and the things that name one of these, each as `object/order`. A match that a part needs is named by its thing. */
 export async function entriesBeside(tx: OrgTx, projectId: string, names: readonly string[]): Promise<MapRow[]> {
   if (names.length === 0) return []

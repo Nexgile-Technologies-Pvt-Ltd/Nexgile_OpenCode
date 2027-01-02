@@ -11,6 +11,7 @@ export { COINS, factorOf, keptOf, madeTwice, moved, movesOf, placesOfCoin, sayMa
 export type { Kept, MadeTwice } from './kept.ts'
 export { changedInRow, fixedRate, RATE_IN_ROW, rateOf, ratesFor, ratesOfTable, sayRate, withRates } from './rate.ts'
 export type { ChangedInRow, RateAt } from './rate.ts'
+export { countsWorkingDays, isInWorkingDays, withWorkingDays, WORKING_DAY_IN_ROW, WORKING_DAYS, workingDaysOf } from './working-days.ts'
 export { differByUnit, isMoneyField, isOpenUnit, isSameUnit, mixedUnit, openUnit, unitOfField, unitOfNumber, unitOfTree, unitWith, unsaidUnit } from './units.ts'
 export type { UnitMixed, UnitOf, UnitSide } from './units.ts'
 export type { CheckedFormula, CheckedNumber, NumberFunction, NumberProblem } from './number.ts'

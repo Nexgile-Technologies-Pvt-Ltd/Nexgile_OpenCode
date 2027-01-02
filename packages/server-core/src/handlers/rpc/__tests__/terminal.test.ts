@@ -290,6 +290,33 @@ describe("push: 'attached'", () => {
     expect(t.handle.attachedClients('s1')).toEqual(['A'])
   })
 
+  it('a view that says who it is hears which part of its typing came last, and none is typed twice (#2305)', async () => {
+    const t = setup('attached')
+    const open = async (by?: unknown) => (await t.call('A', RPC_CHANNELS.terminal.OPEN, 's1', undefined, by) as { typed?: number }).typed
+    const write = (data: string, part?: unknown) => t.call('A', RPC_CHANNELS.terminal.WRITE, 's1', data, part)
+    expect([await open(), await open('tab-1')]).toEqual([undefined, 0])
+    await write('ec', { by: 'tab-1', n: 1 })
+    await write('ho', { by: 'tab-1', n: 2 })
+    // sent again after a break, and one that comes late
+    await write('ho', { by: 'tab-1', n: 2 })
+    await write('ec', { by: 'tab-1', n: 1 })
+    await write(' hi', { by: 'tab-1', n: 3 })
+    expect([await open('tab-1'), await open('tab-2')]).toEqual([3, 0])
+    // another view counts for itself; a page of before counts nothing, and nothing that is no part stops a write
+    await write('\r', { by: 'tab-2', n: 1 })
+    for (const part of [undefined, null, 'x', {}, { by: 1, n: 1 }, { by: 'tab-1' }, { by: 'tab-1', n: '1' }, { by: 'x'.repeat(65), n: 1 }]) await write('.', part)
+    expect(t.shellOf('s1').written.join('')).toBe('echo hi\r........')
+    // what 50 others typed since makes it forget the oldest; a new process has got nothing
+    for (let i = 0; i < 50; i++) await write('-', { by: `other-${i}`, n: 7 })
+    expect([await open('tab-1'), await open('other-0'), await open('other-49')]).toEqual([0, 7, 7])
+    const startedAt = async () => (await t.call('A', RPC_CHANNELS.terminal.OPEN, 's1') as { startedAt?: number }).startedAt
+    const first = await startedAt()
+    expect(await startedAt()).toBe(first!)
+    await t.call('A', RPC_CHANNELS.terminal.RESTART, 's1')
+    expect(await open('other-49')).toBe(0)
+    expect(await startedAt()).toBeGreaterThan(first!)
+  })
+
   it('write, resize, getOutput, list and stop reach the manager', async () => {
     const t = setup('attached')
     await t.call('A', RPC_CHANNELS.terminal.OPEN, 's1')

@@ -11,6 +11,7 @@ import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { cursorOf, Day, Time, UuidCursor } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { fileView, InFile } from '../runs/letter-file.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
@@ -36,6 +37,7 @@ const Promised = {
   /** The sentence, as it went out or came in. Null: `words` says why, or the data of its case is deleted. */
   sentence: z.string().nullable(),
   words: z.enum(WORDS),
+  file: InFile,
   /** In whose conversation it was said, when the sentence is for them alone. */
   person: ChangedBy.nullable(),
   /** By then it has to be done, where the area is. */
@@ -66,10 +68,10 @@ async function shown(runtime: Runtime, area: string, caller: Caller, promises: r
   const names = await namesIn(runtime, area, promises.flatMap((one) => [whose(one), one.decidedBy].flatMap((id) => id ?? [])))
   const personOfId = (id: string | null) => (id === null ? null : { id, name: names.get(id) ?? null })
   return promises.map((one) => {
-    const { id, fromThem: isWanted, what, inTalk, isLast, said, dueOn: due, saysDay, isLate, madeAt, action, runId, package: pkg, workflow, done, openRun, waitsFor, state, decidedBy, decidedAt } = one
+    const { id, fromThem: isWanted, what, inTalk, isLast, said, file, dueOn: due, saysDay, isLate, madeAt, action, runId, package: pkg, workflow, done, openRun, waitsFor, state, decidedBy, decidedAt } = one
     const may = words.get(runId)!
     return {
-      id, isWanted, what, inTalk, isLast, sentence: may === 'shown' ? said : null, words: may, person: personOfId(whose(one)), due, saysDay, isLate, madeAt, action, run: { id: runId, package: pkg, workflow },
+      id, isWanted, what, inTalk, isLast, sentence: may === 'shown' ? said : null, words: may, file: fileView(file, may), person: personOfId(whose(one)), due, saysDay, isLate, madeAt, action, run: { id: runId, package: pkg, workflow },
       done: done && { action: done.action, run: done.runId, at: done.at }, openRun, waitsFor, state, decidedBy: personOfId(decidedBy), decidedAt,
     }
   })

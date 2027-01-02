@@ -506,8 +506,8 @@ const people = { auth: 'session', scope: 'org' } as const
 export const COMPANY_MAP_ROUTES = {
   'companyMap.list': defineRoute({ ...reads, id: 'companyMap.list', method: 'GET', path: MAP, params: ofOrg, query: CompanyMapQuery, response: CompanyMapList }),
   'companyMap.settings': defineRoute({ ...people, id: 'companyMap.settings', method: 'PATCH', path: MAP, params: ofOrg, body: CompanyMapSettingsChange, response: CompanyMapSettings }),
-  /** `lastEventId`: where to go on when the `Last-Event-ID` header cannot be sent, which is a new stream after an error. `window`: what the page calls this stream, to say with it that it looks at the graph. */
-  'companyMap.events': defineRoute({ ...people, id: 'companyMap.events', method: 'GET', path: `${MAP}/events`, params: ofOrg, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional(), window: Id.optional() }), response: { kind: 'sse' } }),
+  /** `lastEventId`: where to go on when the `Last-Event-ID` header cannot be sent, which is a new stream after an error. `window`: what the page calls this stream, to say with it that it looks at the graph. `page`: the page itself, whose earlier stream this one takes the place of. */
+  'companyMap.events': defineRoute({ ...people, id: 'companyMap.events', method: 'GET', path: `${MAP}/events`, params: ofOrg, query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional(), window: Id.optional(), page: Id.optional() }), response: { kind: 'sse' } }),
   'companyMap.create': defineRoute({ ...people, id: 'companyMap.create', method: 'POST', path: `${MAP}/entries`, params: ofOrg, body: CompanyMapCreate, response: CompanyMapDecided, status: 201, idempotency: 'supported', maxBodyBytes: L.entryBytes }),
   'companyMap.get': defineRoute({ ...reads, id: 'companyMap.get', method: 'GET', path: ENTRY, params: ofEntry, response: CompanyMapEntry }),
   'companyMap.change': defineRoute({ ...people, id: 'companyMap.change', method: 'PUT', path: ENTRY, params: ofEntry, body: CompanyMapChange, response: CompanyMapDecided, maxBodyBytes: L.entryBytes }),

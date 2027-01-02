@@ -14,6 +14,7 @@ import { route } from '../http/routes.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
 import type { Caller } from '../http/caller.ts'
 import type { Runtime } from '../runtime.ts'
+import { fileView, InFile } from '../runs/letter-file.ts'
 import { askerOf } from './knowledge-bases.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
@@ -185,6 +186,7 @@ const Ask = {
   /** The moment of it: the list is in this order. */
   cameAt: Time,
   by: z.enum(CAME_BY),
+  file: InFile,
   /** By when whoever wrote it needs an answer, by the laws of the newest request. Null: somebody has decided about it. */
   due: Day.nullable(),
   isLate: z.boolean(),
@@ -203,10 +205,10 @@ async function asksOf(runtime: Runtime, area: string, caller: Caller, asks: read
   const names = await namesIn(runtime, area, asks.flatMap((one) => [whose(one), one.decidedBy].flatMap((id) => id ?? [])))
   const personOfId = (id: string | null) => (id === null ? null : { id, name: names.get(id) ?? null })
   return asks.map((one) => {
-    const { id, what, said, came, cameAt, by, due, isLate, runId, package: pkg, workflow, state, request, decidedBy, decidedAt } = one
+    const { id, what, said, came, cameAt, by, file, due, isLate, runId, package: pkg, workflow, state, request, decidedBy, decidedAt } = one
     const may = words.get(runId)!
     const { sentence = null, name = null, contact = null } = (may === 'shown' && said) || {}
-    return { id, asks: what, what: notedAs(what), sentence, name, contact, words: may, person: personOfId(whose(one)), came, cameAt, by, due, isLate, run: { id: runId, package: pkg, workflow }, state, request, decidedBy: personOfId(decidedBy), decidedAt }
+    return { id, asks: what, what: notedAs(what), sentence, name, contact, words: may, file: fileView(file, may), person: personOfId(whose(one)), came, cameAt, by, due, isLate, run: { id: runId, package: pkg, workflow }, state, request, decidedBy: personOfId(decidedBy), decidedAt }
   })
 }
 const ASKS = '/api/v1/areas/:area/person-asks'

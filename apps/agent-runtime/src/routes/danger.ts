@@ -15,6 +15,7 @@ import { DANGER_READERS } from '../inbox/danger.ts'
 import type { Runtime } from '../runtime.ts'
 import { WORDS, wordsForAll } from '../runs/others-data.ts'
 import { packagesForTitles, titlesIn } from '../runs/workflow-titles.ts'
+import { fileView, InFile } from '../runs/letter-file.ts'
 import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const FEATURE = 'organization_rules'
@@ -39,6 +40,7 @@ const Report = {
   /** When the program has found it. */
   foundAt: Time,
   by: z.enum(['email', 'page']),
+  file: InFile,
   run: z.object({ id: z.string(), package: z.string(), /** Null: nobody knows its title now. */ packageTitle: z.string().nullable(), workflow: z.string() }),
   state: z.enum(DANGER_STATES),
   /** What whoever looks after it has done. Null: nothing stands there, or this caller may not read it (`isNoteHidden`). */
@@ -57,12 +59,12 @@ async function reportsOf(runtime: Runtime, area: string, caller: Caller, reports
   const zone = zoneOf(runtime, area)
   const titles = titlesIn(reports.length === 0 ? [] : await packagesForTitles(runtime, area))
   return reports.map((one) => {
-    const { id, kinds, said, note, cameAt, foundAt, cameBy, runId, package: pkg, workflow, state, decidedBy, decidedAt } = one
+    const { id, kinds, said, note, cameAt, foundAt, cameBy, file, runId, package: pkg, workflow, state, decidedBy, decidedAt } = one
     const may = words.get(runId)!
     // whoever has written it reads it, also of a letter that only somebody else can read
     const mayNote = may === 'shown' || (caller.kind === 'person' && caller.id === decidedBy)
     const { sentences = null, name = null, contact = null } = (may === 'shown' && said) || {}
-    return { id, says: kinds, sentences, name, contact, words: may, person: personOfId(whose(one)), came: todayIn(zone, cameAt), cameAt, foundAt, by: cameBy, run: { id: runId, package: pkg, packageTitle: titles.package(pkg), workflow }, state, note: mayNote ? note : null, isNoteHidden: note !== null && !mayNote, decidedBy: personOfId(decidedBy), decidedAt }
+    return { id, says: kinds, sentences, name, contact, words: may, person: personOfId(whose(one)), came: todayIn(zone, cameAt), cameAt, foundAt, by: cameBy, file: fileView(file, may), run: { id: runId, package: pkg, packageTitle: titles.package(pkg), workflow }, state, note: mayNote ? note : null, isNoteHidden: note !== null && !mayNote, decidedBy: personOfId(decidedBy), decidedAt }
   })
 }
 const zoneOf = (runtime: Runtime, area: string): string => runtime.settings.areas.find(({ id }) => id === area)!.timeZone

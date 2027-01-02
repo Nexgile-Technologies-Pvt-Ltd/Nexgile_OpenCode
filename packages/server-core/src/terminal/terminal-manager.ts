@@ -12,7 +12,7 @@
  * stops or closes its terminal, when the session is deleted, or when the app quits.
  */
 
-import type { TerminalInfo, TerminalKind, TerminalOutput, TerminalSize, TerminalSummary } from '@nexgile/shared/protocol'
+import type { TerminalInfo, TerminalKind, TerminalOutput, TerminalSize, TerminalSummary, TypedPart } from '@nexgile/shared/protocol'
 import { devServerName, programExitCode, sameDevServerCommand, STOPPED_EXIT_CODE } from '@nexgile/shared/dev-servers'
 import { TerminalScreen, DEFAULT_CONTEXT_LINES } from './terminal-screen'
 import { buildShellEnv, resolveShell, type ShellCommand } from './shell'
@@ -150,6 +150,8 @@ interface ManagedTerminal {
   cwd: string
   screen: TerminalScreen
   size: TerminalSize
+  /** The last part of each view's typing that the process got (`TypedPart`), the view that typed last at the end */
+  typed: Map<string, number>
   running: boolean
   /** `stop()` was asked for: however the process ends now, it did not finish on its own */
   stopping: boolean
@@ -164,6 +166,8 @@ interface ManagedTerminal {
   exitWaiters: Array<() => void>
 }
 
+/** Views whose typing a terminal remembers: more than there are people and tabs in one at a time. */
+const VIEWS_REMEMBERED = 50
 const DEFAULT_SIZE: TerminalSize = { cols: 120, rows: 30 }
 const TASK_ID_MARK = ':task:'
 
@@ -232,9 +236,10 @@ export class TerminalManager {
 
   /**
    * A terminal for a view, resized to the view's size. The session's shell starts if it isn't
-   * running yet (`terminalId` = the session id); a task's terminal must exist.
+   * running yet (`terminalId` = the session id); a task's terminal must exist. A view that types says
+   * who it is (`by`), and hears which part of its typing came last (`TypedPart`).
    */
-  async open(terminalId: string, size?: Partial<TerminalSize>): Promise<TerminalInfo> {
+  async open(terminalId: string, size?: Partial<TerminalSize>, by?: string): Promise<TerminalInfo> {
     assertId(terminalId)
     return this.serialized(terminalId, async () => {
       const wanted = normalizeSize(size)
@@ -245,7 +250,8 @@ export class TerminalManager {
       } else if (wanted.cols !== terminal.size.cols || wanted.rows !== terminal.size.rows) {
         this.applyResize(terminal, wanted)
       }
-      return this.info(terminal)
+      const info = await this.info(terminal)
+      return typeof by === 'string' ? { ...info, typed: terminal.typed.get(by) ?? 0 } : info
     })
   }
 
@@ -272,13 +278,20 @@ export class TerminalManager {
     })
   }
 
-  write(terminalId: string, data: string): void {
+  /** Types into the process. With `part`, one that it got already is not typed again. */
+  write(terminalId: string, data: string, part?: TypedPart): void {
     const maxWrite = this.options.limits?.maxWriteBytes
     if (maxWrite && typeof data === 'string' && data.length > maxWrite / 4 && Buffer.byteLength(data, 'utf8') > maxWrite) {
       throw new TerminalLimitError('input_too_large', INPUT_TOO_LARGE_MESSAGE)
     }
     const terminal = this.terminals.get(terminalId)
     if (!terminal || !terminal.running || typeof data !== 'string' || !data) return
+    if (part && typeof part.by === 'string' && part.by.length <= 64 && Number.isSafeInteger(part.n)) {
+      if (part.n <= (terminal.typed.get(part.by) ?? 0)) return
+      terminal.typed.delete(part.by)
+      if (terminal.typed.size >= VIEWS_REMEMBERED) terminal.typed.delete(terminal.typed.keys().next().value!)
+      terminal.typed.set(part.by, part.n)
+    }
     terminal.pty.write(data)
   }
 
@@ -542,6 +555,7 @@ export class TerminalManager {
       cwd: spec.cwd,
       screen: new TerminalScreen(spec.size),
       size: spec.size,
+      typed: new Map(),
       running: true,
       stopping: false,
       exitCode: null,
@@ -678,6 +692,7 @@ export class TerminalManager {
       cwd: terminal.cwd,
       shell: terminal.shell,
       pid: terminal.pty.pid,
+      startedAt: terminal.startedAt,
       running: terminal.running,
       exitCode: terminal.exitCode,
       buffer: await terminal.screen.serialize(),

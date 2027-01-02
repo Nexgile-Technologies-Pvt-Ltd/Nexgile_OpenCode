@@ -9,14 +9,15 @@ import { movedIn } from '../read-first.ts'
 import type { Approval } from '../words.ts'
 
 /**
- * The fields of the input that people will read word for word: what the system shows of it is exactly what stands in them, or somebody has to finish them. Without
- * an agent nobody could take another text.
+ * The fields of the input that people will read word for word: what the system shows of it is exactly what stands in them, or somebody has to finish them, or a number of
+ * terms that hold on other days stands there. Without an agent nobody could take another text.
  */
-export function textsOf({ agent, takesBack, input, shows, unfinished, moving }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'shows' | 'unfinished' | 'moving'>): string[] {
+export function textsOf({ agent, takesBack, input, shows, unfinished, moving, otherDay }: Pick<Approval, 'agent' | 'takesBack' | 'input' | 'shows' | 'unfinished' | 'moving' | 'otherDay'>): string[] {
   if (agent === null || takesBack) return []
   const read = new Set(shows?.parts.flatMap(({ title, text }) => [title, text]))
   const open = new Set([...unfinished, ...movedIn(moving)].flatMap(({ path }) => (path.length === 1 ? path : [])))
-  return Object.entries(input).flatMap(([name, value]) => (typeof value === 'string' && value !== '' && (read.has(value) || open.has(name)) ? [name] : []))
+  const isOfOtherDay = (text: string): boolean => otherDay?.says.some((one) => text.replace(/\s+/gu, ' ').includes(one)) ?? false
+  return Object.entries(input).flatMap(([name, value]) => (typeof value === 'string' && value !== '' && (read.has(value) || open.has(name) || isOfOtherDay(value)) ? [name] : []))
 }
 
 /** All of a letter with short lines stands there, and a long one can be rolled. */

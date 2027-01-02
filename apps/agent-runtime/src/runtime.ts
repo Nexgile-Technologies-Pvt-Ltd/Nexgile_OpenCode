@@ -5,6 +5,7 @@ import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { DangerDesk } from '@nexgile/agent-runtime/danger'
 import type { AskDesk, RequestDesk } from '@nexgile/agent-runtime/person-requests'
 import type { MorningWaits, NightRests } from '@nexgile/agent-runtime/night-rest'
+import type { Telephones } from '@nexgile/agent-runtime/telephones'
 import type { PromiseDesk } from '@nexgile/agent-runtime/promises'
 import type { SaidNoDesk } from '@nexgile/agent-runtime/said-no'
 import type { RemoteBoxes } from '@nexgile/agent-runtime/box'
@@ -64,7 +65,7 @@ import type { AddressDesk, AddressDoor } from '@nexgile/agent-runtime/event-addr
 import type { ConnectionChecks } from '@nexgile/agent-runtime/connection-checks'
 import type { ConnectionProofs } from '@nexgile/agent-runtime/connection-proofs'
 import type { Tries } from '@nexgile/agent-runtime/tries'
-import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, Starts } from '@nexgile/agent-runtime/triggers'
+import type { AppAsker, AppEventDoor, EventDoor, ScheduleDesk, SenderDesk, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioTrust } from '@nexgile/agent-runtime/studio-trust'
 import type { ReportSender, UsageDesk } from '@nexgile/agent-runtime/usage'
@@ -206,6 +207,7 @@ export interface Runtime {
   readonly saidNo: SaidNoDesk
   /** Whether an agent may make a telephone ring at this hour. */
   readonly nightRests: NightRests
+  readonly telephones: Telephones
   /** Messages that wait for the morning: somebody lets one of them out before. */
   readonly morningWaits: MorningWaits
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
@@ -293,6 +295,8 @@ export interface Runtime {
   readonly files: FileDesk
   /** The only way in which a run begins, unless a step of another run starts it or somebody repeats one. */
   readonly starts: Starts
+  /** What one sender has sent very often, and that waits until a person has looked. */
+  readonly senders: SenderDesk
   /** The schedules of an area: what comes next, what became of each start, and the buttons of the page. */
   readonly schedules: ScheduleDesk
   /** Where events come in whose address the area can set up, and the page about these addresses: who sent what, and what came of it. */

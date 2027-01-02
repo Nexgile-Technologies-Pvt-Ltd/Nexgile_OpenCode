@@ -49,6 +49,7 @@ import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { useComputerEditor, useRoleAllows, useWebEditor } from '@/host'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { FileName } from '@/components/ui/file-path'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -777,7 +778,7 @@ function ChangeGroup({ title, changes, count = changes.length, repoRoot, onOpen,
                 >
                   <FileText className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
                   {/* the name says which file it is: a long folder gives way before it does */}
-                  <span className={cn('max-w-[85%] shrink-0 truncate', change.status === 'deleted' && 'line-through')} data-source-control-name="">{name}</span>
+                  <span className={cn('flex max-w-[85%] shrink-0', change.status === 'deleted' && 'line-through')} data-source-control-name=""><FileName name={name} /></span>
                   {folder && <span className="min-w-0 truncate text-label-sm text-tertiary">{folder}</span>}
                 </button>
                 <div className="flex shrink-0 items-center opacity-0 transition-opacity duration-micro focus-within:opacity-100 group-hover/row:opacity-100">

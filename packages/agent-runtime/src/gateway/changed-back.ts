@@ -195,7 +195,8 @@ export function tellAgent(back: PutsBack, asks: boolean, day: string): { message
   ].join(' ')
   return { message: now === '' ? ours : `${now}\n${ours}`, quotes: now === '' ? null : { by: 'system', words: now } }
 }
-const oursNamed = ({ kind, title }: NonNullable<PutsBack['inTurns']>['by'][number]): string => `the ${kind} “${short(title)}”`
+/** One agent can work in several workflows, and talk with people: then it is told that it was there. */
+export const oursNamed = ({ kind, title, within, isTalk }: Omit<Side, 'package' | 'id' | 'runId'>): string => `the ${kind} “${short(title)}”${isTalk ? ' in a conversation' : within === undefined ? '' : ` in the workflow “${short(within)}”`}`
 
 /** For an agent that gets the answer of another request: it was done, and it stands there no more. */
 export function noMoreWords(fields: PutsBack['fields'], day: string): string {
@@ -207,7 +208,7 @@ const short = (text: string): string => (text.length > 200 ? `${startOf(text, 20
 export const CHANGED_SINCE = 'changed_since'
 
 /** One of two of ours that do not agree, with the run in which it has set its value last. */
-type Side = Pick<NonNullable<PutsBack['inTurns']>['by'][number], 'package' | 'kind' | 'id' | 'title' | 'runId'>
+export type Side = Pick<NonNullable<PutsBack['inTurns']>['by'][number], 'package' | 'kind' | 'id' | 'title' | 'within' | 'isTalk' | 'runId'>
 
 /** What somebody has to repair: two of ours set the same in turns. */
 export const IN_TURNS = 'action.in_turns'
@@ -217,10 +218,13 @@ export class ChangesBack {
 
   /** Whoever looks after the area hears which two it are. For both of them it is one trouble, whoever has noticed it. */
   async disagree(areaId: string, { own, other, action, times, at }: { own: Side; other: Side; action: string; times: number; at: Date }): Promise<void> {
-    const [one, two] = [own, other].map((side) => `${side.package}/${side.id}`).sort() as [string, string]
+    const sides = [own, other].map((side) => ({ side, name: `${side.package}/${side.id}` }))
+    // one agent in two workflows, or in a conversation
+    const isOne = sides[0]!.name === sides[1]!.name && own.kind === other.kind
+    const [one, two] = sides.map(({ side, name }) => (isOne ? `${name} (${side.isTalk ? 'conversation' : (side.within ?? 'workflow')})` : name)).sort() as [string, string]
     await this.parts.store.inArea(areaId, (tx) => addTrouble(tx, {
       code: IN_TURNS, about: { one, other: two }, at,
-      message: `The ${own.kind} “${short(own.title)}” (${own.package}) and the ${other.kind} “${short(other.title)}” (${other.package}) set the same to different values, ${times} times to and fro in the last seven days. The last time it was “${short(action)}” in the run ${own.runId}, after the run ${other.runId}. Decide which of the two is right, and take it out of the other one. When both are, say it in the package with "changed_since".`,
+      message: `T${oursNamed(own).slice(1)} (${own.package}) and ${oursNamed(other)} (${other.package}) set the same to different values, ${times} times to and fro in the last seven days. The last time it was “${short(action)}” in the run ${own.runId}, after the run ${other.runId}. Decide which of the two is right, and take it out of the other one. When both are, say it in the package with "changed_since".`,
     }), 'gateway.in_turns')
   }
 

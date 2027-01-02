@@ -10898,6 +10898,10 @@ export interface ApiRoutes {
         cameAt: string
         foundAt: string
         by: "email" | "page"
+        file: {
+          id: string
+          name: string | null
+        } | null
         run: {
           id: string
           package: string
@@ -10954,6 +10958,10 @@ export interface ApiRoutes {
       cameAt: string
       foundAt: string
       by: "email" | "page"
+      file: {
+        id: string
+        name: string | null
+      } | null
       run: {
         id: string
         package: string
@@ -11358,6 +11366,10 @@ export interface ApiRoutes {
         came: string
         cameAt: string
         by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+        file: {
+          id: string
+          name: string | null
+        } | null
         due: string | null
         isLate: boolean
         run: {
@@ -11401,6 +11413,10 @@ export interface ApiRoutes {
       came: string
       cameAt: string
       by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+      file: {
+        id: string
+        name: string | null
+      } | null
       due: string | null
       isLate: boolean
       run: {
@@ -11449,6 +11465,10 @@ export interface ApiRoutes {
         isLast: boolean
         sentence: string | null
         words: "shown" | "hidden" | "others_data"
+        file: {
+          id: string
+          name: string | null
+        } | null
         person: {
           id: string
           name: string | null
@@ -11499,6 +11519,10 @@ export interface ApiRoutes {
       isLast: boolean
       sentence: string | null
       words: "shown" | "hidden" | "others_data"
+      file: {
+        id: string
+        name: string | null
+      } | null
       person: {
         id: string
         name: string | null
@@ -23911,10 +23935,20 @@ export interface ApiRoutes {
         limit: {
           atOnce: number | null
           perHour: number | null
+          perSender: number | null
         }
         line: {
           waiting: number
           since: string
+        } | null
+        held: Array<{
+          runId: string
+          runs: number
+          since: string
+        }>
+        thanks: {
+          letters: number
+          lastAt: string | null
         } | null
         event: {
           address: string
@@ -23955,6 +23989,37 @@ export interface ApiRoutes {
           } | null
         } | null
       }>
+    }
+  }
+  /** One sender has begun more runs within an hour than the package allows, and what came after them waits for a person. All of it goes on: it stands in the line with the others, and what else comes from this sender is counted anew. */
+  'starts.sender_goes_on': {
+    params: {
+      area: string
+      start: string
+      run: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      runs: number
+    }
+  }
+  /** Everything that waits for a person because one sender has sent so much is canceled, and never begins. At most 1000 runs with one request. What else comes from this sender is held as before, for as long as it comes this fast. */
+  'starts.sender_cancel': {
+    params: {
+      area: string
+      start: string
+      run: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: {
+      ended: number
+      left: number
     }
   }
   /** What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in. For an operator, a builder, and who has a role that the start is open to. */
@@ -29731,6 +29796,23 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** Which telephones agents and workflows of the area reach: in which country a number is at home that says none, to which countries nothing goes, and what happens with a number that costs more than an ordinary call. An administrator says it with the setting `telephones`. Countries stand here by ISO 3166. */
+  'telephones.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      home: string | null
+      usualHome: string | null
+      countries: Array<string> | null
+      beyond: "ask" | "refuse"
+      costly: "ask" | "refuse"
+      numbers: number
+      choices: Array<string>
+    }
+  }
   /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
   'my_tours.list': {
     params: {
@@ -29997,6 +30079,7 @@ export interface ApiRoutes {
         came: number
         read: number
         run: string
+        toRead: number
       } | null
       isSettled: boolean
       events: number
@@ -30104,6 +30187,7 @@ export interface ApiRoutes {
         seconds?: number
         message: string
       } | null
+      heldAt?: string
     }
   }
   /** What happened in a run, in its order, after the event with the number `after`. With "Accept: text/event-stream" the answer stays open and says what happens from then on, until the run is over. Asked with an access key, the events go on with those of the new run when the work goes on as one, and so do their numbers. */
@@ -32506,6 +32590,27 @@ export interface ApiRoutes {
       left: number
     }
   }
+  /** What a run has been started with, also before it begins: until then its events say nothing of it. For whoever decides whether what waits in a line may begin. */
+  'runs.brought': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      input: unknown | null
+      fields: {
+        titles: Record<string, string>
+        forms: Record<string, {
+          format: "decimal" | "date-time"
+          currency: string | null
+          currencyField: string | null
+        }>
+        people?: Record<string, string>
+      }
+    }
+  }
   /** What came for the case of a run after it had begun, such as a second letter about the same invoice: the last 20, the newest first, each with what it says otherwise than the run has, and who has read them. The same thing once more is none of them. */
   'runs.came_again': {
     params: {
@@ -32519,6 +32624,7 @@ export interface ApiRoutes {
         came: number
         read: number
         run: string
+        toRead: number
         things: Array<{
           number: number
           at: string
@@ -32535,6 +32641,7 @@ export interface ApiRoutes {
             now?: unknown
           }> | null
           hasMore: boolean
+          onlyThanks: boolean
         }>
         fields: {
           titles: Record<string, string>
@@ -32572,6 +32679,7 @@ export interface ApiRoutes {
         came: number
         read: number
         run: string
+        toRead: number
         things: Array<{
           number: number
           at: string
@@ -32588,6 +32696,7 @@ export interface ApiRoutes {
             now?: unknown
           }> | null
           hasMore: boolean
+          onlyThanks: boolean
         }>
         fields: {
           titles: Record<string, string>
@@ -33369,6 +33478,7 @@ export interface ApiRoutes {
       seenLeftOut: number
       seenOnBench: number
       askedBy: string
+      alsoBy: Array<string>
       agent: string | null
       checks: Array<{
         name: string
@@ -33483,6 +33593,8 @@ export interface ApiRoutes {
             kind: "workflow" | "agent"
             id: string
             title: string
+            within: string | null
+            isTalk: boolean
             runId: string | null
           }>
         } | null
@@ -33555,6 +33667,7 @@ export interface ApiRoutes {
             now?: unknown
           }> | null
           hasMore: boolean
+          onlyThanks: boolean
         }
         fields: {
           titles: Record<string, string>
@@ -33572,6 +33685,7 @@ export interface ApiRoutes {
         isOver: boolean
         inTalk: boolean
         isLast: boolean
+        file: string | null
       } | null
       oneOf: Array<{
         paths: Array<Array<string>>
@@ -33615,9 +33729,23 @@ export interface ApiRoutes {
           currency: string | null
         }>
       } | null
+      otherDay: {
+        says: Array<string>
+        documents: Array<{
+          title: string | null
+          address: string | null
+          from: string | null
+          until: string | null
+        }>
+        of: {
+          kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+          day: string | null
+        } | null
+        askedOn: string | null
+      } | null
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues"
+        kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
         written: string
         read: string | null
         is: string | null
@@ -33635,11 +33763,22 @@ export interface ApiRoutes {
           fields: Array<Array<string>>
         }>
       } | null
+      phones: Array<{
+        path: Array<string>
+        country: string | null
+        kind: "mobile" | "landline" | "costly" | "satellite" | null
+        isHome: boolean
+        from: {
+          by: "system" | "person" | "answer" | "others" | "package"
+          title: string | null
+        } | null
+      }>
       danger: Array<{
         id: string
         says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
         came: string | null
         sentences: Array<string> | null
+        file: string | null
         state: "open" | "looked_after" | "done" | "none" | null
         mayOpen: boolean
       }>
@@ -33668,6 +33807,11 @@ export interface ApiRoutes {
         path: Array<string>
         address: string
         near: Array<string>
+        phone: {
+          is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+          country: string | null
+          read: string | null
+        } | null
       }>
       notReached: Array<{
         name: string
@@ -34253,6 +34397,7 @@ export interface ApiRoutes {
         seenLeftOut: number
         seenOnBench: number
         askedBy: string
+        alsoBy: Array<string>
         agent: string | null
         checks: Array<{
           name: string
@@ -34367,6 +34512,8 @@ export interface ApiRoutes {
               kind: "workflow" | "agent"
               id: string
               title: string
+              within: string | null
+              isTalk: boolean
               runId: string | null
             }>
           } | null
@@ -34439,6 +34586,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -34456,6 +34604,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -34499,9 +34648,23 @@ export interface ApiRoutes {
             currency: string | null
           }>
         } | null
+        otherDay: {
+          says: Array<string>
+          documents: Array<{
+            title: string | null
+            address: string | null
+            from: string | null
+            until: string | null
+          }>
+          of: {
+            kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+            day: string | null
+          } | null
+          askedOn: string | null
+        } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
           written: string
           read: string | null
           is: string | null
@@ -34519,11 +34682,22 @@ export interface ApiRoutes {
             fields: Array<Array<string>>
           }>
         } | null
+        phones: Array<{
+          path: Array<string>
+          country: string | null
+          kind: "mobile" | "landline" | "costly" | "satellite" | null
+          isHome: boolean
+          from: {
+            by: "system" | "person" | "answer" | "others" | "package"
+            title: string | null
+          } | null
+        }>
         danger: Array<{
           id: string
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
           came: string | null
           sentences: Array<string> | null
+          file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
@@ -34552,6 +34726,11 @@ export interface ApiRoutes {
           path: Array<string>
           address: string
           near: Array<string>
+          phone: {
+            is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+            country: string | null
+            read: string | null
+          } | null
         }>
         notReached: Array<{
           name: string
@@ -35002,6 +35181,7 @@ export interface ApiRoutes {
         seenLeftOut: number
         seenOnBench: number
         askedBy: string
+        alsoBy: Array<string>
         agent: string | null
         checks: Array<{
           name: string
@@ -35116,6 +35296,8 @@ export interface ApiRoutes {
               kind: "workflow" | "agent"
               id: string
               title: string
+              within: string | null
+              isTalk: boolean
               runId: string | null
             }>
           } | null
@@ -35188,6 +35370,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -35205,6 +35388,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -35248,9 +35432,23 @@ export interface ApiRoutes {
             currency: string | null
           }>
         } | null
+        otherDay: {
+          says: Array<string>
+          documents: Array<{
+            title: string | null
+            address: string | null
+            from: string | null
+            until: string | null
+          }>
+          of: {
+            kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+            day: string | null
+          } | null
+          askedOn: string | null
+        } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
           written: string
           read: string | null
           is: string | null
@@ -35268,11 +35466,22 @@ export interface ApiRoutes {
             fields: Array<Array<string>>
           }>
         } | null
+        phones: Array<{
+          path: Array<string>
+          country: string | null
+          kind: "mobile" | "landline" | "costly" | "satellite" | null
+          isHome: boolean
+          from: {
+            by: "system" | "person" | "answer" | "others" | "package"
+            title: string | null
+          } | null
+        }>
         danger: Array<{
           id: string
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
           came: string | null
           sentences: Array<string> | null
+          file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
@@ -35301,6 +35510,11 @@ export interface ApiRoutes {
           path: Array<string>
           address: string
           near: Array<string>
+          phone: {
+            is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+            country: string | null
+            read: string | null
+          } | null
         }>
         notReached: Array<{
           name: string
@@ -35753,6 +35967,7 @@ export interface ApiRoutes {
         seenLeftOut: number
         seenOnBench: number
         askedBy: string
+        alsoBy: Array<string>
         agent: string | null
         checks: Array<{
           name: string
@@ -35867,6 +36082,8 @@ export interface ApiRoutes {
               kind: "workflow" | "agent"
               id: string
               title: string
+              within: string | null
+              isTalk: boolean
               runId: string | null
             }>
           } | null
@@ -35939,6 +36156,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -35956,6 +36174,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -35999,9 +36218,23 @@ export interface ApiRoutes {
             currency: string | null
           }>
         } | null
+        otherDay: {
+          says: Array<string>
+          documents: Array<{
+            title: string | null
+            address: string | null
+            from: string | null
+            until: string | null
+          }>
+          of: {
+            kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+            day: string | null
+          } | null
+          askedOn: string | null
+        } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
           written: string
           read: string | null
           is: string | null
@@ -36019,11 +36252,22 @@ export interface ApiRoutes {
             fields: Array<Array<string>>
           }>
         } | null
+        phones: Array<{
+          path: Array<string>
+          country: string | null
+          kind: "mobile" | "landline" | "costly" | "satellite" | null
+          isHome: boolean
+          from: {
+            by: "system" | "person" | "answer" | "others" | "package"
+            title: string | null
+          } | null
+        }>
         danger: Array<{
           id: string
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
           came: string | null
           sentences: Array<string> | null
+          file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
@@ -36052,6 +36296,11 @@ export interface ApiRoutes {
           path: Array<string>
           address: string
           near: Array<string>
+          phone: {
+            is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+            country: string | null
+            read: string | null
+          } | null
         }>
         notReached: Array<{
           name: string
@@ -36502,6 +36751,7 @@ export interface ApiRoutes {
         seenLeftOut: number
         seenOnBench: number
         askedBy: string
+        alsoBy: Array<string>
         agent: string | null
         checks: Array<{
           name: string
@@ -36616,6 +36866,8 @@ export interface ApiRoutes {
               kind: "workflow" | "agent"
               id: string
               title: string
+              within: string | null
+              isTalk: boolean
               runId: string | null
             }>
           } | null
@@ -36688,6 +36940,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -36705,6 +36958,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         oneOf: Array<{
           paths: Array<Array<string>>
@@ -36748,9 +37002,23 @@ export interface ApiRoutes {
             currency: string | null
           }>
         } | null
+        otherDay: {
+          says: Array<string>
+          documents: Array<{
+            title: string | null
+            address: string | null
+            from: string | null
+            until: string | null
+          }>
+          of: {
+            kind: "order" | "purchase" | "contract" | "booking" | "trip" | "expense" | "damage"
+            day: string | null
+          } | null
+          askedOn: string | null
+        } | null
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues"
+          kind: "gap" | "attachment" | "to_us" | "nowhere" | "salutation" | "sum" | "weekday" | "of_another" | "language" | "letters" | "promised" | "for_colleagues" | "known" | "signed" | "human"
           written: string
           read: string | null
           is: string | null
@@ -36768,11 +37036,22 @@ export interface ApiRoutes {
             fields: Array<Array<string>>
           }>
         } | null
+        phones: Array<{
+          path: Array<string>
+          country: string | null
+          kind: "mobile" | "landline" | "costly" | "satellite" | null
+          isHome: boolean
+          from: {
+            by: "system" | "person" | "answer" | "others" | "package"
+            title: string | null
+          } | null
+        }>
         danger: Array<{
           id: string
           says: Array<"hurt" | "gas" | "fire" | "shock" | "could">
           came: string | null
           sentences: Array<string> | null
+          file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
@@ -36801,6 +37080,11 @@ export interface ApiRoutes {
           path: Array<string>
           address: string
           near: Array<string>
+          phone: {
+            is: "nowhere" | "added" | "other_country" | "dropped" | "landline"
+            country: string | null
+            read: string | null
+          } | null
         }>
         notReached: Array<{
           name: string
@@ -37350,6 +37634,7 @@ export interface ApiRoutes {
             now?: unknown
           }> | null
           hasMore: boolean
+          onlyThanks: boolean
         }
         fields: {
           titles: Record<string, string>
@@ -37367,6 +37652,7 @@ export interface ApiRoutes {
         isOver: boolean
         inTalk: boolean
         isLast: boolean
+        file: string | null
       } | null
       askedAt: string
       until: string
@@ -37641,6 +37927,7 @@ export interface ApiRoutes {
               now?: unknown
             }> | null
             hasMore: boolean
+            onlyThanks: boolean
           }
           fields: {
             titles: Record<string, string>
@@ -37658,6 +37945,7 @@ export interface ApiRoutes {
           isOver: boolean
           inTalk: boolean
           isLast: boolean
+          file: string | null
         } | null
         askedAt: string
         until: string
@@ -41702,7 +41990,9 @@ tools.list_changes 1tool-changes
 .get_change 2{package}/{kind}/{entry}
 .confirm_change +5confirm
 starts.list 1starts
-.form 2{start}/*
+.sender_goes_on +2{start}/held/{run}/go-on o
+.sender_cancel +5cancel o
+.form 3*
 runs.start +1workflows/{workflow}/runs
 events.follow 1events
 schedules.list 1schedules bpoua
@@ -41783,6 +42073,7 @@ work.get 1work
 working_time.get 1working-time
 night_rest.get 1night-rest
 runs.let_out +1runs/{run}/* oa
+telephones.get 1telephones
 my_tours.list 1my-tours
 .keep =2{tour}
 broken_pages.tell +0/api/v1/broken-pages -
@@ -41846,7 +42137,8 @@ runs.picture 1runs/{run}/*
 .settle +2settled o
 stops.would_end 1stops/* o
 .ended 2{stop}/* ou
-runs.came_again 1runs/{run}/*
+runs.brought 1runs/{run}/*
+.came_again 3*
 .read_came_again +4read o
 .times 3*
 models.times 1models/* boua

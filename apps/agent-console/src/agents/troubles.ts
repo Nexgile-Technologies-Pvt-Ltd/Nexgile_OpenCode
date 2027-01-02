@@ -116,6 +116,7 @@ export const TROUBLES = [
   'start.in_circles',
   'start.not_asked',
   'start.not_told',
+  'start.one_sender',
   'start.refused',
   'studio.clock',
   'studio.refused',
@@ -180,6 +181,8 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (group === 'event_address' || (code === 'event.refused' && about.trigger)) return { parts: ['starts', 'systems'], open: about.trigger, text: 'problems.to.addresses' }
   // whoever lets one of them go on, or cancels it, does that on the page of the run
   if (code === 'start.in_circles') return { parts: ['runs'], query: 'state=paused', text: 'problems.to.runs' }
+  // who begins very many is another system or a mail, and never a person or the clock
+  if (code === 'start.one_sender') return { parts: ['starts', 'systems'], text: 'problems.to.starts' }
   if (group === 'event' || group === 'start') return { parts: ['starts'], text: 'problems.to.starts' }
   return null
 }

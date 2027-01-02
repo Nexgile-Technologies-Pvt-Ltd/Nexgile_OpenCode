@@ -20,6 +20,7 @@ import type { SenderDoubt } from './mail-sender.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
+import { toReadOf } from './only-thanks.ts'
 import { wantedRuns } from './promises.ts'
 import { isGivenOn, isHeldBack } from './away.ts'
 import { arrayOf, isApprovalFor, isKeptOut, isLastWord, isQuestionFor } from './inbox-for.ts'
@@ -938,7 +939,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
       : part`and (select c.key ~ ${lookedForIn(q.search)} or r.subject ~ ${lookedForIn(q.search)} or r.id = ${q.search}
           from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId})`
   const hasCame = (runId: SqlFragment): SqlFragment =>
-    part`coalesce((select c.came_again > 0 from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}), false)`
+    part`coalesce((select ${toReadOf(tx)} > 0 from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId}), false)`
   const until = part`case when coalesce(goes_at, counts_at) is not null then coalesce(goes_at, counts_at) when stand_in_asked_at is null then due_at else ends_at end`
   // once for the area, because few letters set a day: nothing is looked up for each open entry
   const wanted = part`with wanted as materialized (${wantedRuns(tx, q.personId)})`

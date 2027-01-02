@@ -12,11 +12,11 @@ import { USUAL_PARTS } from '../../search/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY } from '../failure.ts'
 import { fileCallsOf } from '../file-places/index.ts'
 import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
-import { answerOf, bestParts, type Document, foundOf } from '../found-documents.ts'
+import { answerOf, bestParts, type Document, foundOf, isHeldOn } from '../found-documents.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { FolderFiles, Libraries } from './files.ts'
 import { Graph, type Hit } from './graph.ts'
-import { operationOf, questionOf } from '../search.ts'
+import { heldOnIn, operationOf, questionOf } from '../search.ts'
 import { queryOf } from './query.ts'
 import { numberOf, readDocument, readNumbered, UNKNOWN, type Reading } from './read.ts'
 import { type SharePointSettings, SharePointSettingsSchema } from './settings.ts'
@@ -121,10 +121,26 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
         const { hits, more } = await searched(graph, words, sites, call.onlyPages === undefined ? { size: SEARCH_SIZE, enough: MOST_DOCUMENTS } : { size: SEARCH_SIZE_FOR_A_DECISION, enough: Infinity })
         const reading = () => ({ graph, sites, everyKind: readsEveryKind(call.areaId), signal: system.signal, forMs: call.timeoutMs * READING_ENDS_AT - (performance.now() - begun), system: system.name })
         const result = { kind: 'done' as const, at: at.toISOString(), version: null }
+        const on = heldOnIn(call.operation, call)
+        const isHeld = (one: Document): boolean => isHeldOn(one, on)
         if (call.onlyPages === undefined) {
           const { documents, notes } = await readAll(hits.slice(0, MOST_DOCUMENTS), reading())
-          const found = await answerOf(question, documents, limit, schema, { signal: system.signal })
-          const why = (one: Document): LeftOut | null => ('unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room')
+          // in place of those that do not hold on that day, the next ones are read
+          for (let looked = MOST_DOCUMENTS; on !== null && looked < Math.min(hits.length, MOST_LOOKS); ) {
+            const room = MOST_DOCUMENTS - documents.filter(isHeld).length
+            if (room <= 0 || documents.length === 0) break
+            const next = await readAll(hits.slice(looked, looked + room), reading()).catch((error: unknown) => {
+              if (error instanceof CallFailure && !ENDS_THE_CALL.includes(error.code)) return null
+              throw error
+            })
+            if (next === null) break
+            documents.push(...next.documents)
+            notes.push(...next.notes)
+            looked += room
+          }
+          const held = documents.filter(isHeld)
+          const found = await answerOf(question, held, limit, schema, { signal: system.signal })
+          const why = (one: Document): LeftOut | null => (!held.includes(one) ? 'not_now' : 'unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room')
           return { ...result, output: fitted(schema, found.output, system.name), more: found.more || more, notes: [...found.notes, ...notes], documents: documents.map((one) => foundOf(one, why(one), [], found)) }
         }
 
@@ -133,11 +149,11 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
         const approved = hits.filter((hit) => versions.has(numberOf(hit, sites)))
         const documents: Document[] = []
         let looked = 0
-        for (let room = MOST_DOCUMENTS; room > 0 && looked < Math.min(approved.length, MOST_LOOKS); room = MOST_DOCUMENTS - documents.filter(isUsable).length) {
+        for (let room = MOST_DOCUMENTS; room > 0 && looked < Math.min(approved.length, MOST_LOOKS); room = MOST_DOCUMENTS - documents.filter((one) => isUsable(one) && isHeld(one)).length) {
           documents.push(...(await readAll(approved.slice(looked, looked + room), { ...reading(), isNeeded: true })).documents)
           looked += room
         }
-        const usable = documents.filter(isUsable)
+        const usable = documents.filter((one) => isUsable(one) && isHeld(one))
         const found = await answerOf(question, usable, limit, schema, { isForDecision: true, signal: system.signal })
         // one that has every word can say something else, so whoever decides has to know that it was not read
         const unread = approved.slice(looked).filter((hit) => hit.hasEveryWord)
@@ -152,10 +168,12 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
         const why = (one: Document): LeftOut | null => {
           if (one.isDraft) return 'draft'
           if (!isUsable(one)) return versions.has(one.page) ? 'other_version' : 'not_approved'
+          // of one that was not read, its title says it at most
+          if (!isHeld(one)) return 'not_now'
           return 'unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room'
         }
         const read: FoundDocument[] = []
-        for (const one of documents) read.push(foundOf(one, why(one), isUsable(one) && 'parts' in one ? await bestParts(question, one, system.signal) : [], found))
+        for (const one of documents) read.push(foundOf(one, why(one), usable.includes(one) && 'parts' in one ? await bestParts(question, one, system.signal) : [], found))
         return {
           ...result, output: fitted(schema, found.output, system.name), more: found.more || more || approved.length > looked, notes: found.notes,
           documents: [

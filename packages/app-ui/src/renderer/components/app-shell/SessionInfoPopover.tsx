@@ -10,6 +10,8 @@ import { hasNoPrice } from '@nexgile/shared/projects/usage'
 import type { SessionUsageBreakdown } from '@nexgile/shared/protocol'
 import { SessionFilesSection } from '../right-sidebar/SessionFilesSection'
 import { ChatCostLimit } from './ChatCostLimit'
+import { normalizeSessionModeSlug } from '@nexgile/shared/modes'
+import { modeNameForSlug } from './input/mode-text'
 
 interface SessionInfoPopoverProps {
   sessionId: string
@@ -160,6 +162,12 @@ function SessionInfoPopoverContent({ sessionId, sessionFolderPath }: { sessionId
           onChange={handleNameChange}
           placeholder={t("chat.titlePlaceholder")}
         />
+        {/* A narrow chat header leaves the mode out */}
+        {session && (
+          <p className="mt-1.5 text-label-sm text-secondary" data-session-info-mode={normalizeSessionModeSlug(session.modeSlug)}>
+            {t('modes.picker.label')}: <span translate="no" className="text-foreground">{modeNameForSlug(session.modeSlug)}</span>
+          </p>
+        )}
       </div>
       <SessionUsageSection sessionId={sessionId} />
       {session && <ChatCostLimit sessionId={sessionId} spentUsd={session.tokenUsage?.costUsd ?? 0} isUnpriced={!!session.tokenUsage && hasNoPrice(session.tokenUsage)} limitUsd={session.costLimitUsd} />}

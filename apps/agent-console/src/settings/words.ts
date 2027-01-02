@@ -50,6 +50,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   schedules: 'setting.schedules',
   secrets: 'setting.secrets',
   takeBackSeconds: 'setting.takeBackSeconds',
+  telephones: 'setting.telephones',
   tellsSources: 'setting.tellsSources',
   tellsUse: 'setting.tellsUse',
   tellsWhoChanged: 'setting.tellsWhoChanged',

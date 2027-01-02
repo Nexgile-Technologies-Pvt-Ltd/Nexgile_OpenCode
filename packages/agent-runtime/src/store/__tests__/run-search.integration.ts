@@ -267,6 +267,22 @@ test('a run that comes back for its turn at a model says so once for each run, s
   expect(await t.store.inArea('support', (tx) => listWaitsFor(tx, ['in line']))).toEqual([])
 })
 
+test('what an agent asks for and its system takes later stands there once, since it asked the first time, with the code and the time at which it tries again', async () => {
+  for (const id of ['of an agent', 'of an agent, and over']) await run(id, id)
+  const wait = (runId: string, name: string, until: number, opened: number, ended: number | null = null) =>
+    owner`insert into agent_engine.waits ${owner({ run_id: runId, wait_key: `${name}#${opened}`, signal_name: name, until: minute(until), opened_at: minute(opened), ...(ended !== null && { outcome: 'deadline', decided_at: minute(ended) }) })}`
+  await wait('of an agent', 'again:in_use:write/tool-1', 3, 2, 3)
+  await wait('of an agent', 'again:in_use:write/tool-1', 9, 3)
+  // what it asks for beside it is tried later, and something else only looks like it
+  await wait('of an agent', 'again:too_many_calls:write/tool-2', 12, 1)
+  await wait('of an agent', 'against:in_use:write/tool-3', 4, 1)
+  await wait('of an agent, and over', 'again:in_use:write/tool-1', 9, 3)
+  await owner`update runs set state = 'canceled', ended_at = now() where id = 'of an agent, and over'`
+  const all = (area: string) => t.store.inArea(area, (tx) => listWaitsFor(tx, ['of an agent', 'of an agent, and over']))
+  expect(await all('finance')).toEqual([{ runId: 'of an agent', about: 'time', id: 'write/tool-1', role: null, standIn: null, people: [], name: null, key: 'in_use', pages: null, since: minute(2), until: minute(9) }])
+  expect(await all('support')).toEqual([])
+})
+
 test('a run that waits for the morning says it once, since it was ready the first time, with the message that goes out first', async () => {
   for (const id of ['at night', 'with two', 'at night, and over']) await run(id, id)
   const wait = (runId: string, name: string, until: number, opened: number, ended: number | null = null) =>

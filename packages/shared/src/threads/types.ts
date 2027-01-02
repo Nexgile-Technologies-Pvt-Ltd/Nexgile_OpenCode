@@ -27,6 +27,7 @@ import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
 import { threadMachineSchema, threadMemoryNoteSchema, threadWorksOnSchema, type ThreadMachinesOffer } from './machines.ts'
 import { incidentReportSchema } from './incident-report.ts'
+import { AI_TROUBLES } from './ai-trouble.ts'
 import { MEASURE_LIMITS, measurementSchema } from '../security-scan/measure.ts'
 import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
@@ -360,7 +361,7 @@ export type ThreadMergeMethod = (typeof THREAD_MERGE_METHODS)[number]
  * with its base, merged (the thread is resolved), closed without merging, and Merge when ready's
  * merge, its failure, and its repairs of a conflict or a branch behind its base (at most 3 a day).
  */
-export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits'] as const
+export const THREAD_PR_NEWS = ['ready', 'conflict', 'merged', 'merged_goes_on', 'closed', 'merged_when_ready', 'merge_failed', 'repairing_conflict', 'repairing_behind', 'repair_stopped', 'merged_waiting', 'merge_waits'] as const
 export type ThreadPrNews = (typeof THREAD_PR_NEWS)[number]
 
 /** THR-07: at most this many points of What went wrong?. */
@@ -449,6 +450,8 @@ export const threadRetrySchema = z.object({
   detail: z.string().optional(),
   /** `budget`: which one, without its amount. */
   budgetEnd: threadBudgetEndSchema.optional().catch(undefined),
+  /** `provider_limit`: what is wrong with the provider; absent: a limit. */
+  trouble: z.enum(AI_TROUBLES).optional().catch(undefined),
 })
 export type ThreadRetry = z.infer<typeof threadRetrySchema>
 
@@ -611,6 +614,17 @@ export const threadRecordSchema = z.object({
   pushed: z.boolean().optional(),
   /** It reported, and its pull request was not looked for yet: how often that failed. Absent once it was: a restart or a host that is away loses none. */
   prLookup: z.number().int().min(0).optional(),
+  /**
+   * Its requests that were merged or closed (`ended-requests.ts`), by their address. `said`: the workstream's chat says it, `told`: the thread knows it.
+   * `later`: it has work since that is in no request, on its remote (`pushed`) or only here. `resolves`: it worked at that moment, and is resolved after its turn.
+   */
+  endedPrs: z.array(z.object({
+    url: nonEmpty,
+    said: z.enum(['merged', 'closed']).optional(),
+    told: z.literal(true).optional(),
+    later: z.enum(['pushed', 'here']).optional(),
+    resolves: z.literal(true).optional(),
+  })).optional(),
   /** SCN-7: the commits about which it was told that their new lines are like public code, so that no pull request was opened (the newest last). */
   codeTold: z.array(z.string()).optional(),
   /** Its requests on a host where the app opens them: the commit and the report that the description of each speaks of, for what later work adds to it. */
@@ -851,8 +865,9 @@ export const threadRecordSchema = z.object({
   movedToFolderAt: isoTime.optional(),
   /**
    * THR-24: its last request failed and it tries again by itself (it stays Working): `failed`
-   * up to three times (Retrying automatically (n/3)), `provider_limit` while the provider's limit
-   * resets (Waiting for the provider limit to reset), for about a day from `since`; `budget` until the
+   * up to three times (Retrying automatically (n/3)), `provider_limit` while the provider takes no
+   * request (`trouble` says why), for about a day from `since`, or three where somebody has to repair
+   * the key or the account; `budget` until the
    * next day, week or month of a budget in money (it takes none of the project's places meanwhile).
    */
   retry: threadRetrySchema.optional().catch(undefined),
@@ -915,7 +930,7 @@ export const threadsIndexSchema = z.object({
    * answers them any more.
    */
   coordinatorOwes: z.object({ messages: z.array(nonEmpty), answering: z.boolean().optional(), pid: z.number().int(), born: z.number().int().optional() }).optional(),
-  /** CTL-1: a budget in money is used up, and the coordinator goes on with what waits then (a workspace that sleeps is woken for it). */
+  /** The coordinator goes on with what waits then, because a budget in money is used up (CTL-1) or its provider takes no request (#2305). A workspace that sleeps is woken for it. */
   coordinatorWaitsUntil: isoTime.optional().catch(undefined),
   /** THR-24: the chat this project continues (Continue This Chat as a Project). */
   continuedFrom: z.object({ sessionId: nonEmpty, title: z.string(), at: isoTime }).optional(),
@@ -1282,6 +1297,8 @@ export const projectChatEntrySchema = z.discriminatedUnion('kind', [
     budgetEnd: threadBudgetEndSchema.optional().catch(undefined),
     folder: z.string().optional(),
     detail: z.string().optional(),
+    /** #2305 `coordinator_failed`: what is wrong with the provider. It asks again by itself; absent: it does not. */
+    trouble: z.enum(AI_TROUBLES).optional().catch(undefined),
     /** `coordinator_stopped`, `coordinator_failed`: the person's message the reply was for; the line stands under it. */
     replyTo: nonEmpty.optional(),
     /** THR-05 `update_from_base`: the thread it was for, and how it went. */

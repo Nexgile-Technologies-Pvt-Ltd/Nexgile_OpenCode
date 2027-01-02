@@ -47,6 +47,7 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
   expect(askerOf(en, 'documents-check', NAMES)).toStartWith('This rests on documents')
   expect(askerOf(en, 'taken-back-check', NAMES)).toStartWith('A person has to say')
   expect(askerOf(en, 'address-check', NAMES)).toBe('An address in this request stands in nothing that the agent has read, so a person looks whether it is right.')
+  expect(askerOf(en, 'phone-check', NAMES)).toStartWith('A telephone number in this request costs more than an ordinary call')
   expect([askerOf(en, 'said-no', NAMES), askerOf(de, 'said-no', NAMES)]).toEqual(['Somebody whom this is about has said no to what agents do with them.', 'Jemand, um den es hier geht, hat Nein dazu gesagt, was Agenten mit ihm tun.'])
   expect(askerOf(en, 'answered-check', NAMES)).toStartWith('Somebody else has answered the customer already')
   expect([askerOf(en, 'one-of-several-check', NAMES), askerOf(de, 'one-of-several-check', NAMES)]).toEqual(['Several records fit what was said, and this names one of them. So a person decides which one is meant.', 'Mehrere Datensätze passen zu dem, was gesagt wurde, und diese Anfrage nennt einen davon. Deshalb entscheidet ein Mensch, welcher gemeint ist.'])

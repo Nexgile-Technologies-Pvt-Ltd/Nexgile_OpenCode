@@ -17,6 +17,7 @@ const FIRST_IN_TWO = 271
 const FEW_ROWS: Record<string, string> = {
   '0280_keys_that_are_needed.sql': 'whoever comes from a release has no row yet: `class_prints` is from 0257, which is in none',
   '0328_changes_since.sql': '`areas` has one row for each area of an installation',
+  '0340_start_lists.sql': '`person_requests` has one row for each person who has asked for their data, and only the open ones are changed',
 }
 
 /**

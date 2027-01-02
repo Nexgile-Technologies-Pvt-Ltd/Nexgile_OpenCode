@@ -21,7 +21,7 @@ import { asNodes, columnsIn, isGroup, nameOf, namesIn, ownNeeds } from './needs.
 import { isHidden, withoutPapers } from './papers/hide.ts'
 import { withoutClosedParts } from './parts.ts'
 import { approverOf, isAlone, isYours, memberNamed, namesOfPeople, personIdIn, type People } from './people.ts'
-import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, type CompanyEntry, type GivenApproval, type GivenFrom, type MapHead, type MapRow, type TextRow } from './store.ts'
+import { approvalsOf, asEntry, countsNow, decisionsOf, entriesBeside, linksAmong, readEntries, readEntry, readNamed, readText, readTexts, stateOf, titleOf, wordsOfDays, type CompanyEntry, type GivenApproval, type GivenFrom, type MapHead, type MapRow, type TextRow } from './store.ts'
 import { newWordsOf } from './new-words.ts'
 import { PLACES } from './versions/places.ts'
 import type { VersionAt } from './versions/store.ts'
@@ -49,6 +49,7 @@ const lookIn = (tx: OrgTx, open: OpenSources): Look => ({
   entries: async (keys) => (await readEntries(tx, keys.flatMap(({ kind, id }) => (kind === 'variant' ? [] : [{ kind, id }])), open)).filter(({ removed }) => !removed).map(({ entry }) => asEntry(entry)),
   linksAmong: async (objects) => (await linksAmong(tx, objects, open)).map(({ entry }) => asEntry(entry)),
   beside: async (names) => (await entriesBeside(tx, names, open)).map(({ entry }) => asEntry(entry)),
+  ofDays: async () => (await wordsOfDays(tx, open)).map(({ entry }) => asEntry(entry)),
 })
 /** A number and an example say by themselves what is not there, in the field that names it. */
 const SAY_IT_THEMSELVES: ReadonlySet<string> = new Set(['number', 'example'])

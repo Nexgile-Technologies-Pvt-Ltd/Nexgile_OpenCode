@@ -83,6 +83,11 @@ The calls that a question needs are taken from those of the day before it begins
 When the system says that it takes no more calls now, the platform waits as long as the system says and tries again. When the calls of the day are used up, the
 answer says so, and nothing is half answered: a question gives all of its rows or none.
 
+**A question with the company map asks a little more.** Beside a number Nexgile looks whether something is in it that whoever reads it has to know: credit notes without a minus, the budget
+beside what came, two customers with one name, or `n/a` in place of a phone number. For that it asks the system a few small questions in the name of the same person, mostly one or two calls
+each, and each stands in the record. Together they take at most the half of what one question may (10 calls at first) for what may be wrong in a sum, and as many for the rest. One that would
+take more is left out, and so are all of them when three quarters of the calls of a day are used: the last quarter is for what people ask. The answer comes in any case.
+
 ## What is asked there, and what is worked out here
 
 The platform sends conditions, sums and the order to the system where the system means the same with them as the statement. What the system cannot do, such as a join of

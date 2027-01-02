@@ -274,7 +274,7 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       question: { name: 'call', fields: { question: { as: 'set', one: gives() }, things: { as: 'set', one: gives(), optional: true }, across: { as: 'set', one: gives(), optional: true }, given_tables: value(gives(), { ...optional, only: true }), person: value(guards(), optional), ...rows } },
-      search: { name: 'call', fields: { search: value(unclear), things: { as: 'set', one: gives(), optional: true }, across: { as: 'set', one: gives(), optional: true }, about: value(unclear, optional), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, age: value(unclear, { covers: ['counts', 'half_after_days', 'never_below', 'day', 'field'], ...optional }), limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
+      search: { name: 'call', fields: { search: value(unclear), things: { as: 'set', one: gives(), optional: true }, across: { as: 'set', one: gives(), optional: true }, about: value(unclear, optional), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, age: value(unclear, { covers: ['counts', 'half_after_days', 'never_below', 'day', 'field'], ...optional }), holds_on: value(unclear, optional), limit: value(more(count), optional), finds: value(unclear, absent('pages')), ...ofTheWeb } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
@@ -579,7 +579,7 @@ const MAP_THING: Shape = copied({
 const MAP_WORD: Shape = copied({
   name: 'map_word',
   and: ENTRY,
-  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }), business_year: value(unclear, { ...optional, covers: ['begins_in', 'called_after'] }) },
+  fields: { description: value(), also: { as: 'set', one: neutral, optional: true }, avoid: { as: 'set', one: neutral, optional: true }, language: value(neutral, optional), stands_for: value(neutral, { ...optional, covers: ['thing', 'number'] }), business_year: value(unclear, { ...optional, covers: ['begins_in', 'called_after'] }), working_days: value(unclear, { ...optional, covers: ['week', 'holidays', 'days_off'] }) },
 })
 const matchSide = (side: string): Field => ({ as: 'group', shape: { name: `map_match.${side}`, fields: { object: value(unclear), changed: value(neutral, optional) } } })
 /** Each change of it can make two records the same that were two before, so numbers over it can be other ones. */
@@ -874,7 +874,8 @@ const TRY_AGAIN: Shape = {
 }
 const tryAgain: Shape['fields'] = { try_again: { as: 'group', shape: TRY_AGAIN, risk: gives(), optional: true } }
 /** What tells the Runtime that a run answers its own work. With a higher number, or about another thing, more runs begin before somebody looks. */
-const byPrograms: Shape['fields'] = { about: { as: 'expression', risk: unclear, optional: true } }
+const byPrograms: Shape['fields'] = { about: { as: 'expression', risk: unclear, optional: true }, from: { as: 'expression', risk: unclear, optional: true } }
+const byLetters: Shape['fields'] = { thanks: value(neutral, absent('begin')) }
 const AT_ONCE: Shape['fields'] = { at_once: value(more(count), optional), per_hour: value(more(count), optional) }
 const limitOf = (fields: Shape['fields']): Field => ({ as: 'group', shape: { name: 'trigger.limit', fields }, absent: () => ({}) })
 /** A person and a clock never begin a run because of the work of the run before. */
@@ -883,7 +884,7 @@ const TRIGGER_KINDS: Record<string, Shape> = {
   // whoever has the role starts runs from now on
   manual: { name: 'trigger', fields: { kind: id, open_to: { as: 'set', one: gives(), optional: true }, ...ownLimit } },
   api: { name: 'trigger', fields: { kind: id, ...byPrograms } },
-  event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))), ...byPrograms, ...tryAgain } },
+  event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))), ...byPrograms, ...byLetters, ...tryAgain } },
   // something else begins the work from now on
   app: {
     name: 'trigger',
@@ -895,6 +896,7 @@ const TRIGGER_KINDS: Record<string, Shape> = {
       with: { as: 'values', one: forAction, optional: true },
       input: { as: 'values', one: forAction, optional: true },
       ...byPrograms,
+      ...byLetters,
       ...tryAgain,
     },
   },
@@ -918,7 +920,7 @@ const TRIGGER: NamedShape = {
     id,
     title: value(neutral, optional),
     case_key: { as: 'expression', risk: unclear, optional: true },
-    limit: limitOf({ ...AT_ONCE, in_a_row: value(more(count), absent(20)) }),
+    limit: limitOf({ ...AT_ONCE, in_a_row: value(more(count), absent(20)), per_sender: value(more(count), optional) }),
   },
   forms: { of: (trigger) => trigger.kind as string, shapes: TRIGGER_KINDS, risk: unclear },
 }

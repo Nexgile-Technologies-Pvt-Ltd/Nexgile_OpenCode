@@ -325,6 +325,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
     case 'case.came_again': {
       const { startedBy: { kind, id } } = event
       const changed = event.changed.length > 0 ? words.list(event.changed.map((name) => words.quoted(name))) : null
+      if (event.v === 2) return say('plain', sentence('runs.story.cameThanks'), fact('runs.fact.input', event.input))
       const text = kind === 'person' ? sentence('runs.story.cameAgainByPerson', { who: words.person(id) }) : kind === 'api' ? sentence('runs.story.cameAgainByApi', { who: words.accessKey(id) }) : sentence('runs.story.cameAgainByEvent')
       return say(event.waits ? 'waiting' : 'plain', text, fact('runs.fact.waitsForLook', event.waits ? words.t('runs.fact.waitsForLook.yes') : null), fact('runs.fact.changed', changed), fact('runs.fact.input', event.input))
     }
@@ -733,17 +734,21 @@ function searchFact(read: string, receipt: string, words: Words): Fact | null {
   return page ? { label: words.t('runs.fact.search'), values: [], pages: [{ name: words.t('runs.fact.search.open'), to: page(receipt), is: 'search' }] } : null
 }
 
-/** Whose a source is, which version was read, and how old it is: "Owner: Legal · version 3.0 · changed on 2 January 2027 · approved until 31 December 2027". */
-function sourceLine({ owner, version, changedAt, until }: { owner: string | null; version: string; changedAt: string | null; until: string | null }, words: Words): string {
-  const day = (at: string) => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
+const dayIn = (at: string, words: Words): string => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
+/** Whose a source is, which version was read, and how old it is: "Owner: Legal · version 3.0 · changed on 2 January 2027 · approved until 31 December 2027". `on`: the day for which somebody has searched. */
+function sourceLine({ owner, version, changedAt, until, holds = [], on }: { owner: string | null; version: string; changedAt: string | null; until: string | null; holds?: ReadonlyArray<{ from: string | null; until: string | null }>; on?: string | undefined }, words: Words): string {
+  const day = (at: string) => dayIn(at, words)
   return [
     owner === null ? words.t('runs.source.notApproved') : words.t('runs.source.owner', { owner: words.role(owner) }),
     version === 'unknown' ? '' : words.t('runs.source.version', { version }),
     changedAt === null ? '' : words.t('runs.source.changed', { day: day(changedAt) }),
     until === null ? '' : words.t('runs.source.until', { day: day(until) }),
+    ...holds.map((one) => words.t(`runs.source.holds.${one.from === null ? 'until' : one.until === null ? 'from' : 'between'}`, { from: one.from === null ? '' : day(one.from), until: one.until === null ? '' : day(one.until) })),
+    on === undefined ? '' : words.t('runs.source.on', { day: day(on) }),
   ].filter((part) => part !== '').join(' · ')
 }
-const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
+const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut; on?: string | undefined }>, words: Words): Fact | null =>
+  named(words, 'runs.fact.notUsed', notUsed.map(({ title, why, on }) => ({ name: title, value: why === 'not_now' && on !== undefined ? words.t('runs.leftOut.notOn', { day: dayIn(on, words) }) : words.t(`runs.leftOut.${why}`) })))
 
 /** What a step has encrypted, opened, signed or checked, and with which keys. Neither the text nor the key is there. */
 function protectSentence({ step, does, way, keys, signers = [], count, file, valid, why }: EventOf<'protect.used'>, words: Words, name: Fact | null): Sentence {
@@ -769,15 +774,18 @@ function keptSentence({ step, base, what, count, change, documents, isTry }: Eve
   return { text: words.sentence(key, values), tone: change === null ? 'plain' : 'good', facts: fact ? [{ ...fact, ...(more > 1 && { more: words.t('runs.story.taken.more', { count: more }) }) }] : [] }
 }
 
-function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 | 5 | 6 }>['documents'], words: Words): Array<Fact | null> {
+/** On which days the whole document holds. What a sentence of it says of some days stands in its text. */
+const daysOfAll = (holds: Extract<EventOf<'action.done'>, { v: 7 }>['documents'][number]['holds']) => holds?.spans.filter(({ by }) => by !== 'words') ?? []
+
+function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 7 }>['documents'], words: Words): Array<Fact | null> {
   return [
-    withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))), documents.filter(({ why }) => why === null)),
-    notUsedFact(documents.flatMap(({ title, why }) => (why === null ? [] : [{ title, why }])), words),
+    withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval, holds, on }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null, holds: daysOfAll(holds), on }, words) }))), documents.filter(({ why }) => why === null)),
+    notUsedFact(documents.flatMap(({ title, why, on }) => (why === null ? [] : [{ title, why, on }])), words),
   ]
 }
 
 /** What a read took over at a system where each question costs money: what the system said before, what it has read, and how long it took. */
-function usedFact(used: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 }>['used']>, words: Words): Fact | null {
+function usedFact(used: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 | 7 }>['used']>, words: Words): Fact | null {
   const { statedBytes, readBytes, ms } = used
   const documents = 'documents' in used ? used.documents : undefined
   const bytes = (of: number | null) => (of === null ? words.t('runs.used.notSaid') : sizeOf(words.texts.language, of))
@@ -790,7 +798,7 @@ function usedFact(used: NonNullable<Extract<EventOf<'action.done'>, { v: 5 | 6 }
 }
 
 /** How long the answer of a system stays, whose terms do not allow to keep it, with the way to these terms. */
-function leavesFact({ system, docs, hours }: NonNullable<Extract<EventOf<'action.done'>, { v: 6 }>['leaves']>, words: Words): Fact {
+function leavesFact({ system, docs, hours }: NonNullable<Extract<EventOf<'action.done'>, { v: 6 | 7 }>['leaves']>, words: Words): Fact {
   const url = onWeb(docs)
   const value = hours === 0 ? words.t('runs.leaves.run') : hours % 24 === 0 && hours > 48 ? words.t('runs.leaves.days', { count: hours / 24 }) : words.t('runs.leaves.hours', { count: hours })
   return { label: words.t('runs.fact.leaves'), values: [{ name: '', value }], ...(url && { outside: [{ name: words.t('runs.leaves.terms', { system }), url }] }) }

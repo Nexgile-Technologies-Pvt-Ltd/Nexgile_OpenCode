@@ -80,6 +80,8 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"City" is closed for every question, and so the lines here are by "Customer kind".', 'Nobody is allowed to see “City” in an answer, so this answer is grouped by “Customer kind” instead.'],
   ['"First name", "Last name" are closed for every question, and so the lines here are by "Team".', 'Nobody is allowed to see “First name” and “Last name” in an answer, so this answer is grouped by “Team” instead.'],
   ['Working days are Monday to Friday here, and holidays are among them.', 'Working days here are Monday to Friday. Public holidays count as working days too.'],
+  ['Only days with at least one row count here, and the others are left out.', 'Only days on which there was something count here. Days without anything are left out.'],
+  ['This is a mean of each row, and the question asks for how much there is per day.', 'This is an average per entry. You asked how much there is per day.'],
   ['The question speaks of working days, and every day of the week counts here.', 'You asked about working days. Every day of the week counts here, also Saturday and Sunday.'],
   ['The time here goes by "Planned for", and each line goes by "Finished at".', 'The period was chosen by the date in “Planned for”, and the lines go by the date in “Finished at”.'],
   ['The time here goes by "Planned for", and the question says "finished".', 'The period was chosen by the date in “Planned for”. You asked about “finished”.'],
@@ -182,6 +184,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['"Name" of "Customers" is the same for several of them, and each name counts here once.', 'Several of “Customers” have the same “Name”, and each name counts here only once.'],
   ['"Town" of "Accounts" also has the same in other letters, "STUTTGART" 1400 and "Stuttgart " 3, and these rows do not count here.', 'In “Town” of “Accounts” the same is also written in other ways: “STUTTGART” (1,400) and “Stuttgart ” (3). These rows do not count here.'],
   ['"Town" of "Accounts" also has the same in other letters, "ULM" 3, and these rows count here all the same.', 'In “Town” of “Accounts” the same is also written in other ways: “ULM” (3). These rows count here all the same.'],
+  ['"Week" of "Bill" is sorted as a text here, and nobody could look whether it holds numbers. As texts, "9" comes after "10", so other lines can be the first ones.', 'The rows are sorted by “Week” of “Bill” as text, and it could not be checked whether it holds numbers. As text, 9 comes after 10, so other rows may belong first.'],
   ['"Town" of "Accounts" has the same in several ways of writing, such as "Ulm" and "ULM", and each of them has a line of its own here.', 'In “Town” of “Accounts” the same is written in several ways, such as “Ulm” and “ULM”. Each of them has a line of its own here.'],
   ['"Town" of "Accounts" has the same in several ways of writing, such as "Ulm" and "ULM", and each of them is in one line with the others here.', 'In “Town” of “Accounts” the same is written in several ways, such as “Ulm” and “ULM”. They are in one line here.'],
   ['"Town" of "Accounts" has the same in several ways of writing, such as "Ulm", "ULM" and "ulm", and each of them counts here as one more.', 'In “Town” of “Accounts” the same is written in several ways, such as “Ulm”, “ULM”, and “ulm”. Each of them counts here as one more.'],
@@ -197,8 +200,24 @@ const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [
   ['The lines are split by years of the calendar, and the business year of the company begins in October, so these are not its years.', 'The rows are split by years of the calendar. The business year begins in October, so these are not business years.'],
   ['The lines are split by quarters of the calendar, and the business year of the company begins in February, so these are not its quarters.', 'The rows are split by quarters of the calendar. The business year begins in February, so these are not its quarters.'],
 ];
+/** Of the days on which a company works (packages/agent-spec/src/working-days, apps/platform-api/src/company-map/ask/working-days.ts). Only the first one stands beside the number. */
+const OF_WORKING_DAYS: ReadonlyArray<[note: string, says: string]> = [
+  ['Working days are Monday to Friday here, and public holidays are counted like them: the company map does not say on which days nobody works.', 'Working days are Monday to Friday here, and public holidays count like other days. The company map does not say on which days nobody works.'],
+  ['There are 23 working days from 2026-07-01 to 2026-07-31.', 'Working days from Jul 1, 2026 to Jul 31, 2026: 23.'], ['There is no working day from 2026-12-25 to 2026-12-25.', 'Working days from Dec 25, 2026 to Dec 25, 2026: 0.'],
+  ['There is 1 working day from 2026-12-01 to today, 2026-12-01.', 'Working days from Dec 1, 2026 to today, Dec 1, 2026: 1.'],
+  ['There are 11 working days from 2026-12-01 to today, 2026-12-15, and 21 up to the end of this time, 2026-12-31.', 'Working days from Dec 1, 2026 to today, Dec 15, 2026: 11. Up to the end of this time, Dec 31, 2026, there are 21.'],
+  ['"2026-12" is not over yet: it has 11 working days up to today, 2026-12-15, and 21 in all.', '“2026-12” is not over yet. Working days up to today, Dec 15, 2026: 11 of 21.'],
+  ['This time is not over yet, and its working days are counted up to today, 2026-12-15.', 'This time is not over yet. Its working days are counted up to today, Dec 15, 2026.'],
+  ['In 8 of these 30 lines no working day lies in the time, and nothing is divided by 0 there.', 'Lines with no working day in their time: 8 of 30. They have no number per working day.'],
+  ['Working days are counted as "Working day" says: Monday to Friday.', 'Working days as in “Working day”: Monday – Friday.'],
+  ['Working days are counted as "Working day" says: Monday to Friday, without the public holidays of Germany, Berlin (de-be) and without 2 days on which the company is closed.', 'Working days as in “Working day”: Monday – Friday, without public holidays (Germany, Berlin) and days on which the company is closed.'],
+  ['Working days are counted as "Day in the shop" says: Monday, Tuesday, and Thursday to Saturday, without one day on which the company is closed.', 'Working days as in “Day in the shop”: Monday, Tuesday, and Thursday – Saturday, without days on which the company is closed.'],
+];
 /** One number under two names, and a way round about (packages/agent-spec/src/asked/same-twice.ts, round-about.ts): beside the number too. */
 const OF_QUERY: ReadonlyArray<[note: string, says: string]> = [
+  ['"First day" of "Contracts" is not looked at here, so what only begins later counts too.', '“First day” of “Contracts” is not looked at here. What only begins later counts too.'],
+  ['"claims 2026" counts all days here: only another number of this answer has the time of the question.', '“claims 2026” counts all days here. Only another number of this answer has the period of the question.'],
+  ['The number here is of "2026-12" alone, the last of these lines, and the question asks for one number of all.', 'The number here is of “2026-12” alone, the last of these rows. The question asks for one number of all of them.'],
   ['Not counted here: rows of "Letters about claims" without an entry in "Orders", because they are looked for by way of it.', 'Not counted here: rows of “Letters about claims” without an entry in “Orders”, because they are looked for by way of it.'],
   ['"how many 2026" and "how many 2025" are one and the same number here, so the second one says nothing of its own.', '“how many 2026” and “how many 2025” are one and the same number here, so the second one says nothing of its own.'],
 ];
@@ -229,7 +248,7 @@ describe('what is said beside the rows', () => {
     const wrong: string[] = [];
     for (const [language, [open, close]] of Object.entries(MARKS)) {
       const own = (await Bun.file(resolve(import.meta.dir, `../../i18n/locales/${language}.json`)).json()) as Record<string, string>;
-      for (const [note] of [...NOTES, ...OF_YEAR, ...OF_QUERY]) {
+      for (const [note] of [...NOTES, ...OF_YEAR, ...OF_QUERY, ...OF_WORKING_DAYS]) {
         const says = notesForReaders([note]).map((one) => noteInWords(one, language, (key, values) => inWords(own, key, values)))[0]!;
         let depth = 0;
         // a rule of the map is quoted whole, and can quote a name itself
@@ -302,6 +321,10 @@ describe('a card', () => {
     const card = cardOf([NOTES[1]![0], ALWAYS, ALWAYS.replace('"Turnover" and "Claims" have', '"Turnover" has'), TWICE]);
     expect([ALWAYS, TWICE].map(isKnownNote)).toEqual([true, true]);
     expect(restsInWords(card, 'en', t)).toEqual({ beside: [ALWAYS_SAYS, ALWAYS_SAYS.replace('“Turnover” and “Claims”', '“Turnover”'), TWICE_SAYS], below: [NOTES[1]![1]], from: [] });
+  });
+  it.each(OF_WORKING_DAYS.map((one) => [...one] as const))('has below it, because it says how was counted: %s', (note, says) => {
+    expect(isKnownNote(note)).toBe(true);
+    expect(restsInWords(cardOf([note]), 'en', t)).toEqual({ beside: [], below: [says], from: [] });
   });
   it.each([...OF_YEAR, ...OF_QUERY].map((one) => [...one] as const))('has beside the number: %s', (note, says) => {
     expect(isKnownNote(note)).toBe(true);

@@ -322,6 +322,8 @@ describe('what is no change', () => {
     const number = (id: string, formula: string) => w.approved('number', { id: `${id}-${at.n}`, title: id, thing: at.thing, formula, unit: 'customers', source: { kind: 'person', ref: 'The head of sales' } })
     await number('customers', 'count()')
     await number('names', `count_different(erp_customer_${at.n}.name)`)
+    // the clock stands still here, and the source is read after they were approved
+    await w.pass(1_000)
     const { admin } = w.shops.erp
     await admin.query(`alter table sales.${at.tables.erp} rename column name to title`)
     await w.call(w.P.admin, 'POST', `/source-changes/${at.key.erp}/look`, {})

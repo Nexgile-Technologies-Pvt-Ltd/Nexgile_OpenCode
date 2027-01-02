@@ -71,6 +71,24 @@ describe('less than, more than and at least so many', () => {
   })
 })
 
+describe('the year in which something was', () => {
+  const BEFORE = "SELECT count(DISTINCT customer_no) AS customers_2025 FROM order WHERE ordered_on < '2026-01-01'"
+  const year = (question: string, query = BEFORE, lines: string[] = [], days = '') => { const found = notWritten(question, query, lines, TODAY, days); return found?.is === 'year' ? found.said : null }
+  test('is missing where the query only ends before the next one', () => {
+    for (const question of ['How many different customers ordered from us in 2025?', 'Wie viele Kunden haben im Jahr 2025 bestellt?', 'Wie viele Kunden haben in 2025 bestellt?', 'Combien de clients ont commandé en 2025 ?', '¿Cuántos clientes pidieron en 2025?',
+      'Quanti clienti hanno ordinato nel 2025?', 'Quantos clientes compraram em 2025?', '2025年に注文した顧客は何人ですか', '2025年有多少客户下单？', '2025년에 주문한 고객은 몇 명입니까?']) expect([question, year(question)]).toEqual([question, '2025'])
+    expect(year('Customers who ordered in 2025 and in 2026', "SELECT count(*) FROM order WHERE ordered_on >= '2026-01-01'")).toBe('2025')
+  })
+  test('and not where the query names it, or the question means one side of it', () => {
+    for (const query of ["SELECT count(*) FROM order WHERE during(ordered_on, '2025')", "SELECT count(*) FROM order WHERE ordered_on >= '2025-01-01' AND ordered_on < '2026-01-01'", "SELECT count(*) FROM order WHERE extract(year from ordered_on) = 2025 AND sent_on < '2026-01-01'"]) expect([query, year('Who ordered in 2025?', query)]).toEqual([query, null])
+    // the days of a word, and the line of a number of the company, can hold it too
+    expect([year('Who ordered in 2025?', BEFORE, [], '2025-01-01 2025-12-31'), year('Who ordered in 2025?', BEFORE, ['- buyers_2025: Buyers of 2025.'])]).toEqual([null, null])
+    for (const question of ['How many customers did we have at the end of 2025?', 'Customers by the end of 2025', 'Wie viele Kunden hatten wir Ende 2025?', 'Kunden bis 2025', 'Customers until 2025', '2025年末の顧客数', '2025년 말 고객 수', 'Order in 2025-10', 'The 2025 catalogue']) expect([question, year(question)]).toEqual([question, null])
+    // no time at all is said elsewhere
+    expect(year('Who ordered in 2025?', 'SELECT count(*) AS of_2025 FROM order')).toBeNull()
+  })
+})
+
 describe('nothing is missing', () => {
   test('where a number of the company says it in its own line', () => {
     const line = '- lost_parcels: Lost parcels. Parcels that left us more than 30 days ago and have not arrived.'
@@ -133,7 +151,7 @@ describe('which ones did not, and the query shows those that did', () => {
   test('in every language', () => {
     for (const question of [
       'Which product groups did we not sell at all?', "Which customers haven't ordered?", 'Who never complained?', 'Which regions have no open orders?', 'Welche Produktgruppen haben wir gar nicht verkauft?', 'Welche Kunden haben keine Aufträge?', 'Wer hat nie bestellt?',
-      'Quels clients n’ont pas commandé ?', 'Quels clients sont sans commande ?', '¿Qué clientes no compraron nada?', '¿Qué clientes nunca compraron?', 'Quali clienti non hanno ordinato?', 'Quais clientes não compraram?', 'Quais clientes estão sem pedidos?', 'Welke klanten hebben niets besteld, en welke niet?',
+      'Quels clients n’ont pas commandé ?', 'Quels clients sont sans commande ?', '¿Qué clientes no compraron nada?', '¿Qué clientes nunca compraron?', 'Quali clienti non hanno ordinato?', 'Quali clienti non hanno mai ordinato?', 'Quais clientes não compraram?', 'Quais clientes estão sem pedidos?', 'Welke klanten hebben niets besteld, en welke niet?',
       '注文がないのはどの顧客ですか？', '哪些客户没有下单？', '어떤 고객이 주문하지 않았나요?', 'किन ग्राहकों ने ऑर्डर नहीं दिया?', 'أي العملاء لم يطلبوا شيئا؟',
     ]) expect([question, takesThoseThatHave(question, sold)]).toEqual([question, true])
   })
@@ -141,7 +159,7 @@ describe('which ones did not, and the query shows those that did', () => {
     for (const [question, query] of [
       ['Which product groups did we not sell?', 'SELECT name FROM product_group g WHERE NOT EXISTS (SELECT 1 FROM product p WHERE p.group = g.group)'], ['Which product groups did we not sell?', 'SELECT name, turnover FROM product_group GROUP BY name HAVING turnover = 0'],
       ['Which bills are not paid?', "SELECT no FROM bill WHERE state <> 'paid'"], ['Which bills are not paid?', 'SELECT no FROM bill WHERE paid_on IS NULL'], ['Which customers have no more than three orders?', 'SELECT name FROM customer GROUP BY name HAVING orders <= 3'],
-      ['How many customers did not order?', sold], ['Which product is no. 1?', sold], ['Who has no more than three?', sold], ['Which product groups sold best?', sold], ['Which notes came from Norway?', sold], ['Turnover without the North', sold], ['哪些客户购买了不同的产品？', sold], ['', sold],
+      ['How many customers did not order?', sold], ['Which product is no. 1?', sold], ['Who has no more than three?', sold], ['Which product groups sold best?', sold], ['Which notes came from Norway?', sold], ['Turnover without the North', sold], ['Welche Produktgruppen haben sich im Mai verkauft?', sold], ['Quels clients ont commandé en mai ?', sold], ['哪些客户购买了不同的产品？', sold], ['', sold],
     ] as const) expect([question, query, takesThoseThatHave(question, query)]).toEqual([question, query, false])
     expect(takesThoseThatHave('Which ones did not?', "SELECT name FROM t WHERE says = 'is not < here'")).toBe(true)
   })

@@ -16,11 +16,11 @@ import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { AddedUp } from './AddedUp.tsx'
-import { Elsewhere } from './Elsewhere.tsx'
 import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { COMES_OF_IT } from '../comes-of-it.ts'
 import { FAR_ABOVE } from '../far-above.ts'
+import { PHONES_REACHED } from '../phones-reached.ts'
 import { type InLanguage, InLanguageContext, READ_IN } from '../in-language.tsx'
 import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
@@ -35,6 +35,7 @@ import type { BeforeProps } from './Before.tsx'
 import { Changes } from './Changes.tsx'
 import { Decide } from './Decide.tsx'
 import type { FarAboveProps } from './FarAbove.tsx'
+import type { PhonesReachedProps } from './PhonesReached.tsx'
 import { FilesBehind } from './FilesBehind.tsx'
 import type { ComesOfItProps } from './ComesOfIt.tsx'
 import type { NotReachedProps } from './NotReached.tsx'
@@ -54,7 +55,7 @@ import { OutsideBox, Values } from './Values.tsx'
 import { WhoNot } from './WhoNot.tsx'
 
 /** The sentences of a run with their texts are larger than the rest of the page. They come after it, as what comes of a yes does. */
-const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'files', 'inbox.before', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'severity')).Before }
+const BEFORE = { path: 'inbox/before', load: async () => (await withLateTexts(import('./Before.tsx'), 'content.kind', 'files', 'inbox.before', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.sentences.source', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'severity')).Before }
 /** With the texts that only the computer of an agent needs. */
 const ON_COMPUTER = { path: 'inbox/computer', load: async () => (await withLateTexts(import('./OnComputer.tsx'), 'computers', 'content.kind')).OnComputer }
 /** The same for its workbench. */
@@ -166,7 +167,6 @@ function Head({ place, view, times, onFar }: { place: InboxPlace; view: Approval
       </div>
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
       <AddedUp view={view} times={times} />
-      <Elsewhere view={view} times={times} />
       <WhoNot view={view} />
       {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
     </div>
@@ -191,6 +191,7 @@ function Basis({ place, view, times, refresh, first }: { place: InboxPlace; view
           <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>
             <Values value={view.input} fields={view.inputFields} times={times} />
           </OutsideBox>
+          {view.phones.length > 0 && <OpenPage<PhonesReachedProps> page={PHONES_REACHED} view={view} />}
         </Section>
       )}
       {view.sentences.map((one, index) => <Sentences key={index} nth={index} view={one} />)}

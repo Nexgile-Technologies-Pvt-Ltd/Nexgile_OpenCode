@@ -17,6 +17,8 @@ export interface DoneThing {
 export interface StartRounds {
   runId: string
   about: string | null
+  /** Who has sent what began it (`senders.ts`), or null. */
+  from?: string | null
   rounds: number
   levels: number
   letGo: boolean
@@ -26,8 +28,8 @@ export interface StartRounds {
 /** So many of the last ones are enough to see a row. */
 const MOST = 200
 
-export async function addStartRounds(tx: AreaTx, { runId, about, rounds, levels, letGo, at }: StartRounds): Promise<void> {
-  await sqlOf(tx)`insert into start_rounds (area_id, run_id, about, rounds, levels, let_go, at) values (${tx.area}, ${runId}, ${about}, ${rounds}, ${levels}, ${letGo}, ${at})`
+export async function addStartRounds(tx: AreaTx, { runId, about, from, rounds, levels, letGo, at }: StartRounds): Promise<void> {
+  await sqlOf(tx)`insert into start_rounds (area_id, run_id, about, from_whom, rounds, levels, let_go, at) values (${tx.area}, ${runId}, ${about}, ${from ?? null}, ${rounds}, ${levels}, ${letGo}, ${at})`
 }
 
 /** Who holds the next run of a row, until a person has looked at it (`triggers/starts.ts`). */

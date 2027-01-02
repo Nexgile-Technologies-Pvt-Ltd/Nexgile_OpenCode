@@ -12,6 +12,7 @@ import { type DataEnv, dataEnv } from '../../../data-connections/env.ts'
 import { askAcross } from '../../across/ask.ts'
 import { type AcrossWorld, acrossWorld, COMPLAINTS, ENTRIES, INVOICES } from '../../across/__tests__/across-world.ts'
 import { askTheMap } from '../answer.ts'
+import { whatTheyAre } from '../working-days.ts'
 import { type Call, first, MODEL } from './ask-world.ts'
 
 let w: AcrossWorld
@@ -36,6 +37,11 @@ beforeAll(async () => {
       create table sales.contracts (contract int primary key, customer_no text, sort text);
       insert into sales.contracts select no, customer_no, case when no % 4 = 0 then 'lift' else 'crane' end from sales.invoices;
       grant select on sales.contracts to ${erpShop.reader};
+      create table sales.machines (serial int primary key, customer_no text, sort text); insert into sales.machines select contract, customer_no, sort from sales.contracts; grant select on sales.machines to ${erpShop.reader};
+      alter table sales.contracts add column serial int, add column ends_on date; update sales.contracts set serial = contract, ends_on = case when contract % 8 <> 0 then date '2026-02-01' end;
+      create table sales.rents (no int primary key, customer_no text, begins_on date, ends_on date);
+      insert into sales.rents select no, customer_no, case when no % 5 = 0 then current_date + 400 else sent_on end, case when no % 2 = 0 then current_date + 800 end from sales.invoices;
+      grant select on sales.rents to ${erpShop.reader};
       create table sales.articles (article text primary key, name text, base_unit text);
       insert into sales.articles values ('A1', 'Cable', 'M'), ('A2', 'Lamp', 'ST'), ('A3', 'Oil', 'L');
       create table sales.deliveries (no int primary key, article text, land text, qty numeric(12, 3), uom text, ordered numeric(12, 3), one text, price numeric(12, 2), price_unit int, per_one int, kind text, movement text, signed numeric(12, 2));
@@ -70,14 +76,24 @@ async function ask(asked: string | { question: string; follows: string }, ...que
 }
 const howMany = async (title: string): Promise<number> => Number((await w.sql`select count(*) as n from data_questions_across where title like ${`%${title}`}`)[0]!.n)
 let isWithContracts = false
+const ofContracts = () => w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), contract: { type: 'integer', title: 'Contract', agents_may: ['show', 'join'] } } })
 async function contracts(): Promise<void> {
   if (isWithContracts) return
   isWithContracts = true
-  await w.change('object/invoice', { fields: { ...fieldsOf('object/invoice'), contract: { type: 'integer', title: 'Contract', agents_may: ['show', 'join'] } } })
+  await ofContracts()
   await w.write('object/contract', { title: 'Contract', table: 'sales.contracts', key: ['contract'], fields: { contract: { type: 'integer', title: 'Number', agents_may: ['show', 'join'] }, customer_no: field('Customer', { agents_may: ['show', 'group', 'join'] }), sort: field('Machine') }, questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] } })
   await w.write('link/contract-debtor', { title: 'is with', from: { object: 'contract', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['customer_no'] }, many: 'from' })
   await w.write('link/invoice-contract', { title: 'is for', from: { object: 'invoice', fields: ['contract'] }, to: { object: 'contract', fields: ['contract'] }, many: 'from' })
   for (const key of ['object/contract', 'link/contract-debtor', 'link/invoice-contract']) await w.approve(key)
+}
+let isWithItems = false
+/** The lines of the invoices, each with an amount of its own. */
+async function items(): Promise<void> {
+  if (isWithItems) return
+  isWithItems = true
+  await w.write('object/invoice-item', { title: 'Invoice item', table: 'sales.invoice_items', key: ['no', 'pos'], fields: { no: { type: 'integer', title: 'Invoice', agents_may: ['show', 'join'] }, pos: { type: 'integer', title: 'Position', agents_may: ['show'] }, item_ct: cents('Amount') }, questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] } })
+  await w.write('link/item-invoice', { title: 'is on', from: { object: 'invoice-item', fields: ['no'] }, to: { object: 'invoice', fields: ['no'] }, many: 'from' })
+  for (const key of ['object/invoice-item', 'link/item-invoice']) await w.approve(key)
 }
 const complaints = (more: object) => w.change('object/complaint', { fields: { ...fieldsOf('object/complaint'), ...more } })
 const ofKind = (at: number): string => String(COMPLAINTS.filter((_, n) => (n + 1) % 4 === at).length)
@@ -157,6 +173,21 @@ test('the kind stands in a table that the query does not use: the source says th
   expect([other.told[0]!.includes('Look which column of the map says it'), other.rounds, other.card.says ?? []]).toEqual([true, 2, []])
   await w.change('object/contract', { fields: { ...fields, sort: field('Machine') } })
 })
+test('a share of the whole, as most models write it: (SELECT sum(…) …) in a column, also where HAVING leaves a group out', async () => {
+  await contracts()
+  const rows = 'FROM invoice i JOIN contract k ON i.contract = k.contract'
+  const cents = (is: (no: number) => boolean): number => INVOICES.filter(({ no }) => is(no)).reduce((sum, { cents: one }) => sum + one, 0)
+  const [lifts, all] = [cents((no) => no % 4 === 0), cents(() => true)]
+  // the same question is answered out of what was kept
+  const shares = async (question: string, query: string): Promise<Array<[string, string]>> => {
+    const { card } = await ask(question, count(query, { row: 'all', label_column: 'sort', value_column: 'share' }), count(query, { row: 'all', label_column: 'sort', value_column: 'share' }))
+    return card.points!.labels.map((label, at): [string, string] => [label, Number(card.points!.series[0]!.values[at]).toFixed(4)]).sort()
+  }
+  const [crane, lift] = [['crane', (100 * (all - lifts) / all).toFixed(4)], ['lift', (100 * lifts / all).toFixed(4)]] as Array<[string, string]>
+  expect(await shares('Which share of what we invoiced is for which machine, in percent?', `SELECT k.sort, 100 * sum(i.amount) / (SELECT sum(i.amount) ${rows}) AS share ${rows} GROUP BY k.sort`)).toEqual([crane!, lift!])
+  expect(await shares('What share of our invoices has each machine, in percent?', `SELECT k.sort, 100 * sum(i.amount) / sum(i.amount) OVER () AS share ${rows} GROUP BY k.sort`)).toEqual([crane!, lift!])
+  expect(await shares(`What share of our invoices has each machine with more than ${INVOICES.length / 2} of them, in percent?`, `WITH whole AS (SELECT sum(i.amount) AS w ${rows}) SELECT k.sort, 100 * sum(i.amount) / (SELECT w FROM whole) AS share ${rows} GROUP BY k.sort HAVING count(*) > ${INVOICES.length / 2}`)).toEqual([crane!])
+})
 test('"with lifts only" counts every invoice of each customer with a lift: the model hears what leads there, and the card says it when it stays so', async () => {
   await contracts()
   const theirs = "SELECT sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = d.customer_no AND k.sort = 'lift')"
@@ -164,7 +195,7 @@ test('"with lifts only" counts every invoice of each customer with a lift: the m
   const euros = (is: (no: number) => boolean): string => (INVOICES.filter(({ no }) => is(no)).reduce((sum, { cents: one }) => sum + one, 0) / 100).toFixed(2)
   const withLift = new Set(INVOICES.filter(({ no }) => no % 4 === 0).map(({ customer }) => customer))
   const right = await ask('What did we charge with lifts only?', theirs, own)
-  expect(right.told[0]).toContain('query takes every invoice of each debtor that has any contract in EXISTS, also those that have nothing to do with it. The map has a link between invoice and contract itself: begin with contract in EXISTS, and hold it against invoice in its WHERE, not against debtor.')
+  expect(right.told[0]).toContain('query takes every invoice of each debtor that has any contract in EXISTS, also those that have nothing to do with it. The map has a link between invoice and contract itself: begin with contract in EXISTS, and hold it against invoice in its WHERE, not against debtor. Write EXISTS (SELECT 1 FROM contract WHERE invoice.contract = contract.contract AND …), with the other tables and the conditions that stand inside of EXISTS now. Keep all the rest')
   expect([right.rounds, Number(right.card.value).toFixed(2), right.card.says?.filter((one) => one.startsWith('Every row of')) ?? []]).toEqual([2, euros((no) => no % 4 === 0), []])
   // the invoices themselves, held against the customer
   const again = theirs.replace('contract k WHERE', 'invoice k JOIN contract c ON k.contract = c.contract WHERE').replace("k.sort", 'c.sort')
@@ -174,10 +205,18 @@ test('"with lifts only" counts every invoice of each customer with a lift: the m
   expect((await ask('What was charged only with lifts?', again, again)).card.says).toContain('Each "Debtor" with one "Invoice" that matches counts here with all of them, also those that do not match.')
   const stays = await ask('What was charged, with lifts only?', theirs, theirs)
   expect([stays.rounds, Number(stays.card.value).toFixed(2), stays.card.says?.includes('Every row of "Invoice" counts here whose "Debtor" has one of "Contract", also those that have nothing to do with it.')]).toEqual([2, euros((no) => withLift.has(INVOICES[no - 1]!.customer)), true])
+  // a number of the company is asked of the debtors themselves, and the invoices stand nowhere
+  const number = "SELECT turnover FROM debtor WHERE EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = debtor.customer_no AND k.sort = 'lift')"
+  const begun = "SELECT turnover FROM invoice JOIN debtor ON invoice.customer_no = debtor.customer_no WHERE EXISTS (SELECT 1 FROM contract WHERE invoice.contract = contract.contract AND contract.sort = 'lift')"
+  const named = await ask('What was our turnover with lifts alone?', number, begun)
+  expect(named.told[0]).toContain('query does not name invoice yet: begin it with FROM invoice JOIN debtor ON invoice.customer_no = debtor.customer_no, and write EXISTS (SELECT 1 FROM contract WHERE invoice.contract = contract.contract AND …), with the other tables')
+  expect([named.rounds, Number(named.card.value).toFixed(2)]).toEqual([2, euros((no) => no % 4 === 0)])
   // "by debtor" splits them and chooses none
-  for (const question of ['What did we charge by debtor, with lifts only?', 'Was haben wir je Kunde mit Lift berechnet?', 'Was haben wir nach Kunden mit Lift berechnet?', 'Which customers did we charge the most with lifts?', 'Largest debtors by what we charged with lifts']) expect([question, (await ask(question, theirs, theirs)).card.says?.filter((one) => one.startsWith('Every row of')).length]).toEqual([question, 1])
+  for (const question of ['What did we charge by debtor, with lifts only?', 'Was haben wir je Kunde mit Lift berechnet?', 'Was haben wir nach Kunden mit Lift berechnet?', 'Which customers did we charge the most with lifts?', 'Largest debtors by what we charged with lifts', 'Top 3 customers by revenue with lifts', 'Die größten Kunden nach Umsatz mit Liften', 'Welche Kunden aus Österreich hatten den höchsten Umsatz mit Liften?', 'Umsatz je Kunde, die Lifte allein', 'Which customers in Austria did we charge the most with lifts?']) expect([question, (await ask(question, theirs, theirs)).card.says?.filter((one) => one.startsWith('Every row of')).length]).toEqual([question, 1])
   // whoever speaks of them means all that is theirs, in other words and in another language too
-  for (const question of ['What did we charge debtors with a lift?', 'What was paid by debtors with a lift?', 'What did we charge our customers with a lift?', 'Was haben wir den Kunden mit einem Lift berechnet?', 'Was haben wir den Kunden, die einen Lift haben, berechnet?', 'Combien avons-nous facturé aux clients qui ont un lift ?', 'リフトを借りた顧客への請求額は？']) expect([question, (await ask(question, theirs)).rounds]).toEqual([question, 1])
+  for (const question of ['What did we charge debtors with a lift?', 'What was paid by debtors with a lift?', 'What did we charge our customers with a lift?', 'What did we charge by month to customers with a lift?', 'Was haben wir den Kunden mit einem Lift berechnet?', 'Was haben wir den Kunden, die einen Lift haben, berechnet?', 'Combien avons-nous facturé aux clients qui ont un lift ?', 'リフトを借りた顧客への請求額は？',
+    // where they are, or the verb, stands between them and what is theirs (#2558)
+    'Umsatz mit Kunden aus unserem Bestand, die einen Lift haben', 'Was haben wir den Kunden berechnet, die einen Lift haben?', 'What did we charge customers of ours who have a lift?', 'What did we charge the customers on our books whose lift is ours?', 'Combien avons-nous facturé aux clients de chez nous qui ont un lift ?']) expect([question, (await ask(question, theirs)).rounds]).toEqual([question, 1])
 })
 test('invoices that are looked for by way of their contracts: the model hears of the nearer link, and the card says what such a way leaves out (#2556)', async () => {
   await contracts()
@@ -196,10 +235,49 @@ test('the time of the question is missing in a number of the company that has da
   const [all, ofMonth, rows] = ['SELECT turnover FROM invoice', "SELECT turnover FROM invoice WHERE during('last month')", 'SELECT count(*) AS n FROM invoice']
   const { told, card, rounds } = await ask('What was our turnover last month?', all, all)
   expect([told[0]!.includes('The question names a time ("last month"), and nothing in query chooses these days'), rounds, card.period, card.says]).toEqual([true, 2, null, ['The question says "last month", and what was counted never names it.']])
-  expect((await ask('What turnover did we have last month?', ofMonth, ofMonth)).card.says ?? []).toEqual([])
+  // the made-up invoices are of 2026: from 2028 on the card says beside it, and rightly, that none came in the last 12 months
+  expect(((await ask('What turnover did we have last month?', ofMonth, ofMonth)).card.says ?? []).filter((one) => !one.startsWith('No row of "Invoice" has a "sent_on" in the last 12 months'))).toEqual([])
   // of a year that is over, and of rows without a day, it is said in other words, and once
   expect((await ask('What was our turnover in 2024?', all, all)).card.says).toEqual(['The question names 2024, and nothing here is of that time: it counts what is there now.'])
   expect((await ask('How many invoices did we send last month?', rows, rows)).card.says).toEqual(['The question names "last month", and nothing here is of that time: it counts what is there now.'])
+})
+test('the time of the question stands at another number, or the last month stands there for the whole year: the card says it', async () => {
+  const beside = count("SELECT count(*) AS sent_2026, sum(amount) FILTER (WHERE during(sent_on, '2026')) AS t FROM invoice", { value_column: 'sent_2026' })
+  const counted = '"sent 2026" counts all days here: only another number of this answer has the time of the question.'
+  expect((await ask('How many invoices did we send in 2026?', beside, beside, beside)).card.says).toContain(counted)
+  const both = count("SELECT count(*) AS sent_2026, sum(amount) AS t FROM invoice WHERE during(sent_on, '2026')", { value_column: 'sent_2026' })
+  expect((await ask('How many invoices were sent in 2026?', both, both, both)).card.says).not.toContain(counted)
+  // two of them beside each other, and the name of the one says what it is not
+  const two = (first: string) => count(`SELECT ${first}, count(*) FILTER (WHERE during(sent_on, '2025')) AS sent_2025 FROM invoice`, { row: 'all' })
+  const named = '"sent december 2026" counts all days here: only another number of this answer has the time of the question.'
+  const [all, december] = [two('count(*) AS sent_december_2026'), two("count(*) FILTER (WHERE during(sent_on, '2026-12')) AS sent_december_2026")]
+  expect((await ask('How many invoices did we send in December 2026, and how many in 2025?', all, all, all)).card.says).toContain(named)
+  expect((await ask('How many invoices were sent in December 2026, and how many in 2025?', december, december, december)).card.says ?? []).not.toContain(named)
+  const months = count("SELECT date_trunc('month', sent_on) AS month, count(*) AS n FROM invoice WHERE during(sent_on, '2026') GROUP BY 1 ORDER BY 1", { label_column: 'month', value_column: 'n' })
+  const last = 'The number here is of "2026-12" alone, the last of these lines, and the question asks for one number of all.'
+  const { card } = await ask('How many invoices did we have in 2026?', months, months, months)
+  expect([card.points?.labels.length, card.value, card.says]).toEqual([12, card.points!.series[0]!.values.at(-1)!, [last]])
+  expect((await ask('How did the number of invoices develop in 2026, month by month?', months, months)).card.says ?? []).toEqual([])
+})
+test('who asks for those that got nothing does not get those that got something, without a word (#2481)', async () => {
+  const some = (more: string): string => `SELECT count(*) AS n FROM debtor d WHERE ${more}EXISTS (SELECT 1 FROM invoice i WHERE i.customer_no = d.customer_no AND during(i.sent_on, '2026-12'))`
+  const said = 'The question says "nothing", and what was counted never names it.'
+  const right = await ask('How many debtors got nothing in December 2026?', some(''), some('NOT '))
+  expect([right.told.some((one) => one.includes('The question asks for those that have none or did not, and query shows those that have or did.')), right.card.says ?? []]).toEqual([true, expect.not.arrayContaining([said])])
+  const wrong = await ask('How many debtors got nothing at all in December 2026?', some(''), some(''), some(''))
+  expect(wrong.card.says).toContain(said)
+  expect(Number(wrong.card.value)).not.toBe(Number(right.card.value))
+})
+test('a rent that begins next year does not run today: the model hears that it forgot the first day, and the card says it when it stays (#2481)', async () => {
+  const day = (title: string) => field(title, { format: 'date', agents_may: ['show', 'group'] })
+  await w.write('object/rent', { title: 'Rents', table: 'sales.rents', key: ['no'], fields: { no: { type: 'integer', title: 'Number', agents_may: ['show'] }, customer_no: field('Customer', { agents_may: ['show', 'group', 'join'] }), begins_on: day('First day'), ends_on: day('Last day') }, questions: { connection: 'erp', rows: [{ who: 'role:sales', all: true }] } })
+  await w.approve('object/rent')
+  const runs = (more: string) => count(`SELECT count(*) AS n FROM rent WHERE ${more}(ends_on IS NULL OR ends_on >= today())`)
+  const right = await ask('How many rents run today?', runs(''), runs('begins_on <= today() AND '))
+  const said = '"First day" of "Rents" is not looked at here, so what only begins later counts too.'
+  expect([right.told.some((one) => one.includes('never looks at begins_on (First day), so what only begins later counts too.')), (right.card.says ?? []).includes(said), right.rounds]).toEqual([true, false, 2])
+  const wrong = await ask('How many of the rents run at the moment?', runs(''), runs(''))
+  expect([wrong.card.says, Number(wrong.card.value) > Number(right.card.value)]).toEqual([[said], true])
 })
 test('one number under two names: the model hears it, and the card says that the two are the same (#2556)', async () => {
   const same = (late: string): Call => count(`SELECT count(*) AS in_june, count(*)${late} AS in_may FROM invoice WHERE during(sent_on, '2026-06')`, { row: 'all' })
@@ -264,6 +342,11 @@ test('the question names another day of the same rows than the number goes by: t
   expect([called.rounds, Number(called.card.value), called.card.says ?? []]).toEqual([2, Number(euros), []])
   const plain = await ask('What was our turnover in May 2026?', sent)
   expect(plain.rounds).toBe(1)
+  // the month is that of the invoices, and "that are paid" says only which ones: the model hears nothing, and the card says nothing (#2558)
+  for (const question of ['How much are the invoices of May 2026 that are paid?', 'How much are the invoices of May 2026 which were paid, in euros?']) {
+    const which = await ask(question, sent, sent)
+    expect([question, which.told.filter((one) => one.includes('another day of the same rows')), (which.card.says ?? []).filter((one) => one.includes('goes by'))]).toEqual([question, [], []])
+  }
   // a question that goes on from one that named the day keeps it, and hears once when it does not
   const [bySent, byPaid] = ['', 'paid_on, '].map((day) => count(`SELECT customer_no, turnover FROM invoice WHERE during(${day}'2026-05') GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 5`, { row: 'all', label_column: 'customer_no', whole_question: 'The five largest amounts by customer in May 2026' })) as [Call, Call]
   const goesOn = (follows: string, question = 'by customer please'): { question: string; follows: string } => ({ question, follows })
@@ -289,16 +372,70 @@ test('the question names another day of the same rows than the number goes by: t
 })
 
 test('a question about working days: the model hears once that Saturdays and Sundays are among the days, and how many others there are', async () => {
-  const [each, mean] = ["SELECT avg(turnover) AS a_day FROM (SELECT date_trunc('day', sent_on) AS day, turnover FROM invoice WHERE during(sent_on, '2026-05') GROUP BY 1)", "SELECT turnover / 21.0 AS a_day FROM invoice WHERE during(sent_on, '2026-05')"]
+  const [each, mean] = ["SELECT avg(turnover) AS a_day FROM (SELECT date_trunc('day', sent_on) AS day, turnover FROM invoice WHERE during(sent_on, '2026-05') GROUP BY 1)", "SELECT turnover / working_days() AS a_day FROM invoice WHERE during(sent_on, '2026-05')"]
   const right = await ask('What is our turnover per working day in May 2026?', each, mean)
-  expect(right.told[0]).toContain('divide the number of the whole time by them: from 2026-05-01 to 2026-05-31 there are 21 days from Monday to Friday, so write / 21.0, and')
+  expect(right.told[0]).toContain('up to today, and from 2026-05-01 to 2026-05-31 there are 21 days from Monday to Friday. Leave none of it out')
   const [{ euros }] = await w.erpShop.admin.query("select (sum(amount) / 21)::text as euros from sales.invoices where sent_on between '2026-05-01' and '2026-05-31'").then(({ rows }) => rows as [{ euros: string }])
   const SAYS = 'The question speaks of working days, and every day of the week counts here.'
   const ONLY = 'Working days are Monday to Friday here, and holidays are among them.'
-  expect([right.rounds, Number(right.card.value).toFixed(2), (right.card.says ?? []).includes(SAYS), (right.card.says ?? []).includes(ONLY)]).toEqual([2, Number(euros).toFixed(2), false, true])
+  const BY_NOBODY = 'Working days are Monday to Friday here, and public holidays are counted like them: the company map does not say on which days nobody works.'
+  const said = ({ rounds, card }: typeof right) => [rounds, Number(card.value).toFixed(2), ...[SAYS, ONLY, BY_NOBODY, 'There are 21 working days from 2026-05-01 to 2026-05-31.'].map((one) => (card.says ?? []).includes(one))]
+  expect(said(right)).toEqual([2, Number(euros).toFixed(2), false, false, true, true])
+  // asked so at once, and with their number written by hand
+  expect(said(await ask('How much turnover did we have per working day of May 2026?', mean))).toEqual([1, Number(euros).toFixed(2), false, false, true, true])
+  const byHand = mean.replace('working_days()', '21.0')
+  expect(said(await ask('The turnover per business day of May 2026', byHand))).toEqual([1, Number(euros).toFixed(2), false, true, false, false])
   const stays = await ask('Turnover per business day in May 2026', each, each)
   expect([stays.rounds, (stays.card.says ?? []).includes(SAYS), (stays.card.says ?? []).includes(ONLY)]).toEqual([2, true, false])
+  // between two days there is nothing to divide: the model hears of the function that leaves the weekends out, and the card says it when it stays with every day
+  const between = "SELECT avg(days_between(sent_on, today())) AS days FROM invoice WHERE during(sent_on, '2026-05')"
+  const lasts = await ask('How many working days lie between the invoice and today, on average?', between, between)
+  expect([lasts.rounds, lasts.told.some((one) => one.includes('divide the number')), lasts.told.some((one) => one.includes('write working_days_between(first_day, last_day)')), (lasts.card.says ?? []).includes(SAYS)]).toEqual([2, false, true, true])
   expect((await ask('What is our turnover per day in May 2026?', each, each)).card.says ?? []).not.toContain(SAYS)
+})
+
+test('how much there is per day: the model hears once that it divided by the rows, or only by the days that have one, and the card says it when it stays so (#2564)', async () => {
+  // all invoices of a month went out on one day
+  const [rows, days, lines, right] = ["SELECT sum(turnover) / count(*) AS a_day FROM invoice WHERE during(sent_on, '2026-05')", "SELECT turnover / count(DISTINCT sent_on) AS a_day FROM invoice WHERE during(sent_on, '2026-05')",
+    "SELECT avg(turnover) AS a_day FROM (SELECT date_trunc('day', sent_on) AS day, turnover FROM invoice WHERE during(sent_on, '2026-05') GROUP BY 1)", "SELECT turnover / 31.0 AS a_day FROM invoice WHERE during(sent_on, '2026-05')"]
+  const [PER_ROW, LEFT_OUT] = ['This is a mean of each row, and the question asks for how much there is per day.', 'Only days with at least one row count here, and the others are left out.']
+  const saysOf = ({ card }: Awaited<ReturnType<typeof ask>>) => [PER_ROW, LEFT_OUT].map((one) => (card.says ?? []).includes(one))
+  // the same question once more gets the answer that it had
+  for (const [as, query, hint, said] of [['', rows, 'query gives the mean of each row', [true, false]], [' please', days, 'count(DISTINCT sent_on) leaves out every day on which nothing happened', [false, true]], [', please', lines, 'a line for each sent_on leaves out every day on which nothing happened', [false, true]]] as const) {
+    const heard = await ask(`What is our turnover per day in May 2026${as}?`, query, right)
+    expect([query, heard.told[0]]).toEqual([query, expect.stringContaining(hint)])
+    expect(heard.told[0]).toContain('From 2026-05-01 to 2026-05-31 there are 31 days: divide the number of the whole time by them, so write / 31.0.')
+    expect([query, heard.rounds, ...saysOf(heard)]).toEqual([query, 2, false, false])
+    const stays = await ask(`Turnover a day in May 2026${as}`, query, query)
+    expect([query, stays.rounds, ...saysOf(stays)]).toEqual([query, 2, ...said])
+    // "on which days" and the mean of an invoice are other questions
+    const other = await ask(`What is our average invoice in May 2026${as}?`, query, query)
+    expect([query, ...saysOf(other)]).toEqual([query, false, false])
+  }
+})
+
+test('what a working day is, is nothing to ask back and no reason to give up: the model hears once that it is Monday to Friday (#2564)', async () => {
+  // the same question once more gets the answer that it had
+  let times = 0
+  const question = (): string => `${'Please, '.repeat(times++)}what is our turnover per working day in May 2026?`
+  const right = "SELECT turnover / 21.0 AS a_day FROM invoice WHERE during(sent_on, '2026-05')"
+  const givesUp: Call = ['cannot_answer', { reasons: [{ why: 'meaning', of: 'per working day' }] }]
+  const asksBack: Call = ['ask_back', { question: 'How should the turnover per working day be counted?', options: ['Divided by the workdays of the month', 'Divided by the days that had turnover'] }]
+  for (const open of [givesUp, asksBack]) {
+    const { told, card, rounds } = await ask(question(), open, right)
+    expect([open[0], told[0], rounds]).toEqual([open[0], whatTheyAre()!, 2])
+    expect(card.says ?? []).toContain('Working days are Monday to Friday here, and holidays are among them.')
+    // who says it again is believed
+    await expect(ask(question(), open, open)).rejects.toThrow(open[0] === 'ask_back' ? '"result":"which"' : '"result":"none"')
+    expect(model.asked.length).toBe(2)
+  }
+  // from one day to another there is a function for it
+  const between = await ask('How many working days lie between the invoice and today, on the average?', ['cannot_answer', { reasons: [{ why: 'meaning', of: 'working days' }] }], "SELECT avg(working_days_between(sent_on, today())) AS days FROM invoice")
+  expect([between.told[0], between.rounds]).toEqual([whatTheyAre()!, 2])
+  // something else is open, or the question says nothing of working days
+  await expect(ask(question(), ['ask_back', { question: 'Which turnover?', options: ['With tax', 'Without tax'] }])).rejects.toThrow('"result":"which"')
+  expect(model.asked.length).toBe(1)
+  await expect(ask('What is our turnover per day in May 2026?', asksBack)).rejects.toThrow('"result":"which"')
 })
 
 const NET = 'SELECT sum(net_ct) / 100 AS net FROM invoice'
@@ -312,11 +449,9 @@ test('amounts in two currencies that are added up as they stand: the model hears
   const wrong = await ask('What is the sum of all invoices?', NET, NET)
   expect([wrong.rounds, Number(wrong.card.value), wrong.card.says]).toEqual([2, sumOf(1), [note()]])
   // the lines have no currency of their own
-  await w.write('object/invoice-item', { title: 'Invoice item', table: 'sales.invoice_items', key: ['no', 'pos'], fields: { no: { type: 'integer', title: 'Invoice', agents_may: ['show', 'join'] }, pos: { type: 'integer', title: 'Position', agents_may: ['show'] }, item_ct: cents('Amount') }, questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] } })
-  await w.write('link/item-invoice', { title: 'is on', from: { object: 'invoice-item', fields: ['no'] }, to: { object: 'invoice', fields: ['no'] }, many: 'from' })
-  for (const key of ['object/invoice-item', 'link/item-invoice']) await w.approve(key)
-  const items = 'SELECT sum(item_ct) / 100 AS net FROM invoice_item'
-  const lines = await ask('What do all items come to?', items, items)
+  await items()
+  const all = 'SELECT sum(item_ct) / 100 AS net FROM invoice_item'
+  const lines = await ask('What do all items come to?', all, all)
   expect(lines.told[0]).toContain("currency of invoice has 'EUR', 'CHF'.")
   expect(lines.card.says).toEqual([note('Invoice item', 'Amount')])
 })
@@ -551,4 +686,82 @@ test('a list by region for a question about customers whose names nobody may see
   expect([inPlace.rounds, inPlace.told[0]]).toEqual([2, expect.stringContaining('The question asks by "Region", and query groups by "Customer kind" of "Account" in place of it. "Region" is closed for every question.')])
   expect(inPlace.card.says).toContain(`"Region" ${says} "Customer kind".`)
   expect((await ask('Which kind of customers has the most complaints?', byKind)).card.says ?? []).toEqual([])
+})
+// the last one: its machines have classes of their own, and the others ask for a crane
+test('the machine stands two links away, over the contract: the same is heard and said (#2481)', async () => {
+  await contracts()
+  // another test may have taken it away since
+  if (!('contract' in (await w.map(w.editor, 'GET', '/entries/object/invoice')).content.fields)) await ofContracts()
+  const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/contract')
+  await w.change('object/contract', { fields: { ...fields, serial: { type: 'integer', title: 'Serial number', agents_may: ['show', 'join'] } } })
+  await w.write('object/machine', { title: 'Machine', table: 'sales.machines', key: ['serial'], fields: { serial: { type: 'integer', title: 'Serial number', agents_may: ['show', 'join'] }, customer_no: field('Owner', { agents_may: ['show', 'group', 'join'] }), sort: field('Class') }, questions: { connection: 'erp', rows: [{ who: 'role:staff', all: true }] } })
+  await w.write('link/machine-debtor', { title: 'is of', from: { object: 'machine', fields: ['customer_no'] }, to: { object: 'debtor', fields: ['customer_no'] }, many: 'from' })
+  await w.write('link/contract-machine', { title: 'is for', from: { object: 'contract', fields: ['serial'] }, to: { object: 'machine', fields: ['serial'] }, many: 'from' })
+  for (const key of ['object/machine', 'link/machine-debtor', 'link/contract-machine']) await w.approve(key)
+  const theirs = "SELECT d.customer_no, sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE EXISTS (SELECT 1 FROM machine m WHERE m.customer_no = d.customer_no AND m.sort = 'lift') GROUP BY d.customer_no"
+  const own = "SELECT d.customer_no, sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE EXISTS (SELECT 1 FROM contract k JOIN machine m ON k.serial = m.serial WHERE k.contract = i.contract AND m.sort = 'lift') GROUP BY d.customer_no"
+  const more = { row: 'all', label_column: 'customer_no', value_column: 't' }
+  const sum = ({ points }: DataAnswerCard): string => points!.series[0]!.values.reduce<number>((all, one) => all + Number(one), 0).toFixed(2)
+  const euros = (is: (one: (typeof INVOICES)[number]) => boolean): string => (INVOICES.filter(is).reduce((all, { cents: one }) => all + one, 0) / 100).toFixed(2)
+  const withLift = new Set(INVOICES.filter(({ no }) => no % 4 === 0).map(({ customer }) => customer))
+  const right = await ask('What did we charge by debtor with lifts?', count(theirs, more), count(own, more))
+  expect(right.told[0]).toContain('query takes every invoice of each debtor that has any machine in EXISTS, also those that have nothing to do with it. Each invoice leads to its own machine by way of contract: begin with contract in EXISTS, and hold it against invoice in its WHERE, not against debtor. Write EXISTS (SELECT 1 FROM contract JOIN machine ON contract.serial = machine.serial WHERE invoice.contract = contract.contract AND …), with the other tables and the conditions that stand inside of EXISTS now. Keep all the rest')
+  expect([right.rounds, sum(right.card), right.card.says?.filter((one) => one.startsWith('Every row of')) ?? []]).toEqual([2, euros(({ no }) => no % 4 === 0), []])
+  const stays = await ask('How much did we charge by debtor with lifts?', count(theirs, more), count(theirs, more))
+  expect([stays.rounds, sum(stays.card), stays.card.says?.slice(0, 1)]).toEqual([2, euros(({ customer }) => withLift.has(customer)), ['Every row of "Invoice" counts here whose "Debtor" has one of "Machine", also those that have nothing to do with it.']])
+})
+test('"debtors who had a lift" are not only those who have one today: the model hears it, and the card says it when it stays so (#2558)', async () => {
+  await contracts()
+  const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/contract')
+  await w.change('object/contract', { fields: { ...fields, ends_on: { type: 'string', format: 'date', nullable: true, title: 'Last day', agents_may: ['show', 'group'] } } })
+  const whom = (more: string): string => `SELECT sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE during(i.sent_on, '2026-05') AND EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = d.customer_no AND k.sort = 'lift'${more})`
+  const today = whom(' AND (k.ends_on IS NULL OR k.ends_on >= today())')
+  // (each twelfth invoice is of May)
+  const charged = (isOne: (no: number) => boolean): string => {
+    const own = new Set(INVOICES.filter(({ no }) => isOne(no)).map(({ customer }) => customer))
+    return (INVOICES.filter(({ no, customer }) => own.has(customer) && no % 12 === 4).reduce((all, { cents: one }) => all + one, 0) / 100).toFixed(2)
+  }
+  const [ever, still] = [charged((no) => no % 4 === 0), charged((no) => no % 8 === 0)]
+  expect(ever).not.toBe(still)
+  const right = await ask('What did we charge in May 2026 to debtors who had a lift?', today, whom(''))
+  expect(right.told[0]).toContain('"Contract" goes by "Last day" as it is today. The time here goes by "sent_on". Inside of EXISTS only what runs today is found, and whoever had one before and has none now is missing.')
+  const ofToday = ({ says }: DataAnswerCard): string[] => says?.filter((one) => one.includes('as it is today')) ?? []
+  expect([right.rounds, Number(right.card.value).toFixed(2), ofToday(right.card)]).toEqual([2, ever, []])
+  const stays = await ask('What did we charge in May 2026 to debtors with a lift?', today, today)
+  expect([stays.rounds, Number(stays.card.value).toFixed(2), ofToday(stays.card)]).toEqual([2, still, ['"Contract" goes by "Last day" as it is today. The time here goes by "sent_on".']])
+})
+test('a number that cannot be chosen by its items is not counted by them, when the question means everything of somebody (#2558)', async () => {
+  await items()
+  const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/invoice')
+  await w.change('object/invoice', { fields: { ...fields, no: { ...fields.no, agents_may: ['show', 'join'] } } })
+  const query = "SELECT turnover FROM invoice_item WHERE invoice_item.pos > 1 AND during('2026')"
+  const theirs = "SELECT turnover FROM debtor WHERE during('2026') AND EXISTS (SELECT 1 FROM invoice i JOIN invoice_item t ON t.no = i.no WHERE i.customer_no = debtor.customer_no AND t.pos > 1)"
+  const all = await ask('What was our turnover of 2026 with customers who bought a second item?', query, theirs)
+  expect(all.told[0]).toContain('The question says "customers who bought a second item", so everything of them counts, also what has nothing to do with that. Keep the number of the company as it is')
+  expect([all.told[0]!.includes('by its lines'), all.rounds]).toEqual([false, 2])
+  const some = await ask('What was our turnover of 2026 with second items?', query, theirs, theirs)
+  expect([some.told[0]!.includes('by its lines'), some.told[0]!.includes('everything of them counts')]).toEqual([true, false])
+})
+test('who is a customer of today at all is no part of what is counted: nobody is told to look for it at each invoice (#2558)', async () => {
+  await contracts()
+  if (!('contract' in (await w.map(w.editor, 'GET', '/entries/object/invoice')).content.fields)) await ofContracts()
+  const { content: { fields } } = await w.map(w.editor, 'GET', '/entries/object/contract')
+  await w.change('object/contract', { fields: { ...fields, ends_on: { type: 'string', format: 'date', title: 'Ends on', agents_may: ['show', 'group'] } } })
+  await w.write('thing/deal', { title: 'Deal', in: { erp: { object: 'contract', key: 'contract' } } })
+  await w.approve('thing/deal')
+  await w.write('number/loyal-debtors', { title: 'Loyal debtors', description: 'Whose contract ended in the last 900 days.', thing: 'deal', formula: 'count_different(debtor.customer_no)', day: 'contract.ends_on', looks_back: '900 days', unit: 'debtors' })
+  await w.approve('number/loyal-debtors')
+  const theirs = "SELECT sum(i.amount) AS t FROM invoice i JOIN debtor d ON i.customer_no = d.customer_no WHERE EXISTS (SELECT 1 FROM contract k WHERE k.customer_no = d.customer_no AND during(k.ends_on, 'last 900 days to date'))"
+  for (const [question, query] of [['What did our loyal debtors pay on all invoices?', theirs], ['Was haben treue Debitoren auf alle Rechnungen bezahlt?', theirs.replace('FROM contract k', 'FROM deal k')]] as const) {
+    const loyal = await ask(question, query, query)
+    expect([question, loyal.told.some((one) => one.includes('query takes every invoice')), (loyal.card.says ?? []).filter((one) => one.startsWith('Each "Debtor"') || one.startsWith('Every row of'))]).toEqual([question, false, []])
+  }
+  const some = theirs.replace("during(k.ends_on, 'last 900 days to date')", "k.sort = 'lift'")
+  const other = await ask('What did we charge, only with contracts?', some, some, some)
+  expect(other.told[0]).toContain('query takes every invoice of each debtor that has any contract in EXISTS')
+  // a thing of one source beside a table of the same source is found by its key: this ended in an error that said nothing
+  const lifts = (INVOICES.filter(({ no }) => no % 4 === 0).reduce((sum, { cents: one }) => sum + one, 0) / 100).toFixed(2)
+  for (const [at, query] of ["SELECT sum(i.amount) AS t FROM invoice i JOIN deal k ON k.contract = i.contract WHERE k.sort = 'lift'", "SELECT sum(i.amount) AS t FROM invoice i WHERE EXISTS (SELECT 1 FROM deal k WHERE k.contract = i.contract AND k.sort = 'lift')"].entries()) {
+    expect([query, Number((await ask(`What did we charge for lifts, way ${at}?`, query, query)).card.value).toFixed(2)]).toEqual([query, lifts])
+  }
 })

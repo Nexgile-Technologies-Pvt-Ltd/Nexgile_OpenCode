@@ -4,7 +4,7 @@ import { CAME_THEN, FROM_THERE_ON, NO_DAY_SAYS, OF_TODAY, ON_ANOTHER_DAY } from 
 import type { TableNames } from '../../across/told.ts'
 import { canBeCounted, countsAllForNow, endsTooEarly, goesByToday, isAboutToday, notCountedThen, wasThereBefore } from '../on-another-day.ts'
 
-const claims = `- open_claims (Open claims): claims without an end. ${OF_TODAY} ${ON_ANOTHER_DAY} SELECT count(DISTINCT claim_no) FROM claim_letter WHERE written_at < '2026-01-01' AND (closed_at IS NULL OR closed_at >= '2026-01-01'). Any other day in the same way, with the day after it.`
+const claims = `- open_claims (Open claims): claims without an end. ${OF_TODAY} ${ON_ANOTHER_DAY} SELECT count(DISTINCT claim_no) FROM claim_letter WHERE written_at < '2019-08-15' AND (closed_at IS NULL OR closed_at >= '2019-08-15'). Any other day in the same way, with the day after it.`
 const pipeline = `- pipeline (Pipeline): what is open. ${OF_TODAY} ${NO_DAY_SAYS} "Stage" is as it is, so how many there were on a day that is over is not known here. What is of a month is counted as with any other number.`
 
 describe('a time from some day on', () => {
@@ -44,6 +44,8 @@ describe('a question that calls a number of today for a day that is over, and a 
       ['How many claims were open on 1 October 2026?', "SELECT claims AS open_claims FROM claim WHERE during('2026-10-01')"],
       ['How has the number of open claims developed since January 2026, month by month?', "SELECT date_trunc('month', written_at) AS month, count(DISTINCT claim_no) AS n FROM claim_letter WHERE closed_at IS NULL OR closed_at >= written_at GROUP BY date_trunc('month', written_at) ORDER BY 1"],
       ['How has the number of open claims developed since January 2026, month by month?', "SELECT month(written_at) AS month, count(DISTINCT claim_no) FILTER (WHERE month(closed_at) > month(written_at) OR closed_at IS NULL) AS n FROM claim_letter GROUP BY 1"],
+      ['How many claims were open on 1 October 2026?', "SELECT count(DISTINCT claim_no) AS n FROM claim_letter WHERE closed_at IS NULL OR closed_at >= '2026-10-02'"],
+      ['How many claims were open on 1 October 2026?', "SELECT open_claims FROM claim WHERE during(closed_at, '2026-10-01') OR closed_at IS NULL"],
     ] as const) expect([query, told(question, query)]).toEqual([query, true])
   })
   test('nobody is told so who counts it for that day, who asks about now, or about another number', () => {
@@ -53,6 +55,13 @@ describe('a question that calls a number of today for a day that is over, and a 
       ['Open claims by region at the end of June 2026', `SELECT region, count(DISTINCT claim_no) AS n FROM claim_letter WHERE ${at('2026-07-01')} GROUP BY region`],
       ['How many open claims do we have?', 'SELECT open_claims FROM claim'], ['How many open claims do we have on 31 December 2026?', 'SELECT open_claims FROM claim'], ['How many claims came in October 2026?', "SELECT claims FROM claim WHERE during('2026-10')"],
     ] as const) expect([question, told(question, query)]).toEqual([question, false])
+  })
+  test('nor who asks for what is so today and for what others did until today: the days are those of the calls', () => {
+    const asked = 'How many customers have an open claim, and nobody of us has called them in the last 90 days?'
+    const of = (calls: string, also = ''): string => `SELECT count(DISTINCT c.id) AS n FROM customer c WHERE EXISTS (SELECT 1 FROM claim_letter q WHERE q.customer = c.id AND q.closed_at IS NULL${also}) AND NOT EXISTS (SELECT 1 FROM call t WHERE t.customer = c.id AND ${calls})`
+    for (const calls of ["during(t.called_at, '2026-10-03 to 2026-12-31')", "t.called_at >= '2026-10-03'", "t.called_at >= '2026-10-03' AND t.called_at < '2027-01-01'"]) expect([calls, told(asked, of(calls))]).toEqual([calls, false])
+    // days that are over can be meant for the claims too, and a day of the claims themselves is
+    for (const query of [of("during(t.called_at, '2026-06')"), of("during(t.called_at, '2026-06-01 to 2026-06-30')"), of("t.called_at >= '2026-06-01' AND t.called_at < '2026-07-01'"), `${of("t.called_at >= '2026-10-03'")} AND during('2026-06')`, of("t.called_at >= '2026-10-03'", " AND during(q.written_at, '2026-06')")]) expect([query, told('How many open claims of June 2026 had no call?', query)]).toEqual([query, true])
   })
   test('nor who asks what somebody did in that time, or for another number that has this one in its name', () => {
     const customers = claims.replace('open_claims (Open claims): claims without an end', 'customers: Customers').replaceAll('claim', 'customer')
@@ -83,7 +92,7 @@ describe('two times held against each other, and the ends of months', () => {
     // "a year ago" as anybody who was there on that day, one more than in the evening
     expect(endsTooEarly(claims, "SELECT count(*) AS n FROM claim WHERE written_at < '2026-01-01' AND (is_missing(closed_at) OR claim.closed_at >= '2025-12-31')")).toContain("has '2026-01-01' in both places")
     // a contract runs on its last day too, and the map says so. Of a column that stands in no number nobody knows it
-    const running = claims.replaceAll('written_at', 'begins_on').replace("closed_at >= '2026-01-01'", "ends_on >= '2025-12-31'")
+    const running = claims.replaceAll('written_at', 'begins_on').replace("closed_at >= '2019-08-15'", "ends_on >= '2019-08-14'")
     for (const first of ['2026-01-01', '2025-12-31']) expect([first, endsTooEarly(running, `SELECT count(*) AS n FROM contract WHERE begins_on < '${first}' AND (ends_on IS NULL OR ends_on >= '2025-12-31')`)]).toEqual([first, null])
     // the whole of a month, the evening of that day, and two days of other questions
     expect(endsTooEarly(claims, "SELECT count(*) AS n FROM claim WHERE written_at < '2027-01-01' AND (closed_at IS NULL OR closed_at >= '2026-12-01')")).toBeNull()

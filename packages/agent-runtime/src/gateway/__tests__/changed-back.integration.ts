@@ -3,6 +3,7 @@
  * set it in the night before sets it again. So the gateway looks whether what it has left there still stands there: the agent hears it, then a person is asked, and their no holds.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { chatWorkflowId, withChats } from '@nexgile/agent-spec/chats'
 import type { Action, Read } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, ActionResult, ApprovalRequest, JsonObject, RunScope, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
@@ -221,7 +222,7 @@ describe('a no', () => {
 
   test('is over when somebody has changed it once more, or when it is another value', async () => {
     await saysNo()
-    await done(await night(), 'set-limit', { limit: '7000.00' })
+    await done(await w.newRun(), 'set-limit', { limit: '7000.00' })
     card.limit = '6000.00'
     await saysNo()
     card.limit = '4000.00'
@@ -462,7 +463,7 @@ describe('two of our own set it in turns', () => {
     const first = await act(request(scope, 'set-limit', HIGH))
     expect(codeOf(first)).toBe('refused changed_since')
     const { message } = first as { message: string }
-    expect(message).toMatch(/^limit says “5000\.00” there now, and this would set it to “10000\.00” again\.\nThe same was done here before\. It was done on 20\d\d-\d\d-\d\d, and since then the agent “Collections helper” has set something else\. Nothing has happened\. The other one is ours too, and may have had a reason that you do not know:/)
+    expect(message).toMatch(/^limit says “5000\.00” there now, and this would set it to “10000\.00” again\.\nThe same was done here before\. It was done on 20\d\d-\d\d-\d\d, and since then the agent “Collections helper” in the workflow “Refund a customer” has set something else\. Nothing has happened\. The other one is ours too, and may have had a reason that you do not know:/)
     expect(message).toEndWith('If it is to be done all the same, ask for the same once more.')
     expect(card.limit).toBe('5000.00')
     await done(scope, 'set-limit', HIGH)
@@ -486,15 +487,15 @@ describe('two of our own set it in turns', () => {
     expect(page).toMatchObject({ askedBy: 'changed-back-check', putsBack: { about: 'value', fields: [{ field: 'limit', now: '5000.00', wanted: '10000.00' }] } })
     const { inTurns } = page.putsBack!
     expect(inTurns!.times).toBe(2)
-    expect(inTurns!.by.map(({ isSame, package: of, kind, id, title }) => ({ isSame, of, kind, id, title }))).toEqual([
-      { isSame: false, of: 'refunds', kind: 'agent', id: 'second-agent', title: 'Collections helper' },
-      { isSame: true, of: 'refunds', kind: 'agent', id: 'refund-agent', title: 'refund-agent' },
-      { isSame: false, of: 'refunds', kind: 'agent', id: 'second-agent', title: 'Collections helper' },
-      { isSame: true, of: 'refunds', kind: 'agent', id: 'refund-agent', title: 'refund-agent' },
+    expect(inTurns!.by.map(({ isSame, package: of, kind, id, title, within }) => ({ isSame, of, kind, id, title, within }))).toEqual([
+      { isSame: false, of: 'refunds', kind: 'agent', id: 'second-agent', title: 'Collections helper', within: 'Refund a customer' },
+      { isSame: true, of: 'refunds', kind: 'agent', id: 'refund-agent', title: 'refund-agent', within: 'Refund a customer' },
+      { isSame: false, of: 'refunds', kind: 'agent', id: 'second-agent', title: 'Collections helper', within: 'Refund a customer' },
+      { isSame: true, of: 'refunds', kind: 'agent', id: 'refund-agent', title: 'refund-agent', within: 'Refund a customer' },
     ])
     expect(await troubles()).toEqual([{
       about: { one: 'refunds/refund-agent', other: 'refunds/second-agent' }, times: 1,
-      message: expect.stringMatching(/^The agent “refund-agent” \(refunds\) and the agent “Collections helper” \(refunds\) set the same to different values, 2 times to and fro in the last seven days\./),
+      message: expect.stringMatching(/^The agent “refund-agent” in the workflow “Refund a customer” \(refunds\) and the agent “Collections helper” in the workflow “Refund a customer” \(refunds\) set the same to different values, 2 times to and fro in the last seven days\./),
     }])
     // asking after the answer is no news
     expect(codeOf(await act({ ...again, approvalId }))).toBe('waiting')
@@ -559,6 +560,23 @@ describe('two of our own set it in turns', () => {
     expect(await all(await nextNight(), 'set-limit', LOW, OTHER)).toBe('refused changed_since, done')
     const { request: page } = await asked(request(await nextNight(), 'set-limit', HIGH, step))
     expect(page.putsBack!.inTurns!.by[1]).toMatchObject({ isSame: true, kind: 'workflow', id: 'refund', title: 'Refund a customer' })
+  })
+
+  test('one agent in a conversation and in the night: what a person wanted there is not set back without a word', async () => {
+    const pkg = w.package!
+    w.package = withChats({ ...pkg, agents: Object.fromEntries(Object.entries(pkg.agents).map(([id, agent]) => [id, { ...agent, chat: { open_to: ['role:employee'], time_zone: 'Europe/Berlin', keep: '30d', max_turns: 100 } as never }])) })
+    const talk = async (): Promise<RunScope> => {
+      const scope = await nextNight()
+      await w.people.sql`update runs set workflow = ${chatWorkflowId('refund-agent')} where id = ${scope.runId}`
+      return scope
+    }
+    await done(await night(), 'set-limit', HIGH)
+    await done(await talk(), 'set-limit', LOW)
+    const first = await act(request(await nextNight(), 'set-limit', HIGH))
+    expect((first as { message: string }).message).toContain('since then the agent “refund-agent” in a conversation has set something else.')
+    await done(await nextNight(), 'set-limit', HIGH, step)
+    expect(await all(await talk(), 'set-limit', LOW, ONE_AGENT)).toBe('refused changed_since, done')
+    await asked(request(await nextNight(), 'set-limit', HIGH, step))
   })
 
   test('with more than a week between them nobody is asked, and the agent still hears it', async () => {

@@ -27,6 +27,7 @@ import { areDatabasesOffered } from '@nexgile/shared/databases/offered'
 import { normalizeAgentId } from '@nexgile/shared/agents'
 import { getModeBySlug, listedModes, getAllModes, normalizeSessionModeSlug, isBuiltInExploreHelper, exploreHelperSwitchRefusal } from '@nexgile/shared/modes'
 import { loadSessionModesFor } from '@nexgile/shared/modes/session-prompt'
+import { agentIsMidWork } from './agent-runtime'
 import { sessionLog } from './runtime'
 import { applyModeProfile, rememberModeProfile, type ModeProfileOutcome } from './mode-profiles'
 import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-settings'
@@ -48,6 +49,7 @@ import { forgetTurnPersons } from './turn-persons'
 import { stopComputerCalls } from './computers'
 import { stopDatabaseQuestions } from './databases'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
+import { removeRecord } from '@nexgile/shared/agent/engine-records'
 import { setSharedChatTurn } from '@nexgile/shared/agent/shared-chat-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
@@ -241,8 +243,7 @@ async function switchClaudeAccount(this: SessionManager, sessionId: string, conn
     }
 
     // A keep-alive agent keeps its CLI, started with the old account's credentials, open
-    // between turns and reports isProcessing() all along, so tryRefreshAgentRuntime would
-    // never restart it. Dispose it: the next turn starts a CLI with the new account and
+    // between turns. Dispose it at once: the next turn starts a CLI with the new account and
     // resumes the same SDK session (transcripts don't depend on the account).
     if (managed.agent) await this.disposeManagedAgentRuntime(managed, 'Claude account switch')
 
@@ -513,7 +514,7 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       if (!target) throw new Error(`LLM connection "${connection}" not found`)
       assertAllowedInEdition(target, model ?? target.defaultModel)
       if (recovering) {
-        if (managed.isProcessing || managed.agent?.isProcessing()) {
+        if (managed.isProcessing || agentIsMidWork(managed)) {
           throw new Error('Stop the current response before replacing its connection.')
         }
         await this.ensureMessagesLoaded(managed)
@@ -607,7 +608,7 @@ async function switchSessionConnection(this: SessionManager, managed: ManagedSes
   const refusal = connectionSwitchRefusal({
     current,
     target,
-    processing: !!(managed.isProcessing || managed.agent?.isProcessing()),
+    processing: managed.isProcessing || agentIsMidWork(managed),
     usedTokens,
     targetWindow,
   })
@@ -654,6 +655,14 @@ async function switchSessionConnection(this: SessionManager, managed: ManagedSes
     supportsBranching: resolveSupportsBranching(managed), thinkingLevel: managed.thinkingLevel }, managed.workspace.id)
   this.sendEvent({ type: 'session_model_changed', sessionId: managed.id, model: managed.model ?? null }, managed.workspace.id)
   this.sendEvent({ type: 'info', sessionId: managed.id, message: content, level: 'info', timestamp: notice.timestamp }, managed.workspace.id)
+}
+
+/** The engine keeps a record of each chat in a folder of its own, which goes with the chat. Not while a branch of it that was not used yet begins from it. */
+async function forgetEngineRecord(this: SessionManager, id: string | undefined): Promise<void> {
+  if (!id || [...this.sessions.values()].some(other => other.branchFromSdkSessionId === id || other.sdkSessionId === id)) return
+  await removeRecord(id)
+  // A program that is just ending may write its last lines after that
+  setTimeout(() => { void removeRecord(id) }, 5_000).unref()
 }
 
 export async function deleteSession(this: SessionManager, sessionId: string): Promise<void> {
@@ -741,6 +750,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   // Delete from disk too, once what is being written of it is over
   await sessionPersistenceQueue.drop(sessionId)
   if (!deleteStoredSession(workspaceRootPath, sessionId)) sessionLog.warn(`Files of the deleted session ${sessionId} are left: another program holds them`)
+  await forgetEngineRecord.call(this, managed.sdkSessionId)
 
   // Notify all windows for this workspace that the session was deleted
   this.sendEvent({ type: 'session_deleted', sessionId }, managed.workspace.id)

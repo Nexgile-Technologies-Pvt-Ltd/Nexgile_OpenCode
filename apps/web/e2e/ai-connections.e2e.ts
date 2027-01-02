@@ -838,6 +838,12 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     await expect(page.getByText(/\b401\b/).first()).toBeVisible()
     await expect(page.getByText(/invalid api key/).first()).toBeVisible()
     await shot(page, 'provider-401-in-chat')
+    // What a person can do about it stands there too when the chat is loaded again
+    const repair = page.getByRole('button', { name: 'Update API key', exact: true })
+    await expect(repair).toBeVisible()
+    await settled(page)
+    await page.reload()
+    await expect(repair).toBeVisible({ timeout: 60_000 })
     // Still usable: the composer takes words, and Settings > AI opens with the connection listed
     await expect(page.getByTestId('processing-indicator')).toHaveCount(0, { timeout: 60_000 })
     const composer = page.locator('[contenteditable="true"]').first()

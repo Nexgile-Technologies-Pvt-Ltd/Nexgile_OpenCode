@@ -205,6 +205,9 @@ The newest first.
 
 | Day | Commit | Model | Knows | Run | Right, one source | Two sources | Three sources | Refused that nobody can answer | Wrong without a warning | Wrong with a warning | No answer | Failed | Rights | 19 of 20 answers within | US$ |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-02 | `acd42c8a1` | `deepseek-flash` | map | 3 | 10 of 10 | 65 of 70 | 20 of 20 | 20 of 20 | 3 | 0 | 2 | 0 | not asked | 15.1 s | 0.08 |
+| 2027-01-02 | `acd42c8a1` | `deepseek-flash` | map | 2 | 9 of 10 | 66 of 70 | 19 of 20 | 20 of 20 | 3 | 2 | 1 | 0 | not asked | 14.7 s | 0.07 |
+| 2027-01-02 | `acd42c8a1` | `deepseek-flash` | map | 1 | 10 of 10 | 67 of 70 | 20 of 20 | 20 of 20 | 2 | 1 | 0 | 0 | not asked | 13.8 s | 0.18 |
 | 2027-01-02 | `d9d288391` | `deepseek-flash` | map, asked in German | 1 | 10 of 10 | 68 of 70 | 20 of 20 | 19 of 20 | 2 | 1 | 0 | 0 | not asked | 11.9 s | 0.40 |
 | 2027-01-02 | `d9d288391` | `deepseek-flash` | map, asked in Arabic | 3 | 4 of 4 | 22 of 24 | 2 of 2 | 10 of 10 | 1 | 0 | 1 | 0 | not asked | 15.6 s | 0.06 |
 | 2027-01-02 | `d9d288391` | `deepseek-flash` | map, asked in Arabic | 2 | 3 of 4 | 21 of 24 | 2 of 2 | 9 of 10 | 3 | 1 | 1 | 0 | not asked | 12.0 s | 0.06 |
@@ -344,13 +347,11 @@ Of the newest measurement of each model and way.
 
 | What came | Why | The trap | Questions | Which ones, and in how many of the 3 runs |
 | --- | --- | --- | --- | --- |
-| wrong | number |  | 4 | `open-claim-and-no-call` 1, `open-opportunity-without-call` 2, `over-credit-limit` 1, `pieces-of-lamp-20` 1 |
-| open | meaning |  | 1 | `active-customers-who-are-unhappy` 1 |
-| wrong | link | `no_link` | 1 | `orders-out-of-opportunities` 1 |
-| failed | plan |  | 1 | `customers-served-from-two-sites` 1 |
-| open | question_back |  | 1 | `stock-of-lamp-20` 2 |
-| wrong, with a warning | number |  | 1 | `customers-who-ordered-in-2025` 1 |
-| wrong | meaning | `no_meaning` | 1 | `best-customers` 1 |
+| wrong | number |  | 7 | `accounts-that-never-ordered` 1, `customers-served-from-two-sites` 1, `open-claim-and-no-call` 1, `open-opportunity-without-call` 1, `opportunities-over-credit-limit` 1, `service-contract-without-order` 2, `value-of-orders-with-open-claims` 1 |
+| wrong, with a warning | number |  | 3 | `claims-per-thousand-pieces-by-group` 1, `opportunities-over-credit-limit` 1, `shipping-cost-by-branch-fourth-quarter` 1 |
+| open | question_back |  | 1 | `stock-of-lamp-20` 1 |
+| open | meaning |  | 1 | `three-largest-open-opportunities` 1 |
+| open | plan |  | 1 | `clients-nobody-knows` 1 |
 
 ### `deepseek-flash`, map, asked in German, 2027-01-02
 
@@ -416,6 +417,8 @@ Of the newest measurement of each model and way.
 
 Written by hand: what was built or repaired between two measurements, and what it did to the numbers.
 
+**2027-01-02, the largest by name over two sources (#2558).** To put the lines of a number in their order, the program worked out the value of each line again whenever it was held against another one, some thirty times with 20,000 lines. Now it does that once: 20,000 lines take 82 ms, and 233 before, in which the service did nothing else. With `bun run map:times`, one run each on the same machine, half of the 100 questions take less than 345 ms beside their sources and 95 of 100 less than 572 ms, where it was 362 and 617. That machine is slower than the one of 1 January: its code of that evening took 332 and 627 ms here. The goal of 400 ms is not reached. In the slowest question some 300 ms more go into the closed process that puts the rows of the sources together, and some 30 ms into each portion of a source beside the source itself: the record of the question, and the looks at what the person may see.
+
 **2027-01-02, many short questions of one person at one source (#2481).** A person has three places at a source. Who wanted a fourth one looked again after 0.4 seconds, though most of the others had ended after some milliseconds. Now a question that ends calls the next one of the same person. Thirty short questions that one person asks at once take 0.5 seconds, and 3.8 before, on the same machine. The small questions beside an answer come many at a time like this. For the 97 questions of Cowork over several sources it makes no difference that can be measured: 95 of 100 stay under 741 and 804 ms in two runs before, and under 800 and 774 ms in two runs after.
 
 **2027-01-02, the same questions in five other languages once more (#2478, #2481).** `deepseek-flash` over the right map at `d9d288391`, 30 questions with an answer and 10 that nobody can answer, three runs each, and all 120 in German:
@@ -448,7 +451,9 @@ One run of twelve questions says little. Three more on the same code gave fewer 
 | Three runs of the twelve | Right, of 27 | Wrong without a word | A wrong one with a sentence | No number, though it can be counted | What nobody can know, of 9 |
 | --- | --- | --- | --- | --- | --- |
 | `7a6fab12db` | 22 | 3 | 1 | 1 | 8 refused, and 1 with a sentence |
-| With the repairs below | 25 | 0 | 0 | 2, one of them with eleven of the twelve months | 6 refused, and 3 with a sentence |
+| `8a8967b8a3`, with the repairs below | 27 | 0 | 0 | 0 | 7 refused, and 2 with a sentence |
+
+Six rounds of three runs before the last one, while the repairs came one after the other, had between 23 and 26 of 27. So the last round is a good one and no promise: now and then the list of the months still ends with November, or a day is read as its morning and not as its evening (47 open claims in place of 48).
 
 - **A pair of brackets** was missing in "overdue on 1 December": 3,540,597.96 EUR. AND binds before OR, so everything that is unpaid counted. Now it is refused before a source is asked, in every question.
 - **Only what came on that one day**: 4 open claims in place of 70, and 56 customers in place of 9,063.
@@ -458,6 +463,8 @@ One run of twelve questions says little. Three more on the same code gave fewer 
 - **A state after that day**: the open opportunities that close after September, for what was open at its end.
 - **The same day as the first one and the last one**: 0 open opportunities, because no row can close before a day and after it. Now that is refused.
 - **"Now" as everything there ever was**: 1,884 claims beside the 47 of three months ago, where 82 are open.
+- **Now and three months ago as two groups of one list**: 82 and 38 in place of 82 and 47, because what was open on both days stands in one group only. Now it is refused.
+- **The number of today with its own last day beside it**: 8,893 products on sale a year ago in place of 9,234. The card says that the number goes by today.
 - **The last day of a month** in both conditions is the evening before it, 46 in place of 47 in January. And a day that counts on both sides gave 9,236 products in place of 9,234.
 - **Our own new hint misled too.** It told "How many active customers did we have in France on 31 December 2026?" how customers are counted for a day: 1,873 in place of 775 in one of three runs, and no answer in another one. It is silent now when only the name of a thing stands in the question, or a longer name of another number. The 100 questions were 92 and 97 before that, and 97 and 95 after it, as many as on `f8cb4e7f6`. Together with the repairs of #2557 one run gave 98.
 

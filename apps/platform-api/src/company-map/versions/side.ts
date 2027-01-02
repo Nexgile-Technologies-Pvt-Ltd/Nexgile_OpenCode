@@ -8,7 +8,7 @@ import type { OrgTx } from '@nexgile/db'
 import { fieldsAt, withPersonalMarks } from '@nexgile/agent-ontology/checks'
 import type { TableDescription } from '@nexgile/agent-ontology/from-sql'
 import { checkQuestion, type Days, objectsOfNumber } from '@nexgile/agent-spec/asked'
-import { type AcrossNumber, checkAcross, type MapForNumbers, partsOf } from '@nexgile/agent-spec/meanings'
+import { type AcrossNumber, checkAcross, countsWorkingDays, type MapForNumbers, partsOf } from '@nexgile/agent-spec/meanings'
 import type { EntryContent } from '@nexgile/agent-ontology/entry'
 import type { CompanyMapKey, CompanyMapNoValue, CompanyMapValueOf, DataAcrossReason } from '@nexgile/platform-client'
 import { notReady } from '../../data-connections/ask.ts'
@@ -18,13 +18,13 @@ import { type AskedAcross, askAcross, placeFor } from '../across/ask.ts'
 import { partWithout } from '../across/asked.ts'
 import { ASKED_KINDS, type EntryToAsk, mapOf, mistakesIn, objectsOf, type OpenMap, restsOn } from '../across/map.ts'
 import { describeTable, type Reader } from '../across/source.ts'
-import type { Viewer } from '../access.ts'
+import { openSources, type Viewer } from '../access.ts'
 import { countingEntries, type SeenEntry, seenEntries } from '../counting.ts'
 import { tableOf } from '../matches/lists.ts'
 import { isGroup, keyOfName, nameOf, namesIn } from '../needs.ts'
 import { questionFor } from '../numbers/offers.ts'
 import { NO_TABLE, NoNumber, type NumberEnv, OFF, TOO_LONG, whyNoValue } from '../numbers/value.ts'
-import { readHead } from '../store.ts'
+import { readHead, wordsOfDays } from '../store.ts'
 
 // ── the map of a side ────────────────────────────────────────────────────────
 
@@ -38,7 +38,7 @@ async function entriesOfSide(tx: OrgTx, viewer: Viewer, id: string, of: CompanyM
   const at = 'at' in of ? of.at : (await readHead(tx)).versionAt?.toISOString()
   const counted: Side = at === undefined ? { version: null, entries: [] } : await countingEntries(tx, viewer, { now: null, at, kinds: ASKED_KINDS })
   if ('at' in of) return counted
-  const entries = await withWritten(tx, viewer, { kind: 'number', id }, of.revision, counted.entries)
+  const entries = await withWordsOfDays(tx, viewer, await withWritten(tx, viewer, { kind: 'number', id }, of.revision, counted.entries))
   const isMade = (all: readonly EntryToAsk[]): boolean => mapOf(viewer, { version: null, entries: all }).askable.overThings!.numbers.some((one) => one.id === id)
   if (isMade(entries)) return { version: null, entries }
   // no number names the links that it goes over, or a table that it only passes on its way. In a map that somebody has just written those wait as well: first the links between what is there, and then whatever waits
@@ -47,6 +47,12 @@ async function entriesOfSide(tx: OrgTx, viewer: Viewer, id: string, of: CompanyM
   if (isMade(withLinks)) return { version: null, entries: withLinks }
   const withAll = await also(withLinks, seen)
   return { version: null, entries: isMade(withAll) ? withAll : withLinks }
+}
+/** A number that counts working days names no word. Where nobody has approved one that says which days those are, one that waits does, as with everything else that it is about. */
+async function withWordsOfDays(tx: OrgTx, viewer: Viewer, entries: readonly EntryToAsk[]): Promise<readonly EntryToAsk[]> {
+  if (!entries.some((one) => one.kind === 'number' && countsWorkingDays(one.content)) || entries.some(({ kind, content }) => kind === 'word' && content.working_days !== undefined)) return entries
+  const keys = (await wordsOfDays(tx, await openSources(tx, viewer))).flatMap(({ entry: { kind, content } }) => (content.working_days === undefined ? [] : [{ kind, id: content.id }]))
+  return [...entries, ...(await Promise.all((await seenEntries(tx, viewer, keys)).filter(mayCome).map(asWritten)))]
 }
 const ON_THE_WAY: ReadonlySet<string> = new Set(['object', 'thing', 'link'])
 /** With those of them that are not there yet and whose own names are all there, and with a link that somebody approved before its table. */

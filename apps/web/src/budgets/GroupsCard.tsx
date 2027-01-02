@@ -2,7 +2,7 @@
  * "Groups" of Settings > Usage and plan (CTL-2, docs/cloud/budgets.md, "Groups"): the budgets of the groups of an organisation, by name and page by page, how
  * much of each is used, and who decides about it; and the people who are in several groups, with the one that counts.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Pencil, Trash2 } from 'lucide-react'
 import type { GroupBudget, GroupBudgetList, PersonOfGroups } from '@nexgile/platform-client'
@@ -14,6 +14,7 @@ import { ProblemNotice } from '../settings/components/ProblemNotice'
 import { ListSearch } from '../settings/components/SettingsList'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
+import { useBeside } from '../settings/components/use-beside'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
 import { useToldApartInOrg } from '../settings/told-apart-in-org'
@@ -31,8 +32,7 @@ const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-
 
 type Open = { kind: 'form'; budget: GroupBudget | null } | { kind: 'remove'; budget: GroupBudget }
 
-/** `onChanged`: a budget of a group changed what holds for people, which other parts of the page show too. `version`: it changed elsewhere on the page. */
-export function GroupsCard({ orgId, mayManage, version, onChanged }: { orgId: string; mayManage: boolean; version: number; onChanged(): void }) {
+export function GroupsCard({ orgId, mayManage }: { orgId: string; mayManage: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const [search, setSearch] = useState('')
@@ -46,17 +46,12 @@ export function GroupsCard({ orgId, mayManage, version, onChanged }: { orgId: st
   const items = useToldApartInOrg(orgId, snapshot.items, snapshot.items.length > 0)
   const head = useSaidBeside(snapshot)
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
-  const seen = useRef(version)
-  useEffect(() => {
-    if (seen.current === version) return
-    seen.current = version
-    void list.refresh()
-  }, [version, list])
+  const tellOthers = useBeside(`budgets:${orgId}`, () => void list.refresh())
   const file = useReportFile(orgId)
   const done = () => {
     setOpen(null)
     void list.refresh()
-    onChanged()
+    tellOthers()
   }
   const isEmpty = snapshot.status === 'ready' && snapshot.items.length === 0
   return (
@@ -79,7 +74,7 @@ export function GroupsCard({ orgId, mayManage, version, onChanged }: { orgId: st
         <GroupTable budgets={items} labelledBy={id} onChange={mayManage ? budget => setOpen({ kind: 'form', budget }) : null} onRemove={mayManage ? budget => setOpen({ kind: 'remove', budget }) : null} />
       )}
       {snapshot.hasMore && <SecondaryButton className="self-start" onClick={() => void list.loadMore()} disabled={snapshot.loadingMore} aria-busy={snapshot.loadingMore} data-group-budgets-more="">{t(snapshot.loadingMore ? 'web.shell.loading' : 'web.settings.table.loadMore')}</SecondaryButton>}
-      {(head?.several ?? 0) > 0 && <Several orgId={orgId} count={head!.several} mayManage={mayManage} onChosen={() => { void list.refresh(); onChanged() }} />}
+      {(head?.several ?? 0) > 0 && <Several orgId={orgId} count={head!.several} mayManage={mayManage} onChosen={() => { void list.refresh(); tellOthers() }} />}
       {open?.kind === 'form' && <GroupBudgetDialog key={open.budget?.id ?? 'new'} orgId={orgId} budget={open.budget} known={snapshot.items} onSaved={done} onChangeInstead={budget => setOpen({ kind: 'form', budget })} onClose={() => setOpen(null)} />}
       {open?.kind === 'remove' && <RemoveDialog orgId={orgId} budget={open.budget} onDone={done} onClose={() => setOpen(null)} />}
     </section>

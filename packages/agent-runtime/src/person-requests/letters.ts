@@ -17,6 +17,10 @@ export interface Letter {
   contact: string | null
   /** In the same conversation stands a later letter of ours. */
   isAnswered?: true
+  /** It came as a file (`../letter-files`): its number, and who has sent the mail with it, who can be somebody else than `sender`. Left out: it is what the mail or the form itself says. */
+  file?: { id: string; cameFrom: string | null }
+  /** The day that stands in its head, such as `2027-01-02`. Left out: nobody has looked, or none does. */
+  day?: string
 }
 
 /** Where a system keeps the words of a letter. In `older` stand those of the letters before. */
@@ -62,8 +66,8 @@ const nameIn = (fields: Fields, keys: readonly string[]): string | null => {
 
 /** What the company or a program has written is no letter of a person. */
 export const isOurs = ({ isOurs: ours, isFromCustomer, isIncoming, isAutomatic, labels }: Fields): boolean => ours === true || isAutomatic === true || isFromCustomer === false || isIncoming === false || (Array.isArray(labels) && labels.includes('SENT'))
-export const isLetter = (fields: Fields): boolean =>
-  wordsOf(fields) !== null && !isOurs(fields) && (Object.hasOwn(fields, 'sender') || textOf(fields.from) !== null || fields.isFromCustomer === true || fields.isIncoming === true || fields.isOurs === false)
+const isSent = (fields: Fields): boolean => Object.hasOwn(fields, 'sender') || textOf(fields.from) !== null || fields.isFromCustomer === true || fields.isIncoming === true || fields.isOurs === false
+export const isLetter = (fields: Fields): boolean => wordsOf(fields) !== null && !isOurs(fields) && isSent(fields)
 
 /** Every group of fields with the same one of `raw`, in which nothing is hidden, with those around it, and with the whole list in which it stands. */
 function* groupsIn(shown: Json, raw: Json | undefined, depth = DEEPEST, around: readonly Fields[] = [], among: readonly Json[] = []): Generator<{ shown: Fields; raw: Fields; around: readonly Fields[]; among: readonly Json[] }> {
@@ -124,6 +128,7 @@ const senderIn = (fields: Fields): Json | undefined => {
   const all = Object.entries(fields).filter(([key, one]) => !/^(?:to|cc|bcc|an|recipients?|empf)/iu.test(key) && addressIn(one) !== null)
   return (all.find(([key]) => SENDERS.test(key)) ?? (all.length === 1 ? all[0] : undefined))?.[1]
 }
+const NAMES = ['fromName', 'from_name', 'name', 'customerName', 'customer_name', 'kunde'] as const
 /** What a run begins with: the fields of a mail as its package calls them, a form of a page, a message of another system. So every text counts. */
 export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Array<Letter & { names: string[] }> => [...upTo((function* () {
   for (const { shown: fields, raw: true_, around } of groupsIn(shown, raw)) {
@@ -134,11 +139,38 @@ export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, 
     const contact = addressIn(senderIn(fields))
     yield {
       text: texts.join('\n\n'), at: timeIn(fields) ?? at, by: addressIn(sender) === null ? 'page' : 'email', sender: addressIn(sender)?.toLowerCase() ?? null,
-      name: nameIn(fields, ['fromName', 'from_name', 'name', 'customerName', 'customer_name', 'kunde']), contact, names: namesIn([true_, ...around]),
+      name: nameIn(fields, NAMES), contact, names: namesIn([true_, ...around]),
     }
   }
 })())]
 export const lettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Letter[] => namedLettersOfInput(shown, raw, at).map(({ names: _, ...letter }) => letter)
+
+const holds = (value: Json | undefined, file: string, depth = DEEPEST): boolean =>
+  typeof value === 'string' ? value === file : typeof value === 'object' && value !== null && depth > 0 && Object.values(value).some((one) => holds(one, file, depth - 1))
+type Came = Letter & { names: string[] }
+/**
+ * The mail or the ticket of an answer with which this file came, without its words: "see attached" can be all that stands there, or nothing. Null: nobody
+ * has sent it, as what lies in a folder of a system, or the company has.
+ */
+export function cameInAnswer(shown: Json, raw: Json, file: string): Came | null {
+  const around = [...groupsIn(shown, raw)].filter((one) => holds(one.shown, file))
+  // the innermost one is the letter to which it belongs
+  const of = around.findLast(({ shown: fields }) => isOurs(fields) || isSent(fields))
+  if (of === undefined || isOurs(of.shown)) return null
+  const { shown: fields, raw: true_ } = of
+  const contact = addressIn(fields.from)
+  return {
+    text: titled(textOf(fields.subject), wordsOf(fields) ?? ''), at: timeIn(fields), by: 'email', sender: senderOf(true_), name: nameIn(fields, ['fromName', 'personName', ...(contact === null ? ['from'] : [])]), contact,
+    ...(isAnsweredIn(of.among, fields) && { isAnswered: true as const }), names: namesIn([true_, ...of.around]),
+  }
+}
+/** The same for a file with which a run began. Everybody who hands one in there is somebody outside, or has got it from them. */
+export function cameInInput(shown: JsonObject, raw: JsonObject, file: string, at: Date): Came {
+  const around = [...groupsIn(shown, raw)].filter((one) => holds(one.shown, file))
+  const of = around.findLast((one) => senderIn(one.raw) !== undefined) ?? around.at(-1) ?? { shown, raw, around: [] }
+  const sender = addressIn(senderIn(of.raw))
+  return { text: '', at: timeIn(of.shown) ?? at, by: sender === null ? 'page' : 'email', sender: sender?.toLowerCase() ?? null, name: nameIn(of.shown, NAMES), contact: addressIn(senderIn(of.shown)), names: namesIn([of.raw, ...of.around]) }
+}
 
 /** Every text in what an agent gets to work on, without the letters before. */
 export function textsIn(value: Json): string[] {

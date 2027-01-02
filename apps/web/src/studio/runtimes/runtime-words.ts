@@ -138,6 +138,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'start.in_circles': 'studio.runtimes.trouble.start.in_circles',
   'start.not_asked': 'studio.runtimes.trouble.start.not_asked',
   'start.not_told': 'studio.runtimes.trouble.start.not_told',
+  'start.one_sender': 'studio.runtimes.trouble.start.one_sender',
   'start.refused': 'studio.runtimes.trouble.start.refused',
   'studio.clock': 'studio.runtimes.trouble.studio.clock',
   'studio.refused': 'studio.runtimes.trouble.studio.refused',

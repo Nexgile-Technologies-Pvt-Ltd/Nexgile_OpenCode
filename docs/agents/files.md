@@ -374,12 +374,15 @@ A PDF can have files with it, such as the data of an electronic invoice (`factur
 
 ### Archives, and emails with files
 
-An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it. A picture in a signature is no file.
+An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it.
+
+**A screenshot that somebody has put into the text of an email** is one of its files. The agent reads in the text where it stands, `[Picture: image001.png, attached]`, and the words in it are [recognised](#scans-and-photos) like those of a photo. Small ones, such as the logo of a signature and the signs of its networks, are left out. Mails and tickets that an agent reads in a system say it [in the same way](old-mails.md#a-picture-that-somebody-has-pasted).
 
 What a mail program packs around an email is opened:
 
 - **A digital signature** (S/MIME or PGP). Many companies sign each email, and then a file `smime.p7m` can hold all of it. The agent gets the text and the files. Nobody checks here whether the signature is right.
-- **`winmail.dat`**, in which Outlook sends files to other programs. The agent gets the files that are in it.
+- **`winmail.dat`**, in which Outlook sends files to other programs. The agent gets the files that are in it, and the text with its tables where the email itself holds only the words.
+- **The text of Outlook.** An email that is saved from Outlook (`.msg`) keeps its page only in a packed form that no other program writes. It is opened, so the agent gets the tables, the links, the lists and what is struck out. A screenshot, an Excel sheet or a file that somebody has put between two lines is one of its files, and the text says where it stands. Where the packed form is damaged, the plain text counts.
 - **An invitation.** The agent hears the day, the time with its time zone, and the place.
 - **An encrypted email** cannot be opened here. The agent hears that it is encrypted.
 
@@ -470,7 +473,7 @@ The variable `NEXGILE_AGENTS_LISTEN` tells the health check of the image which p
 Many papers come as a picture: a scan of a contract, a fax, a photo of a delivery note. In an area that has this part on, a program on your own machine recognises the text in them when an agent needs it. Nothing is sent to anybody for that.
 
 - **What is read:** PNG, JPEG, WebP, GIF, BMP, TIFF with all its pages (as fax machines and archives write it), photos of phones (HEIC, also those with 48 million dots), and every page of a PDF that is a picture. In a PDF of both kinds, the written pages stay as they are, and the recognised ones stand between them in their order.
-- **How it is put right first:** a page that lies on its side or stands on its head, one that is a few degrees askew, a shadow, a dark photo. Columns are read one after the other, and a table keeps its rows, with ` | ` between two cells.
+- **How it is put right first:** a page that lies on its side or stands on its head, one that is a few degrees askew, a shadow, a dark photo. The page lies as its text lies, whatever a stamp on it does: where the post room stamps "received" on an invoice, a little askew, the page is not turned with the frame of the stamp. Columns are read one after the other, and a table keeps its rows, with ` | ` between two cells.
 - **What is not sure is told.** The program reads every page twice in different ways. A word on which both agree is sure. Then it looks for ink that is in no word, such as a digit that is alone in the column of a table, and reads these places by themselves. The number of an account (IBAN) proves itself: when all its words fit its two check digits, they are sure, and the letter O that stands there for a zero is written as one, also where one zero was read as both (`DE0O2`). When two places could have been read so, a person is asked, because the wrong one of them can hide a wrong digit. Every other one is named behind its line as `[not sure: 640.00]`, and the agent hears that it must not rely on it. Of 40 made-up scans and photos, 119 of 120 fields (number, date, sum) were right and sure, and no wrong one was called sure.
 - **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
 - **What is recognised goes through the same [content checks](content-checks.md)** as every text from outside. An IBAN in a photo gets a sign in its place, and an order to the model that somebody wrote on a paper makes the next action wait for a person.
@@ -517,7 +520,7 @@ Somebody lays the post of a morning into the scanner, and one file comes out of 
 So a program looks where one document ends and the next one begins. No model is asked, and it is always on, also for a PDF that is no scan. It goes by what the pages say:
 
 - **how they count themselves**: "Page 1 of 2", "Seite 1 von 2", "Strona 1 z 2" and the same in about 25 languages, and "1/2" in a line of its own. When the count begins again, a new document does;
-- **the number of the document**: of an invoice, of a credit note, and in a pile without both of a delivery note. Another number is another document. `RE-2O27-O8I5` of a scan is `RE-2027-0815`.
+- **the number of the document**: of an invoice, of a credit note, and in a pile without both of a delivery note. Another number is another document. `RE-2O27-O8I5` of a scan is `RE-2027-0815`, a word for the kind of invoice may stand before it ("Faktura VAT nr", "Facture d'acompte n°", "Abschlagsrechnung Nr."), and a telephone number behind "Questions about this invoice:" is none. A pile that went through the scanner the other way round counts down, and is understood.
 
 Then the agent reads at the top of the file how many documents lie in it and on which pages each one stands, and in the text it reads at each first page that another document begins there. A page that a document counts and that is not in the file is named too: "page 2 of 3 is not in this file". In the list **Files** of the run it says "5 documents", and "Look" where a page is missing.
 

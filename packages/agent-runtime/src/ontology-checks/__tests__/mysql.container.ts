@@ -12,6 +12,7 @@ import { partsTests } from './parts-tests.ts'
 import { insideTests } from './inside-tests.ts'
 import { rateTests } from './rate-tests.ts'
 import { writtenDaysTests } from './written-days-tests.ts'
+import { workingDaysTests } from './working-days-tests.ts'
 
 /** As tables are that were made before everything was kept in UTF-8. What is called latin1 there is the alphabet of Windows. */
 const IN_LATIN = { name: 'latin1', signs: signsOf('WIN1252')!, types: { text: 'varchar(400) character set latin1', short: 'varchar(40) character set latin1', fixed: 'char(12) character set latin1', long: 'longtext character set latin1' } }
@@ -28,3 +29,4 @@ writtenDaysTests('mysql', () => placeOn('mysql'))
 keptInTests('mysql', () => placeOn('mysql'))
 rateTests('mysql', () => placeOn('mysql'))
 insideTests('mysql', () => placeOn('mysql'))
+workingDaysTests('mysql', () => placeOn('mysql'))

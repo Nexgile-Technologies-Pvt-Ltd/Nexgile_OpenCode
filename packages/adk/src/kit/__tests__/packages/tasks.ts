@@ -145,7 +145,10 @@ const afterATask = workflow(
         // a task that is opened again and finished again is a case of its own
         caseKey: '${run.id}',
         about: '${input.name}',
-        limit: { atOnce: 5, perHour: 200, inARow: 10 },
+        // the same task finished again and again, as a program does it that goes wrong
+        from: '${input.task}',
+        limit: { atOnce: 5, perHour: 200, inARow: 10, perSender: 20 },
+        thanks: 'begin',
         tryAgain: { times: 3 },
       },
       { id: 'by-hand', kind: 'manual' },

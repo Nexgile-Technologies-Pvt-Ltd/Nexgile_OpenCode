@@ -26,7 +26,7 @@ import {
   threadPrTargets,
   watchedPrTargets,
 } from '../pr-watch.ts'
-import { isOtherHostMessage, prBehindRepairMessage, prConflictRepairMessage } from '../pr-watch.ts'
+import { isOtherHostMessage, isPassingFailure, prBehindRepairMessage, prConflictRepairMessage } from '../pr-watch.ts'
 import { threadSteps } from '../pane.ts'
 import { orderProjectChat } from '../state.ts'
 import type { ProjectChatEntry, ThreadPr, ThreadRecord } from '../types.ts'
@@ -364,5 +364,29 @@ describe('RPO-3.3, RPO-4: news of a request on GitLab, Azure DevOps and Bitbucke
     expect(text).toStartWith('GitHub: a check fails on pull request #12.')
     expect(text).toContain('gh pr checks 12')
     expect(isOtherHostMessage(text)).toBe(false)
+  })
+})
+
+describe('a failure that passes by itself (isPassingFailure, #2305)', () => {
+  it('the host has no time, is down or cannot be reached', () => {
+    for (const text of [
+      'gh pr merge: GraphQL: API rate limit exceeded for installation ID 4242.', 'HTTP 403: You have exceeded a secondary rate limit. Please wait a few minutes before you try again.',
+      'HTTP 429: too many requests', 'HTTP 502: Bad Gateway (https://api.github.com/graphql)', 'HTTP 504: We couldn\'t respond to your request in time.',
+      'GraphQL: Something went wrong while executing your query. This may be the result of a timeout.', 'error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com',
+      'Post "https://api.github.com/graphql": dial tcp: lookup api.github.com: no such host', 'net/http: TLS handshake timeout', 'unexpected EOF',
+      'GitLab could not be reached.', 'Bitbucket did not answer within 30 s.', 'GitLab asks to wait 120 seconds.',
+    ]) expect([text, isPassingFailure(new Error(text))]).toEqual([text, true])
+    for (const status of [429, 500, 503]) expect(isPassingFailure(Object.assign(new Error('no'), { status }))).toBe(true)
+    expect(isPassingFailure(Object.assign(new Error('API rate limit exceeded'), { status: 403 }))).toBe(true)
+  })
+
+  it('an answer does not, whatever it says', () => {
+    for (const text of [
+      'gh pr merge: GraphQL: Required status check "deploy" is expected. (mergePullRequest)', 'HTTP 403: Resource not accessible by integration', 'HTTP 404: Not Found', 'HTTP 405: Pull Request is not mergeable',
+      'Pull request #500 is not mergeable: the head branch is not up to date with the base branch.', 'The GitHub CLI (gh) is not installed.', '',
+    ]) expect([text, isPassingFailure(new Error(text))]).toEqual([text, false])
+    for (const status of [401, 403, 405, 409, 422]) expect(isPassingFailure(Object.assign(new Error('service unavailable for you'), { status }))).toBe(false)
+    expect(isPassingFailure(Object.assign(new Error('GitLab access is not available for this project.'), { status: null }))).toBe(false)
+    expect([isPassingFailure(undefined), isPassingFailure(null), isPassingFailure({})]).toEqual([false, false, false])
   })
 })

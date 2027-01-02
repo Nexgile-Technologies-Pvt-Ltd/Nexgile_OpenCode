@@ -10,6 +10,7 @@ import { ListSearch } from '../settings/components/SettingsList'
 import { LoadFailed } from '../settings/components/LoadFailed'
 import { SettingsLoading } from '../settings/components/SettingsLoading'
 import { usePagedList, useSaidBeside } from '../settings/components/use-paged-list'
+import { useBeside } from '../settings/components/use-beside'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { useSettled } from '../settings/components/use-settled'
 import { useToldApartInOrg } from '../settings/told-apart-in-org'
@@ -34,6 +35,7 @@ export function EachPerson({ orgId }: { orgId: string }) {
   const isShown = useSaidBeside(snapshot)?.shown ?? true
   const items = useToldApartInOrg(orgId, snapshot.items, snapshot.items.length > 0)
   usePeriodicRefresh(() => void list.refresh(), REFRESH_MS)
+  useBeside(`budgets:${orgId}`, () => void list.refresh())
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-4 text-label-sm" data-use-of-each="">
       <h3 id={id} className="text-label font-semibold">{t('web.budgets.each.title')}</h3>

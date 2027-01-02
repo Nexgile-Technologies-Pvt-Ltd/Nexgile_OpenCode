@@ -61,7 +61,7 @@ export interface ActionRequest extends AskedAsHelper {
   answersQuestion?: { question: string; text: string }
   /** The approval that an earlier `waiting` named, once it is given. */
   approvalId?: string
-  /** For an action of an agent: the addresses in its input that stand in nothing that the agent was told. */
+  /** For an action of an agent: the addresses and telephone numbers in its input that stand in nothing that the agent was told. Of the numbers only those count that reach a telephone. */
   unread?: UnreadAddress[]
   /** The agent has heard what is odd about these addresses, and sends them once more as they are. Then a person is asked, and it is not told again. */
   insists?: true
@@ -129,10 +129,11 @@ export type ActionResult =
    * and whoever asks decides for how long to try. Without the two, a check failed in a way that nobody expects to pass.
    * `pause`: with `stopped`, a pause of this tool, its connection or the area that ends by itself. Whoever has the time waits for it and asks again with the same request.
    * `until`: with `not_at_this_hour`, when it may go out: it would make a telephone ring at night (docs/agents/night-rest.md). Ask again then with the same request.
+   * `hears`: what the agent hears with this refusal before a person is asked, when it is that: all that is odd about the action at once, each with what the record keeps of it.
    * `said`: `message` begins with these words, and they can quote somebody else: the system that said no, or the person. What stands behind them is
    * ours. Not there when all of it is ours.
    */
-  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; until?: Time; said?: OthersWords }
+  | { kind: 'refused'; code: string; message: string; changed?: string[]; isAway?: true; isSilent?: true; pause?: PauseWithEnd; until?: Time; hears?: Array<Omit<ToldFirst, 'message'>>; said?: OthersWords }
   /** A person has to approve it first. The answer comes as the signal `approvalSignal(approvalId)`; then ask again with `approvalId`. */
   | { kind: 'waiting'; approvalId: string }
   /**
@@ -183,6 +184,23 @@ export interface ActionGateway {
    * - Cancel: it reads only, and is short. Nothing has to be taken back.
    */
   wrongForReader?(request: Pick<ActionRequest, 'scope' | 'tool' | 'input' | 'agentId' | 'observationIds'>): Promise<UnfinishedText[]>
+  /**
+   * What `act` would tell an agent about this action before a person is asked, for whoever has found something in it already and sends it back to the agent
+   * without asking here: that it takes one record of several with the same name, names something of another customer, goes to an address that nobody has read.
+   * Nothing is done and nothing is written down. Left out, nothing to tell, or nobody can look now: an empty list. The agent hears it when it asks for the action.
+   *
+   * - Repeat: asks the same again, and can find something else when more was read meanwhile.
+   * - Restart: nothing is kept, so it is asked again.
+   * - Cancel: it reads only, and is short. Nothing has to be taken back.
+   */
+  heardFirst?(request: ActionRequest): Promise<ToldFirst[]>
+}
+
+/** One thing that an agent hears about its action before a person is asked. `details` is for the record. */
+export interface ToldFirst {
+  code: string
+  message: string
+  details?: JsonObject
 }
 
 /** The codes with which the gateway refuses, by the step that refuses. A connector or a check may bring others. */
@@ -198,6 +216,8 @@ export const REFUSALS = {
   not_at_this_hour: 'It would make a telephone ring at night, or on a day on which the area lets none ring',
   said_no: 'It is about somebody who has said no to what agents do with them',
   address_not_read: 'It goes to an address that the agent has read nowhere',
+  odd_phone: 'It reaches a telephone whose number the agent has read nowhere or has changed, or a text message goes to a landline',
+  phone_not_allowed: 'It would reach a telephone that costs more than an ordinary call, or one in a country that the area has not named',
   other_language: 'The text is in another language than the one of whoever gets it',
   strangers: 'People who do not know each other would read the addresses of one another',
   not_approved: 'The entry of the business map is not approved',
@@ -214,6 +234,7 @@ export const REFUSALS = {
   mixed_papers: 'The values of the action stand in several documents that lie one behind the other in the same file, such as invoices in one scan',
   not_answered: 'The business system asked something before it did the work, and nobody answered',
   data_changed: 'What the decision rests on has changed since it was read',
+  another_day: 'It takes something from a document that holds on other days than the one that the case is of',
   days_moved: 'It goes out on another day than it was written, and a word of its text such as "tomorrow" means another day by then',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
   of_somebody_else: 'Something in its text belongs to somebody who does not get it',
@@ -243,6 +264,9 @@ export const workerSignal = (callId: string): string => `worker:${callId}`
 export const FOR_MORNING = 'morning:'
 /** The name of the signal by which such a run hears that the rule of the area has changed. */
 export const morningSignal = (requestKey: string): string => `${FOR_MORNING}${requestKey}`
+/** Before the code and the key of the request in the name of the wait of an agent's call that its system takes later, such as `in_use`. No signal ends it: the page of the run reads it. */
+export const TRIES_AGAIN = 'again:'
+export const againSignal = (code: string, requestKey: string): string => `${TRIES_AGAIN}${code}:${requestKey}`
 /** The key of the event which says that somebody did not want this action to wait for the morning. */
 export const letOutKey = (requestKey: string): string => `${requestKey}/let_out`
 /** The name of the signal that a run gets when others have read the pages of its file (`recognition/waits.ts`). */

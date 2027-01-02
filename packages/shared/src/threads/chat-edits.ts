@@ -110,6 +110,9 @@ export function deleteChatMessage(
   return { entries: entries.map(entry => (entry.id === entryId ? deleted : entry)), deleted }
 }
 
+/** A reply to a person, and no post about a thread's report or a goal (#2305). */
+const answersPeople = (entry: ProjectChatEntry): boolean => entry.kind === 'coordinator_message' && !entry.aboutThread && !entry.aboutGoal
+
 /**
  * The person's messages the coordinator has not answered: those since it last wrote in the chat
  * (or started a thread), and an older one edited since then. **Retry** on a failed turn sends them
@@ -120,7 +123,7 @@ export function unansweredMessages(entries: readonly ProjectChatEntry[]): Person
   let i = entries.length - 1
   for (; i >= 0; i--) {
     const entry = entries[i]!
-    if (entry.kind === 'coordinator_message' || entry.kind === 'thread_card') break
+    if (entry.kind === 'thread_card' || answersPeople(entry)) break
     if (entry.kind === 'user_message' && !entry.deletedAt) waiting.unshift(entry)
   }
   const answeredAt = entries[i]?.at
@@ -129,6 +132,18 @@ export function unansweredMessages(entries: readonly ProjectChatEntry[]): Person
     .slice(0, i)
     .filter((entry): entry is PersonEntry => entry.kind === 'user_message' && !entry.deletedAt && !!entry.editedAt && entry.editedAt > answeredAt)
   return [...edited, ...waiting]
+}
+
+/**
+ * The line of the chat that offers Retry (THR-09): the newest turn of the coordinator that failed, until something answers what it was for. A post about a
+ * thread is no answer to a person whose message failed (#2305).
+ */
+export function lineToRetry(entries: readonly ProjectChatEntry[]): string | undefined {
+  const at = entries.findLastIndex((entry) => entry.kind === 'event' && entry.event === 'coordinator_failed')
+  const line = entries[at]
+  if (line?.kind !== 'event') return undefined
+  const isAnswered = entries.slice(at + 1).some((entry) => entry.kind === 'thread_card' || (line.replyTo ? answersPeople(entry) : entry.kind === 'coordinator_message'))
+  return isAnswered ? undefined : line.id
 }
 
 /** The system event a deleted message the coordinator read wakes it with. */

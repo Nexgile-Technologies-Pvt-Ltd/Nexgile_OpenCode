@@ -247,6 +247,7 @@ message Run {
   map<string, string> bases = 38;
   optional int64 more_children = 39;
   CameCount came_again = 40;
+  optional string held_at = 41;
 
   message Connection {
     string name = 1;
@@ -386,6 +387,7 @@ message CameCount {
   int64 came = 1;
   int64 read = 2;
   string run = 3;
+  int64 to_read = 4;
 }
 
 message Names {
@@ -880,6 +882,7 @@ message WantedDay {
   bool is_over = 3;
   bool in_talk = 4;
   bool is_last = 5;
+  optional string file = 6;
 }
 
 message GetQuestionRequest {
@@ -1155,6 +1158,7 @@ message CameAgain {
     bool waits = 5;
     DiffersList differs = 6;
     bool has_more = 7;
+    bool only_thanks = 8;
 
     message Differ {
       repeated string path = 1;
@@ -1330,6 +1334,9 @@ message Approval {
   int64 take_back_seconds = 83;
   PutsBack puts_back = 84;
   WantedDay wanted = 85;
+  OtherDay other_day = 86;
+  repeated Phone phones = 87;
+  repeated string also_by = 88;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1600,7 +1607,9 @@ message Approval {
         string kind = 5;
         string id = 6;
         string title = 7;
-        optional string run_id = 8;
+        optional string within = 8;
+        bool is_talk = 9;
+        optional string run_id = 10;
       }
     }
   }
@@ -1700,10 +1709,30 @@ message Approval {
     }
   }
 
+  message OtherDay {
+    repeated string says = 1;
+    repeated Document documents = 2;
+    Of of = 3;
+    optional string asked_on = 4;
+
+    message Document {
+      optional string title = 1;
+      optional string address = 2;
+      optional string from_where = 3 [json_name = "from"];
+      optional string until = 4;
+    }
+
+    message Of {
+      // One of: order, purchase, contract, booking, trip, expense, damage.
+      string kind = 1;
+      optional string day = 2;
+    }
+  }
+
   message Unfinished {
     repeated string path = 1;
     // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters, promised,
-    // for_colleagues.
+    // for_colleagues, known, signed, human.
     string kind = 2;
     string written = 3;
     optional string read = 4;
@@ -1726,6 +1755,21 @@ message Approval {
     }
   }
 
+  message Phone {
+    repeated string path = 1;
+    optional string country = 2;
+    // One of: mobile, landline, costly, satellite.
+    optional string kind = 3;
+    bool is_home = 4;
+    From from_where = 5 [json_name = "from"];
+
+    message From {
+      // One of: system, person, answer, others, package.
+      string by = 1;
+      optional string title = 2;
+    }
+  }
+
   message Danger {
     string id = 1;
     // One of: hurt, gas, fire, shock, could.
@@ -1735,6 +1779,7 @@ message Approval {
     // One of: open, looked_after, done, none.
     optional string state = 5;
     bool may_open = 6;
+    optional string file = 7;
   }
 
   message Moving {
@@ -1766,6 +1811,14 @@ message Approval {
     repeated string path = 1;
     string address = 2;
     repeated string near = 3;
+    Phone phone = 4;
+
+    message Phone {
+      // One of: nowhere, added, other_country, dropped, landline.
+      string is_what = 1 [json_name = "is"];
+      optional string country = 2;
+      optional string read = 3;
+    }
   }
 
   message Earlier {

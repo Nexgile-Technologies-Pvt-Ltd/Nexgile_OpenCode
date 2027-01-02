@@ -8,7 +8,7 @@ import { askedOnComputer, connectionAskedFor, getApproval, getFile, getPersonInA
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { CameAgain, cameAgainFor } from '../runs/came-again.ts'
-import { WantedDay, wantedFor } from '../runs/wanted.ts'
+import { WantedInCase, wantedFor } from '../runs/wanted.ts'
 import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { NotReached, notReachedView } from './not-reached.ts'
@@ -76,7 +76,7 @@ export const QuestionView = z.object({
   /** Something else came for the case of the run since that began, such as a second letter about the same invoice. Null: nothing came, or the question is not open any more. */
   cameAgain: CameAgain.nullable(),
   /** The day by which somebody outside wants something in this matter, as their letter says it. Null: none has set one, or what they want was done since. Only while it is open. */
-  wanted: WantedDay.nullable(),
+  wanted: WantedInCase.nullable(),
   askedAt: Time,
   until: Time,
   endsAt: Time,

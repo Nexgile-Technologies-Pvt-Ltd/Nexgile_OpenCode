@@ -6,8 +6,9 @@ import { pagesOfDocument } from '@nexgile/agent-spec/documents'
 import { isMoved, type MovingWord, readAt, readsOn } from '@nexgile/agent-spec/moved-days'
 import { isMay, type May, shownBefore, type StandsFor } from '@nexgile/agent-spec/shown-before'
 import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
+import { countryIn } from '@nexgile/agent-spec/telephones'
 import type { News } from '../came-again/index.ts'
-import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, ShownBefore } from '../contracts/index.ts'
+import type { ApprovalRequest, AskReason, Json, JsonObject, LetterDanger, OddPhone, PhoneReached, ShownBefore } from '../contracts/index.ts'
 import { fileIdsIn } from '../files/in-input.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 import type { FarAbove, SenderDoubt } from '../store/index.ts'
@@ -44,6 +45,21 @@ export const EFFECT_WORDS: Record<ApprovalRequest['effect'], string> = {
   reversible: 'Can be undone.',
   compensated: 'Cannot be undone. A second action can make up for it.',
   final: 'Cannot be undone.',
+}
+
+const KINDS_OF_PHONE = { mobile: 'a mobile telephone', landline: 'a landline', costly: 'it costs more than an ordinary call', satellite: 'a satellite telephone, which costs more than an ordinary call' } as const satisfies Record<NonNullable<PhoneReached['kind']>, string>
+const placeOfPhone = (country: string | null, kind: PhoneReached['kind']): string => `${country === null ? 'Nobody can tell in which country it is' : countryIn('en', country)}${kind === null ? '' : `, ${KINDS_OF_PHONE[kind]}`}`
+const phoneFrom = (from: PhoneReached['from']): string =>
+  from === undefined ? 'Nobody in the case has said this number' : from.by === 'system' ? `Its number is from ${from.title === undefined ? 'a business system' : `“${line(from.title)}”`}` : from.by === 'package' ? 'Its number stands in the package' : from.by === 'others' ? 'Its number is from what the case began with' : 'A person has said its number'
+function oddPhoneLine(path: string, address: string, near: readonly string[], { is, country, read }: OddPhone): string {
+  const meant = near.length === 0 ? '' : ` Most likely ${near.map((one) => `“${line(one)}”`).join(' or ')} is meant.`
+  const there = `“${line(read ?? '')}”`
+  const place = country === null ? 'nobody can tell which' : countryIn('en', country)
+  const says = {
+    nowhere: '', added: `The agent has read ${there} without a country, and has put one in front by itself (${place}).`, other_country: `The agent has read ${there}, and this belongs to another country (${place}).`,
+    dropped: `It says no country, and by what the agent has read it is not one of here: ${there}.`, landline: `It is a landline (${place}), and nobody reads a text message there.`,
+  }[is]
+  return `Telephone number: ${line(path.slice(1))}, “${line(address)}”. ${says}${is === 'other_country' ? '' : meant}`
 }
 
 /** Why the system itself wants a person to say yes (`ApprovalRequest.asksFirst`). */
@@ -135,7 +151,7 @@ function backLines({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNull
     ...(fields.length > 0 ? [] : [isTheirs ? 'What stands there now was read with the own access of a person, so it is not shown.' : 'What was done is not there any more.']),
     ...(inTurns ? [
       `Another one of ours sets this to something else: ${inTurns.times} times to and fro in the last seven days. The newest first:`,
-      ...inTurns.by.map((one) => `  ${one.at}: the ${one.kind} “${line(one.title)}” (${line(one.package)}) ${one.isSame ? 'to what is asked for here' : 'to something else'}${one.isAgreed ? ', after somebody said yes' : ''}`),
+      ...inTurns.by.map((one) => `  ${one.at}: the ${one.kind} “${line(one.title)}”${one.isTalk ? ' in a conversation' : one.within === undefined ? '' : ` in the workflow “${line(one.within)}”`} (${line(one.package)}) ${one.isSame ? 'to what is asked for here' : 'to something else'}${one.isAgreed ? ', after somebody said yes' : ''}`),
     ] : []),
     ...(saidNo ? [`Somebody was asked about the same at ${saidNo.at} and said no, so that it stays as it is now.`] : []),
   ]
@@ -151,6 +167,7 @@ const UNFINISHED_WORDS: Record<IsUnfinished['kind'], (is: IsUnfinished['is']) =>
   weekday: (is) => (is == null ? 'That day is another day of the week' : `That day is a ${DAYS_OF_THE_WEEK[Number(is) - 1]}`),
   of_another: () => 'It belongs to somebody who does not get this', for_colleagues: () => 'It is for colleagues, and somebody outside gets this',
   language: () => 'In another language than the one of whoever gets it', letters: () => 'In other letters than the rest of the text', promised: () => 'Only somebody who wants something says that this was promised',
+  known: () => 'It asks for something that they have written already', signed: () => 'Signed by a name that stands in nothing that the agent has read', human: () => 'It says that a human being has written it, and an agent has',
 }
 
 function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<ApprovalRequest['promised']>): string[] {
@@ -160,6 +177,15 @@ function promisedLines({ sentences, more, isTheirs, amounts }: NonNullable<Appro
     ...(more > 0 ? [`  ${more} more such sentences`] : []),
     ...(isTheirs ? [`Said to be promised by this company: it was read with the access of a person, so what was written is not shown`] : []),
     ...amounts.map((one) => `  No system, no rule and no colleague has said ${size(one)} in this case`),
+  ]
+}
+
+/** What it takes from documents that hold on other days than the one that its case is of. */
+function otherDayLines({ says, documents, of, day }: NonNullable<ApprovalRequest['otherDay']>): string[] {
+  const whose = of === null ? `Nobody has said of which day this case is, and it was asked on ${day}` : of.day === null ? `The day of the ${of.kind} was read with the access of a person, so it is not shown` : `The ${of.kind} is of ${of.day}`
+  return [
+    `${whose}. ${says.length === 0 ? 'What was decided rests' : `${says.map((one) => `“${line(one)}”`).join(', ')} ${says.length === 1 ? 'rests' : 'rest'}`} on what holds on other days:`,
+    ...documents.map(({ title, address, from, until }) => `  ${title === null ? 'A document that was read with the access of a person' : `“${line(title)}”${address === null ? '' : ` (${line(address)})`}`}: ${from === null ? `until ${until}` : until === null ? `from ${from} on` : `from ${from} to ${until}`}`),
   ]
 }
 
@@ -238,8 +264,9 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   if (request.promised) lines.push(...promisedLines(request.promised))
+  if (request.otherDay) lines.push(...otherDayLines(request.otherDay))
   for (const { kind, path, written, read, is, inField } of request.unfinished ?? []) {
-    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : `The agent has read “${line(read)}”`}: ${line(written)}`)
+    lines.push(`${kind === 'sum' || kind === 'weekday' ? 'Worked out wrongly' : kind === 'promised' ? 'Confirms a promise' : kind === 'known' ? 'Asks for what they have written' : kind === 'signed' || kind === 'human' ? 'Who has written it' : 'Not finished'}: ${line(path.slice(1))}. ${read === undefined ? UNFINISHED_WORDS[kind](is) : kind === 'of_another' ? `It belongs to ${line(read)}, who does not get this` : kind === 'signed' ? `Signed by whoever gets it: it begins with “${line(read)}”` : kind === 'for_colleagues' ? `It is for colleagues: ${inField ? `read in the field “${line(read)}”` : `beside it stood “${line(read)}”`}` : `The agent has read “${line(read)}”`}: ${line(written)}`)
   }
   if (request.papers && (request.papers.isMixed || request.papers.parts.length === 1)) {
     const { file, documents, isMixed, parts } = request.papers
@@ -247,7 +274,8 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   }
   if (request.moving && goesOut) lines.push(...movedLines(request.moving, goesOut))
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
-  for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
+  for (const { path, address, near, phone } of request.unread ?? []) lines.push(phone && phone.is !== 'nowhere' ? oddPhoneLine(path, address, near, phone) : `Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)
+  for (const { path, country, kind, isHome, from } of request.phones ?? []) lines.push(`Telephone: ${line(path.slice(1))}. ${placeOfPhone(country, kind)}${isHome ? ', because the number says no country' : ''}. ${phoneFrom(from)}`)
   for (const { what } of request.danger ?? []) lines.push(`A letter behind it may say: ${what.map((one) => DANGER_WORDS[one]).join(', ')}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)

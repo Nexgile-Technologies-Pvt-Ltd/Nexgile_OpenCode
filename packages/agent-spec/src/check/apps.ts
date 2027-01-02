@@ -3,12 +3,12 @@
  * start and such a version, whether what goes in and what comes out fits, and whether a read really changes nothing. This package knows no system by
  * itself. Whoever checks hands in the catalogue, and without it no ready connection is known, so nothing slips through unchecked.
  */
-import { appOf, inputFrom, ownIn, sharedFields, startOf, valuesFor, withOwn, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
+import { appOf, inputFrom, OF_A_MAIL, ownIn, sharedFields, startOf, valuesFor, withOwn, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
 import { checkValue, INSIDE_CALL, typeOfData } from '../expr/index.ts'
 import type { ExprProblem } from '../expr/index.ts'
 import { closest } from '../expr/problem.ts'
 import type { PackageExprProblem, PlacePath } from '../places/index.ts'
-import { filePath, isAppCall, type Action, type AppCall, type AppTrigger, type DataSchema, type ObjectData, type Read, type Workflow } from '../schema/index.ts'
+import { filePath, isAppCall, type Action, type AppCall, type AppTrigger, type DataSchema, type ObjectData, type Read, type Trigger, type Workflow } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -212,8 +212,23 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
     }
   }
 
+  /** A limit for each sender counts nothing when nobody knows who that is. */
+  function countsSenders(file: string, at: PlacePath, trigger: Trigger): void {
+    if (trigger.kind === 'manual' || trigger.kind === 'schedule' || trigger.from !== undefined || trigger.limit?.per_sender === undefined) return
+    if (trigger.kind === 'app') {
+      const connection = known.connection(trigger.connection)
+      const facts = connection?.kind === 'app' ? startOf(appOf(known.apps, connection.app), trigger) : undefined
+      // what is wrong with the connection or with the start is said there
+      if (!facts || OF_A_MAIL.every((name) => Object.hasOwn(facts.output.properties, name))) return
+    }
+    say(file, [...at, 'limit', 'per_sender'], 'wrong_value', 'Nothing says who the sender is, so this limit would count nothing. Write "from" beside "limit", with the field of the input that says it, such as from: "${input.email}".')
+  }
+
   for (const [id, workflow] of Object.entries(pkg.workflows)) {
-    for (const [index, trigger] of workflow.triggers.entries()) if (trigger.kind === 'app') begins(filePath('workflows', id), ['triggers', index], trigger, workflow)
+    for (const [index, trigger] of workflow.triggers.entries()) {
+      if (trigger.kind === 'app') begins(filePath('workflows', id), ['triggers', index], trigger, workflow)
+      countsSenders(filePath('workflows', id), ['triggers', index], trigger)
+    }
   }
   for (const [id, read] of Object.entries(pkg.reads)) entry(filePath('reads', id), read, false)
   for (const [id, action] of Object.entries(pkg.actions)) entry(filePath('actions', id), action, true)

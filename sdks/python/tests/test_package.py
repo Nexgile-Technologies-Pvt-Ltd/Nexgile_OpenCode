@@ -957,7 +957,9 @@ def test_what_cannot_be_a_judge_is_said() -> None:
 
 
 def test_a_check_says_what_happens_when_somebody_has_changed_it_since() -> None:
-    since = lambda **more: check(a_read(), "true", **more).value.get("changed_since")  # noqa: E731
+    def since(**more: Any) -> object:
+        return check(a_read(), "true", **more).value.get("changed_since")
+
     assert since() is None
     assert since(changed_since="ask") == {"then": "ask"}
     assert since(changed_since="do_it", because="The stock changes all day.") == {"then": "do_it", "reason": "The stock changes all day."}
@@ -1049,6 +1051,12 @@ def test_conditions_and_formulas_have_the_bare_names_of_the_columns() -> None:
     formulas: list[tuple[Any, str]] = [
         (lambda c: c.average(expr.days_between(c.row.ordered, c.row.shipped)), "average(days_between(ordered, shipped))"),
         (lambda c: c.max(c.row.net) - c.min(c.row.net, c.row.state == "open"), 'max(net) - min(net, state == "open")'),
+        (lambda c: c.sum(expr.working_days_between(c.row.ordered, c.row.shipped)), "sum(working_days_between(ordered, shipped))"),
+        # where the map has more than one kind of working days, a number names the word
+        (
+            lambda c: c.sum(expr.working_days_between(c.row.ordered, c.row.shipped, "Shop day")),
+            'sum(working_days_between(ordered, shipped, "Shop day"))',
+        ),
         (lambda c: c.count_different(c.row.state) + c.count(), "count_different(state) + count()"),
         ("sum(net)", "sum(net)"),
     ]

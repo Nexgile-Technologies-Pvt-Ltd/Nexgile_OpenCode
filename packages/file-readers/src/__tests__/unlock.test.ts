@@ -5,9 +5,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { kindOfBytes, TYPES } from '@nexgile/agent-spec/file-kinds'
 import { deflateSync, unzipSync, zipSync } from 'fflate'
-import { crcOf, filesOfArchive } from '../archive.ts'
+import { filesOfArchive } from '../archive.ts'
 import { insidePdf } from '../pdf-attached.ts'
 import { openFile } from '../read-file.ts'
+import { crcOf } from '../sum-of-32.ts'
 import { type Unlocked, unlocked } from '../unlock.ts'
 
 /** A program of its own opens each file, and the keys of Office files take long on purpose. */

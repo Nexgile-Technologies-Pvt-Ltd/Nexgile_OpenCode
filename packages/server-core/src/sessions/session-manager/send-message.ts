@@ -86,6 +86,7 @@ import { printedAnswerNote } from './printed-answer'
 import { beginTurnShell } from './shell-env'
 import { sourceTurnOf, turnSignInsNote } from './own-sign-ins'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
+import { showError, showWarning } from './turn-errors'
 import { actsForOf, noteMessagePersons } from './turn-persons'
 import { FAR_SESSION_TAKES_NOTHING } from './far-sessions'
 
@@ -213,7 +214,7 @@ export function admitMessage(
         sessionLog.error(`Admitted message failed for session ${sessionId}: ${errorMessage}`)
         const managed = this.sessions.get(sessionId)
         if (!managed) return
-        this.sendEvent({ type: 'error', sessionId, error: errorMessage }, managed.workspace.id)
+        showError.call(this, managed, errorMessage)
         if (admitted.outcome === 'started' && managed.isProcessing && managed.processingGeneration === admitted.generation) {
           this.onProcessingStopped(sessionId, 'error')
         }
@@ -996,12 +997,7 @@ export async function sendAdmittedMessage(
     if (modelInputAttachments.omittedImages.length > 0) {
       const omittedNames = modelInputAttachments.omittedImages.map(a => a.name).join(', ')
       sessionLog.info(`Omitting ${modelInputAttachments.omittedImages.length} image attachment(s) from model input for ${messageBackendContext.resolvedModel}: ${omittedNames}`)
-      this.sendEvent({
-        type: 'info',
-        sessionId,
-        message: `Image attachment${modelInputAttachments.omittedImages.length === 1 ? '' : 's'} not sent because image input is disabled for ${messageBackendContext.resolvedModel}.`,
-        level: 'warning',
-      }, managed.workspace.id)
+      showWarning.call(this, managed, `Image attachment${modelInputAttachments.omittedImages.length === 1 ? '' : 's'} not sent because image input is disabled for ${messageBackendContext.resolvedModel}.`)
     }
 
     const { thinkingOverride, suggestionHint } = preTurnDecisions ? await preTurnDecisions : { thinkingOverride: null, suggestionHint: null }
@@ -1301,11 +1297,7 @@ export async function sendAdmittedMessage(
       sendSpan.mark('chat.error')
       sendSpan.setMetadata('error', error instanceof Error ? error.message : String(error))
       sendSpan.end()
-      this.sendEvent({
-        type: 'error',
-        sessionId,
-        error: error instanceof Error ? error.message : 'Unknown error'
-      }, managed.workspace.id)
+      showError.call(this, managed, error instanceof Error ? error.message : 'Unknown error')
       // Handle error via centralized handler
       this.onProcessingStopped(sessionId, 'error')
     }

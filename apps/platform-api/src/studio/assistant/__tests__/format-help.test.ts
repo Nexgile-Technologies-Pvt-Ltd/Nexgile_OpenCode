@@ -83,14 +83,27 @@ test('a step that encrypts and signs stands apart, with who reads what was decry
 })
 
 test('a question to a person stands apart, and each field of its email once for both languages (STP-3)', () => {
-  const [steps, asking, actions] = (['steps', 'asking', 'actions'] as const).map(formatHelp) as [string, string, string]
+  const [steps, asking, approvals] = (['steps', 'asking', 'approvals'] as const).map(formatHelp) as [string, string, string]
   expect(asking).toStartWith('**`kind: ask`**\n')
   for (const words of ['**`kind: ask`**', '| `outside.people` |', '| `mail.texts.en.subject` |', '### The form of a question', '**`kind: choice`**']) expect([words, asking.includes(words), steps.includes(words)]).toEqual([words, true, false])
-  for (const text of [asking, actions]) {
+  for (const text of [asking, approvals]) {
     expect(text).toMatch(/^\| `(approval\.)?mail\.texts\.de` .* In German, with the same fields as in English\. \|$/m)
     expect(text).toMatch(/texts\.en\.text` /)
     expect(text).not.toContain('texts.de.')
   }
+})
+
+test('how much newer documents count more, and on which day they have to hold, stands with the documents and not with the calls', () => {
+  const [documents, calls] = [formatHelp('documents'), formatHelp('calls')]
+  for (const field of ['age.counts', 'age.field', 'holds_on']) expect([field, documents.includes(`| \`${field}\` |`), calls.includes(`| \`${field}\` |`)]).toEqual([field, true, false])
+  expect(calls).toContain('| `age` |')
+})
+
+test('an action and its approval are two parts, and the action names only the field', () => {
+  const [actions, approvals] = [formatHelp('actions'), formatHelp('approvals')]
+  for (const field of ['stand_in', 'never_by', 'in_parts.same', 'as_before.for', 'outside.enough']) expect([field, approvals.includes(`| \`${field}\` |`), actions.includes(`| \`${field}\` |`)]).toEqual([field, true, false])
+  for (const field of ['key_sent_as', 'changed_since.then', 'limit']) expect([field, actions.includes(`| \`${field}\` |`), approvals.includes(`| \`${field}\` |`)]).toEqual([field, true, false])
+  expect(actions).toContain('| `approval` |')
 })
 
 test('what the texts of a package may hold stands apart, and the head names only the field (GRD-5)', () => {

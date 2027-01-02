@@ -7,6 +7,7 @@ import { pdfFile } from '@nexgile/agent-runtime/testing'
 import { allOf } from '@nexgile/agent-runtime/own-process'
 import { zipFile } from '@nexgile/file-readers/testing/archive-file'
 import { filledPdf } from '@nexgile/file-readers/testing/filled-pdf'
+import { emlFile, savedByOutlook } from '@nexgile/file-readers/testing/message-file'
 import type { PieceKind } from '@nexgile/text-recognition/pieces/piece'
 import { testPageWithEverything } from '@nexgile/text-recognition/pieces/test-pages/pages'
 import { showDots } from '@nexgile/text-recognition'
@@ -25,6 +26,8 @@ export interface FileOfCase {
   zip?: Array<{ name: string; base64: string; hasPassword?: boolean }>
   /** A tender of one page as a PDF with these files attached to it. */
   attached?: Array<{ name: string; base64: string }>
+  /** An email with this page; with the name of a `.msg` as Outlook saves it. Each picture stands in it where the page says `cid:` and its name. */
+  email?: { subject: string; html: string; pictures: Array<{ name: string; base64: string }> }
   /** Three pages as a PDF: the second is the picture of a delivery note with one thing of every kind on it (`testPageWithEverything`). */
   isDrawn?: true
   /** A PDF file with these lines on its pages. */
@@ -54,6 +57,11 @@ export async function deliveryNote(): Promise<Uint8Array> {
   const { bytes } = await showDots({ width, height, data, channels: 3 }, { mostSide: height, as: 'jpeg' })
   return pdfFile([{ lines: ['Dear all,', 'the note of the driver is on the next page.'] }, { photo: { jpeg: bytes, width, height } }, { lines: ['Page 3 of 3'] }])
 }
+
+const emailWith = ({ subject, html, pictures }: NonNullable<FileOfCase['email']>, make = emlFile): Uint8Array => make({
+  subject, html, from: ['Mia Example', 'mia@northwind.test'], date: '2027-01-02T08:12:00Z',
+  attachments: pictures.map(({ name, base64 }) => ({ name, type: name.endsWith('.png') ? 'image/png' : 'image/jpeg', bytes: Buffer.from(base64, 'base64'), inline: name })),
+})
 
 /** As a scanner writes it: each page is a picture, here always the same delivery note. */
 export async function longScan(pages: number): Promise<Uint8Array> {
@@ -105,8 +113,8 @@ export async function filesOfCase(program: Program, { area, caseKey, files, give
   const { caseId } = await scopeOf(program, run, area)
   const ids: string[] = []
   const names = new Map<string, string>()
-  for (const [index, { name, base64, zip, attached, isDrawn, lines, booked = [], pages, everything = {}, read }] of files.entries()) {
-    const bytes = isDrawn ? await deliveryNote() : lines ? pdfFile(lines.map((page) => ({ lines: page }))) : attached ? filledPdf([{ words: [[72, 760, 'Tender for a bridge']] }], attached.map(({ base64, ...file }) => ({ ...file, content: Buffer.from(base64, 'base64') }))) : zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
+  for (const [index, { name, base64, zip, attached, email, isDrawn, lines, booked = [], pages, everything = {}, read }] of files.entries()) {
+    const bytes = isDrawn ? await deliveryNote() : email ? emailWith(email, name.endsWith('.msg') ? savedByOutlook : emlFile) : lines ? pdfFile(lines.map((page) => ({ lines: page }))) : attached ? filledPdf([{ words: [[72, 760, 'Tender for a bridge']] }], attached.map(({ base64, ...file }) => ({ ...file, content: Buffer.from(base64, 'base64') }))) : zip ? zipFile(zip.map(({ base64, ...file }) => ({ ...file, bytes: Buffer.from(base64, 'base64') }))) : base64 === undefined ? await photo() : Buffer.from(base64, 'base64')
     const file = await handIn(program, name, bytes, { id: startedBy.id, headers: {} }, true, area)
     await program.runtime.store.inArea(area, (tx) => giveFilesToRun(tx, [{ id: file.id, field: `papers.${index + 1}` }], { runId: run, caseId }), 'test')
     ids.push(file.id)

@@ -47,7 +47,7 @@ What is left stands under **Nobody has it**, the nearest day in front. You say o
 
 ## What a letter wants by a day
 
-The same program reads what comes in: the letter, mail or form with which a run begins, a second one that joins its case, what an action reads from a mailbox or a ticket, and what somebody writes in a conversation. It looks for a sentence in which **whoever wrote it wants something from your company by a day**, in the same eight languages.
+The same program reads what comes in: the letter, mail or form with which a run begins, a second one that joins its case, what an action reads from a mailbox or a ticket, what somebody writes in a conversation, and [a letter that is attached](letters-in-files.md), when an agent reads it. It looks for a sentence in which **whoever wrote it wants something from your company by a day**, in the same eight languages.
 
 | Kind | Such as |
 | --- | --- |
@@ -94,7 +94,7 @@ A letter that is read again, or that comes once more to another case of the same
 - **How long:** what somebody has decided goes after 100 days, what was done 30 days after its day, and what nobody ever looked at 400 days after its day. What says that another system does it stays until somebody takes it back.
 - **[The record](record.md)** has each decision, with the kind and the day and without the sentence: `promise.kept`, `promise.none`, `promise.elsewhere`, `promise.opened`.
 
-**Not looked at:** runs that are [tests](tests.md), [automatic mails](old-mails.md), what stands in an attached file, also in a PDF of a lawyer, letters to more than 20 people at once, drafts and internal notes that a colleague reads first, and templates that another system fills in. What a colleague promises on the telephone, or in a system outside of this Runtime, is not seen either, and neither is what they do there.
+**Not looked at:** runs that are [tests](tests.md), [automatic mails](old-mails.md), attached files that are [no letter, or that no agent reads](letters-in-files.md), letters to more than 20 people at once, drafts and internal notes that a colleague reads first, and templates that another system fills in. What a colleague promises on the telephone, or in a system outside of this Runtime, is not seen either, and neither is what they do there.
 
 ## For programs
 

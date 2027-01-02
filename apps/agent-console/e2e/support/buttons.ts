@@ -65,6 +65,19 @@ export interface PressedButton {
 /** Somebody outside of whom one has to say yes, and more people can be asked. */
 const SEVERAL = { enough: 'one' }
 
+/** One sender has begun three runs at a start that lets in one of each within an hour, and an operator decides about the other two. */
+async function manyOfOne(bench: Bench, context: BrowserContext, label: string, question: string, now: string): Promise<Opened> {
+  const email = `${unique('camera')}@warehouse.test`
+  const triggers = '- { id: from-shop, kind: api, title: From the shop, from: "${input.email}", limit: { per_sender: 1 } }'
+  await bench.tell('starts', { area: AREA, triggers, more: '    email: { type: string, maxLength: 200 }\n', senders: [email, email, email] })
+  const { page, get } = await at(bench, context, AREA, 'starts/systems', ['operator'])
+  const held = async (): Promise<Array<{ runId: string }>> => (await get('starts')).starts.flatMap((one: { held: Array<{ runId: string }> }) => one.held)
+  const mine = (await held()).at(-1)!.runId
+  const line = main(page).getByRole('listitem').filter({ has: page.locator(`a[href$="/runs/${mine}"]`) }).last()
+  const form = await inDialog(page, line.getByRole('button', { name: label }), question, now)
+  return { page, ...form, shows: isGone(() => line), count: async () => ((await held()).some(({ runId }) => runId === mine) ? 0 : 1) }
+}
+
 /** The page of somebody outside the company, in the browser of a phone that has never been in the Console. `isOpen`: the code is typed. */
 async function stranger(bench: Bench, context: BrowserContext, { isOpen = false, area = AREA, ...more }: { isOpen?: boolean; area?: string; about?: string; rule?: object } = {}) {
   const email = `${unique('jonas')}@weber.test`
@@ -1999,6 +2012,21 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, button: () => bar.getByRole('button', { name: 'Do not wait' }), shows: () => expect(bar).toHaveCount(0), count: async () => ((await view()).state === 'given' ? 1 : 0) }
     },
   },
+  'one no that puts several things right': {
+    route: 'approvals.decide',
+    hears: /^You said no to “Book the refund: EUR 800\.00”\.|^Your answer arrived\./,
+    async open(bench, context) {
+      const { page, view, button } = await approval(bench, context, {
+        agent: 'desk', input: { to: 'ana@hill.test', day: '2027-04-03' }, unread: [{ path: '/to', address: 'ana@hill.test', near: ['anna@hill.test'] }],
+        twoWays: [{ kind: 'day', path: '/day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' }],
+      })
+      await button('No, and put it right').click()
+      await page.getByLabel('What “03/04/2027” means').selectOption({ index: 1 })
+      const written = (): Locator => page.getByLabel('What else is wrong (if anything)')
+      await written().fill('Write it in English.')
+      return { page, written, words: 'Write it in English.', button: () => button('Say no, and give it this'), shows: says(page, /^You said no to “Book the refund|^Your answer arrived\./), count: async () => (await view()).decisions.length }
+    },
+  },
   'a yes for a later time': {
     route: 'approvals.decide',
     hears: /^You said yes to “Write a post on X”\. It goes out on |^Your answer arrived\./,
@@ -2496,6 +2524,16 @@ export const BUTTONS: Record<string, PressedButton> = {
       await settled(page)
       return { page, written, words: order, button: () => page.getByRole('button', { name: 'Start the run' }), shows: async () => expect(page.getByRole('heading', { level: 1, name: order }).or(page.getByText('This case has a run already'))).toBeVisible(), count: async () => (await get(`runs?search=${order}`)).runs.length }
     },
+  },
+  'the many runs of one sender go on': {
+    route: 'starts.sender_goes_on',
+    hears: /^They go on\./,
+    open: async (bench, context) => manyOfOne(bench, context, 'Let them go on', 'Why may they go on?', 'Let all of them go on'),
+  },
+  'the many runs of one sender are canceled': {
+    route: 'starts.sender_cancel',
+    hears: /^They are canceled\./,
+    open: async (bench, context) => manyOfOne(bench, context, 'Cancel them all', 'Why are they canceled?', 'Cancel all of them'),
   },
   'a stop': {
     route: 'stops.set',

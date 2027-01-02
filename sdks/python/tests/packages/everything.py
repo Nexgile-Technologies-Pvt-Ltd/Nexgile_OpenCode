@@ -514,10 +514,13 @@ count_again = script(
     case_class="official-sensitive",
     triggers=[
         start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
-        start.api("by-program", title="By a program", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, at_once=1, in_a_row=50),
+        start.api(
+            "by-program", title="By a program", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, from_=lambda c: c.input.orderId, at_once=1,
+            in_a_row=50, per_sender=40,
+        ),
         start.event(
-            "by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, at_once=1, in_a_row=30,
-            try_again=start.try_again(2),
+            "by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, about=lambda c: c.input.orderId, from_=lambda c: c.input.orderId, at_once=1,
+            in_a_row=30, per_sender=20, thanks="nothing", try_again=start.try_again(2),
         ),
         start.schedule(
             "at-night", "30 2 * * *", title="At night", time_zone="UTC", when_missed="once", input={"orderId": "all"}, case_key=lambda c: c.run.id, at_once=1,

@@ -44,6 +44,8 @@ export interface GroupQuestion {
   /** As in `askBase`. */
   marks?: readonly string[]
   isForDecision?: boolean
+  /** As in `askBase`. */
+  on?: string | null
   isTry?: boolean
   forRelease?: string
   /** So long all of it may take. */
@@ -93,15 +95,16 @@ export interface GroupParts extends AskParts {
   slowerByMs?: number
 }
 
-export async function askGroup(parts: GroupParts, { areaId, bases, choosing, question, day, timeZone, by, age, where, marks, isForDecision = false, isTry = false, forRelease, withinMs, signal, ...own }: GroupQuestion): Promise<GroupAnswer> {
+export async function askGroup(parts: GroupParts, { areaId, bases, choosing, question, day, timeZone, by, age, where, marks, isForDecision = false, on = null, isTry = false, forRelease, withinMs, signal, ...own }: GroupQuestion): Promise<GroupAnswer> {
   const begun = performance.now()
   const ends = withinMs === undefined ? null : begun + withinMs
+  const isWide = isForDecision || on !== null
   const chosen = await parts.chooser.choose({ areaId, question, bases, choosing, day, ...(forRelease !== undefined && { forRelease }), ...(signal && { signal }) })
   const toAsk = chosen.asked.map(({ base }) => bases.find(({ id }) => id === base)!)
 
   const one = ({ id, version, settings, reader }: BaseToAsk, over: AbortSignal): Promise<BaseAnswer> =>
     askBase(parts, {
-      areaId, base: id, version, settings, reader, question, day, timeZone, isForDecision, isTry, isOneOfMany: true, limit: isForDecision ? OF_EACH_FOR_A_DECISION : OF_EACH, signal: over,
+      areaId, base: id, version, settings, reader, question, day, timeZone, isForDecision, on, isTry, isOneOfMany: true, limit: isWide ? OF_EACH_FOR_A_DECISION : OF_EACH, signal: over,
       ...(by !== undefined && { by }), ...(age && { age }), ...(where && { where }), ...(marks && { marks }), ...(forRelease !== undefined && { forRelease }), ...(ends !== null && { withinMs: Math.max(1, ends - performance.now()) }),
     })
   const asked = await together(parts.clock, toAsk, one, parts.slowerByMs ?? SLOWER_BY_MS, signal)
@@ -123,9 +126,9 @@ export async function askGroup(parts: GroupParts, { areaId, bases, choosing, que
   }
   // each part by the settings of its base, unless the read has said it for all of them. Where the age does not count, a part counts in full
   if (joined.some(({ aged }) => aged)) joined = byAge(joined, ({ aged }) => aged ?? null)
-  // for a decision nothing makes room for something else: two rules that sound the same can differ in the one number that counts
-  const once = !isForDecision && answers.length > 0 && answers.every(({ base }) => settingsOf.get(base)!.alike === 'once')
-  const { shown, alike } = isForDecision ? { shown: joined, alike: [] } : once ? withoutTwins(joined, answers, limit) : { shown: joined.slice(0, limit), alike: [] }
+  // for a decision and for one day nothing makes room for something else: two rules that sound the same can differ in the one number that counts
+  const once = !isWide && answers.length > 0 && answers.every(({ base }) => settingsOf.get(base)!.alike === 'once')
+  const { shown, alike } = isWide ? { shown: joined, alike: [] } : once ? withoutTwins(joined, answers, limit) : { shown: joined.slice(0, limit), alike: [] }
   return {
     chosen, asked, parts: shown, alike, found: joined.length, more: joined.length > shown.length || answers.some(({ answer }) => answer.more), limit, sortedBy, notSorted, ms: performance.now() - begun,
     // the bases have the vector from whoever chose them, and wait for it at the same time when nobody did

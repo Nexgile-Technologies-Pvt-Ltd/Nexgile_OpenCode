@@ -325,6 +325,8 @@ export const SearchAgeSchema = z
   })
 export type SearchAge = z.infer<typeof SearchAgeSchema>
 
+const isDay = (text: string): boolean => z.iso.date().safeParse(text.trim()).success
+
 export const SearchReadCallSchema = z.strictObject({
   search: TemplateSchema.describe('What is searched: "${input.question}".'),
   by: z
@@ -333,6 +335,7 @@ export const SearchReadCallSchema = z.strictObject({
     .optional(),
   where: z.array(DocumentConditionSchema).min(1).max(PACKAGE_LIMITS.conditions).describe('Only for a connection of the kind "knowledge": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them.').optional(),
   age: SearchAgeSchema.describe('Only for a connection of the kind "knowledge": how much newer documents count more in this search. Left out, the settings of the knowledge base say it.').optional(),
+  holds_on: TemplateSchema.describe('Only for documents, and not for the web: the day on which they have to hold, such as the day of the order: "${input.day}". Documents that say that they do not hold on that day are left out, and for a decision what its owner has approved for that day counts. Empty, or left out by whoever asks: every document is found, and for a decision what holds today.').optional(),
   limit: z.int().min(1).max(100).describe('The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it.').optional(),
   things: z
     .array(IdSchema)
@@ -351,8 +354,10 @@ export const SearchReadCallSchema = z.strictObject({
   about: TemplateSchema.describe('Only beside "things": the number or the name of one of them: "${input.customer}". Then only its documents are searched. Empty, or left out by whoever asks: all of them.').optional(),
   finds: z.enum(WEB_FINDS).describe('Only for the web: what is looked for. "pages", when nothing is written. Not every search finds "news", "pictures" and "videos".').optional(),
   ...WEB_SEARCH_FIELDS,
-}).superRefine(({ things, across, about }, ctx) => {
+}).superRefine(({ things, across, about, holds_on }, ctx) => {
   if (things !== undefined && across === undefined) ctx.addIssue({ code: 'custom', message: 'Name in "across" the connection in which the leading part of each of these things lies. It says whether a record is there, and who may see it.', path: ['things'] })
+  // a fixed one is a mistake mostly, and never one in words
+  if (holds_on !== undefined && !holds_on.includes('${') && !isDay(holds_on)) ctx.addIssue({ code: 'custom', message: 'Write a field of the input that holds the day, such as "${input.day}", or a day in quotes such as "2026-12-28".', path: ['holds_on'] })
   for (const [name, value] of Object.entries({ across, about })) if (value !== undefined && things === undefined) ctx.addIssue({ code: 'custom', message: `"${name}" stands only beside "things", the things of the business map that the documents are about.`, path: [name] })
 })
 

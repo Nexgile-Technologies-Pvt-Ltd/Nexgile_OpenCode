@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { isByAge, isOfSomeTime, isOneAtTimes, looksInAllDays, twoAtOnce, timeLeftOut } from '../its-time.ts'
+import { isByAge, isOfSomeTime, isOneAtTimes, looksInAllDays, twoAtOnce, timeLeftOut, withoutWhichOfThem } from '../its-time.ts'
 
 const TWO = "SELECT region, turnover FILTER (WHERE during('2026-12')) AS december, complaints, december / complaints AS each, 100 * (december - complaints) FROM customer GROUP BY region"
 
@@ -105,4 +105,21 @@ test('a time of the question that the query never names is found, and no age, no
     ['How many claims did we get?', undefined], ['How many claims did we get in 2026?', "SELECT claims FROM claim WHERE during('2026')"], ['How many claims did we get in 2026?', "SELECT count(*) FROM claim WHERE written_at >= '2026-01-01'"],
     ['How many parcels left us more than 30 days ago and have not arrived?', 'SELECT lost_parcels FROM parcel'], ['How much is overdue on 31 December 2026?', 'SELECT overdue FROM invoice'], ['What did the project of 2026 cost?', "SELECT cost FROM project WHERE name = 'Vision 2026'"],
   ] as const) expect([question, left(question, query)]).toEqual([question, null])
+})
+
+describe('"the invoices of the third quarter that are paid" has the time of the invoices (#2558)', () => {
+  test.each([
+    ['How many days did customers take on average to pay the invoices of the third quarter of 2026 that are paid?', 'How many days did customers take on average to pay the invoices of the third quarter of 2026'],
+    ['Orders of December that were shipped', 'Orders of December'], ['Orders from last month which were shipped, by region', 'Orders from last month'],
+    ['Aufträge vom Dezember 2026, die versendet wurden', 'Aufträge vom Dezember 2026'], ['Die Rechnungen des dritten Quartals 2026, die bezahlt sind', 'Die Rechnungen des dritten Quartals 2026'],
+    ['Les factures du troisième trimestre 2026 qui sont payées', 'Les factures du troisième trimestre 2026'], ["Les factures d'octobre 2026 qui sont payées", "Les factures d'octobre 2026"],
+    ['Las facturas de 2026 que están pagadas', 'Las facturas de 2026'], ['Le fatture di ottobre 2026 che sono pagate', 'Le fatture di ottobre 2026'],
+  ])('%s', (question, without) => { expect(withoutWhichOfThem(question)).toBe(without) })
+  test('the whole question where the time can be that of the other day', () => {
+    for (const question of [
+      'How many jobs were finished in December 2026?', 'How many invoices were paid in the third quarter of 2026?', 'Invoices in May 2026 that were paid', 'How many of our orders were shipped in December 2026?',
+      'How many invoices of customers were paid in May 2026 that we had sent?', 'Invoices of 2025 that were paid in 2026', 'Invoices of May that were paid in June', 'Which invoices that are paid are of 2026?', 'How many invoices of 2026 are paid?', 'Who often paid in 2026 that much?',
+      'Wie viele Rechnungen wurden im Mai 2026 bezahlt?', 'Umsatz 2026', 'Which customers?', '',
+    ]) expect(withoutWhichOfThem(question)).toBe(question)
+  })
 })

@@ -8,14 +8,15 @@ import { useEffect, useId, useState } from 'react'
 import type { Answer, CallInput } from '../../api/client.ts'
 import { COMES_OF_IT } from '../../inbox/comes-of-it.ts'
 import { FAR_ABOVE } from '../../inbox/far-above.ts'
+import { PHONES_REACHED } from '../../inbox/phones-reached.ts'
 import { pace, TOO_FAST } from '../../inbox/pace.ts'
 import { MORE_TO_KNOW } from '../../inbox/more-to-know.ts'
 import { standsOut, useReadFirst } from '../../inbox/read-first.ts'
 import { SAY_NO } from '../../inbox/say-no.ts'
 import type { ComesOfItProps } from '../../inbox/pages/ComesOfIt.tsx'
 import type { FarAboveProps } from '../../inbox/pages/FarAbove.tsx'
+import type { PhonesReachedProps } from '../../inbox/pages/PhonesReached.tsx'
 import { AddedUp } from '../../inbox/pages/AddedUp.tsx'
-import { Elsewhere } from '../../inbox/pages/Elsewhere.tsx'
 import { WhoNot } from '../../inbox/pages/WhoNot.tsx'
 import { GoesOut } from '../../inbox/pages/GoesOut.tsx'
 import { HowReal } from '../../inbox/pages/HowReal.tsx'
@@ -91,6 +92,7 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
     <>
       <div className="text-label">
         <Values value={view.input} fields={view.inputFields} times={times} behind={<RuledRow name={t('chat.card.undo')}><Undo effect={view.effect} /></RuledRow>} />
+        {view.phones.length > 0 && <OpenPage<PhonesReachedProps> page={PHONES_REACHED} view={view} />}
       </div>
       {view.shows && <div className="text-label"><OpenPage<ComesOfItProps> page={COMES_OF_IT} area={place.area.id} view={view} times={times} onShown={first.onText} /></div>}
       {view.state === 'open' && standsOut(view) && <OpenPage<FarAboveProps> page={FAR_ABOVE} area={place.area.id} view={view} times={times} onShown={first.onFar} />}
@@ -98,7 +100,6 @@ function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { de
       {view.takesBack && <p className="text-label">{t('inbox.what.takesBack')}</p>}
       {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
       <AddedUp view={view} times={times} />
-      <Elsewhere view={view} times={times} />
       <WhoNot view={view} />
       {view.state === 'open' && (view.goesAt !== null || view.countsAt !== null) ? (
         <Later place={place} asked={asked} view={view} times={times} />

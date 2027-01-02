@@ -61,7 +61,7 @@ test('the card in a conversation says it too', async ({ bench, context }) => {
   // a made-up refund has no address, so the answer about this request has it from here
   await context.route(/\/approvals\/[^/]+$/, async (route) => {
     const response = await route.fetch()
-    await route.fulfill({ response, json: { ...(await response.json()), unread: [{ ...WRONG, path: ['to', '1'] }] } })
+    await route.fulfill({ response, json: { ...(await response.json()), unread: [{ ...WRONG, path: ['to', '1'], phone: null }] } })
   })
   const number = invoice()
   const { page, card } = await talking(bench, context, `Please pay 48.09 back for ${number}.`, { invoices: { [number]: '48.09' } })

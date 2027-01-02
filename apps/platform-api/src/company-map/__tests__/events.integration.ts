@@ -163,6 +163,33 @@ test('somebody can have only so many windows open, also when they come at once; 
   expect((await listen(m.editor)).status).toBe(200)
 })
 
+test('a page that the network left a dozen times has one stream, and takes nobody else a place (#2563)', async () => {
+  // people of their own: each may open so many a minute
+  const [train, colleague] = await Promise.all(['train', 'colleague'].map(async (name) => {
+    const person = await m.w.signIn(uniqueEmail(name))
+    await addMember(m.w, m.c.orgA.id, person, 'viewer')
+    await m.give(person, ['data.ask'])
+    return person
+  })) as [Person, Person]
+  const on = (who: Person, page: string) => listen(who, { query: `?page=${page}&window=${crypto.randomUUID()}` })
+  const page = crypto.randomUUID()
+  const other = await on(train, crypto.randomUUID())
+  // somebody else who calls their page the same
+  const theirs = await on(colleague, page)
+  const all: Page[] = []
+  for (let drop = 0; drop < COMPANY_MAP_LIMITS.streams + 2; drop++) all.push(await on(train, page))
+  expect(all.map(({ status }) => status)).toEqual(all.map(() => 200))
+  await until(() => all.slice(0, -1).every(({ isOver }) => isOver))
+  const hears = [all.at(-1)!, other, theirs]
+  await marked(hears)
+  expect(hears.map(({ isOver }) => isOver)).toEqual([false, false, false])
+  // it is no way around the limit: each of these is another page
+  const more = await Promise.all(Array.from({ length: COMPANY_MAP_LIMITS.streams }, () => on(train, crypto.randomUUID())))
+  expect(more.filter(({ status }) => status === 200)).toHaveLength(COMPANY_MAP_LIMITS.streams - 2)
+  // with every place taken the page still gets its own again
+  expect((await on(train, page)).status).toBe(200)
+})
+
 test('the database comes back from a backup under open pages: they read everything again, and hear of what is written from then on', async () => {
   const [admin, editor] = [await listen(m.admin), await listen(m.editor)]
   for (const id of ['late-1', 'late-2', 'late-3']) await m.add(`object/${id}`, { source: from('crm', id) })

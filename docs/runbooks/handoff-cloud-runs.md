@@ -26,7 +26,8 @@ item says nothing.
 The item reaches Done only when a person merges the pull request (SPC-12).
 
 A run stays `running` while its AI model does not answer: its thread asks again by itself, for about a day when the
-provider takes no more requests (`error_code` `ai_limit`), and three times within some minutes after any other failure
+provider takes no more requests (`error_code` `ai_limit`) or does not answer at all (`ai_failed`), for three days when
+the provider refuses the key or the account (`ai_failed`), and three times within some minutes after any other failure
 (`ai_failed`). When a budget in money is used up (`ai_budget`, [budgets](../cloud/budgets.md)) it waits for the next day,
 week or month of it, or until somebody raises it, and its workspace may sleep meanwhile. The code and the provider's words
 (`error_message`, secrets masked) stand on the run only until it goes on. The run's page says it, and "Agents at work" lists the run as waiting. After the last try the run ends `failed` with

@@ -96,6 +96,46 @@
           "additionalProperties": false,
           "description": "Only for the word of the company for its business year, such as \"Fiscal year\" or \"Geschäftsjahr\". With it a program knows the days of each of these years and of its quarters. An older Runtime does not know this field, and refuses a package that has it."
         },
+        "working_days": {
+          "type": "object",
+          "properties": {
+            "week": {
+              "minItems": 1,
+              "maxItems": 7,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "mon",
+                  "tue",
+                  "wed",
+                  "thu",
+                  "fri",
+                  "sat",
+                  "sun"
+                ]
+              },
+              "description": "The days of the week on which people work: [mon, tue, wed, thu, fri, sat]. Without it: Monday to Friday."
+            },
+            "holidays": {
+              "type": "string",
+              "description": "The place whose public holidays are no working days: at, de-be, fr-met. Without it they are days like all others."
+            },
+            "days_off": {
+              "minItems": 1,
+              "maxItems": 400,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "description": "More days on which the company is closed, whatever day of the week it is: [2026-12-24, 2026-12-31]."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Only for the word of the company for its working days, such as \"Working day\" or \"Arbeitstag\". With it questions and numbers can count them: working_days_between(ordered_on, shipped_on). An older Runtime does not know this field, and refuses a package that has it."
+        },
         "company_map": {
           "type": "string",
           "format": "date-time",

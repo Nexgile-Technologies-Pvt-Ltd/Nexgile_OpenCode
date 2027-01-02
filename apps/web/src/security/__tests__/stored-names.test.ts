@@ -82,7 +82,7 @@ const THIS_TAB = [
   'cowork-active/', 'cowork-submit/', 'nexgile.browser.continueAnyway', 'nexgile.build-stories', 'nexgile.newBuild.reloaded', 'nexgile.run-in-cloud', 'nexgile.specs.agentChat.kept',
   'nexgile.specs.comment.draft.', 'nexgile.specs.decided', 'nexgile.specs.divided.', 'nexgile.studio.place-last', 'nexgile.studio.places', 'nexgile.studio.unsent.', 'nexgile.web.billingLeave',
   'nexgile.web.companySignInAt', 'nexgile.web.kept-hash', 'nexgile.web.lastRequestId', 'nexgile.web.pendingGuestInvitation', 'nexgile.web.pendingInvitation',
-  'nexgile.web.pendingSetupStep', 'nexgile.web.pendingWayBack', 'nexgile.web.reauth-back', 'nexgile.web.stopped', 'nexgile.web.typed.', 'nexgile.web.way-back',
+  'nexgile.web.pendingSetupStep', 'nexgile.web.pendingWayBack', 'nexgile.web.reauth-back', 'nexgile.web.signInCodeSent', 'nexgile.web.stopped', 'nexgile.web.typed.', 'nexgile.web.way-back',
   'nexgile.web.workspaceOpened:', 'nexgile.webEditor.open.',
 ]
 

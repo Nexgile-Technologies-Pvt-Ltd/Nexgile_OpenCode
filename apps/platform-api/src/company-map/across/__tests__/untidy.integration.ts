@@ -43,6 +43,7 @@ beforeAll(async () => {
   for (const [key, content] of Object.entries({
     'thing/order': { title: 'Order', in: { crm: { object: 'shop-order', key: 'Order_No' }, erp: { object: 'erp-order', key: 'order_ref' } }, leading: 'crm', leads: {} },
     'link/position-order': { title: 'of', from: { object: 'position', fields: ['order_no'] }, to: { object: 'shop-order', fields: ['Order_No'] }, many: 'from' },
+    'link/bill-order': { title: 'of', from: { object: 'bill', fields: ['order_no'] }, to: { object: 'shop-order', fields: ['Order_No'] }, many: 'from' },
     'link/shipment-order': { title: 'of', from: { object: 'shipment', fields: ['order_ref'] }, to: { object: 'erp-order', fields: ['order_ref'] }, many: 'from' },
   })) { await a.write(key, content); await a.approve(key) }
 }, 120_000)
@@ -138,6 +139,22 @@ describe('numbers that came out of a file as texts', () => {
     const largestFirst = (await shopSays('select bill_no, total from grown.from_file order by line_no desc')).slice(0, 120)
     expect((await answerTo('select bill_no, total from bill order by total desc')).rows).toEqual(largestFirst)
     expect((await answerTo('select week, count(*) as bills from bill group by week order by week')).rows).toEqual(await shopSays('select week, count(*) from grown.from_file group by week order by week::int'))
+  })
+  test('nor where the other source says something of each line, or which of them count (#2561)', async () => {
+    for (const query of [
+      'select b.bill_no, b.points, o.carrier from bill b join "order" o on o.Order_No = b.order_no order by b.points desc limit 2',
+      `select b.week, count(*) as bills from bill b join "order" o on o.Order_No = b.order_no where o.carrier <> 'Carrier 9' group by b.week order by b.week desc limit 3`,
+      `select b.bill_no from bill b join "order" o on o.Order_No = b.order_no where o.carrier = 'Carrier 1' order by b.total limit 1`,
+    ]) {
+      const { question, answer } = await a.ask(query)
+      expect([query, question.state, question.reason, answer]).toEqual([query, 'refused', 'not_possible', null])
+      expect(question.message).toContain('holds numbers, and the source keeps them as texts.')
+    }
+    // codes of one length, and all lines
+    expect((await answerTo(`select b.bill_no, b.city_code, o.carrier from bill b join "order" o on o.Order_No = b.order_no order by b.city_code desc, b.line_no limit 2`)).rows)
+      .toEqual(await shopSays(`select bill_no, city_code, 'Carrier ' || line_no % 4 from grown.from_file order by city_code desc, line_no limit 2`))
+    expect((await answerTo(`select b.week, count(*) as bills from bill b join "order" o on o.Order_No = b.order_no where o.carrier <> 'Carrier 9' group by b.week order by b.week desc`)).rows)
+      .toEqual(await shopSays('select week, count(*) from grown.from_file group by week order by week::int desc'))
   })
   test('codes of one length, words and real numbers are asked for as before', async () => {
     for (const [query, sql] of [
