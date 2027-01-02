@@ -30868,6 +30868,7 @@
   "specs.knowledge.meeting.move.title": "Choose a page for this decision",
   "specs.knowledge.meeting.move.top": "No folder",
   "specs.knowledge.meeting.needs.answeredBy": "({{name}})",
+  "specs.knowledge.meeting.needs.answeredMeanwhile": "Someone answered this at the same moment: “{{words}}”. Nothing of yours is saved yet. Give your answer again if it should count in its place.",
   "specs.knowledge.meeting.needs.askPeopleThen": "You see the questions first and choose who gets them. Nothing is sent yet.",
   "specs.knowledge.meeting.needs.askPeople_one": "Ask the people of the meeting: {{count}} question",
   "specs.knowledge.meeting.needs.askPeople_other": "Ask the people of the meeting: {{count}} questions",

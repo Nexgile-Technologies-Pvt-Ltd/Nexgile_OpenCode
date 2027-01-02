@@ -253,10 +253,20 @@ export type FeedbackSenderSecretAnswer = z.infer<typeof FeedbackSenderSecretAnsw
 
 export const CreateFeedbackSenderBody = z.strictObject({ name: SenderName, addresses: SenderAddresses.default([]), look: SenderLook.partial().optional() })
 export type CreateFeedbackSenderBody = z.infer<typeof CreateFeedbackSenderBody>
-/** `look`: what is given changes, everything else stays. */
+/**
+ * `look`: what is given changes, everything else stays. `was`: what the person saw of the name and the addresses. Another name that
+ * somebody else gave since is not overwritten: 409 `conflict` with the reason `changed_meanwhile` and the name of `now`. Of the
+ * addresses what both did stays.
+ */
 export const UpdateFeedbackSenderBody = z
-  .strictObject({ name: SenderName.optional(), addresses: SenderAddresses.optional(), look: SenderLook.partial().optional(), enabled: z.boolean().optional() })
-  .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
+  .strictObject({
+    name: SenderName.optional(),
+    addresses: SenderAddresses.optional(),
+    look: SenderLook.partial().optional(),
+    enabled: z.boolean().optional(),
+    was: z.strictObject({ name: z.string().max(1000).optional(), addresses: z.array(z.string().max(2000)).max(100).optional() }).optional(),
+  })
+  .refine((b) => Object.keys(b).some((k) => k !== 'was'), { message: 'must change something' })
 export type UpdateFeedbackSenderBody = z.infer<typeof UpdateFeedbackSenderBody>
 /**
  * `key`: the key to end. When the sender has another one by now (somebody else changed it, or the button was pressed twice),

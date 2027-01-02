@@ -49,6 +49,7 @@ import { listInstallations, upsertRepositories, type InstallationRow } from '../
 import { personRepositoryAccess } from '../modules/repository-rights/person-access.ts'
 import { createPageUrl, templateHost, TemplateHostError, type TemplateHost } from '../modules/git/template-host.ts'
 import { credentialsOf, type CredentialRow } from '../modules/git/token-store.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { mayManageGit } from './authz.ts'
 import { enqueueLinkCheck } from './design-docs/jobs.ts'
@@ -237,9 +238,11 @@ export async function deleteTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   await audited(tx, ctx, actor, 'deleted', row, providerOf(c.byId.get(row.installationId)!))
 }
 
-export async function saveNameRule(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, rule: string | null): Promise<string | null> {
+export async function saveNameRule(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, rule: string | null, was?: { nameRule: string | null }): Promise<string | null> {
+  await tx.named('specs.repository_templates.lock_rule')`select pg_advisory_xact_lock(hashtextextended(${`repository_name_rule:${tx.orgId}`}, 0))`
   const before = await repositoryNameRule(tx)
   if (before === rule) return rule
+  refuseOverwriting({ nameRule: before }, { nameRule: rule }, was)
   await tx.named('specs.repository_templates.save_rule')`
     insert into org_git_settings (org_id, repository_name_rule, updated_by, updated_at) values (${tx.orgId}, ${rule}, ${actor.userId}, ${new Date(ctx.now())})
     on conflict (org_id) do update set repository_name_rule = excluded.repository_name_rule, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
@@ -600,7 +603,7 @@ export function repositoryTemplateHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
-        return { nameRule: await saveNameRule(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), body.nameRule) }
+        return { nameRule: await saveNameRule(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), body.nameRule, body.was) }
       },
     },
 

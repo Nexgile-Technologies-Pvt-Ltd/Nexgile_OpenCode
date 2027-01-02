@@ -693,8 +693,9 @@ async function requireLiveSpec(tx: OrgTx, specId: string): Promise<SpecRow> {
 }
 
 /** Change a spec's title (its slug never changes). 422 `limit_reached` (`title_chars`); 404 for a deleted spec. */
-export async function updateSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, input: { title?: string }): Promise<SpecRow> {
+export async function updateSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, input: { title?: string; was?: { title: string } }): Promise<SpecRow> {
   const spec = await requireLiveSpec(tx, specId)
+  refuseOverwriting<{ title: string | undefined }>({ title: spec.title }, { title: input.title }, input.was)
   if (input.title === undefined || input.title === spec.title) return spec
   if (chars(input.title) > ctx.limits.maxTitleChars) throw limitReached(ctx, 'title_chars', ctx.limits.maxTitleChars)
   const at = new Date(ctx.now())

@@ -43,6 +43,7 @@ import type { TrackerRow } from '../../trackers/store.ts'
 import { trackersOf } from '../../trackers/store.ts'
 import { createAgentJobWith } from '../agent-jobs/service.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { withBoth } from '../with-both.ts'
 import { isOver, isTrackerKind, takesAccounts } from './accounts.ts'
 import { digestOf, NOTHING, type TargetThere } from './content.ts'
 import { isBackBegun, isTooLate, queueDo, waitsAgain } from './do.ts'
@@ -456,10 +457,12 @@ export async function kindsJson(tx: OrgTx, canChange: boolean): Promise<OutsideA
   const rows = new Map((await kindRows(tx)).map((k) => [k.kind, k]))
   return { kinds: OUTSIDE_ACTION_KINDS.map((kind) => ({ kind, isAllowed: rows.has(kind), allowedBy: person(rows.get(kind)?.allowedBy ?? null, rows.get(kind)?.allowedByName ?? null), allowedAt: iso(rows.get(kind)?.allowedAt ?? null) })), canChange }
 }
-export async function allowKinds(tx: OrgTx, env: OutsideActionsEnv, actor: SpecsChangeActor & { userId: string }, kinds: readonly OutsideActionKind[]): Promise<void> {
+export async function allowKinds(tx: OrgTx, env: OutsideActionsEnv, actor: SpecsChangeActor & { userId: string }, kinds: readonly OutsideActionKind[], was?: readonly OutsideActionKind[]): Promise<void> {
   await tx.named('specs.outside_actions.lock_kinds')`select pg_advisory_xact_lock(hashtextextended(${`outside_action_kinds:${tx.orgId}`}, 0))`
   const before = new Set((await kindRows(tx)).map((k) => k.kind))
-  const after = OUTSIDE_ACTION_KINDS.filter((k) => kinds.includes(k))
+  // one that the person did not touch stays as somebody else has switched it meanwhile
+  const wanted = withBoth([...before], kinds, was)
+  const after = OUTSIDE_ACTION_KINDS.filter((k) => wanted.includes(k))
   if (after.length === before.size && after.every((k) => before.has(k))) return
   await setKinds(tx, after, actor.userId, nowOf(env.now()))
   await env.auditSink.record(

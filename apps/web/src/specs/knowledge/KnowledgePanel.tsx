@@ -83,6 +83,7 @@ import { usePeopleNames } from './usePeopleNames'
 import { FolderActions, FolderTree, type FolderOutcome, type FolderTreeProps } from './KnowledgeFolders'
 import { hidePersonalData } from '../personal-data/finder'
 import { foundOf, foundWords } from '../personal-data/model'
+import { writtenMeanwhile } from '../../shell/opened'
 import { SimilarFilesLine, useCopies } from './SimilarFiles'
 import { REMOVED_ANCHOR } from './removal-model'
 import { KNOWLEDGE_PASSAGES_FLAG } from './text-blocks'
@@ -577,7 +578,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   /** The words of a refused folder request. */
   const refused = (error: unknown): FolderOutcome => {
     const problem = knowledgeProblem(error)
-    return { ok: false, message: t(problem.key, problem.values) }
+    const named = writtenMeanwhile(error)?.name
+    return { ok: false, message: t(problem.key, problem.values), ...(typeof named === 'string' && { now: named }) }
   }
   const folderName = (id: string | null) => (id === null ? t('specs.knowledge.folders.all') : (folders?.find((f) => f.id === id)?.name ?? ''))
 
@@ -623,9 +625,9 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     }
   }
 
-  async function renameFolder(id: string, name: string): Promise<FolderOutcome> {
+  async function renameFolder(id: string, name: string, was: { name: string }): Promise<FolderOutcome> {
     try {
-      const answer = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: id }, body: { name } })
+      const answer = await client.call('specs.knowledge.folders.update', { params: { orgId, folderId: id }, body: { name, was } })
       setAnnouncement(t('specs.knowledge.folders.announce.renamed', { name: answer.folder.name }))
       await loadFolders()
       return { ok: true }

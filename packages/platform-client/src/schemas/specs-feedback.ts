@@ -717,8 +717,10 @@ export const UpdateThemeBody = z
     labelsRemove: ThemeLabelNames.optional(),
     brief: ThemeBrief.nullable().optional(),
     briefWas: ThemeBrief.nullable().optional(),
+    /** What the person saw of the title and the description: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+    was: z.strictObject({ title: z.string().max(10_000).optional(), description: z.string().max(100_000).nullable().optional() }).optional(),
   })
-  .refine((b) => Object.keys(b).some((k) => k !== 'briefWas'), { message: 'must change something' })
+  .refine((b) => Object.keys(b).some((k) => k !== 'briefWas' && k !== 'was'), { message: 'must change something' })
   .refine((b) => b.labels === undefined || (b.labelsAdd === undefined && b.labelsRemove === undefined), { message: 'must not both replace the labels and add or remove some', path: ['labels'] })
 export type UpdateThemeBody = z.infer<typeof UpdateThemeBody>
 

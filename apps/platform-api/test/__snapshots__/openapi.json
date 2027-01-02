@@ -57142,6 +57142,19 @@
                       "null"
                     ],
                     "format": "uuid"
+                  },
+                  "was": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -117620,6 +117633,19 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 100
+                  },
+                  "was": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [

@@ -121,6 +121,16 @@ export function changeBodyOf(draft: DeputyDraft, entry: SpecDeputy): ChangeSpecD
   return Object.keys(body).length === 0 ? null : body
 }
 
+/** What the form of an entry shows of it. Projects that the reader does not see are in no list: then nothing is said of the projects. */
+export const seenOf = (entry: SpecDeputy): DeputySeen => ({
+  deputyUserId: entry.deputy.userId,
+  from: entry.from,
+  until: entry.until,
+  timeZone: entry.timeZone,
+  ...(entry.otherProjects > 0 ? {} : { projectIds: entry.projects?.map((p) => p.id) ?? null }),
+})
+export type DeputySeen = NonNullable<ChangeSpecDeputyBody['was']>
+
 export interface DeputyProblem extends SpecsProblem {
   /** Where the deputy's role is too low. */
   missing?: DeputyMissingRole[]

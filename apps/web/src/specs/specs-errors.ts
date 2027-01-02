@@ -9,6 +9,7 @@ import { ERROR_CODES } from '@nexgile/platform-client'
 import { FileGone } from '../host/files/file-gone'
 import { ruleSetWords } from '../rule-sets/refusal'
 import { codeOf, detailNumber, detailString, invalidFields, invalidPaths, isHandledBySession, isUnanswered, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit, unreadWords } from '../shell/errors'
+import { saidMeanwhile } from './meanwhile'
 import { personalDataErrorKey } from './personal-data/model'
 import { limitWords, planWords, refusalWords } from './refusal-words'
 import { hostProblem } from './repo/host-words'
@@ -64,8 +65,6 @@ export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   feature_has_design: 'specs.deletedSpecs.hasDesign',
   // SPC-11: phases of the roadmap
   phase_name_taken: 'specs.views.phases.nameTaken',
-  // #2523: two people change the same words; a form says what stands there now too
-  changed_meanwhile: 'specs.meanwhile.changed',
 }
 
 /** Codes whose sentence needs a value: the page that calls them fills it in. */
@@ -103,6 +102,9 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (error instanceof ChangedInside) return { key: 'specs.meanwhile.notDeleted' }
   // to try again alone does not help: another choice of the file does
   if (error instanceof FileGone) return { key: 'specs.project.errors.fileGone' }
+  // somebody else wrote it while this person did (#2523)
+  const said = saidMeanwhile(error)
+  if (said) return said
   const code = codeOf(error)
   const status = statusOf(error)
   // a name that is too long is no number of things to remove some of

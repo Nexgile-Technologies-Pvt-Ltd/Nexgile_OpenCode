@@ -194,6 +194,14 @@ test('IMP-9: a Salesforce project, what a release touches in it, what to test, a
     await ana.keyboard.type('The preview is welcome.')
     await expectNoSeriousViolations(ana, { include: 'dialog[open]' })
     await fits(ana, 'what somebody knows')
+    // the owner said something else meanwhile: Ana is told, keeps her words, and the next press puts them in its place (#2523)
+    const upgradeId = new URL(upgradeUrl).pathname.split('/').at(-1)!
+    const objectId = (await owner.call('specs.platform.objects', { params: at, query: { upgradeId, query: 'orderTile' } })).items.find((o) => o.name === 'orderTile')!.id
+    await owner.call('specs.platform.upgrades.say', { params: { ...at, upgradeId }, body: { objectId, say: { verdict: 'touched', reason: 'The preview breaks the page.' } } })
+    team.people[ANA]!.consoleGuard.allow('the server responded with a status of 409')
+    await press(ana, '[data-say-save]')
+    await expect(dialog(ana)).toContainText('The preview breaks the page.')
+    await expect(dialog(ana).locator('[data-say-reason]')).toHaveValue('The preview is welcome.')
     await press(ana, '[data-say-save]')
     await expect(ana.locator('[data-upgrade-done]')).toBeFocused()
     for (const page of [ana, vic]) {

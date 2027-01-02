@@ -118,6 +118,22 @@ A route whose answer holds a secret refuses the header with 400:
 
 **Failure mode:** a stored answer lost with a database restore means a retried request runs again.
 
+## Words that two people change
+
+The name or the text of one thing in Specs or Studio (a project, a spec, a folder, a theme, a place, the answer to a
+question out of a meeting) is changed field by field. The body of these routes takes an optional `was`: the fields that
+are changed, as the person saw them (`{ "name": "Payment", "was": { "name": "Pay" } }`). When somebody else wrote
+something else there meanwhile, nothing changes and the answer is 409 `conflict` with
+`details: { "reason": "changed_meanwhile", "now": { "name": "Paying" } }`, which has the fields that are different as they
+are now. Show what stands there, and send the change again with `now` as the new `was`. The same words twice are no
+conflict.
+
+A list of people, files, repositories or addresses that two people change at the same moment is not refused: with `was`,
+what both put in or took out holds.
+
+Fields that the change leaves out stay as they are, so send only what changes. Without `was` the new words replace the old
+ones. The web app always sends it, keeps what was typed, and says what somebody else wrote.
+
 ## Settings that two people change
 
 Settings and lists are sent as a whole, so the second of two people who have the same page open would take out what the
@@ -129,12 +145,8 @@ new `expected`. That is what the web app does: it saves a list or a simple form 
 
 Without `expected` the new settings always replace the old ones. A `PATCH` compares only the fields it changes.
 
-**In Specs and Studio**, what people write has a `version` that comes back with a change, or the change says with an
-optional `was` what the person saw of the fields they change (`{ "name": "Payment", "was": { "name": "Pay" } }`). When
-somebody else wrote something else there meanwhile, nothing changes and the answer is 409 `conflict` with
-`details: { "reason": "changed_meanwhile", "now": { "name": "Paying" } }`: look at it, and send the change again with
-`now` as the new `was`. A list of people, files or repositories is no such case: what both put in or took out holds.
-Fields that the change leaves out stay as they are, so send only what changes. Without `was` the last one wins.
+**In Specs and Studio**, what people write has a `version` that comes back with a change, or the change says what the
+person saw of the fields they change ([words that two people change](#words-that-two-people-change)).
 
 Settings that a **program** keeps have routes of their own, `/api/v1/orgs/:orgId/config/<kind>`: one shape for every kind of setting, with an `ETag` for
 each and `If-Match` for each change, and `POST …/config/check`, which says what a whole set of settings would change

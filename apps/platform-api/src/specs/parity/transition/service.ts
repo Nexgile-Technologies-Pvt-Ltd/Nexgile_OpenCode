@@ -184,6 +184,7 @@ async function features(tx: OrgTx, plan: PlanRow, ids: readonly string[], path: 
   return wanted
 }
 
+const sameUse = (a: { use: string; groups: string | null } | undefined, b: { use: string; groups: string | null } | undefined) => a?.use === b?.use && (a?.groups ?? null) === (b?.groups ?? null)
 const sameRule = (a: TransitionRecordRule | null, b: TransitionRecordRule | null) => (a && b ? a.owner === b.owner && a.share === b.share && a.delay === b.delay && a.conflict === b.conflict : a === b)
 
 export async function setCells(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, stepId: string, body: SetTransitionBody): Promise<void> {
@@ -191,7 +192,9 @@ export async function setCells(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeA
   const step = stepIn(steps, stepId)
   if (body.features) {
     const { use, groups } = body.features
+    const was = body.features.was && new Map(body.features.was.map((f) => [f.itemId.toLowerCase(), f]))
     for (const id of await features(tx, plan, body.features.items, 'body.features.items')) {
+      if (was && !sameUse(was.get(id), step.features[id]) && !sameUse(use === null ? undefined : { use, groups: groups ?? null }, step.features[id])) throw stale(step.version)
       if (use === null) delete step.features[id]
       else step.features[id] = { use, groups: groups ?? null }
     }

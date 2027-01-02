@@ -25,6 +25,7 @@ import { FilePicker, type ChosenFile } from '../demands/FilePicker'
 import { describedBy, FIELD, Labelled, SELECT } from '../demands/parts'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { saidMeanwhile } from '../meanwhile'
 import { Submitter } from '../submission'
 import { lineFault, PLATFORM_KEYS, RISK_KEYS, SAY_KEYS, upgradesProblem, wayWords } from './model'
 
@@ -41,10 +42,10 @@ interface DialogProps {
 }
 
 const focus = (id: string) => document.getElementById(id)?.focus()
-/** One request at a time; when the page behind is out of date it reads again. */
-function useSend(onStale: () => void) {
+/** One request at a time; when the page behind is out of date it reads again. `wordsOf`: how it is said what somebody else has written there since. */
+function useSend(onStale: () => void, wordsOf?: (now: Record<string, unknown>) => string | null) {
   return useOneAction((error) => {
-    const problem = upgradesProblem(error)
+    const problem = (wordsOf && saidMeanwhile(error, wordsOf)) ?? upgradesProblem(error)
     if (problem.stale) onStale()
     return problem
   })
@@ -145,12 +146,18 @@ export function UpgradeDialog({ client, params, platforms, upgrade, onClose, onS
   )
 }
 
+interface Said {
+  verdict: UpgradeVerdict
+  reason: string
+}
 /** A person's word on a component: it stands over what was found, with a reason. */
 export function SayDialog({ client, params, upgradeId, component, onClose, onStale, onSaid }: DialogProps & { upgradeId: string; component: PlatformObjectJson; onSaid(component: PlatformObjectJson): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const { busy, problem, run } = useSend(onStale)
   const said = component.finding?.said ?? null
+  // what the agent said of it is not what a person said: that may be written over
+  const opened = useOpened<{ say: Said | null }>({ say: said && !said.agent ? { verdict: said.verdict, reason: said.reason } : null })
+  const { busy, problem, run } = useSend(onStale, ({ say }) => (say ? `${t(SAY_KEYS[(say as Said).verdict])}: ${(say as Said).reason}` : null))
   const [verdict, setVerdict] = useState<UpgradeVerdict | null>(said?.agent ? null : (said?.verdict ?? null))
   const [reason, setReason] = useState(said && !said.agent ? said.reason : '')
   const [tried, setTried] = useState(false)
@@ -158,7 +165,8 @@ export function SayDialog({ client, params, upgradeId, component, onClose, onSta
   const reasonSaid = tried && wrong ? t(wrong.key, wrong.values) : null
   const hint = t('specs.upgrades.say.reasonHint')
   const verdictSaid = tried && verdict === null ? t('specs.upgrades.say.verdictMissing') : null
-  const send = (say: { verdict: UpgradeVerdict; reason: string } | null) => run(async () => onSaid(await client.call('specs.platform.upgrades.say', { params: { ...params, upgradeId }, body: { objectId: component.id, say } })))
+  const send = (say: Said | null) =>
+    run(async () => onSaid(await opened.send((was) => client.call('specs.platform.upgrades.say', { params: { ...params, upgradeId }, body: { objectId: component.id, say, was: was.say } }))))
   return (
     <SettingsDialog
       name="upgrade-say"

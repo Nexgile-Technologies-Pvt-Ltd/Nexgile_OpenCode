@@ -5,6 +5,7 @@
  */
 import { REPOSITORY_TEMPLATE_LIMITS, RepositoryFullName, repositoryNameRuleFault, type RepositoryNameRuleFault, type SavedRepositoryTemplate } from '@nexgile/platform-client'
 import { reasonOf, codeOf } from '../../shell/errors'
+import { saidMeanwhile } from '../../specs/meanwhile'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 export interface FieldWords {
@@ -90,6 +91,8 @@ export interface TemplateProblem extends SettingsProblem {
 }
 
 export function templateProblem(error: unknown): TemplateProblem {
+  const said = saidMeanwhile(error)
+  if (said) return said
   const code = codeOf(error)
   if (code === 'name_taken' && reasonOf(error) === 'template_taken') return { key: 'web.settings.git.templates.errors.taken', field: 'path' }
   if (code === 'stale_revision') return { key: 'web.settings.git.templates.errors.stale', stale: true }

@@ -25,6 +25,7 @@ import type { TreeFolder } from '@nexgile/spec-model/knowledge-tree'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { ApiError } from '../http/errors.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
+import { refuseOverwriting } from '../http/meanwhile.ts'
 import { changeActor, changeAuditActor, everyFile, lockKnowledge, updateFile, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
 import { hiddenFolders, unreadFolders } from './readers/folders.ts'
 import { readersMayDiffer } from './readers/moved.ts'
@@ -229,9 +230,10 @@ async function checkFolderMove(tx: OrgTx, projectId: string | null, folderId: st
  * null). The same name and parent change nothing and record nothing. KNW-2: the folder of a page has the page's name, so a new name is
  * the page's, and moving the folder moves the page with everything below it.
  */
-export async function updateFolder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, folderId: string, body: { name?: string | undefined; parentId?: string | null | undefined }): Promise<KnowledgeFolder> {
+export async function updateFolder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, folderId: string, body: { name?: string | undefined; parentId?: string | null | undefined; was?: { name: string } | undefined }): Promise<KnowledgeFolder> {
   await lockKnowledge(tx)
   let folder = await requireFolder(tx, folderId, { lock: true })
+  refuseOverwriting<{ name: string | undefined }>({ name: folder.name }, { name: body.name }, body.was)
   if (folder.pageId !== null && body.name !== undefined && body.name !== folder.name) {
     await updateFile(tx, ctx, actor, folder.pageId, { name: body.name })
     folder = await requireFolder(tx, folderId)

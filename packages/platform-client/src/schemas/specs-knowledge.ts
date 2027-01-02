@@ -537,6 +537,8 @@ export const KnowledgeFolderUpdateBody = z
     name: KnowledgeFolderName.optional(),
     /** Another folder of the same place (not itself or one inside it), or null for the top. */
     parentId: Id.nullable().optional(),
+    /** What the person saw: when somebody else wrote something else since, nothing changes, 409 `conflict` with the reason `changed_meanwhile` and what stands there `now`. */
+    was: z.strictObject({ name: z.string().max(1000) }).optional(),
   })
   .refine((b) => b.name !== undefined || b.parentId !== undefined, { message: 'name or parentId is required' })
 export type KnowledgeFolderUpdateBody = z.infer<typeof KnowledgeFolderUpdateBody>

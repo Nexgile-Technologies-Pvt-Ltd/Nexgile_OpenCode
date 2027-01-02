@@ -65,7 +65,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { MembersSettings } from '../components/MembersTable'
 import { PageBar } from '../components/PageBar'
 import { ROLE_KEYS, ShellLink, SpecsProblemNotice } from '../components/parts'
-import { BothChanged } from '../components/SavedMeanwhile'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ProjectKeyInput } from '../components/ProjectKeyInput'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -372,10 +372,11 @@ function GeneralSettings({ org, project, client, controls }: { org: CurrentOrg; 
       if (updated.key !== project.key) leadOn(projectSettingsPath(org.slug, updated.key, 'general'), { replace: true })
       else controls.replace(updated)
     } catch (error) {
-      const found = specsProblem(error)
+      const isWritten = writtenMeanwhile(error) !== null
+      const found: SpecsProblem = isWritten ? CHANGED_MEANWHILE : specsProblem(error)
       setProblem(found)
       // what somebody else wrote comes into the page, and the form says it (`theirs`)
-      if (found.notAllowed || writtenMeanwhile(error)) void controls.reload()
+      if (found.notAllowed || isWritten) void controls.reload()
       if (found.field === 'key') keyRef.current?.focus()
       else if (found.field === 'name') nameRef.current?.focus()
     } finally {

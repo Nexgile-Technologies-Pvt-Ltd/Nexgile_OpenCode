@@ -18,7 +18,7 @@ import { useStable } from '../../shell/use-stable'
 import { copyText } from '../components/copy-text'
 import { SkeletonRows } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
-import { BothChanged } from '../components/SavedMeanwhile'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { dropSecondClick } from '../../settings/components/second-click'
 import { useAnswerOrder } from '../hooks/answer-order'
 import { useChangedSettings } from '../hooks/use-changed-settings'
@@ -240,7 +240,7 @@ export function FeedbackFormSettings({ org, project, client, onNotAllowed: tellN
         setSettings({ ...settings, ...now })
         setIntroOfBoth(true)
       }
-      const found: FeedbackProblem = reasonOf(error) === 'not_told_before' ? { key: 'specs.feedback.formSettings.tellByItselfStopped' } : feedbackProblem(error)
+      const found: FeedbackProblem = reasonOf(error) === 'not_told_before' ? { key: 'specs.feedback.formSettings.tellByItselfStopped' } : now ? CHANGED_MEANWHILE : feedbackProblem(error)
       if (found.notAllowed) onNotAllowed()
       setProblem(found.field ? { ...found, field: 'intro' } : found)
     } finally {

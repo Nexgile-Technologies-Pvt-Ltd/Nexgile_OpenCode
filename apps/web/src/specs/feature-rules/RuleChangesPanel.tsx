@@ -23,7 +23,7 @@ import { platform } from '../../shell/platform'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { isText, isTyped, keepUnsent, useUnsentForm } from '../../studio/unsent'
 import { ShellLink } from '../components/parts'
-import { BothChanged } from '../components/SavedMeanwhile'
+import { BothChanged, CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { dropSecondClick } from '../../settings/components/second-click'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
@@ -231,7 +231,7 @@ export function RuleChangeForm({ place, criteria, features, editing, theirs, bus
         />
         {tried && noReason && <p id={`${id}-reason-error`} className="text-destructive">{t('specs.rules.link.reasonNeeded')}</p>}
       </div>
-      {error != null && <Notice>{t(rulesProblemKey(error))}</Notice>}
+      {error != null && <Notice>{t(writtenMeanwhile(error) ? CHANGED_MEANWHILE.key : rulesProblemKey(error))}</Notice>}
       {theirs && <BothChanged fields={[theirs.action !== undefined && [t('specs.rules.link.action'), t(ACTION_CHOICE_KEYS[theirs.action].name)], theirs.reason !== undefined && [t('specs.rules.link.reason'), theirs.reason ?? '']]} />}
       <div className="flex flex-wrap gap-2">
         <PrimaryButton type="submit" disabled={busy} data-rule-save="">{t(editing ? 'specs.rules.link.save' : 'specs.rules.link.add')}</PrimaryButton>
