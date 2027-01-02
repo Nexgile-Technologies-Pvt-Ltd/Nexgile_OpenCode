@@ -34,7 +34,8 @@ describe('the address of the page that begins one', () => {
 test('the page has the limits and the results of the Runtime', () => {
   const { runs, note, outcome } = bodyOf('/{recheck}/decide')
   expect([MOST_TOGETHER, LONGEST_NOTE]).toEqual([runs.maxItems, note.maxLength])
-  expect(JSON.stringify(outcome)).toContain(JSON.stringify(OUTCOMES))
+  // null takes the result back
+  expect(outcome.enum).toEqual([...OUTCOMES, null])
   const asked = paths['/api/v1/areas/{area}/rechecks/{recheck}/runs'].get.parameters.find(({ name }: { name: string }) => name === 'state')
   expect([...STATES].sort()).toEqual(asked.schema.enum.toSorted())
   expect([isOutcome('fine'), isOutcome('open'), isOutcome(null), isState('working'), isState('toString')]).toEqual([true, false, false, true, false])

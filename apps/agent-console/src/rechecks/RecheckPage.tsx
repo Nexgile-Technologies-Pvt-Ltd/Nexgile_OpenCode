@@ -12,7 +12,7 @@ import { tagOf } from '../runs/lengths.ts'
 import { caseInWords } from '../runs/name.ts'
 import { timesIn } from '../runs/times.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
-import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../state/console.tsx'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts, useWayOn } from '../state/console.tsx'
 import { failureOf, Lost } from '../state/lost.ts'
 import { useActWith } from '../ui/act.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'
@@ -66,6 +66,7 @@ function One({ area, me, known, page, asked }: OneProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { address, client } = useConsole()
+  const leadOn = useWayOn()
   const id = useId()
   const { recheck, people, timeZone } = page
   const params = { area: area.id, recheck: recheck.id }
@@ -92,7 +93,7 @@ function One({ area, me, known, page, asked }: OneProps) {
     try {
       const { run } = await client('rechecks.next', { params, body: after === null ? {} : { after } })
       setTold(run === null ? (then ?? { is: 'none' }) : run === after ? { is: 'only' } : then)
-      if (run !== open) address.go(pathOf(run === null ? filtered : { ...filtered, run }), open === null ? undefined : { replace: true })
+      if (run !== open) leadOn(pathOf(run === null ? filtered : { ...filtered, run }), open === null ? undefined : { replace: true })
       void refresh()
     } catch (error) {
       setTold(then)

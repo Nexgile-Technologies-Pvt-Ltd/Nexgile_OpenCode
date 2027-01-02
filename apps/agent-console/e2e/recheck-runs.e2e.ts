@@ -227,7 +227,8 @@ test('two people open the same run from the list: each reads who is at it, and t
   await openCase(second).getByLabel('What was done').fill('Looked at it on the telephone')
   await button(second, /^Put right/).click()
   await expect(number(second, 'repaired')).toHaveText('1')
-  await expect(openCase(second)).toContainText(/Otto Operator said, .*: Put right\./)
+  // another test has an operator of the same name, and then the address stands behind it
+  await expect(openCase(second)).toContainText(/Otto Operator( \(\S.*?\))? said, .*: Put right\./)
   await expect(openCase(second)).toContainText('Looked at it on the telephone')
   await others.close()
 })
