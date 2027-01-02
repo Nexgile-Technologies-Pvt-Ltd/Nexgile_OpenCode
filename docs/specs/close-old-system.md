@@ -86,7 +86,7 @@ From then on
 **Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same
 people as closing.
 
-Within a few minutes the project catches up: its repositories and their pull requests are read once more, and it is asked about the newest version of each
+Within a few minutes the project catches up: its repositories, the release branches that it watches and their pull requests are read once more, and it is asked about the newest version of each
 shared requirement that it uses. Nobody has to push for that. No automation starts because of it.
 
 Good to know:

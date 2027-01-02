@@ -36,6 +36,7 @@ import type { GitEvent } from '../../../modules/git/event-bus.ts'
 import { createSpecsNotifier } from '../../../notifications/producers.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { MetricsRegistry } from '../../../observability/metrics.ts'
+import { catchUp } from '../../open-again.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { releaseFixesEnv } from '../index.ts'
 import { COMMITS } from '../look.ts'
@@ -575,7 +576,7 @@ describe('what starts a look', () => {
     expect(await open(s)).toEqual([[next, s.release, 'missing']])
   })
 
-  test('a project whose system was switched off: no fix is looked for and none is closed; opened again, the next push goes on from where the list stood', async () => {
+  test('a project whose system was switched off: no fix is looked for and none is closed; opened again, the branch is looked at from where the list stood, without another push', async () => {
     const s = await scene('github')
     const first = await push('github', s.release, { [s.file]: text({ 5: 'export const line5 = 1' }) })
     expect(await open(s)).toEqual([[first, s.release, 'missing']])
@@ -594,7 +595,14 @@ describe('what starts a look', () => {
     expect([await run(LOOK_JOB), await run(RECHECK_JOB)]).toEqual([[null], [null]])
     expect(gh.requests.length).toBe(asked)
     expect([await open(s), await closed(s)]).toEqual([[[first, s.release, 'missing']], []])
+    const again = () => w.t.db.withOrg(A, (tx) => catchUp(w.t.db, tx, s.projectId, new Date(w.clock.now)))
+    await again()
+    expect(await jobs(LOOK_JOB)).toBe(looks + 1)
     await openAgain()
+    await again()
+    await again()
+    expect(await run(LOOK_JOB)).toEqual([null])
+    expect((await open(s)).map(([commit]) => commit).sort()).toEqual([first, after].sort())
     const last = await push('github', s.release, { [s.file]: text({ 5: 'export const line5 = 1', 9: 'export const line9 = 1', 12: 'export const line12 = 1' }) })
     await push('github', 'main', { 'package.json': pkg('4.0.1') })
     expect((await open(s)).map(([commit]) => commit).sort()).toEqual([after, last].sort())

@@ -56,6 +56,7 @@ import { agentJobWaitsIdle, registerAgentJobJobs } from '../agent-jobs/dispatche
 import { agentJobsEnvOf } from '../agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../agent-jobs/service.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
+import { catchUp } from '../open-again.ts'
 import { azureHost, bitbucketHost, gitlabHost, repoSyncHost, wholeCommitOf } from '../repo-sync/hosts.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { DRAFT_FINISHED_SUBSCRIBER, DRAFT_JOB, type UrgentFixesEnv } from '../urgent-fixes/draft.ts'
@@ -1034,7 +1035,7 @@ describe('after the merge the agent writes the draft', () => {
     expect((await list(project.id)).items[0]!.draft).toMatchObject({ state: 'ready', pending: 1 })
   })
 
-  test('a project whose system was switched off: the merge of its pull request changes nothing there and makes no draft; the daily look finds it once the project is open again', async () => {
+  test('a project whose system was switched off: the merge of its pull request changes nothing there and makes no draft; once the project is open again it is found without the daily look', async () => {
     const project = await aLabelledProject()
     await aFeature(project.id)
     const number = await open('Merged while closed', { labels: [project.label] })
@@ -1047,8 +1048,7 @@ describe('after the merge the agent writes the draft', () => {
     await settle()
     expect((await list(project.id)).items[0]).toMatchObject({ pullRequest: { state: 'open' }, draft: null })
     await again()
-    await w.t.admin`update jobs set dedupe_key = null where kind = 'specs.urgent_fix.pull_request' and status = 'succeeded'`
-    expect((await refreshUrgentFixes(env)).reads).toBeGreaterThan(0)
+    await w.t.db.withOrg(A, (tx) => catchUp(w.t.db, tx, project.id, new Date(w.clock.now)))
     await settle()
     expect((await list(project.id)).items[0]).toMatchObject({ pullRequest: { state: 'merged' }, draft: { state: 'ready' } })
   })
