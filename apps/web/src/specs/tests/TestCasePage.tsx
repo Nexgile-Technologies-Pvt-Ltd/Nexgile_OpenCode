@@ -39,6 +39,7 @@ import {
   type TestsAction,
   type TestSpecCriterion,
 } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { useKeptOpen } from '../../shell/kept-place'
 import { unlessGone } from '../specs-errors'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -312,7 +313,7 @@ function StepsSection({ id, testCase, canEdit, saving, onSave }: { id: string; t
         <h2 id={`${id}-h`} className={heading}>
           <ListOrdered aria-hidden="true" className={icon} />
           {t('specs.tests.field.steps')}
-          {!editing && <span aria-hidden="true" className="rounded-full bg-sunken px-2 py-0.5 text-label-sm font-medium text-muted-foreground tabular-nums">{testCase.steps.length}</span>}
+          {!editing && <span aria-hidden="true" className="rounded-full bg-sunken px-2 py-0.5 text-label-sm font-medium text-muted-foreground tabular-nums">{formatNumber(testCase.steps.length)}</span>}
         </h2>
         {!editing && columns}
         {canEdit && !editing && (

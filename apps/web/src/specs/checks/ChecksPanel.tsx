@@ -113,7 +113,7 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
       {groups.map((group) => (
         <section key={group.source} aria-labelledby={`checks-group-${group.source}`} data-checks-group={group.source}>
           <h3 id={`checks-group-${group.source}`} className="mb-1 text-label-sm font-medium">
-            {t(SOURCE_KEYS[group.source])} <span className="text-foreground/70">({group.findings.length})</span>
+            {t(SOURCE_KEYS[group.source])} <span className="text-foreground/70">({formatNumber(group.findings.length)})</span>
           </h3>
           <ul className="flex flex-col gap-1">
             {group.findings.map((finding) => (

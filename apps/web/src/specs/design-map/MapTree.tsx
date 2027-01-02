@@ -10,6 +10,7 @@ import { type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleAlert, FileText, Folder, Map as MapIcon, Scale, SquareDashed, type LucideIcon } from 'lucide-react'
 import type { DesignMap, DesignMapBox, DesignMapDocument, FeatureOfDesigns } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { useKeptOpen } from '../../shell/kept-place'
 import { ShellLink } from '../components/parts'
 import { designDocPath, odditiesPath, specPath } from '../paths'
@@ -132,7 +133,7 @@ function Leaf({ icon: Icon, words, href, isCurrent, onGo, count, says, level = 1
       <ShellLink href={href} onClick={go} aria-current={isCurrent ? 'true' : undefined} title={empty && `${words}: ${empty}`} {...data}>
         {inside}
         {empty && <span className="sr-only">{`, ${empty}`}</span>}
-        {count !== undefined && <span className="map-tree-count" title={says}><span aria-hidden="true">{count}</span><span className="sr-only">{says}</span></span>}
+        {count !== undefined && <span className="map-tree-count" title={says}><span aria-hidden="true">{formatNumber(count)}</span><span className="sr-only">{says}</span></span>}
       </ShellLink>
     </li>
   )

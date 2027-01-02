@@ -37,7 +37,7 @@ import { ArrowLeft, Bot, Bug, CircleCheck, CirclePlay, Download, Pencil, SquareT
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRun, type TestRunAnswer } from '@nexgile/platform-client'
-import { browserTimeZone } from '../../format'
+import { browserTimeZone, formatNumber } from '../../format'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -454,7 +454,7 @@ export function TestRunView(props: TestRunViewProps) {
                     <button type="button" className="inline-flex max-w-full items-center gap-2 rounded px-1 text-left hover:bg-foreground/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-expanded={!folded} aria-controls={bodyId} onClick={() => props.onFold(key, !folded)} data-run-group-toggle={key}>
                       <span aria-hidden="true">{folded ? '▸' : '▾'}</span>
                       <span className="min-w-0 break-words" {...nameProps(groupName(g.value), 120)} />
-                      <span className="rounded-full bg-foreground/[0.06] px-2 text-label-sm font-normal tabular-nums" data-run-group-count={g.count}>{g.count}</span>
+                      <span className="rounded-full bg-foreground/[0.06] px-2 text-label-sm font-normal tabular-nums" data-run-group-count={g.count}>{formatNumber(g.count)}</span>
                     </button>
                   </h2>
                   <div id={bodyId} hidden={folded}>
@@ -500,7 +500,7 @@ export function TestRunView(props: TestRunViewProps) {
 
 /** The counts as a sentence for the End run confirmation ("3 Pass, 1 Fail and 1 Untested of 5"). */
 export function countsSentence(counts: TestRunAnswer['run']['counts'], word: (result: TestResult) => string): string {
-  return countedResults(counts).map(({ result, count }) => `${count} ${word(result)}`).join(', ')
+  return countedResults(counts).map(({ result, count }) => `${formatNumber(count)} ${word(result)}`).join(', ')
 }
 
 const EMPTY_LIST: ExecutionsList = { status: 'loading', items: [], next: null, total: 0, groups: [], mayManage: false, problem: null, more: false }
