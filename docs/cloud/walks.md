@@ -55,7 +55,7 @@ The steps are in `apps/web/e2e/walks/story.ts`, because they are walked in a sec
 4. The workspace goes to sleep while they still work, and is woken. All five end with a pull request; nothing is lost and nothing is done twice.
 5. Everything is thrown away. What would stay for some days, such as the disk of a deleted workspace, is brought forward.
 
-During the whole of it each machine tries to reach the ports of every other one. It may reach none.
+During the whole of it each machine tries every three seconds to reach the ports of every other one. It may reach none.
 
 At the end the walk counts what is left: containers, disks, copies of disks, networks and images in Docker, and the rows of the organisation that stand for a
 machine, a disk, a copy or a build, or for work that waits for one. Each has to be 0.

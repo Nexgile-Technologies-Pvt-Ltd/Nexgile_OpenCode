@@ -70,7 +70,7 @@ const database = (name: string) => timed('database', `psql -Atc "insert into lam
 const THREADS = [
   { name: 'prices', run: database('prices') },
   { name: 'orders', run: database('orders') },
-  { name: 'mail', run: `bash image.sh > walk-image.txt 2>&1; ${timed('container', `docker run -d --name web -p 8080:8080 -v "$PWD/site:/site" -w /site shop:test -m http.server 8080 > walk-id.txt && for i in $(seq 150); do curl -sf --noproxy localhost http://localhost:8080 > walk-site.txt && break; sleep 0.2; done; grep -q "Shop in a container" walk-site.txt`)}` },
+  { name: 'mail', run: `${timed('image', 'bash image.sh > walk-import.txt 2>&1')}; ${timed('container', `docker run -d --name web -p 8080:8080 -v "$PWD/site:/site" -w /site shop:test -m http.server 8080 > walk-id.txt && for i in $(seq 150); do curl -sf --noproxy localhost http://localhost:8080 > walk-site.txt && break; sleep 0.2; done; grep -q "Shop in a container" walk-site.txt`)}` },
   { name: 'till', run: timed('screen', '(python3 till.py & echo $! > walk-pid.txt; for i in $(seq 150); do grep -q "^at " till.log 2> /dev/null && break; sleep 0.2; done; grep -q "^at " till.log; is=$?; kill "$(cat walk-pid.txt)"; wait; exit $is)') },
   { name: 'cart', run: timed('tests', 'node total.test.cjs > walk-passed.txt') },
 ]
@@ -128,10 +128,13 @@ const stateOf = (org: TestOrg, workspaceId: string) => asOwner(org, async client
   .catch((err: unknown) => { if (err instanceof PlatformApiError && err.code === 'not_found') return 'deleted' as const; throw err })
 const until = (org: TestOrg, workspaceId: string, state: string) => expect.poll(() => stateOf(org, workspaceId), { timeout: 120_000, intervals: [200], message: `the workspace is ${state}` }).toBe(state)
 
-/** Tries to reach each of the other machines from this one again and again, until `stop` or its own end. Answers what it reached. */
+/**
+ * Tries to reach each of the other machines from this one again and again, until `stop` or its own end. Answers what it reached. Between two rounds it
+ * waits: without that, six machines that knock keep four processors busy, and the walk measures its own knocking (an image took 53 seconds instead of 5).
+ */
 function knockFrom(container: string, others: readonly string[]): () => Promise<string[]> {
   const addresses = others.flatMap(other => docker('inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}{{slice .Name 1}}', other).split(' ').filter(Boolean))
-  const script = 'rm -f /tmp/enough; while [ ! -f /tmp/enough ]; do for host in "$@"; do for port in 5432 6379 8080 9100 9101; do timeout 1 bash -c "exec 3<>/dev/tcp/$host/$port" 2> /dev/null && echo "$host:$port"; done; done; done; echo over'
+  const script = 'rm -f /tmp/enough; while [ ! -f /tmp/enough ]; do for host in "$@"; do for port in 5432 6379 8080 9100 9101; do timeout 1 bash -c "exec 3<>/dev/tcp/$host/$port" 2> /dev/null && echo "$host:$port"; done; done; sleep 3; done; echo over'
   // A machine that stops meanwhile ends it: what it reached until then counts
   const said = inside(container, script, ...addresses).catch((error: { stdout?: string }) => error.stdout ?? '')
   return async () => {
@@ -154,6 +157,7 @@ async function numbersOfThreads(walk: Walk, containers: readonly string[], rows:
     expect((await written(containers, 'walk-rows.txt', 2)).map(said => said.split('\n').at(-1)!.split(' ').sort().join(' ')).sort()).toEqual(rows)
     return took('walk-database.txt', 2)
   }, asIs)
+  walk.fact('Until the image of the container was packed and in Docker', `${(await took('walk-image.txt', 1) / 1000).toFixed(1)} s`)
   await walk.step({ what: 'Containers in 1 of them', task: 'MCH-5', goalSeconds: 15 }, () => took('walk-container.txt', 1), asIs)
   await walk.step({ what: 'A desktop program on the screen of 1', task: 'MCH-7', goalSeconds: 15 }, () => took('walk-screen.txt', 1), asIs)
   await walk.step({ what: 'The tests of the project in 1', task: 'MCH-1', goalSeconds: 5 }, () => took('walk-tests.txt', 1), asIs)
