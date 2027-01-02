@@ -5,7 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { edit, type Command } from '@nexgile/agent-spec/edit'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import { writeText } from '@nexgile/agent-spec/file-templates'
-import type { Json, StepPath } from '@nexgile/agent-spec/schema'
+import { filesForTemplates, type Json, type StepPath } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { templateName } from '../new-things'
 import { TemplatePlaces } from '../TemplatePlaces'
@@ -80,6 +80,11 @@ describe('the places below a template', () => {
 
 test('the name of a template comes from the file, and never is one that is there', () => {
   expect(templateName('Claim letter.DOCX')).toBe('claim-letter.docx')
+  // as Word, Excel and PowerPoint call what somebody saved as a template or as a show
+  expect(['Claim letter.dotx', 'Sums.XLTX', 'Offer.potx', 'Offer.ppsx', 'Page.htm'].map((name) => templateName(name))).toEqual(['claim-letter.docx', 'sums.xlsx', 'offer.pptx', 'offer.pptx', 'page.html'])
+  expect(templateName('claim.dotx', new Set(['claim.docx']))).toBe('claim-2.docx')
+  expect(templateName('claim.docm')).toBe('claim.docm')
+  expect([filesForTemplates(['docx']), filesForTemplates()]).toEqual(['.docx,.dotx', '.docx,.dotx,.xlsx,.xltx,.pptx,.potx,.ppsx,.html,.htm,.xml'])
   expect(templateName('claim.docx', new Set(['claim.docx', 'claim-2.docx', 'claim-3.xlsx']))).toBe('claim-3.docx')
   expect(templateName('claim.xlsx', new Set(['claim.docx']))).toBe('claim.xlsx')
   expect(templateName('Brief an Müller & Söhne.pptx')).toMatch(/^[a-z0-9-]+\.pptx$/)

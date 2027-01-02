@@ -7,12 +7,15 @@ import { fillHtml, readHtmlTemplate } from './html-file.ts'
 import { writeHtmlRows, writeHtmlText } from './html-page.ts'
 import { fillXml, readXmlTemplate } from './xml-file.ts'
 import { LOOK_KINDS, type LookKind, lookProblems as problemsOfLook } from './look.ts'
+import { type Along, lookAlong } from './along.ts'
 import { type Level, NotWritten, type Writing } from './data.ts'
 import { fillExcel, readExcel } from './excel.ts'
+import { fillFileWords, readFileWords } from './file-words.ts'
 import { Room } from './fill.ts'
-import { lookForDangers, lookForLostPlaces, OfficeFile } from './office-file.ts'
+import { lookForDangers, lookForLostPlaces, type OfficeFile } from './office-file.ts'
 import { type Piece, type Place, placesOf, Problems, type TemplateProblem } from './pieces.ts'
 import { fillPowerPoint, readPowerPoint } from './powerpoint.ts'
+import { openOffice } from './tidy.ts'
 import { fillWord, readWord } from './word.ts'
 import { type Starter, writeStarter } from './starter.ts'
 import { type RowsToWrite, writeCsv, writePlain, writeSheet, writeSlides, writeWordText } from './write.ts'
@@ -40,6 +43,8 @@ export interface Template {
   places: Place[]
   /** With one of them, no file is written. */
   problems: TemplateProblem[]
+  /** What goes into each file with the template, although probably nobody means it to: changes that nobody has accepted, a hidden sheet. */
+  along(): Along[]
   /** `type`: of the data, so that an amount is written as an amount and a day as a day. The same data give the same bytes. */
   fill(data: Json, type: ExprType, writing: Writing): Written
 }
@@ -58,12 +63,12 @@ function readText(kind: Exclude<TemplateKind, OfficeKind>, bytes: Uint8Array, na
     text = letters.decode(bytes)
   } catch {
     problems.add('', 'The letters of this file are no UTF-8. Save it with the encoding UTF-8.')
-    return { kind, places: [], problems: problems.all, fill: () => ({ ok: false, message: sayProblem(problems.all[0]!) }) }
+    return { kind, places: [], problems: problems.all, along: () => [], fill: () => ({ ok: false, message: sayProblem(problems.all[0]!) }) }
   }
   const html = kind === 'html' ? readHtmlTemplate(text, {}, problems) : null
   const xml = kind === 'xml' ? readXmlTemplate(text, problems) : null
   return {
-    kind, places: html ? placesOf([...html.title, ...html.pieces]) : placesOf(xml!.pieces), problems: problems.all,
+    kind, places: html ? placesOf([...html.title, ...html.pieces]) : placesOf(xml!.pieces), problems: problems.all, along: () => [],
     fill(data, type, writing) {
       const levels: Level[] = [{ value: data, type, index: null }]
       // the scripts of a template have no places, and the package says whether they stay
@@ -84,22 +89,27 @@ function readText(kind: Exclude<TemplateKind, OfficeKind>, bytes: Uint8Array, na
 
 function readOffice(kind: OfficeKind, bytes: Uint8Array): Template {
   const problems = new Problems()
-  const file = OfficeFile.open(bytes)
+  const file = openOffice(bytes)
   if (!file) {
     problems.add('', 'This is no file of Word, Excel or PowerPoint, or it is locked with a password. Open it in the program that wrote it, and save it again.')
-    return { kind, places: [], problems: problems.all, fill: () => ({ ok: false, message: problems.all[0]!.message }) }
+    return { kind, places: [], problems: problems.all, along: () => [], fill: () => ({ ok: false, message: problems.all[0]!.message }) }
   }
   lookForDangers(file, problems)
   const read = readers[kind](file, problems)
   if (!read) problems.add('', `This is no file of ${{ docx: 'Word (.docx)', xlsx: 'Excel (.xlsx)', pptx: 'PowerPoint (.pptx)' }[kind]}, as its name says.`)
+  const words = readFileWords(file, problems)
+  const names = new Set([...(read?.names ?? []), ...words.map(({ name }) => name)])
+  if (read) lookForLostPlaces(file, (name) => names.has(name), problems)
   return {
-    kind, places: read ? placesOf(read.pieces) : [], problems: problems.all,
+    kind, places: read ? placesOf([...read.pieces, ...words.flatMap(({ pieces }) => pieces)]) : [], problems: problems.all, along: () => (read ? lookAlong(kind, file, read.names) : []),
     fill(data, type, writing) {
       const [problem] = problems.all
       if (problem || !read) return { ok: false, message: problem ? sayProblem(problem) : 'The template cannot be read.' }
       const copy = file.copy()
       try {
-        read.fill(copy, [{ value: data, type, index: null }], writing, new Room())
+        const [levels, room] = [[{ value: data, type, index: null }], new Room()]
+        read.fill(copy, levels, writing, room)
+        fillFileWords(copy, words, levels, writing, room)
       } catch (error) {
         if (error instanceof NotWritten) return { ok: false, message: error.message }
         throw error
@@ -111,29 +121,23 @@ function readOffice(kind: OfficeKind, bytes: Uint8Array): Template {
 
 interface Reader {
   pieces: Array<Piece<unknown>>
+  /** The parts of the file whose places are filled. */
+  names: string[]
   fill(file: OfficeFile, levels: readonly Level[], writing: Writing, room: Room): void
 }
 const readers: Record<OfficeKind, (file: OfficeFile, problems: Problems) => Reader | null> = {
   docx(file, problems) {
     const template = readWord(file, problems)
-    if (!template) return null
-    const names = new Set(template.parts.map(({ name }) => name))
-    lookForLostPlaces(file, (name) => names.has(name), problems)
-    return { pieces: template.parts.flatMap(({ pieces }) => pieces), fill: (copy, ...how) => fillWord(copy, template, ...how) }
+    const parts = template && [...template.parts, ...template.charts]
+    return parts && { pieces: parts.flatMap(({ pieces }) => pieces), names: parts.map(({ name }) => name), fill: (copy, ...how) => fillWord(copy, template, ...how) }
   },
   xlsx(file, problems) {
     const read = readExcel(file, problems)
-    if (!read) return null
-    const names = new Set(read.template.sheets.map(({ part }) => part))
-    lookForLostPlaces(file, (name) => names.has(name) || /sharedStrings/i.test(name), problems)
-    return { pieces: read.pieces, fill: (copy, ...how) => fillExcel(copy, read.template, ...how) }
+    return read && { pieces: read.pieces, names: read.names, fill: (copy, ...how) => fillExcel(copy, read.template, ...how) }
   },
   pptx(file, problems) {
     const template = readPowerPoint(file, problems)
-    if (!template) return null
-    const names = new Set(template.parts.map(({ name }) => name))
-    lookForLostPlaces(file, (name) => names.has(name), problems)
-    return { pieces: template.parts.flatMap(({ pieces }) => pieces), fill: (copy, ...how) => fillPowerPoint(copy, template, ...how) }
+    return template && { pieces: template.parts.flatMap(({ pieces }) => pieces), names: template.parts.map(({ name }) => name), fill: (copy, ...how) => fillPowerPoint(copy, template, ...how) }
   },
 }
 

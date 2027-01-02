@@ -1,12 +1,12 @@
 # When an agent gets worse
 
-An agent that did well for months can be wrong from one day to the next: a form looks different, a system answers in another way, customers ask something new. This page is the way from the first message to the repair, for the three people who walk it together. It takes a day or two.
+An agent that did well for months can be wrong from one day to the next: a form looks different, a system answers in another way, customers ask something new. This page is the way from the first message to the repair, and to the last case that went wrong meanwhile, for the people who walk it together. The repair takes a day or two.
 
 **You need:** a [judge](../quality.md#what-is-judged) that looks at the work of the agent each night, an [alert](../alerts.md) for what it finds, and in Studio [the look that begins by itself](../improve.md#it-begins-by-itself), switched on for the agent under **Looks that begin by themselves**. Without them you hear of it from a customer.
 
 | Who | Where | Does |
 | --- | --- | --- |
-| Operator | Console | Takes the message, looks how bad it is, has more runs judged |
+| Operator | Console | Takes the message, looks how bad it is, has more runs judged. Later: looks again at what is done, with those who know the cases |
 | Builder | Studio | Reads the finding, takes the repair over, brings it to the real work |
 | Head of the unit | Studio | Says yes to the release, and sees whether it helped |
 
@@ -43,6 +43,20 @@ When the branch arrives in the project, the finding is **Repaired** by itself, a
 3. The operator [installs](operator.md#install-and-activate-a-release) it. New cases take it from this moment on.
 4. The next morning, look at **Findings**. The finding is still **Repaired**, and the trend of the agent goes up again. **Report for a head** says how many mistakes were found and repaired, how long that took, and about how many runs have not gone wrong since.
 
+## Operator: look again at what is done
+
+The agent is right again. But 140 customers got the wrong refund between Monday and Friday, and nobody has told them yet. Do not wait for the release: you can begin as soon as you know what was wrong.
+
+1. Open **Runs** and choose the days and the workflow. Narrow it further where you can, such as to the version that had the mistake, or to runs in which a refund was booked. The finding and the chart under **Quality** say when it began.
+2. Press **Recheck these runs**. Write what was wrong and what to look at in each of them, such as "Compare the refund with the gross amount of the invoice". Press **Begin with … runs**.
+3. Send the address of the page to those who know the cases. Who has to see the amounts and letters of a case needs the role operator. Each of you presses **Look at the next run** and gets one that nobody else has open.
+4. Look at what the agent did. Wrong? Open **Can this be taken back?** at the action, repeat the run with the release of today, or put it right in the other system. Nothing of that happens by itself. A repeat never books the same a second time.
+5. Press what came of it: **Nothing to do**, **Put right**, or **Cannot be put right** with the reason. The next one comes by itself.
+6. Did the agent go on with the mistake until the repair was there? The page says how many more runs fit by now. Press **Take in … runs**.
+7. The head of the unit opens the same page and sees how many are left, and who looks at them. In the end, press **End**, and **Save as a file** for whoever asks later what was done about each case.
+
+More about it: [look again at runs that are done](../rechecks.md).
+
 ## What happens after that
 
 | What | What you see |
@@ -51,6 +65,7 @@ When the branch arrives in the project, the finding is **Repaired** by itself, a
 | A release with the repair makes the same mistake again | The same finding is **Back again**, with all of its history. Everybody who hears of findings is told |
 | The release with the repair is taken back, and the old one works again | **Back again** as well, as soon as the mistake is there: nobody waits for a better release then |
 | The average stays low for some days | It is that of seven days. The days before the repair are in it until they are a week old |
+| The cases that are done already stay as they are | Nothing in them is changed by the repair. Somebody has to [look at them again](#operator-look-again-at-what-is-done) |
 | The alert is over | Everybody who was told hears so, and how long it lasted |
 
 ## When something is not as here
@@ -63,4 +78,4 @@ When the branch arrives in the project, the finding is **Repaired** by itself, a
 | Somebody else was faster | The page says who, and what you typed is still there |
 | You may not decide about the cases | The project is protected: whoever may release it decides, or you do it on a branch |
 
-More: [what goes wrong, and how it is repaired](../improve.md) · [scores for real work](../quality.md) · [from a real case to a test](../case-tests.md) · [from one branch into another](../bring-into.md)
+More: [what goes wrong, and how it is repaired](../improve.md) · [look again at runs that are done](../rechecks.md) · [scores for real work](../quality.md) · [from a real case to a test](../case-tests.md) · [from one branch into another](../bring-into.md)

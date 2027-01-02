@@ -27,7 +27,7 @@ import { FileLabels, type FileLabelsProps } from './FileLabels'
 import { FileTrust } from './FileTrust'
 import { FileOwner, type FileOwnerProps } from './FileOwner'
 import { FileValidity } from './FileValidity'
-import { FileWithdrawn } from './FileWithdrawn'
+import { FileWithdrawn, type SeenWithdrawal } from './FileWithdrawn'
 import { MoveToFolder } from './KnowledgeFolders'
 import { foundWords } from '../personal-data/model'
 import { PersonalDataLine } from '../personal-data/PersonalDataLine'
@@ -114,7 +114,7 @@ export interface FileRowProps {
   /** SRC-16: an Owner or Admin of the organisation, who gives Approved. */
   canApprove?: boolean
   /** TRC-3: says that an uploaded file does not count any more, or counts again; absent while that is switched off. */
-  onWithdraw?(body: KnowledgeMarkWithdrawnBody): Promise<string | null>
+  onWithdraw?(body: KnowledgeMarkWithdrawnBody, seen?: SeenWithdrawal): Promise<string | null>
   /** TRC-4: says from which and until which day the file holds; absent while that is switched off. */
   onDays?(body: KnowledgeValidityBody): Promise<string | null>
   /** TRC-5: says who keeps the file, and where the people are read whom somebody may name; absent while that is switched off. */

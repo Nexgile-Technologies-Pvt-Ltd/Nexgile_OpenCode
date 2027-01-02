@@ -3,7 +3,7 @@
  * stack of a developer (outside-to-merge.nightly.e2e.ts) and in an installation for one customer in a closed network (installation/installation.walk.ts). A `Scene` is such a place.
  */
 import { randomBytes } from 'node:crypto'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { CoworkThread } from '@nexgile/platform-client'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { commentAt } from '../support/previews.ts'
@@ -82,9 +82,16 @@ async function mergeByHand({ page, slug, repository }: Scene, number: number, wa
     await expect(page.locator(`[data-one-pull-request="${number}"][data-ready]`)).toBeVisible({ timeout: 10_000 })
   }).toPass({ timeout: 90_000 })
   await walk?.picture('The pull request before a person merges it', page)
-  await page.locator('[data-merge]').click()
-  await page.locator('[data-merge-now]').click()
-  await expect(page.locator('[data-not-open]')).toHaveText(en('web.pullRequests.merge.done'), { timeout: 60_000 })
+  const [isNotOpen, mergeNow, news] = ['[data-not-open]', '[data-merge-now]', '[data-show-news]'].map(one => page.locator(one)) as [Locator, Locator, Locator]
+  await expect(async () => {
+    if (!(await isNotOpen.isVisible())) {
+      // A repair that the agent pushed meanwhile is not merged unseen: the page asks the person to look at it first
+      if (await news.isVisible()) await news.click({ timeout: 5_000 })
+      if (!(await mergeNow.isVisible())) await page.locator('[data-merge]').click({ timeout: 10_000 })
+      await mergeNow.click({ timeout: 10_000 })
+    }
+    await expect(isNotOpen).toHaveText(en('web.pullRequests.merge.done'), { timeout: 30_000 })
+  }).toPass({ timeout: 150_000 })
   await page.goto('about:blank')
 }
 
@@ -143,6 +150,8 @@ export async function story(walk: Walk, shop: Scene, door: Door, { name, before 
     const card = await commentAt(colleague, pay, `Say ${ORDER} ${cue} here, please`)
     await walk.picture('A colleague writes what they see', colleague)
     await card.getByRole('button', { name: 'Send to the thread' }).click()
+    // Whoever leaves before it is sent takes the words along: the platform can die in the next moment
+    await expect(card.locator('form.sent')).toBeVisible({ timeout: 200_000 })
     await colleague.goto('about:blank')
   })
 

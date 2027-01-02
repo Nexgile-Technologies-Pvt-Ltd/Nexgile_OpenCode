@@ -3514,6 +3514,20 @@ A list cannot become a table: its entries have no fields, a column names a field
 - **The check says:** No step and no agent uses the template "week.pptx".
 - **Repair:** Take the file templates/week.pptx away, or name it in a step of the kind "write-file" or in "write_files" of an agent.
 
+### GOES_ALONG
+
+**A warning.** Something in a template of Word, Excel or PowerPoint goes into each file that is made of it, and people rarely mean it to: changes that nobody has accepted, hidden words, a hidden sheet or slide, comments in Excel, or a field of a mail merge. The program hardly shows it to whoever makes the template. Whoever gets the file sees it, or can show it with two clicks.
+
+`templates/claim.docx`, where `-` is wrong and `+` is right:
+
+```diff
+-<w:r><w:t>{{supplier.name}}</w:t></w:r><w:fldSimple w:instr=" MERGEFIELD Contact "><w:r><w:t>«Contact»</w:t></w:r></w:fldSimple>
++<w:r><w:t>{{supplier.name}}</w:t></w:r>
+```
+
+- **The check says:** “Contact” is a field of a mail merge. Nobody fills it, and the files have what stands there now.
+- **Repair:** Write a place with two braces in its stead, such as {{contact}}.
+
 ### TAKEN_OUT_OF_PAGE
 
 **A warning.** Something in a template of HTML will not be in the file: a script, a frame, a form, or something from outside. It could do something on the computer of whoever opens the file. A script or a picture from outside stays only where the package says so.

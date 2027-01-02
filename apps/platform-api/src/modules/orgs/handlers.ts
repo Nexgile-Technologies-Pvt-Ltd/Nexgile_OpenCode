@@ -73,6 +73,7 @@ import { checkInvitationStart, invitationStarts, letIntoStart } from './invitati
 import { findOpenInvitation as findGuestInvitation } from '../../specs/guests/service.ts'
 import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
+import { notArrived } from '../../notifications/email/not-arrived.ts'
 import { requireMayStart } from '../company/store.ts'
 import { notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
 import { findFirstOwnerLink } from '../installation/first-owner.ts'
@@ -626,7 +627,8 @@ export function orgHandlers(
         const page = await store.listInvitations(orgScope(ctx).tx, { limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         const now = deps.now()
-        return { items: page.items.map((i) => invitationJson(i, now)), nextCursor: page.nextCursor }
+        const lost = await notArrived(orgScope(ctx).tx, 'invitation.received', page.items)
+        return { items: page.items.map((i) => invitationJson(i, now, lost)), nextCursor: page.nextCursor }
       },
     },
 

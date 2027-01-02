@@ -33,6 +33,8 @@ test('the page on which it is repaired is one of the Console', () => {
   expect([page('tries.asks', { run: 'run-1', trigger: 'a.b.c' }), page('tries.over', { run: 'run-1' })]).toEqual([['runs', 'run-1'], ['runs', 'run-1']])
   expect(page('model.not_allowed')).toEqual(['models'])
   expect([page('record.wrong'), page('mail.not_sent'), page('secret.unreadable')]).toEqual([null, null, null])
+  // whoever gets no email stands there with their address
+  expect(page('mail.not_reached', { person: 'ben' })).toEqual(['access'])
   // whatever is wrong with a connection, its own page is the place, also when only its new secret does not work
   for (const code of ['connection.refused', 'connection.secret_ends', 'connection.certificate_ends', 'connection.account', 'connection.day_used_up', 'worker.missing']) expect(page(code, { connection: 'crm' })).toEqual(['connections', 'all', 'crm'])
   expect(page('secret.new_refused', { secret: 'crm' })).toEqual(['connections', 'all', 'crm'])

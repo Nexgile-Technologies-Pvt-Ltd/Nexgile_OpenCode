@@ -19,8 +19,9 @@ import { QueryError, type QueryCode, type QueryProblem } from './problem.ts'
 import { both, call, compare, day, not, onlyOneIn, Rows, typeOf, type Money, type PeriodUsed } from './rows.ts'
 import type { CommonKey } from './things.ts'
 import { listOf, refTo, Scope, wordOf, type JoinedBy, type UsedColumn, type UsedTable } from './scope.ts'
-import { changedIn, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
+import { changedIn, chosenBy, chosenByNothing, oneCurrency, ofAllDays, slipsIn } from './slips.ts'
 import { withoutDoubleSums, withOwnCounts } from './sums.ts'
+import { inOwnWords } from './in-titles.ts'
 import { columnsNamed, lookedIn, sayUnusual } from './usual.ts'
 import { wordsFor } from './words.ts'
 
@@ -175,7 +176,7 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   const checked = byNumber?.ok ? byNumber : checkParsed(text, withTablesBeside(query, askable), askable, options)
   if (!checked.ok) return checked
   const allDays = ofAllDays(checked.question, askable)
-  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...slipsIn(text, checked.question, askable)] } }
+  return { ok: true, question: { ...checked.question, ...(allDays.length > 0 && { allDays }), notes: [...checked.question.notes, ...chosenBy(query, checked.question, askable), ...slipsIn(text, checked.question, askable)] } }
 }
 
 function checkParsed(text: string, query: AskedQuery, askable: Askable, options: QuestionOptions): QuestionCheck {
@@ -781,7 +782,7 @@ class Check {
         if (!used || !isSame(made.expr, withNames(number.formula, (name) => `${used.as}.${name}`))) continue
         const open = number.where === null ? [] : allOf(withNames(number.where, (name) => `${used.as}.${name}`)).filter((one) => !inQuery.some((part) => isSame(part, one)))
         if (open.flatMap(columnsIn).some((path) => said.has(path.slice(path.indexOf('.') + 1).toLowerCase()))) continue
-        this.notes.add(`${OWN_NUMBER}: ${number.name} (${number.title}).${open.length === 0 ? '' : `${COUNTS_FEWER}${number.written.where}, and this query counts all.`}`)
+        this.notes.add(`${OWN_NUMBER}: ${number.name} (${number.title}).${open.length === 0 ? '' : `${COUNTS_FEWER}${number.written.where}, and this query counts all.${inOwnWords({ id: number.table }, number.written.where ?? '', this.scope.askable)}`}`)
       }
     }
   }

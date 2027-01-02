@@ -208,7 +208,9 @@ test('Settings → Modes: create, rename, delete, reset, preview, export and imp
   await expect(window.getByTestId('mode-fields')).toHaveAttribute('data-mode', 'code')
   await expect.poll(() => readFileSync(modesFile, 'utf-8')).not.toContain('docs-writer')
 
-  // AC: Reset to default restores a built-in field
+  // AC: Reset to default restores a built-in field. Whoever hears the buttons hears which field each is for
+  await expect(window.getByTestId('role-definition-reset')).toHaveAccessibleName('Reset to default Role Definition')
+  await expect(window.getByTestId('custom-instructions-reset')).toHaveAccessibleName(/^Reset to default .*Custom Instructions/)
   const builtinRole = await window.getByTestId('code-prompt-textarea').inputValue()
   await window.getByTestId('code-prompt-textarea').fill('You are CODE-ROLE-CHANGED.')
   await window.getByTestId('code-description-textfield').click()

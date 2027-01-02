@@ -49,7 +49,7 @@ const NEEDED: Record<string, readonly string[]> = {
   'knowledge_bases.compare': ['limit'], 'knowledge_facts.of_document': ['limit', 'state'], 'memory.findings': [], 'events.follow': [],
 }
 /** Lists of which a page has fifty, whoever asks. */
-const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs'])
+const LONG = new Set(['kept_values', 'agent_memories', 'agent_memory_state', 'agent_memory_entries', 'agent_memory_proposals', 'case_tests', 'case_sets', 'case_set_runs', 'rechecks', 'recheck_runs'])
 /** What lies in these is encrypted for the one row alone, and nobody can read the one beside it. */
 const WITH_KEYS = new Set(['conversations', 'person_requests'])
 /** What no request brings about without a model or days of time: rows of these tables, each from one that is there. */
@@ -138,7 +138,7 @@ export async function fillLists(lists: readonly Route[], more: readonly string[]
     also: {
       search_documents: ['name'], quality_round_works: ['place'], knowledge_things: ['root_id', 'name', 'key', 'loose'], knowledge_facts: ['document_id'], knowledge_measurements: ['number'], knowledge_measured: ['number'], knowledge_readings: ['number'],
     },
-    only: { area_events: "number > 1 and type not like 'role.%'", case_set_runs: 'place = 1', quality_round_judges: 'false' },
+    only: { area_events: "number > 1 and type not like 'role.%'", case_set_runs: 'place = 1', recheck_runs: 'place = 1', quality_round_judges: 'false' },
   })
   for (const sql of [...MORE_ROWS, ...more]) {
     await t.owner.begin(async (tx) => {

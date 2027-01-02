@@ -8,7 +8,7 @@ interface Piece {
   group: string
   path: string
   /** `"get":{…`, with its security to follow. */
-  text: string
+  text: { everybody: string; programs: string }
   /** Who has to sign in, and how. `programs` is null where a program cannot call it. */
   security: { everybody: string; programs: string | null }
 }
@@ -57,6 +57,17 @@ function namesIn(part: Json, schemas: Group, found: Set<string>): Set<string> {
   return found
 }
 
+/**
+ * What takes JSON or a form takes the same in both, and a program sends JSON. With two kinds of body openapi-python-client writes a function that Python cannot
+ * read, when nothing else in it can be left out. A form with files stays: JSON has no place for them.
+ */
+function withOneBody(operation: Group): Group {
+  const { requestBody: body } = operation
+  if (!isGroup(body) || !isGroup(body.content) || !('application/json' in body.content)) return operation
+  const { 'application/x-www-form-urlencoded': form, ...content } = body.content
+  return form === undefined ? operation : { ...operation, requestBody: { ...body, content } }
+}
+
 function inPieces(file: ApiFile, version: ApiFileVersion): Pieces {
   const { paths, components, definitions, tags: _tags, ...head } = inVersion(file, version)
   const schemas = (isGroup(components) ? components.schemas : definitions) as Group
@@ -68,7 +79,10 @@ function inPieces(file: ApiFile, version: ApiFileVersion): Pieces {
     const everybody = JSON.stringify(security)
     // 2.0 has only what a program can call
     const programs = isGroup(components) ? securityForPrograms({ security: security! }, names) : undefined
-    return { group, path, text: `${JSON.stringify(method)}:${JSON.stringify(operation).slice(0, -1)}`, security: { everybody, programs: programs === undefined ? everybody : programs && JSON.stringify(programs) } }
+    const textOf = (one: Group): string => `${JSON.stringify(method)}:${JSON.stringify(one).slice(0, -1)}`
+    const text = textOf(operation)
+    const ofOneBody = withOneBody(operation)
+    return { group, path, text: { everybody: text, programs: ofOneBody === operation ? text : textOf(ofOneBody) }, security: { everybody, programs: programs === undefined ? everybody : programs && JSON.stringify(programs) } }
   }))
   const schemes = (only?: readonly string[]): string => {
     if (!isGroup(components)) return '"definitions":{'
@@ -126,7 +140,7 @@ export class ApiTexts {
     const paths = new Map<string, string[]>()
     for (const { group, path, text, security } of pieces) {
       if (!wanted.has(group) || security[who] === null) continue
-      const method = `${text},"security":${security[who]}}`
+      const method = `${text[who]},"security":${security[who]}}`
       const methods = paths.get(path)
       if (methods) methods.push(method)
       else paths.set(path, [method])

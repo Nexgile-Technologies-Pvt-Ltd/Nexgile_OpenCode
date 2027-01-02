@@ -878,6 +878,7 @@ message Question {
   You you = 29;
   // One of: working_days, working_hours.
   optional string clock = 30;
+  repeated NotReached not_reached = 31;
 
   message Detail {
     map<string, string> options = 1;
@@ -894,6 +895,13 @@ message Question {
     string type = 4;
     int64 size = 5;
     string added_at = 6;
+  }
+
+  message NotReached {
+    string name = 1;
+    bool is_you = 2;
+    // One of: refused, no_address, given_up.
+    string because = 3;
   }
 
   message About {
@@ -1177,6 +1185,7 @@ message Approval {
   optional string real_system = 59;
   // One of: working_days, working_hours.
   optional string clock = 60;
+  repeated .nexgile.runtime.v1.Question.NotReached not_reached = 61;
 
   message Limit {
     string name = 1;
@@ -1550,6 +1559,7 @@ message TalkPart {
     optional string role = 3;
     int64 said = 4;
     bool is_stand_in_asked = 5;
+    bool is_unreached = 6;
   }
 }
 

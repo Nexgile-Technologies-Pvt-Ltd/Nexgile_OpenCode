@@ -95,19 +95,28 @@ export interface PersonRow {
  * the service had closed is back with all roles that were given by hand.
  */
 export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; /** In the directory of Microsoft Entra: `<tenant>/<object>`. */ directoryId?: string | null; at: Date }): Promise<PersonRow> {
-  // Somebody who has a fixed id, such as the testers of a draft, can come from two transactions at once. The statement below only lets the rule of
-  // the issuer and the subject be met, and the rule of the id would refuse the second one. This one waits for the first and does nothing
-  await sqlOf(tx)`
-    insert into people (id, issuer, subject, email, email_since, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.at}, ${person.name}, ${person.at}, ${person.at})
-    on conflict do nothing`
-  const [row] = await sqlOf(tx)<PersonRow>`
-    insert into people (id, issuer, subject, email, email_since, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.at}, ${person.name}, ${person.at}, ${person.at})
-    on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at,
-      email_since = case when lower(people.email) is distinct from lower(excluded.email) then excluded.email_since else people.email_since end,
-      directory_id = coalesce(${person.directoryId ?? null}, people.directory_id),
-      deactivated_at = case when people.closed_by_service then null else people.deactivated_at end, closed_by_service = false
-    returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`
-  return row!
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const { id, issuer, subject, email, name, directoryId = null, at } = person
+  const known = async (): Promise<PersonRow | undefined> =>
+    (await sql<PersonRow>`
+      update people set name = ${name}, last_seen_at = ${at}, directory_id = coalesce(${directoryId}::text, directory_id),
+        email = ${email}, email_since = case when lower(email) is distinct from lower(${email}::text) then ${at}::timestamptz else email_since end,
+        deactivated_at = case when closed_by_service then null else deactivated_at end, closed_by_service = false
+      where issuer = ${issuer} and subject = ${subject}
+      returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`)[0]
+  const make = (orNot: SqlFragment) => sql`
+    insert into people (id, issuer, subject, email, email_since, name, directory_id, created_at, last_seen_at)
+    values (${id}, ${issuer}, ${subject}, ${email}, ${at}, ${name}, ${directoryId}, ${at}, ${at}) ${orNot}`
+  const before = await known()
+  if (before) return before
+  // Whoever comes for the first time in two transactions at once: the second one waits here for the first, and finds them then. It is not done with one
+  // `on conflict (issuer, subject) do update`: while somebody else changes the row, PostgreSQL can miss it there, and then the rule of the id refuses them
+  await make(part`on conflict do nothing`)
+  const now = await known()
+  if (now) return now
+  // the id belongs to somebody else, and the database says so
+  await make(part``)
+  return (await known())!
 }
 
 /**

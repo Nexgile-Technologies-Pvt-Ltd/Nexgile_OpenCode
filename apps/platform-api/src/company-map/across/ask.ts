@@ -16,7 +16,7 @@
  */
 import { KNOWN_SINCE, NoNumber } from '@nexgile/agent-ontology/numbers'
 import { NotWritten } from '@nexgile/agent-ontology/questions'
-import { type AskableTable, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums, timesWithoutLine } from '@nexgile/agent-spec/asked'
+import { type AskableTable, asItStandsIn, checkQuestion, type CheckedColumn, type CheckedQuestion, everyTableOf, factsOf, inTitles, matchesAmong, objectsOf as everyObjectOf, objectsOfNumber, tablesOfSums, timesWithoutLine } from '@nexgile/agent-spec/asked'
 import { lookBeside, sayBeside } from '@nexgile/data-across/differ'
 import type { Row } from '@nexgile/data-across/join'
 import { answerNumbers, firstQuestions, isAcross } from '@nexgile/data-across/numbers'
@@ -114,6 +114,10 @@ export interface AskedAcross {
 const PLACE_MS = 60_000
 /** So long the work waits for the database of the platform: what a source has read is paid for. */
 const AWAY_MS = 45_000
+/** The answer is there already, so nobody waits longer to hear in how many currencies its amounts are. */
+const CURRENCY_MS = 5_000
+/** Two are enough to say it, and some rows have none. */
+const MOST_CURRENCIES = 5
 /** A key that is in no source, to see what a source would read for few of them. */
 const NO_KEY = '0'
 
@@ -286,9 +290,9 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       plan: question.across ? tellPlans(begun.map(({ plan, records: own }) => ({ plan, isAsked: (part) => records.includes(own.get(part)!) })), nameOf) : tellPlan(begun[0]!.plan, nameOf, (part) => records.includes(begun[0]!.records.get(part)!)),
     }
     // the sums are worked out of what the systems that count say, and only then the others are heard
-    const [said, until] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun)])
+    const [said, until, needless] = await Promise.all([beside === null ? sayMany(question, lines, plain) : lookFurther(beside, all.rows, plain).then((further) => sayMany(question, lines, further)), upToWhen(question, begun), inOneCurrency(question)])
     const gone = asking.isForCount ? [] : timesWithoutLine(question, lines.rows, lines.isCut, { begin: said.notes.some((note) => note.startsWith(KNOWN_SINCE)), end: until.length > 0 })
-    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes, ...gone] }
+    answer = { ...lines, partners, part: begun.flatMap(({ source }) => source.part()), from: fromOf(begun.flatMap(({ records: own }) => [...own.values()]), new Date(env.now()).toISOString()), facts: factsOf(question, lines.rows, lines.isCut), orderedBy: orderOf(question), ...said, notes: [...until, ...said.notes.filter((note) => !needless.includes(note)), ...gone] }
   } catch (error) {
     no = await whyNot(error)
   } finally {
@@ -384,21 +388,39 @@ async function asked(env: PairsEnv, asking: AskingAcross, outside: AbortSignal):
       ...(isAcross(question) ? { questions: sumsIn(begun.flatMap(({ plan }) => plan.parts)), tables: tablesOfSums(map.askable.tables) } : { questions: [question], tables: map.askable.tables }),
       today: question.today, key: [orgId, userId, asking.readers ?? null, asking.isForOthers ?? false, map.version?.at ?? null], signal,
       seesSome: (table) => begun.some(({ plan, source }) => plan.parts.some((part) => part.tables.some((one) => isIn(table, one) && source.seesSome(part, one)))),
-      ask: async (asks, until) => {
-        const plan = ready.planOf(asks)
-        const [part] = plan.parts
-        const { row } = places.get(part!.connection)!
-        // an app is asked as it is at this moment, and no job fills it
-        if (plan.parts.length > 1 || plan.last !== null || isDataApp(row.system)) throw new NotWritten('Nobody asks this for its newest row.')
-        // its line stands in the record of the source, and not among the parts of the question: it says nothing about what was asked
-        const own = new Map([[part!.id, recordOf(part!, places, plan.parts)]])
-        const name = `p${named++}`
-        const one: Planned = { plan, records: own, isBegun: true, source: partsSource({ env, places, records: own, person, onChange: () => undefined, ask: (more, ends) => askPart({ ...more, part: name }, ends) }) }
-        further.push(one)
-        await whatIsGiven([one])
-        return (await one.source.alone(part!, until)).rows
-      },
+      ask: askBeside,
     })
+  }
+  /** A small question beside this one, to one source: in the name of the same person, over the same way and with the same limits. */
+  async function askBeside(asks: CheckedQuestion, until: AbortSignal): Promise<ReadonlyArray<ReadonlyArray<string | null>>> {
+    const plan = ready.planOf(asks)
+    const [part] = plan.parts
+    const { row } = places.get(part!.connection)!
+    // an app is asked as it is at this moment, and no job fills it
+    if (plan.parts.length > 1 || plan.last !== null || isDataApp(row.system)) throw new NotWritten('Nobody asks this for its newest row.')
+    // its line stands in the record of the source, and not among the parts of the question: it says nothing about what was asked
+    const own = new Map([[part!.id, recordOf(part!, places, plan.parts)]])
+    const name = `p${named++}`
+    const one: Planned = { plan, records: own, isBegun: true, source: partsSource({ env, places, records: own, person, onChange: () => undefined, ask: (more, ends) => askPart({ ...more, part: name }, ends) }) }
+    further.push(one)
+    await whatIsGiven([one])
+    return (await one.source.alone(part!, until)).rows
+  }
+  /**
+   * The notes of amounts that are added up as they stand although a column names the currency of each, and that are all in the same one after all (#2519): nobody has to hear of that. When the source
+   * does not say which ones there are, the note stays.
+   */
+  async function inOneCurrency(question: CheckedQuestion): Promise<string[]> {
+    // nobody reads the notes of a number that a draft tries
+    if (asking.map) return []
+    const until = AbortSignal.any([signal, AbortSignal.timeout(CURRENCY_MS)])
+    const found = await Promise.all(asItStandsIn(asking.question, question, ready.askable).map(async ({ note, currency }) => {
+      if (currency === null) return []
+      const which = checkQuestion(`SELECT "${currency.column}" AS currency, count(*) AS n FROM "${currency.table}" GROUP BY "${currency.column}"`, ready.askable, { today: question.today, limit: MOST_CURRENCIES })
+      const rows = which.ok ? await askBeside(which.question, until).catch(() => null) : null
+      return rows !== null && new Set(rows.flatMap(([value]) => value?.trim() || [])).size < 2 ? [note] : []
+    }))
+    return found.flat()
   }
   /** What is said of fields over many records, out of the numbers of the last count, and a total with the other value where nobody has decided. Nothing of it takes the answer away. */
   async function sayMany(question: CheckedQuestion, { columns, rows }: Pick<Lines, 'columns' | 'rows'>, { isSaid = false, ...kept }: Further & { isSaid?: boolean }): Promise<Further> {
@@ -682,7 +704,7 @@ function saidBy(askable: OpenMap['askable'], { kind, id }: Rests, question: Chec
   const needed = (over?.number?.parts ?? []).flatMap(({ ways }) => [...ways.keys()]).map((object) => ({ id: askable.tables.find(({ thing }) => thing?.parts.some(({ table }) => table.id === object))?.id ?? object, by: [object] }))
   const beside = [...named, ...needed].filter(({ id: one, by }) => !counted.includes(one) && by.some((object) => !sources.has(sourceOf(object)))).map(({ id: one }) => one)
   const apart = [...new Set(isSeveral ? counted : counted.length > 0 && beside.length > 0 ? [...beside, ...counted] : [])].flatMap((one) => tables.get(one)?.title ?? objects.get(one)?.title ?? [])
-  return { number: { formula: said.written.formula, where: said.written.where, apart: [...new Set(apart)].slice(0, 20), isSeveral } }
+  return { number: { formula: inTitles(said.written.formula, said.table, askable), where: said.written.where && inTitles(said.written.where, said.table, askable), apart: [...new Set(apart)].slice(0, 20), isSeveral } }
 }
 
 /** Over which connections an entry is asked. */

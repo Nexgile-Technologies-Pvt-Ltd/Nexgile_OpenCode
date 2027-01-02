@@ -161,7 +161,8 @@ describe('schedules and events', () => {
 
 describe('people, roles and keys', () => {
   test('somebody with a fixed id who comes from several transactions at the same moment is one person, and none of them is refused', async () => {
-    for (let round = 0; round < 25; round++) {
+    // so many: with one `on conflict do update`, one in 160 rounds had somebody who was refused
+    for (let round = 0; round < 400; round++) {
       const rows = await Promise.all(Array.from({ length: 6 }, (_, i) => asAdmin((tx) => store.putPerson(tx, { id: `fixed-${round}`, issuer: 'nexgile', subject: `fixed-${round}`, email: null, name: `Tester ${i}`, at: at(i) }))))
       expect(new Set(rows.map(({ id }) => id))).toEqual(new Set([`fixed-${round}`]))
     }

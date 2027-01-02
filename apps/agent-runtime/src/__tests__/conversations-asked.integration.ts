@@ -85,7 +85,7 @@ describe('an action', () => {
     const id = await asksFor(mia, took)
     const page = await windowOn(took)
     await until('the window knows whom it waits for', async () => waitsFor(page).length === 1)
-    expect(waitsFor(page)).toEqual([{ kind: 'approval', id, role: 'employee', said: 0, isStandInAsked: false }])
+    expect(waitsFor(page)).toEqual([{ kind: 'approval', id, role: 'employee', said: 0, isStandInAsked: false, isUnreached: false }])
     const waiting = await now(mia, took)
     expect(partsOf(waiting, 'tool')).toMatchObject([{ tool: { kind: 'read', id: 'get-invoice' }, state: 'read', ms: expect.any(Number) }, { tool: { kind: 'action', id: 'book-refund' }, title: 'Book a refund', state: 'works', id: null }])
     const [card] = partsOf(waiting, 'approval')

@@ -26,6 +26,7 @@ import { ApiError } from '../http/errors.ts'
 import { encodeCursor, type Cursor } from '../modules/orgs/store.ts'
 import { actionsOfKind } from './kinds.ts'
 import { meaningOf, namesIn } from './named.ts'
+import type { OfAToken } from './named-in-specs.ts'
 
 const DAY_MS = 86_400_000
 
@@ -265,7 +266,7 @@ const summaryOf = (r: Omit<ListRow, 'us'>, names: ReadonlyMap<string, string | n
 })
 
 /** One page of the organisation's events matching `f`, newest first (`occurred_at desc, id desc`). */
-export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit: number; cursor: Cursor | null }): Promise<{ items: AuditEventSummary[]; nextCursor: string | null }> {
+export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit: number; cursor: Cursor | null }, token: OfAToken): Promise<{ items: AuditEventSummary[]; nextCursor: string | null }> {
   await planWithValues(tx)
   const after = page.cursor
   const rows = await tx.named('audit.list')<ListRow>`
@@ -284,7 +285,7 @@ export async function listAuditEvents(tx: OrgTx, f: AuditFilters, page: { limit:
   const more = rows.length > page.limit
   const items = rows.slice(0, page.limit)
   const last = items[items.length - 1]
-  const [names, tokens, namesOf] = [await displayNames(tx, items), await tokenNames(tx, items), await namesIn(tx, items)]
+  const [names, tokens, namesOf] = [await displayNames(tx, items), await tokenNames(tx, items), await namesIn(tx, items, token)]
   return {
     items: items.map((r) => {
       const means = meaningOf(r.action)

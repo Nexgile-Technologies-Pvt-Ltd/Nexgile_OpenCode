@@ -53759,6 +53759,10 @@
                         },
                         "expired": {
                           "type": "boolean"
+                        },
+                        "notArrived": {
+                          "type": "boolean",
+                          "const": true
                         }
                       },
                       "required": [
@@ -77279,6 +77283,10 @@
                               },
                               "expired": {
                                 "type": "boolean"
+                              },
+                              "notArrived": {
+                                "type": "boolean",
+                                "const": true
                               }
                             },
                             "required": [
@@ -77710,6 +77718,10 @@
                             },
                             "expired": {
                               "type": "boolean"
+                            },
+                            "notArrived": {
+                              "type": "boolean",
+                              "const": true
                             }
                           },
                           "required": [

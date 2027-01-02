@@ -138,6 +138,8 @@ const ASKED = {
   to: z.array(z.string()),
   /** The role that stands in, once it is asked too. */
   standIn: z.string().nullable(),
+  /** The emails about it have reached nobody: it stands in their inbox alone. */
+  isUnreached: z.boolean(),
   at: Time,
   /** Until then somebody has to answer, or the stand-in is asked, or it is over. */
   until: Time,
@@ -344,7 +346,7 @@ const TalkEvent = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('state'), turn: z.int(), state: z.enum(['in_line', 'works', 'waits', 'held']),
     /** What it waits for. It comes once more when somebody has said something about one of them: read the message again then. */
-    asks: z.array(z.object({ kind: z.enum(['approval', 'question']), id: z.string(), role: z.string().nullable(), said: z.int(), isStandInAsked: z.boolean() })),
+    asks: z.array(z.object({ kind: z.enum(['approval', 'question']), id: z.string(), role: z.string().nullable(), said: z.int(), isStandInAsked: z.boolean(), isUnreached: z.boolean() })),
   }),
   /** What came before this number is not here any more: read the messages again. */
   z.object({ type: z.literal('again'), number: z.int() }),

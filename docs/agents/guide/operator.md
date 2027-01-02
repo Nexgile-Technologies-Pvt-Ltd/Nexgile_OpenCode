@@ -90,6 +90,10 @@ The Console does not answer? Whoever may use the server can stop everything with
 
 Open the run, and below the action press **Can this be taken back?** The page says what takes it back, with the values, or why it cannot be. It happens once. For some actions another person has to agree first.
 
+## Many cases went wrong in the same way
+
+Open **Runs**, choose the days and the agent, and press **Recheck these runs**. You and those who know the cases look at each of them once and say what came of it, and nobody gets one that somebody else has open. Nothing is changed by itself. More: [look again at what is done](when-an-agent-gets-worse.md#operator-look-again-at-what-is-done).
+
 ## What you do not see and cannot do
 
 - You see the values of a case, but not what was read with another person's own access.

@@ -88,7 +88,7 @@ export const mayRead = (messages: readonly Message[]): boolean =>
 function isKnown(answer: AnswerMessage | undefined, { state, asks }: Extract<TalkEvent, { type: 'state' }>): boolean {
   if (answer?.state !== state) return false
   const open = [...partsOf(answer, 'approval').map((one) => ({ ...one, said: one.decisions.length })), ...partsOf(answer, 'question').map((one) => ({ ...one, said: 0 }))].filter((one) => one.state === 'open')
-  return open.length === asks.length && asks.every((ask) => open.some(({ id, said, standIn }) => id === ask.id && (ask.kind === 'question' || said === ask.said) && (standIn !== null) === ask.isStandInAsked))
+  return open.length === asks.length && asks.every((ask) => open.some(({ id, said, standIn, isUnreached }) => id === ask.id && (ask.kind === 'question' || said === ask.said) && (standIn !== null) === ask.isStandInAsked && isUnreached === ask.isUnreached))
 }
 
 export class Talk {

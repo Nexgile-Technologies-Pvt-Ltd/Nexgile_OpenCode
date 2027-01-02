@@ -176,7 +176,7 @@ export function chartIn({ points, question, unit }: Pick<DataAnswerCard, 'points
   if (points.series.some(({ values }) => values.some((value) => value === null || !isSafe(value)))) return null
   return {
     title: said(question, CHART_LIMITS.titleChars), isLine: isInTime(points, row) && points.labels.length > 6, labels: points.labels.map((label) => label.trim() || EMPTY_LINE),
-    series: points.series.map(({ name, values }) => ({ name: name || (points.series.length > 1 ? EMPTY_LINE : unitBeside(unit)) || unit || 'Number', values: values.map(Number) })),
+    series: points.series.map(({ name, values }) => ({ name: name || (points.series.length > 1 ? EMPTY_LINE : unitBeside(unit, 'en')) || unit || 'Number', values: values.map(Number) })),
   }
 }
 

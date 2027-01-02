@@ -13,7 +13,7 @@ import { checkReport } from '../report.ts'
 import { BREAKOUT_MODEL, BROWSER_GUIDE, FINAL_REPLY, scriptFor, toolNamePattern } from '../scripted-model.ts'
 import { EgressHost } from '../../../../packages/platform-client/src/schemas/orgs.ts'
 import { FLAG_KEYS } from '../../../../packages/platform-client/src/schemas/flags.ts'
-import { PART_FLAGS, SUITE_EGRESS_HOSTS, shellEnv, withSuiteHosts } from '../stack.ts'
+import { PART_FLAGS, SUITE_EGRESS_HOSTS, shellEnv, withSuiteHosts, wrongProcessCap } from '../stack.ts'
 
 describe('scriptFor (scripted-model.ts)', () => {
   it('makes one Bash step per command, with the timeout when given', () => {
@@ -287,6 +287,12 @@ describe('stack.ts (BREAKOUT_TARGET=stack)', () => {
     const missed = readdirSync(checks).flatMap(name => [...readFileSync(join(checks, name), 'utf8').matchAll(/switched_off (\S+)/g)].map(found => found[1]!))
     expect(missed.length).toBeGreaterThan(3)
     expect(missed.filter(flag => !(PART_FLAGS as readonly string[]).includes(flag))).toEqual([])
+  })
+
+  it('does not measure runners whose process cap no deployed runner has', () => {
+    expect(wrongProcessCap(['HOME=/data/home', 'NEXGILE_ENV=development'])).toBeNull()
+    expect(wrongProcessCap(['NEXGILE_RUNNERS_ON_ONE_HOST=1'])).toBeNull()
+    expect(wrongProcessCap(['HOME=/data/home', 'NEXGILE_RUNNERS_ON_ONE_HOST=12'])).toMatch(/12 times as many .*RUNNERS_ON_ONE_HOST=1 into infra\/\.env\.local/)
   })
 
   it('writes the variables run.sh sources, quoted, and refuses a value a shell would read otherwise', () => {

@@ -9,7 +9,7 @@ import { type Graph, type GraphEntry, graphKey, GRAPH_KINDS, type GraphLine, gra
 import { ShellLink } from '../../shell/ShellLink'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { At } from './picture'
-import { betweenWord, KIND_ICON, kindWord, nameOf, ownerWord, type Names, shareWord, sourceWord, stateWord } from './words'
+import { betweenWord, KIND_ICON, kindWord, nameOf, ownerWord, type Names, shareWord, sourceWord, stateWord, unitWord } from './words'
 
 export interface BesideProps {
   at: At | null
@@ -118,7 +118,7 @@ function Facts({ entry, sources, names, hasShare }: { entry: GraphEntry; sources
     ['sources', sources.length > 0 ? sources.map((source) => sourceWord(source, names)).join(', ') : undefined],
     ['papers', entry.papers?.map((paper) => nameOf({ title: paper, id: paper })).join(', ')],
     ['place', entry.place && nameOf({ title: entry.place, id: entry.place })],
-    ['unit', entry.unit && nameOf({ title: entry.unit, id: entry.unit })],
+    ['unit', entry.unit && unitWord(entry.unit)],
     ['owner', ownerWord(t, entry.owner, names)],
     ['area', entry.area && nameOf({ title: entry.area, id: entry.area })],
     ['also', entry.also?.map((one) => nameOf({ title: one, id: one })).join(', ')],

@@ -283,7 +283,7 @@ const ROWS: Record<Extract<FoundPlace, { in: 'row' }>['what'], string> = {
   document: 'the name of what a step has put into a knowledge base,',
   sender: 'the event or request that a sender named so', note: 'a note about two sources, for',
   title: 'the title of the conversation', message: 'the message of the person, number', reply: 'the answer of the agent to the message',
-  scan: 'the text that was read from a picture, in the file', judge: 'what a judge wrote about the run:', mark: 'the line beside the thumb of', test: 'the test for Studio that somebody made of it,',
+  scan: 'the text that was read from a picture, in the file', judge: 'what a judge wrote about the run:', mark: 'the line beside the thumb of', recheck: 'what somebody wrote who looked at the run again:', test: 'the test for Studio that somebody made of it,',
   summary: 'the summary of older messages, number', sheet: 'what stands beside the conversation, number',
 }
 

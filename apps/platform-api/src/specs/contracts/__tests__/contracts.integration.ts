@@ -144,6 +144,24 @@ describe('adding a contract', () => {
     await added(specId, { name: 'orders.openapi.yaml' })
   })
 
+  test('#2523: two people change the name or the file in the repository from the same moment: the second one is told, and nothing is replaced in silence', async () => {
+    const { specId } = await x.aSpec('Same words')
+    const made = await added(specId, { name: 'first.yaml' })
+    const change = (who: typeof x.owner, body: object) => x.call(who, 'PATCH', `/contracts/${made.id}`, body)
+    const file = (path: string) => ({ repositoryId: x.repositoryId, path })
+    expect((await change(x.editor, { name: 'theirs.yaml', was: { name: 'first.yaml' } })).status).toBe(200)
+    const second = await change(x.owner, { name: 'mine.yaml', was: { name: 'first.yaml' } })
+    expect([code(second), second.body.error.details]).toEqual(['409 conflict', { reason: 'changed_meanwhile', now: { name: 'theirs.yaml' } }])
+    expect((await change(x.owner, { name: 'mine.yaml', was: { name: 'theirs.yaml' } })).body.name).toBe('mine.yaml')
+    expect((await change(x.editor, { repository: file('a.yaml'), was: { repository: null } })).status).toBe(200)
+    const other = await change(x.owner, { repository: file('b.yaml'), was: { repository: null } })
+    expect([code(other), other.body.error.details]).toEqual(['409 conflict', { reason: 'changed_meanwhile', now: { repository: file('a.yaml') } }])
+    // the same file twice is no conflict; another field that somebody changed is none either
+    expect((await change(x.owner, { repository: file('a.yaml'), was: { repository: null } })).status).toBe(200)
+    expect((await change(x.owner, { repository: null, was: { name: 'first.yaml', repository: file('a.yaml') } })).body).toMatchObject({ name: 'mine.yaml', repository: null })
+    expect(code(await change(x.owner, { was: { name: 'mine.yaml' } }))).toBe('400 validation_failed')
+  })
+
   test('a spec holds 10, each at most 2 MB; two people at once never make an eleventh', async () => {
     const { specId } = await x.aSpec('Full')
     for (let i = 1; i <= 9; i++) await added(specId, { name: `c${i}.yaml` })

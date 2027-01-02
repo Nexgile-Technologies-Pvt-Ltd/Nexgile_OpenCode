@@ -92,12 +92,19 @@ A guest of the project sees none of it until the project says so ([guests.md](gu
 
 ### The value of a number
 
-The card of a number has **Ask for its value**, for whoever may ask databases. Only the press asks the sources, with the rights of that person, and for the last full month when the number has days. The value stays on the
-page until the card is closed. It is not written into the document, not kept, not sent to anybody else, and it is in no export, no shared link and no PDF.
+The card of a number has **Ask for its value**, for whoever may ask databases. Only the press asks the sources, with the rights of that person, and for the last full month when the number has days: or for the last full day,
+week, quarter or year, where the sentence says so ("above 1,000,000 EUR a year"). The card names these days. The value stays on the page until the card is closed. It is not written into the document, not kept, not sent to anybody else, and it is in no export, no shared link and no PDF.
 
 Where the sentence says what the number should be, such as "returns paid on time SHALL stay above 95 %", the card says whether the value reaches it. Such a requirement stands under **What was measured** too
-([measurements.md](measurements.md#targets-for-numbers-of-the-company-map)). Read are `above`, `at least`, `below`, `at most` and words like them in English, German and French. A sentence with two numbers, a range, or a unit
-that the number does not have is no target.
+([measurements.md](measurements.md#targets-for-numbers-of-the-company-map)). Read are `above`, `at least`, `below`, `at most` and words like them in English, German and French, with `€50,000`, `12k`
+and `1.5 million EUR`. What is not plain is no target, so that nobody reads "Reached" of something that the sentence does not say:
+
+- a second number in the sentence, a range, or a unit that the number does not have;
+- a condition: "WHEN open claims are more than 50 THEN THE SYSTEM SHALL warn", "customers whose revenue exceeds 5,000 EUR";
+- something else than the whole number: "the revenue growth", "the revenue with key accounts", "open claims of a customer", "at most 3 per customer", "the average revenue";
+- days that are not asked for here: "in 2027", "in the last 12 months". A target "a year" of a number that has no days cannot be compared, and the card says so.
+
+For a part of a number, write its name as a number of its own into the map, such as "revenue with key accounts", and use that in the sentence.
 
 ### When a requirement says something else
 

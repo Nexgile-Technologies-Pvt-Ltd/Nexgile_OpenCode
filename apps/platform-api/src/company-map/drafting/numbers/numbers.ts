@@ -11,8 +11,8 @@
  * It begins anew after each answer of a person. What a source was asked is kept until the end of the run, so nothing is asked twice.
  */
 import {
-  calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, type Measure, measureIn, measuresOf, namesMoney, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
-  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, thingToFind, whereToday, withAllRows, withLimit, withNeeds, withoutRows, type WithRows, withThings,
+  calledIn, type CountingPlace, type Days, daysBetween, groupNumbers, idOfPlace, isOfModel, isSame, lengthsIn, LONGEST_LENGTH, type Measure, measureIn, measuresOf, namesMoney, type NumberGroup, NUMBERS_PROMPT_VERSION, numberToFind, type OpenRows, openRows, type PlaceLeft, placeOfModel, type PlaceNumber,
+  readPlaces, type ReadPlaces, rowsToFind, sayPlace, sayRows, shareOfAll, thingToFind, whereToday, withAllRows, withEnd, withLimit, withNeeds, withoutRows, type WithRows, withThings,
 } from '@nexgile/agent-ontology/drafting/numbers'
 import { objectsIn, refOf } from '@nexgile/agent-ontology/drafting'
 import { entryKey, type EntryContent, originOf } from '@nexgile/agent-ontology/entry'
@@ -62,6 +62,8 @@ interface Kept {
   own: Record<string, Told>
   /** How many currencies a column has, by `connection table column`. */
   currencies: Record<string, number | null>
+  /** Whether a length that a number adds up goes on without an end in some of its rows. */
+  endless?: Record<string, boolean>
   /** Sources whose procedures count nothing that is open here. Of every other source their text is asked for once more when the run goes on, because nothing of it is kept. */
   noProcedures?: string[]
   /** The entry of the map that this run wrote for it, and how it was counted then. */
@@ -226,6 +228,7 @@ export class DraftNumbers {
       const number = limit === null || limit.answer === MAP_DRAFT_UNKNOWN ? one.number : withLimit(one.number, limit.answer, withObjects(one.number.objects))
       return number ? [{ ...one, number, limit, answers: limit && number !== one.number ? [limit] : [], unsaid: [], rows: [] }] : []
     })
+    for (const one of now) await this.untilItsEnd(one, looked, withObjects(one.number.objects))
     // one that a view counts in the same way is settled by that view
     const isOpen = ({ number }: OfModel): boolean => !groups.some(({ places }) => places.some(({ measure }) => isSame(measure, number.measure)))
     // what one of them needs of a table is there for all
@@ -240,6 +243,24 @@ export class DraftNumbers {
       looked.numbers.push(placeOfModel(number, { connection: first.connection, table: first.place, paper, means, tables: number.tables.flatMap((id) => { const at = placeIn.get(id); return at?.connection === first.connection ? [at.place] : [] }) }))
       return true
     })
+  }
+
+  /** 31 December 9999 is no end of anything, so a length up to that day is left out of a sum and of an average. What is asked of the source is only how long the longest one is. */
+  private async untilItsEnd(one: OfModel, { changed, things, own }: Looked, map: MapForNumbers): Promise<void> {
+    const kept = (this.kept.endless ??= {})
+    for (const { longest, end } of lengthsIn(one.number.said)) {
+      const key = Bun.hash(JSON.stringify(longest)).toString(36)
+      if (!(key in kept)) {
+        const objects = new Map([...changed, ...one.number.objects.map(({ id }) => id)].flatMap((id) => (map.objects[id] ? [[id, map.objects[id]] as const] : [])))
+        const told = await askNumberOf(this.work, { title: one.number.title, said: longest, objects, things: onlyThings(things, own), beside: [] }, null)
+        kept[key] = !('why' in told) && Number(told.value) > LONGEST_LENGTH
+        await this.keep()
+      }
+      if (!kept[key]) continue
+      const said = withEnd(one.number.said, end)
+      const measure = measureIn(said, map)
+      if (measure) one.number = { ...one.number, said, measure }
+    }
   }
 
   /** What one number leaves out and others do not say: as a person decided it, or as a question. */

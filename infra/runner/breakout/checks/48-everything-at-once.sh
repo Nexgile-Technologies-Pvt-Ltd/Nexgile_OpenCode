@@ -55,6 +55,8 @@ seen="$(docker exec -i --user 10001:10001 "$(ctr runner)" bash -s << 'LOOK'
 runners="$(readlink /proc/1/ns/net)"
 for d in /proc/[0-9]*; do
   name="$(cat "$d/comm" 2> /dev/null)" || continue
+  # Node.js 24 calls its first thread so, whatever the program is (the made-up phone runs on it)
+  [ "$name" != MainThread ] || name="$(basename "$(readlink "$d/exe")")"
   words="$(tr '\0' ' ' < "$d/cmdline" 2> /dev/null)"
   case "$name $words" in
     Xvfb*) part=screen ;;
@@ -90,7 +92,8 @@ import concurrent.futures, socket, sys
 def is_open(at):
     with socket.socket() as s:
         s.settimeout(1.5)
-        return s.connect_ex(at) == 0
+        # From the gateway to an address of its own, a port that nobody listens on answers itself when it is the way out of this very call
+        return s.connect_ex(at) == 0 and s.getsockname() != at
 who, *addresses = sys.argv[1:]
 with concurrent.futures.ThreadPoolExecutor(400) as pool:
     for address in addresses:

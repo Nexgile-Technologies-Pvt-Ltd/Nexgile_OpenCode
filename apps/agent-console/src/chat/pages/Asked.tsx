@@ -36,6 +36,7 @@ export function Asked({ place, asked, times }: CardProps<'approval' | 'question'
   return (
     <div className="space-y-1 text-label">
       <p className="break-words">{t(asked.kind === 'approval' ? 'chat.card.others' : 'chat.card.others.question', { who: whomInWords(texts, asked) })}</p>
+      {asked.isUnreached && <p className="break-words">{t('chat.card.unreached')}</p>}
       <p className="text-secondary">
         <Until until={asked.until} times={times} now={now} />
       </p>

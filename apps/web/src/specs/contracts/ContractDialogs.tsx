@@ -10,11 +10,12 @@ import type { CreateContractBody, SpecContract, SpecProjectRepository, UpdateCon
 import { contractNameFor, sniffContractFormat, type ContractFormat } from '@nexgile/spec-model/contracts/files'
 import { unlessGone } from '../specs-errors'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useOpened } from '../../shell/opened'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { NotRead, useChoices, type Choices } from '../components/choices'
 import { SpecsProblemNotice } from '../components/parts'
-import { useOpenedWith } from '../components/SavedMeanwhile'
+import { BothChanged, useOpenedWith } from '../components/SavedMeanwhile'
 import { hostedRepositories } from '../database/model'
 import { allRepositories } from '../every-page'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -361,35 +362,48 @@ function ContractForm({ name, title, description, submitLabel, busyLabel, disabl
   )
 }
 
+/** Saves the name or the file. What somebody else wrote there meanwhile is not replaced: `heard` takes what stands there now, and the form shows it. */
+async function changeContract({ client, orgId, contract }: Pick<ContractDialogProps, 'client' | 'orgId' | 'contract'>, body: UpdateContractBody, heard: (error: unknown) => boolean): Promise<SpecContract> {
+  try {
+    return await client.call('specs.contracts.update', { params: { orgId, documentId: contract.id }, body })
+  } catch (error) {
+    heard(error)
+    throw error
+  }
+}
+
 export function RenameContractDialog({ client, orgId, contract, onClose, onChanged }: ContractDialogProps & { onChanged(contract: SpecContract): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [name, setName] = useState(contract.name)
   const fault = nameFault(name)
-  const update = (body: UpdateContractBody) => client.call('specs.contracts.update', { params: { orgId, documentId: contract.id }, body })
+  const { opened, theirs, heard } = useOpened({ name: contract.name })
   return (
     <ContractForm
       name="rename-contract"
       title={t('specs.contracts.rename.title')}
       submitLabel={t('specs.contracts.rename.submit')}
       busyLabel={t('specs.contracts.saving')}
-      disabled={name.trim() === contract.name}
+      disabled={name.trim() === opened.name}
       faults={fault !== null}
-      send={async () => onChanged(await update({ name: name.trim() }))}
+      send={() => changeContract({ client, orgId, contract }, { name: name.trim(), was: opened }, heard).then(onChanged)}
       onClose={onClose}
     >
       {({ busy, touched, problem, clear }) => (
-        <NameField
-          id={`${id}-name`}
-          value={name}
-          error={touched && fault ? t(fault) : wordsOfProblem(problem, 'name', t)}
-          busy={busy}
-          autoFocus
-          onChange={(next) => {
-            setName(next)
-            clear()
-          }}
-        />
+        <>
+          <NameField
+            id={`${id}-name`}
+            value={name}
+            error={touched && fault ? t(fault) : wordsOfProblem(problem, 'name', t)}
+            busy={busy}
+            autoFocus
+            onChange={(next) => {
+              setName(next)
+              clear()
+            }}
+          />
+          {theirs?.name !== undefined && <BothChanged fields={[[t('specs.contracts.name.label'), theirs.name]]} />}
+        </>
       )}
     </ContractForm>
   )
@@ -402,6 +416,7 @@ export function RepositoryFileDialog({ client, orgId, contract, onClose, onChang
   const choices = useRepositories(client, orgId, contract.projectId)
   const repositories = choices.items
   const [file, setFile] = useState<RepositoryFileValue>({ repositoryId: contract.repository?.repositoryId ?? '', path: contract.repository?.path ?? '' })
+  const { opened, theirs, heard } = useOpened({ repository: contract.repository })
   const repositoryId = file.repositoryId || repositories?.[0]?.id || ''
   const empty = file.path.trim() === ''
   const fault = empty ? null : pathFault(file.path)
@@ -415,7 +430,7 @@ export function RepositoryFileDialog({ client, orgId, contract, onClose, onChang
       busyLabel={t('specs.contracts.saving')}
       disabled={repositories === null || none || (empty && contract.repository === null)}
       faults={fault !== null}
-      send={async () => onChanged(await client.call('specs.contracts.update', { params: { orgId, documentId: contract.id }, body: { repository: empty ? null : { repositoryId, path: file.path.trim() } } }))}
+      send={() => changeContract({ client, orgId, contract }, { repository: empty ? null : { repositoryId, path: file.path.trim() }, was: opened }, heard).then(onChanged)}
       onClose={onClose}
     >
       {({ busy, touched, problem, clear }) =>
@@ -437,6 +452,7 @@ export function RepositoryFileDialog({ client, orgId, contract, onClose, onChang
               }}
             />
             {contract.repository && <p className="text-label-sm text-foreground/70">{t('specs.contracts.path.emptyHint')}</p>}
+            {theirs?.repository !== undefined && <BothChanged fields={[[t('specs.contracts.path.label'), theirs.repository?.path ?? '']]} />}
           </>
         )
       }

@@ -72,6 +72,23 @@ describe('loading and paging', () => {
     expect(inbox.snapshot().items).toHaveLength(1)
   })
 
+  test('emails to the person do not go out: the first page says it, the next ones leave it as it is, and it is gone when all stores are read again (#2215)', async () => {
+    let isHeldBack = true
+    const client = scriptedClient({
+      'me.notifications.list': ({ query }: { query: { cursor?: string } }) => (query.cursor ? page([item(1)]) : { ...page([item(3), item(2)], 'c1'), ...(isHeldBack && { emailIsHeldBack: true }) }),
+      'me.notifications.unreadCount': () => ({ count: 1 }),
+    })
+    const stores = new InboxStores(() => ({ client, center: fakeCenter(), failed: () => {} }))
+    const [inbox, unused] = [stores.get({ orgId: ORG_A }), stores.get({ orgId: ORG_B })]
+    await inbox.ensureLoaded()
+    await inbox.loadMore()
+    expect(inbox.snapshot()).toMatchObject({ emailIsHeldBack: true, hasMore: false })
+    isHeldBack = false
+    stores.reload()
+    await settle()
+    expect([inbox.snapshot().emailIsHeldBack, unused.snapshot().status]).toEqual([false, 'idle'])
+  })
+
   for (const first of ['the resync', 'Load more'] as const) {
     test(`Load more and a resync at the same moment, ${first} first: the page is added, and nothing of it goes again`, async () => {
       const all = Array.from({ length: 120 }, (_, n) => item(1000 - n))

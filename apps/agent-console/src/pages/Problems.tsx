@@ -264,7 +264,7 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
   const { t } = texts
   const { client } = useConsole()
   const [state, setState] = useState<'idle' | 'sends' | Lost | ApiError>('idle')
-  const { id, code, message, firstAt, lastAt, times: count, notedAt, about, severity } = trouble
+  const { id, code, message, firstAt, lastAt, times: count, notedAt, about, person, severity } = trouble
   const times = useTimes(firstAt, lastAt)
   const own = useId()
   const of = `${own}-what ${own}-more`
@@ -286,7 +286,7 @@ function OneTrouble({ area, trouble, at, refresh, onNoted, onLost }: { area: Con
   return (
     <li className="px-4 py-3">
       <h3 id={`${own}-what`} className="font-medium break-words">
-        {code === 'content.rule' && about.what && about.rule ? nameOfRule(texts, { what: about.what, rule: about.rule }) : t(titleOf(code), { code })} {severity && <SeverityMark severity={severity} />}
+        {code === 'content.rule' && about.what && about.rule ? nameOfRule(texts, { what: about.what, rule: about.rule }) : t(titleOf(code), { code })}{person && <>: <bdi>{visible(person)}</bdi></>} {severity && <SeverityMark severity={severity} />}
       </h3>
       {/* the Runtime writes them in English */}
       <p id={`${own}-more`} lang="en" className="my-1 text-label break-words">

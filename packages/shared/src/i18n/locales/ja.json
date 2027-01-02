@@ -8921,6 +8921,7 @@
   "dataAnswer.says.asItStands": "「{{of}}」の「{{amount}}」は、「{{where}}」の「{{currency}}」がどの通貨を示していても、そのまま合計しています。",
   "dataAnswer.says.begins": "「{{of}}」は {{day}} に始まります。それ以前は不明なため、この数値では期間の一部が欠けています。",
   "dataAnswer.says.changed": "{{from}} の金額は「{{rates}}」のレートで {{into}} に換算されました。",
+  "dataAnswer.says.chosenBy": "ここで何を数えるかは、会社の数値「{{number}}」で決まります。",
   "dataAnswer.says.countedAlways": "全期間の集計: {{numbers}}。質問の期間は {{of}} の行の選択にのみ使われます。",
   "dataAnswer.says.countedMore": "ここでは {{of}} のすべての行を集計しています。社内のほとんどの数値は {{where}} の行だけを対象にします。",
   "dataAnswer.says.countedNumbers": "ここでは {{of}} の異なる「{{field}}」をそれぞれ数えます。「{{thing}}」の1件に2つ含まれる場合は、2回と数えます。",

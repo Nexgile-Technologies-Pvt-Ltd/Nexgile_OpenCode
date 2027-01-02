@@ -229,7 +229,7 @@ describe('what is refused', () => {
     expect(readPackage(smallest({ 'templates/claim.docx': 'x', 'templates/a-1.xlsx': 'x', 'templates/a.pptx': 'x', 'templates/a.html': 'x', 'templates/a.xml': 'x' })).problems).toEqual([])
     expect(Object.keys(readPackage(example('v1/supplier-claims')).package.model.templates)).toEqual(['claim.docx', 'differences.xlsx', 'week.pptx'])
     for (const [name, says] of [
-      ['claim.docm', 'save it as one of them'], ['claim.xls', 'save it as one of them'], ['claim.DOCX', 'has small letters'], ['claim.pdf', 'its name ends with ".docx", ".xlsx", ".pptx", ".html" or ".xml"'], ['page.htm', 'ends with ".html"'], ['page.HTML', 'has small letters'], ['docx', 'its name ends with'],
+      ['claim.docm', 'save it as one of them'], ['claim.xls', 'save it as one of them'], ['claim.dotx', 'ends with ".docx". Change the ending, and leave the file as it is.'], ['sums.XLTX', 'ends with ".xlsx"'], ['show.ppsx', 'ends with ".pptx"'], ['claim.DOCX', 'has small letters'], ['claim.pdf', 'its name ends with ".docx", ".xlsx", ".pptx", ".html" or ".xml"'], ['page.htm', 'ends with ".html"'], ['page.HTML', 'has small letters'], ['docx', 'its name ends with'],
       ['~$claim.docx', 'Close it there, and this file is gone'], ['Claim.docx', 'small letters'], ['.docx', ''], ['my claim.docx', ''], [`${'a'.repeat(100)}.docx`, ''],
     ] as const) expect([name, onlyMessage(smallest({ [`templates/${name}`]: 'x' }))]).toEqual([name, expect.stringContaining(says)])
     expect(onlyMessage(smallest({ 'templates/a.docx': 'x'.repeat(L.fileBytes + 1) }))).toEndWith('make them smaller with "Compress Pictures".')

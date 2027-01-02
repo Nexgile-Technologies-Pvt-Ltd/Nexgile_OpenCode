@@ -676,7 +676,7 @@ function numberTold(payload: Record<string, unknown>, locale: string): Notificat
   if (typeof is !== 'string' || !Object.hasOwn(NUMBER_TOLD_KEYS, is)) return null
   const unit = textOf(payload, 'unit')
   const [value, limit, before] = [textOf(payload, 'value'), textOf(payload, 'limit'), textOf(payload, 'before')]
-  const amount = (words: string): string => [words, unitBeside(unit)].filter(Boolean).join(' ')
+  const amount = (words: string): string => [words, unitBeside(unit, locale)].filter(Boolean).join(' ')
   const held = (number: string | null, against: string | null): string => (number === null ? '' : amount(heldInWords(number, against ?? number, unit, locale)))
   return { key: NUMBER_TOLD_KEYS[is]!, values: { value: held(value, is === 'changes' ? before : limit), limit: limit === null ? '' : amount(exactInWords(limit, is === 'changes' ? null : unit, locale)), before: held(before, value) } }
 }
@@ -685,7 +685,7 @@ const WATCH_STOPPED_KEYS: Readonly<Record<string, string>> = {
 }
 
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
-  'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'))].filter(Boolean).join(' ') } } : null),
+  'data.answer': (payload, { locale }) => (typeof payload.value === 'string' ? { key: 'web.notifications.inbox.dataAnswer', values: { value: [numberInWords(payload.value, textOf(payload, 'unit'), locale), unitBeside(textOf(payload, 'unit'), locale)].filter(Boolean).join(' ') } } : null),
   'company_map.source_changed': ({ what, name }) => (typeof what === 'string' && Object.hasOwn(MAP_SOURCE_KEYS, what) ? ofMapSource(name, MAP_SOURCE_KEYS[what]!, MAP_PAPER_KEYS[what]!) : null),
   'company_map.source_repaired': ({ name }) => ofMapSource(name, 'web.notifications.inbox.companyMap.repaired', 'web.notifications.inbox.companyMap.paperRepaired'),
   'data.answer_missing': ({ why, source }) => dataMissing(why, source),

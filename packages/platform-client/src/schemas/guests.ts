@@ -158,6 +158,8 @@ export const GuestEntry = z.strictObject({
   since: Timestamp,
   /** An open invitation: until when its link works. */
   invitationExpiresAt: Timestamp.nullable(),
+  /** An open invitation whose newest email did not go out, or came back. */
+  notArrived: z.literal(true).optional(),
   lastSeenAt: Timestamp.nullable(),
   endedAt: Timestamp.nullable(),
   end: z.enum(['ended', 'expired', 'member']).nullable(),

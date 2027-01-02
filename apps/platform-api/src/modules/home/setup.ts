@@ -9,6 +9,7 @@ import { handoffConfigOf } from '../../agent-limits/limits.ts'
 import { isOwnerRow, memberMay } from '../../authz/own-roles.ts'
 import { budgetBounds } from '../../handoff/service.ts'
 import type { AppDeps } from '../../http/deps.ts'
+import { notArrived } from '../../notifications/email/not-arrived.ts'
 import { hostedModelGate, hostedModelState } from '../ai-settings/hosted-model.ts'
 import { wordsWithoutPrice } from '../ai-settings/model-words.ts'
 import { handoverJson } from '../setup-handovers/handlers.ts'
@@ -60,12 +61,14 @@ export async function setupOf(tx: OrgTx, deps: SetupDeps, userId: string, now: D
   const done = await stepsDone(tx)
   const handoff = await handoffConfigOf(tx, deps.config.handoff)
   const inPlan = (await deps.usage.quotas.planOf(tx)).features[SSO_FEATURE] === true
+  const handovers = await listedHandovers(tx, now)
+  const lost = await notArrived(tx, 'setup.step_received', handovers)
   return {
     aiModel: await aiModelOf(tx, deps),
     people: { members, invited },
     signIn: done.sign_in ? 'on' : hasDomain ? 'domain' : inPlan ? 'off' : 'not_in_plan',
     git: await repositoriesOf(tx),
     limits: { policySaved: done.limits, taskLimitUsd: budgetBounds(handoff).defaultBudgetUsd, dayLimitUsd: handoff.orgDailyBudgetUsd, withoutPrice: await isWithoutPrice(tx, deps, userId) },
-    handovers: (await listedHandovers(tx, now)).map(handoverJson),
+    handovers: handovers.map((row) => handoverJson(row, lost)),
   }
 }

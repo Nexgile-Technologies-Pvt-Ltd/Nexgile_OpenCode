@@ -116,15 +116,16 @@ try {
     mkdirSync(folder, { recursive: true })
     for (const [name, { needs, versions, command }] of Object.entries(CHECKS)) {
       for (const version of versions) {
-        for (const query of [{}, { for: 'programs', words: 'open' }, { for: 'programs', groups: 'runs,files' }] as Array<Record<string, string>>) {
-          await part(`${name} takes the file ${new URLSearchParams({ version, ...query })}`, async () => {
-            await prepared(needs)
-            const file = join(folder, `${version}-${Object.values(query).join('-').replaceAll(',', '-')}.json`)
-            writeFileSync(file, await fileFrom(world, { version, ...query }))
-            const { code, said } = await ran(command(file))
-            return code === 0 ? null : said.slice(0, 2000)
-          })
+        const accepted = async (file: string, text: string): Promise<string | null> => {
+          await prepared(needs)
+          writeFileSync(join(folder, file), text)
+          const { code, said } = await ran(command(join(folder, file)))
+          return code === 0 ? null : said.slice(0, 2000)
         }
+        for (const query of [{}, { for: 'programs', words: 'open' }, { for: 'programs', groups: 'runs,files' }] as Array<Record<string, string>>) {
+          await part(`${name} takes the file ${new URLSearchParams({ version, ...query })}`, async () => await accepted(`${version}-${Object.values(query).join('-').replaceAll(',', '-')}.json`, await fileFrom(world, { version, ...query })))
+        }
+        if (flags.whole) await part(`${name} takes the file of Cowork and Studio in ${version}`, async () => await accepted(`${version}-cloud.json`, cloud.text({ version, hasOpenWords: false, groups: [] })))
       }
     }
   }

@@ -41,6 +41,7 @@ import type { FileLinks, PostgresApprovals, PostgresQuestions } from '@nexgile/a
 import type { PictureModels } from '@nexgile/agent-runtime/pictures'
 import type { PlanDesk } from '@nexgile/agent-runtime/plans'
 import type { QualityDesk, RoundDesk } from '@nexgile/agent-runtime/quality'
+import type { RecheckDesk } from '@nexgile/agent-runtime/rechecks'
 import type { RunFileDesk } from '@nexgile/agent-runtime/run-files'
 import type { ReadingTests } from '@nexgile/agent-runtime/recognition'
 import type { RingPages } from './page-reading/part.ts'
@@ -311,6 +312,7 @@ export interface Runtime {
   readonly quality: QualityDesk
   /** The runs that people have judged at once (EVA-4). */
   readonly qualityRounds: RoundDesk
+  readonly rechecks: RecheckDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk
   /** Many of them in one go (EVA-6). */

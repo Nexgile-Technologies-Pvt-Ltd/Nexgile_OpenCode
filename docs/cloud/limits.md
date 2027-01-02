@@ -533,6 +533,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.hosted.list` (GET /api/v1/me/hosted) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `me.hosted.look` (GET /api/v1/me/hosted-doors/:doorId/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
 | `me.hosted.withdraw` (POST /api/v1/me/hosted/:hostedId/windows/:windowId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RDY-8 |
+| `me.notificationPreferences.emailAgain` (POST /api/v1/me/notification-preferences/email-again) | person | 3 | 1 day | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.reset` (DELETE /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |

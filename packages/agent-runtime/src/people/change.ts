@@ -4,7 +4,7 @@
  */
 import type { ApprovalDecision, Json, JsonObject } from '../contracts/index.ts'
 import {
-  addNotices, endApproval, endQuestion, findConversationOfRun, listDecisions, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
+  addNotices, endApproval, endQuestion, findConversationOfRun, getApproval, getQuestion, listDecisions, listNotReached, listPeopleFor, moveApproval, moveQuestion, outsideIdOf,
   type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type PersonInArea, type QuestionRow,
 } from '../store/index.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf, timesIn } from './deps.ts'
@@ -112,10 +112,29 @@ export async function askStandIn(deps: SeesClasses, tx: AreaTx, kind: InboxKind,
 /** Who has not answered hears it once more. When fewer are left than are needed, such as after somebody has gone, the operators hear it too. */
 async function remind(deps: SeesClasses, tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   const on = { about: kind, id: row.id }
+  const { people, needed } = await whoCan(deps, tx, row)
+  await addNotices(tx, on, 'remind', people.map(p => p.id), now)
+  if (row.role !== TESTER_ROLE && people.length < needed) await tellOperators(tx, on, 'nobody', now)
+}
+
+/** Who can answer it now, of those who are asked by now, and how many of them have to. */
+async function whoCan(deps: SeesClasses, tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<{ people: PersonInArea[]; needed: number }> {
   const names = [row.role, row.standInAskedAt === null ? null : row.standIn].filter(name => name !== null)
   const people = 'peopleNeeded' in row ? await canDecide(deps, tx, row, names) : await answerers(deps, tx, row, names)
-  await addNotices(tx, on, 'remind', people.map(p => p.id), now)
-  if (row.role !== TESTER_ROLE && people.length < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
+  return { people, needed: await stillNeeded(tx, row) }
+}
+
+/** Enough people can answer it, and too few of them know: no email reaches the others. */
+export async function isTooFewReached(deps: SeesClasses, tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<boolean> {
+  const { people, needed } = await whoCan(deps, tx, row)
+  const unreached = new Set((await listNotReached(tx, row.id)).map(({ person }) => person))
+  return people.length >= needed && people.filter(({ id }) => !unreached.has(id)).length < needed
+}
+
+/** An email to somebody who was asked did not arrive. When too few others know of it, waiting changes nothing: the operators hear it at once. */
+export async function notReached(deps: SeesClasses, tx: AreaTx, on: { about: InboxKind; id: string }, now: Date): Promise<void> {
+  const row = on.about === 'approval' ? await getApproval(tx, on.id) : await getQuestion(tx, { id: on.id })
+  if (row?.state === 'open' && row.role !== TESTER_ROLE && (await isTooFewReached(deps, tx, row))) await tellOperators(tx, on, 'nobody', now)
 }
 
 /** What becomes of those outside who have not answered yet. */

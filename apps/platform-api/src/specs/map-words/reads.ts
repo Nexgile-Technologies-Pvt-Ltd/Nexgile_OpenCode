@@ -20,7 +20,7 @@ import { agreedTerms, asTerm, type TermsEnv } from '../terms.ts'
 import { type CountingWord, countingWords, PROGRAM } from './words.ts'
 
 /** Goes up when the program finds other places than before, so that every document is read once more. */
-const READER = 1
+const READER = 2
 /** So many documents in one transaction, and so many in one run of the job. The rest is read a minute later. */
 const AT_ONCE = 25
 export const READ_AT_MOST = 500

@@ -65,6 +65,17 @@ describe('a number that looks at none of the codes that nobody explained', () =>
     expect(said('select m.typ, sum(r.price) from rental r join machine m on r.eqnr = m.eqnr group by m.typ')).toEqual([note('"Status"', 'Rentals')])
     expect(said('select count(distinct r.kunnr), count(distinct c.name) from rental r join customer c on r.kunnr = c.kunnr')).toEqual([note('"Status"', 'Rentals'), CUSTOMERS])
   })
+  test('speaks of the rows that only choose others: whoever has an open rental has a cancelled one too', () => {
+    const plain = { customer: { ...CUSTOMER, kdgrp: key('Group'), gesperrt: key('B'), loekz: key('D') } }
+    const inside = (more = '') => `exists (select 1 from rental r where r.kunnr = c.kunnr${more})`
+    for (const query of [`select count(*) from customer c where ${inside()}`, `select name from customer c where not ${inside()}`, `select count(*) from customer c where c.land = 'DE' and ${inside(" and r.begda > '2026-01-01'")}`]) {
+      expect([query, said(query, world(plain))]).toEqual([query, [note('"Status"', 'Rentals')]])
+    }
+    expect(said(`select count(*) from customer c where ${inside(" and r.status <> 'ST'")}`, world(plain))).toEqual([])
+    // what is counted comes first, and each table once
+    expect(said(`select count(*) from customer c where ${inside()}`)).toEqual([CUSTOMERS, note('"Status"', 'Rentals')])
+    expect(said(`select count(*) from customer c where ${inside()} and not ${inside(" and r.begda > '2026-01-01'")}`, world(plain))).toEqual([note('"Status"', 'Rentals')])
+  })
   test('speaks of two tables at most', () => {
     const query = 'select count(distinct r.vnr), count(distinct c.name), count(distinct m.bought) from rental r join customer c on r.kunnr = c.kunnr join machine m on r.eqnr = m.eqnr'
     expect(said(query)).toEqual([note('"Status"', 'Rentals'), CUSTOMERS])

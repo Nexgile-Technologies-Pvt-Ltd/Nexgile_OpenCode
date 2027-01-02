@@ -130,14 +130,18 @@ function forTools(schema: Group, side: Side, hasOpenWords: boolean): Group {
   return hasOpenWords && side === 'answer' ? withOpenWords(made) : made
 }
 
-/** What stands for a body of which the file says only its type: bytes, a form whose fields somebody names beside it, or any JSON. */
-const anyOfType = (type: string): Group =>
-  /[/+]json$/.test(type) ? {} : type === 'multipart/form-data' || type === 'application/x-www-form-urlencoded' ? { type: 'object', additionalProperties: {} } : { type: 'string', format: 'binary' }
+/** A form whose fields somebody names beside it. */
+const ANY_FIELDS: Group = { type: 'object', additionalProperties: {} }
+const FORMS = ['multipart/form-data', 'application/x-www-form-urlencoded']
+/** What stands for a body of which the file says only its type: bytes, a form, or any JSON. What can come as a form and as JSON has fields in both. */
+const anyOfType = (type: string, types: readonly string[]): Group =>
+  FORMS.includes(type) ? ANY_FIELDS : !/[/+]json$/.test(type) ? { type: 'string', format: 'binary' } : types.some((one) => FORMS.includes(one)) ? ANY_FIELDS : {}
 
 /** The same body or answer, in which each type has a schema. Most generators look for one, and some of them break off without it. */
 function withEachSchema(part: Json | undefined): Json | undefined {
   if (!isGroup(part) || !isGroup(part.content)) return part
-  return { ...part, content: Object.fromEntries(Object.entries(part.content).map(([type, media]) => [type, { schema: anyOfType(type), ...(media as Group) }])) }
+  const types = Object.keys(part.content)
+  return { ...part, content: Object.fromEntries(Object.entries(part.content).map(([type, media]) => [type, { schema: anyOfType(type, types), ...(media as Group) }])) }
 }
 
 /** The file with groups, and without what the programs of others stumble over. What it allows and what it says stays the same. `hasOpenWords`: see `withOpenWords`. */

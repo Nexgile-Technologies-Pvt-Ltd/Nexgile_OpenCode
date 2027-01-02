@@ -230,6 +230,8 @@ export interface AskedPart {
   to: string[]
   /** The role that stands in and is asked too by now. */
   standIn: string | null
+  /** The emails about it have reached nobody: it stands in their inbox alone. */
+  isUnreached: boolean
   at: Date
   /** Until then somebody has to say something, or the stand-in is asked, or it is over. */
   until: Date

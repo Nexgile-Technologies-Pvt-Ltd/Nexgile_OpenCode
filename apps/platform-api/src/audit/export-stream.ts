@@ -26,6 +26,7 @@ import { ApiError } from '../http/errors.ts'
 import type { Logger } from '../observability/logger.ts'
 import { csvEventLine, csvHeaderLine, exportEventRecord, exportFileName, exportFooterRecord, exportHeaderRecord, JsonlChain, type ExportRow } from './export-format.ts'
 import { targetNamesIn } from './named.ts'
+import type { OfAToken } from './named-in-specs.ts'
 import { displayNames, filtersRecord, matching, planWithValues, tokenNames, writtenName, type AuditFilters } from './search.ts'
 import type { AuditActorType, AuditMetrics, AuditSink } from './sink.ts'
 
@@ -61,6 +62,8 @@ export interface AuditExportOptions {
   actor: { type: AuditActorType; id: string | null }
   /** Whose eyes the names in a CSV file are for: what they may not see has none. */
   reader: { userId?: string; isServiceToken?: boolean }
+  /** The role of the service token that asked. */
+  token?: OfAToken
   request: { ip: string | null; userAgent: string | null; requestId: string | null }
   /** The service version, for the header's `app.version`. */
   version: string
@@ -260,7 +263,7 @@ export async function startAuditExport(o: AuditExportOptions): Promise<AuditExpo
         const rows = await readRows(tx, f, { afterSeq, untilSeq: Math.min(afterSeq + seqWindow, lastSeq), limit: pageRows })
         // Names only for the CSV's actor_name and target_name columns (JSON Lines holds ids only).
         if (o.format === 'csv' && rows.length > 0) {
-          const [names, tokens, targetOf] = [await displayNames(tx, rows), await tokenNames(tx, rows), await targetNamesIn(tx, rows)]
+          const [names, tokens, targetOf] = [await displayNames(tx, rows), await tokenNames(tx, rows), await targetNamesIn(tx, rows, o.token)]
           for (const row of rows) {
             row.display_name = writtenName(names, tokens, row)
             row.target_name = targetOf(row)

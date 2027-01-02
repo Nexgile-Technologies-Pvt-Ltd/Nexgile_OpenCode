@@ -10,7 +10,7 @@ import type { KnownSystems } from '@nexgile/agent-spec/apps'
 import { formAt } from '@nexgile/agent-spec/forms'
 import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import type { GroupsOn } from '@nexgile/agent-spec/new-parts'
-import { filePath, partOfPath, type StepPath } from '@nexgile/agent-spec/schema'
+import { filePath, filesForTemplates, partOfPath, type StepPath } from '@nexgile/agent-spec/schema'
 import { isOfficeKind, kindOfTemplate, placesAt, proposalsFor, type Needed } from '@nexgile/agent-spec/template-places'
 import { formatList } from '../../format'
 import { FOCUS } from '../changes/parts'
@@ -117,7 +117,7 @@ export function TemplatePlaces({ files, file, path, systems, groupsOn, titles, d
       {bytes && typeof template === 'string' && (
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className="text-secondary">{t(howToChange(template))}</p>
-          <InAndOut path={filePath('templates', template)} words={wordsOf(bytes)} accept={`.${kindOfTemplate(template)}`} onReplace={disabled ? undefined : (words) => onReplace(template, words)} />
+          <InAndOut path={filePath('templates', template)} words={wordsOf(bytes)} accept={filesForTemplates([kindOfTemplate(template)!])} onReplace={disabled ? undefined : (words) => onReplace(template, words)} />
         </div>
       )}
     </div>

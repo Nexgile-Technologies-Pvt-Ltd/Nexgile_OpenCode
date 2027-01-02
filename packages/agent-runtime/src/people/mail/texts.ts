@@ -17,6 +17,8 @@ export interface Line {
   /** When it is over, or when the stand-in is asked. Null: it does not end by itself. */
   until: Date | null
   link: string
+  /** Of `nobody`: enough people can answer it, and no email reaches them. */
+  isUnreached?: boolean
   /** The words of the package. */
   own?: { subject: string; text: string }
   /** The entries whose source has changed. */
@@ -143,6 +145,7 @@ export function wordsOfMail(input: InMail): DesignedWords {
 function partsOf({ area, lines, hasMore }: InMail): { subject: string; /** What kind of area it comes from, where that is not for real work. */ first: string[]; name: string; said: string[]; /** With the address of each. */ shown: string[] } {
   const when = new Intl.DateTimeFormat('en-GB', { timeZone: area.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
   const sentence = (line: Line) => {
+    if (line.isUnreached) return `${upper(THING[line.about])} waits, and no email reaches enough of the people who can answer it. The page Problems says who they are. Have their address put right, or give somebody else the role. Otherwise it ends without an answer.`
     const dated = line.about === 'map' && line.kind === 'changed' ? (line.entries ?? []).filter(({ kind }) => kind === 'dates').length : 0
     if (dated === 0) return WORDS[line.kind](THING[line.about])
     return dated === line.entries!.length ? LAST_DAY : `${CHANGED} Of others, the last day is near or over: those need a new version of the package that names a later day.`

@@ -4,6 +4,8 @@
  */
 import { openColumns, type Askable, type AskableAcross, type AskableNumber } from './askable.ts'
 import type { CheckedChoice } from './check.ts'
+import { inOwnWords } from './in-titles.ts'
+import { NAME, NO_COLUMN, WORD } from './names-in-text.ts'
 
 /** So many numbers of a table say the same of its rows, at least: then it holds for the table. */
 const FEWEST_ALIKE = 2
@@ -64,10 +66,6 @@ export function conditionsOf(where: string): string[] {
   return [...found, where.slice(begin).trim()].filter((one) => one !== '')
 }
 
-export const NAME = /'(?:[^']|'')*'|[\p{L}_][\p{L}\p{N}_.]*/gu
-/** The same in a formula, where a text stands in double quotes. */
-const WORD = /"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[\p{L}_][\p{L}\p{N}_.]*/gu
-export const NO_COLUMN = new Set(['not', 'and', 'or', 'in', 'is', 'null', 'true', 'false', 'is_missing', 'between', 'like'])
 /** The columns that a text names, without the table in front of them. A text in quotes names none. */
 export const columnsNamed = (text: string): Set<string> =>
   new Set([...text.matchAll(NAME)].flatMap(([word]) => { const name = word.startsWith("'") ? '' : word.slice(word.lastIndexOf('.') + 1).toLowerCase(); return name === '' || NO_COLUMN.has(name) ? [] : [name] }))
@@ -95,8 +93,8 @@ export function sayUnusual(askable: Askable, tables: ReadonlyArray<{ id: string;
     const open = usualOf(askable, id).filter((one) => !told.has(whole(one)) && (![...columnsNamed(one)].some((column) => said.has(column)) || leavesOutAnother(one, question)) && !around.some((outside) => [...one.matchAll(NAME)].some(([word]) => word.startsWith(`${outside}.`))))
     for (const one of open) told.add(whole(one))
     if (open.length === 0) return []
-    return [begin === COUNTED_MORE ? `${begin}: most of them take only the rows of ${name} with ${open.join(' and ')}, and this question says nothing about that.`
-      : `${begin} of ${name}: most numbers of the company take only those with ${open.join(' and ')}, and this question says nothing about that.`]
+    const where = open.join(' and ')
+    return [`${begin === COUNTED_MORE ? `${begin}: most of them take only the rows of ${name} with ${where}` : `${begin} of ${name}: most numbers of the company take only those with ${where}`}, and this question says nothing about that.${inOwnWords({ id, name }, where, askable)}`]
   })
 }
 

@@ -260,6 +260,21 @@ describe('a whole file', () => {
     expect(paths['/pictures/{picture}'].get.responses[200].content).toEqual({ 'image/png': { schema: { type: 'string', format: 'binary' } } })
   })
 
+  test('what comes as JSON or as a form has fields in both, and JSON alone can be anything', () => {
+    const contentOf = (...types: string[]) => {
+      const { paths } = forOthers(fileOf({ 'post /events': { operationId: 'events.take', requestBody: { content: Object.fromEntries(types.map((type) => [type, {}])) } } }, {}), byFirstPart)
+      return (paths['/events']!.post as unknown as { requestBody: { content: unknown } }).requestBody.content
+    }
+    const fields = { schema: { type: 'object', additionalProperties: {} } }
+    const form = 'application/x-www-form-urlencoded'
+    expect(contentOf('application/json', form)).toEqual({ 'application/json': fields, [form]: fields })
+    // whoever reads what the service takes, such as a gateway, hears of both
+    const both = new ApiTexts(() => forOthers(fileOf({ 'post /events': { operationId: 'events.take', requestBody: { required: true, content: { 'application/json': {}, [form]: {} } } } }, {}), byFirstPart))
+    const bodyFor = (isForPrograms: boolean) => JSON.parse(both.text({ version: '3.1', groups: [], isForPrograms })).paths['/events'].post.requestBody
+    expect([bodyFor(false), bodyFor(true)]).toEqual([{ required: true, content: { 'application/json': fields, [form]: fields } }, { required: true, content: { 'application/json': fields } }])
+    expect(contentOf('application/json', 'text/plain')).toEqual({ 'application/json': { schema: {} }, 'text/plain': { schema: { type: 'string', format: 'binary' } } })
+  })
+
   test('with some groups it has their routes alone, and the schemas that they need, also the one behind another', () => {
     const some = read({ groups: ['lamps'] })
     expect(Object.keys(some.paths)).toEqual(['/lamps/{lamp}', '/lamps'])

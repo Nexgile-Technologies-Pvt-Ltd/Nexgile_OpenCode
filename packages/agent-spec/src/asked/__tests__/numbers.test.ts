@@ -269,7 +269,13 @@ describe('refused, with the reason', () => {
     'times that exclude each other': ["SELECT orders FROM order WHERE during('2025') AND during('2026')", 'never_equal: No day lies in all of these times.'],
     'days inside of OR': ["SELECT orders FROM order WHERE during('2025') OR channel = 'web'", "For a number at two times give each of them its own FILTER: turnover FILTER (WHERE during('2026-12')) AS now"],
     'a sum of its own beside it': ['SELECT sum(shipping), orders FROM order', 'not_allowed: "sum" goes through the rows of a table, and "Orders" has brought its own rows'],
-    'the highest value of a column beside it': ['SELECT orders FROM order GROUP BY region HAVING orders > max(shipping)', 'To hold it against shipping, add up its rows yourself: orders is count() of the rows with'],
+    'a column beside it that has another value in each row': ['SELECT account_no FROM customer GROUP BY account_no HAVING turnover > credit', 'or the largest or smallest value of a field. Write max(credit): where a line stands for one of them, this is its own value.'],
+    'the highest value of a text beside it': ['SELECT account_no FROM customer GROUP BY account_no HAVING claims > max(region)', 'and max(…) or min(…) of a field that holds a number. Ask for another sum in a query of its own.'],
+    'the highest value of something worked out': ['SELECT max(shipping + weight), orders FROM order', '"max" goes through the rows of a table'],
+    'the highest value of a number of the company': ['SELECT max(turnover), orders FROM order', '"max" goes through the rows of a table'],
+    'the highest value of a column that is not there': ['SELECT max(fame), orders FROM order', 'There is no column "fame" in order.'],
+    'the highest amount where there are several currencies': ['SELECT max(net_amount), orders FROM order', 'wrong_currency: "net_amount" holds amounts in several currencies, and the largest number among them need not be the largest amount.'],
+    'a time of the highest value of a column': ["SELECT account_no FROM customer WHERE during('2026') GROUP BY account_no HAVING turnover > max(credit)", '"max(customer.credit)" has no day, so there are no months of it, and no time chooses its rows.'],
     'a sum of a number': ['SELECT avg(claims_per_thousand) FROM customer', '"avg" goes through the rows of a table'],
     'a column beside it that is in no group': ['SELECT region, country, orders FROM customer GROUP BY region', 'Put it into GROUP BY, or take it out.'],
     'a column that may not be a group': ['SELECT order_no, orders FROM order GROUP BY order_no', 'Nothing may be grouped by "order_no"'],
@@ -277,7 +283,7 @@ describe('refused, with the reason', () => {
     'a group of its own': ["SELECT CASE WHEN region = 'North' THEN 'a' ELSE 'b' END, orders FROM customer GROUP BY 1", 'Groups of your own are not possible'],
     'a 0 in place of nothing': ['SELECT coalesce(claims_per_thousand, 0) FROM customer', 'What cannot be worked out stays empty, and is not 0.'],
     'amounts of two kinds': ['SELECT turnover * turnover FROM order', 'Two amounts of money are never multiplied.'],
-    'a number among the conditions of the rows': ['SELECT orders FROM order WHERE orders > 5', 'A condition over it stands in HAVING.'],
+    'a number among the conditions of the rows': ['SELECT orders FROM order WHERE orders > 5', 'It is worked out for each line of GROUP BY, as in GROUP BY name HAVING orders > 1000. A condition over it stands in HAVING.'],
     'DISTINCT': ['SELECT DISTINCT region, orders FROM customer', 'SELECT DISTINCT and the numbers of the company do not go together.'],
     'a number that nobody knows': ['SELECT measure(margin), orders FROM order', 'The company has no number of this name.'],
     'names that stand for each other': ['SELECT orders + b AS a, orders + a AS b FROM order', 'is made of itself here'],
@@ -313,6 +319,50 @@ describe('refused, with the reason', () => {
     map.numbers['weight'] = number('weight', { title: 'Weight of all parcels', thing: 'order', formula: 'sum(weight)' })
     expect(refused('SELECT weight FROM order', askable(map))).toContain('"weight" is a column and a number of the company. Write weight() for the number')
     expect(wanted('SELECT weight() FROM order', askable(map))).toEqual([{ id: 'weight' }])
+  })
+})
+
+describe('the largest and the smallest value of a field beside a number', () => {
+  test('hold it against what a row says of itself, each found in its own source', () => {
+    const query = 'SELECT account_no, turnover, max(credit) FROM customer GROUP BY account_no HAVING turnover > max(customer.credit)'
+    const { columns, used, notes, tables } = asked(query)
+    expect(wanted(query)).toEqual([{ id: 'turnover', by: ['account.account_no'] }, { id: 'max(customer.credit)', by: ['account.account_no'] }])
+    expect(columns).toMatchObject([{ title: 'account_no' }, { title: 'Turnover', number: 'turnover' }, { title: 'max(credit)', kind: 'number', unit: 'EUR', how: 'max', number: null }])
+    // nobody has written it down as a number of the company, so the answer names it nowhere as one
+    expect([used.numbers, tables.map(({ id }) => id)]).toEqual([['turnover'], ['customer']])
+    // whoever reads the lines sees nothing of the conditions that the number has of its own
+    expect(notes).toEqual(['What is found here is decided by "Turnover", which counts only the rows with state != "cancelled". When the question means others too, work it out yourself: sum(net_amount) of the rows that are meant, with GROUP BY, and max(credit) in HAVING, in one query without turnover.'])
+    expect(asked('SELECT account_no, turnover AS much FROM customer GROUP BY account_no HAVING 2 * much > max(credit) AND claims > 3').notes).toEqual(notes)
+    // without conditions it counts what its name says, and beside each other they decide nothing
+    for (const one of ['SELECT account_no FROM customer GROUP BY account_no HAVING claims > max(credit)', 'SELECT account_no, turnover, max(credit) FROM customer GROUP BY account_no', 'SELECT account_no FROM customer GROUP BY account_no HAVING turnover > 1000']) expect([one, asked(one).notes]).toEqual([one, []])
+  })
+  test('also with a name, rows of their own, and as a part of a sum', () => {
+    expect(asked('SELECT channel, max(weight) - min(weight) AS between, orders FROM order GROUP BY channel').columns).toMatchObject([{ title: 'channel' }, { title: 'between', isOwnTitle: true, number: null }, { number: 'orders' }])
+    expect(wanted("SELECT region, orders, max(stars) FILTER (WHERE reason = 'late') AS best FROM customer JOIN claim GROUP BY region")).toEqual([{ id: 'orders', by: ['account.region'] }, { id: 'max(claim.stars)', by: ['account.region'], where: ['p0:letter'] }])
+    // a time behind the number leaves the field alone
+    expect(wanted("SELECT account_no FROM customer GROUP BY account_no HAVING turnover FILTER (WHERE during('2026')) > max(credit)")).toEqual([{ id: 'turnover', by: ['account.account_no'], days: ['2026-01-01/2026-12-31'] }, { id: 'max(customer.credit)', by: ['account.account_no'] }])
+  })
+  test('where only the lines are counted, a line may stand for what may be shown and not grouped, here too', () => {
+    const map = company()
+    const account = map.objects['account']!
+    map.objects['account'] = { ...account, fields: { ...account.fields, account_no: { ...account.fields['account_no']!, agents_may: ['show', 'join'] }, region: { ...account.fields['region']!, agents_may: ['join'] } } } as typeof account
+    const of = (query: string, isCounted: boolean): string[] => { const found = checkQuestion(query, askable(map), { ...TODAY, isCounted }); return found.ok ? [] : found.problems.map(({ message }) => message.split('.')[0]!) }
+    const query = 'SELECT account_no FROM customer GROUP BY account_no HAVING turnover > max(credit)'
+    expect([of(query, true), of(query, false)]).toEqual([[], ['Nothing may be grouped by "account_no"']])
+    expect(of('SELECT region FROM customer GROUP BY region HAVING turnover > max(credit)', true)).toEqual(['Nothing may be grouped by "region"'])
+  })
+  test('need the rights that they need alone, and a source that may be asked', () => {
+    const over = (more: (map: ReturnType<typeof company>) => void) => { const map = company(); more(map); return askable(map) }
+    const may = (rights: unknown) => over((map) => { const buyer = map.objects['buyer']!; map.objects['buyer'] = { ...buyer, fields: { ...buyer.fields, credit: { ...buyer.fields['credit'], agents_may: rights } } } as typeof buyer })
+    const query = 'SELECT account_no FROM customer GROUP BY account_no HAVING claims > max(credit)'
+    for (const rights of [['show'], ['add_up'], ['group']]) expect([rights, wanted(query, may(rights)).length]).toEqual([rights, 2])
+    expect(refused(query, may(['join']))).toContain('"credit"')
+    expect(refused(query, may('never'))).toContain('No question may touch "credit"')
+    const rows = (who: string, where?: string) => over((map) => { map.objects['buyer'] = { ...map.objects['buyer']!, questions: { ...map.objects['buyer']!.questions!, rows: [{ who, ...(where === undefined ? { all: true } : { where }) }] } } })
+    expect(refused(query, rows('role:finance'))).toContain('There is no column "credit" in customer.')
+    expect(refused('SELECT country FROM buyer GROUP BY country HAVING claims > max(credit)', rows('role:finance'))).toContain('no_rows: ')
+    // and whoever sees a part of its rows hears so
+    expect(asked(query, rows('role:sales', 'country == "DE"')).used.partly).toEqual(['buyer'])
   })
 })
 

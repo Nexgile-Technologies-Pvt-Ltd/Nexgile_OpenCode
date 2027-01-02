@@ -73,11 +73,13 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message.re
 /** A field label row: bold title, optional Reset to default at the right. */
 function FieldHeader({ title, resetLabel, onReset, resetTestId }: { title: string; resetLabel?: string; onReset?: () => void; resetTestId?: string }) {
   const isOff = useSettingOff()
+  const id = React.useId()
   return (
     <div className="mb-1 flex items-center justify-between">
-      <div className="text-label font-semibold">{title}</div>
+      <div id={id} className="text-label font-semibold">{title}</div>
       {onReset && resetLabel && !isOff && (
-        <Button variant="ghost" size="icon-sm" aria-label={resetLabel} title={resetLabel} onClick={onReset} data-testid={resetTestId}>
+        // Two fields have the same words on their buttons: the name says which field, too
+        <Button id={`${id}-reset`} variant="ghost" size="icon-sm" aria-label={resetLabel} aria-labelledby={`${id}-reset ${id}`} title={resetLabel} onClick={onReset} data-testid={resetTestId}>
           <RotateCcw aria-hidden />
         </Button>
       )}

@@ -4,9 +4,9 @@ import type { Json } from '../schema/values.ts'
 import { blankWord, ROWS, sheetForRows, sheetName, TEXT, type Column } from './blank.ts'
 import { isMissing, textOfValue, type Writing } from './data.ts'
 import { blocksOf, plainLines } from './markdown.ts'
-import { OfficeFile } from './office-file.ts'
 import type { Template, TemplateKind, Written } from './index.ts'
 import { blankPowerPoint, slidesFrom } from './slides.ts'
+import { openOffice } from './tidy.ts'
 
 export type Read = (kind: TemplateKind, bytes: Uint8Array) => Template
 
@@ -16,7 +16,7 @@ export function writeWordText(read: Read, markdown: string, writing: Writing, lo
 }
 
 export function writeSlides(markdown: string, look?: Uint8Array): Written {
-  const file = look ? OfficeFile.open(look) : blankPowerPoint()
+  const file = look ? openOffice(look) : blankPowerPoint()
   const written = file && slidesFrom(markdown, file)
   return written ? { ok: true, bytes: written.bytes() } : { ok: false, message: 'The presentation that says what the slides look like cannot be read.' }
 }

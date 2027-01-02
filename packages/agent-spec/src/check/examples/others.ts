@@ -1,5 +1,5 @@
 /** One package for each other code of `CODES`. */
-import { copy, swap, write, type Example } from './example.ts'
+import { copy, inOffice, swap, write, type Example } from './example.ts'
 
 const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
@@ -1376,6 +1376,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'WRONG_COLUMNS', name: 'a-list-of-numbers', base: 'supplier-claims', at: { file: CLAIMS_OF_A_WEEK, path: 'steps[2].rows' },
     changes: [swap(CLAIMS_OF_A_WEEK, 'rows: ${input.claims}\n', 'rows: pick(${input.claims}, "value")\n')],
+  },
+  {
+    code: 'GOES_ALONG', name: 'a-field-of-the-last-mail-merge', base: 'supplier-claims', at: { file: 'templates/claim.docx' },
+    changes: [inOffice('templates/claim.docx', 'word/document.xml', '<w:r><w:t>{{supplier.name}}</w:t></w:r>', '<w:r><w:t>{{supplier.name}}</w:t></w:r><w:fldSimple w:instr=" MERGEFIELD Contact "><w:r><w:t>«Contact»</w:t></w:r></w:fldSimple>')],
   },
   {
     code: 'TAKEN_OUT_OF_PAGE', name: 'the-page-counts-its-visitors', base: 'product-pages', at: { file: 'templates/product.html' },

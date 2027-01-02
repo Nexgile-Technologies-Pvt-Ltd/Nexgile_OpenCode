@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { link, number, object, thing } from '../../meanings/across/__tests__/company.ts'
 import type { MapForNumbers } from '../../meanings/index.ts'
-import { type Askable, askableOf, checkQuestion, kindsIn, valueSaid, wordsLeft } from '../index.ts'
+import { type Askable, askableOf, checkQuestion, kindsIn, valueSaid, wordsApart, wordsLeft } from '../index.ts'
 
 type Field = Record<string, unknown>
 const text = (title?: string, more: Field = {}): Field => ({ type: 'string', ...(title && { title }), agents_may: ['show', 'group'], ...more })
@@ -85,6 +85,35 @@ describe('the words of a question that nothing in the query says', () => {
     for (const more of [{ description: 'Every repair that was begun.' }, { also: ['repairs'] }, { title: 'Repairs' }]) expect([more, left('repairs', 'select opened from job', numbers(more))]).toEqual([more, []])
     // a number that the query does not use says nothing for it
     expect(left('repairs', 'select count(*) from job', numbers({ title: 'Repairs' }))).toEqual(['repairs'])
+  })
+})
+
+describe('the words of a question that stand only in a name that says more', () => {
+  const apart = (asking: string, query = 'select count(*) from job', askable = world()): string[] => wordsApart(asking, query, checked(query, askable), askable)
+  const repairs = (more: Given = {}) => world({ ...more, job: { kind: text('Kind'), ...more.job } })
+  test('are a part of the name of a table or of a number, and the question has not all of it', () => {
+    expect(apart('How many jobs did the workshop open?')).toEqual([])
+    expect(apart('What does the workshop cost?')).toEqual(['workshop'])
+    expect(apart('How many workshop jobs are there?')).toEqual([])
+    const opened = repairs({ numbers: { repairs_begun: number('repairs_begun', { title: 'Repairs begun', object: 'job', description: 'How many repairs were begun.' }) } })
+    expect(apart('How many repairs?', 'select repairs_begun from job', opened)).toEqual(['repairs'])
+    expect(apart('How many repairs were begun?', 'select repairs_begun from job', opened)).toEqual([])
+    // one that the query does not use says nothing
+    expect(apart('How many repairs?', 'select count(*) from job', opened)).toEqual([])
+    expect(apart('How many repairs?', 'select REPAIRS_BEGUN from JOB', opened)).toEqual(['repairs'])
+    expect(apart('Machines of the workshop', 'select count(*) from machine')).toEqual([])
+    expect(apart('Orders of the workshop', 'select count(*) from job', world({ also: ['order'] }))).toEqual(['workshop'])
+    expect(apart('Orders of the workshop', 'select count(*) from job', world({ also: ['order', 'workshop'] }))).toEqual([])
+  })
+  test('are what the query itself calls its number, or a table', () => {
+    for (const query of ['select sum(cost) as repair_cost from job', 'select sum(cost) AS "repair cost" from job', 'select count(*) from job as repair']) expect([query, apart('The repairs of 2026', query)]).toEqual([query, ['repairs']])
+  })
+  test('are no word that stands in the query as well, as a value or a column', () => {
+    expect(apart('The repairs of 2026', "select sum(cost) as repair_cost from job where kind = 'repair'")).toEqual([])
+    expect(apart('What did repairs cost?', 'select sum(cost) as repair_cost from job')).toEqual(['repairs'])
+    expect(apart('the id', 'select id as its_id from job')).toEqual([])
+    // two letters are in every second sentence
+    expect(apart('what is on hand', 'select count(*) as on_hand from job')).toEqual(['hand'])
   })
 })
 

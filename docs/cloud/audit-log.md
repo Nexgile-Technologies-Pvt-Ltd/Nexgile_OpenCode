@@ -124,7 +124,8 @@ The page, `audit.list` and the CSV file say what an entry is about in words, alt
 - **Nobody sees more than they may open.** The names are read while somebody asks, with their rights. A project of Studio or of Specs that they may not open has its number here, and no
   name, and so has everything in it. The same holds for somebody's private area, for a file that only some people may read, and for a project of which the reader has only a part.
   What waits in the app store of Studio, or was refused there, has a name for who put it in and for who decides about it, and no name is kept when somebody takes it back. A personal
-  token reads what its person reads. A service token belongs to nobody: it reads what every administrator may open, and nothing that only whoever made it may.
+  token reads what its person reads. A service token reads what its own role opens, also when whoever made it has left: as an `admin` the
+  private projects of Specs, and nothing that is for named people or for whoever made it.
 - **Of what is deleted, and of a name that was changed**, the table `audit_names` keeps the name, since the version that brought it: of what was deleted before, only the number
   is known. A name of a project, and of what belongs to it, goes when the project is deleted for good; the name of the project itself stays when everybody in the
   organisation could open it. Nothing is kept of a private area, of files of Knowledge and attachments (somebody may have deleted one to have it forgotten), of what customers wrote, and of

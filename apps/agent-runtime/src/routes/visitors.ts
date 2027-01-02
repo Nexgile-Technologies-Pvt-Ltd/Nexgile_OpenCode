@@ -177,7 +177,7 @@ export const visitorRoutes = [
     who: ANYONE,
     summary: 'The line of script for a website of the company: a button that opens the talk in a window.',
     params: z.object(Place),
-    answer: { own: 'A script', type: 'text/javascript' },
+    answer: { own: 'A script', type: 'text/javascript', or: { 304: 'It is still the one of `if-none-match`' } },
     errors: ['not_found'],
     async handle({ runtime, request, params }) {
       const { publicAgents: { windowOf, visits, limit }, visitorPages, settings } = runtime
