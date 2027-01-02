@@ -36,6 +36,8 @@ export interface WatchedText {
   content: EntryContent
   digest: string
   state: 'approved' | 'outdated'
+  /** A person stopped it, and no program: whatever becomes of the source or is said about it, it stays stopped until somebody approves it again. */
+  isStoppedByHand?: true
   approvedAt: Date
 }
 
@@ -113,7 +115,7 @@ export function judge(texts: readonly WatchedText[], watched: readonly Watched[]
   const judged = withKeys(asWritten.needs, texts, sources, look).flatMap((own): Judged[] => {
     const text = byName.get(nameOf(own.key))!
     const row = known.get(rowName(own.key, own.source)) ?? null
-    if (text.state === 'outdated' && !row?.finding) return []
+    if (text.state === 'outdated' && (text.isStoppedByHand || !row?.finding)) return []
     const first = judgeOne(text, own, row, look, among)
     const needed = answered?.get(rowName(own.key, own.source))
     // the source is as it was, whatever somebody said about a new name meanwhile

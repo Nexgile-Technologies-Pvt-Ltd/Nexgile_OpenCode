@@ -43,11 +43,11 @@ const AT_FIRST: Record<string, { source: 'erp' | 'crm'; columns: Record<string, 
 }
 /** What else a column can hold, and whether that is the same sort of value. */
 const SORTS: Record<string, string> = {
-  bigint: 'number', integer: 'number', 'numeric(12,2)': 'number', 'numeric(18,4)': 'number', 'varchar(20)': 'text', 'varchar(200)': 'text', 'varchar(3)': 'text', 'varchar(80)': 'text', 'varchar(400)': 'text',
+  bigint: 'whole number', integer: 'whole number', 'numeric(12,2)': 'number', 'numeric(18,4)': 'number', 'varchar(20)': 'text', 'varchar(200)': 'text', 'varchar(3)': 'text', 'varchar(80)': 'text', 'varchar(400)': 'text',
   date: 'day', 'timestamp without time zone': 'moment', 'timestamp with time zone': 'moment of the world', made_up: 'nobody knows',
 }
-const WIDER: Record<string, string[]> = { number: ['numeric(18,4)'], text: ['varchar(400)'], day: [], moment: [], 'moment of the world': [], 'nobody knows': [] }
-const OTHERS: Record<string, string[]> = { number: ['varchar(400)', 'made_up'], text: ['made_up'], day: ['varchar(400)'], moment: ['timestamp with time zone', 'varchar(400)'], 'moment of the world': ['timestamp without time zone'], 'nobody knows': ['varchar(400)'] }
+const WIDER: Record<string, string[]> = { 'whole number': ['bigint', 'integer'], number: ['numeric(18,4)'], text: ['varchar(400)'], day: [], moment: [], 'moment of the world': [], 'nobody knows': [] }
+const OTHERS: Record<string, string[]> = { 'whole number': ['numeric(18,4)', 'made_up'], number: ['varchar(400)', 'made_up'], text: ['made_up'], day: ['varchar(400)'], moment: ['timestamp with time zone', 'varchar(400)'], 'moment of the world': ['timestamp without time zone'], 'nobody knows': ['varchar(400)'] }
 
 interface Column { name: string; type: string }
 interface Table { name: string; columns: Map<string, Column>; more: Column[] }
@@ -199,7 +199,7 @@ test(`sources that change, ${STEPS} steps (seed ${SEED})`, async () => {
         if (is === 'right' && shown.has(key)) throw new Error(`${key} counts and is right, and the page asks about it: ${JSON.stringify(items)}`)
         if (is === 'right' || is === 'maybe') isRightNow(key, all)
       } else if (!byHand.has(key)) {
-        if (is === 'right' && before.get(key) === 'approved') throw new Error(`${key} was stopped, and it is ${why}`)
+        if (is === 'right' && before.get(key) === 'approved') throw new Error(`${key} was stopped (${(await w.states(key))[key]}), and it is ${why}`)
         if (!shown.has(key)) throw new Error(`${key} gives no answer, and the page Sources says nothing of it: ${why}`)
       } else if (shown.has(key)) throw new Error(`${key} was stopped by a person, and the page Sources asks about it`)
     }
@@ -360,7 +360,7 @@ test(`sources that change, ${STEPS} steps (seed ${SEED})`, async () => {
       const sent = await w.send(key, { decision: 'change', revision: now.revision, note: '', content: { ...(now.content as object), description: `Better words, ${(names += 1)}.` } as never }, w.owner)
       return `somebody writes a draft of ${key}: ${sent.status}`
     }],
-    stop: [1, async () => {
+    stop: [3, async () => {
       const key = by.one(KEYS)
       const now = await w.entry(key)
       if (before.get(key) !== 'approved') return `${key} gives no answer already`

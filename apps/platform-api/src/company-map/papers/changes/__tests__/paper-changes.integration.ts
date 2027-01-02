@@ -158,6 +158,26 @@ describe('a new version of a document', () => {
     expect(await said('right')).toMatchObject({ right: 2, open: 0 })
   })
 
+  test('a person stops one of two entries while both are asked about: a word about the other does not let it count again', async () => {
+    const second = `second-${count}`
+    await drafted({ [second]: CUSTOMER }, { from: 40 })
+    await w.approve(key(second))
+    await look()
+    await newVersion(TEXT.replace('24 months', '12 months'))
+    await look()
+    expect(await lines()).toEqual([`${ref}: words asked ${customer}+${second} right`])
+    const answer = await w.send(key(second), { decision: 'stop', revision: (await w.entry(key(second))).revision, note: 'We do not want it any more' } as never, w.owner)
+    expect([answer.status, answer.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+    const only = [`${ref}: words asked ${customer} right`]
+    expect(await lines()).toEqual(only)
+    await look()
+    expect(await lines()).toEqual(only)
+    expect(await said('right')).toMatchObject({ right: 1, open: 0, paper: null })
+    w.pass(2 * DAY)
+    await look()
+    expect([await lines(), await w.states(key(customer), key(second))]).toEqual([[], { [key(customer)]: 'approved', [key(second)]: 'We do not want it any more' }])
+  })
+
   test('whoever approves a new text of the entry has answered with it', async () => {
     await newVersion(TEXT.replace('24 months', '12 months'))
     await look()

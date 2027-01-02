@@ -116,6 +116,8 @@ Everybody sees the changes of the sources that they may ask, with the entries th
 - **It is right as it is.** The type is another one, and the entries mean the same as before. They keep their approval.
 - **Use it again.** The entries have all that they need again. Mostly the source is as it was: *Table KNA1 is as it was*. Or somebody has written the new name into an object by hand, and the numbers over it wait: *The map names another table now instead of KNA1*. Nothing counts again by itself, and one press brings each entry back with the approval that it had.
 
+An entry that a person has stopped is not asked about, also when somebody stopped it while a question about it was open. What is said about the other entries of the same change does not bring it back: it stays stopped until somebody approves it again.
+
 **Ask the agent for a repair** is there while something is gone and no program is sure of its new name, for whoever may write in the map. The model of the organisation is asked which of the names that are there now holds the same: `LAND1` is `COUNTRY` now, and the table `INVOICE_OLD` is `BILLS`. What it finds stands beside the change for everybody, with its reason (the same in another language, short for the other, the same in other words, a table with the same columns). In the map nothing changes by it. Whoever may approve looks at it and says **It is the same**, or picks another name.
 
 - The model hears the names and types of tables and columns, and the titles and descriptions of the entries that need them, as far as the person who asks may see them. It never gets a row, and no column that Cowork hides.

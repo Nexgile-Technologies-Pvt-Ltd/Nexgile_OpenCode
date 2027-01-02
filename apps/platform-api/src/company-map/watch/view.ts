@@ -22,7 +22,7 @@ import { usesOf } from '../versions/store.ts'
 import { seenPlaces } from '../versions/uses.ts'
 import type { WatchEnv } from './env.ts'
 import { placeKey } from './judge.ts'
-import { engineOf, keysOfSource, wayToLookAt } from './look.ts'
+import { engineOf, isStoppedByHand, keysOfSource, wayToLookAt } from './look.ts'
 import { needsOfEntries } from './needs.ts'
 import { withQuery } from './query.ts'
 import { type FoundName, type KnownTable, readLooks, type Watched, watchedOf, type WatchState } from './store.ts'
@@ -106,8 +106,8 @@ export async function seenRows(tx: OrgTx, viewer: Viewer, open: OpenSources, fou
   const stopped = new Set((await stoppedRows(tx, found)).map(({ key }) => nameOf(key)))
   const isOpen = ({ key, finding }: Watched): boolean => {
     const hit = hits.get(nameOf(key))
-    // approved by hand since the last look
-    if (!hit || (hit.text.state === 'approved' && (finding!.state === 'stopped' || finding!.state === 'back'))) return false
+    // approved or stopped by hand since the last look
+    if (!hit || isStoppedByHand(hit.text) || (hit.text.state === 'approved' && (finding!.state === 'stopped' || finding!.state === 'back'))) return false
     return finding!.state !== 'back' || !stopped.has(nameOf(key))
   }
   const naming = Map.groupBy(await namingThese(tx, open, [...hits.keys()]), ({ name }) => name)

@@ -338,6 +338,46 @@ describe('it is right as it is', () => {
   })
 })
 
+describe('a person stops an entry while the page still asks about it', () => {
+  const stop = async () => {
+    w.pass(60_000)
+    const answer = await w.send(invoice, { decision: 'stop', revision: (await w.entry(invoice)).revision, note: 'We do not want it any more' } as never, w.owner)
+    expect([answer.status, answer.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+    w.pass(1_000)
+  }
+  const hits = async () => (await changes()).items.flatMap(({ changes: some }) => some.map(({ column, state, hits: { entries } }) => [column, state, ...entries.map(({ id }) => id)]))
+
+  test.each([['at once', 0], ['after the next look', 1], ['after seven days', 7]])('the page asks about the others only, and no word about them lets it count again: %s', async (_, days) => {
+    const other = { ...INVOICES, amount: 'made_up' }
+    await w.tells(erp, tables({ invoices: other }))
+    await w.look()
+    expect(await hits()).toEqual([['amount', 'asked', `invoice-${count}`, `turnover-${count}`]])
+    await stop()
+    for (let day = 0; day < days; day += 1) { w.pass(DAY); await w.tells(erp, tables({ invoices: other })); await w.look(); await hits() }
+    expect(await hits()).toEqual([['amount', days === 7 ? 'stopped' : 'asked', `turnover-${count}`]])
+    expect(await answered([{ id: (await now()).changes[0]!.id, is: 'right' }])).toMatchObject({ right: 1, open: 0 })
+    expect(await w.states(invoice, turnover)).toEqual({ [invoice]: 'We do not want it any more', [turnover]: 'approved' })
+    w.pass(DAY)
+    await w.tells(erp, tables({ invoices: other }))
+    await w.look()
+    expect([await hits(), await w.states(invoice)]).toEqual([[], { [invoice]: 'We do not want it any more' }])
+  })
+  test('the source is again as it was: nobody is asked whether to use it again, and an approval lets it count', async () => {
+    await w.tells(erp, tables({ invoices: { ...INVOICES, amount: 'made_up' } }))
+    await w.look()
+    await stop()
+    w.pass(DAY)
+    await w.tells(erp, tables())
+    await w.look()
+    expect([await hits(), await w.states(invoice)]).toEqual([[], { [invoice]: 'We do not want it any more' }])
+    await w.approve(invoice)
+    w.pass(DAY)
+    await w.tells(erp, tables())
+    await w.look()
+    expect([await hits(), await w.states(invoice)]).toEqual([[], { [invoice]: 'approved' }])
+  })
+})
+
 describe('who and how', () => {
   const change = async () => {
     await w.tells(erp, tables({ invoices: renamed(INVOICES, { amount: 'total' }) }))
