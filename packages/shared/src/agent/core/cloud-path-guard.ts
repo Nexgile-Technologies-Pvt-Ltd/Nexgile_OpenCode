@@ -129,13 +129,32 @@ function classOf(path: string, list: readonly CloudDenyEntry[]): CloudPathClass 
   return null;
 }
 
+/** How long it is known where a closed folder is. These are the runner's own, which no command of an agent can move or put a link in the place of. */
+const CLOSED_PLACE_KEPT_MS = 1_000;
+const closedPlaces = new Map<string, { place: string; until: number }>();
+
+/**
+ * The real place of an entry of the list. Everything that reads files asks for all of them with each file, and whoever reads a whole repository does nothing else
+ * then: of 100,000 files the code search spent half of its time here (#2305). What is asked for is looked up each time; only where the closed folders are is not.
+ */
+function closedPlace(path: string): string {
+  const now = performance.now();
+  const known = closedPlaces.get(path);
+  if (known && now < known.until) return known.place;
+  // One entry for each place on the lists of this process, and those of a chat that is kept apart
+  if (closedPlaces.size >= 500) closedPlaces.clear();
+  const place = realPlace(path);
+  closedPlaces.set(path, { place, until: now + CLOSED_PLACE_KEPT_MS });
+  return place;
+}
+
 /**
  * The list with the real place of each entry beside the one it is known by. A Mac's temporary folder (MCH-11) is behind a link, `/var` to
  * `/private/var`: whoever asked for it by its real path was let in.
  */
 function withRealPlaces(list: readonly CloudDenyEntry[]): CloudDenyEntry[] {
   return list.flatMap((entry) => {
-    const real = realPlace(entry.path);
+    const real = closedPlace(entry.path);
     return real === entry.path ? [entry] : [entry, { ...entry, path: real }];
   });
 }

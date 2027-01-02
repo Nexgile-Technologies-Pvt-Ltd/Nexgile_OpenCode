@@ -4,12 +4,13 @@
  */
 
 import type {
+  SourceControlCounts,
   SourceControlFileChange,
   SourceControlFileStatus,
   SourceControlStatus,
 } from '@nexgile/shared/protocol'
 
-/** Entries kept per list; a huge untracked folder must not freeze the view. */
+/** Entries kept per list for the view; a huge untracked folder must not freeze it. */
 export const MAX_FILES_PER_LIST = 5_000
 
 export interface ParsedStatus {
@@ -22,6 +23,8 @@ export interface ParsedStatus {
   unstaged: SourceControlFileChange[]
   conflicts: SourceControlFileChange[]
   truncated: boolean
+  /** All of them, also those that a list had no room for */
+  counts: SourceControlCounts
 }
 
 function statusFor(code: string): SourceControlFileStatus | null {
@@ -39,8 +42,9 @@ function statusFor(code: string): SourceControlFileStatus | null {
 /**
  * Parses `git status --porcelain=v2 --branch -z` output.
  * Format: https://git-scm.com/docs/git-status#_porcelain_format_version_2
+ * Each list ends after `most` files; what changes files, and does not only show them, asks for all.
  */
-export function parsePorcelainV2(output: string): ParsedStatus {
+export function parsePorcelainV2(output: string, most = MAX_FILES_PER_LIST): ParsedStatus {
   const result: ParsedStatus = {
     branch: null,
     head: null,
@@ -51,10 +55,12 @@ export function parsePorcelainV2(output: string): ParsedStatus {
     unstaged: [],
     conflicts: [],
     truncated: false,
+    counts: { staged: 0, unstaged: 0, conflicts: 0 },
   }
-  const push = (list: SourceControlFileChange[], change: SourceControlFileChange) => {
-    if (list.length >= MAX_FILES_PER_LIST) result.truncated = true
-    else list.push(change)
+  const push = (name: keyof SourceControlCounts, change: SourceControlFileChange) => {
+    result.counts[name]++
+    if (result[name].length >= most) result.truncated = true
+    else result[name].push(change)
   }
 
   const fields = output.split('\0')
@@ -80,7 +86,7 @@ export function parsePorcelainV2(output: string): ParsedStatus {
 
     const kind = entry[0]
     if (kind === '?') {
-      push(result.unstaged, { path: entry.slice(2), status: 'untracked' })
+      push('unstaged', { path: entry.slice(2), status: 'untracked' })
       continue
     }
     if (kind === '!') continue
@@ -95,14 +101,14 @@ export function parsePorcelainV2(output: string): ParsedStatus {
       const indexStatus = statusFor(xy[0]!)
       const worktreeStatus = statusFor(xy[1]!)
       if (indexStatus) {
-        push(result.staged, origPath && (indexStatus === 'renamed' || indexStatus === 'copied')
+        push('staged', origPath && (indexStatus === 'renamed' || indexStatus === 'copied')
           ? { path, origPath, status: indexStatus }
           : { path, status: indexStatus })
       }
       if (worktreeStatus) {
         // A rename the index does not know of yet shows as delete + untracked, so a worktree-side
         // R/C only appears with intent-to-add; keep its origin for the diff
-        push(result.unstaged, origPath && !indexStatus
+        push('unstaged', origPath && !indexStatus
           ? { path, origPath, status: worktreeStatus }
           : { path, status: worktreeStatus })
       }
@@ -111,7 +117,7 @@ export function parsePorcelainV2(output: string): ParsedStatus {
 
     if (kind === 'u') {
       // u XY sub m1 m2 m3 mW h1 h2 h3 path
-      push(result.conflicts, { path: entry.split(' ').slice(10).join(' '), status: 'conflicted' })
+      push('conflicts', { path: entry.split(' ').slice(10).join(' '), status: 'conflicted' })
     }
   }
   return result
@@ -129,6 +135,6 @@ export function toStatus(parsed: ParsedStatus, repoRoot: string, remotes: string
     unstaged: parsed.unstaged,
     conflicts: parsed.conflicts,
     remotes,
-    ...(parsed.truncated ? { truncated: true } : {}),
+    ...(parsed.truncated ? { truncated: true, counts: parsed.counts } : {}),
   }
 }

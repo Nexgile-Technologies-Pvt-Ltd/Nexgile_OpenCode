@@ -25,7 +25,9 @@ import { parsePorcelainV2, toStatus } from './status'
 /** Largest file side the diff view shows */
 export const MAX_DIFF_FILE_BYTES = 2 * 1024 * 1024
 /** Paths per git invocation (Windows caps a command line at 32K characters) */
-const PATH_CHUNK = 100
+const PATH_CHUNK = 2_000
+/** Windows takes 32,767 characters in a command, and Linux at least 128 KB. */
+const PATH_CHUNK_CHARS = process.platform === 'win32' ? 24_000 : 100_000
 
 // ---------------------------------------------------------------------------
 // Repository resolution and input checks
@@ -71,9 +73,20 @@ export function checkRepoPaths(paths: unknown): string[] {
   })
 }
 
-function chunks<T>(items: T[], size = PATH_CHUNK): T[][] {
-  const out: T[][] = []
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
+/** The paths in parts that each fit into one command: of a few thousand files, a command for each hundred took minutes in a large repository. */
+function chunks(paths: readonly string[]): string[][] {
+  const out: string[][] = []
+  let chars = 0
+  for (const path of paths) {
+    const last = out.at(-1)
+    chars += path.length + 1
+    if (last && last.length < PATH_CHUNK && chars <= PATH_CHUNK_CHARS) {
+      last.push(path)
+      continue
+    }
+    out.push([path])
+    chars = path.length + 1
+  }
   return out
 }
 
@@ -112,10 +125,12 @@ async function inRepo<T>(dir: string, task: (root: string) => Promise<T>): Promi
 // Status
 // ---------------------------------------------------------------------------
 
+// --no-optional-locks: a status refresh must not take the index lock from a running command
+const STATUS = ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']
+
 async function readStatus(root: string): Promise<SourceControlStatus> {
   const [output, remotes, merging] = await Promise.all([
-    // --no-optional-locks: a status refresh must not take the index lock from a running command
-    gitOrThrow(root, ['--no-optional-locks', 'status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']),
+    gitOrThrow(root, STATUS),
     listRemotes(root),
     isMerging(root),
   ])
@@ -216,7 +231,8 @@ export function discard(dir: string, paths: string[] | 'all' | 'merge'): Promise
       await gitOrThrow(root, ['merge', '--abort'])
       return
     }
-    const status = await readStatus(root)
+    // Every change, also those that the view has no room for
+    const status = parsePorcelainV2(await gitOrThrow(root, STATUS), Infinity)
     const wanted = paths === 'all' ? null : new Set(checkRepoPaths(paths))
     const selected = status.unstaged.filter(change => !wanted || wanted.has(change.path))
     const untracked = selected.filter(change => change.status === 'untracked').map(change => change.path)

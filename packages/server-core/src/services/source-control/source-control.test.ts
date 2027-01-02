@@ -21,7 +21,7 @@ import {
   unstage,
 } from './operations'
 import { withGitEnv } from './git-exec'
-import { parsePorcelainV2 } from './status'
+import { MAX_FILES_PER_LIST, parsePorcelainV2 } from './status'
 import { buildCommitMessagePrompt, collectCommitContext, CONVENTIONAL_HEADER, normalizeCommitMessage } from './commit-message'
 
 // Each of these starts dozens of programs, and Windows needs long to start one
@@ -344,6 +344,30 @@ describe('status, staging and commits', () => {
     expect(status.unstaged).toEqual([])
     expect(status.staged).toEqual([{ path: 'keep.txt', status: 'modified' }])
   })
+
+  it('discards, stages and unstages more files than the view has room for', async () => {
+    const dir = freshRepo('many')
+    const names = Array.from({ length: MAX_FILES_PER_LIST + 60 }, (_, i) => `packages/orders/src/area-${i % 7}/part-${i}.ts`)
+    for (let area = 0; area < 7; area++) mkdirSync(join(dir, `packages/orders/src/area-${area}`), { recursive: true })
+    const write = (text: string) => { for (const name of names) writeFileSync(join(dir, name), text) }
+    write('first\n')
+    await stage(dir, 'all')
+    await commit(dir, 'chore: initial')
+
+    write('changed by a program\n')
+    for (let i = 0; i < 40; i++) writeFileSync(join(dir, `new-${i}.txt`), 'new\n')
+    const shown = await repoStatus(dir)
+    expect([shown.unstaged.length, shown.truncated]).toEqual([MAX_FILES_PER_LIST, true])
+
+    await stage(dir, names)
+    expect(sh(dir, 'diff', '--name-only')).toBe('')
+    await unstage(dir, names)
+    expect(sh(dir, 'diff', '--cached', '--name-only')).toBe('')
+
+    await discard(dir, 'all')
+    expect(sh(dir, 'status', '--porcelain')).toBe('')
+    expect(readFileSync(join(dir, names.at(-1)!), 'utf8')).toBe('first\n')
+  }, 60_000)
 
   it('serializes concurrent changes to one repository', async () => {
     const dir = freshRepo('concurrent')

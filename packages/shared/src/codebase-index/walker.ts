@@ -10,6 +10,7 @@
  * repository's, whatever a `.gitignore` says, and platform-api counts the same files from the host's list.
  */
 
+import { giveWay } from '../utils/give-way.ts'
 import { readdir, readFile, stat } from '../utils/guarded-fs-promises.ts'
 import { join } from 'node:path'
 import ignore from 'ignore'
@@ -162,6 +163,7 @@ async function listTree(root: string, ignores: IgnoreRules | null, limits: WalkL
     for (const dirRel of queue) {
       if (dirs.length >= limits.maxDirs) return { files, dirs, truncated: true }
       dirs.push(dirRel)
+      if (dirs.length % 100 === 0) await giveWay()
       let entries: import('node:fs').Dirent[]
       try {
         entries = await readdir(dirRel ? join(root, dirRel) : root, { withFileTypes: true })
@@ -225,7 +227,7 @@ export async function walkIndexableFiles(
   const generated: string[] = []
   let seen = 0
   for (const rel of tree.files) {
-    if (++seen % YIELD_EVERY === 0) await new Promise<void>(resolve => setImmediate(resolve))
+    if (++seen % YIELD_EVERY === 0) await giveWay()
     if (members && canBeMember(rel) && rules.asksContent(rel)) await members.look(rel, codeRules.plainFiles ? undefined : codeRules.codePage)
     const { verdict } = rules.verdict(rel, null)
     if (verdict === 'indexed') paths.push(rel)

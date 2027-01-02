@@ -22,6 +22,7 @@ import { mkdir, open, rename, rm, stat } from '../utils/guarded-fs-promises.ts'
 import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { CODE_GRAPH_WORK_FOLDER } from '../code-graph/work-folder.ts'
+import { giveWay } from '../utils/give-way.ts'
 import { redactSecretsInMarkup, redactSecretsInText } from '../utils/redaction.ts'
 import { areaFinder } from './areas.ts'
 import { charsetLabel, decodeSource, type Charset, type CodePage } from './charset.ts'
@@ -391,7 +392,6 @@ export async function* linesOf(path: string): AsyncGenerator<string> {
 const headOf = (language: string, lines: readonly string[]): readonly string[] =>
   language === 'COBOL' ? wordColumns(language, lines.slice(0, 200)).map(line => line ?? '') : lines
 
-const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve))
 
 /** What a file defines. A large one gives the event loop a turn after each piece, where its language can be read in pieces. */
 async function symbolsOf(rel: string, lines: readonly string[], turn: (() => Promise<void>) | null): Promise<CodeSymbol[]> {
@@ -699,7 +699,7 @@ export class CodebaseIndex {
     const counter = new LeftOutCounter()
     let seen = 0
     for (const file of tracked) {
-      if (++seen % 2000 === 0) await yieldToEventLoop()
+      if (++seen % 2000 === 0) await giveWay()
       const held = this.files.get(file.path)
       if (held && (held.damaged || readsNamesOnly(file.path) || this.members.reasonOf(file.path) === 'names_only')) counter.addAsText(file.path)
       if (held) continue
@@ -892,7 +892,7 @@ export class CodebaseIndex {
     /** Brings one file in line, or puts it off; false when the computer has no memory left for it. */
     const bring = async (rel: string, i: number): Promise<boolean> => {
       const file = await walkedFile(this.root, rel, this.rules!.maxBytesOf(rel))
-      if (++looked % 500 === 0) await yieldToEventLoop()
+      if (++looked % 500 === 0) await giveWay()
       if (!file) {
         this.found.delete(rel)
         if (this.removeFile(rel)) changed++
@@ -912,7 +912,7 @@ export class CodebaseIndex {
       await this.indexFile(file)
       changed++
       progress.done++
-      if (++read % 25 === 0) await yieldToEventLoop()
+      if (++read % 25 === 0) await giveWay()
       return true
     }
 
@@ -1220,7 +1220,7 @@ export class CodebaseIndex {
       this.removeFile(file.rel)
       return
     }
-    const turn = file.size > LARGE_FILE_BYTES ? yieldToEventLoop : null
+    const turn = file.size > LARGE_FILE_BYTES ? () => giveWay() : null
     const read = this.textOf(file.rel, buffer)
     await turn?.()
     const lines = read?.text.split(/\r?\n/) ?? null
@@ -1809,7 +1809,7 @@ export class CodebaseIndex {
         const time = here(file.p, file.s, file.m)
         if (time === null) continue
         this.addFile(this.restored({ ...file, m: time }, at => kept[at]))
-        loaded++
+        if (++loaded % 500 === 0) await giveWay()
       }
     } catch {
       // No copy, or one that cannot be read any further: the files it does not have are read again

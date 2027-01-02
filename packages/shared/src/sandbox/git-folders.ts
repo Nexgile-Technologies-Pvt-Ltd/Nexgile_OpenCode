@@ -66,6 +66,12 @@ function commonDirOf(gitDir: string): string | null {
   }
 }
 
+/** The git folder of the checkout at `top` alone, with its HEAD and its index: `.git`, or where its `.git` file leads. */
+export function ownGitDir(top: string): string | null {
+  const dotGit = join(top, '.git')
+  return isDirectory(dotGit) ? dotGit : gitdirOf(dotGit)
+}
+
 /** The git folders a commit in `cwd` writes that are not inside `cwd` itself. */
 export function gitWriteFolders(cwd: string): string[] {
   const top = real(cwd)

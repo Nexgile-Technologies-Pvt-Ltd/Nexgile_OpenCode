@@ -533,6 +533,7 @@
     "./nexgile-project": "./src/nexgile-project/index.ts",
     "./utils/remove-folder": "./src/utils/remove-folder.ts",
     "./utils/end-group": "./src/utils/end-group.ts",
+    "./utils/give-way": "./src/utils/give-way.ts",
     "./utils/glob-match": "./src/utils/glob-match.ts",
     "./utils/text-file": "./src/utils/text-file.ts",
     "./telemetry/otlp": "./src/telemetry/otlp/index.ts",

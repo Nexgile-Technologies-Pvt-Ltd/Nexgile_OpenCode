@@ -26,6 +26,13 @@ export interface SourceControlFileChange {
   status: SourceControlFileStatus
 }
 
+/** How many files are changed, whether or not the lists name all of them */
+export interface SourceControlCounts {
+  staged: number
+  unstaged: number
+  conflicts: number
+}
+
 export interface SourceControlStatus {
   /** Absolute path of the repository's top folder */
   repoRoot: string
@@ -49,6 +56,8 @@ export interface SourceControlStatus {
   remotes: string[]
   /** A list was cut short (thousands of changed files) */
   truncated?: boolean
+  /** With `truncated`: how many files each list would hold */
+  counts?: SourceControlCounts
   /** A merge waits for its commit: a pull met lines that both sides changed. */
   merging?: boolean
 }
