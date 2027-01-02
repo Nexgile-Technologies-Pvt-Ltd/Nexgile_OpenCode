@@ -108,7 +108,14 @@ export class MapLive {
       this.letGo()
       // a computer that wakes up, or is online again, with this tab in the background: nobody looks yet
       if (document.visibilityState !== 'hidden') this.follow()
-    }), watchMissedReads(() => this.tell({ type: 'map' }))]
+    }), watchMissedReads(() => {
+      // the questions found no way either, so it was not about streams
+      if (this.way.isHeld() && !this.stream && document.visibilityState !== 'hidden') {
+        this.way.free()
+        this.follow()
+      }
+      this.tell({ type: 'map' })
+    })]
     this.watch()
     this.follow()
   }

@@ -7,7 +7,7 @@ import { noticingClient } from '../../shell/unread-answers'
 import { MapLive } from '../live'
 
 /** A server whose streams a test writes into and ends. `isHeld`: something on the way keeps to itself what it says. */
-function server(answers: (() => never)[] = [], { isHeld = false } = {}) {
+function server(answers: (() => never)[] = [], on: { isHeld?: boolean } = {}) {
   const opened: { lastEventId: string | null; window: string; page: string | null; signal: AbortSignal; send(text: string): void; end(): void }[] = []
   const asked: (string | null)[] = []
   const open = async ({ lastEventId, window, page }: { lastEventId: string | null; window: string; page: string | null }, signal: AbortSignal) => {
@@ -18,7 +18,7 @@ function server(answers: (() => never)[] = [], { isHeld = false } = {}) {
     const body = new ReadableStream<Uint8Array>({ start: (controller) => { out = controller } })
     opened.push({ lastEventId, window, page, signal, send: (text) => out.enqueue(new TextEncoder().encode(text)), end: () => out.close() })
     // as the service greets each stream
-    if (!isHeld) opened.at(-1)!.send('retry: 3000\n: connected\n\n')
+    if (!on.isHeld) opened.at(-1)!.send('retry: 3000\n: connected\n\n')
     return new Response(body)
   }
   const live = new MapLive(open, new StreamWay())
@@ -233,7 +233,8 @@ describe('the stream of the map', () => {
     const reads = () => (unread.call as unknown as () => Promise<unknown>)().catch(() => {})
     const pass = async (seconds: number) => { for (let at = 0; at < seconds; at++) { jest.advanceTimersByTime(1_000); await settle() } }
     try {
-      const { opened, live } = server()
+      const way = { isHeld: false }
+      const { opened, live } = server([], way)
       const heard: string[] = []
       const end = live.subscribe((event) => heard.push(event.type))
       await settle()
@@ -244,10 +245,24 @@ describe('the stream of the map', () => {
       answers.mockResolvedValue({} as never)
       await pass(5)
       expect(heard).toEqual(['entry', 'map'])
+      // the line is dead and nobody says so: the next stream says nothing either, which is not because streams are held back
+      way.isHeld = true
+      await pass(50)
+      expect(opened).toHaveLength(2)
+      await pass(10)
+      heard.length = 0
+      way.isHeld = false
+      await reads()
+      await pass(15)
+      expect([opened.length, heard.includes('map')]).toEqual([3, true])
+      opened[2]!.send(line(changed('turnover', 3), 8))
+      await settle()
+      expect(heard.at(-1)).toBe('entry')
       await reads()
       end()
+      heard.length = 0
       await pass(60)
-      expect(heard).toHaveLength(2)
+      expect(heard).toEqual([])
     } finally {
       answers.mockRestore()
       globalThis.window = windowBefore
