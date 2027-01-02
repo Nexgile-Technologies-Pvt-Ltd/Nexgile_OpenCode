@@ -60,6 +60,8 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   await withStreamsToCut(context)
   const opened = await button.open(bench, context)
   const { page, made, carries } = opened
+  if (!opened.file) await expect(opened.button()).toBeVisible()
+  const seen = Date.now()
   if (screen) await page.setViewportSize(screen)
   let sent = 0
   let isWrong = false
@@ -82,6 +84,8 @@ async function pressed(button: PressedButton, fault: Fault, bench: Bench, contex
   const before = await opened.count()
   if (opened.file) await opened.button().focus()
   const place = opened.file ? null : await standsStill(opened.button())
+  // what somebody presses sooner than they can read it is taken for the second press of a double click (`src/ui/too-soon.ts`)
+  await page.waitForTimeout(Math.max(0, 750 - (Date.now() - seen)))
   const [saw, fields] = [await inWindow(page), await inFields(page)]
   await press()
   return { ...opened, saw, fields, endsSession: button.endsSession, hears: button.hears, before, press, place, sent: () => sent, repair: () => {
