@@ -291,7 +291,8 @@ minutes) and for each, after it has made sure that no other run has taken the ro
 
 A row of a kind that this release does not know comes from a newer one: both run side by side during an update, and the
 older one runs alone after a step back. It goes back to `pending` for five minutes, without an attempt that counts, until
-a release that knows it takes it. After a day it ends `failed` (`unknown template …`).
+a release that knows it takes it. After a day it ends `failed` (`unknown template …`). A field that a newer release added
+to a kind that this one knows is left out (`keptPayload`), and the message goes out as this release words it.
 
 A worker that dies after the provider accepted a message leaves the row `sending`; when its lease ends another run
 claims it and sends it again with the same idempotency key, so the provider (or, for SMTP, the `Message-ID`

@@ -4,7 +4,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { Authorizer } from '../authz/authorize.ts'
-import { notificationTypeSpec, type NotificationPayload, type NotificationType } from './catalogue.ts'
+import { keptPayload, notificationTypeSpec, type NotificationPayload, type NotificationType } from './catalogue.ts'
 import { guestReceives } from './guests.ts'
 import { partMayReceive } from './parts.ts'
 
@@ -16,11 +16,11 @@ export async function mayStillHave(tx: OrgTx, authorizer: Pick<Authorizer, 'chec
   const spec = notificationTypeSpec(type)
   const [member] = await tx.named('notifications.still_member')<{ role: string }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId} and (ends_at is null or ends_at > now())`
   if (!member) {
-    const through = await guestReceives(tx, authorizer, userId, type, spec.payload.parse(data))
+    const through = await guestReceives(tx, authorizer, userId, type, keptPayload(type, data))
     return through ? { ok: true, guest: through === 'document' } : { ok: false, reason: 'not_a_member' }
   }
   if (spec.resource) {
-    const payload = spec.payload.parse(data)
+    const payload = keptPayload(type, data)
     const decision = await authorizer.check(tx, { kind: 'user', userId, sessionId: 'notifier' }, spec.resource.action, { orgId: tx.orgId, resource: spec.resource.of(payload as never, tx.orgId) })
     if (!decision.allow && !(await partMayReceive(tx, userId, type, payload))) return { ok: false, reason: 'no_access' }
   }

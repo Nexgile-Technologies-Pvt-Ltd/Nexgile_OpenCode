@@ -7,7 +7,7 @@ import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { ENDING_KINDS, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
 import { headerValue, html, link, safe, subjectLine, TemplateLinkError } from '../templates/html.ts'
-import { EMAIL_TEMPLATES, renderDigest, renderEmail, threadPath, type DigestItem } from '../templates/index.ts'
+import { EMAIL_TEMPLATES, renderDigest, renderEmail, renderLine, threadPath, type DigestItem } from '../templates/index.ts'
 import { emailTranslator, inLanguage, type RenderContext, type RenderedEmail } from '../templates/layout.ts'
 import { SAMPLE_ORG, SAMPLE_PAYLOADS, SAMPLE_PUBLIC_URL } from '../templates/samples.ts'
 
@@ -434,6 +434,19 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   digest([{ type: 'specs.comment.replied', data: SAMPLE_PAYLOADS['specs.comment.replied'] }], ctx)
   return out
 }
+
+test('a field that a later release put into a notification is left out, and the email, its line in a digest and its push say what they say without it', () => {
+  const { ctx } = ctxRecording()
+  for (const type of TYPES) {
+    const kept = { ...SAMPLE_PAYLOADS[type], ofALaterRelease: { more: 'Secret words' } }
+    expect([type, renderEmail(type, kept, ctx)]).toEqual([type, renderEmail(type, SAMPLE_PAYLOADS[type], ctx)])
+    expect([type, renderLine(type, kept, ctx)]).toEqual([type, renderLine(type, SAMPLE_PAYLOADS[type], ctx)])
+    // what is kept stays as it is, and one that says something else than its type is no email
+    expect(kept).toHaveProperty('ofALaterRelease')
+  }
+  expect(JSON.stringify(TYPES.map((type) => renderEmail(type, { ...SAMPLE_PAYLOADS[type], content: 'Secret words' }, ctx)))).not.toContain('Secret words')
+  expect(() => renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], workspaceId: 7, more: 1 }, ctx)).toThrow()
+})
 
 describe('what a guest of an organisation is sent (SGN-2)', () => {
   test('the footer of an email that is always sent does not say that a notification setting brought it', () => {
@@ -1251,7 +1264,7 @@ describe('payloads', () => {
 
   test('a payload that does not match its type is refused before rendering', () => {
     const { ctx } = ctxRecording()
-    expect(() => renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], content: 'secret' }, ctx)).toThrow()
+    expect(() => renderEmail('thread.needs_you', { ...SAMPLE_PAYLOADS['thread.needs_you'], workspaceId: 7 }, ctx)).toThrow()
   })
 })
 
