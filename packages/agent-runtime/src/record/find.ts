@@ -29,7 +29,7 @@ export type FoundPlace =
   | { in: 'hidden'; sign: string }
   | { in: 'name'; runId: string }
   | { in: 'event'; runId: string; number: number; type: string }
-  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary' | 'sheet' | 'judge' | 'mark' | 'test'; name: string }
+  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary' | 'sheet' | 'judge' | 'mark' | 'recheck' | 'test'; name: string }
 
 export interface FoundCase {
   areaId: string
@@ -196,7 +196,7 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
   }
 
   for (const one of await opinionsOf(store, { areaId, runId }, caseKey)) {
-    const [what, name] = one.by === 'judge' ? (['judge', one.title] as const) : (['mark', one.personId] as const)
+    const [what, name] = one.by === 'judge' ? (['judge', one.title] as const) : ([one.by === 'recheck' ? 'recheck' : 'mark', one.personId] as const)
     if (one.text !== null) add(seen, texts, one.text, { in: 'row', runId, what, name })
     else if (one.isLost && caseKey) seen.notRead.push({ ...about(`what ${name} said of the run`), message: 'its bytes are lost' })
   }

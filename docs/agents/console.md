@@ -349,6 +349,18 @@ When a business system was away for two hours, a hundred runs fail for the same 
 
 It looks at the 5,000 that failed last in the last 24 hours, 7 or 30 days. Those that never go on are only counted.
 
+### Looking again at runs that are done
+
+An agent was wrong for a while, and several people look at the runs of that time again ([rechecks](rechecks.md)). The code is in `src/rechecks`.
+
+- **The way in:** above the list of the runs, **Recheck these runs** takes the filter, and the ticked ones have the same button. `runs/recheck` says what it will have in it before anybody begins. Open rechecks stand
+  above the list of the runs with how far they are, and a run names those that it is in.
+- **The page** `runs/rechecks/<recheck>` has one run before the person, with the numbers, the people and the list beside or below it. The address has the run in it, so a link to a colleague shows the same one. The run
+  comes as a code file of its own.
+- **Whoever opens a run from the list** has it for half an hour too, when nobody else has it. Whoever closes the page leaves it to the others after that time.
+- **The next run comes by itself** after a press, and the line above it says what was said of the one before, with the way back to it.
+- **No answer came after "Say what came of them"?** The page asks for these runs alone: they may stand on other pages of the list, or in none of it as soon as it was done.
+
 ### Taking an action back
 
 Below the sentence about an action that its package can [take back](gateway.md#taking-an-action-back) stands the link "Can this be taken back?", for operators and auditors. It opens `runs/<run>/actions/<receipt>` (`src/runs/pages/ActionPage.tsx`):

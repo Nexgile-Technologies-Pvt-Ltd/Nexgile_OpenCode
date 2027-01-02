@@ -30,8 +30,8 @@ const SAYS_LOST: Readonly<Record<string, string>> = {
 const NOTHING_LEFT: ReadonlySet<string> = new Set([
   'case_tests.replace', 'case_tests.ask', 'case_tests.return', 'case_tests.agree', 'case_sets.replace', 'releases.report', 'conversations.change_sheet',
 ])
-/** They can be done once, and the second request of this test comes after the first one. */
-const ONCE: Readonly<Record<string, number>> = { 'knowledge_bases.make': 409, 'recovery.open': 409, 'releases.delete': 404, 'releases.install': 200, 'runs.retry_step': 409, 'knowledge_bases.drop_file': 404, 'files.drop': 404, 'conversations.delete': 404 }
+/** They can be done once, and the second request of this test comes after the first one. What a `DELETE` has deleted is not there any more: that is so for all of them. */
+const ONCE: Readonly<Record<string, number>> = { 'knowledge_bases.make': 409, 'recovery.open': 409, 'releases.delete': 404, 'releases.install': 200, 'runs.retry_step': 409 }
 
 type State = 'well' | 'away' | 'full' | 'lost' | 'changed'
 type Did = 'get' | 'put' | 'delete'
@@ -167,7 +167,7 @@ describe.each(Array.from({ length: PARTS }, (_, part) => [part + 1, part] as con
       const fine = state === 'lost' || state === 'changed' ? ['as always', 'lost', 'nothing left'] : ['as always', state]
       expect([id, state, fine.includes(answer) ? 'fine' : answer]).toEqual([id, state, 'fine'])
       const after = (await ask(route, asked))?.status
-      const isSame = after === status || (answer === 'as always' && after === ONCE[id])
+      const isSame = after === status || (answer === 'as always' && after === (ONCE[id] ?? (route.method === 'DELETE' ? 404 : undefined)))
       expect([id, state, 'and afterwards', isSame ? status : after]).toEqual([id, state, 'and afterwards', status])
     }
   }, 60_000)

@@ -259,6 +259,9 @@ const boxes = await madeUpBoxes()
 BOOKING_AREAS.push(...PLACE_AREAS)
 // and those in which runs are repeated (#2071), with the workflow and the finance system of repairs.ts. The buttons are pressed in the first
 const REPEAT_AREAS = ['chisel', 'mallet', 'trowel', 'awl', 'hacksaw']
+/** Real runs with a refund, at which people look again (#2215): a wrong week, what its buttons do, and a thousand of them. */
+const RECHECK_AREAS = ['froe', 'drawknife', 'adze']
+REPEAT_AREAS.push(...RECHECK_AREAS)
 BOOKING_AREAS.push(...REPEAT_AREAS)
 const repairBooks = startLedgerly()
 // and those of the pages of scans and photos (#2023). Their buttons are pressed in `darkroom`
@@ -577,6 +580,7 @@ for (const area of TIMED_AREAS) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` 
 WITH_RUNS.push(...TIMED_AREAS)
 // and most of those with rounds of judging, which begin in the list of the runs
 WITH_RUNS.push('aubade', 'serenade', 'madrigal', 'motet', 'capriccio', 'bagatelle', 'canzona')
+WITH_RUNS.push(...RECHECK_AREAS)
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 MODEL_AREAS.cuisse = MODEL_AREAS.forge!
 for (const id of JUDGED_RULE_AREAS) MODEL_AREAS[id] = { roles: JUDGED_RULE_MODELS(id) }

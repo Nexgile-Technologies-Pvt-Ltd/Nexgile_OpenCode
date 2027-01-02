@@ -83,6 +83,7 @@ import { caseTestRoutes } from './case-tests.ts'
 import { runClassRoutes } from './run-class.ts'
 import { qualityRoutes } from './quality.ts'
 import { qualityRoundRoutes } from './quality-rounds.ts'
+import { recheckRoutes } from './rechecks.ts'
 import { recoveryRoutes } from './recovery.ts'
 import { releaseRoutes } from './releases.ts'
 import { secretRoutes } from './secrets.ts'
@@ -227,6 +228,7 @@ export const ROUTES: readonly Route[] = [
   ...brokenPageRoutes,
   ...runRoutes,
   ...findRunRoutes,
+  ...recheckRoutes,
   ...runRowRoutes, ...runFileRoutes,
   ...runQuestionRoutes,
   ...runPictureRoutes,

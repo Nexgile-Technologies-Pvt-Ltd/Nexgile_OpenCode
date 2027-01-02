@@ -342,6 +342,12 @@ public final class Api {
         runs.numbers GET /api/v1/areas/{area}/runs/numbers
         runs.uses GET /api/v1/areas/{area}/runs/uses
         runs.choices GET /api/v1/areas/{area}/runs/choices
+        rechecks.list GET /api/v1/areas/{area}/rechecks
+        rechecks.of_run GET /api/v1/areas/{area}/runs/{run}/rechecks
+        rechecks.get GET /api/v1/areas/{area}/rechecks/{recheck}
+        rechecks.runs GET /api/v1/areas/{area}/rechecks/{recheck}/runs
+        rechecks.look_more GET /api/v1/areas/{area}/rechecks/{recheck}/more
+        rechecks.file GET /api/v1/areas/{area}/rechecks/{recheck}/file
         runs.rows GET /api/v1/areas/{area}/runs/rows
         run_files.list GET /api/v1/areas/{area}/run-files
         run_files.make POST /api/v1/areas/{area}/run-files

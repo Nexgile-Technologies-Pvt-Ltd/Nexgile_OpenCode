@@ -1431,6 +1431,23 @@ async function setOfTests(bench: Bench, context: BrowserContext, is: 'draft' | '
   return { ...opened, id, name, runs, set, named, press: (words: string) => () => main(opened.page).getByRole('button', { name: words, exact: true }) }
 }
 
+/** The page of a recheck of `count` runs that are done. `first`: what was said, or done, before the page is opened. */
+async function recheckOf(bench: Bench, context: BrowserContext, count = 1, { path = '', first, filter }: { path?: string; first?(send: Send, runs: string[], id: string): Promise<void>; /** The runs that this finds now, and not those alone. */ filter?: Record<string, string> } = {}) {
+  const [area, name, id] = ['adze', unique('Net'), crypto.randomUUID()]
+  const runs: string[] = []
+  for (let at = 1; at <= count; at++) runs.push((await bench.tell('repair', { area, invoiceId: unique('INV'), amount: '20.00' })).runId)
+  const opened = await at(bench, context, area, `runs/rechecks/${id}${path === 'case' ? `?run=${runs[0]}` : path}`, ['operator'], {
+    first: async (send) => {
+      await send('POST', 'rechecks', { id, name, why: 'Compare it with the invoice.', ...(filter === undefined ? { runs } : { filter }) })
+      await first?.(send, runs, id)
+    },
+  })
+  await expect(opened.page.getByRole('heading', { level: 1, name })).toBeVisible()
+  await settled(opened.page)
+  const now = async (): Promise<any> => (await opened.get(`rechecks/${id}`)).recheck
+  return { ...opened, id, name, runs, now, press: (words: string | RegExp) => (): Locator => main(opened.page).getByRole('button', { name: words, ...(typeof words === 'string' && { exact: true }) }) }
+}
+
 /** The page "New parts" of an area, with the chat on or off. `asked`: whether somebody waits for a second administrator to turn it on: this person, or another one. */
 async function partToTurn(bench: Bench, context: BrowserContext, { isOn = false, asked }: { isOn?: boolean; asked?: 'me' | 'another' } = {}) {
   const area = asked ? 'interlock' : 'marshalling'
@@ -1718,6 +1735,87 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, press, named, name } = await setOfTests(bench, context)
       await press('Delete')().click()
       return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Tests out of many runs' })).toBeVisible(), count: async () => 1 - (await named(name)) }
+    },
+  },
+  'a recheck of runs that begins': {
+    route: 'rechecks.begin',
+    hears: /^The recheck has begun\./,
+    async open(bench, context) {
+      const area = 'adze'
+      const { runId } = await bench.tell('repair', { area, invoiceId: unique('INV'), amount: '20.00' })
+      const { page, get } = await at(bench, context, area, `runs/recheck?runs=${runId}`, ['operator'])
+      const words = unique('Compare')
+      const written = (): Locator => main(page).getByLabel('What was wrong?')
+      await written().fill(words)
+      const shows = async (): Promise<void> => (await expect(page.getByRole('heading', { level: 1, name: /^Recheck of / })).toBeFocused(), await expect(main(page).getByText(words)).toBeVisible())
+      return { page, written, words, button: () => main(page).getByRole('button', { name: 'Begin with 1 run' }), shows, count: async () => (await get(`runs/${runId}/rechecks`)).rechecks.length }
+    },
+  },
+  'what came of a run that is looked at again': {
+    route: 'rechecks.decide',
+    hears: /^Said: Put right\./,
+    async open(bench, context) {
+      const { page, press, now } = await recheckOf(bench, context, 2, { path: 'case' })
+      const written = (): Locator => main(page).getByLabel('What was done')
+      await written().fill('20.00 booked by hand')
+      // it is theirs for half an hour, and the list can be asked for what a person has
+      await expect(main(page).locator('[data-cases] select[name="by"]')).toBeVisible()
+      await settled(page)
+      return { page, written, words: '20.00 booked by hand', button: press(/^Put right/), shows: async () => (await expect(main(page).locator('[data-then]')).toContainText('Said: Put right.'), await expect(written()).toHaveValue('')), count: async () => (await now()).counts.repaired }
+    },
+  },
+  'what came of several runs that are looked at again': {
+    route: 'rechecks.decide',
+    hears: /^Said of 2 runs: Nothing to do\./,
+    async open(bench, context) {
+      // the list shows the open ones alone, and is empty when it was done
+      const { page, press, now } = await recheckOf(bench, context, 2, { path: '?state=open' })
+      await main(page).getByLabel('All 2 runs on this page').check()
+      const { written, words, button } = await inDialog(page, press('Say what came of them')(), 'What was done', 'Say it')
+      await dialog(page).getByLabel('Nothing to do').check()
+      return { page, written, words, button, shows: () => expect(main(page).locator('[data-cases]')).toContainText('Said of 2 runs: Nothing to do.'), count: async () => ((await now()).counts.fine === 2 ? 1 : 0) }
+    },
+  },
+  'a recheck that is ended': {
+    route: 'rechecks.end',
+    hears: /^The recheck is ended\./,
+    async open(bench, context) {
+      const { page, press, now } = await recheckOf(bench, context)
+      const form = await inDialog(page, press('End')(), 'Why are runs left open?', 'End it')
+      return { page, ...form, shows: () => expect(main(page).getByText(/^Pia-\w+ ended this recheck, /)).toBeVisible(), count: async () => ((await now()).ended === null ? 0 : 1) }
+    },
+  },
+  'a recheck that is opened again': {
+    route: 'rechecks.again',
+    hears: /^The recheck is open again\./,
+    async open(bench, context) {
+      const { page, press, now } = await recheckOf(bench, context, 1, { first: (send, _, id) => send('POST', `rechecks/${id}/end`, { why: 'For now.' }) })
+      return { page, button: press('Open again'), shows: async () => (await expect(press('End')()).toBeVisible(), await expect(main(page).getByText(/ ended this recheck, /)).toHaveCount(0)), count: async () => ((await now()).ended === null ? 1 : 0) }
+    },
+  },
+  'the name of a recheck': {
+    route: 'rechecks.change',
+    hears: /^The recheck is changed\./,
+    async open(bench, context) {
+      const { page, press, now } = await recheckOf(bench, context)
+      const before = (await now()).revision
+      await press('Change')().click()
+      const words = unique('Gross')
+      const written = (): Locator => main(page).getByLabel('Name')
+      await written().fill(words)
+      return { page, written, words, button: press('Save'), shows: () => expect(page.getByRole('heading', { level: 1, name: words })).toBeVisible(), count: async () => (await now()).revision - before }
+    },
+  },
+  'later runs that a recheck takes in': {
+    route: 'rechecks.take_more',
+    hears: /^They are taken in\./,
+    async open(bench, context) {
+      const late = async (): Promise<void> => void (await bench.tell('repair', { area: 'adze', invoiceId: unique('INV'), amount: '20.00' }))
+      const { page, press, now } = await recheckOf(bench, context, 1, { filter: { last: '24h', workflow: 'repair', package: 'repairs' }, first: late })
+      const before = (await now()).runs
+      await expect(press(/^Take in \d+ runs?$/)()).toBeVisible()
+      await settled(page)
+      return { page, button: press(/^Take in \d+ runs?$/), shows: () => expect(press(/^Take in \d+ runs?$/)()).toHaveCount(0), count: async () => ((await now()).runs > before ? 1 : 0) }
     },
   },
   'an agent whose work is judged': {

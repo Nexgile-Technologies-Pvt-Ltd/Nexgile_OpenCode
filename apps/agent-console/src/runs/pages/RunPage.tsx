@@ -25,6 +25,7 @@ import { OVER, type Followed } from '../follow.ts'
 import { mayRepeat } from '../may-repeat.ts'
 import { nameOfRun } from '../name.ts'
 import { hasAcross } from '../has-across.ts'
+import { hasFiles } from '../has-files.ts'
 import { hasPapers } from '../has-papers.ts'
 import { hasComputer } from '../has-computer.ts'
 import { hasPlan } from '../has-plan.ts'
@@ -35,6 +36,7 @@ import { indexRun } from '../run-index.ts'
 import type { StepLine } from '../steps.ts'
 import { lineAbout, storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
+import type { RechecksOfRunProps } from '../../rechecks/RechecksOfRun.tsx'
 import { nameIn } from '../types.ts'
 import { eachOnce } from '../used.ts'
 import { beganAfterWait } from '../waited.ts'
@@ -82,6 +84,8 @@ const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(imp
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only while a run waits for the pages of a long scan. */
 const READ = { path: 'runs/file-read', load: async () => (await import('./FileIsRead.tsx')).FileIsRead }
+/** Only where somebody has looked at it again, or is about to. */
+const RECHECKS = { path: 'runs/rechecks/of-run', load: async () => (await withLateTexts(import('../../rechecks/RechecksOfRun.tsx'), 'rechecks')).RechecksOfRun }
 /** Only those who may put words on a run, and it stands below what everybody reads first. */
 const TAGS = { path: 'runs/tags', load: async () => (await withLateTexts(import('./RunTags.tsx'), 'runs.tags')).RunTags }
 /** Only in an area where work is judged. */
@@ -189,6 +193,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
           <Head area={area.id} me={me.id} run={run} schedule={scheduleOfRun(area, run)} times={times} began={beganAfterWait(run.createdAt, followed.events)} hasLength={mayDraw} isShort={isPicture} />
           {!isPicture && area.classes && !run.recordDeleted && <OpenPage<RunClassProps> page={CLASS} area={area} run={run.id} times={times} onChanged={changed} />}
           {!isPicture && run.hasTries && <OpenPage<TriesOfRunProps> page={TRIES} area={area} run={run.id} timeZone={times.timeZone} state={run.state} onChanged={changed} />}
+          {!isPrint && !isPicture && run.endedAt !== null && seesAllRuns(area.roles) && isHere({ feature: 'runs' }, area) && <OpenPage<RechecksOfRunProps> page={RECHECKS} area={area.id} run={run.id} moment={times.moment} isQuiet />}
           {!isPrint && !isPicture && run.facts?.tags && maySee({ needs: 'runs.tag' }, area.roles) && <OpenPage<RunTagsProps> page={TAGS} area={area} known={known} />}
           {isPrint && <NoRealWork />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, serverNow()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} plans={hasPlan(run.names.steps, followed.events)} computers={computers} workbenches={workbenches} />}
@@ -376,8 +381,6 @@ const ENDED: ReadonlySet<StepLine['state']> = new Set(['done', 'failed', 'skippe
 /** What a helper of an agent did is a part of the step of the agent, and the run is repeated from there. */
 const repeatFrom = (area: string, run: string, { key, state }: StepLine): string | null => (ENDED.has(state) && placeOf(key).callerKey === null ? `${areaPath(area, 'runs', run, 'repeat')}?step=${encodeURIComponent(key)}` : null)
 
-/** Files come in where they are switched on, and agents make them where code runs. */
-const hasFiles = (area: AreaOfMe): boolean => isHere({ feature: ['files', 'sealed_box', 'workbench'] }, area)
 /** What only some runs have. `plans`: one of its steps plans its own work. `computers`, `workbenches`: one of its agents works on one. */
 interface Has { plans: boolean; computers: boolean; workbenches: boolean }
 const depthsOf = (area: AreaOfMe, { plans, computers, workbenches }: Has) => DEPTHS.filter(([path]) => (path === 'files' ? hasFiles(area) : path === 'plan' ? plans : path === 'computer' ? computers : path !== 'workbench' || workbenches))

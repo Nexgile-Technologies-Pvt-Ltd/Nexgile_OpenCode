@@ -29424,6 +29424,525 @@ export interface ApiRoutes {
       }
     }
   }
+  /** How many runs a recheck would have in it, before somebody begins it: those that a filter finds or that are named, without tests and without those whose data is deleted. */
+  'rechecks.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      runs?: Array<string>
+    }
+    answer: {
+      found: number
+      able: number
+      working: number
+      elsewhere: number
+      leftOut: {
+        test: number
+        deleted: number
+      }
+      most: number
+      filter: Record<string, string> | null
+    }
+  }
+  /** Begins a recheck: up to 10,000 runs at which people look again, because an agent was wrong for a while. Nothing happens to the runs themselves. */
+  'rechecks.begin': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      filter?: Record<string, string>
+      runs?: Array<string>
+      id?: string
+      name: string
+      why: string
+    }
+    answer: {
+      id: string
+      name: string
+      why: string
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+      }
+      runs: number
+      hidden: number
+      counts: {
+        open: number
+        working: number
+        fine: number
+        repaired: number
+        stays: number
+      }
+      revision: number
+      ended: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        why: string | null
+      } | null
+      may: Array<"look" | "change" | "more" | "end" | "again">
+    }
+  }
+  /** The rechecks of the area, the newest first, with how many of their runs are open and what came of the others. */
+  'rechecks.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "ended"
+      before?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      rechecks: Array<{
+        id: string
+        name: string
+        why: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+        }
+        runs: number
+        hidden: number
+        counts: {
+          open: number
+          working: number
+          fine: number
+          repaired: number
+          stays: number
+        }
+        revision: number
+        ended: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          why: string | null
+        } | null
+        may: Array<"look" | "change" | "more" | "end" | "again">
+      }>
+      timeZone: string
+      next: string | null
+    }
+  }
+  /** In which rechecks a run is, and what somebody said came of it, the newest first. */
+  'rechecks.of_run': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      rechecks: Array<{
+        id: string
+        name: string
+        isOver: boolean
+        run: {
+          run: string
+          caseKey: string
+          subject: string | null
+          package: string
+          workflow: string
+          workflowTitle: string | null
+          version: string
+          startedAt: string
+          endedAt: string | null
+          place: number
+          state: "open" | "working" | "fine" | "repaired" | "stays"
+          note: string | null
+          words: "shown" | "hidden" | "others_data"
+          decided: {
+            by: {
+              id: string
+              name: string | null
+            }
+            at: string
+          } | null
+          held: {
+            id: string
+            name: string | null
+          } | null
+          repeat: {
+            run: string
+            state: string
+          } | null
+        }
+      }>
+    }
+  }
+  /** One recheck: why it was begun, how many of its runs are open, what came of the others, and who has looked at how many. */
+  'rechecks.get': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      recheck: {
+        id: string
+        name: string
+        why: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+        }
+        runs: number
+        hidden: number
+        counts: {
+          open: number
+          working: number
+          fine: number
+          repaired: number
+          stays: number
+        }
+        revision: number
+        ended: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          why: string | null
+        } | null
+        may: Array<"look" | "change" | "more" | "end" | "again">
+      }
+      people: Array<{
+        person: {
+          id: string
+          name: string | null
+        }
+        decided: number
+        holds: string | null
+      }>
+      timeZone: string
+    }
+  }
+  /** Gives an open recheck another name, or says in other words what to look at. When somebody else has changed it since, nothing is overwritten. */
+  'rechecks.change': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      name: string
+      why: string
+    }
+    answer: {
+      id: string
+      name: string
+      why: string
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+      }
+      runs: number
+      hidden: number
+      counts: {
+        open: number
+        working: number
+        fine: number
+        repaired: number
+        stays: number
+      }
+      revision: number
+      ended: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        why: string | null
+      } | null
+      may: Array<"look" | "change" | "more" | "end" | "again">
+    }
+  }
+  /** The runs of a recheck, the oldest first: what somebody said came of each, who has it before them now, and the run that repeats it. */
+  'rechecks.runs': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: {
+      state?: "open" | "working" | "fine" | "repaired" | "stays"
+      by?: string
+      run?: string
+      after?: number
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      runs: Array<{
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        workflow: string
+        workflowTitle: string | null
+        version: string
+        startedAt: string
+        endedAt: string | null
+        place: number
+        state: "open" | "working" | "fine" | "repaired" | "stays"
+        note: string | null
+        words: "shown" | "hidden" | "others_data"
+        decided: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        held: {
+          id: string
+          name: string | null
+        } | null
+        repeat: {
+          run: string
+          state: string
+        } | null
+      }>
+      next: number | null
+    }
+  }
+  /** Gives the caller the next run that is open and that nobody else has before them, and keeps it for them for half an hour. What they had before is free again. Null: none is left for them now. */
+  'rechecks.next': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: {
+      after?: string
+      run?: string
+    }
+    answer: {
+      run: string | null
+    }
+  }
+  /** Says what came of up to 100 runs of a recheck: nothing was to be done, it was put right, or it cannot be put right. What somebody else has said in the meantime stays, and the answer says so. Nothing happens to the runs themselves. */
+  'rechecks.decide': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: {
+      runs: Array<string>
+      outcome: "fine" | "repaired" | "stays" | null
+      was?: "fine" | "repaired" | "stays" | null
+      note?: string
+    }
+    answer: {
+      decided: Array<string>
+      others: Array<{
+        run: string
+        outcome: "fine" | "repaired" | "stays" | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+      }>
+      working: Array<string>
+    }
+  }
+  /** How many runs the filter of a recheck finds now that are not in it: an agent can go on with its mistake after somebody has begun to look. Null: nobody can say it, because runs were named, or somebody had searched for words, which are not kept. */
+  'rechecks.look_more': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      more: {
+        able: number
+        working: number
+      } | null
+    }
+  }
+  /** Takes the runs into a recheck that its filter finds now and that are not in it. They stand behind the others. */
+  'rechecks.take_more': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      more: number
+      recheck: {
+        id: string
+        name: string
+        why: string
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        chosen: {
+          filter: Record<string, string> | null
+          searched: boolean
+          named: number | null
+        }
+        runs: number
+        hidden: number
+        counts: {
+          open: number
+          working: number
+          fine: number
+          repaired: number
+          stays: number
+        }
+        revision: number
+        ended: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+          why: string | null
+        } | null
+        may: Array<"look" | "change" | "more" | "end" | "again">
+      }
+    }
+  }
+  /** Ends a recheck. When runs of it are still open, it needs a reason. What was said stays, and somebody can open it again. */
+  'rechecks.end': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: {
+      why?: string
+    }
+    answer: {
+      id: string
+      name: string
+      why: string
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+      }
+      runs: number
+      hidden: number
+      counts: {
+        open: number
+        working: number
+        fine: number
+        repaired: number
+        stays: number
+      }
+      revision: number
+      ended: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        why: string | null
+      } | null
+      may: Array<"look" | "change" | "more" | "end" | "again">
+    }
+  }
+  /** Opens a recheck again that was ended. */
+  'rechecks.again': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      why: string
+      by: {
+        id: string
+        name: string | null
+      }
+      at: string
+      chosen: {
+        filter: Record<string, string> | null
+        searched: boolean
+        named: number | null
+      }
+      runs: number
+      hidden: number
+      counts: {
+        open: number
+        working: number
+        fine: number
+        repaired: number
+        stays: number
+      }
+      revision: number
+      ended: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+        why: string | null
+      } | null
+      may: Array<"look" | "change" | "more" | "end" | "again">
+    }
+  }
+  /** A recheck as a file with commas: a line for each run, with what came of it, who said so and when. What somebody wrote stands in it only where the caller may read it. That somebody has taken it out stands in the record of the area. */
+  'rechecks.file': {
+    params: {
+      area: string
+      recheck: string
+    }
+    query: {
+      language?: "en" | "de"
+      separator?: "comma" | "semicolon" | "semicolon_point"
+    }
+    body: undefined
+    answer: unknown
+  }
   /** The runs that a filter finds, as rows of a table: each for itself, or those of a conversation or of a case together with their sums, by time or by one of their numbers. The filter is that of `runs.list`. The pages show what there was when the first one was read, so none of them skips a row or shows it twice when new runs begin. */
   'runs.rows': {
     params: {
@@ -36823,6 +37342,20 @@ run_views.list 1run-views
 .delete !3
 run_look.get 1run-look
 .choose =2
+rechecks.look +1rechecks/* oa
+.begin +2 oa
+.list 2 bpoua
+.of_run 1runs/{run}/rechecks bpoua
+.get 1rechecks/{recheck} bpoua
+.change %3 oa
+.runs 3* bpoua
+.next +3* opa
+.decide +3* opa
+.look_more 3more bpoua
+.take_more +4 oa
+.end +3* oa
+.again +3* oa
+.file 3* bpoua
 runs.rows 1runs/*
 run_files.list 1run-files
 .make +2
