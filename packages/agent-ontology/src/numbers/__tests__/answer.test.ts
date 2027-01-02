@@ -7,12 +7,16 @@ import { Memory, type Rows } from './memory.ts'
 import { answerOf, type AcrossQuestion, workOut } from '../index.ts'
 
 const isAcross = (question: CheckedQuestion): question is AcrossQuestion => question.across !== undefined
-async function ask(query: string, { map = company(), rows: own = rows(), limit = 500, letters = null }: { map?: ReturnType<typeof company>; rows?: Rows; limit?: number; letters?: string | null } = {}) {
+function checkedHere(query: string, map = company(), limit = 500): { question: AcrossQuestion } {
   const askable = askableOf({ ...map, examples: {} }, Object.keys(map.objects), () => true, ['sales'], { things: Object.keys(map.things), connections: ['crm', 'erp', 'support', 'warehouse'] })
   const found = checkQuestion(query, askable, { today: '2026-12-31', limit })
   if (!found.ok) throw new Error(found.problems.map(({ message }) => message).join('\n'))
   const { question } = found
   if (!isAcross(question)) throw new Error('This is an ordinary question.')
+  return { question }
+}
+async function ask(query: string, { map = company(), rows: own = rows(), limit = 500, letters = null }: { map?: ReturnType<typeof company>; rows?: Rows; limit?: number; letters?: string | null } = {}) {
+  const { question } = checkedHere(query, map, limit)
   const memory = new Memory(map, own)
   const worked = await workOut(question.across.asked.map((one) => one.number), question.across.asked.map(({ wanted }) => wanted), memory)
   const { columns, rows: lines, more, notes } = answerOf(question, worked, { number: (id) => map.numbers[id]!.title, object: (id) => map.objects[id]!.title }, letters)
@@ -142,6 +146,21 @@ describe('calculations with numbers', () => {
     expect(notes).toEqual([
       '"Average order" has no number, because nothing is there that counts. Say so, and do not write 0.', expect.stringContaining('because nothing is there that counts'), expect.stringContaining('because it is divided by something that is 0 there'),
     ])
+  })
+})
+
+describe('many lines', () => {
+  test('are put in their order by values that are worked out once for each of them', async () => {
+    const { question } = checkedHere('SELECT region, turnover FROM customer GROUP BY region ORDER BY turnover * 2 DESC')
+    let looks = 0
+    const many = Array.from({ length: 2_000 }, (_, at) => {
+      const value = { value: { over: BigInt((at * 7_919) % 2_003), under: 1n }, why: null }
+      return { keys: [`Region ${at}`], sums: [], get values() { looks++; return [value] } }
+    })
+    const { rows: found } = answerOf(question, { lines: many, changed: [], begins: [] }, { number: (id) => id, object: (id) => id })
+    expect(found.map(([, turnover]) => Number(turnover))).toEqual(many.map((_, at) => (at * 7_919) % 2_003).sort((a, b) => b - a).slice(0, 500))
+    // and once more for each of the 500 that are shown, for the number and for the reason of an empty one
+    expect(looks).toBeLessThan(2_000 + 3 * 500)
   })
 })
 
