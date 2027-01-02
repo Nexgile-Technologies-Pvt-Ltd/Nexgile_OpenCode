@@ -144,34 +144,37 @@ export function QuestionForm({ title, fields: all, isShown, begins = {}, given, 
       },
     )
   }
-  const notices = (
-    <>
-      <div role="alert" className="empty:hidden">
-        {said && <Notice kind="bad">{said}</Notice>}
-      </div>
-      <SendingNotice
-        state={state}
-        at={at}
-        sent={sentFile ? 'other' : 'answer'}
-        became={(sentFile ? arrivedFile : is === 'mine') ? 'arrived' : is === 'open' ? 'nothing' : { late: t('inbox.late') }}
-        arrived={sentFile ? t('inbox.file.arrived') : undefined}
-      />
-    </>
+  const became = (
+    <SendingNotice
+      state={state}
+      at={at}
+      sent={sentFile ? 'other' : 'answer'}
+      became={(sentFile ? arrivedFile : is === 'mine') ? 'arrived' : is === 'open' ? 'nothing' : { late: t('inbox.late') }}
+      arrived={sentFile ? t('inbox.file.arrived') : undefined}
+    />
   )
-  if (!mayAnswer) return notices
+  const refused = (
+    <div role="alert" className="empty:hidden">
+      {said && <Notice kind="bad">{said}</Notice>}
+    </div>
+  )
+  if (!mayAnswer) return <>{refused}{became}</>
   const filled = (
     <form ref={form} onSubmit={(event) => void answer(event)} noValidate className={`space-y-5 ${title === null ? '' : 'rounded-lg border bg-paper px-4 py-4'}`}>
       {fields.map((field) => (
-        <Field
-          key={field.name}
-          field={field}
-          value={written[field.name] ?? (field.kind === 'many' ? [] : '')}
-          file={files[field.name] ?? null}
-          error={problems[field.name] ?? null}
-          isOff={isOff}
-          onWrite={(value) => setWritten((all) => ({ ...all, [field.name]: value }))}
-          onFile={(file) => void give(field.name, file)}
-        />
+        <div key={field.name} className="space-y-2">
+          <Field
+            field={field}
+            value={written[field.name] ?? (field.kind === 'many' ? [] : '')}
+            file={files[field.name] ?? null}
+            error={problems[field.name] ?? null}
+            isOff={isOff}
+            onWrite={(value) => setWritten((all) => ({ ...all, [field.name]: value }))}
+            onFile={(file) => void give(field.name, file)}
+          />
+          {/* what became of a file stands below its field: the button that sends the answer can be out of sight */}
+          {sentFile?.field === field.name && became}
+        </div>
       ))}
       <p className="text-label">{forGood ?? t('inbox.question.forGood')}</p>
       {forGood === undefined && <NoRealWork />}
@@ -185,7 +188,8 @@ export function QuestionForm({ title, fields: all, isShown, begins = {}, given, 
           </Button>
         )}
       </div>
-      {notices}
+      {refused}
+      {sentFile === null && became}
     </form>
   )
   return title === null ? filled : <Section title={title}>{filled}</Section>
