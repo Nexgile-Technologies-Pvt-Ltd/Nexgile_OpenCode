@@ -5,7 +5,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { indexesForNobody } from '@nexgile/db/src/indexes-for-nobody.ts'
-import { addressesOfLeft, addressesOfPages, type AreaTx, listMemoriesAbout, listRoleTimes, listThings } from '../index.ts'
+import { addressesOfLeft, addressesOfPages, type AreaTx, listMemoriesAbout, listRoleTimes, listThings, noSuchAddressSince, startsThatMayBegin } from '../index.ts'
 import { all, sqlOf } from '../internal.ts'
 import { createTestStore, type TestStore } from '../testing/index.ts'
 
@@ -40,6 +40,7 @@ const FOR: Record<string, For> = {
   memory_objections_subject_idx: { small: 'who has said that no agent may remember anything about them' },
 
   knowledge_things_order_idx: { order: 'the things of a knowledge base by name' },
+  starts_place_idx: { order: 'the line of one start, by the places in it' },
 }
 
 describe('an index that the login of the program cannot use as it was meant', () => {
@@ -72,6 +73,14 @@ describe('where many rows are', () => {
       await sql`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words) values ('finance', ${SOURCE}::uuid, ${SOURCE}::uuid, 'd', 'The parts', 'd', 1, 10)`
       await sql`insert into knowledge_facts (area_id, base_id, document_id, from_id, link, to_id, words, part, place, state, decided_by, decided_at, made_at)
         select 'finance', 'handbook', ${SOURCE}::uuid, i, 'built_into', i + 1, 'One is built into the other.', 1, 'p', 'approved', 'dana', now(), now() from generate_series(1, 3999) i`
+      // 4,000 letters are out, and two came back: one to an address that there is not, and one whose mailbox was full
+      await sql`insert into letters_out (area_id, attempt_id, case_id, run_id, package, workflow, connection, place, sent_at, prints, state, why, came_at, back_prints)
+        select area, 'a' || i, 'c', 'r' || i, 'desk', 'answer', 'mail', 'p', now(), array['to' || i], case when i in (7, 8) then 'back' else 'out' end, case i when 7 then 'no_address' when 8 then 'full' end,
+          case when i in (7, 8) then timestamptz '2026-01-07' end, case when i in (7, 8) then array['to' || i] else '{}' end from generate_series(1, 4000) i, (values ('finance')) a (area)`
+      // 4,000 runs wait at one start, and every other one has a place of its own in the line, before all others
+      await sql`insert into triggers (area_id, id, package, workflow, kind, created_at) values ('finance', 'desk.answer.mail', 'desk', 'answer', 'event', now())`
+      await sql`insert into starts (area_id, run_id, trigger_id, asked_at, place_at) select 'finance', 'r' || lpad(i::text, 4, '0'), 'desk.answer.mail', timestamptz '2026-01-02' + i * interval '1 minute', case when i % 2 = 0 then timestamptz '2026-01-01' + i * interval '1 minute' end
+        from generate_series(1, 4000) i`
       // 400 people got a role, lost it, got it again and left. The record of every tenth loss is from before it said since when they had the role
       await sql`insert into people (id, issuer, subject, name, email, created_at) select 'person' || i, 'https://login.example.test', 's' || i, 'Person ' || i, 'person' || i || '@example.test', now() from generate_series(1, 400) i`
       await sql`insert into area_events (area_id, number, at, type, v, actor_kind, actor_id, details, previous_digest, digest)
@@ -108,6 +117,17 @@ describe('where many rows are', () => {
     expect(await about('person77@customer.test', true)).toEqual({ found: ['finance-m77'], times: 1 })
     expect(await about('Person77@customer.test', false)).toEqual({ found: ['finance-m77'], times: 1 })
     expect((await about('person77@customer.test', false)).found).toEqual([])
+  })
+
+  test('whether a letter to an address came back before is known from those few, and not from all letters', async () => {
+    const since = (print: string, area?: string) => ask('letters_out_no_address_idx', (tx) => noSuchAddressSince(tx, [print]), area)
+    expect(await since('to7')).toEqual({ found: new Date('2026-01-07'), times: 1 })
+    for (const print of ['to8', 'to9']) expect(await since(print)).toEqual({ found: null, times: 1 })
+    expect((await since('to7', 'sales')).found).toBeNull()
+  })
+
+  test('the next ones in the line of a start are read from its beginning', async () => {
+    expect(await ask('starts_place_idx', (tx) => startsThatMayBegin(tx, 'desk.answer.mail', { atOnce: 2, perHour: null, most: 2, now: new Date('2026-02-01'), closed: [] }))).toEqual({ found: { over: [], next: ['r0002', 'r0004'] }, times: 1 })
   })
 
   test('a page of the list of things reads no more than itself', async () => {

@@ -118,7 +118,7 @@ export async function letterCameBack(tx: AreaTx, id: string, { isLate, why, at, 
     where area_id = ${tx.area} and attempt_id = ${id} and (state = 'out' or (not ${isLate} and (state = 'late' or cardinality(back_prints) < ${prints.length}))) returning attempt_id`).length > 0
 }
 
-/** When a letter to one of them (`prints`) came back last because nobody has this address, and nothing since says that it is right. Null: never. */
+/** When a letter to one of them (`prints`) came back last because nobody has this address, and nothing since says that it is right. Null: never. Found by `letters_out_no_address_idx`. */
 export async function noSuchAddressSince(tx: AreaTx, prints: readonly string[]): Promise<Date | null> {
   if (prints.length === 0) return null
   return one(await sqlOf(tx)<{ at: Date }>`

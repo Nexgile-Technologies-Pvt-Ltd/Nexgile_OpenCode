@@ -18,7 +18,7 @@
     border: 1px solid var(--border);
     border-radius: .5rem;
     color: var(--foreground);
-    font-weight: 500;
+    font-weight: var(--font-weight-medium, 500);
     svg { flex: none; color: var(--area); }
     &:hover:not(:disabled) { border-color: var(--area); background: var(--tint); }
   }
