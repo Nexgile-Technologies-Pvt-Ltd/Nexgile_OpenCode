@@ -12357,6 +12357,7 @@
   "projectGoal.form.problem.number": "Scrivi un numero, come 10 o 10.5.",
   "projectGoal.form.problem.past": "Questo giorno è finito.",
   "projectGoal.form.problem.time": "Scrivi un orario.",
+  "projectGoal.form.problem.twoWays": "Si può leggere in due modi. Scrivi 1500 per millecinquecento e 1,5 per uno e mezzo.",
   "projectGoal.form.problem.zone": "Scegli un fuso orario.",
   "projectGoal.form.reach": "Qual è l’obiettivo?",
   "projectGoal.form.removeGuard": "Rimuovi il numero {{number}}",

@@ -11801,6 +11801,7 @@
   "projectGoal.form.problem.number": "Schreib eine Zahl, etwa 10 oder 10.5.",
   "projectGoal.form.problem.past": "Dieser Tag ist vorbei.",
   "projectGoal.form.problem.time": "Schreib eine Uhrzeit.",
+  "projectGoal.form.problem.twoWays": "Das kann zweierlei bedeuten. Schreibe 1500 für eintausendfünfhundert und 1,5 für eineinhalb.",
   "projectGoal.form.problem.zone": "Wähle eine Zeitzone.",
   "projectGoal.form.reach": "Was ist das Ziel?",
   "projectGoal.form.removeGuard": "Nummer {{number}} entfernen",

@@ -67,7 +67,7 @@ describe('what is wrong is said at its field', () => {
     [{ title: ' ', command: '', target: '', weeklyUsd: '' }, { title: 'missing', command: 'missing', target: 'missing', weeklyUsd: 'missing' }],
     [{ title: 'x'.repeat(201), command: 'x'.repeat(2001), unit: 'x'.repeat(21) }, { title: 'long', command: 'long', unit: 'long' }],
     [{ target: 'ten' }, { target: 'number' }], [{ target: '1.2.3' }, { target: 'number' }], [{ target: 'Infinity' }, { target: 'number' }], [{ target: '1e999' }, { target: 'number' }],
-    [{ weeklyUsd: 'much' }, { weeklyUsd: 'dollars' }], [{ weeklyUsd: '0' }, { weeklyUsd: 'least' }], [{ weeklyUsd: '-5' }, { weeklyUsd: 'least' }], [{ weeklyUsd: '10,001' }, { weeklyUsd: 'most' }],
+    [{ weeklyUsd: 'much' }, { weeklyUsd: 'dollars' }], [{ weeklyUsd: '1.500' }, { weeklyUsd: 'twoWays' }], [{ weeklyUsd: '0' }, { weeklyUsd: 'least' }], [{ weeklyUsd: '-5' }, { weeklyUsd: 'least' }], [{ weeklyUsd: '10,001' }, { weeklyUsd: 'most' }],
     [{ until: '2026-12-30' }, { until: 'past' }], [{ until: '2027-02-31' }, { until: 'date' }], [{ until: 'soon' }, { until: 'date' }],
     [{ at: '' }, { at: 'time' }], [{ at: '24:00' }, { at: 'time' }], [{ timeZone: 'Mars/Base' }, { timeZone: 'zone' }],
     [{ kind: 'map' }, { number: 'missing' }], [{ kind: 'check' }, { check: 'missing' }], [{ kind: 'source' }, { source: 'missing', tool: 'missing' }], [{ kind: 'source', source: 's', tool: 't', input: '[1]' }, { input: 'json' }], [{ kind: 'source', source: 's', tool: 't', input: '{' }, { input: 'json' }],

@@ -11244,6 +11244,7 @@
   "projectGoal.form.problem.number": "数値を入力してください（例: 10 または 10.5）。",
   "projectGoal.form.problem.past": "この日は過ぎています。",
   "projectGoal.form.problem.time": "時刻を入力してください。",
+  "projectGoal.form.problem.twoWays": "2 通りに読めます。千五百は 1500、一・五は 1.5 と入力してください。",
   "projectGoal.form.problem.zone": "タイムゾーンを選択してください。",
   "projectGoal.form.reach": "ゴールは何ですか？",
   "projectGoal.form.removeGuard": "番号 {{number}} を削除",

@@ -11244,6 +11244,7 @@
   "projectGoal.form.problem.number": "输入一个数字，例如 10 或 10.5。",
   "projectGoal.form.problem.past": "这一天已经过去。",
   "projectGoal.form.problem.time": "输入一个时间。",
+  "projectGoal.form.problem.twoWays": "这个数字有两种读法。一千五百请写 1500，一点五请写 1.5。",
   "projectGoal.form.problem.zone": "选择时区。",
   "projectGoal.form.reach": "目标是什么？",
   "projectGoal.form.removeGuard": "移除编号 {{number}}",
