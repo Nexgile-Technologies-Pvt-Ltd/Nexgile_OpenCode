@@ -81,6 +81,7 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'outside_rules.forbid_domain': 'outside.domain_forbidden',
   'page_reading.begin_test': 'page_reading.test_begun',
   'page_reading.stop_test': 'page_reading.test_stopped',
+  'person_asks.decide': 'request.none',
   'person_requests.decide': 'request.decided',
   'proofs.begin': 'connection.check_started',
   'proofs.stop': 'connection.check_stopped',

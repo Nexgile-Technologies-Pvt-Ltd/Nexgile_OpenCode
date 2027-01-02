@@ -20,13 +20,14 @@ import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { tellOfRefused } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
+import type { Letter } from '../person-requests/letters.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
 import { addAreaEvent, CaseIsHeld, CaseIsOpen, cleanUp, deletePersonalData, ITS_TIME_IS_OVER, readCaseKey } from '../record/index.ts'
 import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, type ConversationToDelete, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getRun, getTurn,
-  getTurnOfRun, giveFilesToRun, giveTurnTo, hasChangedSomething, holdArea, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, isTalkOutside, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listOpenStops, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  getTurnOfRun, giveFilesToRun, giveTurnTo, givePersonAsksTo, hasChangedSomething, holdArea, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isCaseHeld, isNothingLeft, isTalkOutside, keepsAllAfterRestore, lacksPerson, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listHeard, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listOpenStops, listSaid, listTalkEvents, listTalkWords, listTurns, listWaitsFor, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
   renameConversation, RUNTIME_FULL, setCaseKey, sha256, standingsOfTalks, startOfRun, stopTurns, takeCase, takeHeard, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { readStoppedForNow, talkWith } from '../stops/for-new.ts'
@@ -181,6 +182,8 @@ export class Conversations {
       await forget()
       return checked.refusal
     }
+    const { ownData } = this.options
+    const asks = ownData?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
     const caseKey = newCaseKey()
     const place = { areaId, runId }
     const said = await this.texts.closeSaid(place, caseKey, saidOf(checked))
@@ -200,6 +203,7 @@ export class Conversations {
       if (!(await addConversation(tx, { id: conversation, personId: person.id, package: name, agent, caseId, firstRunId: runId, releaseId: answering.releaseId, title, beginKey: names[0]!, keepMs: keepMsOf(answering, request), at }))) throw new Again()
       await addTurn(tx, { conversationId: conversation, number: 1, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer: false, channel: request.channel, language: languageOf(text) })
       await request.alsoWrite?.(tx, { conversation, turn: 1, runId, sign: null })
+      await ownData?.write(tx, { areaId, caseId, runId }, asks)
       const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, false)
       await request.atLast?.(tx)
       return begins
@@ -253,6 +257,8 @@ export class Conversations {
     const sheet = request.sheet && (await this.sheets.looks(areaId, row, request.sheet, (one) => eyes.read(one)))
     const checked = await this.check(areaId, caseId, text, { release: answering.digest, files: saidFiles(handed), before, sheet, by: { person: person.id, agent: row.agent }, passOn, isVisitor: request.isVisitor })
     if ('refusal' in checked) return checked.refusal
+    const { ownData } = this.options
+    const asks = ownData?.find(areaId, () => this.letterOf(checked.text, person.id, request)) ?? []
     const looksAtWork = this.options.looksAtWork?.(areaId) ?? false
     const saidOfBefore = looksAtWork || request.isVisitor ? signOf(text, await this.answeredBefore(areaId, caseKey, last)) : null
     const sign = looksAtWork ? saidOfBefore : null
@@ -276,6 +282,7 @@ export class Conversations {
       await addTurn(tx, { conversationId: conversation, number: turn, runId, key: names[0]!, body: this.bodyOf(text, handed), said, at, isNewer, channel: request.channel, language: languageOf(text), sign }, isNewer ? { id: answering.releaseId, keepMs: keepMsOf(answering, request) } : undefined)
       if (!(await takeHeard(tx, conversation, heard.ids, turn))) throw new Again()
       await request.alsoWrite?.(tx, { conversation, turn, runId, sign: saidOfBefore })
+      await ownData?.write(tx, { areaId, caseId, runId }, asks)
       const begins = await this.mayBegin(tx, { runId, answering, workflow, person: person.id, accessKey: request.throughKey, at }, isInLine)
       await request.atLast?.(tx)
       return { turn, input, begins }
@@ -305,6 +312,11 @@ export class Conversations {
     if (!this.options.outside) return []
     const rows = await this.options.store.inArea(areaId, (tx) => listHeard(tx, id), 'conversations.heard')
     return Promise.all(rows.map(async (row) => ({ id: row.id, said: await this.texts.openHeard({ areaId, runId: firstRunId }, key, row.body) })))
+  }
+
+  /** A visitor is one person, whatever they write. Somebody of the company can hand in what two customers have written. */
+  private letterOf(text: string, person: string, { isVisitor }: { isVisitor?: boolean }): Letter[] {
+    return [{ text, at: null, by: 'page', sender: isVisitor ? person : null, name: null, contact: null }]
   }
 
   private async addRunOf(
@@ -427,6 +439,7 @@ export class Conversations {
       if (!(await holdConversation(tx, row.id)) || (await holdRelease(tx, answering.releaseId))?.state !== 'installed') return null
       await this.addRunOf(tx, { runId: next, caseId, answering, workflow, person: row.personId, forPerson, accessKey, input: await store.keep(areaId, `runs/${next}`, input), passOn, connections, note, at, isInLine: false })
       if (!(await giveTurnTo(tx, { from: runId, to: next, said: closed, release: { id: answering.releaseId, keepMs: answering.keepMs }, at }))) throw new Again()
+      await givePersonAsksTo(tx, { from: runId, to: next })
       return this.mayBegin(tx, { runId: next, answering, workflow, person: row.personId, accessKey, at }, false)
     }, 'conversations.anew').catch((error: unknown) => {
       if (error instanceof OverBudget || error instanceof Again) return null

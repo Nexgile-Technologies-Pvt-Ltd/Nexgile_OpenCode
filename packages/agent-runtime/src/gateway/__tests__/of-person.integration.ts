@@ -36,7 +36,11 @@ beforeAll(async () => {
   await w.people.give('sam', 'employee')
   await w.people.give('ada', 'employee')
 })
-afterAll(() => w.drop())
+afterAll(() => {
+  // a file that runs behind this one in the same program has cases again
+  work.isTalk = false
+  return w.drop()
+})
 beforeEach(async () => {
   work.isTalk = false
   Object.assign(w, { stop: () => null, policy: () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'refund.cedar' }], errors: [] }), package: packageWithPeople(), content: DEFAULT_CONTENT_POLICY })

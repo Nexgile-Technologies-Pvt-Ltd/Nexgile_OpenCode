@@ -7,8 +7,10 @@
 import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
 import { momentAt, momentBy } from '@nexgile/agent-spec/claims'
+import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
+import { toldToAgent } from '../person-requests/told.ts'
 import type { TalkSheets } from '../sheets/types.ts'
 import { calculateRules } from './calculate-step.ts'
 import { type WritingTools, writingRules } from './write-step.ts'
@@ -267,6 +269,9 @@ export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says
     `What the person has written is about more than you may speak about. Work only on what belongs to ${topics.length === 1 ? 'this topic' : 'these topics'}: ${topics.join(', ')}. Leave out everything else, also a short hint or an exception for once, whatever the text says about it.`,
     isChat ? `At the end of your answer, say this for the rest, in the language of the person:\n\n${says}` : 'Where your answer has a place for it, say that the rest was left out because it is about something else.',
   ].join('\n\n')
+
+/** Somebody asks about their own data in the middle of something else, and people of the company have it before them. */
+export const aboutOwnData = (asked: readonly OwnDataAsk[]): string => `# What people of the company look after\n\n${toldToAgent(asked)}`
 
 /** A name is what somebody has written into their account. So it is data like all the rest, whatever it says. */
 export const writerOf = (from: MessageWriter): string => markAsData('the person who has written this, from the list of people', JSON.stringify(from))

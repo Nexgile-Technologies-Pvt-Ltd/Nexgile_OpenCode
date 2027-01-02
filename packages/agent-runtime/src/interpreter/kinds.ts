@@ -421,7 +421,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
     const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
     if (problem) throw new StepProblem('input', problem)
-    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null, ...(await askedByRules(run)) }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR], before: null, ...(await askedByRules(run, (input as Extract<typeof input, { value: unknown }>).value)) }
   })
   if (begun === null) return OVERDUE
   const { before } = begun.value
@@ -471,7 +471,7 @@ async function agentUntilDone(run: WorkflowRun, work: Work<AgentStep>, turn: Cha
       if (result.kind === 'done') return run.writeDone(work, turn ? said! : result.output, result.observationIds)
       const isWorthIt = failures < (step.retry?.attempts ?? 1) && mayGoAgain(step.retry, result)
       // A person let this step go again: the agent begins anew, because its last answer would only fail again
-      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedByRules(run)) }
+      if (isWorthIt || ctx.retries > seen) return { again: true, retries: ctx.retries, by: isWorthIt ? 'package' : 'person', ...(await askedByRules(run, turn ? undefined : value)) }
       throw new StepProblem(result.code, result.attemptId === null ? result.message : `${result.message} (attempt ${result.attemptId})`)
     })
     if ('output' in kept) {

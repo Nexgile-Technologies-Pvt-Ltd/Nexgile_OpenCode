@@ -1,7 +1,7 @@
 /** What the pages say about alerts, in both languages, and in the time zone of the area. */
 import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
-import { againWords, between, foundMore, foundTitle, lasting, type Message, placeOf, reachedOf, type Rule, stateOfTold, tellWords, type Told, type Way, type When, whenIn, whenMore, whenTitle } from '../words.ts'
+import { againWords, between, foundMore, foundTitle, lasting, type Message, placeOf, reachedOf, type Rule, shortAbout, stateOfTold, tellWords, type Told, type Way, type When, whenIn, whenMore, whenTitle } from '../words.ts'
 import { whyWords } from '../shared.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
@@ -44,6 +44,7 @@ test('what each kind asks, in one sentence and what stands below it', () => {
   expect(both(rule({ kind: 'queue_long', runs: 100 }, { forMinutes: 15 }))[0]).toBe('More than 100 runs wait for their turn | for 15 minutes')
   expect(both(rule({ kind: 'ends_soon', days: 14 }))).toEqual(['A certificate, a secret, a key or a model ends soon | 14 days before', 'Ein Zertifikat, ein Geheimnis, ein Schlüssel oder ein Modell endet bald | 14 Tage vorher'])
   expect(both(rule({ kind: 'action_unknown' }, { forMinutes: 10 }))[0]).toBe('Nobody can say whether an action happened | for 10 minutes')
+  expect(both(rule({ kind: 'request_due', days: 7 }))).toEqual(['A person waits for an answer about their data | 7 days before', 'Eine Person wartet auf eine Antwort zu ihren Daten | 7 Tage vorher'])
   expect(both(rule({ kind: 'model_changed' }))).toEqual(['Another model answers behind the same name', 'Hinter demselben Namen antwortet ein anderes Modell'])
   expect(both(rule({ kind: 'tries_over' }))).toEqual(['A run failed at its last try', 'Ein Lauf ist beim letzten Versuch fehlgeschlagen'])
   expect(both(rule({ kind: 'schedule_late' }, { forMinutes: 15, quiet: { from: '22:00', to: '07:00', weekends: true } }))[0]).toBe('A schedule did not start its run | 15 minutes late · quiet from 22:00 to 07:00 · quiet on Saturday and Sunday')
@@ -99,6 +100,14 @@ test('what was wrong, with its number and never with a text of a case', () => {
   expect(say(told({ kind: 'schedule_late' }, { schedule: 'nightly' }, { due: '2026-12-28T07:00:00Z' }))[0]).toBe('The schedule nightly did not start its run')
   expect(say(told({ kind: 'queue_long', runs: 100 }, {}, { runs: 1240 }))).toEqual(['1,240 runs wait for their turn', '1.240 Läufe warten, bis sie an der Reihe sind'])
   expect(say(told({ kind: 'action_unknown' }, {}, { actions: 2 }))[0]).toBe('Nobody can say whether 2 actions happened')
+  const may = told({ kind: 'request_due', days: 7 }, { what: 'may_have_come' }, { asks: 1, came: '2026-12-20' })
+  expect(say(may)).toEqual(['Somebody may have asked about their data on 20 Dec 2026, and nobody has looked at it yet', 'Jemand hat am 20.12.2026 vielleicht nach den eigenen Daten gefragt, und niemand hat es sich angesehen'])
+  expect(say(told({ kind: 'request_due', days: 7 }, { what: 'may_have_come' }, { asks: 3, came: '2026-12-20' }))[0]).toBe('3 people may have asked about their data, the first one on 20 Dec 2026, and nobody has looked at it yet')
+  const due = (day: string, asked = 'delete') => told({ kind: 'request_due', days: 7 }, { what: 'noted', request: '12' }, { asked, due: day })
+  expect(say(due('2027-01-02'))).toEqual(['The request no. 12 of a person wants an answer by 2 Jan', 'Die Anfrage Nr. 12 einer Person braucht bis 2. Jan. eine Antwort'])
+  expect(say(due('2026-12-20'))).toEqual(['The request no. 12 of a person should have been answered by 20 Dec 2026', 'Die Anfrage Nr. 12 einer Person hätte bis 20.12.2026 beantwortet sein müssen'])
+  expect([foundMore(en, may, VIENNA, NOW), foundMore(en, due('2027-01-02'), VIENNA, NOW), foundMore(en, due('2027-01-02', 'newer'), VIENNA, NOW)]).toEqual([[], [{ name: 'alerts.fact.asked', text: 'Deletion' }], [{ name: 'alerts.fact.asked', text: 'newer' }]])
+  expect([placeOf(may)?.parts, placeOf(due('2027-01-02'))?.parts, shortAbout(due('2027-01-02').about)]).toEqual([['requests'], ['requests', '12'], '12'])
   // the last second of the day before in Vienna
   expect(say(told({ kind: 'ends_soon', days: 14 }, { what: 'secret', connection: 'orders' }, { until: '2027-01-04T22:59:59Z' }))).toEqual(['The secret of orders ends on 4 Jan', 'Das Geheimnis von orders endet am 4. Jan.'])
   // the last evening of the year in Vienna, when it is still the old one in UTC: the day is one of the new year, and now too

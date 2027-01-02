@@ -70,6 +70,8 @@ import { untilWords } from '../stops/planned-times.ts'
 import { HELD_BACK } from '../workers/index.ts'
 import { fieldOf, filePlaces } from '../files/index.ts'
 import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
+import { lettersOfAnswer } from '../person-requests/letters.ts'
+import { toldToAgent } from '../person-requests/told.ts'
 import { isDown, NO_WORKER, senderDoubtIn, unsaveableIn } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
@@ -498,7 +500,11 @@ export class Gateway implements ActionGateway {
     const met = (seen.met ?? []).filter(({ digest }) => digest !== null || p.release.takesFilesOf(tool.connection.name))
     if (met.length > 0) await this.parts.observations.noteFiles({ scope: request.scope, connection: p.accounts.get(tool.connection.name)!, files: met, observationId, at: seen.at })
     if (back && back.answers.length > 0) await this.parts.asksBack!.noteRead(askedAbout(request), observationId)
-    const { sources, notes, used = null, leaves = null } = seen
+    // a page of a base is no letter
+    const asks = this.parts.ownData?.find(request.scope.areaId, () => (tool.use ? [] : lettersOfAnswer(output, seen.output))) ?? []
+    const withPeople = (await this.parts.ownData?.keep(request.scope, asks)) ?? []
+    const { sources, used = null, leaves = null } = seen
+    const notes = withPeople.length > 0 ? [...seen.notes, toldToAgent(withPeople)] : seen.notes
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
     return this.end(p, `done/${observationId}`, { type: 'action.done', v: 6, before: false, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used, leaves }, doneWith(output, observationId, notes, sources))
   }

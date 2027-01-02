@@ -41,6 +41,9 @@ export const TROUBLES = [
   'event.refused',
   'event_address.certificate_ends',
   'event_address.workflow_gone',
+  'facts.graph_away',
+  'facts.graph_changed',
+  'facts.graph_left',
   'files.not_deleted',
   'files.office_away',
   'files.scanner_away',
@@ -49,6 +52,8 @@ export const TROUBLES = [
   'identity.ends_soon',
   'identity.shared_account',
   'identity.sponsor_gone',
+  'index.own_away',
+  'index.own_left',
   'key.ends_soon',
   'mail.not_reached',
   'mail.not_sent',
@@ -89,6 +94,7 @@ export const TROUBLES = [
   'release.taken_back',
   'release.tests',
   'report.not_sent',
+  'request.may_have_come',
   'rules.not_held',
   'rules.not_taken',
   'schedule.no_connection',
@@ -96,11 +102,6 @@ export const TROUBLES = [
   'schedule.workflow_gone',
   'search.left_out',
   'search.model_away',
-  'facts.graph_away',
-  'facts.graph_changed',
-  'facts.graph_left',
-  'index.own_away',
-  'index.own_left',
   'search.no_index',
   'search.no_model',
   'search.no_pgvector',
@@ -169,6 +170,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (code === 'files.space') return { parts: ['files'], text: 'problems.to.files', feature: 'files' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
+  if (group === 'request') return { parts: ['requests'], text: 'problems.to.requests', feature: 'organization_rules' }
   if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'schedule') return { parts: ['starts', 'clock'], text: 'problems.to.schedules' }

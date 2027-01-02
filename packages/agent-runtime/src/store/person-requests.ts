@@ -120,6 +120,12 @@ export async function countPersonRequests(tx: AreaTx, today: string): Promise<{ 
     from person_requests where area_id = ${tx.area}`)!
 }
 
+/** What wants an answer until this day, or should have had one: the oldest first. */
+export async function listRequestsDue(tx: AreaTx, until: string): Promise<Array<Pick<PersonRequestRow, 'number' | 'what' | 'dueOn'>>> {
+  return all(await sqlOf(tx)<Pick<PersonRequestRow, 'number' | 'what' | 'dueOn'>>`
+    select number, what, to_char(due_on, 'YYYY-MM-DD') as "dueOn" from person_requests where area_id = ${tx.area} and state = 'open' and due_on <= ${until}::text::date order by due_on, number limit 100`)
+}
+
 /** The next request is mostly of the same laws. */
 export async function lawsOfNewestRequest(tx: AreaTx): Promise<RequestLaw[]> {
   const row = one(await sqlOf(tx)<{ laws: string }>`select laws::text as laws from person_requests where area_id = ${tx.area} order by number desc limit 1`)

@@ -27,6 +27,7 @@ export const VARIED = [
   spread('troubles', 'id', `severity = ${pickIn(['low', 'medium', 'high', 'critical'])}, noted_by = case when n % 3 = 0 then 'mia' end, noted_at = case when n % 3 = 0 then now() end`) + ' and n % 5 > 0',
   spread('said_no', 'number', `what = ${pickIn(['decide', 'write', 'use'])}, request = 1 + n::int % 3`, 'ended_at is null'),
   spread('said_no', 'number', `ended_by = 'otto', ended_at = now() - n * interval '1 day'`, 'ended_at is null') + ' and n % 3 = 0',
+  spread('person_asks', 'id', `state = 'none', decided_by = 'otto', decided_at = now()`, "state = 'open'") + ' and n % 2 = 0',
   spread('person_requests', 'number', `what = ${pickIn(['know', 'copy', 'correct', 'delete', 'limit', 'no_sale', 'no_automation', 'explain'])}`, "state = 'open'"),
   spread('person_requests', 'number', `state = 'over', answered_on = current_date, done_on = current_date - n::int, answer = 'done'`, "state = 'open'") + ' and n % 3 = 0',
   spread('kept_values', 'id', `value = (array['4', '{"says": "He said \\"no\\" to Zoë"}', '"C:\\\\Reports\\\\2026"']::jsonb[])[1 + n % 3], package = ${pickIn(['letters', 'orders', 'helpdesk'])}, workflow = ${pickIn(['one-letter', 'letters'])}, changed_at = date_trunc('second', now()) - n * interval '1 minute'`),
@@ -142,6 +143,7 @@ export const ASKED: Record<string, AskedList> = {
     whole: { each: 'state', is: (row, state) => (row.endedAt === null) === (state === 'open') }, fits: { what: (row, what) => row.what === what, request: (row, request) => row.request === Number(request) },
     not: { search: 'the rows do not say who it is: `said-no.integration.ts`' },
   },
+  'person_asks.list': { fits: {}, whole: { each: 'state', is: (row, state) => row.state === state } },
   'person_requests.list': {
     whole: { each: 'state', is: (row, state) => row.state === state }, fits: { what: (row, what) => row.what === what },
     finds: { of: ({ number, who }) => [` ${number} `, who?.name, ...(who?.texts ?? [])], is: ({ number, who }, search) => String(number) === search || [who?.name ?? '', ...(who?.texts ?? [])].some((one) => lookedFor(one).includes(lookedFor(search))) },

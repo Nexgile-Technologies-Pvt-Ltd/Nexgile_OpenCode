@@ -13,6 +13,7 @@ import {
   addPersonRequest, type AreaActor, type AreaTx, type CameBy, changePersonRequest, countFinds, countPersonRequests, decideFinds, endPersonRequest, type FindCount, type FindKey, type FindPlace, type FindRow, type FindState,
   getPersonRequest, holdArea, lawsOfNewestRequest, listFinds, listPersonRequests, type PersonRequestRow, type ProvenHow, type RequestChange, type Store,
 } from '../store/index.ts'
+import { noteAsk } from './asks.ts'
 import { copyRequest } from './copy.ts'
 import {
   type About, type ByHand, DECISIONS, type HandPlace, isLookedFor, needsDecisions, needsProof, type PersonWho, type Places, type ShownFind, type ShownRequest, waiting,
@@ -28,10 +29,11 @@ import { type Day, duesOf, heardBy, isDay, latestOf, sendBy, todayIn } from './t
  * - `not_gone`: something is still to be deleted. `stays`: something of it stays, so not all of it was done. `by_hand`: a place that people look at is open
  * - `was_deleted`: something was deleted already, so it cannot be refused any more. `needs_why`: the reason is missing
  * - `not_longer`: it was put off once already, its day is over, or no law gives more time
+ * - `ask_over`: the sentence in the letter was noted already, or somebody said that it is none
  * - `not_for_this`: a request of this kind has no such decision. `not_yours`: only who looks after the knowledge base may decide about its documents
  */
 export type RequestRefusal =
-  | 'not_there' | 'changed' | 'over' | 'bad_day' | 'too_short' | 'not_proven' | 'no_proof_needed' | 'not_looked' | 'undecided' | 'not_gone' | 'stays' | 'by_hand' | 'was_deleted' | 'needs_why' | 'not_longer' | 'not_for_this' | 'not_yours'
+  | 'not_there' | 'changed' | 'over' | 'bad_day' | 'too_short' | 'not_proven' | 'no_proof_needed' | 'not_looked' | 'undecided' | 'not_gone' | 'stays' | 'by_hand' | 'was_deleted' | 'needs_why' | 'not_longer' | 'not_for_this' | 'not_yours' | 'ask_over'
 
 export class RequestRefused extends Error {
   override readonly name = 'RequestRefused'
@@ -92,6 +94,8 @@ export interface NewRequest {
   came: Day
   by: CameBy
   who: PersonWho
+  /** The sentence in a letter that somebody notes with it (`asks.ts`). */
+  ask?: string | null
 }
 interface Seen { version: number }
 export interface FindsAsked { place: FindPlace | null; state: FindState | null; after: FindKey | null; limit: number }
@@ -144,7 +148,7 @@ export class RequestDesk {
     }, 'person_requests.get')
   }
 
-  async add(areaId: string, { key, what, laws, came, by, who }: NewRequest, actor: AreaActor & { id: string }): Promise<{ number: number; isNew: boolean }> {
+  async add(areaId: string, { key, what, laws, came, by, who, ask = null }: NewRequest, actor: AreaActor & { id: string }): Promise<{ number: number; isNew: boolean }> {
     const { store, clock, keys } = this.options
     const today = this.today(areaId)
     if (!isDay(came) || came > today || Date.parse(today) - Date.parse(came) > OLDEST_DAYS * DAY_MS) throw new RequestRefused('bad_day', 'Give the day on which the request came: today or a day of the last three years.')
@@ -157,6 +161,8 @@ export class RequestDesk {
       await holdArea(tx)
       const added = await addPersonRequest(tx, { key, what, laws: sorted, cameOn: came, cameBy: by, dueOn: due, places: asPlaces(places), notedBy: actor.id, at: clock.now(), who: (number) => sealWho(keys, areaId, number, who) })
       if (added.isNew) await addAreaEvent(tx, clock, { type: 'request.received', v: 1, actor, details: { request: added.number, what, laws: sorted, came, by, due } })
+      // the same form once more, after its answer was lost, has noted it already
+      if (added.isNew && ask !== null && !(await noteAsk(tx, ask, { request: added.number, by: actor.id }, clock.now()))) throw new RequestRefused('ask_over', 'Somebody else has looked at this sentence already: it is noted, or it is none.')
       return added
     }, 'person_requests.add')
   }

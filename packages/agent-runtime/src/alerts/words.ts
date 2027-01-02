@@ -2,7 +2,7 @@
  * All words that an alert sends (OBS-4). They name the area, the agent or the connection, a number and an address of the Console, and never what
  * is in a case. The Console has the same in the language of whoever reads it.
  */
-import type { Follow } from '@nexgile/agent-spec/content-rules'
+import type { Follow, RequestKind } from '@nexgile/agent-spec/content-rules'
 import { SEVERITIES } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
 import type { JsonObject } from '../contracts/index.ts'
@@ -57,6 +57,11 @@ const ENDS: Record<string, (about: Record<string, string>) => string> = {
   },
 }
 
+/** What somebody asks for, and never whose data it is: an email or a chat is no place for that. */
+const REQUESTED: Readonly<Record<RequestKind, string>> = {
+  know: 'which data is here', copy: 'a copy of it', correct: 'that it is corrected', delete: 'that it is deleted', limit: 'that it is not used any more', no_sale: 'that it is not sold or passed on', no_automation: 'that no program decides alone', explain: 'why a program decided so',
+}
+
 const MODEL_SAYS: Record<string, string> = { away: 'does not answer', slow: 'is too slow', limit: 'takes no more requests for now', refused: 'does not take our key', gone: 'is not there any more' }
 
 /** Of this budget nothing is left: what it says about its end holds from now on. */
@@ -105,6 +110,10 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       const until = found.until === null ? null : new Date(text('until'))
       return `${(ENDS[about.what!] ?? (() => 'Something'))(about)} ${until === null ? 'ends soon' : until <= at ? `ended on ${dayOf(until, timeZone)}` : `ends on ${dayOf(until, timeZone)}`}`
     }
+    case 'request_due': {
+      if (about.what === 'may_have_come') return `${number('asks') === 1 ? 'Somebody' : `${number('asks')} people`} may have asked about their data${number('asks') === 1 ? '' : ', the first one'} on ${text('came')}, and nobody has looked at it yet`
+      return `The request ${about.request} of a person about their data ${text('due') < dayOf(at, timeZone) ? 'should have been answered by' : 'wants an answer by'} ${text('due')}`
+    }
     case 'action_unknown': return `Nobody can say whether ${number('actions') === 1 ? 'an action' : many(number('actions'), 'action')} happened`
     case 'tries_over': {
       const name = `${found.isSchedule === true ? `"${text('title')}" of ${momentOf(new Date(text('planned')), timeZone)}` : `A run of "${text('title')}"`}`
@@ -126,6 +135,7 @@ function factsOf(when: AlertWhen, { found }: Pick<AlertTimeRow, 'found'>, timeZo
     case 'score': return [[`${KINDS[when.work ?? 'run']} that were judged`, String(found.judged)]]
     case 'finding': return [['Findings', Number(found.findings).toLocaleString('en-US')], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
     case 'rule_found': return [['What followed', FOLLOWED[found.follows as Follow]], ['The last one', momentOf(new Date(String(found.last)), timeZone)]]
+    case 'request_due': return found.asked === undefined ? [] : [['They ask for', REQUESTED[found.asked as RequestKind]]]
     case 'schedule_late': return [['It was due', momentOf(new Date(String(found.due)), timeZone)]]
     case 'tries_over': return triesOf(found).map((one) => [timeOf(new Date(one.at), timeZone), wordsOfTry(one)])
     case 'calls_wrong': return [['The last answer', found.status === undefined ? 'none' : `HTTP ${String(found.status)}`], ...(found.tookMs === undefined ? [] : [['It took', tookOf(found)] as [string, string]])]

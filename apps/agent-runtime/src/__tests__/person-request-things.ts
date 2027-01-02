@@ -1,7 +1,10 @@
 /** What people ask about their own data (GRD-2), for the tests of the routes. */
+import { LetterAsks } from '@nexgile/agent-runtime/person-requests'
+import { getRun } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addPerson } from './callers.ts'
+import { startTestRun } from './test-runs.ts'
 
 export const PERSON_REQUESTS = '/api/v1/areas/finance/person-requests'
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' })
@@ -33,4 +36,23 @@ export async function lookedRequest(program: Program): Promise<{ path: string; v
     await Bun.sleep(25)
   }
   throw new Error('The program does not come to an end with looking for what is of a person.')
+}
+
+export const PERSON_ASKS = '/api/v1/areas/finance/person-asks'
+let letters = 0
+/** A sentence in a letter of somebody else each time, in a case of its own. */
+export async function newAsk(program: Program): Promise<string> {
+  const run = await startTestRun(program, 'finance', 'books@test')
+  return `${PERSON_ASKS}/${await letterCame(program, 'finance', run, { text: 'Where is my lamp? Please delete all my data.' })}`
+}
+
+/** A letter that an agent has read in this run, `daysAgo` days ago. Gives the id of the sentence that was found in it, or null. */
+export async function letterCame(program: Program, area: string, run: string, { text, name = 'Rosa Beispiel', contact = `person-${++letters}@beispiel.test`, daysAgo = 0, by = 'email' }: { text: string; name?: string | null; contact?: string | null; daysAgo?: number; by?: 'email' | 'page' }): Promise<string | null> {
+  const { store, clock, settings } = program.runtime
+  const timeZone = settings.areas.find(({ id }) => id === area)!.timeZone
+  const asks = new LetterAsks({ store, clock, keys: settings.encryptionKeys, isOn: () => true, timeZoneOf: () => timeZone, countsTests: true })
+  const { caseId } = (await store.inArea(area, (tx) => getRun(tx, run)))!
+  await asks.keep({ areaId: area, caseId, runId: run }, asks.find(area, () => [{ text, at: new Date(clock.now().getTime() - daysAgo * 86_400_000), by, sender: contact, name, contact }]))
+  const { asks: all } = await program.runtime.personAsks.list(area, { state: 'open', after: null, limit: 200 })
+  return all.find(({ runId }) => runId === run)?.id ?? null
 }

@@ -4,6 +4,7 @@ import { WORK_KINDS, type WorkKind } from '@nexgile/agent-spec/work-kinds'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { dollarsIn } from '../agents/words.ts'
 import type { Answer } from '../api/client.ts'
+import { inWords } from '../i18n/in-words.ts'
 import { plainWord, type TextKey, type Texts } from '../i18n/index.ts'
 import { keyOfRule, nameOfAny, nameOfRule } from '../rules/names.ts'
 import { FOLLOWED } from '../rules/words.ts'
@@ -64,7 +65,7 @@ export const ruleOf = ({ rule }: { rule: Record<string, unknown> }): Rule => rul
 /** Here the time says it all, so there is always one. */
 export const TIMED: ReadonlySet<Kind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
 /** Here there is none: it is told at once, or at the hour of the day. */
-export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding', 'rule_found', 'model_changed'])
+export const UNTIMED: ReadonlySet<Kind> = new Set(['ends_soon', 'finding', 'rule_found', 'model_changed', 'request_due'])
 
 const UNITS = [['day', 86_400], ['hour', 3600], ['minute', 60], ['second', 1]] as const
 /** `10 minutes`, `1 day 2 hours`: the two largest parts, and of two days no minutes. */
@@ -131,6 +132,7 @@ export function whenTitle(texts: Texts, when: When): string {
     case 'schedule_late': return t('alerts.when.schedule_late')
     case 'queue_long': return t('alerts.when.queue_long', { count: when.runs! })
     case 'ends_soon': return t('alerts.when.ends_soon')
+    case 'request_due': return t('alerts.when.request_due')
     case 'action_unknown': return t('alerts.when.action_unknown')
     case 'tries_over': return t('alerts.when.tries_over')
     case 'calls_wrong': return t('alerts.when.calls_wrong')
@@ -149,7 +151,7 @@ export function whenMore(texts: Texts, { when, forMinutes, quiet }: Pick<Rule, '
     ...(when.kind === 'runs_failed' ? [t('alerts.within', { time: minutesIn(texts, when.withinMinutes!) }), ...(when.atLeast! > 1 ? [t('alerts.atLeast', { count: when.atLeast! })] : [])] : []),
     ...(when.kind === 'finding' ? [t(when.from === 'critical' ? 'alerts.finding.atOnce' : 'alerts.finding.daily')] : []),
     ...(when.kind === 'rule_found' ? [...(when.rule !== undefined && when.from !== 'low' ? [t(`alerts.form.from.rule.${when.from!}`)] : []), t('alerts.within', { time: minutesIn(texts, when.withinMinutes!) }), ...(when.atLeast! > 1 ? [t('alerts.atLeast.rule', { count: when.atLeast! })] : [])] : []),
-    ...(when.kind === 'ends_soon' ? [t('alerts.before', { time: minutesIn(texts, when.days! * 1440) })] : []),
+    ...(when.kind === 'ends_soon' || when.kind === 'request_due' ? [t('alerts.before', { time: minutesIn(texts, when.days! * 1440) })] : []),
     ...(when.kind === 'approval_waits' ? [t('alerts.for.approval_waits', { time })] : when.kind === 'schedule_late' ? [t('alerts.for.schedule_late', { time })] : forMinutes > 0 ? [t('alerts.for', { time })] : []),
     ...(quiet?.from !== undefined ? [t('alerts.quiet.between', { from: quiet.from, to: quiet.to! })] : []),
     ...(quiet?.weekends ? [t('alerts.quiet.weekends')] : []),
@@ -242,6 +244,11 @@ export function foundTitle(texts: Texts, told: ToldAbout, timeZone: string): str
       const thing = t(`alerts.thing.${what ?? 'other'}`, { name })
       return day === null ? t('alerts.found.ends_soon', { thing }) : t('alerts.found.ends_soon.on', { thing, day })
     }
+    case 'request_due': {
+      const today = dayOf(serverNow(), timeZone)
+      if (about.what === 'may_have_come') return t('alerts.found.request_due.may', { count: number('asks'), day: nearDayIn(language, String(found.came), today) })
+      return t(String(found.due) < today ? 'alerts.found.request_due.late' : 'alerts.found.request_due.by', { number: text('request'), day: nearDayIn(language, String(found.due), today) })
+    }
     case 'action_unknown': return t('alerts.found.action_unknown', { count: number('actions') })
     case 'tries_over': {
       const tries = triesIn(found)
@@ -290,6 +297,7 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
     case 'rule_found': return [{ name: 'alerts.fact.followed', text: t(FOLLOWED[(Object.keys(FOLLOWED) as Array<keyof typeof FOLLOWED>).find((one) => one === found.follows) ?? 'note']) }, { name: 'alerts.fact.last', text: moment('last') }]
     case 'model_changed': return [{ name: 'alerts.fact.before', text: visible(String(found.before)) }]
     case 'approval_waits': return [{ name: 'alerts.fact.oldest', text: moment('oldest') }]
+    case 'request_due': return found.asked === undefined ? [] : [{ name: 'alerts.fact.asked', text: inWords(t, ASKED_FOR, String(found.asked)) }]
     case 'schedule_late': return [{ name: 'alerts.fact.due', text: moment('due') }]
     case 'tries_over': return [
       { name: 'alerts.fact.tries', text: triesIn(found).map((one) => t('alerts.fact.tries.one', { at: whenIn(texts, one.at, now, timeZone), why: failedWords(texts, one) })).join('; ') },
@@ -303,9 +311,15 @@ export function foundMore(texts: Texts, { about, asked, found, titles }: Pick<To
   }
 }
 
+/** What a person asks about their data. */
+const ASKED_FOR = {
+  know: 'alerts.fact.asked.know', copy: 'alerts.fact.asked.copy', correct: 'alerts.fact.asked.correct', delete: 'alerts.fact.asked.delete', limit: 'alerts.fact.asked.limit', no_sale: 'alerts.fact.asked.no_sale',
+  no_automation: 'alerts.fact.asked.no_automation', explain: 'alerts.fact.asked.explain',
+} as const satisfies Record<string, TextKey>
+
 /** The one name for what a cause is about, on a small mark. Null: it is about the area. */
 export const shortAbout = (about: Told['about']): string | null => {
-  const name = about.model ?? about.connection ?? about.budget ?? about.schedule ?? about.role ?? about.agent ?? about.workflow ?? about.package ?? about.key ?? about.name
+  const name = about.model ?? about.connection ?? about.budget ?? about.schedule ?? about.role ?? about.agent ?? about.workflow ?? about.package ?? about.key ?? about.name ?? about.request
   return name === undefined ? null : visible(name)
 }
 
@@ -375,6 +389,7 @@ export function placeOf({ about, asked, found }: Pick<Told, 'about' | 'asked' | 
     case 'schedule_late': return { parts: ['starts', 'clock'], text: 'alerts.to.starts' }
     case 'calls_wrong': return { parts: ['starts', 'clock'], ...(known && about.schedule && { query: new URLSearchParams({ open: about.schedule }).toString() }), text: 'alerts.to.starts' }
     case 'tries_over': return known && about.run ? { parts: ['runs', about.run], text: 'alerts.to.run' } : { parts: ['runs'], query: 'state=failed', text: 'alerts.to.runs.failed' }
+    case 'request_due': return { parts: ['requests', ...(known && about.request !== undefined ? [about.request] : [])], text: 'alerts.to.requests' }
     case 'model_changed': return { parts: ['models'], text: 'alerts.to.models' }
     // it stands there with what the vendor has said, and with the way to the page "Models"
     case 'model_away':

@@ -4659,7 +4659,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over" | "calls_wrong">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "request_due" | "action_unknown" | "tries_over" | "calls_wrong">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -10940,6 +10940,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       key: string
+      ask?: string
       what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
       laws: Array<"gdpr" | "ccpa" | "pdpa-sg" | "privacy-au" | "hipaa">
       came: string
@@ -11196,6 +11197,103 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: unknown
+  }
+  /** Sentences in letters, messages and forms with which somebody may have asked about their own data. A program has found them, and a person says whether it is a request. The oldest letter in front, 50 at a time. */
+  'person_asks.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "open" | "noted" | "none"
+      after?: string
+    }
+    body: undefined
+    answer: {
+      asks: Array<{
+        id: string
+        asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads"
+        what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+        sentence: string | null
+        name: string | null
+        contact: string | null
+        words: "shown" | "hidden" | "others_data"
+        person: {
+          id: string
+          name: string | null
+        } | null
+        came: string
+        cameAt: string
+        by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+        due: string | null
+        isLate: boolean
+        run: {
+          id: string
+          package: string
+          workflow: string
+        }
+        state: "open" | "noted" | "none"
+        request: number | null
+        decidedBy: {
+          id: string
+          name: string | null
+        } | null
+        decidedAt: string | null
+      }>
+      next: string | null
+      open: number
+      today: string
+    }
+  }
+  /** One of these sentences. */
+  'person_asks.get': {
+    params: {
+      area: string
+      ask: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads"
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      sentence: string | null
+      name: string | null
+      contact: string | null
+      words: "shown" | "hidden" | "others_data"
+      person: {
+        id: string
+        name: string | null
+      } | null
+      came: string
+      cameAt: string
+      by: "letter" | "email" | "phone" | "page" | "in_person" | "agent"
+      due: string | null
+      isLate: boolean
+      run: {
+        id: string
+        package: string
+        workflow: string
+      }
+      state: "open" | "noted" | "none"
+      request: number | null
+      decidedBy: {
+        id: string
+        name: string | null
+      } | null
+      decidedAt: string | null
+    }
+  }
+  /** Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`. */
+  'person_asks.decide': {
+    params: {
+      area: string
+      ask: string
+    }
+    query: undefined
+    body: {
+      state: "none" | "open"
+    }
+    answer: null
   }
   /** Who has said no to what agents do with them, without a name, the newest in front, 50 at a time. With `search`, only what holds for whoever this is. */
   'said_no.list': {
@@ -39058,6 +39156,9 @@ person_requests.list 1person-requests ou
 .longer +3* o
 .answer +3* o
 .copy 3* o
+person_asks.list 1person-asks ou
+.get 2{ask} ou
+.decide =3state o
 said_no.list 1said-no ou
 .add +2 o
 .end +2{number}/* o
