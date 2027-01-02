@@ -1,13 +1,14 @@
 /**
- * For browser tests of Studio: every button that changes something is pressed once more, by itself. With `NEXGILE_E2E_PRESS_AGAIN=twice` while the service
- * still works on the first press, and with `=lost` after the answer to the first one got lost (`apps/web/e2e/README.md`, "Every press once more").
+ * For browser tests: every button that changes something is pressed once more, by itself. With `NEXGILE_E2E_PRESS_AGAIN=twice` while the service
+ * still works on the first press, with `=lost` after the answer to the first one got lost, and with `=refused` after the service could not do it once
+ * (`apps/web/e2e/README.md`, "Every press once more"). In Studio; with `NEXGILE_E2E_PRESS_AGAIN_IN=all` on every page of the web app.
  * The tests stay as they are, so a green one says that the person got to the same end. What each press did is a line of `NEXGILE_E2E_PRESS_AGAIN_LOG`.
  */
 import { appendFileSync } from 'node:fs'
 import type { Browser } from '@playwright/test'
 import { ROUTES } from '@nexgile/platform-client'
 
-export type PressAgain = 'twice' | 'lost'
+export type PressAgain = 'twice' | 'lost' | 'refused'
 
 type Stands = 'pressed' | 'locked' | 'gone'
 
@@ -29,23 +30,39 @@ export interface PressedAgain {
   says: string[]
   /** What it says after the second one was refused. Nobody else was there, so "somebody else" would be wrong. */
   saysThen: string[]
+  /** `refused`: a switch or a choice still shows what was not saved. */
+  isKept?: boolean
+  /** `refused`: what stood in a field at the press and does not stand there any more. */
+  lost?: string[]
+  /** `refused`, a line of its own: the second press went well, and the page still says that the first one did not. */
+  stillSays?: string[]
 }
 
 export function pressAgain(value: string | undefined = process.env.NEXGILE_E2E_PRESS_AGAIN): PressAgain | null {
   if (!value) return null
-  if (value !== 'twice' && value !== 'lost') throw new Error(`NEXGILE_E2E_PRESS_AGAIN is ${JSON.stringify(value)}: "twice" or "lost"`)
+  if (value !== 'twice' && value !== 'lost' && value !== 'refused') throw new Error(`NEXGILE_E2E_PRESS_AGAIN is ${JSON.stringify(value)}: "twice", "lost" or "refused"`)
+  return value
+}
+
+/** Which pages: those of Studio, or all of them. */
+export function pressAgainIn(value: string | undefined = process.env.NEXGILE_E2E_PRESS_AGAIN_IN): 'studio' | 'all' {
+  if (!value || value === 'studio') return 'studio'
+  if (value !== 'all') throw new Error(`NEXGILE_E2E_PRESS_AGAIN_IN is ${JSON.stringify(value)}: "studio" or "all"`)
   return value
 }
 
 const MARK = '[press-again] '
 
 /** The addresses that only ask something, although they are a POST: the page has a button "Retry" for them, and the button before it did nothing yet. */
-export const ASKS = Object.values<{ id: string; method: string; path: string; scopes?: readonly string[] }>(ROUTES)
-  .filter(({ id, method, scopes }) => id.startsWith('studio.') && method === 'POST' && scopes?.[0] === 'studio:read')
+const asksIn = (isOne: (id: string, scope: string) => boolean): string[] => Object.values<{ id: string; method: string; path: string; scopes?: readonly string[] }>(ROUTES)
+  .filter(({ id, method, scopes }) => method === 'POST' && isOne(id, scopes?.[0] ?? ''))
   .map(({ path }) => `^${path.replace(/:\w+/g, '[^/]+')}$`)
+export const ASKS = asksIn((id, scope) => id.startsWith('studio.') && scope === 'studio:read')
+/** A question to a model is a step of a chat, whatever was pressed before it. */
+export const ASKS_ANYWHERE = asksIn((id, scope) => scope.endsWith(':read') || id === 'ai.cowork')
 
 /** Runs in the page before its own scripts. */
-function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; asks: string[] }): void {
+function pressEachAgain({ how, mark, asks, where }: { how: PressAgain; mark: string; asks: string[]; where: 'studio' | 'all' }): void {
   /** What was pressed a moment ago, and sends something only now. */
   const MOMENT_MS = 250
   /** The client asks by itself twice more, after 200 ms and a second, when a request has a key or its route is `repeatable`. */
@@ -55,13 +72,27 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
   const now = performance.now.bind(performance)
   const wait = (ms: number): Promise<void> => new Promise((done) => later(done, ms))
   interface Sent { route: string; key: string | null; status: number | null }
-  interface Press { at: number; on: HTMLElement; isKey: boolean; /** Ctrl+S: no button was pressed. */ saves: KeyboardEventInit | null; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands }
+  interface Press { at: number; on: HTMLElement; isKey: boolean; /** Ctrl+S: no button was pressed. */ saves: KeyboardEventInit | null; first: Sent | null; second: Sent[]; isAgain: boolean; meanwhile: Stands; /** What a switch or a choice shows with this press, which is not saved yet. */ shows: string | null; fields: Map<HTMLElement, string>; said: string[] }
+  type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+  const isOnOff = (on: HTMLElement): on is HTMLInputElement => on instanceof HTMLInputElement && (on.type === 'checkbox' || on.type === 'radio')
+  const isLocked = (on: HTMLElement): boolean => (on as HTMLButtonElement).disabled || on.getAttribute('aria-disabled') === 'true' || on.closest('fieldset:disabled, [inert]') !== null
+  /** What a switch, a box to tick or a choice shows; null for any other button. */
+  const shown = (on: HTMLElement): string | null => (isOnOff(on) ? String(on.checked) : on instanceof HTMLSelectElement ? on.value : on.getAttribute('aria-checked') ?? on.getAttribute('aria-pressed'))
+  /** What somebody typed or chose in the window or the form around a button. */
+  const fieldsAround = (on: HTMLElement): Map<HTMLElement, string> => {
+    const around = on.closest('dialog, [role=dialog], [role=alertdialog], form')
+    return new Map([...(around?.querySelectorAll<Field>('input, textarea, select') ?? [])].filter((one) => !isLocked(one) && one.value !== '').map((one) => [one, shown(one) ?? one.value]))
+  }
   let last: Press | null = null
   let isOurs = false
   const begins = (on: EventTarget | null, isKey: boolean, saves: KeyboardEventInit | null = null): void => {
     if (isOurs || !(on instanceof HTMLElement)) return
-    last = { at: now(), on, isKey, saves, first: null, second: [], isAgain: false, meanwhile: 'pressed' }
+    // at a click a box to tick and a choice show the new state already, and a switch that the page draws still the old one
+    const shows = shown(on)
+    const isDrawn = !isOnOff(on) && !(on instanceof HTMLSelectElement) && (shows === 'true' || shows === 'false')
+    last = { at: now(), on, isKey, saves, first: null, second: [], isAgain: false, meanwhile: 'pressed', shows: isDrawn ? String(shows === 'false') : shows, fields: fieldsAround(on), said: says() }
   }
+  if (how === 'refused') document.addEventListener('change', ({ target }) => { if (target instanceof HTMLSelectElement) begins(target, false) }, true)
   document.addEventListener('click', ({ target }) => begins((target as Element).closest('button, a, label, input, [role=button], [role=menuitem], [role=option], [role=switch]'), false), true)
   document.addEventListener('keydown', ({ key, code, ctrlKey, metaKey }) => {
     const on = document.activeElement
@@ -77,28 +108,38 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
     const form = on.closest('form')
     return [...(form?.elements ?? [])].find((one): one is HTMLButtonElement => one instanceof HTMLButtonElement && one.type === 'submit') ?? on
   }
-  const standsNow = (on: HTMLElement): Stands => (!on.isConnected ? 'gone' : (on as HTMLButtonElement).disabled || on.getAttribute('aria-disabled') === 'true' || on.closest('fieldset:disabled, [inert]') !== null ? 'locked' : 'pressed')
-  const says = (): string[] => [...document.querySelectorAll<HTMLElement>('[role=alert], [data-sonner-toast]')].filter((one) => one.getClientRects().length > 0).map((one) => one.innerText.replace(/\s+/g, ' ').trim()).filter((text) => text !== '')
+  const standsNow = (on: HTMLElement): Stands => (!on.isConnected ? 'gone' : isLocked(on) ? 'locked' : 'pressed')
+  const says = (where = '[role=alert], [data-sonner-toast]'): string[] => [...document.querySelectorAll<HTMLElement>(where)].filter((one) => one.getClientRects().length > 0).map((one) => one.innerText.replace(/\s+/g, ' ').trim()).filter((text) => text !== '')
+  /** What came since the press; where nothing did, what stands there as wrong since an earlier one: the same words again are not new. */
+  const newWords = (said: readonly string[]): string[] => {
+    const now = says('[role=alert], [role=status], [data-sonner-toast]').filter((one) => !said.includes(one))
+    return now.length > 0 ? now : says('[role=alert]')
+  }
   const pressOnceMore = async (press: Press): Promise<void> => {
     const on = buttonOf(press)
     // some pages ask what is true now before they say that nobody answered
-    for (const end = now() + 4_000; how === 'lost' && now() < end && standsNow(on) === 'locked';) await wait(50)
-    const before = how === 'lost' ? says() : []
+    for (const end = now() + 4_000; how !== 'twice' && now() < end && standsNow(on) === 'locked';) await wait(50)
+    const before = how === 'twice' ? [] : how === 'lost' ? says() : newWords(press.said)
+    const isKept = how === 'refused' && press.shows !== null && on.isConnected && shown(on) === press.shows
+    const lost = how === 'refused' ? [...press.fields].filter(([one, value]) => one !== on && (!one.isConnected || (shown(one) ?? (one as Field).value) !== value)).map(([one, value]) => `${(one.getAttribute('aria-label') ?? (one as Field).labels?.[0]?.textContent ?? (one as Field).name).trim().slice(0, 60)}: ${(one as Field).type === 'password' ? 'a secret' : value.slice(0, 60)}`) : []
     const words = press.saves ? 'Ctrl+S' : (on.getAttribute('aria-label') ?? on.innerText ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
     // the canvas: what a person does there stands on the page already, and the page sends it again. A switch that is pressed once more is as it was before
     const isByItself = how === 'lost' && ((press.first!.route.endsWith('/versions') && document.querySelector('[data-save-state]') !== null) || on.matches('[role=switch], [aria-pressed], input[type=checkbox], label:has(input[type=checkbox])'))
-    const stands = isByItself ? 'itself' : standsNow(on)
+    const stands = isByItself || isKept ? 'itself' : standsNow(on)
     press.isAgain = true
     if (stands === 'pressed') {
       // what it sends belongs to this press, also when the test has pressed something else meanwhile
       last = press
       isOurs = true
       if (press.saves) (on.isConnected ? on : document.body).dispatchEvent(new KeyboardEvent('keydown', press.saves))
-      else on.click()
+      else if (on instanceof HTMLSelectElement) {
+        on.value = press.shows!
+        on.dispatchEvent(new Event('change', { bubbles: true }))
+      } else on.click()
       isOurs = false
     }
     // told as soon as it has an answer: the test may open another page
-    for (const end = now() + (how === 'lost' ? 1500 : MOMENT_MS); now() < end && !press.second.some(({ status }) => status !== null);) await wait(20)
+    for (const end = now() + (how === 'twice' ? MOMENT_MS : 1500); now() < end && !press.second.some(({ status }) => status !== null);) await wait(20)
     const { route, key } = press.first!
     const isRefused = press.second.some(({ status }) => status !== null && status >= 400)
     if (isRefused) await wait(600)
@@ -107,19 +148,34 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
       route, page: location.pathname, on: words, hasKey: key !== null, stands, says: before, saysThen: isRefused ? says() : [], meanwhile: press.meanwhile, status: second?.status ?? null,
       second: !second ? 'nothing' : second.route !== route ? 'something else' : second.key === null ? 'no key' : second.key === key ? 'same key' : 'another key',
     }
-    console.debug(mark + JSON.stringify(told))
+    console.debug(mark + JSON.stringify(how === 'refused' ? { ...told, isKept, lost } : told))
+    if (how !== 'refused' || told.status === null || told.status >= 400) return
+    await wait(800)
+    // the next press may have been refused meanwhile
+    if (last !== press) return
+    const still = says('[role=alert]')
+    const stillSays = before.filter((one) => still.includes(one))
+    if (stillSays.length > 0) console.debug(mark + JSON.stringify({ route, page: location.pathname, on: words, stillSays }))
   }
 
+  const refused = (): Response => new Response(JSON.stringify({ error: { code: 'internal', message: 'made up', requestId: 'made-up' } }), { status: 500, headers: { 'content-type': 'application/json' } })
   const sends = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     // one file after the other goes to the same address, and only its name stands behind it
     const { pathname, search } = new URL(input instanceof Request ? input.url : String(input), location.href)
     const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
     const press = last
-    if (method === 'GET' || !/^\/api\/.*\/studio(\/|$)/.test(pathname) || press === null || (method === 'POST' && asks.some((one) => new RegExp(one).test(pathname)))) return real(input, init)
+    if (method === 'GET' || !(where === 'all' ? /^\/api\// : /^\/api\/.*\/studio(\/|$)/).test(pathname) || press === null || (method === 'POST' && asks.some((one) => new RegExp(one).test(pathname)))) return real(input, init)
     const sent: Sent = { route: `${method} ${pathname}${search}`, key: new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined)).get('idempotency-key'), status: null }
     if (press.first === null) {
       if (now() - press.at > MOMENT_MS) return real(input, init)
       press.first = sent
+      if (how === 'refused') {
+        // what stood there when it was sent, not when the button went down
+        press.fields = fieldsAround(press.on)
+        await wait(50)
+        later(() => void pressOnceMore(press), MOMENT_MS)
+        return refused()
+      }
       later(() => {
         press.meanwhile = standsNow(buttonOf(press))
         if (how === 'twice') void pressOnceMore(press)
@@ -140,12 +196,12 @@ function pressEachAgain({ how, mark, asks }: { how: PressAgain; mark: string; as
 }
 
 /** The same browser; each press in the pages of a context that it opens from now on comes once more. */
-export function withPressAgain(browser: Browser, how: PressAgain | null, log: string | undefined = process.env.NEXGILE_E2E_PRESS_AGAIN_LOG): Browser {
+export function withPressAgain(browser: Browser, how: PressAgain | null, log: string | undefined = process.env.NEXGILE_E2E_PRESS_AGAIN_LOG, where = pressAgainIn()): Browser {
   if (how === null) return browser
   const { newContext } = browser
   browser.newContext = async (options) => {
     const context = await newContext.call(browser, options)
-    await context.addInitScript(pressEachAgain, { how, mark: MARK, asks: ASKS })
+    await context.addInitScript(pressEachAgain, { how, mark: MARK, asks: where === 'all' ? ASKS_ANYWHERE : ASKS, where })
     context.on('console', (message) => {
       if (log && message.text().startsWith(MARK)) appendFileSync(log, `${message.text().slice(MARK.length)}\n`)
     })
