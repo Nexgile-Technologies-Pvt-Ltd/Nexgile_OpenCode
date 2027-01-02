@@ -243,11 +243,13 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
 }
 
 /** It would change back what somebody has changed since. */
-function changedBackOnCard({ at, fields, isTheirs, takenBack, saidNo }: NonNullable<ApprovalView['putsBack']>, inputFields: Fields, writer: CardWriter): string[] {
+function changedBackOnCard({ at, fields, isTheirs, takenBack, saidNo, inTurns }: NonNullable<ApprovalView['putsBack']>, inputFields: Fields, writer: CardWriter): string[] {
   const say = writer.say.bind(writer)
   const value = (field: string, one: string | null): string => (one === null ? say('changed_back_nothing') : writer.line(one, insideOf(field.split('.'), inputFields)))
+  const other = inTurns?.by.find(({ isSame }) => !isSame)
+  const turns = inTurns && other ? say(inTurns.times > 1 ? 'turns_often' : 'turns_once', { at: writer.moment(other.at), who: say(other.kind === 'workflow' ? 'turns_workflow' : other.isTalk ? 'turns_talk' : other.within === null ? 'turns_agent' : 'turns_within', { title: written(other.title), within: written(other.within ?? '') }), count: writer.number(String(inTurns.times)) }) : null
   return [
-    [takenBack ? say('changed_back_undone', { at: writer.moment(at), who: takenBack.person === null ? say('changed_back_somebody') : written(takenBack.person), undone: writer.moment(takenBack.at) }) : say('changed_back', { at: writer.moment(at) }), ...(fields.length > 0 ? [] : [say(isTheirs ? 'changed_back_theirs' : 'changed_back_list')])].join(' '),
+    [turns ?? (takenBack ? say('changed_back_undone', { at: writer.moment(at), who: takenBack.person === null ? say('changed_back_somebody') : written(takenBack.person), undone: writer.moment(takenBack.at) }) : say('changed_back', { at: writer.moment(at) })), ...(fields.length > 0 ? [] : [say(isTheirs ? 'changed_back_theirs' : 'changed_back_list')])].join(' '),
     ...fields.map(({ field, now, wanted }) => say(wanted === null ? 'changed_back_row' : 'changed_back_will', { field: written(nameOf(field.split('.'), inputFields)), now: value(field, now), wanted: value(field, wanted) })),
     ...(saidNo ? [say('changed_back_no', { at: writer.moment(saidNo.at) })] : []),
   ]

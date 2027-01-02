@@ -1577,6 +1577,7 @@ message Approval {
     TakenBack taken_back = 5;
     SaidNo said_no = 6;
     optional string run_id = 7;
+    InTurns in_turns = 8;
 
     message Field {
       string field = 1;
@@ -1587,6 +1588,25 @@ message Approval {
     message SaidNo {
       string approval_id = 1;
       string at = 2;
+    }
+
+    message InTurns {
+      int64 times = 1;
+      repeated By by = 2;
+
+      message By {
+        string at = 1;
+        bool is_same = 2;
+        bool is_agreed = 3;
+        string package = 4;
+        // One of: workflow, agent.
+        string kind = 5;
+        string id = 6;
+        string title = 7;
+        optional string within = 8;
+        bool is_talk = 9;
+        optional string run_id = 10;
+      }
     }
   }
 

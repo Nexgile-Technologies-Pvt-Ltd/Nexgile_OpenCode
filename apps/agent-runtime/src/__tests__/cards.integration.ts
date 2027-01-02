@@ -367,6 +367,15 @@ describe('what stands on a card', () => {
     expect(await notes('en', undone)).toEqual(['The same was done here on 3 Dec 2026, 11:00, and somebody took it back on 4 Dec 2026, 11:00. A yes does it once more. What had been done is not there any more.'])
     expect(await notes('de', undone)).toEqual(['Das wurde hier am 03.12.2026, 11:00 schon ausgeführt, und jemand hat es am 04.12.2026, 11:00 zurückgenommen. Wenn Sie zustimmen, geschieht es noch einmal. Was ausgeführt wurde, steht dort nicht mehr.'])
     expect(await notes('en', { fields: [], isTheirs: true })).toEqual(['Somebody has changed this since: the same was done here on 3 Dec 2026, 11:00. A yes changes it back. What stands there now was read with the own access of a person, so it does not stand here.'])
+    const turn = { runId: '01a2d5c2-0000-7000-8000-000000000001', at: '2026-12-04T10:00:00.000Z', isSame: false, package: 'collections', kind: 'agent' as const, id: 'limits', title: 'Collections *helper*' }
+    const turns = async (language: 'en' | 'de', inTurns: object) => {
+      const id = await askApproval(program, { run: await openRun(program), role, input: { limit: '10000.00' }, askedBy: 'changed-back-check', putsBack: { ...back, inTurns } as never })
+      return open(await look(mia, id, { language })).card.notes.find((note) => /agents|Agenten/u.test(note))
+    }
+    expect(await turns('en', { times: 1, by: [turn] })).toBe('Your agents set this differently: on 4 Dec 2026, 11:00 the agent “Collections *helper*” has set something else here. A yes sets it back to what stood there before.')
+    expect(await turns('en', { times: 1, by: [{ ...turn, isTalk: true }] })).toContain('the agent “Collections *helper*” in a conversation has set')
+    expect(await turns('en', { times: 3, by: [{ ...turn, kind: 'workflow' }] })).toBe('Your agents do not agree: on 4 Dec 2026, 11:00 the workflow “Collections *helper*” has set something else here, and in the last seven days it went to and fro 3 times. After a yes, nobody is asked about this one again for 30 days.')
+    expect(await turns('de', { times: 3, by: [{ ...turn, within: 'Late payers' }] })).toBe('Ihre Agenten sind sich nicht einig: Am 04.12.2026, 11:00 hat der Agent „Collections *helper*“ im Ablauf „Late payers“ hier etwas anderes gesetzt, und in den letzten sieben Tagen ging es 3-mal hin und her. Nach einer Zustimmung wird hiernach 30 Tage lang nicht mehr gefragt.')
   })
 
   test('whoever is asked reads on the card what somebody writes that we have promised', async () => {

@@ -179,6 +179,8 @@ export const ApprovalView = z.object({
   putsBack: z.object({
     at: Time, about: z.enum(['value', 'money', 'state']), fields: z.array(z.object({ field: z.string(), now: z.string().nullable(), wanted: z.string().nullable() })), isTheirs: z.boolean(),
     takenBack: z.object({ person: z.string().nullable(), at: Time }).nullable(), saidNo: z.object({ approvalId: Id, at: Time }).nullable(), runId: Id.nullable(),
+    // another one of ours has set something else since: who has set it lately, the newest first, and how often it went to and fro in a week
+    inTurns: z.object({ times: z.int(), by: z.array(z.object({ at: Time, isSame: z.boolean(), isAgreed: z.boolean(), package: z.string(), kind: z.enum(['workflow', 'agent']), id: z.string(), title: z.string(), within: z.string().nullable(), isTalk: z.boolean(), runId: Id.nullable() })) }).nullable(),
   }).nullable(),
     /**
    * It goes somewhere else than before, and the package wants a person to look at that: `another`, and `count` went to other places since `since`, the last one on `last` to `was`. Or it is the `first` one
@@ -455,25 +457,27 @@ async function takenBackOf(runtime: Runtime, area: string, request: Pick<Approva
 async function readsAlikeOf(runtime: Runtime, area: string, person: Found['person'], request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['readsAlike']> {
   if (!request?.readsAlike) return null
   const { at, key, amount, isDone, runId } = request.readsAlike
-  return { at: new Date(at), key, amount, isDone, runId: await openTo(runtime, area, person, runId) }
+  return { at: new Date(at), key, amount, isDone, runId: (await openTo(runtime, area, person, [runId])).has(runId) ? runId : null }
 }
 
 async function putsBackOf(runtime: Runtime, area: string, person: Found['person'], { putsBack }: ApprovalRequest): Promise<z.input<typeof ApprovalView>['putsBack']> {
   if (!putsBack) return null
-  const { at, about, fields, runId, takenBack, saidNo } = putsBack
+  const { at, about, fields, runId, takenBack, saidNo, inTurns } = putsBack
+  const open = await openTo(runtime, area, person, [runId, ...(inTurns?.by.map((one) => one.runId) ?? [])])
   return {
     at: new Date(at), about, fields, isTheirs: putsBack.isTheirs === true, takenBack: takenBack ? await takenBackOf(runtime, area, { takenBack }) : null,
-    saidNo: saidNo ? { approvalId: saidNo.approvalId, at: new Date(saidNo.at) } : null, runId: await openTo(runtime, area, person, runId),
+    saidNo: saidNo ? { approvalId: saidNo.approvalId, at: new Date(saidNo.at) } : null, runId: open.has(runId) ? runId : null,
+    inTurns: inTurns ? { times: inTurns.times, by: inTurns.by.map((one) => ({ ...one, at: new Date(one.at), isAgreed: one.isAgreed === true, within: one.within ?? null, isTalk: one.isTalk === true, runId: open.has(one.runId) ? one.runId : null })) } : null,
   }
 }
 
-/** The run, when this person may open it. */
-async function openTo(runtime: Runtime, area: string, person: Found['person'], runId: string): Promise<string | null> {
-  const mayOpen = await runtime.store.inArea(area, async (tx) => {
-    const [run] = await listRuns(tx, { ids: [runId], limit: 1 })
-    return run !== undefined && (await runOf(tx, run, person)).mayOpen
+/** Those of the runs that this person may open. */
+async function openTo(runtime: Runtime, area: string, person: Found['person'], runIds: readonly string[]): Promise<ReadonlySet<string>> {
+  return runtime.store.inArea(area, async (tx) => {
+    const runs = await listRuns(tx, { ids: [...new Set(runIds)], limit: runIds.length })
+    const open = await Promise.all(runs.map(async (run) => ((await runOf(tx, run, person)).mayOpen ? [run.id] : [])))
+    return new Set(open.flat())
   }, 'inbox.run_before')
-  return mayOpen ? runId : null
 }
 
 function rightsOf(row: ApprovalRow, may: MayDecide, said: DecisionRow['answer'] | null, request: ApprovalRequest | null): ApprovalView['you'] {

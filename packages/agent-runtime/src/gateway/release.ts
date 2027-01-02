@@ -185,6 +185,12 @@ export class PreparedRelease {
     return [agents, workflows, actions, skills].some((files) => Object.values(files).some((file) => JSON.stringify(file).toLowerCase().includes(text)))
   }
 
+  /** What people call it. Null: it is not in this release. */
+  titleOf(kind: 'workflow' | 'agent', id: string): string | null {
+    const all: Readonly<Record<string, { title: string }>> = kind === 'agent' ? this.pkg.agents : this.pkg.workflows
+    return Object.hasOwn(all, id) ? all[id]!.title : null
+  }
+
   agent(id: string): Holder | null {
     const agent = own(this.pkg.agents, id)
     return agent && this.holder(`agent/${id}`, () => {

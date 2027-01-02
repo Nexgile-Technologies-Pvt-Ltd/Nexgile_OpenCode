@@ -432,6 +432,8 @@ export interface ApprovalRequest {
    * person is asked because of it alone. `fields`: what stands there now, and what would stand there again, with signs in place of hidden values. None when it was on a list and is
    * not any more, and with `isTheirs`, when the read was made with the own access of a person. `takenBack`: a person did it here, with the undo.
    * `saidNo`: somebody was asked about the same, and there stands still what they wanted to stay. Somebody wants it again, so it is asked once more.
+   * `inTurns`: another one of ours has set something else since, and this has stood there `times` times in a week before. `by`: who has set it, the newest first. `isSame`: to what
+   * this one would set it. `isAgreed`: a person had said yes to it then. `within`: the title of the workflow in which an agent did it, and `isTalk`: it was in a conversation.
    */
   putsBack?: {
     attemptId: string
@@ -442,6 +444,7 @@ export interface ApprovalRequest {
     isTheirs?: true
     takenBack?: { attemptId: string; person: string | null; at: Time }
     saidNo?: { approvalId: string; at: Time }
+    inTurns?: { times: number; by: Array<{ runId: string; at: Time; isSame: boolean; isAgreed?: true; package: string; kind: 'workflow' | 'agent'; id: string; title: string; within?: string; isTalk?: true }> }
   }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null

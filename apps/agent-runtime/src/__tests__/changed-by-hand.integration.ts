@@ -142,7 +142,7 @@ test('the agent hears that somebody has changed it since, then a person decides,
   const id = await asksFor(emma, third)
   const { body } = await hana.ask('GET', `/approvals/${id}`)
   expect(body).toMatchObject({ askedBy: 'changed-back-check', role: 'finance-head', you: { may: true } })
-  expect(body.putsBack).toEqual({ at: expect.any(String), about: 'value', fields: [{ field: 'limit', now: '5000.00', wanted: '10000.00' }], isTheirs: false, takenBack: null, saidNo: null, runId: null })
+  expect(body.putsBack).toEqual({ at: expect.any(String), about: 'value', fields: [{ field: 'limit', now: '5000.00', wanted: '10000.00' }], isTheirs: false, takenBack: null, saidNo: null, runId: null, inTurns: null })
   expect((await decide(hana, id, { answer: 'yes', reason: null })).status).toBe(200)
   await emma.answer(third)
   expect(limitNow()).toBe('10000.00')
@@ -189,6 +189,46 @@ test('the program starts again between the question and the answer: nobody is as
   expect(end.state).toBe('done')
   expect(end.events.filter(({ type }) => type === 'approval.asked')).toHaveLength(1)
   expect(limitNow()).toBe('1000.00')
+})
+
+test('a workflow and an agent set it in turns: a person decides once for each of them, and the page names both', async () => {
+  const byAgent = async (limit: string, ...says: Says[]) => {
+    does = [setLimit(limit), ...says]
+    return emma.answer(await emma.begin(`Please set the limit of ${customer} to ${limit}.`))
+  }
+  expect((await night('1000.00')).state).toBe('done')
+  await byAgent('700.00')
+  // the first time a step does what it says
+  expect((await night('1000.00')).state).toBe('done')
+  heard.length = 0
+  await byAgent('700.00', setLimit('700.00'))
+  expect(heard.find((text) => text.includes('changed_since'))).toContain('since then the workflow “Credit limits” has set something else')
+  expect(limitNow()).toBe('700.00')
+  const asks = await night('1000.00')
+  expect(asks.state).toBe('waiting')
+  const { body } = await hana.ask('GET', `/approvals/${asks.approval}`)
+  expect(body).toMatchObject({ askedBy: 'changed-back-check', putsBack: { fields: [{ now: '700.00', wanted: '1000.00' }], inTurns: { times: 2 } } })
+  expect(body.putsBack.inTurns.by.map(({ isSame, kind, id, package: of }: any) => [isSame, kind, id, of])).toEqual([[false, 'agent', 'refunds', 'helpdesk'], [true, 'workflow', 'limits', 'helpdesk'], [false, 'agent', 'refunds', 'helpdesk'], [true, 'workflow', 'limits', 'helpdesk']])
+  const { troubles } = (await otto.ask('GET', '/troubles')).body
+  expect(troubles.filter(({ code }: any) => code === 'action.in_turns')).toMatchObject([{ about: { one: 'helpdesk/limits', other: 'helpdesk/refunds' }, message: expect.stringContaining('workflow “Credit limits” (helpdesk)') }])
+  // the yes is not lost with the program
+  await program.stop()
+  program = await t.start({ fetch: world.fetch })
+  expect((await decide(hana, asks.approval!, { answer: 'yes', reason: null })).status).toBe(200)
+  expect((await next(asks.run, ['done', 'failed'])).state).toBe('done')
+  expect(limitNow()).toBe('1000.00')
+  // the other one has its own question
+  does = [setLimit('700.00'), setLimit('700.00')]
+  const took = await emma.begin(`Please set the limit of ${customer} to 700.`)
+  const other = await asksFor(emma, took)
+  expect((await hana.ask('GET', `/approvals/${other}`)).body.putsBack.inTurns.by[0]).toMatchObject({ isSame: false, isAgreed: true, id: 'limits' })
+  expect((await decide(hana, other, { answer: 'yes', reason: null })).status).toBe(200)
+  await emma.answer(took)
+  expect(limitNow()).toBe('700.00')
+  // and now both may
+  expect((await night('1000.00')).state).toBe('done')
+  await byAgent('700.00')
+  expect(limitNow()).toBe('700.00')
 })
 
 test('an email address is a sign for the model, and whoever decides reads it', async () => {

@@ -9,7 +9,7 @@ import { type Expr, type ExprValues, evaluateValue, referencesOf } from '@nexgil
 import type { ApprovalRequest, Json, JsonObject, LeftUse, OthersWords, RunScope } from '../contracts/index.ts'
 import { canonicalJson, compareAmounts, isAmount } from '../ledger/index.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { listEventsOfFamily, type Store } from '../store/index.ts'
+import { addTrouble, listEventsOfFamily, type Store } from '../store/index.ts'
 import type { PreparedAction } from './release.ts'
 
 export type PutsBack = NonNullable<ApprovalRequest['putsBack']>
@@ -65,28 +65,57 @@ export function at(value: Json | undefined, path: readonly string[]): Json {
 export interface Leaves {
   use: LeftUse
   about: About
+  /** The package says that it is done whatever stands there (`do_it`). The others still hear that it was this one. */
+  isQuiet: boolean
 }
 
 /** What this action leaves, and where. Null: nobody can tell what would be changed back. `places`: what else tells the record from others, such as the connection. */
-export function leavesOf(tool: PreparedAction, values: ExprValues & { input: JsonObject }, { places, isMoney }: { places: readonly string[]; isMoney: boolean }): Leaves | null {
+export function leavesOf(tool: PreparedAction, values: ExprValues & { input: JsonObject }, { places, isMoney, agent }: { places: readonly string[]; isMoney: boolean; agent: string | null }): Leaves | null {
   const { check, action } = tool
   const since = action.check.changed_since?.then
   // the system can have it more than once: then this is one more, and nothing is changed back
-  if (since === 'do_it' || (check.times !== null && since === undefined)) return null
+  if (check.times !== null && since !== 'ask') return null
   const filled = check.with ? evaluateValue(check.with, values) : null
   if (filled && !filled.ok) return null
   const { input } = values
   const question = filled ? (filled.value as JsonObject) : Object.fromEntries(Object.entries(input).filter(([name]) => Object.hasOwn(check.read.input.properties, name)))
   const fields = fieldsOf(check.expect.expr)
-  const seen = fields.length > 0 ? fields.map(({ path }) => path.join('.')) : ['(list)', ...[...referencesOf(check.expect.expr)].flatMap((to) => (to.root === 'output' && to.path.length > 0 ? [to.path.join('.')] : []))]
   const given = fields.flatMap(({ wants }) => (wants?.is === 'input' ? [wants.path] : []))
   // what only says which record it is, is no value of it
   const isValue = given.some((path) => !asksFor(tool, path, question, input))
   const left: Json = isValue ? Object.fromEntries(given.map((path) => [path.join('.'), at(input, path)])) : fields.length > 0 ? withoutTexts(input) : input
+  const stands = new Map<string, string | null>()
+  for (const { path, wants } of fields) {
+    const name = path.join('.')
+    if ((stands.get(name) ?? null) === null) stands.set(name, wants === null ? null : plainly(wants.is === 'said' ? wants.value : at(input, wants.path)))
+  }
+  const record = [...places, askedOf(check.read, question)]
   return {
-    use: { record: [...places, check.read.id, canonicalJson(question), ...[...new Set(seen)].sort()], value: [tool.id, canonicalJson(left)] },
+    isQuiet: since === 'do_it',
+    use: {
+      // of a list, each thing on it is a record of its own
+      ...(fields.length > 0 ? { record, fields: [...stands].map(([name, value]) => ({ name, value })) } : { record: [...record, canonicalJson(left)], fields: [{ name: '(list)', value: null }] }),
+      value: [tool.id, canonicalJson(left)], agent,
+    },
     about: isValue ? 'value' : isMoney && fields.length > 0 ? 'money' : 'state',
   }
+}
+
+/** Which record a read asks for, whatever the package calls the read, and the field of it that stands in the address. So two packages mean the same one. */
+function askedOf({ operation }: PreparedAction['check']['read'], question: JsonObject): string {
+  const rest = { ...question }
+  const asked = canonicalJson(operation).replace(/\{([A-Za-z_][\w-]*)\}/g, (whole, name: string) => {
+    if (!Object.hasOwn(question, name)) return whole
+    delete rest[name]
+    return canonicalJson(question[name]!)
+  })
+  return `${asked} ${canonicalJson(rest)}`
+}
+
+/** 5000, "5000" and "5000.00" are one value, whoever writes it. */
+const plainly = (value: Json): string => {
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value) : canonicalJson(value)
+  return /^-?\d+\.\d+$/.test(text) ? text.replace(/\.?0+$/, '') : text
 }
 
 /** Whether a field of the input only says which record is meant: the read gets it too. */
@@ -123,21 +152,52 @@ const said = (value: Json): string | null => {
 }
 
 /** Whether a person is asked, and not only an agent: what the package says, or else for a value and for money. */
-export function asksPerson({ action }: PreparedAction, about: About): boolean {
+function asksPerson({ action }: PreparedAction, about: About): boolean {
   return action.check.changed_since?.then === 'ask' || about !== 'state'
 }
+
+/** So often in a week has it gone to and fro when a person is asked. */
+const TURNS_ASKED = 2
+/**
+ * And so often when it stands among what somebody has to repair. A mere state changes more often, and rightly so. One of a few words, such as the status of a ticket, most of all:
+ * each answer of the customer opens it, and each of ours lets it wait.
+ */
+const TURNS_TOLD = { value: TURNS_ASKED, money: TURNS_ASKED, state: 3, choice: 5 }
+
+/** What goes to and fro: of a value that is one of a few words nobody is asked, and it counts as a state that changes often. */
+const turnsOf = ({ check, action }: PreparedAction, about: About): keyof typeof TURNS_TOLD => {
+  const given = fieldsOf(check.expect.expr).flatMap(({ wants }) => (wants?.is === 'input' ? [wants.path] : []))
+  const isChoice = ([name, ...rest]: readonly string[]): boolean => {
+    const shape = rest.length === 0 ? action.input.properties[name!] : undefined
+    return shape !== undefined && ('enum' in shape || 'const' in shape || shape.type === 'boolean')
+  }
+  return about === 'value' && given.some(isChoice) ? 'choice' : about
+}
+
+/** Whether a person is asked about this one. That another one of ours has set it is mostly right, and only when it goes to and fro somebody has to decide. */
+export function asksAboutChange(tool: PreparedAction, { about, inTurns }: Pick<PutsBack, 'about' | 'inTurns'>): boolean {
+  if (!inTurns) return asksPerson(tool, about)
+  const turns = turnsOf(tool, about)
+  return tool.action.check.changed_since?.then === 'ask' || ((turns === 'value' || turns === 'money') && inTurns.times >= TURNS_ASKED)
+}
+export const isQuarrel = (tool: PreparedAction, about: About, times: number): boolean => times >= TURNS_TOLD[turnsOf(tool, about)]
 
 /** What an agent hears before anybody is asked. What stands there now comes first: it is from the system, and the agent reads it as data. */
 export function tellAgent(back: PutsBack, asks: boolean, day: string): { message: string; quotes: OthersWords | null } {
   const now = back.fields.map(({ field, now, wanted }) => `${field} says ${now === null ? 'nothing' : `“${short(now)}”`} there now${wanted === null ? '' : `, and this would set it to “${short(wanted)}” again`}.`).join(' ')
+  const other = back.inTurns?.by.find(({ isSame }) => !isSame)
   const ours = [
     now === '' ? 'What was done here before is not there any more.' : 'The same was done here before.',
-    back.takenBack ? `It was done on ${day}, and a person took it back.` : `It was done on ${day}, and has been changed since then.`,
-    'Nothing has happened. Whoever changed it may have had a reason that you do not know: look for it in what you can read, such as a note. If the change is to stay, leave it, and say so in your answer.',
+    back.takenBack ? `It was done on ${day}, and a person took it back.` : other ? `It was done on ${day}, and since then ${oursNamed(other)} has set something else.` : `It was done on ${day}, and has been changed since then.`,
+    ...(back.inTurns && back.inTurns.times > 1 ? [`This has gone to and fro ${back.inTurns.times} times in the last seven days.`] : []),
+    `Nothing has happened. ${other ? 'The other one is ours too, and' : 'Whoever changed it'} may have had a reason that you do not know: look for it in what you can read, such as a note. If the change is to stay, leave it, and say so in your answer.`,
     asks ? 'If it is to be done all the same, ask for the same once more, and a person will decide.' : 'If it is to be done all the same, ask for the same once more.',
   ].join(' ')
   return { message: now === '' ? ours : `${now}\n${ours}`, quotes: now === '' ? null : { by: 'system', words: now } }
 }
+/** One agent can work in several workflows, and talk with people: then it is told that it was there. */
+export const oursNamed = ({ kind, title, within, isTalk }: Omit<Side, 'package' | 'id' | 'runId'>): string => `the ${kind} “${short(title)}”${isTalk ? ' in a conversation' : within === undefined ? '' : ` in the workflow “${short(within)}”`}`
+
 /** For an agent that gets the answer of another request: it was done, and it stands there no more. */
 export function noMoreWords(fields: PutsBack['fields'], day: string): string {
   const now = fields.map(({ field, now }) => `${field} says ${now === null ? 'nothing' : `“${short(now)}”`} now`).join(', ')
@@ -147,10 +207,28 @@ const short = (text: string): string => (text.length > 200 ? `${startOf(text, 20
 
 export const CHANGED_SINCE = 'changed_since'
 
-/** Whether an agent has heard it before in this run, or one above it: it is told once, and who wants the same all the same has their reason. */
+/** One of two of ours that do not agree, with the run in which it has set its value last. */
+export type Side = Pick<NonNullable<PutsBack['inTurns']>['by'][number], 'package' | 'kind' | 'id' | 'title' | 'within' | 'isTalk' | 'runId'>
+
+/** What somebody has to repair: two of ours set the same in turns. */
+export const IN_TURNS = 'action.in_turns'
+
 export class ChangesBack {
   constructor(private readonly parts: { store: Store; keys: RuntimeKeys }) {}
 
+  /** Whoever looks after the area hears which two it are. For both of them it is one trouble, whoever has noticed it. */
+  async disagree(areaId: string, { own, other, action, times, at }: { own: Side; other: Side; action: string; times: number; at: Date }): Promise<void> {
+    const sides = [own, other].map((side) => ({ side, name: `${side.package}/${side.id}` }))
+    // one agent in two workflows, or in a conversation
+    const isOne = sides[0]!.name === sides[1]!.name && own.kind === other.kind
+    const [one, two] = sides.map(({ side, name }) => (isOne ? `${name} (${side.isTalk ? 'conversation' : (side.within ?? 'workflow')})` : name)).sort() as [string, string]
+    await this.parts.store.inArea(areaId, (tx) => addTrouble(tx, {
+      code: IN_TURNS, about: { one, other: two }, at,
+      message: `T${oursNamed(own).slice(1)} (${own.package}) and ${oursNamed(other)} (${other.package}) set the same to different values, ${times} times to and fro in the last seven days. The last time it was “${short(action)}” in the run ${own.runId}, after the run ${other.runId}. Decide which of the two is right, and take it out of the other one. When both are, say it in the package with "changed_since".`,
+    }), 'gateway.in_turns')
+  }
+
+  /** Whether an agent has heard it before in this run, or one above it: it is told once, and who wants the same all the same has their reason. */
   async isHeard(scope: RunScope, requestKey: string, attemptId: string): Promise<boolean> {
     const { store, keys } = this.parts
     const { areaId, runId } = scope

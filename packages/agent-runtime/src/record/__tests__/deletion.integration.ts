@@ -722,7 +722,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'outside_people.session_hash': 'a digest of random numbers',
   'amounts_in_parts.*': 'how much went out without a yes, and for whom only as a digest that nobody can make without a secret of the program',
   'known_places.*': 'when something went to a place, and which place and for whom only as digests that nobody can make without a secret of the program',
-  'left_there.*': 'when something was left at a record of a business system, and what and at which one only as digests that nobody can make without a secret of the program',
+  'left_there.*': 'when something was left at a record of a business system, which fields the package has for it, and what stands in them and at which record only as digests that nobody can make without a secret of the program',
   'messages_to_one.*': 'who got something from an agent, only as a digest with a key of the installation, and when: it goes after two days',
   'limit_reservations.*': 'how much of a limit was used',
   'write_rights.*': 'names of agents, of steps and of an object of the business map, all of the package',

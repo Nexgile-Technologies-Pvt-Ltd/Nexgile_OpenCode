@@ -2896,8 +2896,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   placesSeen: { call: (tx) => store.placesSeen(tx, { belongs: ['whose'], place: ['where'], since: new Date(0), own: null }), answer: { here: 0, elsewhere: 0, since: null, last: null, lastAttempt: null } },
   deleteOldPlaces: { call: (tx) => store.deleteOldPlaces(tx, new Date('2100-01-01')), answer: undefined },
   // left-there.ts
-  addLeft: { call: (tx, ids) => store.addLeft(tx, { attemptId: ids.attemptId, record: 'record', value: 'value', at }), answer: 'refused' },
-  lastLeft: { call: (tx) => store.lastLeft(tx, { record: ['record'], own: { runId: 'none', requestKey: 'none' } }), answer: null },
+  addLeft: { call: (tx, ids) => store.addLeft(tx, { attemptId: ids.attemptId, record: 'record', value: 'value', at, fields: { limit: 'digest' }, agreedAt: null }), answer: 'refused' },
+  listLeft: { call: (tx, ids) => store.listLeft(tx, { record: ['record'], fields: ['limit'], own: { runId: ids.runId, requestKey: 'none', agent: null } }), answer: [] },
   keepAsItIs: { call: (tx, ids) => store.keepAsItIs(tx, ids.attemptId, { at, approvalId: 'approval', now: 'now' }), answer: undefined },
   deleteOldLeft: { call: (tx) => store.deleteOldLeft(tx, new Date('2100-01-01')), answer: undefined },
   // files-met.ts
@@ -3397,7 +3397,7 @@ beforeAll(async () => {
     await store.reserveAmount(tx, { attemptId: 'attempt', counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '5', max: '10', at })
     await store.addAmountInParts(tx, { attemptId: 'attempt', belongs: 'whose', currency: 'EUR', amount: '5', at })
     await store.addPlace(tx, { attemptId: 'attempt', belongs: 'whose', place: 'where', at })
-    await store.addLeft(tx, { attemptId: 'attempt', record: 'record', value: 'value', at })
+    await store.addLeft(tx, { attemptId: 'attempt', record: 'record', value: 'value', at, fields: { limit: 'digest' }, agreedAt: null })
     await store.markAttemptSent(tx, 'attempt', { at, answerBy: at, lateMs: 1 })
     await store.contradictAttempt(tx, 'attempt', { kind: 'more_than_once' })
     await store.appendRunEvent(tx, runId, 'start', () => NEW_EVENT)

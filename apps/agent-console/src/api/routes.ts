@@ -33549,6 +33549,21 @@ export interface ApiRoutes {
           at: string
         } | null
         runId: string | null
+        inTurns: {
+          times: number
+          by: Array<{
+            at: string
+            isSame: boolean
+            isAgreed: boolean
+            package: string
+            kind: "workflow" | "agent"
+            id: string
+            title: string
+            within: string | null
+            isTalk: boolean
+            runId: string | null
+          }>
+        } | null
       } | null
       elsewhere: {
         kind: "another" | "first" | "unknown"
@@ -34449,6 +34464,21 @@ export interface ApiRoutes {
             at: string
           } | null
           runId: string | null
+          inTurns: {
+            times: number
+            by: Array<{
+              at: string
+              isSame: boolean
+              isAgreed: boolean
+              package: string
+              kind: "workflow" | "agent"
+              id: string
+              title: string
+              within: string | null
+              isTalk: boolean
+              runId: string | null
+            }>
+          } | null
         } | null
         elsewhere: {
           kind: "another" | "first" | "unknown"
@@ -35214,6 +35244,21 @@ export interface ApiRoutes {
             at: string
           } | null
           runId: string | null
+          inTurns: {
+            times: number
+            by: Array<{
+              at: string
+              isSame: boolean
+              isAgreed: boolean
+              package: string
+              kind: "workflow" | "agent"
+              id: string
+              title: string
+              within: string | null
+              isTalk: boolean
+              runId: string | null
+            }>
+          } | null
         } | null
         elsewhere: {
           kind: "another" | "first" | "unknown"
@@ -35981,6 +36026,21 @@ export interface ApiRoutes {
             at: string
           } | null
           runId: string | null
+          inTurns: {
+            times: number
+            by: Array<{
+              at: string
+              isSame: boolean
+              isAgreed: boolean
+              package: string
+              kind: "workflow" | "agent"
+              id: string
+              title: string
+              within: string | null
+              isTalk: boolean
+              runId: string | null
+            }>
+          } | null
         } | null
         elsewhere: {
           kind: "another" | "first" | "unknown"
@@ -36746,6 +36806,21 @@ export interface ApiRoutes {
             at: string
           } | null
           runId: string | null
+          inTurns: {
+            times: number
+            by: Array<{
+              at: string
+              isSame: boolean
+              isAgreed: boolean
+              package: string
+              kind: "workflow" | "agent"
+              id: string
+              title: string
+              within: string | null
+              isTalk: boolean
+              runId: string | null
+            }>
+          } | null
         } | null
         elsewhere: {
           kind: "another" | "first" | "unknown"

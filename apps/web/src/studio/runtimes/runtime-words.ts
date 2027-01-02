@@ -30,6 +30,7 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
 /** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
   'a2a.agent_gone': 'studio.runtimes.trouble.a2a.agent_gone',
+  'action.in_turns': 'studio.runtimes.trouble.action.in_turns',
   'agent.silent': 'studio.runtimes.trouble.agent.silent',
   'alert.agent_gone': 'studio.runtimes.trouble.alert.agent_gone',
   'alert.not_sent': 'studio.runtimes.trouble.alert.not_sent',

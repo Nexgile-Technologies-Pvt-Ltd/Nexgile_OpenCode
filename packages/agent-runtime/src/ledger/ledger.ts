@@ -182,7 +182,7 @@ export class PostgresLedger implements Ledger {
     // so does one whose case was forgotten since. If that happens in this moment, the row above waited for it
     const { leaves } = claim
     const own = { runId, requestKey: claim.requestKey }
-    const [other, alike, left] = mine ? await Promise.all([this.findOver(tx, claim.actionId, digests.key), this.alikeIn(tx, claim), leaves && !leaves.isSeen ? this.left.before(tx, leaves, own) : null]) : [await findAttempt(tx, claim.actionId, digests.key), null, null]
+    const [other, alike, left] = mine ? await Promise.all([this.findOver(tx, claim.actionId, digests.key), this.alikeIn(tx, claim), leaves && !leaves.isSeen ? this.left.before(tx, leaves, own, at) : null]) : [await findAttempt(tx, claim.actionId, digests.key), null, null]
     if (other) throw new Without({ kind: this.inputs.isSame(other.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: other })
     if (!mine) {
       const undo = options.undoes === undefined ? null : await findUndoOf(tx, options.undoes)
@@ -248,7 +248,7 @@ export class PostgresLedger implements Ledger {
     const { areaId, runId } = claim.scope
     const key = keyDigest(areaId, claim.actionId, claim.key)
     const { held, left } = await this.store.inArea(areaId, async (tx) => {
-      const [holder, alike, left] = await Promise.all([findAttempt(tx, claim.actionId, key), this.alikeIn(tx, claim), own && this.left.before(tx, own.leaves, { runId, requestKey: own.requestKey })])
+      const [holder, alike, left] = await Promise.all([findAttempt(tx, claim.actionId, key), this.alikeIn(tx, claim), own && this.left.before(tx, own.leaves, { runId, requestKey: own.requestKey }, this.now())])
       const row = holder ?? (await this.findOver(tx, claim.actionId, key))
       return { left, held: row ? { row, isAlike: false } : alike && { row: alike, isAlike: true } }
     }, 'ledger.find')

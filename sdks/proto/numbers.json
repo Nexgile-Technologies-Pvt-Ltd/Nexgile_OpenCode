@@ -1759,7 +1759,8 @@
       "is_theirs": [4,"bool"],
       "taken_back": [5,".Approval.TakenBack"],
       "said_no": [6,".Approval.PutsBack.SaidNo"],
-      "run_id": [7,"string"]
+      "run_id": [7,"string"],
+      "in_turns": [8,".Approval.PutsBack.InTurns"]
     },
     "Approval.PutsBack.Field": {
       "field": [1,"string"],
@@ -1818,6 +1819,22 @@
       "is_what": [1,"string"],
       "country": [2,"string"],
       "read": [3,"string"]
+    },
+    "Approval.PutsBack.InTurns": {
+      "times": [1,"int64"],
+      "by": [2,"list .Approval.PutsBack.InTurns.By"]
+    },
+    "Approval.PutsBack.InTurns.By": {
+      "at": [1,"string"],
+      "is_same": [2,"bool"],
+      "is_agreed": [3,"bool"],
+      "package": [4,"string"],
+      "kind": [5,"string"],
+      "id": [6,"string"],
+      "title": [7,"string"],
+      "within": [8,"string"],
+      "is_talk": [9,"bool"],
+      "run_id": [10,"string"]
     }
   },
   "calls": {
