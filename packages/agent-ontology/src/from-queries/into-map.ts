@@ -11,6 +11,7 @@ import { Untold, type Why } from '../from-models/why.ts'
 import { fieldForColumn } from '../from-sql/objects.ts'
 import type { EntryContent } from '../entry/entry.ts'
 import type { FoundNumber } from './numbers.ts'
+import { isLineOf } from './own-thing.ts'
 
 export interface MapAt {
   map: MapForNumbers
@@ -129,9 +130,10 @@ function said(given: FoundNumber, { map, objectOf, into, ownThing }: MapAt): InM
   const reach = new Reach(withChanges)
   for (const thing of things) { const number = over(thing, withChanges, reach); if (number) return { ok: true, said: number, objects: [...objects.values()], instead } }
   const problemBefore = problem
-  // the table whose amounts are added up or whose rows are counted comes first: what stands beside it says more about it
+  // the table whose amounts are added up or whose rows are counted comes first: what stands beside it says more about it. Only the lines of an invoice come after the invoice
   const added = main === null ? [...columnsOf(found.formula).map(({ table }) => table), ...(found.day ? [found.day.column.table] : []), ...found.tables] : [main]
-  for (const id of ownThing ? new Set(added.map((table) => objectAt(table).id)) : []) {
+  const isLine = (id: string): boolean => isLineOf(withChanges.objects[id]!, ids, map)
+  for (const id of ownThing ? [...new Set(added.map((table) => objectAt(table).id))].toSorted((one, other) => Number(isLine(one)) - Number(isLine(other))) : []) {
     const thing = ownThing!(withChanges.objects[id]!)
     if (!thing) continue
     const now = { ...withChanges, things: { ...map.things, [thing.id]: thing } }

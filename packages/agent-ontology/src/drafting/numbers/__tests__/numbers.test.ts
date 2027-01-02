@@ -133,6 +133,8 @@ describe('the words', () => {
       days({ in: 'm', written: 'first' }, 'month', '2026-02-01T00:00:00.000Z'), days({ in: 'm', written: 'last' }, 'month', '2024-02-29'), days({ in: 'm', written: 'YYYY-MM' }, 'month', '2026-11'), days({ in: 'm', written: 'YYYY' }, 'year', '2026.0'),
       days({ in: 'm', written: 'first' }, 'quarter', '2026-10-01'), days({ in: 'm', written: 'first' }, 'week', '2026-12-28'),
     ]).toEqual(['2026-02-01 2026-02-28', '2024-02-01 2024-02-29', '2026-11-01 2026-11-30', '2026-01-01 2026-12-31', '2026-10-01 2026-12-31', '2026-12-28 2027-01-03'])
+    // a system that keeps its days as digits
+    expect([days({ in: 'm', written: 'first' }, 'day', '20260204'), days({ in: 'm', written: 'first' }, 'day', '20260231'), days({ in: 'm', written: 'first' }, 'day', '0')]).toEqual(['2026-02-04 2026-02-04', null, null])
     expect([days({ in: 'm', written: 'first' }, 'month', '2026-02-02'), days({ in: 'm', written: 'YYYY-MM' }, 'month', '2026-13'), days({ in: 'm', written: 'last' }, 'month', '2026-02-27'), days({ in: 'm', written: 'first' }, 'quarter', '2026-11-01'), days({ in: 'm', written: 'YYYY' }, 'year', null)]).toEqual([null, null, null, null, null])
   })
 })

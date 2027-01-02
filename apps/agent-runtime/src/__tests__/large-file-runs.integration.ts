@@ -180,7 +180,13 @@ async function memory(isShared = false): Promise<{ program: number; readers: num
     const together = isShared && isOurs ? await Bun.file(`/proc/${pid}/smaps_rollup`).text().catch(() => '') : status
     return { mb: Number(/^(?:VmRSS|Pss):\s+(\d+) kB$/m.exec(together)?.[1] ?? 0) / 1024, parent }
   }
-  const all = await Promise.all((await readdir('/proc')).filter((name) => /^\d+$/.test(name)).map(of))
+  // a child that has only begun still is the program itself, with all of its memory, until it becomes another one
+  const commandOf = (pid: number | string) => Bun.file(`/proc/${pid}/cmdline`).text().catch(() => '')
+  const itself = await commandOf(own.child.pid)
+  const all = await Promise.all((await readdir('/proc')).filter((name) => /^\d+$/.test(name)).map(async (pid) => {
+    const one = await of(pid)
+    return one.parent === own.child.pid && (await commandOf(pid)) === itself ? { ...one, parent: 0 } : one
+  }))
   return { program: (await of(own.child.pid)).mb, readers: all.filter(({ parent }) => parent === own.child.pid).map(({ mb }) => mb) }
 }
 /** Looks at the memory while this works. */

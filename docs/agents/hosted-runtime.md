@@ -58,6 +58,9 @@ administrator, gets no role, and nobody gets an email. Tick it only for a servic
 Write the groups of the new service into the [settings](#settings) before you change it, beside those of before. Who is not found again, and what else knows your sign-in service, stands in [change-sign-in.md](change-sign-in.md). Another application in the same Microsoft Entra, or the same
 service with another client, asks nothing and changes nobody, when it gives people the same numbers.
 
+**When everybody gets another email address too,** change the addresses first, at the service of before, and let everybody sign in once. The Runtime then has the new ones, and finds its people by them when the other service comes. On the same day
+nobody would be found. Without another service there is nothing to do: whoever signs in has their new address here, and stays who they are. Write it into the [settings](#settings) where they name somebody by the one of before.
+
 ## Addresses
 
 **Coming in.** The Runtime has an address of ours, such as `https://<20 letters and digits>.eu.hosted.example.com`. You can give it a name of your own:

@@ -376,8 +376,8 @@ test('1,000 tables, several at once, a narrow window and the keyboard alone', as
   await whose(page).locator('[data-rows-is]').selectOption('field')
   await whose(page).locator('[data-rows-field]').focus()
   await page.keyboard.type('region')
-  // in Safari the first Enter takes the name that the field proposes, and the next one sends
-  if (browserName === 'webkit') await page.keyboard.press('Enter')
+  // in Safari the first Enter takes the name that the field proposes. The engine of these tests shows no proposals and keeps every Enter there, so the button is next
+  if (browserName === 'webkit') await whose(page).locator('[data-take-over]').focus()
   await page.keyboard.press('Enter')
   await expect(whose(page)).toHaveCount(0)
   await page.locator('[data-save-rows]').focus()

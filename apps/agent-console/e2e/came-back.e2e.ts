@@ -4,7 +4,7 @@ import { expect, test, type Bench } from './support/bench.ts'
 import { BUTTONS } from './support/buttons.ts'
 
 const main = (page: Page) => page.getByRole('main')
-async function open(bench: Bench, context: BrowserContext, path: string, roles: string[], area = 'vista'): Promise<Page> {
+async function open(bench: Bench, context: BrowserContext, path: string, roles: string[], area = 'turret'): Promise<Page> {
   await bench.signInAs(context, 'Olga', { [area]: roles })
   const page = await context.newPage()
   await page.goto(`${bench.address}/areas/${area}${path}`)
@@ -12,11 +12,11 @@ async function open(bench: Bench, context: BrowserContext, path: string, roles: 
 }
 
 test('the runs of a case stay open, also after a reload, and only there', async ({ bench, context }) => {
-  const { releaseId } = await bench.tell('bookings', { area: 'vista', looks: true, pays: true })
-  await bench.tell('runsToFind', { area: 'vista', count: 40, release: releaseId })
+  const { releaseId } = await bench.tell('bookings', { area: 'turret', looks: true, pays: true })
+  await bench.tell('runsToFind', { area: 'turret', count: 40, release: releaseId })
   const events = [{ type: 'run.finished', v: 1, result: 'done', output: null, problem: null, costUsd: '0.01' }]
   const word = `TWICE-${Date.now()}`
-  for (let run = 0; run < 2; run++) await bench.tell('run', { area: 'vista', caseKey: word, events })
+  for (let run = 0; run < 2; run++) await bench.tell('run', { area: 'turret', caseKey: word, events })
   const page = await open(bench, context, '/runs?rows=case', ['operator'])
   const fold = main(page).getByRole('row').filter({ hasText: word }).first().getByRole('button', { name: /2 runs/ })
   await fold.press('Enter')
@@ -40,7 +40,7 @@ test('the runs of a case stay open, also after a reload, and only there', async 
   await expect(byTalk).toBeFocused()
   // whoever comes by a link finds the page as it begins
   await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Overview', exact: true }).click()
-  await page.goto(`${bench.address}/areas/vista/runs?rows=case`)
+  await page.goto(`${bench.address}/areas/turret/runs?rows=case`)
   await expect(fold).toHaveAttribute('aria-expanded', 'false')
 })
 
@@ -92,8 +92,8 @@ test('what somebody looks for in a list stays when they come back to it, also fr
 })
 
 test('the runs that somebody chose to compare are still chosen after a look at the two', async ({ bench, context }) => {
-  const { releaseId } = await bench.tell('bookings', { area: 'vista', looks: true, pays: true })
-  await bench.tell('runsToFind', { area: 'vista', count: 5, release: releaseId })
+  const { releaseId } = await bench.tell('bookings', { area: 'turret', looks: true, pays: true })
+  await bench.tell('runsToFind', { area: 'turret', count: 40, release: releaseId })
   const page = await open(bench, context, '/runs', ['operator'])
   const ticks = main(page).getByRole('checkbox', { name: / to compare it$/ })
   await ticks.nth(0).check()

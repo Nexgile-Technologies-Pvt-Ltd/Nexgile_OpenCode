@@ -229,7 +229,7 @@ describe('where there is no value, it says why, and the other side still has its
 describe('the question itself, for whoever asks without this page', () => {
   const reader = (who: { userId: string } = m.admin, manages = true) => ({ orgId: m.x.A, userId: who.userId, manages })
   const asks = (statement: string, { id = m.db.id as string, signal = new AbortController().signal, isLate = false } = {}) =>
-    askNumber(m.env, reader(), { connection: { id, system: 'postgresql', name: 'CRM' }, statement, read: () => null }, { title: 'Made up', signal, isLate: () => isLate })
+    askNumber(m.env, reader(), { connection: { id, system: 'postgresql', name: 'CRM', settings: {} }, statement, read: () => null }, { title: 'Made up', signal, isLate: () => isLate })
       .catch((error: unknown) => (error instanceof NoNumber ? error.why : String(error)))
 
   test('each reason of a source has its own word', async () => {
@@ -306,5 +306,21 @@ describe('whose rights count', () => {
     const text = JSON.stringify(everywhere)
     expect(text).toContain('sales')
     for (const value of ['523.523', '123.123', '760000.76', '403.403']) expect([value, text.includes(value)]).toEqual([value, false])
+  })
+})
+
+describe('a connection that names its clock', () => {
+  test('a time that the source keeps without a zone is read by the clock that the connection names', async () => {
+    const { fields } = (await m.entry('object/invoice')).content as { fields: Record<string, object> }
+    await m.change('object/invoice', { fields: { ...fields, paid_then: { type: 'string', format: 'date-time', description: 'By the clock on the wall.', agents_may: ['show'] } } })
+    await m.approve('object/invoice')
+    const revision = await m.change('number/turnover', { day: 'paid_then', where: undefined })
+    const after = async () => (await m.short({ id: 'turnover', before: { at: then }, after: { revision } })).map((period) => period.split(' -> ')[1])
+    // taken as UTC, the last hour of a month in Berlin is in the next one
+    expect(await after()).toEqual(['123.123', '8060000.14'])
+    const { settings } = await m.x.get(m.db.id)
+    const { sign_in: _, ...place } = settings as Record<string, string | number>
+    await m.x.change(m.db.id, { place: { way: 'password', settings: { ...place, time_zone: 'Europe/Berlin' }, relaySystemId: null } })
+    expect(await after()).toEqual(['523.523', '760000.76'])
   })
 })

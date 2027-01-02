@@ -43,10 +43,10 @@ export async function valuesWorld({ withinMs }: { withinMs?: number } = {}) {
     }), openShop(),
   ])
   await shop.admin.query(`
-    create table sales.invoices (no int primary key, amount numeric(20, 4), state text, paid_at timestamptz, paid_on date, country text, secret_margin numeric);
+    create table sales.invoices (no int primary key, amount numeric(20, 4), state text, paid_at timestamptz, paid_on date, country text, secret_margin numeric, paid_then timestamp);
     grant select on sales.invoices to ${shop.reader}`)
   for (const [index, { amount, state, paidAt, country }] of INVOICES.entries()) {
-    await shop.admin.query(`insert into sales.invoices values ($1, $2, $3, $4, ($4::timestamptz at time zone 'Europe/Berlin')::date, $5, 1)`, [index + 1, amount, state, paidAt, country])
+    await shop.admin.query(`insert into sales.invoices values ($1, $2, $3, $4, ($4::timestamptz at time zone 'Europe/Berlin')::date, $5, 1, $4::timestamptz at time zone 'Europe/Berlin')`, [index + 1, amount, state, paidAt, country])
   }
   const db = await x.connected(shop.body({ name: 'CRM' }))
   const sql = x.w.t.admin

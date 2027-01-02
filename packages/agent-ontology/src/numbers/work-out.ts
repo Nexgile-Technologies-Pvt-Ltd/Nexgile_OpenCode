@@ -198,8 +198,10 @@ async function currenciesOf(part: NumberPart, question: Omit<PartQuestion, 'call
 
 /** A system that fills a code up with blanks means the same code. */
 const code = (text: string | null | undefined): string | null => (text ?? '').trim() || null
-const lastDayOf = (month: string): string => writeDay(parseDay(Number(month.slice(5)) === 12 ? `${String(Number(month.slice(0, 4)) + 1).padStart(4, '0')}-01-01` : `${month.slice(0, 5)}${String(Number(month.slice(5)) + 1).padStart(2, '0')}-01`)! - 1)
-const yearBefore = (month: string): string => `${String(Number(month.slice(0, 4)) - 1).padStart(4, '0')}${month.slice(4)}-01`
+/** December ends its year: the day after 9999-12-31, which many systems write for "without an end", cannot be written. */
+const lastDayOf = (month: string): string => (month.endsWith('-12') ? `${month}-31` : writeDay(parseDay(`${month.slice(0, 5)}${String(Number(month.slice(5)) + 1).padStart(2, '0')}-01`)! - 1))
+/** Nothing when that is before the first year: some systems write 0001-01-01 for "no day". */
+const yearBefore = (month: string): string | null => (month < '0002' ? null : `${String(Number(month.slice(0, 4)) - 1).padStart(4, '0')}${month.slice(4)}-01`)
 
 async function inOneCurrency(
   part: NumberPart, question: Omit<PartQuestion, 'calls'>, { calls, isChanged, range }: { calls: readonly PartCall[]; isChanged: readonly boolean[]; range: readonly InRange[] },

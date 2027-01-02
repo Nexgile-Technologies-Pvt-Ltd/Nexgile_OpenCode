@@ -32,6 +32,19 @@ reached (`database_unavailable`), when its address leads to a pooler (`database_
 of its release is not applied (`migrations_missing`, "run bun run db:migrate"). In `staging` and `production` it first checks that `DATABASE_URL`'s role is not a superuser, has no
 `BYPASSRLS` and owns no table (`database_role_unsafe`).
 
+A wrong address of the database is told with its setting, the machine, the login and what to do, never with the password:
+
+| `event` | What is wrong |
+|---|---|
+| `database_unavailable` | Nobody knows the name of the machine, nobody listens there, it does not answer, or what answers is no PostgreSQL |
+| `database_login_refused` | The password, a login that is not there, or a server that does not let this machine in |
+| `database_missing` | There is no database of this name |
+| `database_without_tls`, `database_certificate_refused` | The server speaks no TLS, its certificate is for another name, or nobody here trusts it |
+| `database_login_unfit` | The login has not the rights of `nexgile_app` (`DATABASE_URL`) or `nexgile_system` (`DATABASE_SYSTEM_URL`), or the two are exchanged: with the rights of `nexgile_system` the requests of one organisation would read the rows of all |
+| `database_addresses_apart` | The two addresses lead to two databases |
+
+A port that another program has, and an address that the machine has not, are told with `listener_unusable`.
+
 Always start the service from `apps/platform-api` (the scripts above do). Bun reads `bunfig.toml` only from the
 current folder, and the repository root's `bunfig.toml` preloads the desktop app's AI fetch interceptor
 (`packages/shared/src/unified-network-interceptor.ts`), which must never run in the control plane. Started from the
@@ -69,7 +82,16 @@ never lands in a layer: `--build-arg HTTPS_PROXY=… --secret id=extra_ca,src=<c
 
 Every variable is read once at startup by `src/config.ts`. Problems are collected and reported together in one
 `fatal` line (`event: config_invalid`), and the process exits 1. An empty value counts as unset. Any variable that
-starts with `PLATFORM_` and is not in this table stops startup naming it, so a typo never runs with a default.
+starts with `PLATFORM_` and is not in this table stops startup naming it, so a typo never runs with a default. Any
+other name stops it when it is nearly one of this table and the right one is not set (`DATABSE_URL`): the line then
+asks for the right one.
+
+What is written wrongly around a value is told for every setting, without a part of the value
+(`src/config-slips.ts`): quotation marks around it, a placeholder that nothing has filled in (`${NAME}`, `$(NAME)`,
+`{{ … }}`, `<your key>`, `changeme`), a remark behind a `#`, the name of the setting itself, a sign that nobody sees, and
+a name of a machine with a sign that no name has (`https://app.example.com;`). One line break at the end of a secret is
+taken away, as from the file of a secret; another space around a secret is told. The spaces around every other value
+are taken away.
 
 | Variable | Default | Rules |
 |---|---|---|
@@ -574,6 +596,21 @@ route needs an entry in `test/isolation-fixtures.ts` (a `setup` that makes the r
 `{ exempt: '<reason>' }` for a route without organisation data), added in the same commit as the route; the suite
 names any route without one, and the type `Record<RouteId, IsolationFixture>` makes it a compile error.
 [Writing a fixture](organisations-and-roles.md#the-tenant-isolation-suite-and-writing-a-fixture).
+
+### What a form takes is kept, and read again
+
+The browser checks each answer against the schema of its route, and a page whose answer does not fit breaks for everybody, until somebody changes
+the row by hand. And what a schema lets through and the database or another part refuses is an "internal error" for whoever sent it. So:
+
+- **A limit is the same in all its places**: the schema of the request, the check of the table, and the answer. Where the database counts bytes,
+  it has room for three times as many as the form takes signs, because a Chinese or Hindi letter has three.
+- **A rule of a service that we write to is in the schema too**, such as the 64 signs before the @ of an email address (`Email`).
+- **A list in an answer has no smaller limit than what may be written**, counted over everybody who may add to it, or it comes in pages.
+
+`test/largest-values.integration.ts` calls each route of Studio that writes with the largest request that its schema takes
+(`test/helpers/largest.ts`), from the fixtures of the isolation suite, and then reads everything that shows the thing. A new route is in it by
+itself. Another part of the service is asked by hand: `LARGEST_OF='^specs\.' bun run test:platform largest-values`. Where a fixture writes a row
+that no program writes, the answer does not fit either: repair the fixture.
 
 ### Idempotency-Key
 

@@ -42,8 +42,9 @@ export function RuleCard({ orgId, mayManage }: { orgId: string; mayManage: boole
   }
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-sunken p-4 text-label-sm" data-budget-rule={rule.on ? 'on' : 'off'}>
-      <div className="flex items-center justify-between gap-3">
-        <h3 id={id} className="min-w-0 font-semibold">{t('web.budgets.rule.title', { amount: budgetAmount(rule.amountUsd, locale) })}</h3>
+      {/* with very large letters the buttons get a line of their own, or a few pixels are left for the words */}
+      <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        <h3 id={id} className="min-w-0 flex-1 basis-40 font-semibold">{t('web.budgets.rule.title', { amount: budgetAmount(rule.amountUsd, locale) })}</h3>
         <span className="flex shrink-0 items-center gap-1">
           {mayManage && <IconButton label={t('web.budgets.rule.change')} onClick={() => setOpen(true)} data-budget-rule-change=""><Pencil aria-hidden="true" className="size-4" /></IconButton>}
           {mayManage ? <SettingsSwitch checked={isOn} disabled={pressed !== null} onChange={event => void press(event.target.checked)} aria-labelledby={id} aria-describedby={`${id}-hint`} /> : <span className="text-secondary">{t(rule.on ? 'web.budgets.rule.on' : 'web.budgets.rule.off')}</span>}

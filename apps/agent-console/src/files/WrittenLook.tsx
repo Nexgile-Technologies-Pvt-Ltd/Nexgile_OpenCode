@@ -5,7 +5,7 @@
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
 import { type ReactNode, useEffect, useState } from 'react'
 import { addressOf, type Answer } from '../api/client.ts'
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
 import { useTimes } from '../runs/pages/useTimes.ts'
 import { useAnswer, useConsole, useTexts } from '../state/console.tsx'
 import { Button, ButtonLink } from '../ui/Button.tsx'

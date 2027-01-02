@@ -1,5 +1,5 @@
 /** Who runs these pages, and what happens with what somebody writes there: in the words of the area, or what its settings mean. */
-import { roleName } from '../../inbox/words.ts'
+import { roleName } from '../../ui/role-name.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { textsOf } from '../../i18n/all.ts'
-import { fromWhom } from '../../inbox/words.ts'
+import { fromWhom } from '../../inbox/file-words.ts'
 import { changedInLines } from '../compared.ts'
 import { aboutWritten } from '../written.ts'
 

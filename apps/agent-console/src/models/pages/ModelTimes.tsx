@@ -54,10 +54,10 @@ export function ModelTimes({ area }: { area: string }) {
     </>
   )
   /** The same in four lines, where the card has no room for ten numbers beside each other. */
-  const lines = (one: TimesOfModel, indent = 'ps-4') => (
+  const lines = (one: TimesOfModel, indent = 'ps-4 @max-2xs:ps-2') => (
     <>
       {GROUPS.map((group) => (
-        <tr key={group} className="align-baseline [&>td]:px-1 [&>td]:py-1 [&>td:last-child]:pe-4">
+        <tr key={group} className="align-baseline [&>td]:px-1 [&>td]:py-1 [&>td:last-child]:pe-4 @max-2xs:[&>td:last-child]:pe-2">
           <th scope="row" className={`border-0 py-1 pe-1 text-start font-normal text-secondary break-words ${indent}`}>{t(`times.models.${group}`)}</th>
           {three(one, group)}
         </tr>

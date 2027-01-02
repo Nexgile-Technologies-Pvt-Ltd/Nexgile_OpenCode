@@ -324,12 +324,17 @@ describe('what code takes of the answer', () => {
     }
     expect(said(`${AT_MOST} The day on which we count is the first of these 90 days.`, 'days_between(held_on, today()) < 90')).toBe('90 days')
   })
-  test('over a table that is no thing of its own it goes over the thing to which its rows lead, and without one it counts from today', () => {
+  test('over a table that is no thing of its own it goes over the thing to which its rows lead, or its rows become one, and without any it counts from today', () => {
     const paid = { title: 'Bills paid lately', over: 'bill', formula: 'count()', where: 'days_between(paid_on, today()) < 90', sentences: ['s2'] }
     const lately = { ...given, sentences: [{ id: 's2', word: 'Bills paid lately', text: 'A bill was paid lately when that is less than 90 days ago.', paper: 'handbook.md', dated: null }] }
     expect(one(paid, { given: lately }).said).toEqual({ thing: 'lesson', formula: 'count_different(bill.no)', day: 'bill.paid_on', looks_back: '90 days' })
     expect(one({ ...paid, where: '', day: 'paid_on' }, { given: lately }).said).toEqual({ object: 'bill', formula: 'count()', day: 'paid_on' })
-    expect(one(paid, { given: { ...lately, map: { ...map, things: {} } } }).said).toEqual({ object: 'bill', formula: 'count()', where: 'days_between(paid_on, today()) < 90' })
+    const bare = { ...map, things: {} }
+    expect(one(paid, { given: { ...lately, map: bare, ownThing: (object) => thingOfRows(object, bare) } })).toMatchObject({ said: { thing: 'bill-as-one', formula: 'count()', day: 'paid_on', looks_back: '90 days' }, thing: { in: { school: { object: 'bill', key: 'no' } } } })
+    expect(one(paid, { given: { ...lately, map: bare } }).said).toEqual({ object: 'bill', formula: 'count()', where: 'days_between(paid_on, today()) < 90' })
+    // one that looks back from today alone with it too, such as what is overdue, needs none
+    const overdue = { ...paid, where: 'days_between(paid_on, today()) < 90 and sent_on < today()' }
+    expect(one(overdue, { given: { ...lately, map: bare, ownThing: (object) => thingOfRows(object, bare) } })).toMatchObject({ said: { object: 'bill' }, thing: null })
   })
   test('a limit that a person chooses becomes the days that it looks back', () => {
     const asked = one({ title: 'Busy pupils', formula: 'count_different(pupil.pupil_no)', where: 'days_between(held_on, today()) < {limit}', asks: { question: 'Within how many days is a pupil busy?', choices: [30, 60] } })

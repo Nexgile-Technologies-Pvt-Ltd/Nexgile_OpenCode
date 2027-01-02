@@ -308,15 +308,15 @@ class Reader {
     // and only over a thing somebody with two numbers is one
     const moved = [...everyPart(parsed(formula))].flatMap((part) => { const at = part.kind === 'call' && part.name === 'count_different' ? this.fieldAt(alone, columnIn(part.args[0]!) ?? '') : null; return at ? this.movedPart(at) ?? [] : [] })[0]
     const far = ({ thing: one, length }: (typeof ways)[number]): number => length + (moved === undefined || Object.values(one.in).includes(moved) ? 0 : 100)
-    if (isAlone && isOwn(where, false)) return [...(looksBack || moved ? ways.toSorted((one, other) => far(one) - far(other)).slice(0, MOST_HOMES).map((way): HomeOfOne => ({ ...alone, thing: way.thing })) : []), alone]
+    const ofItself = (): HomeOfOne[] => { const mine = this.given.ownThing?.(object) ?? null; return mine ? [{ thing: mine, object, where, leftOut: [], isNew: true }] : [] }
+    if (isAlone && isOwn(where, false)) return [...(looksBack || moved ? ways.toSorted((one, other) => far(one) - far(other)).slice(0, MOST_HOMES).map((way): HomeOfOne => ({ ...alone, thing: way.thing })) : []), ...(looksBack ? ofItself() : []), alone]
     const all = isAlone ? conditionsIn(where) : null
     // the thing that the number names itself comes first: the order of its lines, and not their product
     const named = new Set([formula, where, day].flatMap((text, at) => (namesInText(text, { over: 'thing', isFormula: at === 0 }) ?? []).flatMap(({ name }) => this.names.thing(name.slice(0, Math.max(0, name.indexOf('.'))))?.id ?? [])))
     const rankOf = ({ thing: one, length }: (typeof ways)[number]): number => length + (named.has(one.id) ? 0 : 100)
-    const mine = this.given.ownThing?.(object) ?? null
     return [
       ...ways.toSorted((one, other) => rankOf(one) - rankOf(other)).slice(0, MOST_HOMES).map((way): HomeOfOne => ({ thing: way.thing, object, where, leftOut: [] })),
-      ...(mine ? [{ thing: mine, object, where, leftOut: [], isNew: true as const }] : []),
+      ...ofItself(),
       // how much of a plan was reached goes over no row of its own, and a plan leads nowhere: it stands where one of its two numbers stands
       ...(where === '' && isOfOthers(formula) ? [...new Set(numbersIn({ formula }).flatMap((id) => this.taken.get(id)?.said.thing ?? []))].map((id): HomeOfOne => ({ thing: map.things[id]!, object: map.objects[map.things[id]!.in[leadingPart(map.things[id]!)]!.object]!, where, leftOut: [] })) : []),
       ...(all?.every((one) => isOwn(one, false) || this.isMark(one)) ? [{ ...alone, where: all.filter((one) => isOwn(one, false)).join(' and '), leftOut: all.filter((one) => !isOwn(one, false)) }] : []),

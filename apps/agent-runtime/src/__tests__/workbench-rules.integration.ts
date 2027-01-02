@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { answerTimes, USUAL_WEEK } from '@nexgile/agent-spec/work-times'
 import { dataTeam, filesOfDelivery, isCounter, zipOf } from '../../../../infra/dev/made-up-data-clerk.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -268,8 +269,11 @@ describe.skipIf(!hasOwnBenches)('the rules of a workbench', () => {
     test('a yes is for one run: the next one asks again', async () => {
       const ask = uses('ask_for_package', { from: 'pypi', name: 'tabulate', why: 'I want it.' })
       for (let times = 0; times < 2; times++) {
-        const run = await begin([], ask, ask)
+        const run = await begin([['deadline: 4h, stand_in', 'deadline: 4h, clock: working_hours, stand_in']], ask, ask)
         const { id } = await runs.approval(run, who.dora)
+        // only the hours in which people work count for the answer
+        const [row] = (await t.owner`select clock, asked_at as "askedAt", due_at as "dueAt" from approvals where id = ${id}`) as [{ clock: string; askedAt: Date; dueAt: Date }]
+        expect([row.clock, Math.round(answerTimes('working_hours', { week: USUAL_WEEK, timeZone: 'UTC' }).between(row.askedAt, row.dueAt) / 60_000)]).toEqual(['working_hours', 240])
         expect(await runs.decide(id, who.dora, 'yes')).toMatchObject({ outcome: 'taken' })
         expect((await runs.ended(run)).state).toBe('done')
         // the second time in the same run, nobody is asked

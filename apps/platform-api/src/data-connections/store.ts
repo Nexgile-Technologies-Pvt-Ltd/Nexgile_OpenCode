@@ -203,6 +203,8 @@ export interface ChangedConnection extends Pick<ConnectionRow, 'name' | 'about' 
   confirmedBy: string | null
   /** Another place or another secret: what was found out about the one before is gone. */
   place: { way: DataWay; settings: DataSettings; account: string | null; relay: { systemId: string; digest: string } | null; secret: Uint8Array | null | undefined; isMoved: boolean } | null
+  /** The settings with another time zone for times that are kept without one. It is the same database with the same account, so everything that is known of it stays. */
+  clock: DataSettings | null
   at: Date
 }
 /** The caller has locked the row and compared its version. */
@@ -214,7 +216,8 @@ export async function updateConnection(tx: OrgTx, id: string, row: ChangedConnec
       at_once = ${row.budget.atOnce}, hour_minutes = ${row.budget.hourMinutes}, people_only = ${row.budget.peopleOnly === null ? null : json(row.budget.peopleOnly)}::text::jsonb,
       max_calls = ${row.calls?.question ?? null}, day_calls = ${row.calls?.day ?? null}${row.confirmedBy === null ? tx.fragment`` : tx.fragment`, reading_confirmed_by = ${row.confirmedBy}, reading_confirmed_at = ${row.at}`}
     where org_id = ${tx.orgId} and id = ${id}`
-  const { place } = row
+  const { place, clock } = row
+  if (!place && clock) await tx.named('data.update_clock')`update data_connections set settings = ${json(clock)}::text::jsonb, place_version = place_version + 1 where org_id = ${tx.orgId} and id = ${id}`
   if (!place) return
   await tx.named('data.update_place')`
     update data_connections set way = ${place.way}, settings = ${json(place.settings)}::text::jsonb, account = ${place.account}, relay_system_id = ${place.relay?.systemId ?? null}, relay_digest = ${place.relay?.digest ?? null},

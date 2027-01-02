@@ -317,6 +317,7 @@ export class SessionManager implements ISessionManager {
   ownSignInsHost: OwnSignInsHost | null = null
   private stopOwnSignIns: (() => void) | null = null
   readonly noticeTakers = new Set<ownSignIns.NoticeTaker>()
+  readonly noticePlaces = new Set<ownSignIns.NoticePlaces>()
   /** Where the wikis of a Cowork workspace's repositories come from (WIS-3): the cloud runner sets it. */
   repositoryWikiHost: RepositoryWikiHost | null = null
   /** Where the databases of the organisation are asked (WIS-4): the cloud runner sets it. */
@@ -582,9 +583,13 @@ export class SessionManager implements ISessionManager {
   }
 
   /** Whoever takes up the work of a chat that waited, in place of the chat itself. */
-  onNotice(taker: ownSignIns.NoticeTaker): () => void {
+  onNotice(taker: ownSignIns.NoticeTaker, places?: ownSignIns.NoticePlaces): () => void {
     this.noticeTakers.add(taker)
-    return () => this.noticeTakers.delete(taker)
+    if (places) this.noticePlaces.add(places)
+    return () => {
+      this.noticeTakers.delete(taker)
+      if (places) this.noticePlaces.delete(places)
+    }
   }
 
   answerSourceSignIn(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard> {

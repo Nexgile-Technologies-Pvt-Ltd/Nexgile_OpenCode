@@ -20,14 +20,18 @@ const leads = (from: Table, to: readonly Table[]): boolean => to.every((one) => 
 const ZONES: Readonly<Partial<Record<Table, string>>> = { account: 'Europe/Berlin', contact: 'Europe/Berlin', client: 'America/New_York', ticket: 'America/New_York' }
 const KEYS: Readonly<Record<Table, readonly string[]>> = { account: ['id'], contact: ['id'], debtor: ['kunnr'], invoice: ['company', 'no'], invoice_line: ['company', 'no', 'pos'], client: ['id'], ticket: ['id'] }
 
-type Kind = 'text' | 'whole' | 'number' | 'day' | 'time' | 'flag'
+type Kind = 'text' | 'whole' | 'number' | 'day' | 'time' | 'flag' | 'money'
 export interface Field { table: Table; name: string; kind: Kind }
 /** Two parts that have a field of one name say the same thing, and then one of them counts. These numbers leave such fields out, and those by which the tables are brought together. */
 const FIELDS: readonly Field[] = ([
   ['account', { region: 'text', rating: 'whole', goal: 'number', is_active: 'flag', since: 'day', changed: 'time' }], ['contact', { surname: 'text', age: 'whole' }], ['debtor', { country: 'text', credit: 'number' }],
-  ['invoice', { booked: 'day', posted: 'time', amount: 'number', state: 'text', is_paid: 'flag' }], ['invoice_line', { material: 'text', qty: 'whole', value: 'number' }], ['client', { language: 'text', score: 'number' }],
+  ['invoice', { booked: 'day', posted: 'time', amount: 'number', state: 'text', is_paid: 'flag', currency: 'text' }], ['invoice_line', { material: 'text', qty: 'whole', value: 'number' }], ['client', { language: 'text', score: 'number' }],
   ['ticket', { opened: 'time', state: 'text', severity: 'whole', minutes: 'number' }],
 ] as const).flatMap(([table, all]) => Object.entries(all).map(([name, kind]): Field => ({ table, name, kind })))
+
+/** Amounts in the currency of their invoice. A line of an invoice has none of its own. */
+const CURRENCY: Field = { table: 'invoice', name: 'currency', kind: 'text' }
+const MONEY: readonly Field[] = [{ table: 'invoice', name: 'net', kind: 'money' }, { table: 'invoice_line', name: 'price', kind: 'money' }]
 
 // what somebody writes
 
@@ -37,7 +41,7 @@ type Condition =
 interface Value { fields: Field[]; written: string; of(values: readonly number[]): number }
 interface Call { name: 'count' | 'sum' | 'average' | 'min' | 'max' | 'count_different'; value: Value | null; only: Condition | null }
 type Formula = { is: 'call'; call: Call } | { is: 'number'; id: string } | { is: 'whole'; value: number } | { is: '+' | '-' | '*' | '/'; left: Formula; right: Formula }
-export interface Written { id: string; over: 'customer' | 'sale' | 'complaint' | Table; formula: Formula; where: Condition | null; day: Field | null; back: number | null }
+export interface Written { id: string; over: 'customer' | 'sale' | 'complaint' | Table; formula: Formula; where: Condition | null; day: Field | null; back: number | null; isMoney?: true; rates?: { day: Field | null } }
 type Numbers = ReadonlyMap<string, Written>
 const THINGS = ['customer', 'sale', 'complaint'] as const
 const isThing = (over: string): over is (typeof THINGS)[number] => (THINGS as readonly string[]).includes(over)
@@ -75,7 +79,7 @@ function formulaText(over: Written['over'], one: Formula): string {
 // what is made by chance
 
 const DAYS = ['2026-01-01', '2026-03-29', '2026-07-01', '2026-12-31', '2027-01-01']
-const WORDS: Readonly<Record<string, readonly string[]>> = { region: ['North', 'West', 'west', '100%'], country: ['DE', 'de', 'AT'], state: ['open', 'Open', 'closed', 'waiting'], material: ['Lamp', 'lamp', 'Ärmel'], language: ['de', 'en'], surname: ['Kern', 'kern', 'Li', "O'Neil"] }
+const WORDS: Readonly<Record<string, readonly string[]>> = { region: ['North', 'West', 'west', '100%'], country: ['DE', 'de', 'AT'], state: ['open', 'Open', 'closed', 'waiting'], material: ['Lamp', 'lamp', 'Ärmel'], language: ['de', 'en'], surname: ['Kern', 'kern', 'Li', "O'Neil"], currency: ['EUR', 'USD', 'JPY'] }
 
 function conditionBy(roll: Dice, fields: readonly Field[], deep = 0): Condition {
   const { one, chance, below } = roll
@@ -123,7 +127,7 @@ export function numberBy(roll: Dice, id: string, before: readonly Written[]): Wr
     const [a, b] = [one(numbers), one(numbers)]
     return { name: kind, value: chance(0.25) ? { fields: [a, b], written: '#0 * 2 - #1', of: ([x, y]) => x! * 2 - y! } : { fields: [a], written: '#0', of: ([x]) => x! }, only }
   }
-  const others = isThing(over) ? before.filter(() => chance(0.3)) : []
+  const others = isThing(over) ? before.filter(({ isMoney }) => !isMoney && chance(0.3)) : []
   const termBy = (): Formula => (others.length > 0 && chance(0.6) ? { is: 'number', id: one(others).id } : { is: 'call', call: callBy() })
   const formula = ((): Formula => {
     const first = termBy()
@@ -137,29 +141,65 @@ export function numberBy(roll: Dice, id: string, before: readonly Written[]): Wr
   return { id, over, formula, where: chance(0.5) ? conditionBy(roll, chance(0.7) && own.length > 0 ? own : near) : null, day, back: isThing(over) && day !== null && chance(0.2) ? one([7, 30, 90, 200]) : null }
 }
 
+/** Amounts of several currencies, each with the rate of its day. */
+export function moneyBy(roll: Dice, id: string, before: readonly Written[]): Written {
+  const { one, chance } = roll
+  const others = before.filter(({ isMoney }) => isMoney)
+  if (others.length > 0 && chance(0.3)) {
+    const [left, right] = [one(others), one(others)].map((other): Formula => ({ is: 'number', id: other.id })) as [Formula, Formula]
+    return { id, over: one(['customer', 'sale'] as const), isMoney: true, formula: chance(0.5) ? left : { is: '-', left, right }, where: chance(0.7) ? conditionBy(roll, FIELDS.filter(({ table }) => isPart(table))) : null, day: null, back: null }
+  }
+  const over = one(['customer', 'sale', 'sale'] as const)
+  const at = one(MONEY)
+  const near = FIELDS.filter(({ table }) => LEADS[at.table].includes(table))
+  const callBy = (): Call => ({ name: one(['sum', 'sum', 'average', 'min', 'max'] as const), value: { fields: [at], written: '#0', of: ([a]) => a! }, only: chance(0.3) ? conditionBy(roll, near, 1) : null })
+  const first: Formula = { is: 'call', call: callBy() }
+  const days = near.filter(({ kind, table }) => kind === 'day' || (kind === 'time' && table === 'invoice'))
+  const day = chance(0.8) ? one(days) : null
+  return {
+    id, over, formula: chance(0.6) ? first : { is: one(['+', '-'] as const), left: first, right: { is: 'call', call: callBy() } }, where: chance(0.5) ? conditionBy(roll, near) : null,
+    day, isMoney: true, back: day !== null && chance(0.15) ? one([7, 30, 90, 200]) : null, rates: { day: day === null || chance(0.3) ? one(days) : null },
+  }
+}
+
 // the map
 
 export function mapWith(numbers: readonly Written[]): MapEntries {
-  const map = structuredClone(THREE_MOVED_MAP) as unknown as { things: Record<string, object>; numbers: Record<string, object> }
+  const map = structuredClone(THREE_MOVED_MAP) as unknown as { objects: Record<string, { fields: object } & Record<string, unknown>>; links: Record<string, object>; things: Record<string, object>; numbers: Record<string, object> }
   const { customer } = map.things as { customer: object }
   const one = (id: string, source: string, part: object) => ({ ...customer, id, title: id, leading: undefined, leads: undefined, in: { [source]: part } })
   map.things.sale = one('sale', 'erp', { object: 'invoice', key: ['company', 'no'] })
   map.things.complaint = one('complaint', 'support', { object: 'ticket', key: 'id' })
   const head = map.numbers.turnover!
-  map.numbers = Object.fromEntries(numbers.map(({ id, over, formula, where, day, back }) => [id, {
+  const money = (holder: string) => ({ type: 'string', format: 'decimal', title: 'amount', nullable: true, currency_field: holder, agents_may: ['show', 'add_up'] })
+  Object.assign(map.objects.invoice!.fields, { net: money('currency'), currency: { type: 'string', title: 'currency', nullable: true, agents_may: ['show', 'group'] } })
+  Object.assign(map.objects.invoice_line!.fields, { price: money('invoice.currency') })
+  // in another source than the amounts
+  map.objects.rate = {
+    ...map.objects.contact!, id: 'rate', title: 'Rate', table: 'rate', key: ['currency', 'since'], rates: { currency: 'currency', since: 'since', rate: 'euros', into: 'EUR' },
+    fields: { currency: { type: 'string', agents_may: ['show'] }, since: { type: 'string', format: 'date', agents_may: ['show'] }, euros: { type: 'string', format: 'decimal', agents_may: ['show'] } },
+  }
+  // a ticket names an invoice, and only an open one is about it
+  Object.assign(map.links['ticket-invoice']!, { when: { field: 'state', equals: 'open' } })
+  map.numbers = Object.fromEntries(numbers.map(({ id, over, formula, where, day, back, isMoney, rates }) => [id, {
     ...head, id, title: id, object: isThing(over) ? undefined : over, ...(isThing(over) && { thing: over }), formula: formulaText(over, formula), where: where ? conditionText(over, where) : undefined,
-    day: day ? nameIn(over, day) : undefined, ...(back !== null && { looks_back: `${back} days` }),
+    day: day ? nameIn(over, day) : undefined, ...(back !== null && { looks_back: `${back} days` }), ...(isMoney && { unit: 'EUR' }), ...(rates && { rates: { object: 'rate', ...(rates.day && { day: nameIn(over, rates.day) }) } }),
   }]))
   return map as unknown as MapEntries
 }
 
 // the rows
 
-const columnsOf = (THREE_MOVED_MAP as unknown as { objects: Record<Table, { fields: object }> }).objects
+const columnsOf = (mapWith([]) as unknown as { objects: Record<Table, { fields: object }> }).objects
 type Line = Readonly<Record<string, Cell>>
 /** A day and a half apart, so that no two of them are the same and some lie in two months. */
 const entered = (at: number): string => new Date(Date.UTC(2025, 0, 1, 12) + at * 36 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ')
 
+/** Rates that hold for as long as there is no other: of months for some companies, and of any day for others. Now and then the first one comes too late for the oldest amounts. */
+function ratesBy({ one, chance, below }: Dice): Row[] {
+  const days = chance(0.5) ? ['2026-01-01', '2026-02-01', '2026-07-01', '2026-12-01', '2027-01-01'] : ['2026-01-01', '2026-03-29', '2026-06-30', '2026-12-31', '2027-01-04']
+  return ['USD', 'JPY', 'CHF'].flatMap((currency) => [...(chance(0.7) ? ['1900-01-01'] : []), ...days.filter(() => chance(0.7))].map((since): Row => [currency, since, currency === 'JPY' ? `0.00${one([55, 61, 7])}` : `0.${80 + below(20)}${below(9) + 1}`]))
+}
 /** Rows in which some customers have an old and a new number, and some accounts are there twice. Each of them leads to a row that has not moved itself, or to nobody. */
 export function rowsBy(seed: number, roll: Dice, size: number): Record<string, Row[]> {
   const { chance, one, below } = roll
@@ -172,8 +212,10 @@ export function rowsBy(seed: number, roll: Dice, size: number): Record<string, R
   }
   const accounts = rows.account!.map((row, at, all) => (at > 0 && chance(0.15) ? [row[0]!, all[below(at)]![1]!, ...row.slice(2)] : row))
   const [debtors, people, clients] = [withNew(rows.debtor!, 0, (plain) => plain.padStart(10, '0')), withNew(accounts, 1, (plain) => `C-${plain}`), withNew(rows.client!, 0, (plain) => plain)]
+  const amount = (): Cell => (chance(0.1) ? null : ((below(200_000) - 20_000) / 100).toFixed(2))
   return {
-    ...rows, debtor: rows.debtor!.map((row, at) => [...row, debtors[at]!]), client: rows.client!.map((row, at) => [...row, clients[at]!]),
+    ...rows, rate: ratesBy(roll), invoice: rows.invoice!.map((row) => [...row, amount(), chance(0.01) ? null : one(['EUR', 'EUR', 'USD', 'USD', 'JPY'])]), invoice_line: rows.invoice_line!.map((row) => [...row, amount()]),
+    debtor: rows.debtor!.map((row, at) => [...row, debtors[at]!]), client: rows.client!.map((row, at) => [...row, clients[at]!]),
     account: accounts.map((row, at) => [...row, people[at]!, chance(0.15) ? null : entered(below(300) * 10 + at % 10)]),
   }
 }
@@ -202,12 +244,14 @@ const tablesOf = (fields: readonly Field[]): Table[] => [...new Set(fields.map((
 const dayBefore = (day: string, count: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - count * 86_400_000).toISOString().slice(0, 10)
 
 /** One sum with everything that holds for it. */
-interface Part { call: Call; base: Table; isOnce: boolean; conditions: Condition[]; day: Field | null; back: number | null }
+interface Part { call: Call; base: Table; isOnce: boolean; conditions: Condition[]; day: Field | null; back: number | null; rateOn: Field | null }
 
 export class ByHand {
   private readonly lines: Record<Table, Line[]>
   private readonly customers = new Map<Table, Map<string, Line>>()
+  private readonly rates: ReadonlyArray<{ currency: string; since: string; euros: number }>
   constructor(private readonly numbers: Numbers, rows: Readonly<Record<string, readonly Row[]>>, private readonly today: string) {
+    this.rates = rows.rate!.map(([currency, since, euros]) => ({ currency: currency!, since: since!, euros: Number(euros) })).toSorted((a, b) => (a.since < b.since ? 1 : -1))
     this.lines = Object.fromEntries(TABLES.map((table) => { const names = Object.keys(columnsOf[table].fields); return [table, rows[table]!.map((row) => Object.fromEntries(names.map((name, at) => [name, row[at] ?? null])))] })) as never
     for (const part of PARTS) {
       const found = new Map<string, Line>()
@@ -241,7 +285,7 @@ export class ByHand {
   private valueOf(base: Table, line: Line, { table, name, kind }: Field): Cell {
     const at = ((): Line | null => {
       if (table === base) return line
-      if (table === 'invoice') return base === 'ticket' ? this.invoiceOf(line, 'company', 'invoice_no') : this.invoiceOf(line, 'company', 'no')
+      if (table === 'invoice') return base === 'ticket' ? (line.state === 'open' ? this.invoiceOf(line, 'company', 'invoice_no') : null) : this.invoiceOf(line, 'company', 'no')
       const customer = this.customerOf(base, line)
       return customer === null ? null : (this.customers.get(table)!.get(customer) ?? null)
     })()
@@ -295,7 +339,7 @@ export class ByHand {
 
   /** The sums of a number, and how they come together. */
   private partsOf(id: string, around: readonly Condition[], parts: Part[]): (values: readonly Counted[]) => Counted {
-    const { over, formula, where, day, back } = this.numbers.get(id)!
+    const { over, formula, where, day, back, rates } = this.numbers.get(id)!
     const conditions = [...around, ...(where ? [where] : [])]
     const made = (one: Formula): ((values: readonly Counted[]) => Counted) => {
       switch (one.is) {
@@ -303,8 +347,9 @@ export class ByHand {
         case 'number': return this.partsOf(one.id, conditions, parts)
         case 'call': {
           const own = this.baseOf(over, one.call, where ? [where] : [], day)
+          if (rates && !leads(own.base, ['invoice', ...tablesOf([rates.day ?? day!])])) return none('the day of the rate is no day of these amounts')
           if (!leads(own.base, tablesOf(around.flatMap(fieldsIn)))) return none('the condition of a number around it does not hold for its rows')
-          const at = parts.push({ call: one.call, ...own, conditions, day, back }) - 1
+          const at = parts.push({ call: one.call, ...own, conditions, day, back, rateOn: rates ? (rates.day ?? day) : null }) - 1
           return (values) => values[at]!
         }
         default: {
@@ -330,7 +375,7 @@ export class ByHand {
     const groups = new Map<string, Counted[]>()
     const empty = (): Counted[] => parts.map(({ call: { name } }) => (name === 'min' || name === 'max' || name === 'average' ? null : 0))
     const end = span && span.from <= this.today && this.today < span.to ? this.today : span?.to
-    for (const [at, { call, base, isOnce, conditions, day, back }] of parts.entries()) {
+    for (const [at, { call, base, isOnce, conditions, day, back, rateOn }] of parts.entries()) {
       // an account without a number is no customer, and its amount is one all the same
       const rows = isOnce ? [...this.customers.get(base)!.values(), ...(call.name === 'count' ? [] : this.lines[base].filter((line) => this.numberOf(base, line) === null))] : this.lines[base]
       const all = new Map<string, string[][]>()
@@ -340,7 +385,7 @@ export class ByHand {
         const on = day && value(day)
         const spans = back === null ? (span ? [{ word: null, ...span }] : null) : (months ? this.monthsOf(span!, end!) : [{ word: null, to: end ?? this.today }]).map(({ word, to }) => ({ word, from: dayBefore(to, back - 1), to }))
         const words = spans === null ? [null] : spans.filter(({ from, to }) => typeof on === 'string' && from <= on && on <= to).map(({ word }) => word)
-        const values = call.value?.fields.map(value) ?? []
+        const values = (call.value?.fields ?? []).map((field) => (words.length > 0 && field.kind === 'money' ? this.inEuros(value(field), value(CURRENCY), value(rateOn!)) : value(field)))
         for (const word of words) {
           const key = JSON.stringify([...by.map(value), ...(months ? [word ?? on?.slice(0, 7) ?? null] : [])])
           const group = all.get(key) ?? []
@@ -352,6 +397,11 @@ export class ByHand {
       for (const [key, found] of all) { const group = groups.get(key) ?? empty(); groups.set(key, group); group[at] = this.worked(call, found) }
     }
     return new Map([...groups].map(([key, values]) => [key, made(values)]))
+  }
+  private inEuros(amount: Cell, currency: Cell, day: Cell): Cell {
+    if (amount === null || currency === 'EUR') return amount
+    const rate = day === null ? undefined : this.rates.find((one) => one.currency === currency && one.since <= day)
+    return rate === undefined ? none('there is no rate for an amount') : String(Number(amount) * rate.euros)
   }
   private monthsOf({ from }: { from: string; to: string }, end: string): { word: string; to: string }[] {
     const all: { word: string; to: string }[] = []

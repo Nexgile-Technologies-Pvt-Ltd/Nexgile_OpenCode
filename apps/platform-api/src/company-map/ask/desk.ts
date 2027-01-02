@@ -268,7 +268,7 @@ export class Desk {
       }
       const rest = tables.filter((table) => !whole.includes(table))
       parts.push([
-        `SOURCE "${oneLine(row.name)}", ${systemOf(row)}: write its own kind of SQL.${row.about ? ` It is about: ${oneLine(row.about)}` : ''}`,
+        `SOURCE "${oneLine(row.name)}", ${systemOf(row)}: write its own kind of SQL.${row.about ? ` It is about: ${oneLine(row.about)}` : ''}${row.settings.time_zone === undefined ? '' : ` Its times that say no time zone are those of a clock in ${oneLine(String(row.settings.time_zone))}.`}`,
         told.length > 0 ? notesText(told, { isBare: true }) : 'Nobody has written a note about it.',
         ...(whole.length > 0 ? [`The columns of ${whole.length === tables.length && !isMore ? 'all its tables' : 'the tables that seem to fit'}:\n${columnsText(database, whole.map(columnsOf), { table: '' }, undefined, true)}`] : []),
         ...(rest.length > 0 || isMore ? [`Other tables, whose columns read_tables shows:\n${tablesText(database, { schemas: [], items: rest.slice(0, MOST_TABLES).map(({ schema, name, kind, about, rows, columns, hidden, state }) => ({ schema, name, kind, about: about?.slice(0, 120) ?? null, rows: rowsOf({ rows, state }), columns: columns.length, hidden: Object.keys(hidden).length })), isMore: isMore || rest.length > MOST_TABLES }, undefined, undefined, true)}`] : []),

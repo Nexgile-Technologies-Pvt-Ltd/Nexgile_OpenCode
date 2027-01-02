@@ -41,7 +41,7 @@ import { useLook } from './use-look.ts'
 import { WhenFields } from './WhenFields.tsx'
 
 /** Loaded for a workflow that has something to choose: most have nothing. */
-const CHOOSE = { path: 'schedules/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseForLater.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.problem', 'starts.form')).ChooseForLater }
+const CHOOSE = { path: 'schedules/choose', load: async () => (await withLateTexts(import('../../choices/pages/ChooseForLater.tsx'), 'choices', 'chosen', 'connect.kind', 'starts.form')).ChooseForLater }
 
 interface Edit {
   draft: ScheduleDraft

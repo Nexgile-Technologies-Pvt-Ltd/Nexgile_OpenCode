@@ -1,6 +1,7 @@
 /** What the names in a formula of a model stand for, and what is known about each column. Every format answers it in its own way. */
 import type { ColumnKind } from '../from-sql/describe.ts'
 import type { Expr } from '@nexgile/agent-spec/expr'
+import type { WrittenDay } from '@nexgile/agent-spec/schema'
 import type { ColumnName } from './tree.ts'
 import type { Unit } from './days.ts'
 import { Untold, type Note } from './why.ts'
@@ -8,6 +9,8 @@ import { Untold, type Note } from './why.ts'
 /** What is known about the columns of the tables. Where no source is connected, the formulas themselves say what a column holds. */
 export interface Columns {
   kindOf(column: ColumnName): ColumnKind | undefined
+  /** Days stand there as digits, though the type of the column is one for numbers or texts. Its kind is then a day. */
+  writtenOf?(column: ColumnName): WrittenDay | undefined
   /** A connected source has the table, so what is said here about its columns is true. */
   isKnown(column: ColumnName): boolean
   /** False only when the source itself says that the column is always filled. */

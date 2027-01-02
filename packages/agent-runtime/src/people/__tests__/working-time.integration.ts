@@ -148,7 +148,7 @@ describe('a question', () => {
 })
 
 describe('people outside', () => {
-  const outside = { from: 'Orders', kinds: [], people: [{ email: 'jo@supplier.test', name: 'Jo', language: 'en' as const, subject: 'A question', text: 'Is it all right?', page: 'Please say why it came back.' }] }
+  const outside = { from: 'Orders', kinds: [], files: [], people: [{ email: 'jo@supplier.test', name: 'Jo', language: 'en' as const, subject: 'A question', text: 'Is it all right?', page: 'Please say why it came back.' }] }
 
   test('are reminded, and their link ends, by the clock of the question', async () => {
     const asked = await o.question({ ...outside, remindMs: DAY, endMs: 2 * DAY }, { people: people('working_days', 4 * DAY, 4 * DAY, { role: 'role:support', standInRole: null }) })

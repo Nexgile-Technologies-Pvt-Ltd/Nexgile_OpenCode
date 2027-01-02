@@ -11,7 +11,7 @@ import { type BaseDocumentRow, type ChangeRow, type FileRow, isWebPage, type Mad
 import { INFORMATION_CLASSES } from '@nexgile/agent-spec/classes'
 import { AGE_DAYS, type AgeSetting, askedAs, valuesOf } from '@nexgile/agent-spec/documents'
 import { KIND_WORDS, typesOfWord, wordOfType } from '@nexgile/agent-spec/file-kinds'
-import { DocumentFieldsSchema, READING_LEVELS, SEARCH_WAYS, type SearchAge, SearchAgeSchema } from '@nexgile/agent-spec/schema'
+import { DocumentFieldsSchema, PACKAGE_LIMITS, READING_LEVELS, SEARCH_WAYS, type SearchAge, SearchAgeSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
@@ -59,11 +59,11 @@ const MOST_ROLES = 50
 
 const roles = z.array(RoleName).max(MOST_ROLES).transform((all) => [...new Set(all)])
 const Agents = z
-  .array(z.string().max(200).regex(/^(\*|[a-z][a-z0-9-]*)$/, `is not the name of a package. "${EVERY_AGENT}" stands for every package`))
+  .array(z.string().max(PACKAGE_LIMITS.id).regex(/^(\*|[a-z][a-z0-9-]*)$/, `is not the name of a package. "${EVERY_AGENT}" stands for every package`))
   .max(200)
   .transform((all) => (all.includes(EVERY_AGENT) ? [EVERY_AGENT] : [...new Set(all)]))
 /** Each by its name: who writes into a base is known, and never "every package". */
-const Writers = z.array(z.string().max(200).regex(/^[a-z][a-z0-9-]*$/, 'is not the name of a package. Each package that may bring documents has to be named')).max(200).transform((all) => [...new Set(all)])
+const Writers = z.array(z.string().max(PACKAGE_LIMITS.id).regex(/^[a-z][a-z0-9-]*$/, 'is not the name of a package. Each package that may bring documents has to be named')).max(200).transform((all) => [...new Set(all)])
 export const BaseId = z.string().max(63).regex(BASE_ID, 'has to be like refund-rules: small letters, digits and "-", with a letter at the beginning')
 const About = z.string().trim().max(2000)
 const once = (all: readonly string[]): string[] => [...new Set(all)]

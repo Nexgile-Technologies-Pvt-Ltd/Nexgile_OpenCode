@@ -3,9 +3,10 @@
  * `tabs.ts`, what the whole page says of the map beside its name in `MapFacts`. Behind the switch `cloud.company_map`.
  */
 import { Bot, Plus } from 'lucide-react'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { memberAllows } from '@nexgile/platform-client'
+import { dataSettingsPath } from '../cloud/data/paths'
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../pages/page-parts'
 import { useKeptPlaces } from '../shell/kept-place'
 import { LoadingScreen } from '../shell/LoadingScreen'
@@ -105,11 +106,13 @@ export default function MapPage({ params }: ShellPageProps) {
   useEffect(() => {
     if (name === '') navigateShell(mapPath(slug, first.id), { replace: true })
   }, [name, slug, first.id])
+  const manages = memberAllows(org, 'data.manage')
+  const databasePath = useMemo(() => (manages ? (connectionId: string) => dataSettingsPath(slug, connectionId) : undefined), [manages, slug])
   if (isExample) return <Suspense fallback={<LoadingScreen />}><ExamplePage key={orgId} rest={rest.join('/')} /></Suspense>
   if (!tab && name !== '') return <NotFoundPage />
   return (
     <>
-      <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} mayAsk={memberAllows(org, 'data.ask')} /></MapSources>
+      <MapSources key={orgId} client={platform} orgId={orgId} mayAsk={memberAllows(org, 'data.ask')} databasePath={databasePath}><MapFrame tab={tab ?? first} rest={rest.join('/')} hrefOf={(to, search) => mapPath(slug, to, search)} mayAsk={memberAllows(org, 'data.ask')} /></MapSources>
       <Suspense fallback={null}><MapTours guide={(tab ?? first).guide} /></Suspense>
     </>
   )

@@ -8,7 +8,7 @@ import { Button } from '../../ui/Button.tsx'
 import { hasOwnValues, type Own } from '../own-values.ts'
 import type { Facts } from '../place.ts'
 
-const FORM = { path: 'ready-code/values', load: async () => (await withLateTexts(import('./ValuesForm.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.field', 'inbox.problem', 'readyCode', 'sending', 'starts.form')).ValuesForm }
+const FORM = { path: 'ready-code/values', load: async () => (await withLateTexts(import('./ValuesForm.tsx'), 'choices', 'chosen', 'connect.kind', 'inbox.field', 'readyCode', 'sending', 'starts.form')).ValuesForm }
 
 export function OwnValues({ own, facts, choices, way }: { own: Own; facts: CodeFacts; choices: Facts['choices']; way: Chosen['way'] }) {
   const { t } = useTexts()

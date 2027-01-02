@@ -182,7 +182,8 @@ describe('secrets from files', () => {
     writeFileSync(path, 'crlf-token\r\n')
     expect(loadConfig({ PLATFORM_METRICS_TOKEN_FILE: path }).metricsToken).toBe('crlf-token')
     writeFileSync(path, 'two-lines\n\n')
-    expect(loadConfig({ PLATFORM_METRICS_TOKEN_FILE: path }).metricsToken).toBe('two-lines\n')
+    // two are more than `echo` writes: nobody can say what was meant, and no header can carry such a token
+    expect(problems({ PLATFORM_METRICS_TOKEN_FILE: path })).toEqual(['PLATFORM_METRICS_TOKEN_FILE: what the file holds begins or ends with a space or a line break'])
   })
 
   test('a file path with spaces and non-ASCII characters works', () => {

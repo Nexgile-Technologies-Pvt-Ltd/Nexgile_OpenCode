@@ -1,7 +1,7 @@
 /** Several connections of an area behind one name of a package (TOL-2, #2151), in the words of the reader. docs/agents/connection-choices.md */
 import { kindName } from '../connections/kind-names.ts'
 import type { Texts } from '../i18n/index.ts'
-import { roleName } from '../inbox/words.ts'
+import { roleName } from '../ui/role-name.ts'
 import type { Tone } from '../runs/sentence.ts'
 import { tagOf } from '../runs/lengths.ts'
 import { visible } from '../ui/outside.ts'

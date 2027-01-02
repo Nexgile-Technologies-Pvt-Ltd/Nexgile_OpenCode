@@ -4,7 +4,7 @@ import type { AnyShop } from '../../../data-connections/__tests__/systems-tests.
 import { type ChanceShop, chanceTests, shopOf } from './by-chance.ts'
 
 const QUESTIONS = Number(process.env.TEST_CHANCE_QUESTIONS ?? 100)
-const opened = async (system: ChanceShop['system'], shop: WarehouseShop, end: () => Promise<unknown>): Promise<ChanceShop> => {
+const opened = async (system: Parameters<typeof shopOf>[0], shop: WarehouseShop, end: () => Promise<unknown>): Promise<ChanceShop> => {
   const own = await shopOf(system, { ...shop, grant: (table: string) => shop.grant(table) } as unknown as AnyShop)
   return { ...own, close: async () => { await own.close(); await end() } }
 }

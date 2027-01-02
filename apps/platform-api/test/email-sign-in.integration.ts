@@ -395,7 +395,7 @@ describe('codes that are refused', () => {
       const res = await a.verify(code)
       expect([code, res.status, (await errorOf(res)).code]).toEqual([code, 400, 'validation_failed'])
     }
-    for (const email of ['', 'ada', 'ada@', `${'a'.repeat(250)}@acme.test`]) {
+    for (const email of ['', 'ada', 'ada@', `${'a'.repeat(250)}@acme.test`, `${'b'.repeat(65)}@acme.test`]) {
       const { res } = await a.start(email)
       expect([email.slice(0, 12), res.status, (await errorOf(res)).code]).toEqual([email.slice(0, 12), 400, 'validation_failed'])
     }

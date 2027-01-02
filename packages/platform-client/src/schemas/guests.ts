@@ -41,7 +41,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Email, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { GUEST_ORGS_ROUTES } from './guest-orgs.ts'
 import { TokenBody } from './invitations.ts'
 import { EvidenceCheck, EvidenceCheckQuery } from './specs-evidence.ts'
@@ -181,7 +181,7 @@ export const ProjectGuestsQuery = z.strictObject({ specId: Id.optional(), docume
 
 export const InviteGuestBody = z
   .strictObject({
-    email: z.email().max(320),
+    email: Email,
     /** A spec with its documents (those added later too), or chosen documents. */
     specId: Id.optional(),
     documentIds: z

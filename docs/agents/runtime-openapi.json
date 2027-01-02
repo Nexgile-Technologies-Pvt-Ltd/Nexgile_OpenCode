@@ -99354,7 +99354,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 200,
+                      "maxLength": 64,
                       "pattern": "^(\\*|[a-z][a-z0-9-]*)$"
                     }
                   },
@@ -99363,7 +99363,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 200,
+                      "maxLength": 64,
                       "pattern": "^[a-z][a-z0-9-]*$"
                     }
                   },
@@ -100551,7 +100551,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 200,
+                      "maxLength": 64,
                       "pattern": "^(\\*|[a-z][a-z0-9-]*)$"
                     }
                   },
@@ -100560,7 +100560,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "maxLength": 200,
+                      "maxLength": 64,
                       "pattern": "^[a-z][a-z0-9-]*$"
                     }
                   },

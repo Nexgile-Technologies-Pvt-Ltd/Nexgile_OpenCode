@@ -114,4 +114,30 @@ describe('watchToastHover', () => {
     await later()
     expect(told).toEqual([])
   })
+
+  /** A key that is held while the focus comes to this part. */
+  const press = (key: string, to: FakeElement) => {
+    for (const type of ['keydown', 'focusin', 'keyup']) {
+      const event = new FakeMouseEvent(type)
+      Object.defineProperties(event, { target: { value: to }, key: { value: key } })
+      doc.dispatchEvent(event)
+    }
+  }
+
+  it('who goes on through the page with Tab does not read them, also when the pointer still rests on them', () => {
+    under = notice
+    press('Tab', box)
+    expect(told).toEqual(['mouseout'])
+  })
+
+  it('they stay open for Tab inside them, and for a focus that came without Tab', () => {
+    under = notice
+    press('Tab', new FakeElement(true))
+    press('k', box)
+    send('focusin', box)
+    expect(told).toEqual([])
+    expanded = false
+    press('Tab', box)
+    expect(told).toEqual([])
+  })
 })

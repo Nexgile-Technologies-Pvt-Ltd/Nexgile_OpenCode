@@ -13,6 +13,7 @@ import { fieldsOf, INPUT, itemsOf, Labelled, TEXT_BUTTON, textOf, withField, Wor
 import { ColumnsForm, TableFields } from '../../studio/ontology/questions/TableFields'
 import { sourceOf, useSources, type SourceCalls, type TableName } from '../sources'
 import { Combo } from '../../shell/Combo'
+import { ToDatabase } from '../ToDatabase'
 import { KeyFields } from './KeyFields'
 import { SourceField } from './SourceField'
 
@@ -64,10 +65,15 @@ function tableIn(place: string): TableName | null {
   return at <= 0 || at === place.length - 1 ? null : { schema: place.slice(0, at), name: place.slice(at + 1) }
 }
 
+interface TableRead extends ObjectOfTable {
+  /** Its columns with times of which nobody has said the clock (PRV-8). */
+  unsaidClock: readonly string[]
+}
 /** What the source says about this table. The part that makes an entry of it is loaded when somebody chooses one. */
-async function readTable(calls: SourceCalls, source: { key: string; system: string }, name: TableName, signal: AbortSignal): Promise<ObjectOfTable> {
+async function readTable(calls: SourceCalls, source: { key: string; system: string }, name: TableName, signal: AbortSignal): Promise<TableRead> {
   const [{ objectOfTable }, table] = await Promise.all([import('@nexgile/agent-ontology/from-table'), calls.table(source.key, name, signal)])
-  return objectOfTable({ ...table, columns: table.columns.map((one) => ({ ...one, isClosed: one.shown === 'nothing' })) }, source)
+  const { unsaidClock = [], ...listed } = table
+  return { ...objectOfTable({ ...listed, columns: table.columns.map((one) => ({ ...one, isClosed: one.shown === 'nothing' })) }, source), unsaidClock }
 }
 
 export interface ObjectFieldsProps {
@@ -90,7 +96,7 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
   const { all, calls } = useSources()
   const known = sourceOf(all, source)
   const fields = fieldsOf(content.fields)
-  const [look, setLook] = useState<'reading' | 'failed' | ObjectOfTable | null>(null)
+  const [look, setLook] = useState<'reading' | 'failed' | TableRead | null>(null)
   const stop = useRef<AbortController | null>(null)
   /** What somebody types while a table is read is in it. */
   const now = useRef(content)
@@ -146,6 +152,7 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
   // an entry that says which rows a role sees keeps that, and it can be changed here
   const saysRoles = itemsOf(questions.rows).length > 0
   const Columns = saysRoles ? TableFields : ColumnsForm
+  const unsaid = table === null || content.questions === undefined ? [] : Object.entries(fields).flatMap(([name, field]) => (table.unsaidClock.includes(columnOf(name, field)) ? [textOf(fieldsOf(field).title) || columnOf(name, field)] : []))
   return (
     <div className="flex min-w-0 flex-col gap-4" data-object-fields={Object.keys(fields).length}>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -211,6 +218,11 @@ export function ObjectFields({ content, source, onSource, keys, disabled, aboutC
                 </Labelled>
               )}
             </div>
+          )}
+          {unsaid.length > 0 && known !== null && (
+            <Notice tone="info">
+              <p className="wrap-anywhere" data-clock-unsaid={unsaid.length}>{t('companyMap.write.object.clockUnsaid', { source: known.name, columns: formatList(unsaid.map((one) => written(one))) })} <ToDatabase source={source} /></p>
+            </Notice>
           )}
         </>
       )}

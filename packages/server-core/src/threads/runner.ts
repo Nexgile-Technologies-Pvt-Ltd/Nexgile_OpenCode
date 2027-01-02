@@ -2409,6 +2409,23 @@ export class ThreadRunner {
     }
   }
 
+  /**
+   * Whether a thread that goes on by itself finds a place among those that may work at once. What is Queued goes first: somebody asked for it a moment ago, and this
+   * one waited already. One whose turn still runs has its place.
+   */
+  hasPlaceFor(workspaceId: string, projectIdOrSlug: string, threadId: string): boolean {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    const { workspaceRootPath: root, config } = project
+    const all = readThreadsIndex(root, config.slug).threads
+    const threads = this.here(all)
+    const thread = threads.find(th => th.id === threadId)
+    if (!thread || thread.running || thread.resolvedAt || this.isPaused(project)) return true
+    if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= projectThreadsAtOnce(config, this.host.settings().maxAtOnce)) return false
+    // at the project's limit for money nothing Queued starts
+    if (this.costLimitSaid.has(config.id)) return true
+    return !threads.some(th => threadState(th) === 'queued' && !th.machine && !th.heldBack && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, all) && !waitsForStack(th, all))
+  }
+
   // ─── Sets of rules (CTL-6) ────────────────────────────────────────────────
 
   /** What a thread comes from, for the sets of rules that hold for it: its record, and the people behind its chat now. */

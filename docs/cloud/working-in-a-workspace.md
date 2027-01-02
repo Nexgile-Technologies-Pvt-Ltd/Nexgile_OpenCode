@@ -101,7 +101,8 @@ Each chat that works takes 150 to 200 MB of the workspace's memory, so a workspa
 at once. When it gets short, chats that have answered give their memory back, the longest idle first; their next message
 goes on where they were. Where every chat works, the next message waits up to two minutes until one of them is through,
 and its chat says "Waiting for memory: other chats are working here". Chats that waited for the same
-[sign-in of yours](personal-sign-ins.md) go on one after the other, as the memory allows, the one that you used last first.
+[sign-in of yours](personal-sign-ins.md) go on one after the other, as the memory allows, the one that you used last first. Threads
+take a place of their workstream for it (**Threads at once**), and what somebody asks for meanwhile goes first.
 
 Opening it again wakes it: "Waking the workspace" shows while it starts, then the app opens where it was. If the
 workspace's machine ends by itself (out of memory, a lost host), it is started again at once, and an open page says that

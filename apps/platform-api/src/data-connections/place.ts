@@ -47,6 +47,9 @@ const formOf = (system: DataSystem, way: DataWay, at: string) => {
 
 export const settingsOf = ({ system, way, settings }: Place): SqlSettings => SqlSettingsSchema.parse({ system, ...settings, sign_in: way })
 
+/** By which clock the source writes a time without a zone. Null: nobody said it. */
+export const clockOf = ({ settings }: Pick<Place, 'settings'>): string | null => (typeof settings.time_zone === 'string' ? settings.time_zone : null)
+
 /** Throws 400 with the field. `mayBePlain`: this installation lets some private addresses go without encryption (line.ts), and at another port than the usual one. */
 export function placeFrom({ system, way, settings: given }: Place, { mayBePlain, at = 'body', isRelayed = false }: { mayBePlain: boolean; at?: string; isRelayed?: boolean }): Place {
   const settings = filled(given, formOf(system, way, at).fields, `${at}.settings`, (name) => (name === 'port' && isRelayed) || (mayBePlain && (name === 'tls' || name === 'port')))

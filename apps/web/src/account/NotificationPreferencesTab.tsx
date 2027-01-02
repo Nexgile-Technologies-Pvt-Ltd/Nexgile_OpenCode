@@ -25,7 +25,7 @@ import { browserNotifications, browserNotificationSwitch, toastError } from '../
 import { SettingsCard } from '../settings/components/SettingsCard'
 import { SettingsTableSkeleton } from '../settings/components/SettingsLoading'
 import { platform } from '../shell/platform'
-import { flagsStore } from '../shell/flags'
+import { flagsStore, useFlagInAny } from '../shell/flags'
 import { useSession } from '../shell/session'
 import { everySpaceWording, spaceWording } from '../shell/space-wording'
 import { spaceName } from '../shell/spaces'
@@ -105,8 +105,11 @@ export default function NotificationPreferencesTab() {
   const store = useMemo(() => new PreferencesStore({ client: platform, failed: kind => toastError(FAILED_KEYS[kind]), confirmed: rows => pushStore.noteRows(rows) }), [])
   const snap = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   const push = useSyncExternalStore(pushStore.subscribe, pushStore.snapshot, pushStore.snapshot)
-  const isPushOpen = useOpenIn(memberships.map(m => m.orgId), 'cloud.push')
+  const pushIs = useFlagInAny('cloud.push', memberships.map(m => m.orgId))
+  const isPushOpen = pushIs === 'on'
   const hasPush = isPushOpen && push.state?.isOn === true
+  // its part stands above all others: until it is known whether and what, it keeps its place, and nothing below is seen and then pushed down
+  const waitsForPush = isPushOpen && (push.state ? hasPush && snap.status === 'loading' : push.status !== 'error')
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
@@ -164,7 +167,8 @@ export default function NotificationPreferencesTab() {
     <div className="flex min-w-0 flex-col gap-4 sm:gap-6" data-preferences="">
       {hasPush && snap.status === 'ready' && <PushPart id={id} snap={push} memberships={memberships} types={typesOfAll} preferences={store} rows={snap.rows} saved={saved} />}
       {/* what comes from the platform a moment later has its place already */}
-      {isPushOpen && push.status !== 'error' && !push.state && snap.status !== 'loading' && <SettingsTableSkeleton />}
+      {pushIs === 'wait' && <div className="-mb-4 sm:-mb-6" data-answer-waits="" />}
+      {waitsForPush && <SettingsTableSkeleton />}
       {isPushOpen && push.status === 'error' && !push.state && (
         <div role="alert" className="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-label-sm text-destructive" data-push-failed="">
           <span className="flex-1">{t('web.notifications.push.loadFailed')}</span>

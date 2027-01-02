@@ -11,7 +11,7 @@ import type { ApprovalRequest, Json } from '../../contracts/index.ts'
 import { type Random, randomFrom } from '../../testing/random.ts'
 import { countInbox, listInbox } from '../../store/index.ts'
 import { InboxClockwork, type Mail, MailDelayed, type Mailer, MailRefused, MOST_TRIES, namesOf } from '../index.ts'
-import { PlainInbox, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'
+import { later, PlainInbox, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, type PeopleWorld, reasonQuestion, refundRequest } from './world.ts'
 
 const [FIRST = 1, LAST = process.env.ANY_ORDER ? FIRST : 40] = (process.env.ANY_ORDER ?? '').split('-').filter(Boolean).map(Number)
@@ -71,7 +71,8 @@ class Story {
   private runs = 0
   private asked = 0
 
-  constructor(readonly number: number) {
+  /** `clocks`: what is asked has one of these. */
+  constructor(readonly number: number, private readonly clocks: Array<Shape['clock']> = []) {
     this.random = randomFrom(number)
   }
 
@@ -180,15 +181,15 @@ class Story {
     const { random } = this
     const standIn = random.pick([null, 'head', 'head', 'lead', 'person:cora'])
     return {
-      role: random.pick(['lead', 'lead', 'lead', 'head', 'person:ada', 'gone']), standIn, hours: random.pick([24, 48, 48]), needs: random.pick([1, 1, 2]),
+      role: random.pick(['lead', 'lead', 'lead', 'head', 'person:ada', 'gone']), standIn, hours: random.pick([24, 48, 48]), clock: this.clocks.length > 0 ? random.pick(this.clocks) : undefined, needs: random.pick([1, 1, 2]),
       startedBy: random.pick([[], ['sam'], ['sam'], ['ada'], ['sam', 'ada']]), ownAllowed: random.below(5) === 0, wantedBy: random.pick([[], [], [], ['ben']]),
     }
   }
 
-  private peopleOf({ role, standIn, hours }: Pick<Shape, 'role' | 'standIn' | 'hours'>): ApprovalRequest['people'] {
+  private peopleOf({ role, standIn, hours, clock }: Pick<Shape, 'role' | 'standIn' | 'hours' | 'clock'>): ApprovalRequest['people'] {
     const named = (name: string) => (name.startsWith('person:') ? name : `role:${name}`)
-    const at = (times: number) => new Date(this.now + times * hours * HOUR).toISOString()
-    return { role: named(role), standInRole: standIn && named(standIn), deadline: at(1), end: at(standIn === null ? 1 : 2) }
+    const at = (times: number) => new Date(later(this.now, times * hours * HOUR, clock)).toISOString()
+    return { role: named(role), standInRole: standIn && named(standIn), deadline: at(1), end: at(standIn === null ? 1 : 2), ...(clock && { clock }) }
   }
 
   private asks(near?: Thing): Deed {
@@ -199,7 +200,7 @@ class Story {
     if (random.below(4) === 0) {
       const key = random.pick(['ask/1', 'ask/2'])
       return {
-        says: `${run} asks ${key} of ${shape.role}, then ${shape.standIn}, ${shape.hours} h`,
+        says: `${run} asks ${key} of ${shape.role}, then ${shape.standIn}, ${shape.hours} h${shape.clock ? ` of ${shape.clock}` : ''}`,
         real: async () => {
           const { questionId: id, state } = await w.questions.ask(reasonQuestion(w, run, { requestKey: key, people }))
           return { heard: `${state} ${id}`, id }
@@ -445,12 +446,14 @@ class Story {
   private async end(): Promise<void> {
     w.engine.isDown = false
     this.plain.engineAnswers = true
-    for (let at = 0; at < 20; at++) {
-      w.clock.forward(12 * HOUR)
+    // four days are twelve days of work of eight hours, and two weekends more
+    const [rounds, hours] = this.clocks.length > 0 ? [22, 24] : [20, 12]
+    for (let at = 0; at < rounds; at++) {
+      w.clock.forward(hours * HOUR)
       this.plain.now = this.now
       mailAnswers = true
       sent.length = 0
-      this.told.push(`end. 12 hours go by, and the clockwork looks and sends emails`)
+      this.told.push(`end. ${hours} hours go by, and the clockwork looks and sends emails`)
       await this.clockwork(true).round()
       this.plain.round()
       expect(sent.map(read).sort(byPerson)).toEqual(this.shouldSay())
@@ -562,3 +565,4 @@ function read({ to, text }: Mail): { to: string; lines: Array<{ id: string; word
 }
 
 for (let number = FIRST; number <= LAST!; number++) test(`order ${number}`, () => new Story(number).play(), 120_000)
+for (let number = FIRST; number <= LAST!; number++) test(`order ${number}, while people are not always at work`, () => new Story(number, [undefined, 'working_days', 'working_hours']).play(), 120_000)

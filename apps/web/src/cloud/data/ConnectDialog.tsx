@@ -6,6 +6,7 @@ import { DATA_APPS, DATA_FORMS, DATA_LIMITS, DATA_SYSTEM_TITLES, DATA_SYSTEMS, i
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { PRIVATE_NETWORK_FLAG } from '../../settings/pages/private-network-model'
+import { timeZones, zoneName } from '../../format'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useUnsaved } from '../../specs/hooks/useUnsaved'
@@ -23,9 +24,12 @@ const HINTS: ReadonlySet<string> = new Set([
   'snowflake.host', 'bigquery.host', 'databricks.host', 'redshift.host', 'postgresql.host', 'sqlserver.host', 'snowflake.role', 'redshift.role',
   'port', 'warehouse', 'warehouse_id', 'project', 'location', 'account', 'ca', 'user', 'token_url', 'scope', 'tenant', 'sign_in_url', 'region', 'cluster', 'workgroup', 'external_id',
   'key', 'private_key', 'private_key_password', 'certificate', 'certificate_password', 'session_token', 'person_setting',
-  ...DATA_APPS.map((system) => `${system}.host`), 'salesforce.client_id', 'sap.client_id', 'servicenow.client_id', 'dynamics.client_id', 'services', 'client', 'language', 'time_zone',
+  ...DATA_APPS.map((system) => `${system}.host`), 'salesforce.client_id', 'sap.client_id', 'servicenow.client_id', 'dynamics.client_id', 'services', 'client', 'language', 'time_zone', 'database.time_zone',
 ])
-export const hintKey = (system: DataSystem, field: string): string | null => (HINTS.has(`${system}.${field}`) ? `web.data.hints.${system}.${field}` : HINTS.has(field) ? `web.data.hints.${field}` : null)
+export function hintKey(system: DataSystem, field: string): string | null {
+  const own = [`${system}.${field}`, ...(isDataApp(system) ? [] : [`database.${field}`]), field].find((name) => HINTS.has(name))
+  return own === undefined ? null : `web.data.hints.${own}`
+}
 export const fieldKey = (field: string): string => `web.data.fields.${field}`
 
 const DATABASES = DATA_SYSTEMS.filter((system) => !isDataApp(system))
@@ -77,6 +81,13 @@ function OneField({ id, field: { name, type, isRequired }, system, value, isSecr
               </span>
             </>
           )
+        : name === 'time_zone'
+          ? (
+              <select {...shared} onChange={({ target }) => onChange(target.value)} className={`${FIELD} h-9 w-full`}>
+                <option value="">{t('web.data.form.clockUnsaid')}</option>
+                {timeZones(value === '' ? 'UTC' : value).map((one) => <option key={one} value={one}>{zoneName(one)}</option>)}
+              </select>
+            )
         : (
             <input
               {...shared} type={isSecret ? 'password' : 'text'} autoComplete="off" {...(isSecret && KEY_FIELD)} inputMode={type === 'number' ? 'numeric' : undefined} maxLength={type === 'number' ? 5 : 2_000}

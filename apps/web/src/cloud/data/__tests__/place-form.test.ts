@@ -127,8 +127,8 @@ describe('behind a relay', () => {
   const names = (form: PlaceForm) => Object.values(fieldsOf(form)).flat().map(({ name }) => name).sort()
 
   test('nobody is asked for what the relay says', () => {
-    expect(names({ ...FORM, behind: TCP })).toEqual(['ca', 'database', 'password', 'user'])
-    expect(names({ ...FORM, behind: SIGNED })).toEqual(['database'])
+    expect(names({ ...FORM, behind: TCP })).toEqual(['ca', 'database', 'password', 'time_zone', 'user'])
+    expect(names({ ...FORM, behind: SIGNED })).toEqual(['database', 'time_zone'])
     expect(names({ ...FORM, behind: NONE_CHOSEN })).toEqual(names({ ...FORM, behind: TCP }))
     // the relay answers with a certificate of its own there
     expect(names({ ...FORM, system: 'databricks', behind: { systemId: ID, kind: 'https', signsIn: false } })).not.toContain('ca')

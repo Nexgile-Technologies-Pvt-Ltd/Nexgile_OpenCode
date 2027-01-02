@@ -22,7 +22,7 @@ import { useStep } from '../use-step'
 import { changesIn, choiceOf, chosenBy, withAnswer, withoutRule, withRule, withSchema, withTable, type Choice } from './choice'
 import { NotRead, Pill, SaveBar } from './parts'
 import { ANSWERS, TableDialog } from './TableDialog'
-import { DATABASE_PART, dataProblem, listOf, ruleTitle, shownWord, tableTitle } from './words'
+import { DATABASE_PART, dataProblem, isBehind, listOf, ruleTitle, shownWord, tableTitle } from './words'
 
 const SMALL = 'min-h-8 px-3 pointer-coarse:min-h-11'
 const FIRST_RULES = 30
@@ -30,7 +30,7 @@ const FIRST_SCHEMAS = 12
 type Which = '' | 'seen' | 'to_look_at'
 type Change = (change: (choice: Choice) => Choice) => void
 
-export function SeenCard({ connection, onSave, onOld }: { connection: DataConnection; onSave(body: Omit<DataConnectionPatch, 'expectedVersion'>): Promise<void>; onOld(): void }) {
+export function SeenCard({ connection, isReading, onSave, onOld }: { connection: DataConnection; isReading: boolean; onSave(body: Omit<DataConnectionPatch, 'expectedVersion'>): Promise<void>; onOld(): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const { id: connectionId, may: { manage }, catalogue } = connection
@@ -105,7 +105,7 @@ export function SeenCard({ connection, onSave, onOld }: { connection: DataConnec
       {manage && <Hidden choice={choice} onChoice={change} />}
       {(isDirty || error !== null) && (
         <SaveBar
-          unsaved={changes.join(' ')} isOld={isOvertaken && error === null} error={error} busy={busy} isReady={isDirty} what={listOf(changes.map((part) => t(`web.data.seen.part.${part}`)))} name="save-seen"
+          unsaved={changes.join(' ')} isOld={isOvertaken && error === null} error={error} busy={busy} isReady={isDirty && !(isReading && isBehind(error, connection.version))} what={listOf(changes.map((part) => t(`web.data.seen.part.${part}`)))} name="save-seen"
           onDiscard={() => { clear(); setDraft(null) }} onSave={save}
         />
       )}

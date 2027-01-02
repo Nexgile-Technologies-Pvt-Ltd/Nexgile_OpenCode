@@ -44,7 +44,8 @@ export function daysOf(shown: DayShown, unit: Unit, valueOf: (column: string) =>
   if (!('in' in shown)) return shown.month === undefined ? ofYear(whole(valueOf(shown.year))) : ofMonth(whole(valueOf(shown.year)), whole(valueOf(shown.month)))
   const text = (valueOf(shown.in) ?? '').trim()
   switch (shown.written) {
-    case 'first': { const day = text.slice(0, 10); return isDay(day) ? unitFrom(day, unit) : null }
+    // a day that a system keeps as 20261104
+    case 'first': { const day = text.slice(0, 10).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'); return isDay(day) ? unitFrom(day, unit) : null }
     case 'last': { const day = text.slice(0, 10); return isDay(day) ? unitUpTo(day, unit) : null }
     case 'YYYY': case 'YYYY as a number': return ofYear(whole(text))
     default: { const [, year, month] = /^(\d{4})-?(\d{2})$/.exec(whole(text)) ?? []; return year && month ? ofMonth(year, month) : null }

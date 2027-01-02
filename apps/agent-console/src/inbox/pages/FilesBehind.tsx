@@ -5,14 +5,15 @@ import { withLateTexts } from '../../i18n/index.ts'
 import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
-import { aboutFile, type Approval } from '../words.ts'
+import { aboutFile } from '../file-words.ts'
+import type { Approval } from '../words.ts'
 import { FileLink, PAGES, Shown, WRITTEN } from './GivenFiles.tsx'
 
 /** What an action would be done with, to be found on the pages of a scan. */
 export type DoneWith = Pick<Approval, 'input' | 'inputFields'>
 
 /** A chart or a table that an agent has made is shown at once: what it says is why somebody looks. */
-const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'inbox.problem', 'made')).MadeLook }
+const MADE = { path: 'files/made', load: async () => (await withLateTexts(import('../../files/MadeFile.tsx'), 'files', 'inbox.files', 'made')).MadeLook }
 
 /** The files with which a run began, for whoever decides about an action of it. Without `action`, nobody looks at pages here. */
 export interface FilesBehindProps {

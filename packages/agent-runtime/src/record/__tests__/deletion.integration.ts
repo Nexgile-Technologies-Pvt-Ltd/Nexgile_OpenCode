@@ -612,6 +612,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'questions.role': 'of the installation',
   'questions.stand_in_role': 'of the installation',
   'questions.same_as': 'a digest of the versions of two documents and the names of fields, and of nothing that the case says',
+  'questions.clock': 'a word of ours',
   'questions.state': 'a word of ours',
   'questions.asked_by': 'who did something',
   'questions.to_people': 'employees who were asked',

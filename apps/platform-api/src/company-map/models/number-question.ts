@@ -2,7 +2,7 @@
  * The question that works out one number of the map in its source (DRF-4): one statement that only reads, for `ask` (data-connections/ask.ts), which takes a statement and nothing beside it. The
  * texts of a condition stand in it as the system writes a text. They are never put into it in any other way.
  */
-import { QUESTION_SQL, type QuestionSql } from '@nexgile/agent-ontology/questions'
+import { CHECKED_SQL, type QuestionSql } from '@nexgile/agent-ontology/questions'
 import type { RowQuestions } from '@nexgile/agent-ontology/checks'
 import type { DataSystem } from '@nexgile/platform-client'
 import { WRITING } from '../../data-connections/statement/systems.ts'
@@ -16,7 +16,7 @@ export type AskOnce = (statement: string) => Promise<{ row: Record<string, unkno
 
 /** As the checks of `@nexgile/agent-ontology/checks` ask a number. Whatever `once` throws goes on to the caller. */
 export function numberThrough(system: DataSystem, once: AskOnce): Pick<RowQuestions, 'number'> {
-  const sql: QuestionSql = { ...QUESTION_SQL[system], place: (at) => `${MARK}${at}${MARK}` }
+  const sql: QuestionSql = { ...CHECKED_SQL[system], place: (at) => `${MARK}${at}${MARK}` }
   return {
     async number({ write }) {
       const { text, values, columns, read } = write(sql)

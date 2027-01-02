@@ -236,8 +236,14 @@ export interface ISessionManager {
   setOwnSecretsHost?(host: OwnSecretsHost | null): void
   /** The sources that each person signs in to with their own account, where an organisation has it (CTL-7). */
   setOwnSignInsHost?(host: OwnSignInsHost | null): void
-  /** Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. */
-  onNotice?(taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean): () => void
+  /**
+   * Takes up the work of a chat that waited for a sign-in in place of the chat itself, as a project does for its threads; false: not one of theirs. `places`: how
+   * many of them may work at once.
+   */
+  onNotice?(
+    taker: (workspaceId: string, sessionId: string, text: string, options: Pick<SendMessageOptions, 'hidden' | 'actsFor'>) => boolean,
+    places?: (workspaceId: string, sessionId: string) => { of: string; isFree(): boolean } | null,
+  ): () => void
   /** The card of a sign-in that is missing, by the person whom it is for. */
   answerSourceSignIn?(sessionId: string, messageId: string, answer: 'signed_in' | 'without', by: string | undefined): Promise<SourceSignInCard>
   /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */

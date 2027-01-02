@@ -1,6 +1,6 @@
 /** What the tables of a company mean (DAT-4, docs/agents/questions.md), as queries: which rows a condition takes, and what a number is worked out from. */
 export { answerOf, type AnswerAmong, type AnswerAsker, type AnswerTable, type AnswerValue } from './answer.ts'
-export { shiftsOf, type Clocks } from './clock.ts'
+export { sayWithoutZone, shiftsOf, type Clocks } from './clock.ts'
 export { by, exactOf, isAsWritten, minus, plus, times, written, writtenWith, type Exact } from './exact.ts'
 export { writeNumberPipeline, type NumberPipeline } from './number-pipeline.ts'
 export { hiddenIn, type Hidden } from './hidden.ts'
@@ -9,7 +9,7 @@ export { canBeKey, commonKeySql, keyIsNear, keyIsOneOf, NoKeyColumn, type KeyCol
 export { writeQuestion, type QuestionTable, type WrittenQuestion } from './question.ts'
 export { partRead } from './read.ts'
 export { duckdb } from './duckdb.ts'
-export { QUESTION_SQL, type QuestionSql, type TimeSort } from './sql.ts'
+export { CHECKED_SQL, QUESTION_SQL, type QuestionSql, type TimeSort } from './sql.ts'
 export { NotWritten, RowsWriter, type Among, type AskedRows, type Asking, type Portion } from './write.ts'
 export { placeIn, writePipeline, type Stage, type WrittenPipeline } from './pipeline.ts'
 export { beginningsOf, Beside, listsIn, withoutLists, WRITTEN_NUMBER, type Part } from './documents.ts'

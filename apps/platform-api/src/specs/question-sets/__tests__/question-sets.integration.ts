@@ -283,6 +283,8 @@ describe('sending', () => {
     expect(await bad({ questions: [{ ...free, documentId: crypto.randomUUID() }] })).toEqual([400, 'validation_failed'])
     expect(await bad({ questions: [{ ...free, openPoint: 999 }] })).toEqual([400, 'validation_failed'])
     expect(await bad({ people: [{ userId: P.outsider.userId }] })).toEqual([400, 'validation_failed'])
+    // no mail goes to an address with more than 64 letters before the @
+    expect(await bad({ people: [{ email: `${'m'.repeat(65)}@partner.test` }] })).toEqual([400, 'validation_failed'])
     expect(await bad({ title: 'a‮b' })).toEqual([400, 'validation_failed'])
     expect(await bad({ dueOn: dayFrom(-1) })).toEqual([400, 'validation_failed'])
     expect(await bad({ dueOn: dayFrom(400) })).toEqual([400, 'validation_failed'])

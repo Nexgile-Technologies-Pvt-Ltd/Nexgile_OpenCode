@@ -297,9 +297,13 @@ days_between(order_day, shipped_day) > 14
 - **An empty column fits no comparison**, except `!=`: a row without a state is not cancelled, so `state != "cancelled"` takes it.
 - **A yes or no that is empty counts as no:** `not is_test` and `is_test == false` take its rows. In a number of several sources they also take what finds no partner in the source that says it.
 - **A column that holds a time counts by its day**, by the clock of `time_zone`: `order_day >= 2027-01-01` begins at midnight in Berlin.
+- **A time without a zone is read by the clock of its connection** (`time_zone` in the connection, [databases.md](databases.md)). Without one it is taken as UTC, and an answer that has days, months
+  or minutes of such a column says so: an order that Berlin wrote down at 23:30 on 31 March is one of April then.
 - **A day that stands for "always" or for "none" is the same by every clock.** 31.12.9999 and 01.01.0001 are not moved by `time_zone`. `infinity` of PostgreSQL and each day after the
   year 9999 count as 31.12.9999, `-infinity` and each day before the year 1 as 01.01.0001. `0000-00-00` of MySQL and MariaDB is an empty column. An average of `days_between` takes 31.12.9999
   as a day in 7,972 years, so leave these rows out of it: `valid_until < 9999-12-31`.
+- **Whether capitals count is said by the column.** `mail == "ada@acme.test"` also finds `Ada@Acme.test` where the company made the column so: with the usual orders of letters of MySQL, MariaDB and SQL
+  Server, and with the type `citext` of PostgreSQL. Everywhere else it does not.
 - **What is no number is an empty column.** `NaN` and `Infinity` of a column with floating point, which programs for analysis write where a value is missing, count in no sum and in no average, and are not
   the largest number.
 - A column whose name is a word of the language, such as `not` or `in`, is written `${row.not}`.

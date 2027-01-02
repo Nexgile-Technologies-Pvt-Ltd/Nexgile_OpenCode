@@ -33,7 +33,8 @@ database: it gets rows only.
    With SQL Server [two rights more](#rights-that-help) let it say how a view counts and how much it reads.
 2. Open **Settings**, **Databases**, and choose **Connect a database**. This needs the right **Connect databases**, which Owners and Admins have.
 3. Choose the kind, and enter where it is and how the account signs in. The connection is encrypted, and the certificate of the server is checked. A
-   server with a certificate of your own needs the certificate of its authority in **Certificate authority**.
+   server with a certificate of your own needs the certificate of its authority in **Certificate authority**. When the database keeps
+   times without their zone, say under **More settings** [which one is meant](#times-without-a-zone).
 4. The connection is checked. It ends with **Only reading, proven**, or with the step that did not work.
 5. Say what may be seen, and which columns are hidden. Until then nobody can ask it.
 
@@ -198,6 +199,24 @@ how much it read, and what it cost. The rows themselves are never kept. Whoever 
 record is kept for 180 days. In the [audit log](audit-log.md) stand the connections, their changes, and each question without its statement. So does a
 question that was lost because the platform was started anew while it ran: it ends as `stopped` after about a minute and a half, and it keeps nobody from
 asking the next one after 30 seconds.
+
+### Times without a zone
+
+Many databases keep a time as a clock on the wall showed it: `2026-04-01 00:30`, and no word about the zone. A question for the orders of March has to know it, because at this moment it is still
+March in UTC. **Time zone** under **More settings** of the connection says it once for all such columns (`timestamp` in PostgreSQL and Redshift, `datetime` and `datetime2` in SQL Server,
+`TIMESTAMP_NTZ` in Snowflake and Databricks, `DATETIME` in BigQuery). Columns that have a zone of their own are never changed by it.
+
+- **As long as nobody has said it, UTC is taken**, and each answer of the [company map](company-map-ask.md) that makes days, months or minutes of such a column says so below the number. When UTC is
+  right, enter `UTC`: then nothing is said any more.
+- It holds for what the company map asks. A statement that a chat writes by itself gets such a time as it stands in the database.
+- To change it is no other place for the connection: nobody enters a password again, and the list of tables stays. What was counted before keeps its number until it is asked again: a
+  [kept answer](data-questions.md) and a look at a [watched number](company-map-watched-numbers.md) say when they were counted.
+- **Whoever needs to know it is told where they are**: in the form of a table that somebody takes into the map, beside its entry, and first of all in what the [drafting agent](company-map-drafts.md)
+  could not find out, once for the whole source.
+- **How to find out:** look for an order whose time somebody remembers, or ask whoever looks after the system. Orders that seem to come in the middle of the night are a sign that the clock is another one.
+- **The nights in which the clocks change are right too.** One hour is there twice in autumn. A time without a zone does not say which of the two it was, and both belong to the same day.
+- **By which clock a day of your company begins** is another question. Each object of the map [says it](../agents/questions.md), and sources that are counted together by month have to say the same.
+- Two clocks in one database, such as one for each country? Then say the one of most tables, and give the map a view for the others, in which the times have their time zone.
 
 ## When something does not work
 

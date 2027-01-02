@@ -333,6 +333,8 @@ describe('people and programs', () => {
     await used(46_000)
     const state = async (isProgram: boolean) => { const { question } = await ask(x.env, asking(connection.id, NAP(50), { isProgram }), never); return [question.state, question.reason] }
     expect([await state(true), await state(false)]).toEqual([['over_limit', 'hour'], ['ok', null]])
+    // the work of the question before is written after its answer, and would go over what is written here
+    await ends(connection.id)
     await used(61_000)
     expect(await state(false)).toEqual(['over_limit', 'hour'])
     expect((await x.get(connection.id)).load).toMatchObject({ hourMinutes: 1 })

@@ -248,6 +248,14 @@ describe('a question to a person', () => {
     expect(one.tests.asked!.answers).toEqual([{ step: 'one-agent', value: { go_on: 'yes' } }])
     expect(errorsOf(one)).toEqual([])
   })
+  test('says nothing of the time that the program gives a person, and everything that a step gives on', () => {
+    const order: Step = { id: 'order', title: 'Order it', kind: 'action', use: 'action:pay', with: { deadline: '${input.letterId}', parts: [{ timeout: 'long' }] }, timeout: '5m', retry: { attempts: 3 } } as never
+    const { package: both } = made(withFlow({ steps: [...before({ ...ask, clock: 'working_days' } as Step), order] }, { tests: { asked } }))
+    const said = both.agents['one-agent-refund']!.instructions
+    expect(said).toContain('deadline: ${input.letterId}')
+    expect(said).toContain('timeout: long')
+    for (const words of ['working_days', '24h', 'service-head', '5m', 'attempts']) expect(said).not.toContain(words)
+  })
   test('and does not take the name of a rule that is there', () => {
     const both = made(withFlow({ steps: before({ ...ask, id: 'refund-allowed' }) }, { tests: { asked } })).package
     expect(both.rules['refund-allowed']).toEqual(flow.rules['refund-allowed'])

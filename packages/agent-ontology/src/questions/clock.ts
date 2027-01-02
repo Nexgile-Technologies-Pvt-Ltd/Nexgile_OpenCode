@@ -4,6 +4,7 @@
  * the program says itself at which times the difference changes.
  */
 import { clockAt, momentOf, parseDay, writeDay } from '@nexgile/agent-spec/expr'
+import type { Columns } from '@nexgile/agent-spec/meanings'
 import { EVERY, type DaysLeft } from './days-left.ts'
 
 const SECOND = 1_000_000_000n
@@ -15,6 +16,19 @@ export interface Clocks {
   from: string
   /** Of the company. */
   to: string
+}
+
+/**
+ * What an answer says when it has days or months out of times without a zone, and nobody said by which clock the source writes them: one sentence for each table. `columns`: `t0.placed_at`. `tables`: what
+ * people call each of them. An hour or two are another day for what is ordered at night, and the last day of a month is in the next one then.
+ */
+export function sayWithoutZone(columns: readonly string[], tables: ReadonlyMap<string, { title: string; fields: Columns }>): string[] {
+  const named = Map.groupBy(columns, (path) => path.slice(0, path.indexOf('.')))
+  return [...named].map(([as, paths]) => {
+    const { title, fields } = tables.get(as)!
+    const names = [...new Set(paths.map((path) => path.slice(as.length + 1)))].map((field) => `"${fields[field]?.title ?? field}"`)
+    return `Times without a zone: ${names.join(' and ')} of "${title}". The connection does not say which one is meant, so they are taken as UTC.`
+  })
 }
 
 const timeText = (nanoseconds: bigint): string => {

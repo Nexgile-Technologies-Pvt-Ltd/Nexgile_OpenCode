@@ -13,6 +13,7 @@ A connection stands in the settings of an area ([runtime.md](runtime.md#settings
 ```yaml
 areas:
   finance:
+    features: [connections]                     # for number_header, and nothing else here
     connections:
       ledger:
         kind: http

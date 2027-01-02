@@ -166,8 +166,8 @@ export function plainNumber(text: string, { decimal }: Pick<Writing, 'decimal'>)
 
 /** Three numbers, also with a blank behind the dots as `31. 12. 2026` or a Bulgarian "г." for the year, and what stands behind the day. */
 const DAY = /^(\d{1,4})(?:[-/]|\.\s?)(\d{1,2})(?:[-/]|\.\s?)(\d{1,4})\.?(?:\s?г\.)?(?:(?:,?\s+|T)(\d{1,2}[:.]\d{2}.*))?$/
-/** `14:30`, `14.30 Uhr`, `2:30:00 PM`, `14:30:00.123+01`, `14:30 UTC`. */
-const TIME = /^(\d{1,2})([:.])(\d{2})(?:\2(\d{2})(?:[.,]\d+)?)?(?:\s*([ap])\.?\s?m\.?|\s*Uhr)?\s*(Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)?$/i
+/** `14:30`, `14.30 Uhr`, a Bulgarian `14:30 ч.`, `2:30:00 PM`, `14:30:00.123+01`, `14:30 UTC`. */
+const TIME = /^(\d{1,2})([:.])(\d{2})(?:\2(\d{2})(?:[.,]\d+)?)?(?:\s*([ap])\.?\s?m\.?|\s*(?:Uhr|ч\.?))?\s*(Z|UTC|GMT|[+-]\d{2}(?::?\d{2})?)?$/i
 
 /** `31.12.2026` as `2026-12-31`. A year with two digits is one of this century. A time behind the day is left out. */
 export function plainDay(text: string, { days }: Pick<Writing, 'days'>): string | null {

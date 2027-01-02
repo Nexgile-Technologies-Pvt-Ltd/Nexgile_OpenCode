@@ -24,7 +24,7 @@ import { MOST_WAITED_MS } from './waits.ts'
 import { WordForm } from './WordForm.tsx'
 
 /** What was found beside the words: most files have none of it. */
-const FOUND = { path: 'files/found', load: async () => (await withLateTexts(import('./FoundPart.tsx'), 'paper', 'pieces')).FoundPart }
+const FOUND = { path: 'files/found', load: async () => (await withLateTexts(import('./FoundPart.tsx'), 'files', 'paper', 'pieces')).FoundPart }
 
 /** So many at first, and all with a click. */
 const FIRST_WORDS = 20

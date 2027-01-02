@@ -7,7 +7,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import { SQL_ENGINES, type SqlEngine, type TableDescription } from '../../from-sql/index.ts'
 import { dayOfOldCalendar } from '../clock.ts'
 import { daysLeft } from '../days-left.ts'
-import { type Among, partRead, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
+import { type Among, CHECKED_SQL, partRead, QUESTION_SQL, sayWithoutZone, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/figures')
 const FIGURES = (() => {
@@ -107,6 +107,27 @@ describe('the query of a question', () => {
     }
   })
 
+  test('says which columns got another clock than the one that their source may have', () => {
+    const asked = (text: string, type: string, to = 'Europe/Berlin'): string[] => {
+      const found = checkQuestion(text, ASKABLE, { today: TODAY, limit: 9 })
+      if (!found.ok) throw new Error(found.problems[0]!.message)
+      const { fields } = ASKABLE.tables.find(({ id }) => id === 'order')!
+      const own = fields.order_day!.column ?? 'order_day'
+      const table = { ...described('order'), columns: described('order').columns.map((one) => (one.name === own ? { ...one, kind: 'moment' as const, type } : one)) }
+      return writeQuestion(QUESTION_SQL.postgresql, found.question, new Map([['t0', { alias: 't0', fields, table, clocks: { from: 'UTC', to }, seen: null }]]), { today: TODAY }).withoutZone
+    }
+    const LOCAL = 'timestamp without time zone'
+    for (const text of ["select date_trunc('month', order_day), count(*) from order group by 1", "select count(*) from order where order_day >= '2026-04-01'", 'select order_no, order_day from order', 'select max(order_day) from order']) {
+      expect([text, asked(text, LOCAL), asked(text, 'timestamp with time zone'), asked(text, LOCAL, 'UTC')]).toEqual([text, ['t0.order_day'], [], []])
+    }
+    expect(asked('select region, count(*) from order group by region', LOCAL)).toEqual([])
+    const tables = new Map([['t0', { title: 'Orders', fields: { order_day: { type: 'string', title: 'Ordered on' }, paid: { type: 'string' } } as never }], ['t1', { title: 'Claims', fields: { opened: { type: 'string' } } as never }]])
+    expect(sayWithoutZone(['t0.order_day', 't1.opened', 't0.paid'], tables)).toEqual([
+      'Times without a zone: "Ordered on" and "paid" of "Orders". The connection does not say which one is meant, so they are taken as UTC.',
+      'Times without a zone: "opened" of "Claims". The connection does not say which one is meant, so they are taken as UTC.',
+    ])
+  })
+
   test('Oracle has the old calendar before 15 October 1582', () => {
     // the numbers that an Oracle 23 gave for these days
     const given = { '0001-01-01': -719_164, '0001-03-01': -719_105, '1500-02-28': -171_597, '1500-03-01': -171_595, '1582-10-04': -141_428, '1582-10-15': -141_427, '2027-03-15': 20_892 }
@@ -156,13 +177,13 @@ describe('the query of a question', () => {
 describe('one row by its number', () => {
   const ID = '00000000-0000-4000-8abc-000000000017'
   /** What stands in a condition for this text, when the column of the table is of another type than the map says. */
-  const condition = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string, keys?: string[], asked = 'region') => {
+  const condition = (engine: SqlEngine, column: Partial<TableDescription['columns'][number]>, text: string, keys?: string[], asked = 'region', all = QUESTION_SQL) => {
     const found = checkQuestion(`select order_no from order where ${asked} = '${text}'`, ASKABLE, { today: TODAY, limit: 5 })
     if (!found.ok) throw new Error(found.problems[0]!.message)
     const table = described('order')
     const own = { ...table, columns: table.columns.map((one) => (one.name === 'ctry_cd' ? { ...one, ...column } : one)) }
     const among = keys && { engine, columns: ['t0.region'], rule: null, keys }
-    const written = writeQuestion(QUESTION_SQL[engine], { ...found.question, ...(keys && { isPart: true as const, where: null }) } as CheckedQuestion, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: { id: 'u-7', email: null }, ...(among && { among }) })
+    const written = writeQuestion(all[engine], { ...found.question, ...(keys && { isPart: true as const, where: null }) } as CheckedQuestion, new Map([['t0', { alias: 't0', fields: ASKABLE.tables.find(({ id }) => id === 'order')!.fields, table: own, clocks: { from: 'UTC', to: 'UTC' }, seen: null }]]), { today: TODAY, person: { id: 'u-7', email: null }, ...(among && { among }) })
     return { where: /\n {2}where ([\s\S]*?)\n\) r/.exec(textOf(written))![1]!, values: written.values }
   }
 
@@ -173,10 +194,17 @@ describe('one row by its number', () => {
     expect(condition('oracle', { type: 'CHAR(10)' }, 'K-17').where).toBe('(t0."ctry_cd" = cast({0} as char(2000)) and rtrim(t0."ctry_cd") = {1})')
     expect(condition('sqlserver', { type: 'varchar(40)' }, 'K-17').where).toStartWith('(t0.[ctry_cd] = cast({0} as varchar(8000)) and (t0.[ctry_cd] = {1} and ')
     expect(condition('mysql', { type: 'varchar(40)', signs: { set: 'latin1', order: 'latin1_german1_ci' } }, 'Łódź').where).toStartWith('(t0.`ctry_cd` = convert(cast({0} as char) using latin1) collate latin1_german1_ci and (upper(')
-    expect(condition('postgresql', { type: '"My types".citext' }, 'K-17').where).toBe('(t0."ctry_cd" operator("My types".=) any (array[{0}::text::"My types".citext]) and t0."ctry_cd"::text = {1})')
+    expect(condition('postgresql', { type: '"My types".citext' }, 'K-17').where).toBe('(t0."ctry_cd" operator("My types".=) any (array[{0}::text::"My types".citext]) and lower(t0."ctry_cd"::text) = lower({1}))')
     // what an index finds by itself stays as it was
     expect(condition('postgresql', {}, 'AT').where).toBe('t0."ctry_cd" = {0}')
     expect(condition('mysql', { kind: 'integer', type: 'int(8) zerofill' }, '00000017').where).not.toContain('= 17')
+  })
+
+  test('for a program that lets no sign of a schema through, a text without a type takes the one of its column', () => {
+    const column = { type: 'public.citext' }
+    expect(condition('postgresql', column, 'K-17', undefined, 'region', CHECKED_SQL)).toEqual({ where: '(t0."ctry_cd" = {0} and lower(t0."ctry_cd"::text) = lower({1}))', values: ['K-17', 'K-17'] })
+    expect(condition('postgresql', column, 'K-17', ['K-17', 'K-18'], 'region', CHECKED_SQL).where).toStartWith('t0."ctry_cd" in ({0}, {1}) and ')
+    for (const type of ['character(10)', 'text']) expect(condition('postgresql', { type }, 'K-17', undefined, 'region', CHECKED_SQL)).toEqual(condition('postgresql', { type }, 'K-17'))
   })
 
   test('a text that no such column ever holds is no reason to look at the table', () => {

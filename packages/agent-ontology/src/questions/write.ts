@@ -128,6 +128,8 @@ interface NumberSide { is: 'number'; sql: string; isFixed: boolean; column?: Col
  */
 export class RowsWriter {
   readonly values: string[]
+  /** The columns (`t0.placed_at`) with a time without a zone that was put by another clock here: what comes out is only right when `Clocks.from` is. */
+  readonly withoutZone = new Set<string>()
   private readonly sql: QuestionSql
   private readonly asking: Asking
   /** By the name in front of a column, `t0` of `t0.region`. With "" a column has none. */
@@ -434,8 +436,10 @@ export class RowsWriter {
     }
   }
 
-  private clocksOf({ sort, clocks: { from, to } }: Column): Clocks {
-    return { from: this.sql.timeSort(sort) === 'instant' ? 'UTC' : from, to }
+  private clocksOf({ id, sort, clocks: { from, to } }: Column): Clocks {
+    if (this.sql.timeSort(sort) === 'instant') return { from: 'UTC', to }
+    if (from !== to) this.withoutZone.add(id)
+    return { from, to }
   }
 
   /** The day of a column in each row, by the clock of the company. */
@@ -523,6 +527,9 @@ export class RowsWriter {
   /** The minutes from one time to the other. In the night in which the clock changes an hour is there twice, or not at all, so both are counted by the clock of UTC. */
   private minutesBetween(from: string, to: string): string {
     const [start, end] = [from, to].map((name) => this.minuteParts(name)) as [MinuteParts, MinuteParts]
+    const local = [from, to].filter((name) => this.sql.timeSort(this.column(name).sort) === 'local')
+    // between two times of the same clock it matters to nobody which one that is
+    if (local.length === 1) this.withoutZone.add(local[0]!)
     const shift = start.shift === end.shift && /^-?\d+$/.test(start.shift) ? '' : ` + ${end.shift} - ${start.shift}`
     if (this.sql.minuteOf) return `(${this.sql.minuteOf(end.time)} - ${this.sql.minuteOf(start.time)}${shift})`
     const less = (unit: 'hour' | 'minute') => `(${this.sql.part(unit, end.time)} - ${this.sql.part(unit, start.time)})`
@@ -531,6 +538,7 @@ export class RowsWriter {
   /** The minutes since the first moment of that Monday, by the clock of UTC: for a time that another source is asked for too. */
   private minuteOf(name: string): string {
     const { time, shift } = this.minuteParts(name)
+    if (this.sql.timeSort(this.column(name).sort) === 'local') this.withoutZone.add(name)
     return `(${this.sinceMonday(time, this.sql.dayOf(time))}${shift === '0' ? '' : ` + ${shift}`})`
   }
   private sinceMonday(time: string, day: string): string {
@@ -542,7 +550,7 @@ export class RowsWriter {
     if (!this.isTime(name) || this.sql.timeSort(this.timed(column)) === 'day') throw new NotWritten(`The database keeps ${this.saidOf(column.name)} as a day without a time, so nobody knows the minutes. Count the days with days_between(start, end).`)
     const own = this.ownTime(column)
     const time = this.withinTime(column, own.time, own.time, { kind: 'moment', type: own.isInstant ? '' : column.sort.type })
-    const clocks = { from: this.clocksOf(column).from, to: 'UTC' }
+    const clocks = { from: this.sql.timeSort(column.sort) === 'instant' ? 'UTC' : column.clocks.from, to: 'UTC' }
     const { first, last } = this.asking.daysOf?.(column.id) ?? EVERY
     // the days are those of the company, and its midnight is another one than that of UTC
     const days = { first: first === EVERY.first ? first : dayAfter(first, -1), last: last === EVERY.last ? last : dayAfter(last) }

@@ -5,8 +5,8 @@
  * A notice comes when somebody else did something, so it comes while the person is about to press or types. The foot of a page, of a panel and of a
  * dialog is where **Send**, **Save** and **Apply** stand, and on a phone the way to Home, Cowork and Specs: a notice there hides them, and takes the
  * press with its own **View**. What moves away when the person scrolls is not counted; what stays in its place is, and what they write most of all.
- * The button that was just pressed counts too, wherever it is: the notice may be the answer to it, and ask to press it again. So does what the
- * keyboard is on: whoever goes through the page with Tab presses what they stand on, and has to see it.
+ * The button that was just pressed counts too, wherever it is: the notice may be the answer to it, and ask to press it again. What the keyboard is on
+ * counts as much as what the person writes in: whoever goes through the page with Tab presses what they stand on, and has to see it.
  */
 const PRESSED = 'a[href], button, input, select, textarea, summary, label, [contenteditable="true"], [role="button"], [role="option"], [role="menuitem"], [role="tab"]'
 /** The box in which the person writes to an agent. Over it stand the cards that say what comes next, so a notice does not go there either. */
@@ -14,8 +14,9 @@ const CHATS = '[data-chat-form], [data-assistant-form]'
 /** The change that the person decides now, with its Accept and Reject. It is in the text, which scrolls, but the review bar has just brought it here. */
 const DECIDED = '[data-change-card], .spec-change-framed'
 export const NOTICES = '[data-sonner-toaster]'
-/** A notice has at most this height and width; on a phone it leaves 16 pixels at each side. */
+/** So wide is a notice, and so high are most, with the gap to the next one; on a phone it leaves 16 pixels at each side. */
 const NOTICE = { width: 356, height: 84 }
+const GAP = 14
 const MOST = 3
 /** Of those behind the first only this much shows, until the mouse is on them: then they stand one above the other. */
 const BEHIND = 12
@@ -23,9 +24,9 @@ const BEHIND = 12
 const BELOW_TABS = 112
 /** Every field and button is at least this high and wide. */
 const STEP = 16
-/** Something that stays in its place counts as much as so many rows of a list, and what the person writes in as much as five of those. */
+/** Something that stays in its place counts as much as so many rows of a list, and what the person writes in or has the keyboard on as much as five of those. */
 const STAYS = 10
-const WRITTEN_IN = 50
+const IN_USE = 50
 /** So many places above the corner are looked at. */
 const MOST_TRIED = 6
 
@@ -61,7 +62,8 @@ const isBar = (one: Element) => one.getBoundingClientRect().height < window.inne
 function weightOf(one: Element, place: Place, isUpper: boolean): { weight: number; bar: Element } {
   const { top, bottom, height } = one.getBoundingClientRect()
   if (height > window.innerHeight / 3) return { weight: 0, bar: one }
-  if (one === pressedLast?.deref() || one === focused()) return { weight: STAYS, bar: one }
+  if (one === focused()) return { weight: IN_USE, bar: one }
+  if (one === pressedLast?.deref()) return { weight: STAYS, bar: one }
   let isInList = false
   for (let up: Element | null = one; up; up = up.parentElement) {
     const { position, overflowY } = getComputedStyle(up)
@@ -135,7 +137,7 @@ function look(place: Place, isUpper: boolean): { cost: number; tops: number[]; b
   const decided = [...document.querySelectorAll(DECIDED)].map((one) => one.getBoundingClientRect())
   const field = writtenIn()
   const isOverField = field !== null && shares(field, place)
-  let cost = isOverField ? WRITTEN_IN : 0
+  let cost = isOverField ? IN_USE : 0
   const inTheWay: Pick<Place, 'top' | 'bottom'>[] = isOverField ? [field] : []
   if (decided.some((box) => isSeenAt(place, box))) {
     cost += STAYS
@@ -144,9 +146,17 @@ function look(place: Place, isUpper: boolean): { cost: number; tops: number[]; b
   for (const one of under) {
     const { weight, bar } = weightOf(one, place, isUpper)
     cost += weight
-    if (weight === STAYS) inTheWay.push(bar.getBoundingClientRect())
+    if (weight >= STAYS) inTheWay.push(bar.getBoundingClientRect())
   }
   return { cost, tops: inTheWay.map((one) => one.top), bottoms: inTheWay.map((one) => one.bottom) }
+}
+
+/** How high `count` notices are together. Those that stand there are as high as they are, which on a phone can be four lines of text; the one that only comes now, in front of them, is taken for one of most. */
+function heightOf(count: number): number {
+  const there = [...document.querySelectorAll<HTMLElement>(`${NOTICES} [data-sonner-toast][data-removed="false"]`)].map((one) => one.offsetHeight + GAP)
+  const all = [...Array.from({ length: Math.max(0, count - there.length) }, () => NOTICE.height), ...there].slice(0, Math.max(1, Math.min(count, MOST)))
+  const areSpread = document.querySelector(`${NOTICES} [data-expanded="true"]`) !== null
+  return areSpread ? all.reduce((sum, one) => sum + one, 0) : all[0]! + (all.length - 1) * BEHIND
 }
 
 /** Where `count` notices are least in the way now; as near to the lower right corner as that can be. */
@@ -155,8 +165,7 @@ export function freePlace(count: number): NoticePlace {
   const isNarrow = innerWidth <= 600
   const side = isNarrow ? 16 : 24
   const width = Math.min(NOTICE.width, innerWidth - 2 * side)
-  const areSpread = document.querySelector(`${NOTICES} [data-expanded="true"]`) !== null
-  const height = NOTICE.height + (Math.min(count, MOST) - 1) * (areSpread ? NOTICE.height : BEHIND)
+  const height = heightOf(count)
   const placeOf = ({ isUpper, edge }: NoticePlace): Place => {
     const [left, top] = isUpper ? [(innerWidth - width) / 2, edge] : [innerWidth - side - width, innerHeight - edge - height]
     return { left, right: left + width, top, bottom: top + height }

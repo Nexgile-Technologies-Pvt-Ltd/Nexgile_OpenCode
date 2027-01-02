@@ -325,13 +325,19 @@ BOOKING_AREAS.push(...Object.keys(SETTING_AREAS).filter((area) => !JUDGED_AREAS.
   for (const [at, area] of JUDGED_AREAS.entries()) SETTING_AREAS[area] = at === 0 ? '' : `    quality: ${JSON.stringify({ refunds })}\n`
 }
 // and those of the budgets (#2054): one that begins without any, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `echo`
-const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
+const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = new Proxy({
   treasury: {}, exchequer: {}, bursary: {}, purse: {}, strongbox: {}, counter: {}, wallet: {}, kitty: {},
   abacus: { settings: '    twoPeople: [budgets]\n    budgets: { all: { for: area, per: month, money: "1500.00", atEnd: wait } }\n' },
   safe: { settings: '    locked: [budgets]\n    budgets: { all: { for: area, per: day, runs: 1, atEnd: refuse } }\n' },
   till: { parts: ['budgets'], settings: '    budgets: { all: { for: area, per: day, runs: 2, atEnd: wait } }\n' },
   coffer: { settings: `    budgets: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`b-${i + 1}`, { for: 'package', package: `package-${String(i + 1).padStart(4, '0')}`, per: 'month', money: '5.00', atEnd: 'warn' }])))}\n` },
-}
+}, {
+  // a second test that takes the same name would silently turn off the parts of the first one
+  set(areas, id, its) {
+    if (Object.hasOwn(areas, id)) throw new Error(`The area ${String(id)} belongs to another test already`)
+    return Reflect.set(areas, id, its)
+  },
+})
 // and those of guardrails as a service (GRD-6): in the first ones each test makes its policies, one has neither the pages that change settings nor the part "programs", and in one two people agree to each change
 for (const id of ['gauntlet', 'gorget', 'greave', 'vambrace', 'sabaton', 'pauldron']) BUDGET_AREAS[id] = { parts: ['organization_rules', 'programs', 'settings'] }
 BUDGET_AREAS.tasset = { parts: ['organization_rules'] }
@@ -373,6 +379,9 @@ BUDGET_AREAS.orrery = { parts: SCHEDULE_PARTS }
 BUDGET_AREAS.belltower = { parts: SCHEDULE_PARTS, settings: '    twoPeople: [schedules]\n' }
 BUDGET_AREAS.meridian = { parts: SCHEDULE_PARTS, settings: `    locked: [schedules]\n    schedules: { orders_returns__ofthefil: { title: Of the file, at: ["0 7 * * *"], timeZone: Europe/Berlin, input: { order: { time: day } } } }\n` }
 BUDGET_AREAS.almucantar = { parts: SCHEDULE_PARTS, settings: `    schedules: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`orders_returns__${String(i + 1).padStart(8, 'a')}`, { title: `Counter number ${i + 1}`, at: [`${i % 60} 3 1 1 *`], timeZone: 'Asia/Tokyo', input: { order: { time: 'day' } } }])))}\n` }
+// and those that say when their people work (#2215): on a page, on a telephone with a night shift, and where the file alone says it
+for (const id of ['workweek', 'nightshift']) BUDGET_AREAS[id] = { parts: ['flows', 'settings'] }
+BUDGET_AREAS.townhall = { parts: ['flows', 'settings'], settings: `    locked: [workingTime]\n    workingTime: { week: { mon: "08:00-16:30", tue: "08:00-18:00", wed: "08:00-12:00", thu: "08:00-16:30", fri: "08:00-12:00" }, holidays: de-by, closed: ["2027-12-24"] }\n` }
 // and those whose schedule is tried again when it fails (STP-5): the form, the history, who may what, what goes wrong, a telephone, and a thousand nights. The buttons are pressed in `vigil`
 const NIGHT_AREAS = ['dusk', 'midnight', 'cockcrow', 'moonrise', 'owlery', 'nightfall', 'daybreak', 'twilight', 'vigil', 'afterglow', 'smallhours', 'gloaming']
 for (const id of NIGHT_AREAS) BUDGET_AREAS[id] = { parts: [...SCHEDULE_PARTS, 'flows', 'memory', 'runs'] }
@@ -407,15 +416,15 @@ const ONE_PART = 'solitaire'
 TURNED_AREAS.push(ONE_PART)
 /** It has no model, and the settings file names one part and keeps another one from the page. */
 const NO_MODEL = 'siding'
-for (const id of TURNED_AREAS) BUDGET_AREAS[id] = { parts: [] }
-BUDGET_AREAS[EVERY_PART] = { parts: [...AREA_FEATURES] }
-BUDGET_AREAS.junction = { parts: [], settings: '    twoPeople: [parts]\n' }
-BUDGET_AREAS.interlock = { parts: [], settings: '    twoPeople: [parts]\n' }
+const TURNED_OTHERWISE: typeof BUDGET_AREAS = {
+  [EVERY_PART]: { parts: [...AREA_FEATURES] }, [NO_MODEL]: { parts: ['files'], settings: '    locked: [parts.web]\n' },
+  junction: { parts: [], settings: '    twoPeople: [parts]\n' }, interlock: { parts: [], settings: '    twoPeople: [parts]\n' },
+}
+for (const id of TURNED_AREAS) BUDGET_AREAS[id] = TURNED_OTHERWISE[id] ?? { parts: [] }
 // and those with the numbers above the runs (SEE-3): the normal way, a choice of cards, what goes wrong, few runs, and a page of an agent. The buttons are pressed in `odometer`, and the thousand runs stand in `hygrometer`
 for (const id of ['barometer', 'tachometer', 'manometer', 'altimeter', 'voltmeter', 'odometer', 'hygrometer']) BUDGET_AREAS[id] = { parts: ['quality', 'runs'] }
-BUDGET_AREAS[NO_MODEL] = { parts: ['files'], settings: '    locked: [parts.web]\n' }
 // nothing is installed there, and nobody has a role: the first day of a customer (#2215)
-BUDGET_AREAS.daybreak = { parts: [] }
+BUDGET_AREAS.dayspring = { parts: [] }
 BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 /** Says no to a refund above 500 and asks a person above 100. */
 const exportControl = await companyServer(({ tool, value }) => {
@@ -1175,6 +1184,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`insert into recoveries (area_id, id, why, began_at, back_to, told_at) values (${area}, ${recoveryId}, 'older', now(), '2026-12-24T08:15:00Z', now()) on conflict (area_id) where opened_at is null do nothing`
     // as `begin` of installation.ts leaves it: the new life has no mark yet. Without that the next start of the Runtime misses the mark
     if (otherRuns) await installation.owner`update installation set waits = true, is_marked = false, other_life = 'another', other_beat = 7, other_since = now() - interval '1 hour', other_moved_at = now(), other_looked_at = now()`
+    // and as the first who opens an area leaves it: the next test on this Runtime does not wait half a minute for the one of the test before to be silent
+    else await installation.owner`update installation set waits = false, is_marked = false, other_life = null, other_beat = null, other_since = null, other_moved_at = null, other_looked_at = null where waits`
     for (let n = 0; n < notThere + unclear; n++) {
       const scope = await scopeOf(program!, await openRun(program!, { area }), area)
       await recoveries.ask({ scope, requestKey: 'book/1', recoveryId, action: 'book-refund', key: [`INV-${n}`], saw: n < notThere ? 'not_there' : 'unclear', why: 'The read "get-refund" does not show it.' })
@@ -2409,7 +2420,9 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
    */
   async runsToFind({ area, count, days = 7, release, person, talks = 0, talker = 'somebody', isRich = false }) {
     const [byKind, by] = [installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then 'person' else 'event' end`, installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then ${person ?? ''} else 'trigger-1' end`]
-    if ((await installation.owner`select 1 from runs where area_id = ${area} and id = ${`found-${area}-1`}`).length > 0) return
+    const [{ there }] = await installation.owner<[{ there: number }]>`select count(*)::int as there from runs where area_id = ${area} and id like ${`found-${area}-%`}`
+    if (there > 0 && there < count) throw new Error(`The area ${area} has ${there} runs of another test and keeps them, and this test needs ${count}: give it an area of its own`)
+    if (there > 0) return
     await installation.owner.begin(async (sql) => {
       // the rows are written as they stand at last. The reads get slower with the first minute of a day in the area, at whatever time the tests run
       await sql`set local session_replication_role = replica`

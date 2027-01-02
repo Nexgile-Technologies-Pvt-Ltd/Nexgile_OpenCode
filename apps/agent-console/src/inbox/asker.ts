@@ -2,7 +2,8 @@
 import type { Texts } from '../i18n/index.ts'
 import { nameIn } from '../runs/types.ts'
 import { visible } from '../ui/outside.ts'
-import { type PackageNames, toolName } from './words.ts'
+import { toolName } from './tool-name.ts'
+import type { PackageNames } from './words.ts'
 
 /** `action:book-refund`, `rule:who-approves`, `computer:fetch`, `workbench:repair`, `content-check`, `calculation-check`, `documents-check`, `taken-back-check`, `company-check`, `system-check`: who wanted that a person looks. */
 export function askerOf({ t }: Texts, askedBy: string, names: PackageNames): string {

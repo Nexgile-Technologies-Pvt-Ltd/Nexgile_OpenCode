@@ -19,7 +19,7 @@ import { FactsPicture } from './FactsPicture.tsx'
 import { NotAsked } from './NotAsked.tsx'
 
 /** Most bases know no system, so its words and its tables come when one does. */
-const IN_SYSTEMS = { path: 'knowledge-bases/in-systems', load: async () => (await withLateTexts(import('./InSystems.tsx'), 'bases', 'bases.facts', 'bases.map', 'inbox.problem', 'inbox.values')).InSystems }
+const IN_SYSTEMS = { path: 'knowledge-bases/in-systems', load: async () => (await withLateTexts(import('./InSystems.tsx'), 'bases', 'bases.facts', 'bases.map', 'files', 'inbox.files', 'inbox.values')).InSystems }
 
 interface AroundProps {
   area: string
