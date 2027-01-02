@@ -321,7 +321,7 @@ function LabelRow({ label, list, canMove, locale, busy, run, onForm, onChange, o
           </div>
         )}
       </div>
-      {problem && <p role="alert" className="text-destructive" data-knowledge-label-problem="">{t(problem.key, problem.values)}</p>}
+      {problem && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-label-problem="">{t(problem.key, problem.values)}</p>}
       {open === 'delete' && (
         <div className="flex flex-wrap items-center justify-end gap-2" role="group" aria-label={t('specs.knowledge.labels.deleteAsk', { name })}>
           <span className="min-w-0 wrap-anywhere">{t('specs.knowledge.labels.deleteAsk', { name })}</span>
@@ -488,7 +488,7 @@ function LabelForm({ title, name: named, withOrigin = false, defaultRule, first,
         <input type="checkbox" className="mt-0.5 shrink-0" checked={asks} disabled={busy} onChange={(event) => { setAsks(event.target.checked); setProblem(null) }} data-knowledge-label-asks="" />
         <span className="min-w-0 break-words">{t('specs.knowledge.labels.asks')}</span>
       </label>
-      {problem && <p role="alert" className="text-destructive" data-knowledge-label-error="">{problem}</p>}
+      {problem && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-label-error="">{problem}</p>}
       {takes !== null && <TakesContents files={takes} />}
       <div className="flex flex-wrap justify-end gap-2">
         <SecondaryButton ref={cancel} onClick={onCancel} disabled={busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
@@ -574,7 +574,7 @@ function LabelDefaults({ list, busy, onSave }: { list: KnowledgeLabelList; busy:
         </label>
         <p id={`${id}-every-hint`} className="ms-5 text-foreground/70">{t('specs.knowledge.labels.everyHint')}</p>
       </div>
-      {problem && <p role="alert" className="text-destructive" data-knowledge-label-error="">{problem}</p>}
+      {problem && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-label-error="">{problem}</p>}
       {takes !== null && <TakesContents files={takes} />}
       {saved && !isChanged && <p ref={said} role="status" data-press-result="" tabIndex={-1} className="text-foreground/70 focus-visible:outline-none" data-knowledge-label-saved="">{t('specs.knowledge.labels.done.settings')}</p>}
       <div className="flex flex-wrap gap-2">

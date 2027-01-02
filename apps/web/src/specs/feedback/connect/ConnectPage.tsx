@@ -269,7 +269,8 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
     <div className="flex min-w-0 flex-col items-start gap-2" data-connect-unsaved="">
       <FeedbackProblemNotice problem={state.problem} />
       <span className="flex flex-wrap gap-2">
-        <SecondaryButton onClick={() => void store.save()}>{t('specs.project.retry')}</SecondaryButton>
+        {/* the sentence about a colleague's words says what saving again does */}
+        <SecondaryButton onClick={() => void store.save()}>{t(state.problem?.key.startsWith('specs.meanwhile.') ? 'specs.feedback.connect.settings.saveAgain' : 'specs.project.retry')}</SecondaryButton>
         <SecondaryButton onClick={() => store.forget(sender.id)}>{t('specs.feedback.connect.settings.takeBack')}</SecondaryButton>
       </span>
     </div>

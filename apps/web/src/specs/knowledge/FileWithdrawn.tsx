@@ -108,7 +108,7 @@ export function FileWithdrawn({ file, busy, onSet }: FileWithdrawnProps) {
           {t(withdrawn ? 'specs.knowledge.withdrawn.countsAgain' : 'specs.knowledge.withdrawn.mark')}
         </button>
       )}
-      {error && !open && <p role="alert" className="text-destructive" data-knowledge-withdraw-error="">{error}</p>}
+      {error && !open && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-withdraw-error="">{error}</p>}
       {maySet && open && (
         <WithdrawForm
           name={file.name}
@@ -183,7 +183,7 @@ export function WithdrawForm({ name, busy, error, onSave, onCancel }: WithdrawFo
         <p id={`${id}-used`} className={over ? 'text-destructive' : 'text-foreground/70'} data-knowledge-withdraw-used="">{t('specs.knowledge.withdrawn.noteHint', { used, max: KNOWLEDGE_WITHDRAWAL_NOTE_MAX_CHARS })}</p>
       </div>
       <p id={`${id}-hint`} className="text-foreground/70">{t('specs.knowledge.withdrawn.hint')}</p>
-      {error && <p role="alert" className="text-destructive" data-knowledge-withdraw-error="">{error}</p>}
+      {error && <p role="alert" className="wrap-anywhere text-destructive" data-knowledge-withdraw-error="">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         <SecondaryButton onClick={onCancel} disabled={busy}>{t('specs.knowledge.cancel')}</SecondaryButton>
         <PrimaryButton type="submit" disabled={busy || over} aria-disabled={busy || over} data-knowledge-withdraw-save="">{t('specs.knowledge.withdrawn.save')}</PrimaryButton>

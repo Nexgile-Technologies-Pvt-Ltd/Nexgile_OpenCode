@@ -27798,6 +27798,7 @@
   "specs.feedback.connect.settings.privateExample": ".salary, #account-number",
   "specs.feedback.connect.settings.privateHint": "Parts of your page that a picture covers, as CSS selectors: .customer, #iban. Fields with passwords and card numbers are always covered.",
   "specs.feedback.connect.settings.right": "Always right",
+  "specs.feedback.connect.settings.saveAgain": "Save again",
   "specs.feedback.connect.settings.saved": "Saved",
   "specs.feedback.connect.settings.saving": "Saving…",
   "specs.feedback.connect.settings.switchOff": "Switch off",
