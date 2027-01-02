@@ -543,6 +543,19 @@ describe('what stands on a card', () => {
     expect(await notes('de')).toEqual(['text ist mit „Anna Miller“ unterschrieben und geht an dieselbe Person: Der Text beginnt mit „Dear Anna Miller“.', 'text ist mit „Sarah Weber“ unterschrieben, und nichts, was der Agent gelesen hat, sagt, wer das ist.', 'text sagt „I am a real person.“, und das hat ein Agent geschrieben.'])
   })
 
+  test('whoever is asked reads on the card that the letter says "du" and "Sie"', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const two = { kind: 'form_of_you', path: '/text', written: 'von deiner Lampe' } as const
+    const id = await askApproval(program, {
+      run: await openRun(program), role, input: { text: 'Sehr geehrte Frau Weber, schick uns bitte ein Foto von deiner Lampe.' },
+      unfinished: [{ ...two, read: 'Sehr geehrte Frau Weber', inField: true }, { ...two, read: 'Wir siezen unsere Kunden' }, two],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual(['text speaks to one person in two ways: “von deiner Lampe” and “Sehr geehrte Frau Weber”.', 'text says “von deiner Lampe”, and the agent has read “Wir siezen unsere Kunden”. That is the other word for “you”.', 'text says “von deiner Lampe”, and the other word for “you” belongs there.'])
+    expect(await notes('de')).toEqual(['text spricht eine Person auf zwei Arten an: „von deiner Lampe“ und „Sehr geehrte Frau Weber“.', 'text sagt „von deiner Lampe“, und der Agent hat „Wir siezen unsere Kunden“ gelesen. Das ist die andere Anrede.', 'text sagt „von deiner Lampe“, und dort gehört die andere Anrede hin.'])
+  })
+
   test('whoever is asked reads on the card in which language the text is, and in which one it belongs', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

@@ -84,6 +84,17 @@ test('a name below the letter that is the one of the customer, or of nobody, and
   expect(read('en', open(theirs, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
 })
 
+test('"du" and "Sie" in one letter, or the one that the company does not use', () => {
+  const two = { kind: 'form_of_you' as const, path: ['text'], written: 'von deiner Lampe', read: 'Sehr geehrte Frau Weber', inField: true }
+  const rule = { kind: 'form_of_you' as const, path: ['text'], written: 'von deiner Lampe', read: 'Wir siezen unsere Kunden' }
+  expect(read('en', open(two))).toBe('The wrong word for “you” The letter speaks to one person in two ways: “von deiner Lampe” and “Sehr geehrte Frau Weber”. Change the text, or say no and write which form is right. Then the agent can write it anew.')
+  expect(read('de', open(two))).toBe('Die Anrede passt nicht The letter spricht eine Person auf zwei Arten an: „von deiner Lampe“ und „Sehr geehrte Frau Weber“. Ändern Sie den Text, oder sagen Sie Nein und schreiben Sie, welche Anrede richtig ist. Dann kann der Agent ihn neu schreiben.')
+  expect(read('en', { ...open(rule), agent: null })).toBe('The wrong word for “you” The letter says “von deiner Lampe”, and the agent has read “Wir siezen unsere Kunden”. That is the other word for “you”.')
+  // whoever may not read values
+  expect(read('en', open({ kind: 'form_of_you', path: ['text'], written: two.written }))).toContain('The letter says “von deiner Lampe”, and the other word for “you” belongs there.')
+  expect(read('en', open(two, { kind: 'gap', path: ['text'], written: '[date]' }))).toStartWith('The text is not finished ')
+})
+
 test('something for colleagues stands by itself, with where the agent has read it', () => {
   const price = { kind: 'for_colleagues' as const, path: ['text'], written: '31.20 EUR', read: 'purchase_price', inField: true }
   const march = { kind: 'for_colleagues' as const, path: ['text'], written: 'the batch of March was faulty', read: 'do not tell customers', inField: false }

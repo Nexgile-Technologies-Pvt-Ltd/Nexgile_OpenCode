@@ -544,9 +544,9 @@ export type AgentStepResult = {
   nowhere: readonly string[]
   /**
    * "Herr Kim" in its answer, when nothing that it was given says so. `read`: what there says the other. With `kind`, as whom it signs: a name that stands
-   * nowhere, or the one of the reader, and that it is a human being. Left out: there is none.
+   * nowhere, or the one of the reader, and that it is a human being. `form_of_you`: "du" in place of "Sie". Left out: there is none.
    */
-  salutations?: readonly { kind?: 'signed' | 'human'; written: string; read?: string }[]
+  salutations?: readonly { kind?: 'signed' | 'human' | 'form_of_you'; written: string; read?: string; inField?: boolean }[]
   /** The addresses of its answer that it has read nowhere, when it stayed with them after it had heard of it. Left out: there is none. */
   unread?: readonly UnreadAddress[]
 } & (

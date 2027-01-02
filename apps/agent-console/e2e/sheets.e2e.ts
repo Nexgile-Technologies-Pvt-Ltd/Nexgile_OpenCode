@@ -517,8 +517,8 @@ test('with the keyboard alone, and what is wrong is said: a line that is gone, a
   await expect(sheet.getByRole('alert').filter({ hasText: /./ })).toHaveCount(0)
   await page.unroute(change)
 
-  // a sheet that takes its time, and one that does not come
-  await page.route(/\/sheets\/2(\?|$)/, async (route) => { await new Promise((done) => setTimeout(done, 1_500)); await route.continue() })
+  // a sheet that takes its time, and one that does not come. A page can ask for it twice, and `unroute` lets the second question through
+  await page.route(/\/sheets\/2(\?|$)/, async (route) => { await new Promise((done) => setTimeout(done, 1_500)); await route.continue().catch(() => undefined) })
   await card(page, /^A note/).click()
   await expect(sheet.locator('[data-sheet-waits]')).toBeVisible()
   await expectAccessible(page)

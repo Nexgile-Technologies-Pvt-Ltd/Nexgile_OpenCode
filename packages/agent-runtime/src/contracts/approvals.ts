@@ -157,14 +157,15 @@ export interface UnfinishedText {
    * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md). `for_colleagues`: it was read where it says that it is for colleagues, and somebody outside gets the text (docs/agents/for-colleagues.md).
    * `known`: it asks them for something that they have written already. No person is asked because of it. `signed`: by a name that stands in nothing that
    * the agent was given, or by the one of whoever gets the text. `human`: it says that a human being has written it, and an agent has.
+   * `form_of_you`: it says "du" where "Sie" belongs, or both. No person is asked because of it.
    * `not_attached`: it speaks of a photo or a receipt as if it were here, and none came with their letter (docs/agents/not-attached.md).
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached' | 'form_of_you'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
   written: string
-  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. For `known`: what they have written. For `signed`: how the text greets whoever gets it, when that is the same name. Left out: the name stands nowhere, and no person is asked because of it. */
+  /** For `salutation`: what the agent was given and that says the other, such as "gender: female". Left out: nothing says anything, and no person is asked because of it. For `of_another`: whose it is, such as "Ben Weber (K-815)". For `for_colleagues`, where it stood. Left out: whoever decides may not read that. For `known`: what they have written. For `form_of_you`: what says the other one. For `signed`: how the text greets whoever gets it, when that is the same name. Left out: the name stands nowhere, and no person is asked because of it. */
   read?: string
   /** Of a sum what comes out, as the text writes its numbers. Of a day of the week the number of the right one, from 1 for Monday on. Null: nobody can say. */
   is?: string | null
@@ -172,7 +173,7 @@ export interface UnfinishedText {
   language?: string
   /** Only for `language`: those in which it could be, such as the one in which they wrote. */
   theirs?: string[]
-  /** Only for `for_colleagues`: `read` is the name of a field, such as "purchase_price". Otherwise it is what stood beside it, such as "do not tell customers". */
+  /** Only for `for_colleagues`: `read` is the name of a field, such as "purchase_price". Otherwise it is what stood beside it, such as "do not tell customers". And for `form_of_you`: `read` stands in the same text. Otherwise the agent has read it. */
   inField?: boolean
 }
 

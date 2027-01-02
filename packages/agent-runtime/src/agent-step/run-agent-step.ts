@@ -24,7 +24,7 @@ import { ANSWERS_QUESTION, questionIn } from '@nexgile/agent-spec/a2a'
 import { figuresNotIn, promisesConfirmed, promisesSaid, textsIn } from '@nexgile/agent-spec/claims'
 import { saysSeen } from '@nexgile/agent-spec/not-attached'
 import { readsLikeProof } from '@nexgile/agent-spec/speaks-for'
-import { asksAgain, confirmedIn, type Contact, contactBeginsAt, contactsIn, Given, knownIn, nowhereIn, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
+import { asksAgain, confirmedIn, type Contact, contactBeginsAt, contactsIn, formsOfTexts, formWaitsFrom, Given, knownIn, nowhereIn, salutationBeginsAt, salutationsOfTexts, signedBeginsAt, signedOfTexts, strayIn, textsOfInput, type Unfinished, workedOutWrongly, type WrittenText } from '@nexgile/agent-spec/unfinished'
 import { type ActionRequest, type Actor, asHelper, callersOf, type ContentAbout, type ContentAllowed, type ContentRequest, type Decimal, type HarmFinding, type HeldSourceKind, type Json, type JsonObject, KINDS_FOR_WORK, type ModelAnswer, type ModelMessage, type ModelPicture, type ModelRequest, recordedProblem, type Refusal, type RequestLevel, type RunEvent, type ToldFirst, type ToolRef, type UnfinishedText, type UnreadAddress, type UsedTool } from '../contracts/index.ts'
 import { forModelOf } from '../classes/index.ts'
 import { JUDGE_ROLE } from '../evals/model-judge.ts'
@@ -2125,7 +2125,7 @@ class AgentStep {
       if (checked.why === null) {
         const { texts } = textsOfInput({ id: agent.id, title: '' }, agent.output, checked.output)
         this.nowhere = given === null ? [] : [...nowhereIn(texts, given), ...strayIn(texts, given)].map(({ written }) => written)
-        this.salutations = [...(given === null ? [] : salutationsOfTexts(texts, given)), ...signedOfTexts(texts, given)].map(({ kind, written, read }) => ({ ...(kind !== 'salutation' && { kind: kind as 'signed' | 'human' }), written, ...(read !== undefined && { read }) }))
+        this.salutations = [...(given === null ? [] : [...salutationsOfTexts(texts, given), ...formsOfTexts(texts, given)]), ...signedOfTexts(texts, given)].map(({ kind, written, read, inField }) => ({ ...(kind !== 'salutation' && { kind: kind as 'signed' | 'human' | 'form_of_you' }), written, ...(read !== undefined && { read }), ...(inField && { inField }) }))
         this.unread = this.addresses.unreadIn(checked.output)
         await this.settle(checked.output)
       } else this.askAgain(`${checked.why} ${WITHOUT_IT}`, 'content_refused', checked.why)
@@ -2159,7 +2159,7 @@ class AgentStep {
     }
     const takesIt = () => this.takeWords(answer)
     if (!this.mayHearOfOpen) return takesIt()
-    const open = { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: this.guessedIn(answer.text), worked: workedOutWrongly(answer.text, this.today), known: this.knownIn(answer.text) }
+    const open = { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: [...this.guessedIn(answer.text), ...this.formsIn(answer.text)], worked: workedOutWrongly(answer.text, this.today), known: this.knownIn(answer.text) }
     const hears = [open.fromMemory.length + open.guessed.length + open.worked.length + open.known.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), this.inside?.wrongIn(answer.text) ?? null, await this.confirmsIn([{ path: '', text: answer.text }]), await this.seesNothingIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
     if (hears.length === 0) return takesIt()
     // it writes the whole answer again
@@ -2192,13 +2192,19 @@ class AgentStep {
     return [...(given === null ? [] : salutationsOfTexts([{ path: '', text }], given)), ...signedOfTexts([{ path: '', text }], given)]
   }
 
+  /** Where it says "du" and "Sie" to one person, or the one that nobody here uses. */
+  private formsIn(text: string): Unfinished[] {
+    const given = this.wasGiven
+    return given === null ? [] : formsOfTexts([{ path: '', text }], given)
+  }
+
   /** Where it asks the person for something that they have written already. */
   private knownIn(text: string): Unfinished[] {
     const given = this.wasGiven
     return given === null ? [] : knownIn([{ path: '', text }], given)
   }
 
-  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, a sum that is wrong, a promise that it confirms, and a question that the person has answered already. */
+  /** What of an answer nobody reads yet while it is written: from a number that the agent has read nowhere on, one that is not whole yet, a sum that is wrong, a promise that it confirms, a question that the person has answered already, and "du" where "Sie" belongs. */
   private waitsFrom(text: string): { at: number; isForGood: boolean } | null {
     const waits = this.language.waitsWith(text)
     if (waits !== false) return { at: 0, isForGood: waits === true }
@@ -2208,12 +2214,13 @@ class AgentStep {
     const guessed = this.guessedIn(text.slice(0, open ?? text.length)).map(({ written }) => text.indexOf(written.replace(/…$/u, '')))
     const [worked] = workedOutWrongly(text, this.today)
     const wrong = worked ? [worked.start] : []
+    const form = this.wasGiven && formWaitsFrom(text, this.wasGiven)
     // "that is 149" can go on with ".70", and a line can say at its end that this is a mistake
     const inside = this.inside?.waitsFrom(text) ?? null
     const [kept, notYet] = [inside?.isForGood === true ? [inside.at] : [], inside?.isForGood === false ? inside.at : null]
-    const forGood = [...kept, ...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...(this.without.length > 0 ? saysSeen(text, kindsOf(this.without)).map(({ start }) => start) : []), ...asksAgain(text, this.wasGiven?.ofCase ?? []).map(({ start }) => start), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
+    const forGood = [...kept, ...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...(this.without.length > 0 ? saysSeen(text, kindsOf(this.without)).map(({ start }) => start) : []), ...asksAgain(text, this.wasGiven?.ofCase ?? []).map(({ start }) => start), ...(form?.isForGood ? [form.at] : []), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
     if (forGood.length > 0) return { at: Math.min(...forGood, ...wrong), isForGood: true }
-    const waiting = [contactBeginsAt(text), open, notYet, ...wrong].filter((at) => at !== null)
+    const waiting = [contactBeginsAt(text), open, notYet, form?.at ?? null, ...wrong].filter((at) => at !== null)
     return waiting.length === 0 ? null : { at: Math.min(...waiting), isForGood: false }
   }
   private get mayHearOfOpen(): boolean {

@@ -966,7 +966,7 @@ export class WorkflowRun {
     const { title, description, input: schema } = this.checked.pkg.actions[id]!
     const { texts } = textsOfInput({ id, title, description }, schema, input)
     const nowhere: UnfinishedText[] = [...contactsOfTexts(texts, (written) => this.nowhere.has(written)), ...strayIn(texts, { texts: [] }).filter(({ written }) => this.nowhere.has(written))]
-    for (const { path, text } of texts) for (const { kind = 'salutation', written, read } of this.salutations.values()) if (text.includes(written.replace(/…$/u, ''))) nowhere.push({ kind, path, written, ...(read !== undefined && { read }) })
+    for (const { path, text } of texts) for (const { kind = 'salutation', written, read, inField } of this.salutations.values()) if (text.includes(written.replace(/…$/u, ''))) nowhere.push({ kind, path, written, ...(read !== undefined && { read }), ...(inField && { inField }) })
     return nowhere.length === 0 ? {} : { nowhere }
   }
 
