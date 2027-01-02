@@ -14,7 +14,8 @@
  *
  * A decision sends the tab to the app's redirect URI with the code (or `access_denied`), `state` and `iss`. Nothing is ever
  * allowed without the person's press, Nexgile's own app neither: any program on the computer can open this page in its name.
- * An expired, decided or another person's request is "gone".
+ * An expired, decided or another person's request is "gone". Where nobody answered, the page says so and can be tried again:
+ * the buttons stay after a decision that did not arrive, because without them the person would have to begin in the app again.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -28,12 +29,12 @@ import { navigateShell } from '../shell/router'
 import type { ShellPageProps } from '../shell/routes'
 import { useSession } from '../shell/session'
 import { useEverySpaceWording } from '../shell/space-wording'
-import { consentProblem, consentRequestId, CONSENT_PROBLEM_KEYS, OAUTH_SCOPE_KEYS, orderedScopes, problemWords, readOnlyScopes, type ConsentProblem } from './consent'
+import { consentProblem, consentRequestId, CONSENT_PROBLEM_KEYS, isOverWith, OAUTH_SCOPE_KEYS, orderedScopes, problemWords, readOnlyScopes, type ConsentProblem } from './consent'
 import { AboutApp, ToolConsent } from './ToolConsent'
 
 type State =
   | { status: 'loading' }
-  | { status: 'asking'; request: OAuthConsentRequest }
+  | { status: 'asking'; request: OAuthConsentRequest; /** Why the last press did nothing. */ problem?: ConsentProblem }
   | { status: 'leaving'; allowed: boolean }
   | { status: 'failed'; problem: ConsentProblem }
 
@@ -45,11 +46,13 @@ export default function ConsentPage(_props: ShellPageProps) {
   const requestId = useMemo(() => consentRequestId(window.location.search), [])
   const [state, setState] = useState<State>(() => (requestId ? { status: 'loading' } : { status: 'failed', problem: { kind: 'gone' } }))
   const [busy, setBusy] = useState(false)
+  const [turn, setTurn] = useState(0)
 
   const decide = useCallback(
     async (allow: boolean, scopes?: OAuthScope[], isDevice = false) => {
       if (!requestId) return
       setBusy(true)
+      setState((before) => (before.status === 'asking' && before.problem ? { ...before, problem: undefined } : before))
       try {
         const { redirectTo } = await platform.call('oauth.requests.decide', { params: { requestId }, body: scopes ? { allow, scopes } : { allow } })
         if (isDevice) {
@@ -59,7 +62,8 @@ export default function ConsentPage(_props: ShellPageProps) {
         setState({ status: 'leaving', allowed: allow })
         window.location.assign(redirectTo)
       } catch (error) {
-        setState({ status: 'failed', problem: consentProblem(error) })
+        const problem = consentProblem(error)
+        setState((before) => (before.status === 'asking' && !isOverWith(problem) ? { ...before, problem } : { status: 'failed', problem }))
       } finally {
         setBusy(false)
       }
@@ -81,7 +85,7 @@ export default function ConsentPage(_props: ShellPageProps) {
     return () => {
       cancelled = true
     }
-  }, [requestId])
+  }, [requestId, turn])
 
   if (state.status === 'loading') return <LoadingScreen />
   if (state.status === 'leaving') {
@@ -100,12 +104,17 @@ export default function ConsentPage(_props: ShellPageProps) {
       <PageColumn>
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.oauth.consent.failedTitle')}</h1>
         <Notice>{t(key, values)}</Notice>
+        {requestId && !isOverWith(state.problem) && (
+          <SecondaryButton className="self-start" onClick={() => { setState({ status: 'loading' }); setTurn((turn) => turn + 1) }} data-oauth-again="">{t('web.notifications.retry')}</SecondaryButton>
+        )}
       </PageColumn>
     )
   }
 
   const r = state.request
-  if (r.coworkIn || r.mapIn) return <ToolConsent request={r} email={session?.user.email} busy={busy} heading={heading} onDecide={(allow, some) => void decide(allow, some)} />
+  const words = state.problem && problemWords(CONSENT_PROBLEM_KEYS, state.problem)
+  const notice = words && <Notice>{t(words.key, words.values)}</Notice>
+  if (r.coworkIn || r.mapIn) return <ToolConsent request={r} email={session?.user.email} busy={busy} heading={heading} notice={notice} onDecide={(allow, some) => void decide(allow, some)} />
   const scopes = orderedScopes(r.scopes)
   const readOnly = readOnlyScopes(scopes.map((s) => s.scope))
   const name = nameProps(r.client.name)
@@ -130,6 +139,7 @@ export default function ConsentPage(_props: ShellPageProps) {
           ))}
         </ul>
       </section>
+      {notice}
       <div className="flex flex-wrap justify-end gap-2" data-oauth-actions="">
         <SecondaryButton onClick={() => void decide(false, undefined, isDevice)} disabled={busy} data-oauth-cancel="">
           {t('web.oauth.consent.cancel')}
