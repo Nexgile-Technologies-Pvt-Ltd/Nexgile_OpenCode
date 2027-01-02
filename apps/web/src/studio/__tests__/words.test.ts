@@ -237,6 +237,9 @@ test('numbers, amounts and days follow the language of the person', () => {
   }
   expect(['0.10', '-3', `0.${'1'.repeat(30)}`, 'many'].map(numberWords)).toEqual(['0.10', '-3', `0.${'1'.repeat(30)}`, 'many'])
   expect(dayWords('someday')).toBe('someday')
+  // a browser would say 2 March, which nobody has written
+  expect(['2026-02-30', '2027-02-29', '2026-13-01'].map(dayWords)).toEqual(['2026-02-30', '2027-02-29', '2026-13-01'])
+  expect(dayWords('2028-02-29')).toContain('29')
 })
 
 test('an amount keeps all its digits, also a very large one', () => {

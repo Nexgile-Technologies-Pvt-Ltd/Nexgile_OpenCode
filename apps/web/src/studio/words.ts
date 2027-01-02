@@ -97,7 +97,11 @@ export function numberWords(value: string | number): string {
 }
 
 /** `2027-01-31` as "Jan 31, 2027": the same day everywhere. */
-export const dayWords = (value: string): string => formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC' }) || value
+export function dayWords(value: string): string {
+  const at = new Date(`${value}T00:00:00Z`)
+  // a browser reads 30 February as 2 March: a day that is in no calendar stays as somebody wrote it
+  return Number.isNaN(at.getTime()) || !at.toISOString().startsWith(value) ? value : formatDate(at, { timeZone: 'UTC' }) || value
+}
 
 function referenceWords(t: TFunction, reference: Reference, titles: StepTitles): string {
   const field = 'path' in reference ? reference.path.join('.') : ''

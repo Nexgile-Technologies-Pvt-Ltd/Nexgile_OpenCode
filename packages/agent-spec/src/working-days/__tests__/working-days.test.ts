@@ -80,6 +80,8 @@ describe('what the words of a map say', () => {
       wrong({ week: [] }), wrong({ week: ['mon', 'mon'] }), wrong({ week: ['monday'] }), wrong({ holidays: 'de' }), wrong({ days_off: [] }), wrong({ days_off: ['2026-02-30'] }), wrong({ days_off: ['2026-12-24', '2026-12-24'] }), wrong({ closed: ['2026-12-24'] }),
       wrong({}, { stands_for: { number: 'turnover' } }), wrong({}, { business_year: { begins_in: 4 } }),
     ]).toEqual([['working_days.week'], ['working_days.week'], ['working_days.week.0'], ['working_days.holidays'], ['working_days.days_off'], ['working_days.days_off.0'], ['working_days.days_off'], ['working_days'], ['stands_for'], ['working_days']])
+    // whoever writes it reads this, and not the name of a norm
+    expect(MapWordSchema.safeParse({ ...entry, working_days: { days_off: ['2026-02-30'] } }).error?.issues[0]?.message).toBe('This is no day of the calendar. Write each day like 2026-12-24.')
   })
 
   test('only what is in use counts, and in a map that is still written a draft too', () => {
