@@ -180,6 +180,111 @@ test('two people decide at the same moment: one of them hears that the other was
   }
 }, 30_000)
 
+test('words that were changed since they were read are not read yet: nobody decides about what they did not see, and what somebody decides about the new ones stays', async () => {
+  const term = await n.term('active customer', IN_90)
+  await n.read()
+  await n.approve('word/active-customer')
+  const note = await n.note(sales, 'active customer', IN_12)
+  await n.read()
+  const before = await n.row(note)
+  expect([before.state, before.differsBy]).toEqual(['differs', '12 months'])
+  const IN_60 = 'A customer with a paid order in the last 60 days.'
+  const changed = await n.changeNote(sales, note, IN_60)
+  // "Says 12 months" would stand beside 60 days
+  const now = await n.row(note)
+  expect([now.state, now.text, now.differsBy, now.entry, now.id, now.may]).toEqual(['unread', IN_60, null, null, null, { decide: false, ask: false }])
+  expect((await n.list('&entry=word/active-customer')).items.map(({ of }) => of)).toEqual([term.id])
+  // the page that somebody has open has the button still
+  for (const right of ['entry', 'this', 'both'] as const) expect(await n.refused(n.decideAs(n.P.admin, before.id!, right, before.version!))).toBe('409 conflict version_conflict')
+  expect(await n.refused(n.askAs(n.P.admin, before.id!))).toBe('409 conflict version_conflict')
+  expect([(await n.entry('word/active-customer')).content.description, await n.told(n.P.member)]).toEqual([IN_90, []])
+  await n.read()
+  const again = await n.row(note)
+  expect([again.state, again.differsBy]).toEqual(['differs', '60 days'])
+  expect((await n.decide(again, 'both')).state).toBe('own')
+  await n.read()
+  expect((await n.row(note)).state).toBe('own')
+  // also what was no entry: its reason was one for the words before
+  await n.changeNote(sales, changed, 'tbd')
+  await n.read()
+  const nothing = await n.row(note)
+  expect([nothing.state, nothing.why]).toEqual(['none', 'nothing'])
+  await n.changeNote(sales, { ...changed, version: changed.version + 1 }, IN_60)
+  expect([(await n.row(note)).state, (await n.row(note)).why]).toEqual(['unread', null])
+  await n.read()
+  expect((await n.row(note)).state).toBe('differs')
+})
+
+test('a project became private after its term was read: what the map found stays while the words do, and new ones stay where they are', async () => {
+  await n.note(sales, 'active customer', IN_90)
+  await n.read()
+  await n.approve('word/active-customer')
+  const project = await n.project('SHOP')
+  const term = await n.term('active customer', IN_12, { project })
+  await n.read()
+  await n.sql`update spec_projects set visibility = 'private' where id = ${project}`
+  await n.read()
+  expect([(await n.row(term)).state, (await n.row(term)).differsBy]).toEqual(['differs', '12 months'])
+  await n.ok(n.app.call(n.P.editor, 'PUT', `${n.terms(project)}/${term.id}`, { revision: term.revision, term: term.term, language: 'en', meaning: IN_90, allowed: [], avoid: [], exceptions: [], codeName: null, state: term.state, ownerUserId: null }))
+  for (const _ of [1, 2]) {
+    const row = await n.row(term)
+    expect([row.state, row.why, row.differsBy, row.entry, row.may.decide]).toEqual(['none', 'private', null, null, false])
+    await n.read()
+  }
+  // and nobody compares what stands there with an entry that says something else now
+  await n.sql`update company_map_notes set became = 'differs', differs_by = '12 months', read_version = (select revision from spec_terms where id = ${term.id}), kind = 'word', entry_id = 'active-customer' where term_id = ${term.id}`
+  await n.sql`update company_map_notes set entry_digest = (select digest from company_map_entries where org_id = ${n.A} and entry_id = 'active-customer') where term_id = ${term.id}`
+  expect([(await n.row(term)).state, (await n.row(term)).why]).toEqual(['differs', null])
+  await propose('A customer with a paid order in the last 30 days.')
+  await approveIt()
+  expect([(await n.row(term)).state, (await n.row(term)).why]).toEqual(['none', 'private'])
+  // open again, it is read as any other
+  await n.sql`update spec_projects set visibility = 'organisation' where id = ${project}`
+  await n.read()
+  expect([(await n.row(term)).state, (await n.row(term)).differsBy]).toEqual(['differs', '90 days'])
+})
+
+/** Somebody writes other words for the entry, which wait beside what counts. */
+const propose = async (text: string, who = n.P.editor) => { const { revision, content } = await n.entry('word/active-customer'); await n.ok(n.app.call(who, 'POST', n.at('/entries/word/active-customer'), { decision: 'change', revision, content: { ...content, description: text } })) }
+const approveIt = async () => { const { digest, revision } = await n.entry('word/active-customer'); await n.ok(n.app.call(n.P.owner, 'POST', n.at('/entries/word/active-customer'), { decision: 'approve', seen: digest, revision })) }
+
+test('a draft settles nothing: the contradiction with what counts stays until the draft is approved, and comes back with nobody having to ask', async () => {
+  const { term } = await two()
+  const mine = async () => { const { items } = (await n.ok(n.app.call(n.P.editor, 'GET', n.terms((await n.row({ id: term.of })).place!.id)))) as { items: { id: string; meaning: string }[] }; return [(await n.row({ id: term.of })).state, items.find(({ id }) => id === term.of)!.meaning] }
+  // whoever may write, and approve nothing, writes the words of the term into the entry
+  await propose(IN_12)
+  expect((await n.read()).read).toBe(0)
+  expect(await mine()).toEqual(['differs', IN_12])
+  // and whoever decides sees the two that say something else
+  expect([(await n.row({ id: term.of })).entry, (await n.known('active customer'))?.text]).toEqual([{ kind: 'word', id: 'active-customer', title: 'active customer', text: IN_90, state: 'draft', counts: true }, IN_90])
+  const { revision } = await n.entry('word/active-customer')
+  await n.ok(n.app.call(n.P.owner, 'POST', n.at('/entries/word/active-customer'), { decision: 'reject', revision, means: 'back', note: 'Twelve months are too many.' }))
+  await n.read()
+  expect(await mine()).toEqual(['differs', IN_12])
+  // another word that only the draft has leads to the entry as well, and what counts is what it is held against
+  const entry = await n.entry('word/active-customer')
+  await n.ok(n.app.call(n.P.editor, 'POST', n.at('/entries/word/active-customer'), { decision: 'change', revision: entry.revision, content: { ...entry.content, description: IN_12, also: ['buyer'] } }))
+  const buyer = await n.term('buyer', IN_12, { project: null })
+  await n.read()
+  expect([await n.became(buyer), (await n.entry('word/active-customer')).state]).toEqual(['differs word/active-customer 12 months', 'draft'])
+  await approveIt()
+  expect((await n.row({ id: term.of })).state).toBe('unread')
+  await n.read()
+  expect([await mine(), (await n.row(buyer)).state]).toEqual([['taken_over', IN_12], 'taken_over'])
+  expect((await n.read()).read).toBe(0)
+})
+
+test('its entry says something else since they were compared: nobody decides with the words before', async () => {
+  const { term } = await two()
+  await propose('A customer with a paid order in the last 30 days.')
+  await approveIt()
+  const now = await n.row({ id: term.of })
+  expect([now.state, now.entry, now.differsBy, now.may]).toEqual(['unread', null, null, { decide: false, ask: false }])
+  expect([await n.refused(n.decideAs(n.P.admin, term.id!, 'this', term.version!)), await n.refused(n.askAs(n.P.admin, term.id!))]).toEqual(['409 conflict version_conflict', '409 conflict version_conflict'])
+  await n.read()
+  expect((await n.row({ id: term.of })).state).toBe('differs')
+})
+
 test('its entry was taken out meanwhile: there is nothing to decide, and the page says why', async () => {
   const { term } = await two()
   const { revision } = await n.entry('word/active-customer')

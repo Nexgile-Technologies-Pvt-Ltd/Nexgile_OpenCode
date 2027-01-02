@@ -24,7 +24,7 @@ import { readEntry } from '../store.ts'
 import { NOTES } from './read.ts'
 import { askedAbout, decideRow, membersAmong, saidById, type SeenRow, sourceKeyOf } from './store.ts'
 import { termsUse } from './term-uses.ts'
-import { noteView } from './view.ts'
+import { entryBeside, noteView } from './view.ts'
 
 export interface DecideEnv extends MapEnv {
   notifier: Pick<Notifier, 'notify'>
@@ -35,6 +35,11 @@ export const ASK_AGAIN_MS = 24 * 3_600_000
 const conflict = (reason: string, message: string, more: object = {}) => new ApiError('conflict', message, { details: { reason, ...more } })
 export const aboutOf = ({ word, schema, table }: Pick<SeenRow, 'word' | 'schema' | 'table'>): string => word ?? `${schema}.${table}`
 const KINDS_OF = { entry: 'entry', this: 'chosen', both: 'own' } as const satisfies Record<CompanyNoteChoice, string>
+
+/** It was read, and it or its entry was changed since: whoever presses has the words before in front of them. */
+const refuseChanged = ({ became, known, version }: SeenRow): void => {
+  if (became !== null && became !== 'none' && known === null) throw conflict('version_conflict', 'Somebody changed one of the two since you opened it, and no program has compared them yet. Look at it again in a minute.', { currentVersion: version })
+}
 
 async function held(tx: OrgTx, viewer: Viewer, id: string): Promise<{ row: SeenRow; entry: SeenEntry | null }> {
   const row = await saidById(tx, { viewer, open: await openSources(tx, viewer) }, id)
@@ -71,6 +76,7 @@ export async function decideNote(env: DecideEnv, tx: OrgTx, act: Decider, id: st
   if (!mayApprove(viewer)) throw new AuthzRefusal('company_map.approve', 'role', 'forbidden')
   const { row, entry } = await held(tx, viewer, id)
   if (row.version !== expectedVersion) throw conflict('version_conflict', 'Somebody decided about this, or changed it, since you opened it. Look at it again.', { currentVersion: row.version })
+  if (!entry) refuseChanged(row)
   if (!entry) throw conflict('out', 'Its entry is not in the company map any more, so there is nothing to decide.')
   const at = new Date(env.now())
   let digest: string | null = null
@@ -83,7 +89,7 @@ export async function decideNote(env: DecideEnv, tx: OrgTx, act: Decider, id: st
   await termsUse(tx, [{ from: row.from, id: row.id, entry: right === 'entry' ? entry : null }], at)
   await record(env, tx, act, 'company_map.note_decided', { entry: nameOf(entry), from: row.from, right })
   await tellWriters(env, tx, act, { row, entry, right, at })
-  return noteView((await held(tx, viewer, id)).row, viewer, await seenEntry(tx, viewer, entry), await namesOfPeople(tx, [person.userId, row.askedBy]))
+  return noteView((await held(tx, viewer, id)).row, viewer, await entryBeside(tx, viewer, entry), await namesOfPeople(tx, [person.userId, row.askedBy]))
 }
 
 /** Both hear of it: whoever wrote the note, and whoever wrote the entry or is responsible for it. Each of them gets a link to what they may see, and nothing of what they may not. Nobody is told of what they did themselves (the notifier leaves out `actorId`). */
@@ -111,6 +117,7 @@ export async function askWriter(env: DecideEnv, tx: OrgTx, act: Decider, id: str
   const { viewer, person } = act
   if (!mayApprove(viewer) && !mayWrite(viewer)) throw new AuthzRefusal('company_map.write', 'role', 'forbidden')
   const { row, entry } = await held(tx, viewer, id)
+  if (!entry) refuseChanged(row)
   if (!entry) throw conflict('out', 'It belongs to no entry of the company map, so there is nothing to ask about.')
   const at = new Date(env.now())
   if (row.askedAt && at.getTime() - row.askedAt.getTime() < ASK_AGAIN_MS) throw conflict('asked', 'Whoever wrote it was asked within the last day. Give them some time.')
@@ -123,6 +130,6 @@ export async function askWriter(env: DecideEnv, tx: OrgTx, act: Decider, id: str
     payload: { word: aboutOf(row).slice(0, 200), actorName: (await namesOfPeople(tx, [person.userId]))(person.userId)?.name ?? null, entry: theirs && { kind: theirs.kind, id: theirs.id } },
   })
   await record(env, tx, act, 'company_map.note_asked', { entry: nameOf(entry), from: row.from })
-  return noteView((await held(tx, viewer, id)).row, viewer, entry, await namesOfPeople(tx, [row.decidedBy, person.userId]))
+  return noteView((await held(tx, viewer, id)).row, viewer, await entryBeside(tx, viewer, entry), await namesOfPeople(tx, [row.decidedBy, person.userId]))
 }
 

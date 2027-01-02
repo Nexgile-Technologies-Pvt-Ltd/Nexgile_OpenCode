@@ -86,16 +86,19 @@ interface OfRow {
 export interface DueRow extends Said, OfRow {
   /** Of a note: the key that the map has for its database. Null: that one is in no list of sources yet, and the note waits for it. */
   sourceKey: string | null
-  /** The digest of the entry that it belongs to, as that is written now. Null: it belongs to none, or that one is out. */
+  /** The digest of the entry that it belongs to, as that says it now: of the text that counts, or of the draft while nothing counts. Null: it belongs to none, or that one is out. */
   nowDigest: string | null
 }
 
+/** What an entry says for everybody: while a change waits beside what counts, the text that counts. So nobody settles a contradiction by writing a draft that somebody has to approve first. */
+const digestNow = (tx: Pick<Tx, 'fragment'>): SqlFragment => tx.fragment`case when e.counts and e.state <> 'approved'
+  then (select c.digest from company_map_texts c where c.org_id = e.org_id and c.kind = e.kind and c.entry_id = e.entry_id and c.to_version is null) else e.digest end`
 /** Nobody compared the two. After a day it is tried again, because a model may be there by then. */
 const AGAIN_AFTER = '1 day'
 /** It was never read, it was changed since, or its entry says something else than when the two were compared. */
 const isDue = (tx: Pick<Tx, 'fragment'>, version: SqlFragment, at: Date): SqlFragment => tx.fragment`
   (m.id is null or m.read_version <> ${version}
-    or (m.became in ('differs', 'chosen') and e.state is not null and e.state <> 'removed' and (case when m.became = 'chosen' then e.state = 'approved' else m.entry_digest is distinct from e.digest end))
+    or (m.became in ('differs', 'chosen') and e.state is not null and e.state <> 'removed' and (case when m.became = 'chosen' then e.state = 'approved' else m.entry_digest is distinct from ${digestNow(tx)} end))
     or (m.became = 'differs' and m.differs_by is null and m.by_model is null and m.read_at < ${at}::timestamptz - ${AGAIN_AFTER}::interval))`
 const entryOf = (tx: Pick<Tx, 'fragment'>): SqlFragment => tx.fragment`join company_map_entries e on e.org_id = m.org_id and e.kind = m.kind and e.entry_id = m.entry_id`
 const sourceKeyOfNote = (tx: OrgTx): SqlFragment => tx.fragment`(select k.key from company_source_ways w join company_source_keys k on k.org_id = w.org_id and k.source_id = w.source_id where w.org_id = n.org_id and w.connection_id = n.connection_id)`
@@ -105,10 +108,10 @@ export async function dueSayings(tx: OrgTx, { at, limit, among }: { at: Date; li
   const only = (id: SqlFragment): SqlFragment => (among ? tx.fragment`${id} = any(${uuidList(tx, among)})` : tx.fragment`true`)
   const rows = await tx.named('company_notes.due')<DueRow>`
     select * from (
-      select ${ofNotes(tx)}, ${ofRow(tx)}, ${sourceKeyOfNote(tx)} as "sourceKey", case when e.state <> 'removed' then e.digest end as "nowDigest", n.created_at as "madeAt"
+      select ${ofNotes(tx)}, ${ofRow(tx)}, ${sourceKeyOfNote(tx)} as "sourceKey", case when e.state <> 'removed' then ${digestNow(tx)} end as "nowDigest", n.created_at as "madeAt"
       from ${notesWith(tx)} left ${entryOf(tx)} where n.org_id = ${tx.orgId} and ${only(tx.fragment`n.id`)} and ${whyNotNote(tx)} is null and ${sourceKeyOfNote(tx)} is not null and ${isDue(tx, tx.fragment`n.version`, at)}
       union all
-      select ${ofTerms(tx)}, ${ofRow(tx)}, null, case when e.state <> 'removed' then e.digest end, t.created_at
+      select ${ofTerms(tx)}, ${ofRow(tx)}, null, case when e.state <> 'removed' then ${digestNow(tx)} end, t.created_at
       from ${termsWith(tx)} left ${entryOf(tx)} where t.org_id = ${tx.orgId} and ${only(tx.fragment`t.id`)} and ${whyNotTerm(tx)} is null and ${isDue(tx, tx.fragment`t.revision`, at)}
     ) s order by s."madeAt", s.id limit ${limit}`
   return rows.map((row) => ({ ...row }))
@@ -177,6 +180,8 @@ export async function keepRead(tx: OrgTx, rows: readonly NewRow[], at: Date, dec
 export interface SeenRow extends Said, OfRow {
   state: CompanyNoteState
   why: CompanyNoteReason | null
+  /** What is known of it as it is written now. Null: no program has read it, or not since it or its entry was changed. */
+  known: Exclude<CompanyNoteState, 'none' | 'unread'> | 'out' | 'closed' | null
   placeName: string | null
   writer: { id: string; name: string | null } | null
   rank: number
@@ -203,17 +208,23 @@ const seen = (tx: OrgTx, { viewer, open }: Seer): SqlFragment => {
   const asker = askerOf(viewer)
   // a note is for who may ask its database, and whoever may ask none at all reads none, also of one that is open for everybody
   const mayAsk = asker.manages || asksSources(viewer)
-  const stateAnd = tx.fragment`
-    case when m.became is null or m.became = 'none' then null when e.state is null or e.state = 'removed' then 'out' when not (${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}) then 'closed'
+  /**
+   * What was changed since a program read it is not read yet: what was found, decided and asked about the words before says nothing of the new ones, and of one that is taken over only the rest can change. The
+   * same goes for two that said something else when one of them was the entry as it was written before. Where no program reads it any more, it stays like that, with the reason.
+   */
+  const stateAnd = (version: SqlFragment, whyNot: SqlFragment): SqlFragment => tx.fragment`
+    case when m.became is null or m.became = 'none' or (m.read_version <> ${version} and not (m.became = 'entry' and coalesce(e.counts, false))) then null
+      when e.state is null or e.state = 'removed' then 'out' when not (${isVisible(tx, open, 'entries', tx.fragment`e.needs`)}) then 'closed'
+      when (m.became = 'differs' and m.entry_digest is distinct from ${digestNow(tx)}) or (m.became = 'chosen' and e.state = 'approved' and ${whyNot} is not null) then null
       when m.became = 'entry' then case when e.counts then 'taken_over' else 'proposed' end when m.became = 'chosen' then 'proposed' else m.became end as known`
   return tx.fragment`(
-    select s.*, case when s.known in ('out', 'closed') then 'none' when s.known is not null then s.known when s."whyNot" is not null or s.became = 'none' then 'none' else 'unread' end as state,
-      case when s.known = 'out' then 'turned_down' when s.known is not null then null else coalesce(s."whyNot", s.reason) end as why, coalesce(s.word, s.schema || '.' || s."table") as about
+    select s.*, case when s.known in ('out', 'closed') then 'none' when s.known is not null then s.known when s."whyNot" is not null or (s.became = 'none' and s."readVersion" = s."saidVersion") then 'none' else 'unread' end as state,
+      case when s.known = 'out' then 'turned_down' when s.known is not null then null else coalesce(s."whyNot", case when s."readVersion" = s."saidVersion" then s.reason end) end as why, coalesce(s.word, s.schema || '.' || s."table") as about
     from (
-      select ${ofNotes(tx)}, ${ofRow(tx)}, c.name as "placeName", ${stateAnd} from ${notesWith(tx)} join data_connections c on c.org_id = n.org_id and c.id = n.connection_id left ${entryOf(tx)}
+      select ${ofNotes(tx)}, ${ofRow(tx)}, c.name as "placeName", ${stateAnd(tx.fragment`n.version`, whyNotNote(tx))} from ${notesWith(tx)} join data_connections c on c.org_id = n.org_id and c.id = n.connection_id left ${entryOf(tx)}
       where n.org_id = ${tx.orgId} and ${mayAsk} and ${isOpenFor(tx, asker)} and (${asker.manages} or ${isTableThere(tx)})
       union all
-      select ${ofTerms(tx)}, ${ofRow(tx)}, p.name, ${stateAnd} from ${termsWith(tx)} left join spec_projects p on p.org_id = t.org_id and p.id = t.project_id
+      select ${ofTerms(tx)}, ${ofRow(tx)}, p.name, ${stateAnd(tx.fragment`t.revision`, whyNotTerm(tx))} from ${termsWith(tx)} left join spec_projects p on p.org_id = t.org_id and p.id = t.project_id
         left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${viewer.userId}::uuid left ${entryOf(tx)}
       where t.org_id = ${tx.orgId} and (t.project_id is null or (p.archived_at is null and ${wholeProjectCondition(tx, viewer.standing)}))
     ) s)`

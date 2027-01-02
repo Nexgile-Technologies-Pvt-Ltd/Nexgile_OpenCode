@@ -124,9 +124,11 @@ test('two programs at once, and a note that changes while a model thinks: each s
   // the entry that it was compared with says something else by now: it is compared again
   await n.approve('word/churn')
   const term = await n.term('churn', 'Whoever has no contract any more.')
-  const changes = { ask: async (request: Parameters<typeof model.ask>[0]) => { const { revision, content } = await n.entry('word/churn'); await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/churn'), { decision: 'change', revision, content: { ...content, description: 'Whoever has no contract any more.' } })); return model.ask(request) } }
+  const changes = { ask: async (request: Parameters<typeof model.ask>[0]) => { const { revision, content } = await n.entry('word/churn'); await n.ok(n.app.call(n.P.admin, 'POST', n.at('/entries/word/churn'), { decision: 'change', revision, content: { ...content, description: 'Whoever has no contract any more.' } })); const draft = await n.entry('word/churn'); await n.ok(n.app.call(n.P.owner, 'POST', n.at('/entries/word/churn'), { decision: 'approve', seen: draft.digest, revision: draft.revision })); return model.ask(request) } }
   expect(await n.read(changes)).toMatchObject({ read: 0, again: 1 })
   expect(await n.became(term)).toBe('unread')
+  await n.read(model)
+  expect(await n.became(term)).toBe('taken_over word/churn')
 })
 
 test('a model that is away, or that answers what nobody can read, keeps nothing from being read', async () => {
