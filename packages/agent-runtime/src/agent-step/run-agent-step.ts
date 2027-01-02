@@ -1030,7 +1030,7 @@ class AgentStep {
         if (checked.note.verdict === 'pass') await onAsked?.(checked.request)
         return checked
       },
-      clean: (answer, signal, opened) => cleanAnswer(content, scope, answer, signal, this.about, opened),
+      clean: (answer, signal, opened) => cleanAnswer(content, scope, answer, request, signal, this.about, opened),
       ask: async (callKey, note) => {
         const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agent: agent.title ?? agent.id, step: this.request.stepTitle, note, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key: callKey, id, state }) }) })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))

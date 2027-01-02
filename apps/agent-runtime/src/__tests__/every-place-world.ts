@@ -119,6 +119,14 @@ export interface EveryPlaceOptions {
   options?: ProgramOptions
 }
 
+/** "4 March 1979" does not stand in "24 March 1979", which can be another day as a model reads it. */
+function standsIn(text: string, word: string): boolean {
+  if (!/^\d/.test(word)) return text.includes(word)
+  let at = text.indexOf(word)
+  while (at > 0 && /\d/.test(text[at - 1]!)) at = text.indexOf(word, at + 1)
+  return at >= 0
+}
+
 /** The program with every part on, and what people, systems and programs say in it. */
 export async function everyPlace({ word = (way, round) => `Falkenhorst${way}${round}`, isTraced = false, change = (text) => text, options = {} }: EveryPlaceOptions = {}) {
   let round = 1
@@ -314,7 +322,7 @@ ${collector ? `telemetry: { openTelemetry: { url: "${collector.url}" } }\n` : ''
   async function whereSeen(one: (way: Way) => string = wordOf): Promise<Record<string, string[]>> {
     const seen = new Map<Way, Set<string>>()
     const look = (where: string, text: string) => {
-      for (const way of WAYS) if (text.includes(one(way))) seen.set(way, (seen.get(way) ?? new Set()).add(where))
+      for (const way of WAYS) if (standsIn(text, one(way))) seen.set(way, (seen.get(way) ?? new Set()).add(where))
     }
     look('model', heard.join('\n'))
     look('system', given.join('\n'))
