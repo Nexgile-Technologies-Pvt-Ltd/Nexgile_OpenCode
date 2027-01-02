@@ -212,6 +212,7 @@
     "./threads/project-commands": "./src/threads/project-commands.ts",
     "./threads/pull-requests": "./src/threads/pull-requests.ts",
     "./threads/pull-request-urls": "./src/threads/pull-request-urls.ts",
+    "./threads/renamed-repository": "./src/threads/renamed-repository.ts",
     "./threads/pr-template": "./src/threads/pr-template.ts",
     "./threads/quick-actions": "./src/threads/quick-actions.ts",
     "./threads/code-check": "./src/threads/code-check.ts",

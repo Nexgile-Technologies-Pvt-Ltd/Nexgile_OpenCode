@@ -26,6 +26,7 @@ import type {
 import type { LoadedSource } from '@nexgile/shared/sources'
 import type { SessionTaskInfo } from '@nexgile/session-tools-core'
 import { ConfigWatcher, getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import type { RenamedRepository } from '@nexgile/shared/threads/renamed-repository'
 import type {
   Session,
   SessionEvent,
@@ -1861,6 +1862,10 @@ export class SessionManager implements ISessionManager {
 
   unbindPrFromSession(sessionId: string, pr: { host: string; owner: string; repo: string; number: number }): BoundPr[] {
     return pullRequests.unbindPrFromSession.call(this, sessionId, pr)
+  }
+
+  renameBoundPrs(renamed: RenamedRepository): void {
+    return pullRequests.renameBoundPrs.call(this, renamed)
   }
 
   getSessionPrMonitors(sessionId: string): Record<string, PrMonitorState> {

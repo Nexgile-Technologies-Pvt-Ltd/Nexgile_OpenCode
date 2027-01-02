@@ -2628,6 +2628,20 @@ taskStarts?.start()
 // CTL-7: what waited for a sign-in when the last runner stopped goes on, also the threads of the projects
 const loadedChats = async () => { await chats?.waitForSessionsLoaded() }
 if (personSources) void loadedChats().then(() => personSources.start())
+// LST (#2305): what is kept by the name of a repository follows one that got another name or place, after the sync that says so
+if (github) {
+  const g = github
+  const { followRenames } = await import('./github/renamed-repositories.ts')
+  void loadedChats().then(() => {
+    g.onSynced(() => void followRenames(g.checkouts, {
+      threads: renamed => threadsBackground.followRenamedRepository(renamed),
+      chats: renamed => chats?.renameBoundPrs(renamed),
+      index: codeIndex && (fullName => codeIndex!.removeFiles(fullName)),
+      branch: renamed => threadsBackground.followRenamedDefaultBranch(renamed),
+      ...(cfg.devGh.host ? { githubPages: `https://${cfg.devGh.host}` } : {}),
+    }))
+  })
+}
 runnerState.bootstrapDone = true
 await health.refresh()
 metrics?.gauge('runner_ws_clients', () => instance!.wsServer.clientCount)

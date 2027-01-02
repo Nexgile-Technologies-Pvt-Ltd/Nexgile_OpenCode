@@ -7,6 +7,7 @@
 
 import { prEntryId } from '@nexgile/shared/pr-watch'
 import type { BoundPr, PrMonitorState } from '@nexgile/shared/protocol'
+import type { RenamedRepository } from '@nexgile/shared/threads/renamed-repository'
 import { sessionLog } from './runtime'
 import { sameBoundPr } from './managed-session'
 import type { SessionManager } from '../SessionManager'
@@ -46,6 +47,23 @@ export function unbindPrFromSession(this: SessionManager, sessionId: string, pr:
   sessionLog.info(`Session ${sessionId}: unbound PR ${pr.owner}/${pr.repo}#${pr.number} (${next.length} left)`)
   this.persistSession(managed)
   return next
+}
+
+/** LST (#2305): a repository got another name or place: the PRs pinned to sessions, and their auto-fix, follow it. */
+export function renameBoundPrs(this: SessionManager, { was, now }: RenamedRepository): void {
+  const partsOf = (fullName: string) => ({ owner: fullName.slice(0, fullName.lastIndexOf('/')), repo: fullName.slice(fullName.lastIndexOf('/') + 1) })
+  /** What the ids of its PRs begin with. */
+  const idsOf = (fullName: string) => prEntryId({ host: was.host, ...partsOf(fullName), number: 0 }).slice(0, -1)
+  const [before, after] = [idsOf(was.fullName), idsOf(now.fullName)]
+  const isIt = (pr: BoundPr) => prEntryId(pr).startsWith(before)
+  for (const managed of this.sessions.values()) {
+    const monitors = Object.entries(managed.prMonitors ?? {})
+    const hasMonitor = monitors.some(([id]) => id.startsWith(before))
+    if (!hasMonitor && !managed.boundPrs?.some(isIt)) continue
+    managed.boundPrs = managed.boundPrs?.map(pr => (isIt(pr) ? { ...pr, ...partsOf(now.fullName) } : pr))
+    if (hasMonitor) managed.prMonitors = Object.fromEntries(monitors.map(([id, monitor]) => [id.startsWith(before) ? after + id.slice(before.length) : id, monitor]))
+    this.persistSession(managed)
+  }
 }
 
 /** Coding mode: per-PR monitor state (auto-fix), keyed by PR id. */

@@ -326,8 +326,8 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
         select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at, own_machine_id, own_machine_pool_id, system
         from workspaces where org_id = ${tx.orgId} and deleted_at is null and kind not in ('environment_build', 'thread', 'search_agent', 'code_index')
         order by created_at, id`,
-      repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
-        select wr.workspace_id, wr.repository_id, wr.position, r.full_name, r.provider, r.html_url
+      repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; folder_name: string | null; full_name: string; provider: string; html_url: string | null }>`
+        select wr.workspace_id, wr.repository_id, wr.position, wr.folder_name, r.full_name, r.provider, r.html_url
         from workspace_repositories wr join repositories r on r.id = wr.repository_id
         where wr.org_id = ${tx.orgId} and not wr.reading
         order by wr.workspace_id, wr.position`,
@@ -360,7 +360,7 @@ async function workspacesPart(ctx: ExportPartContext): Promise<void> {
       system: ws.system ?? 'linux',
       createdAt: iso(ws.created_at),
       lastActiveAt: iso(ws.last_active_at),
-      repositories: repos.filter((r) => r.workspace_id === ws.id).map((r) => ({ id: r.repository_id, provider: r.provider, fullName: r.full_name, url: r.html_url, position: r.position })),
+      repositories: repos.filter((r) => r.workspace_id === ws.id).map((r) => ({ id: r.repository_id, provider: r.provider, fullName: r.full_name, url: r.html_url, position: r.position, ...(r.folder_name ? { folder: r.folder_name } : {}) })),
       access: access.filter((a) => a.workspace_id === ws.id).map((a) => ({ userId: a.user_id, role: a.role, addedBy: a.added_by, since: iso(a.created_at) })),
       closedFor: closed
         .filter((a) => a.workspace_id === ws.id)

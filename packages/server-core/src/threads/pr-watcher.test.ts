@@ -174,6 +174,43 @@ const told = () => sessions.sent.get('s1') ?? []
 /** The thread's turn ends, so the next news runs it again. */
 const endTurn = () => sessions.end('s1')
 
+describe('a repository that gets another name while threads have pull requests in it (#2305)', () => {
+  const renamed = { was: { fullName: 'acme/shop', host: 'github.com' }, now: { fullName: 'acme-web/webshop', cloneUrl: 'https://github.com/acme-web/webshop.git' } }
+  const failure = (repo: string) => [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: `https://github.com/${repo}/actions/runs/9` }]
+
+  it('the card and its switches follow, the same failure is not told again, and Merge when ready still merges', async () => {
+    const th = threadWithPr({ mergeWhenReady: true })
+    github.view.statusCheckRollup = failure('acme/shop')
+    await watcher.poll('ws', projectId, th.id)
+    await runner.settled()
+    expect(told()).toHaveLength(1)
+    endTurn()
+
+    github.view = { ...github.view, url: 'https://github.com/acme-web/webshop/pull/7', statusCheckRollup: failure('acme-web/webshop') }
+    const asked: string[] = []
+    const prView = github.prView.bind(github)
+    github.prView = async (cwd: string, pr: { number: number; repo?: string }) => { asked.push(pr.repo ?? ''); return prView(cwd, pr) }
+    nowMs += 3 * 60_000
+    await watcher.followRename(renamed)
+    await runner.settled()
+    expect(asked).toEqual(['acme-web/webshop'])
+    expect(get(th.id).pr).toMatchObject({ url: 'https://github.com/acme-web/webshop/pull/7', repo: 'acme-web/webshop', checks: 'failing', mergeWhenReady: true })
+    expect(told()).toHaveLength(1)
+
+    github.view = { ...github.view, reviewDecision: 'APPROVED', statusCheckRollup: [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'SUCCESS' }] }
+    // what the platform names after the rename has the new name
+    await watcher.readNow([{ repo: 'acme-web/webshop', number: 7 }])
+    expect(github.merged).toEqual([7])
+  })
+
+  it('a pull request of another repository is not read and not changed', async () => {
+    const th = threadWithPr({ url: 'https://github.com/acme/other/pull/7', repo: 'acme/other' })
+    await watcher.followRename(renamed)
+    expect(github.reads).toBe(0)
+    expect(get(th.id).pr).toMatchObject({ url: 'https://github.com/acme/other/pull/7', repo: 'acme/other' })
+  })
+})
+
 describe('watching a thread\'s pull request', () => {
   it('tells the thread a failing check once, as GitHub\'s data, not the person\'s words', async () => {
     const th = threadWithPr()

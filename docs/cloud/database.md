@@ -2910,6 +2910,8 @@ The base tables:
 - `0861_name_order.sql` (#2528, [writing queries](#writing-queries)) adds the collation `name_order`, in which "Step 2" stands before "Step 10". Expand only.
 - `0862_source_two_ways.sql` and `0863_source_two_ways_index.sql` (#2547, [../specs/sources.md](../specs/sources.md#when-a-passage-can-be-read-in-two-ways)) add to `requirement_sources` what a day or
   an amount of the quoted passage means that can be read in two ways (`read_as`), as a person said, who (`read_as_by`) and when (`read_as_at`). Expand only.
+- `0869_folder_of_a_repository.sql` (LST, #2305, [a repository gets another name](github-app.md#in-the-workspaces-that-have-the-repository)) adds `folder_name` to `workspace_repositories`: the name that a
+  renamed repository had before, which its folder in the workspace keeps. Expand only: one column that may be null.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

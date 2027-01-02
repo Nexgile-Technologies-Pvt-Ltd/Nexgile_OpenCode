@@ -23,6 +23,12 @@
  * - DBR-1.2, RPO-17: an imported database or uploaded code (`readOnlyCopy`) removed from the connected list loses its checkout.
  * - A repository removed from the connected list keeps its checkout and shows as `disconnected` (the list of every
  *   repository seen is kept in `<config>/cloud-repositories.json`); nothing is deleted (OPS-07 decides retention).
+ * - LST (#2305): a repository that has another name or place since the last list, in the folder that it had, keeps its checkout with
+ *   everything in it: before the next fetch its remotes, and the branches that name an address, ask at the new one (`followAddress`). An
+ *   address that is not the repository's earlier one stays. `renamed` names what is still kept under the earlier name.
+ * - LST (#2305): Git learns the default branch at the clone alone, so after each fetch `origin/HEAD` goes to the one that the platform names:
+ *   new threads and chats start from it. When the earlier one is gone from the server it got another name there, and the local branch gets it too
+ *   (`followDefaultName`); `renamedBranches` names the ones that the threads have to hear of.
  * - One sync at a time: a call while one runs waits for it and gets its result.
  * - RPO-5.1: in a Specs agent's workspace (`followDefault`), where nobody changes a file, each fetch moves the checkout to
  *   the default branch's head, so the agent reads today's code. After a push the index fetches first (`followIndexed`). The repositories it opens on demand (`reading.ts`) are
@@ -65,6 +71,8 @@ export const DEFAULT_CLONE_TIMEOUT_MS = 10 * 60 * 1000
 export const CLONE_CONCURRENCY = 2
 /** What is kept of a short answer of Git. */
 const STDOUT_MAX_CHARS = 256 * 1024
+/** How many earlier names of a repository are kept until everything has followed. */
+const EARLIER_NAMES_MAX = 20
 /** How often a clone opened on demand asks if it has to stop. */
 const STOP_CHECK_MS = 1_000
 const FULL_NAME = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
@@ -215,6 +223,26 @@ interface Remembered {
   key?: string
   /** DBR-1.2: the platform's id of a read-only copy, whose checkout goes when the repository leaves the list. */
   copyOf?: string
+  /** The platform's id, by which a repository with another name is known again (absent: from a runner before this). */
+  id?: string
+  /** What it was called before, the newest last, until everything kept under those names has followed (`followed`). */
+  was?: string[]
+  /** Its default branches that are gone from the server, the newest last, until the threads have followed (`followedBranch`). */
+  branches?: string[]
+}
+
+/** A checkout whose repository has a default branch with another name, and the earlier one no more. */
+export interface RenamedDefaultBranch {
+  checkout: string
+  was: string
+  now: string
+}
+
+/** A repository that got another name or place, and whose checkout already asks at its new address. */
+export interface RenamedCheckout {
+  was: string
+  host: string
+  repo: RunnerRepository
 }
 
 /** A read-only copy that is no longer connected. */
@@ -392,6 +420,8 @@ export class Checkouts {
   private readonly asSubmodule = new Map<string, RunnerRepository>()
   private readonly submodules: Submodules
   private readonly submodulesOf = new Map<string, Submodule[]>()
+  /** The checkouts, by path, whose remotes were compared with their repository's address since this runner started or a rename came. */
+  private readonly addressed = new Set<string>()
   private readonly cloneTimeoutMs: number
   private readonly concurrency: number
   private readonly now: () => number
@@ -462,6 +492,11 @@ export class Checkouts {
   setRepositories(repos: RunnerRepository[], version: string): void {
     const previous = new Map(this.entries.map(e => [repositoryKey(e.repo), e]))
     this.version = version
+    for (const [from, to] of this.takeRenames(repos)) {
+      const old = previous.get(from)
+      previous.delete(from)
+      if (old) previous.set(repositoryKey(to), { ...old, repo: to, status: { ...old.status, nameWithOwner: to.fullName } })
+    }
     this.entries = repos.map(repo => {
       const invalid = validateRepository(repo, this.opts)
       const old = previous.get(repositoryKey(repo))
@@ -487,6 +522,111 @@ export class Checkouts {
     this.saveRemembered()
     this.announce()
     this.changed()
+  }
+
+  /**
+   * The repositories of a new list that have another name or place than in the last one and the folder that they had: their entries are
+   * kept under the new name. Returns each with the key that it had.
+   */
+  private takeRenames(repos: readonly RunnerRepository[]): Array<[string, RunnerRepository]> {
+    const found = repos.flatMap((repo): Array<[string, RunnerRepository, Remembered]> => {
+      if (repo.readOnlyCopy || validateRepository(repo, this.opts) !== null) return []
+      const key = repositoryKey(repo)
+      const path = resolve(repo.mountPath)
+      const server = key.slice(0, -repo.fullName.length)
+      for (const [from, r] of this.remembered) {
+        if (r.path !== path || from === key || r.copyOf !== undefined) continue
+        if (r.id === undefined ? from === `${server}${r.nameWithOwner}`.toLowerCase() : r.id === repo.id) return [[from, repo, r]]
+      }
+      return []
+    })
+    for (const [from] of found) this.remembered.delete(from)
+    for (const [, repo, r] of found) {
+      const key = repositoryKey(repo)
+      const was = [...(r.was ?? []).filter(name => name !== repo.fullName && name !== r.nameWithOwner), r.nameWithOwner].slice(-EARLIER_NAMES_MAX)
+      this.addressed.delete(r.path)
+      this.remembered.set(key, { ...r, nameWithOwner: repo.fullName, id: repo.id, was, ...(providerOf(repo) === 'github' ? {} : { key }) })
+      logEvent('github.checkout', { repository: repo.fullName, action: 'renamed', result: 'ok', was: r.nameWithOwner })
+    }
+    return found.map(([from, repo]) => [from, repo])
+  }
+
+  /** What is still kept under an earlier name of a repository, until `followed` says that all of it goes by the new one. */
+  renamed(): RenamedCheckout[] {
+    return this.entries.filter(e => !e.invalid && (this.addressed.has(e.status.path) || !existsSync(join(e.status.path, '.git'))))
+      .flatMap(e => (this.remembered.get(repositoryKey(e.repo))?.was ?? []).map(was => ({ was, host: cloneHostOf(e.repo), repo: e.repo })))
+  }
+
+  followed({ was, repo }: RenamedCheckout): void {
+    const r = this.remembered.get(repositoryKey(repo))
+    if (!r?.was?.includes(was)) return
+    const left = r.was.filter(name => name !== was)
+    if (left.length > 0) r.was = left
+    else delete r.was
+    this.saveRemembered()
+  }
+
+  renamedBranches(): RenamedDefaultBranch[] {
+    return this.entries.filter(e => !e.invalid).flatMap(e => (this.remembered.get(repositoryKey(e.repo))?.branches ?? []).map(was => ({ checkout: e.status.path, was, now: e.repo.defaultBranch })))
+  }
+
+  followedBranch({ checkout, was }: RenamedDefaultBranch): void {
+    for (const r of this.remembered.values()) {
+      if (r.path !== checkout || !r.branches?.includes(was)) continue
+      const left = r.branches.filter(name => name !== was)
+      if (left.length > 0) r.branches = left
+      else delete r.branches
+      this.saveRemembered()
+    }
+  }
+
+  /**
+   * After a fetch: `origin/HEAD` is the branch that the platform names as the default one. When the one before is gone from the server, the
+   * local branch with its name is called like the new one, with everything in it, as GitHub tells everybody to do in their own clones.
+   */
+  private async followDefaultName(entry: Entry, path: string): Promise<void> {
+    const now = entry.repo.defaultBranch
+    const [head, remote] = ['refs/remotes/origin/HEAD', (name: string) => `refs/remotes/origin/${name}`]
+    const before = (await this.gitText(['-C', path, 'symbolic-ref', '--quiet', head])).stdout.trim().slice(remote('').length)
+    if (before === now) return
+    const has = async (ref: string) => (await this.git(['-C', path, 'show-ref', '--verify', '--quiet', ref])).code === 0
+    if (!(await has(remote(now)))) return
+    const isGone = before !== '' && !(await has(remote(before)))
+    if (isGone && !entry.reading && !this.opts.followDefault) {
+      const r = this.remembered.get(repositoryKey(entry.repo))
+      if (r) {
+        r.branches = [...(r.branches ?? []).filter(name => name !== before && name !== now), before].slice(-EARLIER_NAMES_MAX)
+        this.saveRemembered()
+      }
+      if (await has(`refs/heads/${before}`) && !(await has(`refs/heads/${now}`))) {
+        const moved = await this.git(['-C', path, 'branch', '--move', '--', before, now])
+        if (moved.code === 0) await this.git(['-C', path, 'branch', '--quiet', `--set-upstream-to=origin/${now}`, '--', now])
+      }
+    }
+    const run = await this.git(['-C', path, 'symbolic-ref', head, remote(now)])
+    logEvent('github.checkout', { repository: entry.repo.fullName, action: 'default_branch', ...(run.code === 0 ? { result: 'ok', isGone } : { result: 'error', reason: lastLine(run.stderr) }) }, run.code === 0 ? 'info' : 'warn')
+  }
+
+  /** The remotes of a renamed repository's checkout, which its worktrees share, and the branches that name an address, ask at the new one. */
+  private async followAddress(entry: Entry): Promise<void> {
+    const { path } = entry.status
+    const earlier = entry.reading || this.addressed.has(path) ? undefined : this.remembered.get(repositoryKey(entry.repo))?.was
+    if (earlier) {
+      const isEarlier = (url: string) => earlier.some(fullName => validateRepository({ ...entry.repo, fullName, cloneUrl: url }, this.opts) === null)
+      const config = ['-C', path, 'config', '--local']
+      const named = await this.gitText([...config, '--null', '--get-regexp', String.raw`^(remote\..*\.(url|pushurl)|branch\..*\.(remote|pushremote))$`])
+      for (const line of named.stdout.split('\0')) {
+        const at = line.indexOf('\n')
+        const url = line.slice(at + 1)
+        if (at < 0 || !isEarlier(url)) continue
+        const run = await this.git([...config, '--fixed-value', '--replace-all', line.slice(0, at), entry.repo.cloneUrl, url])
+        if (run.code !== 0) {
+          logEvent('github.checkout', { repository: entry.repo.fullName, action: 'follow_address', result: 'error', reason: lastLine(run.stderr) }, 'warn')
+          return
+        }
+      }
+    }
+    if (!entry.reading) this.addressed.add(path)
   }
 
   /** RPO-5.1: the repositories open on demand now; they are connected (credentials, index, trust) while they are listed. */
@@ -756,6 +896,7 @@ export class Checkouts {
     const hasCheckout = existsSync(join(path, '.git'))
     const action = hasCheckout ? 'fetch' : 'clone'
     if (!hasCheckout) this.setStatus(entry, { state: 'cloning', error: undefined })
+    if (hasCheckout) await this.followAddress(entry)
     const github = providerOf(entry.repo) === 'github'
     /** The token the connection's entry held when Git ran (RUN-19), to tell a token replaced since. */
     let usedToken: string | null = null
@@ -806,6 +947,7 @@ export class Checkouts {
       if (run.code !== 0 && await retryWithNewToken(run)) run = await fetchOrigin()
       if (run.code === 0) {
         await this.applyIdentity(entry, path)
+        await this.followDefaultName(entry, path)
         await this.moveToDefault(entry, path)
         await this.followBuild(entry, path)
         await this.takeSubmodules(entry, path)
@@ -964,7 +1106,8 @@ export class Checkouts {
 
   private remember(entry: Entry, lastFetchedAt: string | null): void {
     const key = repositoryKey(entry.repo)
-    this.remembered.set(key, { nameWithOwner: entry.repo.fullName, path: entry.status.path, lastFetchedAt, ...(providerOf(entry.repo) === 'github' ? {} : { key }), ...(entry.repo.readOnlyCopy ? { copyOf: entry.repo.id } : {}) })
+    const { was, branches } = this.remembered.get(key) ?? {}
+    this.remembered.set(key, { nameWithOwner: entry.repo.fullName, path: entry.status.path, lastFetchedAt, ...(providerOf(entry.repo) === 'github' ? {} : { key }), ...(entry.repo.readOnlyCopy ? { copyOf: entry.repo.id } : {}), id: entry.repo.id, ...(was ? { was } : {}), ...(branches ? { branches } : {}) })
   }
 
   private setStatus(entry: Entry, patch: Partial<CloudRepositoryStatus>): void {
@@ -1041,10 +1184,12 @@ export class Checkouts {
       for (const r of data.repositories ?? []) {
         if (typeof r?.nameWithOwner !== 'string' || typeof r.path !== 'string') continue
         const lastFetchedAt = typeof r.lastFetchedAt === 'string' ? r.lastFetchedAt : null
+        const [was, branches] = [r.was, r.branches].map(names => (Array.isArray(names) ? names.filter(name => typeof name === 'string') : []))
+        const names = { ...(typeof r.id === 'string' ? { id: r.id } : {}), ...(was!.length > 0 ? { was } : {}), ...(branches!.length > 0 ? { branches } : {}) }
         if (typeof r.key === 'string' && ((/^(?:gitlab|generic):[^\s/]+\//.test(r.key) && PATH_NAME.test(r.nameWithOwner)) || (/^azure_devops:[^\s/]+\//.test(r.key) && isAzureFullName(r.nameWithOwner)) || (/^bitbucket:[^\s/]+\//.test(r.key) && isBitbucketFullName(r.nameWithOwner)))) {
-          this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase(), ...(typeof r.copyOf === 'string' ? { copyOf: r.copyOf } : {}) })
+          this.remembered.set(r.key.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, key: r.key.toLowerCase(), ...(typeof r.copyOf === 'string' ? { copyOf: r.copyOf } : {}), ...names })
         } else if (r.key === undefined && FULL_NAME.test(r.nameWithOwner)) {
-          this.remembered.set(r.nameWithOwner.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt })
+          this.remembered.set(r.nameWithOwner.toLowerCase(), { nameWithOwner: r.nameWithOwner, path: r.path, lastFetchedAt, ...names })
         }
       }
     } catch { /* first start */ }

@@ -118,6 +118,8 @@ export interface FakeGithubHelpers {
   renameRepository(repo: string, fullName: string): Promise<void>
   /** The same address: another branch is the default one from now on, and its webhook is sent. */
   setDefaultBranch(repo: string, branch: string): Promise<void>
+  /** The same address: the default branch has another name from now on, and the earlier one is gone. */
+  renameDefaultBranch(repo: string, name: string): Promise<void>
   /** The same route: how it may be merged, and whether the branch of a merged pull request is deleted (PRQ-10). */
   setMerging(repo: string, how: { merge_methods?: Array<'merge' | 'squash' | 'rebase'>; delete_branch_on_merge?: boolean }): Promise<void>
   /** The id that GitHub gave the repository. */
@@ -385,6 +387,10 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
     },
     async setDefaultBranch(repo, branch) {
       const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ default_branch: branch }) })
+      await json(r, `POST /_dev/repos/${repo}/change`)
+    },
+    async renameDefaultBranch(repo, name) {
+      const r = await fetch(`${stack.fakeGithub}/_dev/repos/${repo}/change`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rename_default_branch: name }) })
       await json(r, `POST /_dev/repos/${repo}/change`)
     },
     async setMerging(repo, how) {

@@ -65,6 +65,7 @@ import {
 } from '@nexgile/shared/threads/pr-watch'
 import { prBaseBranch, requestHostOf, THREAD_PR_SIGNATURE } from '@nexgile/shared/threads/pull-requests'
 import type { ThreadMergeMethod, ThreadPr, ThreadPrNews, ThreadRecord } from '@nexgile/shared/threads/types'
+import { threadAfterRename, withRenamedPage, type RenamedRepository } from '@nexgile/shared/threads/renamed-repository'
 import { stackHold } from '@nexgile/shared/threads/stacks'
 import type { CodeCheck } from '@nexgile/shared/threads/code-check'
 import { atomicWriteFileSync } from '@nexgile/shared/utils'
@@ -209,6 +210,45 @@ export class ThreadPrWatcher {
     } catch {
       return [] // gone meanwhile, or not readable now: the next tick says so
     }
+  }
+
+  /**
+   * LST (#2305): a repository got another name or place: its PRs are kept with their new addresses, and read there now. Rejects when the
+   * threads of a project could not be read or written: those of the others have followed.
+   */
+  followRename(renamed: RenamedRepository): Promise<void> {
+    return this.serialize(async () => {
+      const failed: unknown[] = []
+      for (const { workspaceId, projectId } of this.host.projects()) {
+        try {
+          const project = this.host.resolve(workspaceId, projectId)
+          const followed = this.renameIn(project, renamed)
+          if (followed.length > 0) this.host.changed(workspaceId, project.config.id)
+          for (const threadId of followed) await this.watchProject(workspaceId, projectId, 0, threadId)
+        } catch (error) {
+          failed.push(error)
+        }
+      }
+      if (failed.length > 0) throw failed[0]
+    })
+  }
+
+  /** The threads of a project whose PRs are in the renamed repository, once they are kept with their new addresses. */
+  private renameIn(project: LoadedProject, renamed: RenamedRepository): string[] {
+    const { workspaceRootPath, config: { slug } } = project
+    const followed = new Map(readThreadsIndex(workspaceRootPath, slug).threads.flatMap((thread) => {
+      const next = threadAfterRename(thread, renamed)
+      return next ? [[thread.id, next] as const] : []
+    }))
+    if (followed.size === 0) return []
+    // What was told about a failed check is kept with the address of its job: the same failure is not told again
+    const watch = this.readWatch(project)
+    for (const [key, entry] of Object.entries(watch.threads)) {
+      if (followed.has(key.split('@')[0]!)) watch.threads[key] = { ...entry, seen: entry.seen.map(one => withRenamedPage(one, renamed)) }
+    }
+    this.writeWatch(project, watch)
+    updateThreads(workspaceRootPath, slug, threads => threads.map(thread => followed.get(thread.id) ?? thread))
+    return [...followed.keys()]
   }
 
   /** Reads one thread's PR now: it was just found, or a switch on its card changed. */

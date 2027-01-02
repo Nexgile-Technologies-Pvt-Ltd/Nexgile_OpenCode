@@ -36,7 +36,7 @@ import { lockOrgHandoff, noRoomFor } from '../../handoff/limits.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobPlaces, JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
-import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import { repositoryFolder } from '../../modules/runners/repository-folders.ts'
 import { WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
 import { outsideSubject, placeOrRest, timeSinceLine, type Place } from '../../modules/runners/line/work.ts'
 import { BUDGET_ENDED } from '../../modules/usage/runner-spending.ts'
@@ -174,7 +174,7 @@ async function nextStep(env: CoworkThreadsEnv, tx: OrgTx, threadId: string, jobI
       ...(asked.context.length > 0 ? { context: asked.context } : {}),
       ...filesOf(files),
       ...(asked.changes ? { changes: { baseCommit: asked.changes.baseCommit, patch: Buffer.from(asked.changes.patch).toString('base64') } } : {}),
-      folder: `${REPOSITORY_MOUNT_ROOT}/${row.repository}`,
+      folder: await repositoryFolder(tx, row.workspaceId, { id: row.repositoryId!, fullName: row.repository! }),
       repository: row.repository!,
       ...(row.baseBranch ? { baseBranch: row.baseBranch, ...(row.ontoBase ? { ontoBase: true } : {}) } : {}),
       budgetUsd: row.budgetUsd,
