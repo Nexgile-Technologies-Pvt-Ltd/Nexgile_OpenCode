@@ -54,6 +54,13 @@ describe('a question that calls a number of today for a day that is over, and a 
       ['How many open claims do we have?', 'SELECT open_claims FROM claim'], ['How many open claims do we have on 31 December 2026?', 'SELECT open_claims FROM claim'], ['How many claims came in October 2026?', "SELECT claims FROM claim WHERE during('2026-10')"],
     ] as const) expect([question, told(question, query)]).toEqual([question, false])
   })
+  test('nor who asks for what is so today and for what others did until today: the days are those of the calls', () => {
+    const asked = 'How many customers have an open claim, and nobody of us has called them in the last 90 days?'
+    const of = (calls: string, also = ''): string => `SELECT count(DISTINCT c.id) AS n FROM customer c WHERE EXISTS (SELECT 1 FROM claim_letter q WHERE q.customer = c.id AND q.closed_at IS NULL${also}) AND NOT EXISTS (SELECT 1 FROM call t WHERE t.customer = c.id AND ${calls})`
+    for (const calls of ["during(t.called_at, '2026-10-03 to 2026-12-31')", "t.called_at >= '2026-10-03'", "t.called_at >= '2026-10-03' AND t.called_at < '2027-01-01'"]) expect([calls, told(asked, of(calls))]).toEqual([calls, false])
+    // days that are over can be meant for the claims too, and a day of the claims themselves is
+    for (const query of [of("during(t.called_at, '2026-06')"), of("during(t.called_at, '2026-06-01 to 2026-06-30')"), of("t.called_at >= '2026-06-01' AND t.called_at < '2026-07-01'"), `${of("t.called_at >= '2026-10-03'")} AND during('2026-06')`, of("t.called_at >= '2026-10-03'", " AND during(q.written_at, '2026-06')")]) expect([query, told('How many open claims of June 2026 had no call?', query)]).toEqual([query, true])
+  })
   test('nor who asks what somebody did in that time, or for another number that has this one in its name', () => {
     const customers = claims.replace('open_claims (Open claims): claims without an end', 'customers: Customers').replaceAll('claim', 'customer')
     const active = '- active_customers: Active customers. Those who ordered in the last 90 days.'

@@ -30,9 +30,14 @@ export function asksForAnotherDay(meant: string, numbers: ReadonlyArray<{ name: 
   const choose = found?.says.includes(ON_ANOTHER_DAY) ? '' : " When what is counted has a day of that time, choose it in WHERE, such as during(its_day, '2026-06')."
   return found === undefined ? null : `The question names a time ("${meant}"), and ${found.name} has none.${choose} ${howItWas(found.says)} When it is about today after all, count again as it is.`
 }
+/** What stands in each `EXISTS (…)` of a query, and the query without them. */
+function aroundExists(query: string): { inside: string[]; outside: string } {
+  const inside = [...query.matchAll(/\bexists\s*\(/gi)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.length - 1)))
+  return { inside, outside: inside.reduce((rest, one) => rest.replace(one, ' '), query) }
+}
 /** `note`: what the answer says of a time beside it. */
 export function goesByToday(note: string, query: string, lines: ReadonlyArray<string | undefined>): string {
-  const outside = [...query.matchAll(/\bexists\s*\(/gi)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.length - 1))).reduce((rest, one) => rest.replace(one, ' '), query)
+  const { outside } = aroundExists(query)
   if (/\btoday\s*\(/i.test(query) && !/\btoday\s*\(/i.test(outside)) return `${note} ${LOOKED_TODAY}`
   const says = lines.flatMap((line) => todayIn(line) ?? [])[0]
   const how = says === undefined ? `What had begun by a day and had not ended by then was so on that day. When the question asks how it was at that time, look at both days: the first one < the day after it, and (the last one IS NULL OR the last one >= the day after it). For the end of each month ${eachOf('the same count or sum with')}` : howItWas(says)
@@ -76,10 +81,24 @@ const SPLIT_BY_TIME = new RegExp(String.raw`\bgroup\s+by\b[^)]*${BY_TIME.source}
  */
 export function notCountedThen(told: string, things: readonly TableNames[], question: string, query: string, today: string): string | null {
   if (saidAsToday(question, today) !== null || (NOT_ENDED.test(query) && !SPLIT_BY_TIME.test(query))) return null
+  if (isOfOthersUntilToday(query, today)) return null
   // "open claims" and "overdue" say how it stood, and "customers" stand in "how many customers ordered in 2025" too
   const how = canBeCounted(told, question, things)
   return how === null ? null : `${how} When the question asks for what is of that time and is still so today, or for something else than how many there were then, count again as it is.`
 }
+/**
+ * "Who has an open claim, and nobody of us called them in the last 90 days?": the only days in the query are those of the calls, and they go on until today. So the claims are those of today, and a model that
+ * heard how they were 90 days ago counted them for that day. In June it can mean both, and it hears so.
+ */
+function isOfOthersUntilToday(query: string, today: string): boolean {
+  const { inside, outside } = aroundExists(query)
+  const others = inside.filter((one) => A_DAY.test(one))
+  // a day beside `closed_at IS NULL` is one of the claims themselves
+  if (others.length === 0 || A_DAY.test(outside) || others.some((one) => /\bis\s+null\b|\bis_missing\b/i.test(one))) return false
+  const days = others.flatMap((one) => [...one.matchAll(/(>=?\s*(?:date\s*)?)?'(?:\d{4}-\d\d-\d\d to )?(\d{4}-\d\d-\d\d)'/gi)])
+  return days.some(([, , day]) => day! >= today) || (days.length > 0 && days.every(([, from]) => from !== undefined))
+}
+const A_DAY = /\bduring\s*\(|'\d{4}-\d\d/i
 /** `closed_at IS NULL` with nothing behind it: what had not ended until now. */
 const NOT_ENDED_NOW = /\bis\s+null\s*\)?(?!\s*\)?\s*or\b)|\bis_missing\s*\([^()]*\)(?!\s*\)?\s*or\b)/gi
 /** "More open claims now than three months ago?" as 47 then and 1,884 now: the second one counts every claim that there ever was. `lines`: those of the numbers in the query. */
