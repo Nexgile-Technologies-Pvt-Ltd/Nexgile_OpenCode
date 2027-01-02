@@ -142,16 +142,19 @@ export interface UnreadAddress {
 export interface TwoWays {
   /** `/day`, `/parts/1/on` */
   path: string
-  kind: 'day' | 'number'
+  kind: 'day' | 'number' | 'moment'
   /** As it stands in the text. */
   written: string
   took: string
+  /** Of a moment the same as `took` when the text says "my time" and nobody knows where that is. */
   other: string
   /** What says that the other one is meant: the same text, with `by`; what the area says about how people write there; the language of the text, in `by`, such as `fr`; or nothing. */
   tells: 'text' | 'area' | 'language' | 'nothing'
   by?: string
   /** `written` is a word such as "tomorrow", and its text is from this day: `other` is counted from there, and `took` from a later day on which it was read. */
   writtenOn?: string
+  /** Of a moment: `written` is a time such as "3 pm", and `took` and `other` are the moment by this clock, which is the one of the workflow. */
+  timeZone?: string
 }
 
 /** What somebody of the company has written to a customer since the work began that wants to answer them too: by hand, or with another program. */

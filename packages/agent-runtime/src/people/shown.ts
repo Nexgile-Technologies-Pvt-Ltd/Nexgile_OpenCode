@@ -154,7 +154,11 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     const { key, amount, at, isDone } = request.readsAlike
     lines.push(`The same was done for a number that reads like this one: ${[...(key === null ? [] : [valueLine(key)]), ...(amount === null ? [] : [`${amount.value} ${amount.currency}`]), `at ${at}`].join(', ')}.${isDone ? '' : ' Nobody knows yet whether it happened.'}`)
   }
-  for (const { path, written: there, took, other, tells, by, writtenOn } of request.twoWays ?? []) {
+  for (const { path, kind, written: there, took, other, tells, by, writtenOn, timeZone } of request.twoWays ?? []) {
+    if (kind === 'moment') {
+      lines.push(`By the clock of somebody else: ${line(path.slice(1))}. “${line(there)}” in a text is ${other === took ? 'by the clock of whoever wrote it, and nothing says which one that is' : `${other} in ${timeZone}`}, and this has ${took}.`)
+      continue
+    }
     if (writtenOn !== undefined) {
       lines.push(`Counted from another day: ${line(path.slice(1))}. “${line(there)}” in a text of ${writtenOn} is ${other}, and this has ${took}.`)
       continue

@@ -75,7 +75,7 @@ import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planO
 import { askableFor, askedOperation, BAD_QUERY, entriesOf, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
 import { asReadAlike } from './reads-alike.ts'
 import { moneyIn } from './said-amounts.ts'
-import { type Taken, takenIn } from './taken.ts'
+import { momentsIn, type Taken, takenIn } from './taken.ts'
 import { AnsweredByOthers, type Meanwhile } from './answered.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, restsOnOf, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
@@ -689,7 +689,7 @@ export class Gateway implements ActionGateway {
     // whoever was asked for that reason has the last word, also when somebody has said the amount meanwhile
     const isCalculated = documents.isCalculated && (request.approvalId !== undefined || (await this.hasUnsaidMoney(p, tool, input)))
     // a day or a number that was chosen out of two, and whoever was asked about it has the last word as well
-    const chosen = p.undoes === null ? ((await this.parts.taken?.look(request.scope, request.observationIds, takenIn(tool.input, input.shown, who.timeZone), request.approvalId !== undefined, { startedAt: p.run.startedAt, timeZone: who.timeZone })) ?? null) : null
+    const chosen = p.undoes === null ? ((await this.parts.taken?.look(request.scope, request.observationIds, { values: takenIn(tool.input, input.shown, who.timeZone), moments: momentsIn(tool.input, input.shown) }, request.approvalId !== undefined, { startedAt: p.run.startedAt, timeZone: who.timeZone })) ?? null) : null
     const asksChosen = chosen !== null && (chosen.asks || request.approvalId !== undefined)
     // a text that nobody has finished. Whoever was asked has read the same
     const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, request.nowhere)) ?? []) : []

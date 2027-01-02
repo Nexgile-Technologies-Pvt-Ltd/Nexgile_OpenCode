@@ -32351,13 +32351,14 @@ export interface ApiRoutes {
       mailSender: "not_proven" | "failed" | null
       twoWays: Array<{
         path: Array<string>
-        kind: "day" | "number"
+        kind: "day" | "number" | "moment"
         written: string
         took: string
         other: string
         tells: "text" | "area" | "language" | "nothing"
         by: string | null
         writtenOn: string | null
+        timeZone: string | null
       }>
       cameAgain: {
         came: number
@@ -33081,13 +33082,14 @@ export interface ApiRoutes {
         mailSender: "not_proven" | "failed" | null
         twoWays: Array<{
           path: Array<string>
-          kind: "day" | "number"
+          kind: "day" | "number" | "moment"
           written: string
           took: string
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
           writtenOn: string | null
+          timeZone: string | null
         }>
         cameAgain: {
           came: number
@@ -33680,13 +33682,14 @@ export interface ApiRoutes {
         mailSender: "not_proven" | "failed" | null
         twoWays: Array<{
           path: Array<string>
-          kind: "day" | "number"
+          kind: "day" | "number" | "moment"
           written: string
           took: string
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
           writtenOn: string | null
+          timeZone: string | null
         }>
         cameAgain: {
           came: number
@@ -34277,13 +34280,14 @@ export interface ApiRoutes {
         mailSender: "not_proven" | "failed" | null
         twoWays: Array<{
           path: Array<string>
-          kind: "day" | "number"
+          kind: "day" | "number" | "moment"
           written: string
           took: string
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
           writtenOn: string | null
+          timeZone: string | null
         }>
         cameAgain: {
           came: number

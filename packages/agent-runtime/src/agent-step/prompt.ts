@@ -6,6 +6,7 @@
 
 import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
+import { momentAt, momentBy } from '@nexgile/agent-spec/claims'
 import type { ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type { TalkSheets } from '../sheets/types.ts'
@@ -231,12 +232,14 @@ function draftWords({ number, most, best }: Draft): string {
 const inFull = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' }).format(at)
 
 /**
- * What day it is for an agent in a workflow, and since when its work is there: a mail of Friday that is read on Monday says "tomorrow" and means Saturday. It
+ * What day it is for an agent in a workflow, and since when its work is there: a mail of Friday that is read on Monday says "tomorrow" and means Saturday. And
+ * by whose clock "3 pm" goes, since many write it down by the one of Greenwich. It
  * stands behind what the agent works on, and not in its instructions, which stay the same: a vendor reads what is the same as before for a part of the price.
  */
 export function timeOfWork({ now, timeZone, startedAt, happenedAt }: { now: Date; timeZone: string; startedAt: Date; happenedAt: Date | null }): string {
   const came = happenedAt !== null && happenedAt < now ? `What this work is about came in on ${inFull(happenedAt, timeZone)}. ` : dayIn(startedAt, timeZone) !== dayIn(now, timeZone) ? `This work began on ${inFull(startedAt, timeZone)}. ` : ''
-  return `[It is ${inFull(now, timeZone)}, ${timeZone}. ${came}A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written.]`
+  const threeToday = momentBy(momentAt(dayIn(now, timeZone), '15:00', timeZone), timeZone)
+  return `[It is ${inFull(now, timeZone)}, ${timeZone}. ${came}A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written. A time such as "3 pm" goes by this clock where the text names no other one, so today it is ${threeToday}.]`
 }
 /** For an agent that has waited, such as for the yes of a person: what it was told last of the day does not hold any more. */
 export const nowIs = (now: Date, timeZone: string): string => `\n[Time has gone by since the last message. It is ${inFull(now, timeZone)} now.]`

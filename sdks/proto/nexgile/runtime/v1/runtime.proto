@@ -1509,7 +1509,7 @@ message Approval {
 
   message TwoWay {
     repeated string path = 1;
-    // One of: day, number.
+    // One of: day, number, moment.
     string kind = 2;
     string written = 3;
     string took = 4;
@@ -1518,6 +1518,7 @@ message Approval {
     string tells = 6;
     optional string by = 7;
     optional string written_on = 8;
+    optional string time_zone = 9;
   }
 
   message Unfinished {

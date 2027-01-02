@@ -1459,7 +1459,7 @@ describe('the time of the run', () => {
 describe('what day it is', () => {
   // 4 January 2027 is a Monday, and the clock of these tests stands at 10:00 in Berlin
   const FRIDAY = '2027-01-01T15:40:00.000Z'
-  const COUNTS = 'A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written.]'
+  const COUNTS = 'A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written. A time such as "3 pm" goes by this clock where the text names no other one, so today it is 2027-01-04T15:00:00+01:00.]'
   const firstOf = async (change: Partial<AgentStepRequest>): Promise<string> => {
     const model = new PlayedModel([says(GOOD)])
     expect((await runAgentStep({ ...stepRequest(), ...change }, services(model))).kind).toBe('done')
@@ -1474,6 +1474,16 @@ describe('what day it is', () => {
     expect(await firstOf({ time: { ...time, startedAt: '2027-01-04T08:00:00.000Z' } })).toBe(`[It is Monday, 4 January 2027 at 10:00, Europe/Berlin. ${COUNTS}`)
     // the clock over there is wrong
     expect(await firstOf({ time: { ...time, startedAt: '2027-01-04T08:00:00.000Z' }, happenedAt: '2027-02-01T08:00:00.000Z' })).toBe(`[It is Monday, 4 January 2027 at 10:00, Europe/Berlin. ${COUNTS}`)
+  })
+
+  test('says the clock of the workflow, which is another one in summer', async () => {
+    const request = stepRequest()
+    const ctx = new TestContext(nothingKept())
+    await ctx.sleepUntil(new Date('2027-07-05T08:00:00.000Z'))
+    const model = new PlayedModel([says(GOOD)])
+    await runAgentStep(request, services(model, undefined, { ctx }))
+    expect(model.requests[0]!.messages[0]!.text).toContain('It is Monday, 5 July 2027 at 10:00, Europe/Berlin.')
+    expect(model.requests[0]!.messages[0]!.text).toContain('so today it is 2027-07-05T15:00:00+02:00.]')
   })
 
   test('is not in the instructions, which stay the same from day to day', async () => {

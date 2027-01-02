@@ -84,6 +84,27 @@ So before an action is done, the Runtime counts for each day of its input: does 
 
 Nobody is asked about a word that gives no day without a calendar of work, such as "in three working days", or about "today". And what an agent writes in a text, such as "Somebody comes tomorrow", is not counted: there the [check of the sentences](sources-of-answers.md) and the one who reads it have to look.
 
+## "At three", by another clock
+
+"Please call me on Friday at 3 pm", writes a customer in Berlin. The agent asks for an appointment at `2027-01-08T15:00:00Z`. The digits are right, and the `Z` is the clock of Greenwich: in Berlin that is four o'clock. In the list everything looks as it should, and the call comes an hour late.
+
+So before an action is done, the Runtime holds each moment of its input (`format: date-time`) against the times of day in the texts of the case. A person is asked, in every area and whatever the package says, when one of these is so:
+
+| The text says | The request has | What the person reads |
+| --- | --- | --- |
+| A time without a clock: "at 3 pm", "um 15 Uhr", "à 15h30" | The same digits with the zone of Greenwich, or with the one that the place of the workflow has in the other half of the year, and the text says nowhere the time that this makes | "The text says “3 pm”. By the clock of Europe/Berlin that is Friday, 8 January 2027 at 15:00. This request takes Friday, 8 January 2027 at 16:00." |
+| A time with a clock: "3 pm EST", "15:00 UTC", "9 am New York time", "15 Uhr Londoner Zeit" | The same digits by another clock | The same, with the moment that the text means |
+| "3 pm my time", and not where that is | The same digits by the clock of the workflow | That nothing says where the writer is. There is no other time to choose |
+
+The button "No, take 8 January 2027 at 15:00" gives the agent the right time. What begins later on the same day, such as the end of the appointment, moves along by the same hours, and the button names it. All the rest is as for [a day that can be read in two ways](#a-day-or-a-number-that-can-be-read-in-two-ways): who decides, the cards, the emails, and that nobody is asked twice about the same moment.
+
+- **The clock** is the `time_zone` that the [package](package-format.md) gives the workflow, and in a conversation the one of its `chat`. In a text a time without a clock goes by it.
+- **Times** are read in digits and in words, in English, German, French, Spanish, Italian, Dutch, Portuguese and Polish: "3-4 pm", "half past three", "halb vier", "15.30 Uhr", "1500 hrs". "At three" can be 3:00 or 15:00, and each of them is right.
+- **Clocks** are known by their letters (EST, CET, MEZ, GMT+2), and by the names of places: the cities of the list of time zones, and some large ones beside them. "EST" in summer can be the clock of New York or the distance of winter, and each of them is right. "All times in EST" holds for each time of its text.
+- **What does not count:** the line above a mail that says when it was sent, and times with seconds and without a clock, as they stand in the log of a program.
+- **Nobody is asked** where no text says a time of day, where the text says the time that the request takes as well, and where a system says this very moment in full, such as the start of an appointment in a calendar. One of several free hours that a system offers does not say why it was taken.
+- **What it does not see:** a customer whose place only stands in another system, such as an address in Texas beside "at 3 pm". The Runtime takes the clock of the workflow there. And a moment in a field without `format: date-time` is a text like every other one.
+
 ## A text that nobody has finished
 
 "Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).

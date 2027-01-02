@@ -164,8 +164,9 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })
       }),
       ...(view.readsAlike === null ? [] : [say('reads_alike', { what: writer.list([...(view.readsAlike.key === null ? [] : [writer.text(view.readsAlike.key)]), ...(view.readsAlike.amount === null ? [] : [writer.money(view.readsAlike.amount)]), writer.moment(view.readsAlike.at)]) }), ...(view.readsAlike.isDone ? [] : [say('reads_alike_open')])]),
-      ...view.twoWays.map(({ path, kind, written: there, took, other, tells, by, writtenOn }) => {
+      ...view.twoWays.map(({ path, kind, written: there, took, other, tells, by, writtenOn, timeZone }) => {
         const words = { field: written(nameOf(wayOf(path), view.inputFields)), written: written(there) }
+        if (kind === 'moment') return say(other === took ? 'two_whose' : 'two_moment', { ...words, zone: written(timeZone ?? ''), other: writer.onClock(other), took: writer.onClock(took) })
         if (writtenOn !== null) return say('two_counted', { ...words, from: writer.weekday(writtenOn), other: writer.weekday(other), took: writer.weekday(took) })
         const which = kind === 'day' ? say('two_day', { ...words, took: writer.longDay(took), other: writer.longDay(other) }) : say(took.includes('.') ? 'two_part' : 'two_whole', { ...words, whole: took.includes('.') ? other : took, part: writer.decimal(took.includes('.') ? took : other) })
         return `${which} ${say(`two_by_${tells}`, { by: tells === 'language' ? writer.languageName(by ?? '') : written(by ?? '') })}`

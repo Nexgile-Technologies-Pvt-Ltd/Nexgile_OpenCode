@@ -21,14 +21,14 @@ Everything that a person, a document or a business system wrote is marked as dat
 
 A model does not know what day it is, and a letter says "tomorrow". So behind the input it reads for example:
 
-> [It is Monday, 4 January 2027 at 10:00, Europe/Berlin. What this work is about came in on Friday, 1 January 2027 at 16:40. A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written.]
+> [It is Monday, 4 January 2027 at 10:00, Europe/Berlin. What this work is about came in on Friday, 1 January 2027 at 16:40. A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written. A time such as "3 pm" goes by this clock where the text names no other one, so today it is 2027-01-04T15:00:00+01:00.]
 
 - **When it came in** stands there when the source of the [start](starts.md) says it: when the mail was sent, when the ticket was opened. A letter that came on Friday evening and is read on Monday has both days. A run that somebody [repeats](repeat.md) keeps the time of the first one.
 - **When days have gone by.** Where nobody knows when it came in, and the run began on another day than this step, the agent reads when the work began. An agent that has waited in the middle of its step, such as for a yes, reads behind the answer: "Time has gone by since the last message. It is Tuesday, 5 January 2027 at 08:12, Europe/Berlin now."
 - **In a conversation** each message of the person has its time, as before.
 - **In a [test](tests.md#time)** it is the time of the test. `at` says which one.
 - **Where the rules of an area hide days** from its models ([content-rules.md](content-rules.md)), this one is hidden or moved like every other one. Where a day on its way to a model waits for a person or stops, the agent is not told what day it is, because nothing would go on.
-- It is a help for the model and no lock. Before an action is done, the Runtime itself [counts the day once more](approvals.md#tomorrow-in-a-letter-of-last-friday).
+- It is a help for the model and no lock. Before an action is done, the Runtime itself [counts the day once more](approvals.md#tomorrow-in-a-letter-of-last-friday) and [holds each time against the clock](approvals.md#at-three-by-another-clock).
 
 ### A file in the input
 

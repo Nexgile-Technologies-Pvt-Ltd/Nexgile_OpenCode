@@ -12,7 +12,7 @@ import { TalkTexts } from '../conversations/texts.ts'
 import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { getRun, getTurnOfRun, listEventsOfFamily, listFilesBehind, startOfRun, type Store } from '../store/index.ts'
 import { plain } from './amounts.ts'
-import { datedIn, datedText, dayOf } from './written-when.ts'
+import { datedIn, datedText, dayOf, isOfProgram, momentsSaidIn } from './written-when.ts'
 
 /** The amounts of money in an input, as their schema says it, each in its shortest form. */
 export function moneyIn(schema: DataSchema, value: Json | undefined): string[] {
@@ -74,10 +74,14 @@ interface Said {
   value?: Json
   at?: Date
 }
-/** `texts`: each by itself, since each has a writer of its own. `dated`: with the day on which it was written. */
+/**
+ * `texts`: each by itself, since each has a writer of its own. `dated`: with the day on which it was written. `times`: where a time of day can stand, and the
+ * moments that a system, a rule or a person has said in full.
+ */
 export interface SaidInCase {
   texts: string[]
   dated: (timeZone: string) => DatedText[]
+  times: () => { texts: string[]; known: ReadonlySet<number> }
 }
 
 export class SaidAmounts {
@@ -106,8 +110,9 @@ export class SaidAmounts {
    * the agent answered there is another one: the person has read it before they wrote again. What a rule has worked out is no text of anybody.
    */
   async inCase(scope: RunScope, observationIds: readonly string[]): Promise<SaidInCase> {
-    const said: Said[] = []
-    for await (const one of this.said(scope, observationIds)) if (one.by !== 'rule') said.push(one)
+    const all: Said[] = []
+    for await (const one of this.said(scope, observationIds)) all.push(one)
+    const said = all.filter(({ by }) => by !== 'rule')
     const of = (wanted: (by: Said['by']) => boolean) => said.flatMap(({ by, texts }) => (wanted(by) ? texts.filter((text) => text !== '') : []))
     const ofPerson = of((by) => by === 'person')
     return {
@@ -117,6 +122,10 @@ export class SaidAmounts {
         // the word of the agent itself is no word of a writer, but the person who reads it can have agreed to the day in it
         if (by === 'agent') return texts.map((text) => ({ text, writtenOn: null }))
         return value === undefined ? texts.map((text) => datedText(text, written)) : datedIn(value, written, timeZone)
+      }),
+      times: () => ({
+        texts: said.flatMap(({ texts, value }) => (value === undefined ? texts : leavesOf(value).filter((text) => !isOfProgram(text)))),
+        known: new Set(all.flatMap(({ value }) => momentsSaidIn(value))),
       }),
     }
   }
@@ -153,7 +162,7 @@ export class SaidAmounts {
     }, 'gateway.said')
     for (const row of events) {
       const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      if (event.type === 'rule.decided') yield { by: 'rule', texts: textsOf(event.output) }
+      if (event.type === 'rule.decided') yield { by: 'rule', texts: textsOf(event.output), value: event.output }
       if (event.type === 'question.answered') yield { by: 'answer', texts: textsOf(event.answer), value: event.answer, at: row.at }
     }
     for (const { input, at } of first) {

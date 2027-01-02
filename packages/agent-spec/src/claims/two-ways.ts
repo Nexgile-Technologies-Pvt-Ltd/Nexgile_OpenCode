@@ -30,10 +30,11 @@ export interface WrittenHere {
 
 export interface ReadTwoWays {
   path: string
-  kind: TakenValue['kind']
+  kind: TakenValue['kind'] | 'moment'
   /** As it stands in the text. */
   written: string
   took: string
+  /** Of a moment the same as `took` when the text says "my time", and nobody knows where that is. */
   other: string
   /**
    * What says that the other one is meant. `text`: the text itself, with `by`, such as "28/03/2027" or "Monday 03/04/2027". `area`: what the company
@@ -43,6 +44,8 @@ export interface ReadTwoWays {
   by?: string
   /** `written` is a word such as "tomorrow", and the text is from this day. Then `other` is counted from there, and `took` from a later day. */
   writtenOn?: string
+  /** Of a moment: by which clock `took` and `other` are written, such as `Europe/Berlin`. */
+  timeZone?: string
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/u

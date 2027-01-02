@@ -5,6 +5,7 @@
  */
 export { asHeldAnswer, type HeldAnswer, heldByProgram, type HeldByProgram, type HeldClaim } from './by-program.ts'
 export { canBeCounted, type CountedDay, countedDaysIn, countedFromAnotherDay, type DatedText, dayOfLetter } from './counted-days.ts'
+export { type ClockTime, clockTimesIn, momentAt, momentBy, takenByAnotherClock, type TakenMoment } from './clock-times.ts'
 export { factsIn, type Fact, type FactKind } from './facts.ts'
 export { figuresNotIn } from './figures.ts'
 export { givenSources, titleLine } from './given.ts'

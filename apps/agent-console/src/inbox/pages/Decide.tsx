@@ -3,6 +3,7 @@
  * that it cannot be taken back, so that whoever listens to the page has heard both before a button. A yes can say when it goes out: until then the
  * same place says so, with the ways to stop it and to name another time.
  */
+import { nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { serverNow } from '@nexgile/ui/server-clock'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import type { Answer } from '../../api/client.ts'
@@ -250,8 +251,10 @@ export function Decide({ place, view, at, refresh, times, card }: DecideProps) {
             {view.computer ? t('inbox.decide.press', { on: visible(String((view.input as { on?: unknown }).on ?? '')) }) : deed}
           </Button>
         )}
-        {you.may && otherReadings(view, language).map(({ kind, written, value, wanted }) => (
-          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t(kind === 'address' ? 'inbox.decide.other.address' : 'inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">{t('inbox.decide.other', { value: visible(value) })}</Button>
+        {you.may && otherReadings(view, language).map(({ kind, written, value, along, wanted }) => (
+          <Button key={value} disabled={isOff} aria-describedby={ids.about} onClick={() => no(t(kind === 'address' ? 'inbox.decide.other.address' : 'inbox.decide.other.reason', { written, value }), wanted)} className="max-w-full text-left break-words">
+            {along.length === 0 ? t('inbox.decide.other', { value: visible(value) }) : t('inbox.decide.other.along', { value, fields: along.map((path) => visible(nameOf(wayOf(path), view.inputFields))).join(', ') })}
+          </Button>
         ))}
         {you.may && opener('no')}
         {you.may && textsOf(view).length > 0 && opener('text', 'inbox.agent.text')}
