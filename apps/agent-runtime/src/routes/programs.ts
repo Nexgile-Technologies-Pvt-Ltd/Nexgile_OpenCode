@@ -152,6 +152,7 @@ export const programRoutes = [
     answer: {
       own:
         'With "Accept: text/event-stream", a text/event-stream (docs/agents/programs.md): each event has its place in the area as its `id`, a name such as `run.done`, and as its data the JSON of one of the "events" below, without `id` and `type`. An event `alive` comes at once and every 15 seconds, and has an `id` too. The answer ends after some minutes: come again with the last id in the header Last-Event-ID. As JSON, what has happened until now after `after`: ask again with `last` while `more` is true, and later for what is new.',
+      type: 'text/event-stream',
       json: { 200: z.object({ events: z.array(AreaEvent), /** For `after` of the next request. */ last: z.string(), more: z.boolean() }) },
     },
     example: { answer: { events: [{ id: 'b41c.7', type: 'run.waits', for: 'approval', role: 'finance-lead', run: '01a2', number: 8, at: '2026-12-28T09:00:00.000Z', package: 'refunds', workflow: 'refund' }], last: 'b41c.7', more: false } },

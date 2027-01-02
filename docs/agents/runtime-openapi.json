@@ -183669,6 +183669,12 @@
                   "last": "b41c.7",
                   "more": false
                 }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
               }
             }
           },
@@ -226950,6 +226956,12 @@
                     "state",
                     "more"
                   ]
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
                 }
               }
             }

@@ -377,6 +377,7 @@ export const runRoutes = [
     answer: {
       own:
         'As JSON, a page of events: ask again with the last number to follow a run. In an area with the part "programs", with "Accept: text/event-stream", a text/event-stream (docs/agents/programs.md): each event has its number as its `id`, such as `run.done`, `run.waits` or `step.done` as its name, and in its data what the page says of it, with the few fields that matter most in front. An event `alive` comes at once and every 15 seconds. The answer ends when the run is over, and after some minutes in any case: come again with the last number in the header Last-Event-ID. 204: the run is over, and nothing comes after this number.',
+      type: 'text/event-stream',
       json: { 200: RunEvents },
       or: { 204: 'The run is over, and nothing comes after this number' },
     },
