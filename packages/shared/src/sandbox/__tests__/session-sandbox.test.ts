@@ -375,6 +375,27 @@ describe.skipIf(process.platform !== 'darwin')("a workspace on a company's Mac",
     await end()
   }, 30_000)
 
+  it("Apple's compilers keep what they look up in a folder of the chat, say nothing about it, and build a package", async () => {
+    const { run, home, end } = await begin(true)
+    const tree = join(home, 'config', 'worktrees', 'shop')
+    mkdirSync(join(tree, 'Sources', 'Shop'), { recursive: true })
+    writeFileSync(join(tree, 'a.c'), '#include <stdio.h>\nint main(void) { puts("c works"); return 0; }\n')
+    writeFileSync(join(tree, 'Package.swift'), '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Shop", targets: [.executableTarget(name: "Shop")])\n')
+    writeFileSync(join(tree, 'Sources', 'Shop', 'main.swift'), 'import Foundation\nprint("swift works in", NSTemporaryDirectory())\n')
+    const c = await run('/usr/bin/cc -o a a.c && ./a && /usr/bin/git --version')
+    expect(c).toMatchObject({ code: 0, out: expect.stringMatching(/^c works\ngit version /) })
+    expect(c.err).not.toContain('xcrun_db')
+    const swift = await run('/usr/bin/swift build --disable-sandbox && .build/debug/Shop')
+    expect(swift.err).not.toContain('xcrun_db')
+    expect(swift).toMatchObject({ code: 0, out: expect.stringMatching(/swift works in \/var\/folders\/.*\/T\/nxsb-[A-Za-z0-9]{6}\//) })
+    // the folder around it stays closed
+    expect((await run(`touch "$(dirname "$(getconf DARWIN_USER_TEMP_DIR)")/mine" && echo written`)).out).toBe('')
+    const own = /\/var\/folders\/.*\/T\/nxsb-[A-Za-z0-9]{6}/.exec(swift.out)![0]
+    expect(existsSync(own)).toBe(true)
+    await end()
+    expect(existsSync(own)).toBe(false)
+  }, 240_000)
+
   it('a command reaches the servers of the workspace at localhost, and neither the runner nor the way out of another chat; on a person\'s own Mac none', async () => {
     const answers = () => Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('here') })
     const [shop, runner] = [answers(), answers()]

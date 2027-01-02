@@ -24,6 +24,7 @@
  */
 
 import type { SandboxSettings as SdkSandboxSettings } from '@anthropic-ai/claude-agent-sdk';
+import { APPLE_FOLDERS_ENV } from './apple-folders.ts';
 import type { SandboxBackendInfo } from './backends.ts';
 import { getSandboxBackend, type SessionSandbox } from './session-sandbox.ts';
 import { isSandboxForced, readSandboxSettings, SANDBOX_TEMP_ENV, type SandboxSettings } from './settings.ts';
@@ -43,6 +44,7 @@ export interface ClaudeSdkSandboxSource {
   getEgressProxyPort: SessionSandbox['getEgressProxyPort'];
   pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable?: string[] };
   commandsTemp?: SessionSandbox['commandsTemp'];
+  appleFolders?: SessionSandbox['appleFolders'];
 }
 
 export interface ClaudeSdkSandboxOptions {
@@ -85,10 +87,13 @@ export async function planClaudeSdkSandbox(
   for (const p of writable) hidden.delete(p);
   for (const p of readable) hidden.delete(p);
   const temp = sandbox.commandsTemp?.();
+  // On a company's Mac the program has a temp folder of its own, so its sandbox does not open the user's one for Apple's programs, as it does on a person's own Mac
+  const apple = isSandboxForced() ? await sandbox.appleFolders?.() : null;
+  apple?.paths.forEach(path => writable.add(path));
   const deniedEnv = [...new Set(options.deniedEnv ?? [])].filter(Boolean);
   return {
     disableBash: false,
-    ...(temp && { env: { [SANDBOX_TEMP_ENV]: temp } }),
+    ...((temp || apple) && { env: { ...(temp && { [SANDBOX_TEMP_ENV]: temp }), ...(apple && { [APPLE_FOLDERS_ENV]: apple.suffix }) } }),
     sandbox: {
       enabled: true,
       failIfUnavailable: true,

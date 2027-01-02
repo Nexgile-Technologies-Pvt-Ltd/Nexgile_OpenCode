@@ -30,6 +30,7 @@ import { CHANGED_SECRETS_ENV, changedSecretsPlace, ownSecretsEnv, ownSecretsPlac
 import { engineTempFolder } from './engine-output.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 import { ownLocalPorts, ownSystem } from './own-system.ts';
+import { type AppleFolders, appleFoldersFor, removeAbandonedAppleFolders, removeAppleFolders } from './apple-folders.ts';
 import { databaseOf } from './side-services.ts';
 import { SandboxSystems } from './systems.ts';
 import { SANDBOX_SYSTEM_ENV, systemTree, type SystemTree } from './system-tree.ts';
@@ -457,6 +458,8 @@ export class SessionSandbox {
   private readonly platform: NodeJS.Platform;
   private readonly home: string;
   private baseDir: string | null = null;
+  /** On a Mac the folders of the user that hold this session's pair (apple-folders.ts). */
+  private appleRoots: readonly string[] = [];
   private proxy: EgressProxy | null = null;
   private proxyStarting: Promise<EgressProxy> | null = null;
   private tcpProxy: Promise<EgressProxy> | null = null;
@@ -582,6 +585,19 @@ export class SessionSandbox {
     mkdirSync(join(this.baseDir, 'tmp'), { recursive: true });
     mkdirSync(join(this.baseDir, 'bridge'), { recursive: true });
     return this.baseDir;
+  }
+
+  /** What Apple's programs get here for their files: a pair of folders of this session's own. Null on every other system, and where it cannot be made. */
+  async appleFolders(): Promise<AppleFolders | null> {
+    const { kind, userFolders = [] } = await this.backend();
+    if (this.disposed || kind !== 'sandbox-exec' || userFolders.length === 0) return null;
+    const base = this.ensureBaseDir();
+    if (this.appleRoots.length === 0) {
+      this.appleRoots = userFolders;
+      const root = dirname(base);
+      removeAbandonedAppleFolders(userFolders, readdirSync(root).filter(name => name.startsWith(FOLDER_PREFIX)));
+    }
+    return appleFoldersFor(userFolders, base);
   }
 
   /** In a cloud workspace the folder that commands have as their `/tmp`, for a sandbox that is not made here (claude-sdk.ts); null elsewhere. */
@@ -725,6 +741,8 @@ export class SessionSandbox {
     // MCH-11: on a company's Mac a test finds the server that it started. Not the runner itself, and not the way out of another chat
     const ownMac = ownSystem(process.env, this.platform) === 'macos' ? { closedPorts: [...new Set([...ownLocalPorts(), ...waysOut])], rules: backend.closedOnOwnMac ?? [] } : undefined;
 
+    const appleFolders = backend.kind === 'sandbox-exec' ? await this.appleFolders() : null;
+
     const ownNproc = backend.kind === 'bwrap' ? sandboxNprocFromEnv(process.env, SANDBOX_OWN_NPROC_ENV) : undefined;
     const plan: SandboxPlan = buildSandboxPlan({
       backend: backend.kind,
@@ -739,6 +757,7 @@ export class SessionSandbox {
       network,
       egress,
       ...(ownMac ? { ownMac } : {}),
+      ...(appleFolders ? { appleFolders } : {}),
       runtimeDirs: egress?.kind === 'unix' ? runtimeDirsOf(egress.runtime) : [],
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
@@ -885,6 +904,7 @@ export class SessionSandbox {
     this.tcpProxy = null;
     void tcp?.then(p => p.close()).catch(() => {});
     if (this.baseDir) {
+      try { removeAppleFolders(this.appleRoots, this.baseDir); } catch { /* best effort: the next sandbox removes what is left */ }
       try { rmSync(this.baseDir, { recursive: true, force: true }); } catch { /* best effort */ }
       this.baseDir = null;
     }

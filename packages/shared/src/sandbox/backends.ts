@@ -17,6 +17,7 @@ import { spawn } from 'child_process';
 import { realpathSync } from 'fs';
 import { posix } from 'path';
 import { bunStartFlags } from '../utils/bun-start-flags.ts';
+import { APPLE_FOLDERS_ENV, type AppleFolders } from './apple-folders.ts';
 import { ownSystem } from './own-system.ts';
 import { SANDBOX_CHAT_PORTS_ENV } from './chat-ports.ts';
 import { SANDBOX_DATABASE_ENV, SANDBOX_DOCKER_PORTS_ENV, SANDBOX_PHONE_PORTS_ENV, SANDBOX_SERVICES_ENV } from './settings.ts';
@@ -41,6 +42,8 @@ export interface SandboxBackendInfo {
   claudeSdk?: { supported: boolean; reason?: string };
   /** MCH-11: on a company's Mac those of `CLOSED_ON_OWN_MAC` that this macOS knows. */
   closedOnOwnMac?: readonly string[];
+  /** On a Mac the temp and the cache folder that the system gives this user's programs (apple-folders.ts). */
+  userFolders?: readonly string[];
 }
 
 /** How a limited-network command reaches the session's egress proxy. */
@@ -105,6 +108,8 @@ export interface SandboxPlanInput {
    * `rules`: what is closed besides (`SandboxBackendInfo.closedOnOwnMac`).
    */
   ownMac?: { closedPorts: readonly number[]; rules: readonly string[] };
+  /** On a Mac: the folders of this session inside of the user's own ones, for Apple's programs. */
+  appleFolders?: AppleFolders;
   /** Paths that must stay visible because the runtime or bridge lives there (Linux /tmp AppImage mounts). */
   runtimeDirs?: string[];
   /**
@@ -342,7 +347,7 @@ export function seatbeltPaths(path: string, resolvePath: (path: string) => strin
 export function buildSeatbeltProfile(input: SandboxPlanInput, resolvePath?: (path: string) => string): string {
   const both = (paths: readonly string[]) => paths.flatMap(p => seatbeltPaths(p, resolvePath));
   const subpaths = (paths: readonly string[]) => both(paths).map(p => `(subpath ${sbString(p)})`).join(' ');
-  const writable = [...input.writable, input.tmpDir];
+  const writable = [...input.writable, input.tmpDir, ...(input.appleFolders?.paths ?? [])];
   const lines = [
     '(version 1)',
     '(allow default)',
@@ -417,10 +422,12 @@ export function buildSandboxPlan(input: SandboxPlanInput, resolvePath?: (path: s
     return { file: 'bwrap', args, env };
   }
   if (input.backend === 'sandbox-exec') {
-    // Apple's compilers keep what they made of the system's headers in a folder of the user that TMPDIR does not move (/var/folders/…/C). It is closed here, and without it nothing in Swift builds
+    // Apple's compilers keep what they made of the system's headers in a folder of the user that TMPDIR does not move (/var/folders/…/C). Named here too, as nothing in Swift
+    // builds without it where the session has no such folder of its own (apple-folders.ts)
     const env: Record<string, string> = {
       TMPDIR: input.tmpDir, CLANG_MODULE_CACHE_PATH: posix.join(input.tmpDir, 'clang-modules'),
       NEXGILE_SANDBOX: 'sandbox-exec', NEXGILE_SANDBOX_NETWORK: input.network,
+      ...(input.appleFolders && { [APPLE_FOLDERS_ENV]: input.appleFolders.suffix }),
     };
     if (input.network === 'limited' && input.egress?.kind === 'tcp') Object.assign(env, proxyEnv(`http://127.0.0.1:${input.egress.port}`));
     return { file: 'sandbox-exec', args: ['-p', buildSeatbeltProfile(input, resolvePath), input.file, ...input.args], env };
@@ -492,6 +499,12 @@ async function knownHere(rules: readonly string[]): Promise<readonly string[]> {
   return rules.filter((_, i) => known[i]);
 }
 
+/** The temp and the cache folder of this user on a Mac, as the system names them; none when it does not say. */
+async function userFoldersOfMac(): Promise<readonly string[]> {
+  const said = await Promise.all(['DARWIN_USER_TEMP_DIR', 'DARWIN_USER_CACHE_DIR'].map(name => probe('/usr/bin/getconf', [name])));
+  return said.every(one => one.ok && /^\/[^\n]+$/.test(one.output)) ? said.map(one => one.output) : [];
+}
+
 /** Find a working sandbox on this machine. Probes actually start a sandbox, so a blocked bwrap is caught. */
 export async function detectSandboxBackend(platform: NodeJS.Platform = process.platform): Promise<SandboxBackendInfo> {
   if (platform === 'linux') {
@@ -515,8 +528,8 @@ export async function detectSandboxBackend(platform: NodeJS.Platform = process.p
   if (platform === 'darwin') {
     const result = await probe('sandbox-exec', ['-p', '(version 1) (allow default)', '/usr/bin/true']);
     if (result.ok) {
-      const closed = ownSystem(process.env, platform) === 'macos' ? await knownHere(CLOSED_ON_OWN_MAC) : null;
-      return { kind: 'sandbox-exec', supportsLimitedNetwork: true, claudeSdk: { supported: true }, ...(closed && { closedOnOwnMac: closed }) };
+      const [closed, userFolders] = await Promise.all([ownSystem(process.env, platform) === 'macos' ? knownHere(CLOSED_ON_OWN_MAC) : null, userFoldersOfMac()]);
+      return { kind: 'sandbox-exec', supportsLimitedNetwork: true, claudeSdk: { supported: true }, userFolders, ...(closed && { closedOnOwnMac: closed }) };
     }
     return { kind: null, supportsLimitedNetwork: false, reason: `sandbox-exec is not available: ${result.output || 'unknown error'}` };
   }

@@ -117,6 +117,7 @@ Windows never starts on Linux, and the other way round. The same holds for pools
 - **Line endings** are left as they are in the repository.
 - **The terminal** is Git Bash on Windows and Bash on a Mac, as the agent's account.
 - **Programs**: the Node.js, `gh` and uv of the workspace come before those that are installed on the computer, and everything else that is installed there for everybody can be used. On a Mac, `git`, `make` and `python3` are those of Homebrew where they are installed, and else those of the Xcode that `xcode-select -p` names.
+- **Apple's compilers** (`cc`, `swift`, `swift build`) keep their files in a temp and a cache folder that macOS gives the account. Each chat has a pair of its own in there, and its commands write in these alone. `swift build` needs `--disable-sandbox`: the chat is in a sandbox already, and macOS allows none inside of another.
 - **Updates** of the program leave workspaces alone, as on Linux. When the computer itself restarts, workspaces start again when somebody opens them, or a thread needs them.
 
 ## The Screen panel

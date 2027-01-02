@@ -78,6 +78,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - **Run journeys** shows each journey's row when the project folder is reached through a link.
 - Windows: MCP servers and other programs the app starts through a batch file (such as `npx`) get their arguments escaped for `cmd.exe` correctly, so an argument can no longer run another command (cross-spawn 7.1.2, CVE-2026-137199).
 - macOS: the agent sandbox's rules now also name the real path of each folder (`/private/var/…` for `/var/…`), so a working folder under the temp folder stays writable and a hidden folder there stays hidden.
+- macOS: an agent's commands in the sandbox no longer say "couldn't create cache file" when they call Apple's `git`, `make`, `cc` or `swift`, and `swift build` of a package works there. Each chat now has a temp and a cache folder of its own inside of those that macOS gives your account; they are removed with the chat.
 - Source control: the diff of a new file that is not in the last commit no longer shows that commit's message and changes as the file's earlier text (seen with Git 2.55, and with older Git for some names that hold `[`, `*` or `?`).
 - A message sent right after **Stop**, while the agent was waiting on a tool (such as handing the browser to you), gets its answer. Before, the chat could end with no reply.
 - A new chat on any provider other than Claude always starts with the app's own instructions. Its first message could go out without them, when the chat started its session twice at the same moment.
