@@ -13,12 +13,14 @@ import { visible } from '../../ui/outside.ts'
 import { roleName } from '../../ui/role-name.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
+import { ANSWERED, CONNECT } from '../after-answer.ts'
 import { isAskedOfSentences, wordsOfQuestion } from '../own-question.ts'
 import { NOT_REACHED } from '../not-reached.ts'
 import { oftenFor } from '../often.ts'
 import type { Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
-import { Answered, Connect } from './Answered.tsx'
+import type { AnsweredProps } from './Answered.tsx'
+import type { ConnectProps } from './Connect.tsx'
 import { AskedText } from './AskedText.tsx'
 import { ASKED_OUTSIDE } from '../asked-outside.ts'
 import type { AskedOutsideProps } from './AskedOutside.tsx'
@@ -42,7 +44,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
       {view && (
         <div className="max-w-3xl space-y-6">
           <Standing view={view} times={times} />
-          {view.connects !== null && <Connect area={place.area.id} connection={view.connects} />}
+          {view.connects !== null && <OpenPage<ConnectProps> page={CONNECT} area={place.area.id} connection={view.connects} />}
           {view.computer !== null && view.state === 'open' && <OpenPage<HereOnComputerProps> page={HERE_ON_COMPUTER} place={place} view={view} times={times} refresh={known.refresh} />}
           {view.sentences ? (
             <Sentences view={view.sentences} isOver={view.state !== 'open'} />
@@ -66,7 +68,7 @@ export function QuestionPage({ place, id }: { place: InboxPlace; id: string }) {
           </div>
           {view.notReached.length > 0 && <OpenPage<NotReachedProps> page={NOT_REACHED} isQuiet area={place.area} people={view.notReached} />}
           {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
-          {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={words!.fields} times={times} />}
+          {view.state === 'answered' && view.values === 'shown' && <OpenPage<AnsweredProps> page={ANSWERED} isQuiet view={view} fields={words!.fields} times={times} />}
           {view.state === 'open' && view.you.why !== null && view.you.why !== 'closed' && <Notice>{t(`inbox.problem.${view.you.why}`)}</Notice>}
           {view.you.asStandIn && view.you.may && view.role && <p className="text-label break-words">{t('inbox.decide.standIn', { role: roleName(texts, view.role) })}</p>}
           {view.outside.length > 0 && <OpenPage<AskedOutsideProps> page={ASKED_OUTSIDE} area={place.area.id} about={{ about: 'question', id }} outside={view.outside} rule={view.outsideRule} fields={words!.fields} times={times} refresh={known.refresh} at={known.at} />}

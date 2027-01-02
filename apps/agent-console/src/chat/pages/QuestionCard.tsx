@@ -1,6 +1,8 @@
 /** A question in the middle of a conversation, with its form. It is the same one as in the inbox: the first answer that fits counts, wherever it was given. */
 import { useId } from 'react'
-import { Answered, Connect } from '../../inbox/pages/Answered.tsx'
+import { ANSWERED, CONNECT } from '../../inbox/after-answer.ts'
+import type { AnsweredProps } from '../../inbox/pages/Answered.tsx'
+import type { ConnectProps } from '../../inbox/pages/Connect.tsx'
 import { AskedText } from '../../inbox/pages/AskedText.tsx'
 import { QuestionForm } from '../../inbox/pages/AnswerForm.tsx'
 import { TrueValues, Until } from '../../inbox/pages/parts.tsx'
@@ -8,6 +10,7 @@ import type { Question } from '../../inbox/words.ts'
 import { Sentences } from '../../sentences/pages/Sentences.tsx'
 import { isAskedOfSentences, wordsOfQuestion } from '../../inbox/own-question.ts'
 import { titleOfQuestion } from '../../inbox/own-title.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useAnswer, useConsole, useNow, useTexts, type Shown } from '../../state/console.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -38,7 +41,7 @@ function Known({ told, place, asked, times }: CardProps<'question'> & { told: st
   const words = wordsOfQuestion(texts, view)
   return (
     <div className="space-y-3">
-      {view.connects !== null && view.state === 'open' && <Connect area={place.area.id} connection={view.connects} />}
+      {view.connects !== null && view.state === 'open' && <OpenPage<ConnectProps> page={CONNECT} area={place.area.id} connection={view.connects} />}
       {view.sentences ? (
         <Sentences view={view.sentences} isOver={view.state !== 'open'} />
       ) : (
@@ -47,7 +50,7 @@ function Known({ told, place, asked, times }: CardProps<'question'> & { told: st
       )}
       <TrueValues kinds={view.trueValues} />
       <Form place={place} view={view} known={known} />
-      {view.state === 'answered' && view.values === 'shown' && <Answered view={view} fields={words.fields} times={times} />}
+      {view.state === 'answered' && view.values === 'shown' && <OpenPage<AnsweredProps> page={ANSWERED} isQuiet view={view} fields={words.fields} times={times} />}
       {view.state === 'open' ? (
         <p className="text-label text-secondary">
           <Until until={view.until} times={times} now={now} />
