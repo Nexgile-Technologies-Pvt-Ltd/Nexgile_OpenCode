@@ -53,7 +53,9 @@ for await (const member of paginate(client, 'orgs.members.list', { params: { org
   When nobody answered it (network, timeout, 502, 503, 504, a key still in progress), the same request sent again within
   three minutes has the same key. So a second press does not make a second comment, and a change that names the version it
   was made on gets its first answer, and not a 409 as if somebody else had been faster. A `DELETE` has no key: sent once
-  more, it is done when nothing is there any more. An answered change in between ends that: the same request is a new one then.
+  more, it is done when nothing is there any more. Where a route takes no key, a 409 to such a second press has `isMaybeOwn`:
+  the page then says that the change may be the person's own. An answered change in between ends that: the same request is a
+  new one then.
 - **401** calls `onUnauthorized` (the web app goes to sign-in), then throws `unauthenticated`.
 - **Responses are validated** (`validateResponses`, default true): a body that does not match the route schema throws
   `invalid_response` naming the route id. `call()` serves JSON routes only. A field the schema does not have is left out

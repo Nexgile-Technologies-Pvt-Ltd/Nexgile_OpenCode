@@ -596,6 +596,27 @@ describe('retries', () => {
       expect(away.calls).toHaveLength(1)
     })
 
+    test('a 409 of a route that takes no key says whether it may be because of the press before, which nobody answered', async () => {
+      const taken = apiError('conflict', 409, { details: { reason: 'name_taken' } })
+      const make = (c: ReturnType<typeof client>['c'], name = 'x') => failure(c.call('tokens.create', { body: { name } }))
+      const lost = client((_, n) => (n === 0 ? 'network' : taken), { samePress: true })
+      expect((await make(lost.c)).isMaybeOwn).toBe(false)
+      expect(await make(lost.c)).toMatchObject({ reason: 'name_taken', isMaybeOwn: true })
+      // that was an answer: the next one is a press of its own
+      expect((await make(lost.c)).isMaybeOwn).toBe(false)
+      // another name, another reason than a conflict, nobody lost anything, a client without presses
+      const other = client((_, n) => (n === 0 ? 'network' : taken), { samePress: true })
+      await make(other.c)
+      expect((await make(other.c, 'y')).isMaybeOwn).toBe(false)
+      const refused = client((_, n) => (n === 0 ? 'network' : apiError('forbidden', 403)), { samePress: true })
+      await make(refused.c)
+      expect((await make(refused.c)).isMaybeOwn).toBe(false)
+      expect((await make(client(() => taken, { samePress: true }).c)).isMaybeOwn).toBe(false)
+      const plain = client((_, n) => (n === 0 ? 'network' : taken))
+      await make(plain.c)
+      expect((await make(plain.c)).isMaybeOwn).toBe(false)
+    })
+
     test('says nothing to a route that takes no key, and is off unless it is asked for', async () => {
       const on = client(() => json({ token: 'x' }, 201), { samePress: true })
       await on.c.call('tokens.create', { body: { name: 'x' } })

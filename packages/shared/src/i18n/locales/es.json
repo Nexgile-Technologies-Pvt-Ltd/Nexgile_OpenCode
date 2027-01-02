@@ -23828,6 +23828,7 @@
   "web.chatPrograms.word.socketOff": "Socket Mode está desactivado en los ajustes de la app. Actívalo ahí y vuelve a comprobar.",
   "web.chatPrograms.word.tokenRotation": "Esta app tiene activada la rotación de tokens, así que su inicio de sesión caduca cada noche. Crea una app nueva a partir del archivo. No se ha cambiado nada.",
   "web.chatPrograms.word.wholeCompany": "La app se instaló en todos los workspaces de la empresa a la vez. Elige un workspace en esa página. No se ha cambiado nada.",
+  "web.common.changedMaybeByYou": "Esto ha cambiado mientras tanto, quizá por tu propia última pulsación, que nadie respondió. Mira lo que hay ahora. Si falta algo, vuelve a guardar.",
   "web.common.copyReference": "Copiar referencia de soporte",
   "web.common.copyValue": "Copiar",
   "web.common.copyValueOf": "Copiar: {{name}}",

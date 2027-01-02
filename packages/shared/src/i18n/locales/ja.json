@@ -21875,6 +21875,7 @@
   "web.chatPrograms.word.socketOff": "アプリの設定で Socket Mode がオフになっています。そこでオンにしてから、もう一度確認してください。",
   "web.chatPrograms.word.tokenRotation": "このアプリはトークンローテーションがオンになっているため、ログインが毎晩終了します。ファイルから新しいアプリを作成してください。変更はありません。",
   "web.chatPrograms.word.wholeCompany": "アプリは会社のすべての workspace に一度にインストールされました。そのページで1つの workspace を選択してください。変更はありません。",
+  "web.common.changedMaybeByYou": "この間に変更されています。直前の操作による変更かもしれません。現在の内容を確認し、不足があればもう一度保存してください。",
   "web.common.copyReference": "サポート参照をコピー",
   "web.common.copyValue": "コピー",
   "web.common.copyValueOf": "コピー: {{name}}",

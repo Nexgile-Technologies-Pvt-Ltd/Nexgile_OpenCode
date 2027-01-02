@@ -77990,6 +77990,7 @@
   "web.chatPrograms.word.socketOff": "Socket Mode is switched off in the settings of the app. Switch it on there, then check again.",
   "web.chatPrograms.word.tokenRotation": "This app has token rotation switched on, so its login ends each night. Make a new app from the file. Nothing was changed.",
   "web.chatPrograms.word.wholeCompany": "The app was installed in all workspaces of the company at once. Choose one workspace on that page. Nothing was changed.",
+  "web.common.changedMaybeByYou": "This has changed meanwhile, perhaps by your own last press, which nobody answered. Look at what is there now. If something is missing, save again.",
   "web.common.copyReference": "Copy support reference",
   "web.common.copyValue": "Copy",
   "web.common.copyValueOf": "Copy: {{name}}",

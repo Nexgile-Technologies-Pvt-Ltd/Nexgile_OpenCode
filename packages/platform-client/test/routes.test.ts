@@ -218,6 +218,7 @@ describe('each rule fires and names the route', () => {
   test('a change of Cowork or the settings that names the version it was made on is not refused as somebody else\'s when its own answer got lost, or says why it is', () => {
     const ONCE = 'the answer holds a secret that is shown once'
     const ROWS = 'the answer holds numbers out of a database of the customer, which are kept only with the page'
+    // the pages of these say that it may have been the person's own press (`isMaybeOwn`, apps/web/src/shell/__tests__/maybe-own.test.ts)
     const refused: Readonly<Record<string, string>> = {
       'tasks.address.update': ONCE, 'messageRules.update': ONCE, 'messageRules.newSecret': ONCE,
       'data.updatePage': ROWS, 'data.updateSchedule': ROWS, 'data.useNumber': ROWS,

@@ -27570,6 +27570,7 @@
   "web.chatPrograms.word.socketOff": "Le mode Socket est désactivé dans les paramètres de l’application. Activez-le à cet endroit, puis vérifiez à nouveau.",
   "web.chatPrograms.word.tokenRotation": "Cette application a la rotation des jetons activée, sa connexion expire donc chaque nuit. Créez une nouvelle application à partir du fichier. Rien n’a été modifié.",
   "web.chatPrograms.word.wholeCompany": "L’application a été installée dans tous les workspaces de l’entreprise en même temps. Choisissez un workspace sur cette page. Rien n’a été modifié.",
+  "web.common.changedMaybeByYou": "Cela a changé entre-temps, peut-être du fait de votre dernière action, restée sans réponse. Regardez ce qui s’y trouve maintenant. S’il manque quelque chose, enregistrez à nouveau.",
   "web.common.copyReference": "Copier la référence d’assistance",
   "web.common.copyValue": "Copier",
   "web.common.copyValueOf": "Copier : {{name}}",

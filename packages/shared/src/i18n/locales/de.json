@@ -26570,6 +26570,7 @@
   "web.chatPrograms.word.socketOff": "Der Socket-Modus ist in den Einstellungen der App ausgeschaltet. Schalte ihn dort ein und prüfe danach erneut.",
   "web.chatPrograms.word.tokenRotation": "Für diese App ist die Token-Rotation eingeschaltet, daher endet ihre Anmeldung jede Nacht. Erstelle eine neue App aus der Datei. Es wurde nichts geändert.",
   "web.chatPrograms.word.wholeCompany": "Die App wurde in allen Workspaces des Unternehmens auf einmal installiert. Wähle auf dieser Seite einen Workspace. Es wurde nichts geändert.",
+  "web.common.changedMaybeByYou": "Das hat sich inzwischen geändert, vielleicht durch deinen letzten Klick, auf den niemand geantwortet hat. Sieh dir an, was jetzt da ist. Wenn etwas fehlt, speichere noch einmal.",
   "web.common.copyReference": "Support-Referenz kopieren",
   "web.common.copyValue": "Kopieren",
   "web.common.copyValueOf": "Kopieren: {{name}}",
