@@ -7,6 +7,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { addedByWindows } from '../../../__tests__/windows-environment.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner } from '../../../specs/checks/runner.ts'
 import { createPackageProcesses, mostMemoryOf, type PackageTask } from '../pool.ts'
 import { OwnProcess, type OwnProcessOptions } from '../process.ts'
@@ -55,7 +56,7 @@ describe('a process that works like a thread', () => {
     const one = runner({ staysMs: 300 })
     const first = await one.run({})
     expect(first.pid).not.toBe(process.pid)
-    expect(first.env.filter((name) => !['BUN_RUNTIME_TRANSPILER_CACHE_PATH', 'SystemRoot'].includes(name))).toEqual([])
+    expect(first.env.filter((name) => !['BUN_RUNTIME_TRANSPILER_CACHE_PATH', 'SystemRoot'].includes(name) && !(process.platform === 'win32' && name === 'PATH') && !addedByWindows(name))).toEqual([])
     expect((await one.run({})).pid).toBe(first.pid)
     expect(await isGone(first.pid)).toBe(true)
     // the next task starts another one

@@ -105,8 +105,8 @@ describe('the list of automations', () => {
   })
 })
 
-test('the labels, the statuses and the permissions are kept in the same way; other files are not looked at', () => {
-  for (const name of ['labels/config.json', 'statuses/config.json', 'permissions.json']) {
+test('the labels, the statuses, the permissions, the MCP servers and the hooks are kept in the same way; other files are not looked at', () => {
+  for (const name of ['labels/config.json', 'statuses/config.json', 'permissions.json', 'mcp.json', 'project/.nexgile/mcp.json', 'project/.nexgile/hooks.json']) {
     const path = join(root, name)
     mkdirSync(join(path, '..'), { recursive: true })
     writeFileSync(path, '{"version":1}')

@@ -31,3 +31,16 @@ apps/web/e2e/support/__tests__/one-program.test.ts
 apps/web/src/cloud/tasks/__tests__/task-words.test.ts
 apps/web/src/guides/__tests__/guides.test.ts
 apps/web/src/shell/__tests__/late-answers.test.ts
+apps/platform-api/src/studio/given/__tests__/check.test.ts
+apps/platform-api/src/studio/locks/__tests__/one-door.test.ts
+apps/platform-api/src/studio/reading/__tests__/process.test.ts
+apps/platform-api/src/studio/reading/__tests__/reading.test.ts
+apps/platform-api/src/studio/reading/__tests__/what-it-loads.test.ts
+apps/platform-api/src/studio/hosted/real/__tests__/port.test.ts
+apps/platform-api/src/specs/repo-sync/__tests__/diff-text.test.ts
+apps/platform-api/src/specs/code-imports/archives/__tests__/archives.test.ts
+apps/platform-api/src/specs/comparisons/__tests__/score.test.ts
+apps/platform-api/src/specs/__tests__/token-routes.test.ts
+apps/platform-api/test/fake-graph-people.test.ts
+apps/web/src/studio/programs/__tests__/use-it.test.tsx
+apps/web/src/studio/changes/__tests__/sentences.test.ts
