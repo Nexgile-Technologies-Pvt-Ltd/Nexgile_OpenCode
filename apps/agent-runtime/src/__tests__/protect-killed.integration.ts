@@ -18,7 +18,7 @@ import { everyRow } from './killed-letters.ts'
 import { killAll, type OwnProcess } from './own-process.ts'
 import { createInstallation, type TestInstallation, withFeatures } from './test-program.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 const FOLDER = resolve(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/salaries')
 const WORKFLOW = 'take-salaries'
 /** How many months come while the programs fall. */

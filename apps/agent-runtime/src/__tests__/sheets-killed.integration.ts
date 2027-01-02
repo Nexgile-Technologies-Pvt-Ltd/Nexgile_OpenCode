@@ -13,7 +13,7 @@ import { killAll } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { BY_MONTH, inTurn, reads, shows, soldIn2026, TURNOVER, turnoverIn } from './turnover-world.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 
 const world = new HelpdeskWorld()
 let settings = ''

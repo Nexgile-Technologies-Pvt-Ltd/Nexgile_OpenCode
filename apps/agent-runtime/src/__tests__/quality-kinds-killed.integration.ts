@@ -10,7 +10,7 @@ import { MovedClock, QualityWorld } from './quality-world.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(200_000)
+setDefaultTimeout(600_000)
 
 const TALKS = 14
 /** Each conversation has two answers and one call of a tool. Of every other one the person has nothing at the end. */

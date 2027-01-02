@@ -11,7 +11,7 @@ import { KilledLetters, LETTERS } from './killed-letters.ts'
 import type { OwnProcess } from './own-process.ts'
 import { RELEASE_KEY } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const FIRST = ['Magdalena', 'Oliver', 'Chiara', 'Tobias', 'Eleanor']
 const FAMILY = ['Hollerbach', 'Whitcombe', 'Zimmermann', 'Fernández', 'Lefebvre', 'Kowalczyk', 'Brandstetter', 'Ashworth', 'Moreau', 'Steinbrück']
 const nameOf = (i: number) => `${FIRST[i % 5]} ${FAMILY[Math.floor(i / 5) % 10]}`

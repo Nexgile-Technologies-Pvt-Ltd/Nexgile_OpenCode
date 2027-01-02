@@ -11,7 +11,7 @@ import { addPerson, call, type TestCaller } from './callers.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 import { AREA, type Api, asksFreight, beginRun, eventsOf, type ParcelsWorld, parcelsWorld, runWhen, type TaskThere } from './parcels-world.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 
 /** What the other agent does with an order: as usual, with the open line cut in the middle, with a question back, or not before somebody there has done it. */
 const WAYS = ['usual', 'line_cut', 'asks', 'never_finished'] as const

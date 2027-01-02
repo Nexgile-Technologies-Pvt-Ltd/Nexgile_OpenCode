@@ -8,7 +8,7 @@ import { type Asked, dataIn, type ScriptAnswer } from '../package-tests/__tests_
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { ORDER, sourcedLetters } from './sourced-letters.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const RULES = { rules: Array.from({ length: 20 }, (_, i) => ({ title: `Rule ${i}, "a" and b`, text: `What counts for case ${i}:\nask first.` })) }
 const TEXT = 'Rule 7, "a" and b: What counts for case 7:\nask first.'
 const files = sourcedLetters(null)

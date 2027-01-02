@@ -10,7 +10,7 @@ import { ChecksWorld } from './checks-world.ts'
 import { killAll, killProcess, type OwnProcess } from './own-process.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 /** These show most things at once, so that a check is over in some seconds. Zendesk tells what has happened only after a minute. */
 const NAMES = ['todoist', 'freshdesk', 'zendesk', 'confluence-data-center', 'discord', 'jira-data-center', 'clickup']

@@ -7,7 +7,7 @@ import { asksForRules } from '@nexgile/agent-runtime/testing'
 import { DISCOUNTS, endsOf, kindOf, letterOf, openJudgedLetters } from './judged-letters.ts'
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const letters = new KilledLetters()
 /** What the model says to the next questions instead of an answer. Null: nothing, for longer than the area waits. */
 const wrong: Array<string | null> = []

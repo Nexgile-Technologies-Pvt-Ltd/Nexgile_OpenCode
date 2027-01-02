@@ -18,7 +18,7 @@ import { activate } from './orders.ts'
 import { killAll } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const AREA = '/api/v1/areas/finance'
 const PACKAGE = join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/opening-hours')

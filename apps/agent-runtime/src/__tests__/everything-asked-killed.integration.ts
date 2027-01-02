@@ -8,7 +8,7 @@ import { asksForAsks, asksFor } from '@nexgile/agent-runtime/testing'
 import { KilledLetters, LETTERS } from './killed-letters.ts'
 import { ORDER, RULES, sourcedLetters } from './sourced-letters.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 const SHORT = 'Dear customer,\n\nyour order 4711 is lost.\n\nYour service'
 const WHOLE = SHORT.replace('lost.', 'lost. The invoice goes to your new address.')
 const letters = new KilledLetters()

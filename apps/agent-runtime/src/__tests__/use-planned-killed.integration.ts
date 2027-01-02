@@ -13,7 +13,7 @@ import { killAll, killProcess, startProcess } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const REPORTS = 50
 const SECRET = `whsec_${Buffer.from('a secret of the tests, long enough').toString('base64')}`

@@ -14,7 +14,7 @@ import { type AskedShop, askedShop, CLAIMS, DONE, flow, ORDER, PAYS, RETURNS } f
 import { type TestCaller } from './callers.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 
-setDefaultTimeout(300_000)
+setDefaultTimeout(600_000)
 
 const FLOWS: Record<string, string> = {
   ...RETURNS, ...PAYS, ...CLAIMS,

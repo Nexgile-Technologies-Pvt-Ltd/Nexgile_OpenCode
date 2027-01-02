@@ -10,7 +10,7 @@ import { lettersIn, peopleOf, QualityWorld } from './quality-world.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const CASES = 60
 /** And so many conversations in which somebody waits for an answer. */

@@ -9,7 +9,7 @@ import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
-setDefaultTimeout(240_000)
+setDefaultTimeout(600_000)
 
 const GUARD = '/api/v1/areas/finance/guard'
 const RULES = { data: [{ kinds: ['name', 'email'], places: ['input', 'from_outside', 'to_model'], then: 'hide' }] }

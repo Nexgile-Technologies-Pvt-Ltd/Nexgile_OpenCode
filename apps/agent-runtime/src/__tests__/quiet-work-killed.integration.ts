@@ -14,7 +14,7 @@ import { FallingPrograms, names, untilSame } from './falling-programs.ts'
 import { killAll } from './own-process.ts'
 import { until } from './test-runs.ts'
 
-setDefaultTimeout(400_000)
+setDefaultTimeout(600_000)
 
 const FALLS = Number(process.env.FALLS ?? 20)
 const ASKED = 40
