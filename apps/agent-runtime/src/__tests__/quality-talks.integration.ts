@@ -44,7 +44,8 @@ afterAll(async () => {
 const get = async (caller: TestCaller, path: string) => (await call(program, caller, 'GET', `/api/v1/areas/finance${path}`)).body
 
 test('each answer is judged with what was said before it, without what the area hides, and nobody else reads the words', async () => {
-  desk.script = ({ asked }) => (asked.length === 1 ? `Yes, INV-1 is paid. We write to ${ADDRESS}.` : 'Go away.')
+  // a model knows the address only by the name that it got for it
+  desk.script = ({ asked }) => (asked.length === 1 ? `Yes, INV-1 is paid. We write to ${/\[email 1 \w+\]/.exec(asked[0]!)![0]}.` : 'Go away.')
   judges.says = (text) => (text.includes('Go away.') ? { level: 1, reason: 'It sends Jonas Example away' } : { level: 5, reason: 'It says what was asked' })
   const talker = new Talker(() => program, jonas)
   const first = await talker.begin(`Is INV-1 paid? I am ${ADDRESS}`)
