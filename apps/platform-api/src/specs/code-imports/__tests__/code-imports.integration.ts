@@ -29,6 +29,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fa
 import { importExport, ONE_PROCEDURE, runnersGit as git, workspaceWith } from '../../../../test/helpers/code-imports.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { readAllRules } from '../../../../test/helpers/skills-read.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
@@ -381,6 +382,24 @@ describe('the database against the repository', () => {
     sharedTrees.clear()
     // (db/send.sql is still there)
     expect(await compared(importId)).toMatchObject({ state: 'ready', result: { same: 2, different: { total: 1 } } })
+  })
+
+  test('a project whose system was switched off: a push asks for no comparison, and the next one does once it is open again', async () => {
+    const { projectId } = await aProject([alpha])
+    const { importId } = await imported(projectId)
+    await compared(importId)
+    const answer = async () => CodeComparison.parse((await w.call(P.viewer, 'GET', `${org()}/code-imports/${importId}/comparison`)).body)
+    const bus = new InMemoryGitEventBus()
+    const stop = registerComparisonPushes(bus, comparisonEnv(w.deps))
+    const push = () => bus.publish({ provider: 'github', orgId: A, repositoryId: alpha, event: 'push', action: null, deliveryId: crypto.randomUUID(), payload: { ref: 'refs/heads/main', after: 'c'.repeat(40) } } as never)
+    const open = await switchOff(w.t.admin, A, projectId)
+    await push()
+    expect((await answer()).state).toBe('ready')
+    await open()
+    await push()
+    stop()
+    expect((await answer()).state).toBe('waiting')
+    await compared(importId)
   })
 
   // Found in #1121: three exports in a minute, and the first comparison wrote its lists over the place of the newest one

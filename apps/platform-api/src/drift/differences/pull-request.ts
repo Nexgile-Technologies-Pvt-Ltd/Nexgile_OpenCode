@@ -19,6 +19,7 @@ import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { dueWhereOn } from '../../jobs/whose-turn.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import { HOST_PULL_REQUEST_EVENTS, hostPullRequestOf, saysPullRequests } from '../../modules/git/host-pull-requests.ts'
+import { ofClosedProject, readOnlyRow } from '../../specs/authz.ts'
 import type { HostProvider } from '../../specs/repo-sync/host-errors.ts'
 import type { HostPullRequest, HostRefusal } from '../../specs/urgent-fixes/host.ts'
 import { uuidList } from '../../studio/lists.ts'
@@ -118,8 +119,9 @@ export async function askToReadPullRequest(tx: OrgTx, read: PullRequestToRead, w
   await IN_TX.enqueue({ kind: DIFFERENCES_PULL_REQUEST_JOB, payload: { ...read }, dedupeKey: `drift-differences-pr:${read.repositoryId}:${read.prNumber}:${why}`.slice(0, 300), maxAttempts: READ_ATTEMPTS }, tx)
 }
 
-/** Those that the end of a pull request changes: not merged yet, and those that ended with it. */
-const ofOpenPullRequests = (tx: OrgTx) => tx.fragment`(d.before_merge and (d.state <> 'gone' or d.ended_why = 'not_merged'))`
+/** Those that the end of a pull request changes: not merged yet, and those that ended with it, in a project that can be changed. */
+const ofOpenPullRequests = (tx: OrgTx) =>
+  tx.fragment`(d.before_merge and (d.state <> 'gone' or d.ended_why = 'not_merged') and not ${ofClosedProject(tx, tx.fragment`d.org_id`, tx.fragment`d.project_id`)})`
 
 const GITHUB_ACTIONS: ReadonlySet<string> = new Set(['closed', 'reopened'])
 const GITLAB_ACTIONS: ReadonlySet<string> = new Set(['merge', 'close', 'reopen'])
@@ -200,7 +202,7 @@ export async function lookAtOpenPullRequests(env: DifferencesEnv): Promise<numbe
     'drift.differences',
     (tx) => tx.named('drift.differences.open_pull_requests')<{ orgId: string; repositoryId: string; prNumber: number }>`
       select d.org_id as "orgId", d.pr_repository_id as "repositoryId", d.pr_number as "prNumber" from drift_differences d join spec_projects p on p.org_id = d.org_id and p.id = d.project_id
-      where d.before_merge and d.state <> 'gone' and d.pr_repository_id is not null and d.pr_number is not null and p.archived_at is null and d.org_id <> all(${uuidList(tx, without)})
+      where d.before_merge and d.state <> 'gone' and d.pr_repository_id is not null and d.pr_number is not null and p.archived_at is null and not ${readOnlyRow(tx)} and d.org_id <> all(${uuidList(tx, without)})
       group by d.org_id, d.pr_repository_id, d.pr_number order by min(d.since), d.pr_repository_id, d.pr_number limit ${limit}`,
     { name: 'drift.differences.open_pull_requests' },
   ))

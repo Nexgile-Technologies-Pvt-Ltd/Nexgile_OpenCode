@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { CODE_SORT_LIMITS, type CodePieceDecider, type CodePieceState, type CodeSortKind, type CodeSortPause, type CodeSortReading, type CodeSortState, type CodeSortUnknown } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
+import { ofClosedProject } from '../authz.ts'
 import { repositoryUrlSql } from '../code-imports/address.ts'
 import type { CodeRepositoryAddress } from '../rule-evidence/rows.ts'
 import { uuidArray } from '../work-items/rules.ts'
@@ -190,7 +191,7 @@ export async function sortWithRepository(tx: OrgTx, repositoryIds: readonly stri
 export async function sortedConnections(tx: OrgTx, gitRepositoryId: string): Promise<Array<{ id: string; projectId: string }>> {
   return tx.named('specs.code_sorts.connections')<{ id: string; projectId: string }>`
     select x.id, x.project_id as "projectId" from spec_project_repositories c join code_sort_repositories x on x.org_id = c.org_id and x.repository_id = c.id
-    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} order by x.id`
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${gitRepositoryId} and not ${ofClosedProject(tx, tx.fragment`c.org_id`, tx.fragment`c.project_id`)} order by x.id`
 }
 
 export async function writeRepository(tx: OrgTx, r: RepositoryRow): Promise<void> {

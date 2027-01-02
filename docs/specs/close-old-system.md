@@ -60,6 +60,11 @@ From then on
   written, and pull requests move no work item. A pull request with the label for [urgent fixes](urgent-fixes.md) is recorded in the next project that is
   connected to the same repository. No project of Jira or another tracker and no file of [Figma](connect-figma.md) can be added there. Those that are
   connected are not read any more, and they can be removed;
+- **its specifications stay as they were on that day, also when its code goes on changing.** A push to its [repositories](repository.md), a
+  release or a merge changes nothing there: the [evidence of the rules](rule-evidence.md), the differences between code and text, the links to code,
+  the marks of an impact analysis and the lines that were recovered stay, and no draft is written for a fix that was merged. Its published pages are
+  not changed any more, a [retirement](features.md#retiring-a-feature) that was planned for a later day waits, and it is not asked about a new
+  version of a [shared requirement](shared-requirements.md);
 - **its [knowledge](knowledge.md) stays as it was on that day**: the files of its connected folders are kept, and nothing is copied again. Where the source
   says [who reads the copies](knowledge.md#who-reads-the-copies), it is still asked every day, so a file that is deleted there opens for nobody any more. An
   Owner or Admin of the organisation who wants to keep such files chooses the people who read them before the folder is deleted. Sources that
@@ -79,6 +84,9 @@ From then on
 
 **Open it again** gives everybody their rights back and takes away the later dates that were planned and that nobody has ticked off. It needs the same
 people as closing.
+
+Within a few minutes the project catches up: its repositories and their pull requests are read once more, and it is asked about the newest version of each
+shared requirement that it uses. Nobody has to push for that. No automation starts because of it.
 
 Good to know:
 

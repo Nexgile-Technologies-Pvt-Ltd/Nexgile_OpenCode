@@ -22,10 +22,12 @@ import { SHARED_REQUIREMENT_LIMITS, SPECS_SHARED_REQUIREMENT_ROUTES, SourcesToCh
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
 import { oneAfterTheOther } from '../../../../test/helpers/at-once.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, readLiveDocument, startCollab, type CollabService } from '../../collab/index.ts'
+import { catchUp } from '../../open-again.ts'
 import { entriesOfKind, importSources, loadSourcesFiles, parseSourcesFile } from '../../repo-sync/sources-file.ts'
 import { useShownSourcesSwitch } from '../../source-changes/switch.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
@@ -324,6 +326,29 @@ describe('twelve projects use one requirement', () => {
     expect(row!.status).toBe('withdrawn')
     good(await decide((await waiting(two.documentId))[0]!.id, 'accept'))
     expect((await theSource(two.documentId)).shared).toMatchObject({ state: 'same', version: 3, different: null })
+  })
+
+  test('a project whose system was switched off hears of no new version, and the suggestion that waits there stays; opened again, it is asked about the newest one', async () => {
+    const s = await aShared()
+    const [waits, quiet, open] = [await aUse(s), await aUse(s), await aUse(s)]
+    const again = [await switchOff(w.t.admin, A, quiet.projectId)]
+    await nextVersion(s, 14)
+    await work()
+    const [old] = await waiting(waits.documentId)
+    again.push(await switchOff(w.t.admin, A, waits.projectId))
+    const told = Number(((await w.t.admin`select count(*)::int as n from spec_activity where project_id in (${waits.projectId}, ${quiet.projectId})`) as Array<{ n: number }>)[0]!.n)
+    await nextVersion(s, 16)
+    await work()
+    expect((await waiting(open.documentId)).map((m) => [m.before, m.after])).toEqual([['12', '16']])
+    expect((await waiting(waits.documentId)).map((m) => [m.id, m.after])).toEqual([[old!.id, '14']])
+    expect(await waiting(quiet.documentId)).toEqual([])
+    expect(((await w.t.admin`select count(*)::int as n from spec_activity where project_id in (${waits.projectId}, ${quiet.projectId})`) as Array<{ n: number }>)[0]!.n).toBe(told)
+    for (const o of again) await o()
+    await w.t.db.withOrg(A, async (tx) => {
+      for (const u of [waits, quiet]) await catchUp(w.t.db, tx, u.projectId, new Date(w.clock.now))
+    })
+    await work()
+    for (const u of [waits, quiet]) expect((await waiting(u.documentId)).map((m) => [m.before, m.after])).toEqual([['12', '16']])
   })
 
   test('"still right" is said while the next version comes out: it waits for the requirement, and has nothing that the version asks for next', async () => {

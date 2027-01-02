@@ -28,6 +28,7 @@ import { createFakeGitLab, type FakeGitLab } from '../../../../test/fakes/fake-g
 import { azureDevOpsWorld, type AzureDevOpsWorld, type ConnectedAzureRepository } from '../../../../test/helpers/azure-devops.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import type { AppDeps } from '../../../http/deps.ts'
@@ -681,6 +682,26 @@ describe.each(HOSTS)('a push on %s', (host) => {
     // it comes back with a push that is taken back
     await push(host, { [keep]: REFUND })
     expect(await leftovers()).toEqual([keep])
+  })
+
+  test('a project whose system was switched off: its evidence stays as it was on that day, also for a push that waited; opened again, the next push goes on from there', async () => {
+    const f = await aFeature(host)
+    const first = await commit(host, { [`${f.dir}/refund.ts`]: REFUND })
+    const ids = [await name(f.documentId, 1, `${f.dir}/refund.ts`, 4, 5)]
+    const waits = await commit(host, { [`${f.dir}/refund.ts`]: REFUND.replace('500', '750') })
+    await deps.git.bus.publish(pushEvent(host, waits, first))
+    const open = await switchOff(w.t.admin, A, f.projectId)
+    expect((await run()).filter(Boolean)).toEqual([])
+    await push(host, { [`${f.dir}/refund.ts`]: `// Billing\n${REFUND.replace('500', '750')}` })
+    // the other projects of this repository follow it
+    expect(log.lines.filter((line) => line.includes('specs.rule_evidence.followed') && line.includes(f.projectId))).toEqual([])
+    expect(await states(f.documentId, ids)).toEqual(['checked refund.ts:4-5'])
+    expect(await told(f.documentId)).toEqual([])
+    await open()
+    await push(host, { [`${f.dir}/other.ts`]: 'export const other = 1\n' })
+    expect(log.lines.filter((line) => line.includes('specs.rule_evidence.followed') && line.includes(f.projectId))).toHaveLength(1)
+    expect(await states(f.documentId, ids)).toEqual(['changed refund.ts:4-5 now refund.ts:5-6'])
+    expect(await told(f.documentId)).toHaveLength(1)
   })
 
   // OSS test (#1111): a merge took two files out and the next one brought them back; of 62 pieces the two shortest stayed gone

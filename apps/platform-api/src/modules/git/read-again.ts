@@ -8,6 +8,9 @@
  * default branch is. When that is not what was known, it queues `git.pushes.found` (push-look.ts) with `again`: everything that follows the
  * default branch reads it, and no automation starts, because nobody pushed.
  *
+ * #2546: with `always` in the payload it queues that also when the branch is where it was known to be: a project that was closed for a while (specs/open-again.ts) followed
+ * none of the pushes that were told meanwhile.
+ *
  * It waits `READ_AGAIN_WAIT_MS` first (read-again-queue.ts): the message of a push that is on its way is there by then, and a repository that was given back has its default
  * branch from the list.
  */
@@ -28,7 +31,7 @@ interface Known extends Omit<HeadToLookAt, 'defaultBranch'> {
 }
 
 /** Asks where the default branch is and queues what follows it. `gone` when there is nothing to read now: the next change of the list asks again. */
-export async function readAgain(deps: Pick<FoundPushDeps, 'headOf' | 'failureOf' | 'enabled'>, db: Db, orgId: string, repositoryId: string, now: () => Date): Promise<'moved' | 'same' | 'gone'> {
+export async function readAgain(deps: Pick<FoundPushDeps, 'headOf' | 'failureOf' | 'enabled'>, db: Db, orgId: string, repositoryId: string, now: () => Date, { always = false } = {}): Promise<'moved' | 'same' | 'gone'> {
   const repo = await db.withOrg(
     orgId,
     async (tx) =>
@@ -63,10 +66,10 @@ export async function readAgain(deps: Pick<FoundPushDeps, 'headOf' | 'failureOf'
       const source = `${LOOKED}again:${repo.id}:${commit.slice(0, 12)}:${Math.floor(at.getTime() / 1000)}`
       const kept = await keepLook(tx, place, { commit, source, at }, { isFirstTold: true })
       // overtaken: a push was reported while the host answered, and what follows it reads the branch as it is now
-      if (kept === 'same' || kept === 'overtaken') return 'same'
+      if ((kept === 'same' && !always) || kept === 'overtaken') return 'same'
       // on the same branch it is a push that nobody told of, as the look finds them for the other hosts
-      await enqueueFoundPush(IN_TX, tx, { repository_id: repo.id, branch: place.defaultBranch, before: repo.headCommit, commit, delivery_id: source, again: kept !== 'moved' })
-      return 'moved'
+      await enqueueFoundPush(IN_TX, tx, { repository_id: repo.id, branch: place.defaultBranch, before: kept === 'same' ? null : repo.headCommit, commit, delivery_id: source, again: kept !== 'moved' })
+      return kept === 'same' ? 'same' : 'moved'
     },
     { name: 'git.read_again.keep' },
   )
@@ -79,9 +82,9 @@ export function registerReadAgain(registry: JobRegistry, deps: () => FoundPushDe
     samplePayload: { repository_id: '01934f5e-7a1b-7c3d-8e9f-00000000000b' },
     maxAttempts: 8,
     async handler(payload, ctx) {
-      const { repository_id: repositoryId } = payload
+      const { repository_id: repositoryId, always } = payload
       if (!ctx.orgId || typeof repositoryId !== 'string' || !UUID.test(repositoryId)) throw new Error(`${READ_AGAIN_JOB} needs an organisation and repository_id`)
-      const result = await readAgain(deps(), ctx.db, ctx.orgId, repositoryId, ctx.now)
+      const result = await readAgain(deps(), ctx.db, ctx.orgId, repositoryId, ctx.now, { always: always === true })
       if (result !== 'gone') await isBack?.(ctx.orgId, repositoryId)
       ctx.log.info('A repository that is another one than before was looked at', { event: 'git.read_again', org_id: ctx.orgId, repository_id: repositoryId, result })
     },

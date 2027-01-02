@@ -25,7 +25,7 @@ import { projectAdmins } from '../../automations/store.ts'
 import { enqueuePullRequestJob } from '../../drift/pull-request-job.ts'
 import { readDriftSettings, responsibleOf } from '../../drift/settings.ts'
 import { projectPeople } from '../approvals.ts'
-import { runsProject } from '../authz.ts'
+import { ofClosedProject, readOnlyRow, runsProject } from '../authz.ts'
 import { pullRequestName } from '../repo-sync/host-pages.ts'
 import { mayOwn } from './access.ts'
 import { queueDraft, type UrgentFixesEnv } from './draft.ts'
@@ -74,13 +74,16 @@ export async function handleUrgentDelivery(env: Pick<UrgentFixesEnv, 'db' | 'fla
     async (tx) => {
       const { labels } = pr
       const mayBeLabelled = labels?.length !== 0 && (await projectsOfRepository(tx, repositoryId)).some((p) => labels === null || hasLabel(labels, p.settings.label))
-      if (!mayBeLabelled && (await fixesOfPullRequest(tx, repositoryId, pr.prNumber)).length === 0) return false
+      if (!mayBeLabelled && (await fixesOfPullRequest(tx, repositoryId, pr.prNumber, { changeable: true })).length === 0) return false
       await enqueueRead(tx, { repositoryId, prNumber: pr.prNumber }, e.deliveryId)
       return true
     },
     { name: 'specs.urgent_fixes.delivery' },
   )
 }
+
+/** #2546: of the fixes `f`, those whose project can be changed: neither archived nor of a system that was switched off. */
+const ofOpenProject = (tx: OrgTx) => tx.fragment`not ${ofClosedProject(tx, tx.fragment`f.org_id`, tx.fragment`f.project_id`)}`
 
 // ── the read ────────────────────────────────────────────────────────────────
 
@@ -154,8 +157,8 @@ export async function readUrgentPullRequest(env: UrgentFixesEnv, orgId: string, 
  */
 async function pullRequestUnread(tx: OrgTx, repositoryId: string, number: number, reason: HostRefusal, at: Date): Promise<void> {
   await tx.named('specs.urgent_fixes.pull_request_unread')`
-    update urgent_fixes set draft_state = 'failed', draft_reason = ${reason}, draft_at = ${at}, updated_at = ${at}
-    where org_id = ${tx.orgId} and repository_id = ${repositoryId} and pr_number = ${number} and state = 'open' and pr_state is null and (draft_state is null or draft_state = 'failed')`
+    update urgent_fixes f set draft_state = 'failed', draft_reason = ${reason}, draft_at = ${at}, updated_at = ${at}
+    where f.org_id = ${tx.orgId} and f.repository_id = ${repositoryId} and f.pr_number = ${number} and f.state = 'open' and f.pr_state is null and (f.draft_state is null or f.draft_state = 'failed') and ${ofOpenProject(tx)}`
 }
 
 async function applyPullRequest(env: UrgentFixesEnv, tx: OrgTx, repo: RepositoryRow, pr: HostPullRequest, author: string | null): Promise<ReadOutcome> {
@@ -169,12 +172,14 @@ async function applyPullRequest(env: UrgentFixesEnv, tx: OrgTx, repo: Repository
       draft_reason = case when before.pr_state is null and f.draft_state = 'failed' then null else f.draft_reason end,
       updated_at = case when f.pr_state is distinct from ${pr.state} then ${at}::timestamptz else f.updated_at end
     from urgent_fixes before
-    where f.org_id = ${tx.orgId} and f.repository_id = ${repo.id} and f.pr_number = ${pr.number} and before.id = f.id
+    where f.org_id = ${tx.orgId} and f.repository_id = ${repo.id} and f.pr_number = ${pr.number} and before.id = f.id and ${ofOpenProject(tx)}
     returning f.id, f.state, f.draft_state as "draftState", before.pr_state is distinct from f.pr_state as changed`
   if (known.length > 0) {
     for (const f of known) if (pr.state === 'merged' && f.state === 'open' && f.draftState === null) await queueDraft(tx, f.id, at)
     return known.some((f) => f.changed) ? 'updated' : 'unchanged'
   }
+  // recorded in a project that cannot be changed now: the daily look goes on once it is open again, and no other project owes it as well
+  if ((await fixesOfPullRequest(tx, repo.id, pr.number)).length > 0) return 'unchanged'
   // a pull request closed without a merge fixed nothing
   const project = pr.state === 'closed' ? null : await projectOfLabel(tx, projects, pr)
   if (!project) return 'unchanged'
@@ -219,7 +224,7 @@ export async function refreshUrgentFixes(env: UrgentFixesEnv): Promise<{ reads: 
     (tx) => tx.named('specs.urgent_fixes.refresh_due')<DueRead>`
       select f.org_id as "orgId", f.id as "fixId", f.repository_id as "repositoryId", f.pr_number as "prNumber", case when f.pr_state is null then null else f.draft_state end as "draftState"
       from urgent_fixes f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
-      where f.state = 'open' and p.archived_at is null and f.repository_id is not null and f.pr_number is not null
+      where f.state = 'open' and p.archived_at is null and not ${readOnlyRow(tx)} and f.repository_id is not null and f.pr_number is not null
         and ((f.draft_state is null and f.pr_state is distinct from 'closed')
           or (f.draft_state = 'failed' and f.pr_state is null)
           or (f.draft_state = 'failed' and f.draft_reason in ('cost_limit', 'jobs_limit', 'turned_off') and f.draft_at < ${dayAgo}))

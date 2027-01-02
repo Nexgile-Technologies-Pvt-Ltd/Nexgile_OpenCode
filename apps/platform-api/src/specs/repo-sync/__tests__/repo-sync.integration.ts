@@ -27,9 +27,11 @@ import { git } from '../../../../../../infra/dev/fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
 import { testFixtures } from '../../../../test/helpers/github-world.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { runWebhookJob, WEBHOOK_JOB } from '../../../modules/git/github/webhooks.ts'
+import { publishFoundPush } from '../../../modules/git/push-look.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
@@ -438,6 +440,31 @@ describe('a push to the default branch', () => {
     await personCommits('main', { [design]: text })
     expect(await pushed()).toBe(1)
     expect((await repoStatus()).changedThere).toEqual([])
+  })
+
+  test('comes to a project whose system was switched off: nothing is read or said, and the look goes on when it is open again', async () => {
+    const text = await markdownOf('design')
+    const open = await switchOff(w.t.admin, A, ids.project)
+    try {
+      await personCommits('main', { [design]: `${text}\nWhile it was closed.\n` })
+      expect(await pushed()).toBe(0)
+      const asked = gh.requests.length
+      // one that was queued before that day
+      await createJobQueue(w.t.db).enqueue({ kind: PUSHED_JOB, orgId: A, payload: { projectId: ids.project, repositoryId: ids.repository }, dedupeKey: `${PUSHED_JOB}:late` })
+      expect(await run(PUSHED_JOB)).toEqual([null])
+      expect(gh.requests.length).toBe(asked)
+      expect((await repoStatus()).changedThere).toEqual([])
+    } finally {
+      await open()
+    }
+    // as opening it again does: nobody pushed, and the code is read again
+    const [found] = (await w.t.admin`select git_repository_id as id from spec_project_repositories where id = ${ids.repository}`) as [{ id: string }]
+    const look = { repository_id: found.id, branch: 'main', before: null, commit: shaOf('main'), delivery_id: 'open-again', again: true }
+    expect(await publishFoundPush({ bus: w.deps.git.bus, enabled: () => true }, w.t.db, A, look, { log: log.logger })).toBe(true)
+    expect(await run(PUSHED_JOB)).toEqual([null])
+    expect((await repoStatus()).changedThere).toEqual([design])
+    await personCommits('main', { [design]: text })
+    expect(await pushed()).toBe(1)
   })
 
   test('that touches no document, goes to another branch, or comes while the sync is off queues nothing', async () => {

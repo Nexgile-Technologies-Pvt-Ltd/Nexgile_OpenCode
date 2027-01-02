@@ -26,7 +26,7 @@ import { RetryJobAt, type JobRegistry } from '../../jobs/registry.ts'
 import type { GitEvent, GitEventBus } from '../../modules/git/event-bus.ts'
 import type { CommitChanges } from '../../modules/git/github/client.ts'
 import { defaultBranchCommit, PUSH_EVENTS, pushKey, pushOf } from '../../modules/git/push.ts'
-import { findLiveProject } from '../../specs/authz.ts'
+import { findOpenProject, readOnlyRow } from '../../specs/authz.ts'
 import type { RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { codeRepositories, hostFailure } from '../../specs/rule-evidence/check.ts'
 import { Files, find, placeNow } from './code-now.ts'
@@ -66,7 +66,7 @@ export async function differenceJobsForPush(o: Omit<PushOptions, 'bus'>, e: GitE
       const commit = repo ? defaultBranchCommit(push, repo.defaultBranch) : null
       if (!commit) return []
       const projects = await tx.named('drift.differences.push_projects')<{ projectId: string }>`
-        select c.project_id as "projectId" from spec_project_repositories c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null
+        select c.project_id as "projectId" from spec_project_repositories c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
         where c.org_id = ${tx.orgId} and c.git_repository_id = ${repositoryId} and exists (select 1 from drift_difference_places x where x.org_id = c.org_id and x.project_id = c.project_id and x.repository_id = c.git_repository_id)
         order by c.project_id`
       for (const { projectId } of projects) {
@@ -107,7 +107,7 @@ export interface Followed {
 export async function followCodeOfDifferences(env: DifferencesEnv, orgId: string, input: { projectId: string; repositoryId: string }): Promise<Followed> {
   const counts: Followed = { looked: 0, gone: 0, opened: 0 }
   const { projectId, repositoryId } = input
-  const repo = await env.db.withOrg(orgId, async (tx) => ((await findLiveProject(tx, projectId)) && (await codeRepositories(tx, projectId)).find((r) => r.gitRepositoryId === repositoryId)) || null, { name: 'drift.differences.push_repository' })
+  const repo = await env.db.withOrg(orgId, async (tx) => ((await findOpenProject(tx, projectId)) && (await codeRepositories(tx, projectId)).find((r) => r.gitRepositoryId === repositoryId)) || null, { name: 'drift.differences.push_repository' })
   if (!repo || repo.silent) return counts
   const host = env.host(orgId, repo)
   const ref: RepoRef = { orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name }

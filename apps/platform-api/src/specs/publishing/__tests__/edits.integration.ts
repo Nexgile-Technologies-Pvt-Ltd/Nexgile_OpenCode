@@ -10,6 +10,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { PUBLISHING_LIMITS, type ProjectPublishing, type SpecCommentThread, type Suggestion } from '@nexgile/platform-client'
 import {
   A, app, approve, audits, call, capture, clear, closeWorld, good, jobs, library, newSpec, openWorld, orgPath, P, pages, pageThere, project, projectPath, publication, publicationPath, publications, publishing, reopen, run, server, w, wikis, write, writes,
@@ -130,6 +131,20 @@ describe.each(['confluence_cloud', 'confluence_datacenter'] as const)('%s', (kin
     expect(await tomorrow()).toEqual({ looked: 1 })
     expect(await suggestions(spec)).toEqual([])
     expect((await audits('edits_found')).at(-1)).toEqual({ project_id: project, kind, suggestions: 1, comments: 0 })
+  })
+
+  test('a project whose system was switched off: its page is not looked at, nothing is suggested and nothing is written there; opened again, it goes on', async () => {
+    const { spec, id } = await published(kind)
+    const open = await switchOff(w.t.admin, A, project)
+    const theirs = await changes(kind, id, [['within 30 days', 'within 45 days']])
+    expect(await tomorrow()).toEqual({})
+    await w.t.admin`update spec_publications set due_at = ${new Date(w.clock.now)} where spec_id = ${spec.id}`
+    expect(await run()).toEqual({})
+    expect(await suggestions(spec)).toEqual([])
+    expect(await bodyOf(kind, id)).toBe(theirs)
+    await open()
+    expect(await run()).toEqual({ edited: 1 })
+    expect(await suggestions(spec)).toHaveLength(1)
   })
 
   test('refused, the page says the approved text again, and the same change is not suggested twice', async () => {
