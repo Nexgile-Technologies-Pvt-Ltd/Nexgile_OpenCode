@@ -432,7 +432,7 @@ function SubtaskCard({
             value={subtask.title}
             onChange={(e) => onChange({ title: e.target.value })}
             placeholder={t('tasks.subtaskTitlePlaceholder')}
-            className="h-7 w-full bg-transparent text-label font-semibold text-foreground outline-none placeholder:text-tertiary"
+            className="h-7 w-full rounded-md border border-[color:var(--border-control)] bg-transparent px-2 text-label font-semibold text-foreground placeholder:text-tertiary focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-focus"
           />
           <Textarea
             value={subtask.prompt}

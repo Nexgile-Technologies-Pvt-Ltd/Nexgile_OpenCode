@@ -205,7 +205,7 @@ function EachOne({ rows, items, hides, choose }: { rows: LookRow[]; items: reado
   return (
     <div className="mb-2 flex min-w-0 flex-col rounded-lg bg-sunken px-3 py-1" data-share-items={matching.length}>
       {rows.length > SEARCH_FROM && (
-        <label className="flex min-w-0 items-center gap-2 border-b border-[color:var(--border-control)] py-1.5">
+        <label className="flex min-w-0 items-center gap-2 rounded-sm border-b border-[color:var(--border-control)] px-1 py-1.5 has-[input:focus-visible]:inset-ring-2 has-[input:focus-visible]:inset-ring-focus">
           <Search aria-hidden="true" className="size-4 shrink-0 text-secondary" />
           <input type="search" value={words} onChange={(event) => { setWords(event.target.value); setCount(PAGE) }} aria-label={t('cloud.sharedChat.share.look.search')} placeholder={t('cloud.sharedChat.share.look.search')} enterKeyHint="search" className="min-h-8 min-w-0 flex-1 bg-transparent text-label outline-none max-sm:min-h-11 pointer-coarse:min-h-11" data-share-search="" />
         </label>
