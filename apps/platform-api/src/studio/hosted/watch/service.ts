@@ -8,6 +8,7 @@ import {
 import { wasLastTellingNew } from '../../../audit/recorded.ts'
 import type { AuditSink } from '../../../audit/sink.ts'
 import { ApiError } from '../../../http/errors.ts'
+import { isMoment } from '../../../http/moments.ts'
 import { slugForFile } from '../../../modules/orgs/file-name.ts'
 import type { StudioActor } from '../../projects/service.ts'
 import type { KeyEnv } from '../keys.ts'
@@ -77,12 +78,12 @@ function breakJson({ watch }: Pick<HostedConfig, 'watch'>, { id, began, ended, m
   }
 }
 
-const CURSOR = /^(\d{4}-[0-9T:.Z-]{16,30}) ([0-9a-f-]{36})$/
+const CURSOR = /^(\S{20,30}) ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 export const cursorOf = (at: Date, id: string): string => Buffer.from(`${at.toISOString()} ${id}`).toString('base64url')
 export function readCursor(after: string | undefined): { at: string | null; id: string | null } {
   if (!after) return { at: null, id: null }
   const [, at, id] = CURSOR.exec(Buffer.from(after, 'base64url').toString()) ?? []
-  if (!at || !id || Number.isNaN(Date.parse(at))) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
+  if (!isMoment(at) || !id) throw new ApiError('validation_failed', undefined, { details: [{ path: 'after', message: 'is not from this list' }] })
   return { at, id }
 }
 

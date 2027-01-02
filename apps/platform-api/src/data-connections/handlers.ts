@@ -16,6 +16,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { isMoment } from '../http/moments.ts'
 import { takeInCowork } from '../company-map/sources/changes.ts'
 import { type SourcesEnv, sourcesEnv } from '../company-map/sources/env.ts'
 import { nameWay } from '../company-map/sources/store.ts'
@@ -64,7 +65,7 @@ function decodeCursor(cursor: string | undefined, isRight: (first: string, secon
 }
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const questionCursor = (cursor: string | undefined) => {
-  const found = decodeCursor(cursor, (at, id) => Number.isFinite(Date.parse(at)) && UUID.test(id))
+  const found = decodeCursor(cursor, (at, id) => isMoment(at) && UUID.test(id))
   return found && { at: new Date(found[0]), id: found[1] }
 }
 

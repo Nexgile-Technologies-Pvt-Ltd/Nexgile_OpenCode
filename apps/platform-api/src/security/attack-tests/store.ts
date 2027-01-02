@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { AttackTestCheck, AttackTestOwnership, AttackTestProof, AttackTestReason, AttackTestRefusal, AttackTestStatus, CodeFindingSeverity } from '@nexgile/platform-client'
 
 import type { Spent } from './engine.ts'
+import { momentOf } from '../../http/moments.ts'
 import { holdsWords } from '../../text-search/looked-for.ts'
 
 export const RUN_JOB = 'attack_test.run'
@@ -76,6 +77,8 @@ export interface RunRow {
   stoppedBy: string | null
   createdBy: string | null
   createdAt: Date
+  /** `createdAt` for the cursor of the list. */
+  moment: string
   changedAt: Date
 }
 
@@ -195,14 +198,14 @@ const runCols = (tx: OrgTx) => tx.fragment`
   r.org_id as "orgId", r.id, r.target_id as "targetId", t.address, r.status, r.reason, r.checks, r.allowed_addresses as "allowedAddresses", r.accounts, r.rate_per_second as "ratePerSecond",
   array_to_json(r.window_days) as "windowDays", r.window_from_hour as "windowFromHour", r.window_to_hour as "windowToHour", r.window_time_zone as "windowTimeZone",
   r.requests, r.refused, r.findings, r.traps_touched as "trapsTouched", r.calls, r.tokens_in as "tokensIn", r.tokens_out as "tokensOut", r.usd, r.thread_id as "threadId",
-  r.report, r.limit_usd as "limitUsd", array_to_json(r.recheck_findings) as "recheckFindings", r.started_at as "startedAt", r.ended_at as "endedAt", r.stopped_by as "stoppedBy", r.created_by as "createdBy", r.created_at as "createdAt", r.changed_at as "changedAt"`
+  r.report, r.limit_usd as "limitUsd", array_to_json(r.recheck_findings) as "recheckFindings", r.started_at as "startedAt", r.ended_at as "endedAt", r.stopped_by as "stoppedBy", r.created_by as "createdBy", r.created_at as "createdAt", ${momentOf(tx, tx.fragment`r.created_at`)} as moment, r.changed_at as "changedAt"`
 
 export interface RunPage {
   limit: number
   q: string | null
   status: AttackTestStatus | null
   targetId: string | null
-  before: { at: Date; id: string } | null
+  before: { at: string; id: string } | null
 }
 
 export function listRuns(tx: OrgTx, page: RunPage): Promise<RunRow[]> {
@@ -212,7 +215,7 @@ export function listRuns(tx: OrgTx, page: RunPage): Promise<RunRow[]> {
       and ${holdsWords(tx, tx.fragment`t.address`, page.q)}
       and (${page.status ?? null}::text is null or r.status = ${page.status ?? null}::text)
       and (${page.targetId ?? null}::uuid is null or r.target_id = ${page.targetId ?? null}::uuid)
-      and (${page.before === null} or (r.created_at, r.id) < (${page.before?.at ?? new Date(0)}::timestamptz, ${page.before?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid))
+      and (${page.before === null} or (r.created_at, r.id) < (${page.before?.at ?? null}::timestamptz, ${page.before?.id ?? '00000000-0000-0000-0000-000000000000'}::uuid))
     order by r.created_at desc, r.id desc limit ${page.limit}`
 }
 
