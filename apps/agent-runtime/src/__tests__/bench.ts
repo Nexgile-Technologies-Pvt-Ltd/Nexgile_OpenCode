@@ -337,7 +337,7 @@ for (const area of PROOF_AREAS) SETTING_AREAS[area] = ''
 // and those with requests of people about their data (#2180): for the whole way, for a phone, for a long list, for the buttons, and one where nobody has asked anything. The next two are for those who have said no to agents, and the last ones for what stands in the middle of a letter
 /** Of these, the ones to whose mails letters come as files (#2215). */
 const ENCLOSED = ['enclosure', 'codicil', 'coverlet']
-const REQUEST_AREAS = [...ENCLOSED, 'petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum', 'avowal', 'pledge', 'troth', 'peril', 'hazard', 'menace', 'boomerang', 'rebound', 'ricochet', 'jeopardy', 'ultimatum', 'respite', 'reprieve']
+const REQUEST_AREAS = [...ENCLOSED, 'petition', 'entreaty', 'plea', 'appeal', 'solicitude', 'invocation', 'abstention', 'demurral', 'postscript', 'footnote', 'marginalia', 'addendum', 'avowal', 'pledge', 'troth', 'peril', 'hazard', 'menace', 'boomerang', 'rebound', 'ricochet', 'jeopardy', 'epitaph', 'obituary', 'elegy', 'requiem', 'ultimatum', 'respite', 'reprieve']
 for (const area of REQUEST_AREAS) if (area !== 'petition') SETTING_AREAS[area] = ''
 // and those with the overview above the list of the changes (#2199): one with a history, one for a phone, one where nothing has happened yet
 const OVERVIEW_AREAS = ['lookout', 'watchtower', 'crowsnest']

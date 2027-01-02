@@ -8,7 +8,6 @@ import type { Json } from '../contracts/index.ts'
 import { alwaysReadWords } from '@nexgile/agent-spec/always-read'
 import { momentAt, momentBy } from '@nexgile/agent-spec/claims'
 import type { Danger } from '@nexgile/agent-spec/danger'
-import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { AgentLanguages, ListForm, Lists } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import { callingCodeOf, countryIn } from '@nexgile/agent-spec/telephones'
@@ -25,6 +24,7 @@ import type { RuleStanding } from './own-tools.ts'
 import { FEW_ROWS, readsShort } from './short-lists.ts'
 import { sheetRules, tellSheets } from './sheet-step.ts'
 import type { StepSkill } from './skills.ts'
+import type { LetterAsk } from '../store/index.ts'
 import type { Draft, MessageWriter, StepPart } from './types.ts'
 
 /** An approved entry of the business map that the agent needs, as text for the model. */
@@ -298,8 +298,8 @@ export const onlyThisPart = ({ topics, says }: { topics: readonly string[]; says
     isChat ? `At the end of your answer, say this for the rest, in the language of the person:\n\n${says}` : 'Where your answer has a place for it, say that the rest was left out because it is about something else.',
   ].join('\n\n')
 
-/** Somebody was hurt, or can be, or asks about their own data in the middle of something else, and people of the company have it before them. Null: neither. */
-export const withPeople = ({ danger = [], ownData = [] }: { danger?: readonly Danger[] | undefined; ownData?: readonly OwnDataAsk[] | undefined }): string | null =>
+/** Somebody was hurt, or can be, or has died, or asks about their own data in the middle of something else, and people of the company have it before them. Null: nothing of it. */
+export const withPeople = ({ danger = [], ownData = [] }: { danger?: readonly Danger[] | undefined; ownData?: readonly LetterAsk[] | undefined }): string | null =>
   danger.length + ownData.length === 0 ? null : ['# What people of the company look after', ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(ownData.length > 0 ? [toldToAgent(ownData)] : [])].join('\n\n')
 
 /** The letter with which the run began says nothing but thanks. An agent that answers each letter would thank for the thanks, and a person would find a task where there is none. */

@@ -91596,7 +91596,7 @@
           "person_asks"
         ],
         "operationId": "person_asks.list",
-        "summary": "Sentences in letters, messages and forms with which somebody may have asked about their own data. A program has found them, and a person says whether it is a request. The oldest letter in front, 50 at a time.",
+        "summary": "Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time.",
         "description": "Needs the role operator or auditor in the area. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -91659,11 +91659,15 @@
                               "no_sale",
                               "no_automation",
                               "explain",
-                              "no_ads"
+                              "no_ads",
+                              "died"
                             ]
                           },
                           "what": {
-                            "type": "string",
+                            "type": [
+                              "string",
+                              "null"
+                            ],
                             "enum": [
                               "know",
                               "copy",
@@ -91672,7 +91676,8 @@
                               "limit",
                               "no_sale",
                               "no_automation",
-                              "explain"
+                              "explain",
+                              null
                             ]
                           },
                           "sentence": {
@@ -91762,6 +91767,33 @@
                               "name"
                             ]
                           },
+                          "marks": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "email",
+                                    "phone",
+                                    "number"
+                                  ]
+                                },
+                                "is": {
+                                  "type": "string"
+                                },
+                                "isWriter": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "is",
+                                "isWriter"
+                              ]
+                            }
+                          },
                           "due": {
                             "type": [
                               "string",
@@ -91800,6 +91832,13 @@
                             ]
                           },
                           "request": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64"
+                          },
+                          "saidNo": {
                             "type": [
                               "integer",
                               "null"
@@ -91848,11 +91887,13 @@
                           "cameAt",
                           "by",
                           "file",
+                          "marks",
                           "due",
                           "isLate",
                           "run",
                           "state",
                           "request",
+                          "saidNo",
                           "decidedBy",
                           "decidedAt"
                         ]
@@ -92019,11 +92060,15 @@
                         "no_sale",
                         "no_automation",
                         "explain",
-                        "no_ads"
+                        "no_ads",
+                        "died"
                       ]
                     },
                     "what": {
-                      "type": "string",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
                       "enum": [
                         "know",
                         "copy",
@@ -92032,7 +92077,8 @@
                         "limit",
                         "no_sale",
                         "no_automation",
-                        "explain"
+                        "explain",
+                        null
                       ]
                     },
                     "sentence": {
@@ -92122,6 +92168,33 @@
                         "name"
                       ]
                     },
+                    "marks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "email",
+                              "phone",
+                              "number"
+                            ]
+                          },
+                          "is": {
+                            "type": "string"
+                          },
+                          "isWriter": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "is",
+                          "isWriter"
+                        ]
+                      }
+                    },
                     "due": {
                       "type": [
                         "string",
@@ -92160,6 +92233,13 @@
                       ]
                     },
                     "request": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "saidNo": {
                       "type": [
                         "integer",
                         "null"
@@ -92208,11 +92288,13 @@
                     "cameAt",
                     "by",
                     "file",
+                    "marks",
                     "due",
                     "isLate",
                     "run",
                     "state",
                     "request",
+                    "saidNo",
                     "decidedBy",
                     "decidedAt"
                   ]
@@ -92312,7 +92394,7 @@
           "person_asks"
         ],
         "operationId": "person_asks.decide",
-        "summary": "Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`.",
+        "summary": "Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`.",
         "description": "Needs the role operator in the area. Not with an access key. Only where the area has the part \"organization_rules\" switched on; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -94168,7 +94250,8 @@
               "enum": [
                 "decide",
                 "write",
-                "use"
+                "use",
+                "died"
               ]
             }
           },
@@ -94225,7 +94308,8 @@
                             "enum": [
                               "decide",
                               "write",
-                              "use"
+                              "use",
+                              "died"
                             ]
                           },
                           "marks": {
@@ -94457,7 +94541,8 @@
                     "enum": [
                       "decide",
                       "write",
-                      "use"
+                      "use",
+                      "died"
                     ]
                   },
                   "marks": {
@@ -94495,6 +94580,14 @@
                     ],
                     "minimum": 1,
                     "maximum": 1000000000,
+                    "description": "Without it: null."
+                  },
+                  "ask": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid",
                     "description": "Without it: null."
                   }
                 },
@@ -94563,6 +94656,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -263421,6 +263524,59 @@
                         ]
                       }
                     },
+                    "died": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "came": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "sentence": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "file": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "open",
+                              "noted",
+                              "none",
+                              null
+                            ]
+                          },
+                          "mayOpen": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "came",
+                          "sentence",
+                          "file",
+                          "state",
+                          "mayOpen"
+                        ]
+                      }
+                    },
                     "moving": {
                       "type": [
                         "object",
@@ -264861,6 +265017,7 @@
                     "papers",
                     "phones",
                     "danger",
+                    "died",
                     "moving",
                     "answered",
                     "isAnswer",
@@ -269338,6 +269495,59 @@
                             ]
                           }
                         },
+                        "died": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "came": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "sentence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "open",
+                                  "noted",
+                                  "none",
+                                  null
+                                ]
+                              },
+                              "mayOpen": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "came",
+                              "sentence",
+                              "file",
+                              "state",
+                              "mayOpen"
+                            ]
+                          }
+                        },
                         "moving": {
                           "type": [
                             "object",
@@ -270778,6 +270988,7 @@
                         "papers",
                         "phones",
                         "danger",
+                        "died",
                         "moving",
                         "answered",
                         "isAnswer",
@@ -274241,6 +274452,59 @@
                             ]
                           }
                         },
+                        "died": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "came": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "sentence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "open",
+                                  "noted",
+                                  "none",
+                                  null
+                                ]
+                              },
+                              "mayOpen": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "came",
+                              "sentence",
+                              "file",
+                              "state",
+                              "mayOpen"
+                            ]
+                          }
+                        },
                         "moving": {
                           "type": [
                             "object",
@@ -275681,6 +275945,7 @@
                         "papers",
                         "phones",
                         "danger",
+                        "died",
                         "moving",
                         "answered",
                         "isAnswer",
@@ -279143,6 +279408,59 @@
                             ]
                           }
                         },
+                        "died": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "came": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "sentence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "open",
+                                  "noted",
+                                  "none",
+                                  null
+                                ]
+                              },
+                              "mayOpen": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "came",
+                              "sentence",
+                              "file",
+                              "state",
+                              "mayOpen"
+                            ]
+                          }
+                        },
                         "moving": {
                           "type": [
                             "object",
@@ -280583,6 +280901,7 @@
                         "papers",
                         "phones",
                         "danger",
+                        "died",
                         "moving",
                         "answered",
                         "isAnswer",
@@ -284046,6 +284365,59 @@
                             ]
                           }
                         },
+                        "died": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "came": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                              },
+                              "sentence": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "file": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "open",
+                                  "noted",
+                                  "none",
+                                  null
+                                ]
+                              },
+                              "mayOpen": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "came",
+                              "sentence",
+                              "file",
+                              "state",
+                              "mayOpen"
+                            ]
+                          }
+                        },
                         "moving": {
                           "type": [
                             "object",
@@ -285486,6 +285858,7 @@
                         "papers",
                         "phones",
                         "danger",
+                        "died",
                         "moving",
                         "answered",
                         "isAnswer",

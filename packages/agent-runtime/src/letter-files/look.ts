@@ -1,11 +1,12 @@
 /**
  * "Please see the attached letter" (#2215, docs/agents/letters-in-files.md): what programs look for in the mails that come in, they look for in an attached
- * letter too, when an agent reads it: that somebody was hurt, what somebody asks about their own data, and by when they want something. Nearly every letter
+ * letter too, when an agent reads it: that somebody was hurt or has died, what somebody asks about their own data, and by when they want something. Nearly every letter
  * says nothing of the kind, and then nobody asks the database.
  */
 import { type Danger, dangersIn } from '@nexgile/agent-spec/danger'
 import { isOfOther, isToSender, type LetterInFile, writerOf } from '@nexgile/agent-spec/letters'
-import { asksAboutOwnData, type OwnDataAsk } from '@nexgile/agent-spec/own-data'
+import { asksAboutOwnData } from '@nexgile/agent-spec/own-data'
+import { deathsIn } from '@nexgile/agent-spec/passed-away'
 import { setDaysIn } from '@nexgile/agent-spec/set-days'
 import type { FileOfCase } from '../agent-step/index.ts'
 import type { Clock, ContentChecks, Json, JsonObject, Observations, RunScope } from '../contracts/index.ts'
@@ -16,11 +17,11 @@ import type { LetterAsks } from '../person-requests/asks.ts'
 import { cameInAnswer, cameInInput, type Letter, namedLettersOfAnswer } from '../person-requests/letters.ts'
 import type { PromisedInWork } from '../promises/told.ts'
 import type { WantedDays } from '../promises/wanted.ts'
-import { getRun, getTurnOfRun, listObservations, publicIdOf, startOfRun, type Store } from '../store/index.ts'
+import { getRun, getTurnOfRun, type LetterAsk, listObservations, publicIdOf, startOfRun, type Store } from '../store/index.ts'
 import { lettersOfFile } from './letters-of-file.ts'
 
 /** What an agent has to know of the letters in a file that it reads. A type and no interface: a step of a run keeps it. */
-export type HeardInFile = { danger?: Danger[]; ownData?: OwnDataAsk[]; promised?: PromisedInWork }
+export type HeardInFile = { danger?: Danger[]; ownData?: LetterAsk[]; promised?: PromisedInWork }
 
 export interface FileLookedAt {
   scope: RunScope
@@ -61,7 +62,8 @@ export class LettersInFiles {
   async look({ scope, id, file, hide }: FileLookedAt): Promise<HeardInFile> {
     const letters = lettersOfFile(file)
     const today = this.options.clock.now().toISOString().slice(0, 10)
-    const telling = letters.filter(({ text, day }) => dangersIn(text).length > 0 || asksAboutOwnData(text).length > 0 || setDaysIn(text, day ?? today).length > 0)
+    const year = Number(today.slice(0, 4))
+    const telling = letters.filter(({ text, day }) => dangersIn(text).length > 0 || asksAboutOwnData(text).length > 0 || deathsIn(text, { year }).length > 0 || setDaysIn(text, day ?? today).length > 0)
     if (telling.length === 0) return {}
     const origin = await this.originOf(scope, id)
     if (origin === null) return {}
@@ -73,9 +75,9 @@ export class LettersInFiles {
     const toUs = all.flatMap(({ isToThem, letter }) => (isToThem ? [] : [letter]))
     const { dangers, ownData, wanted } = this.options
     const danger = dangers.find(areaId, () => all.map(({ letter }) => letter), among)
-    const asks = ownData.find(areaId, () => toUs)
+    const asks = ownData.find(areaId, () => toUs, { among, isOfColleague })
     const days = isOfColleague ? [] : wanted.find(areaId, () => toUs)
-    const texts = [...new Set([...danger.flatMap(({ sentences, letter: { name } }) => [...sentences, name ?? '']), ...asks.flatMap(({ sentence, letter: { name } }) => [sentence, name ?? '']), ...days.map(({ sentence }) => sentence)])].filter((text) => text !== '')
+    const texts = [...new Set([...danger.flatMap(({ sentences, letter: { name } }) => [...sentences, name ?? '']), ...asks.flatMap(({ sentence, letter: { name }, died }) => [sentence, name ?? '', ...(died?.marks.map(({ is }) => is) ?? [])]), ...days.map(({ sentence }) => sentence)])].filter((text) => text !== '')
     if (texts.length === 0) return {}
     const hidden = await hide(texts)
     if (hidden === null) return {}
@@ -83,7 +85,7 @@ export class LettersInFiles {
     const of = <Found extends { letter: { name: string | null } }>(found: Found): Found => ({ ...found, letter: { ...found.letter, name: found.letter.name && shown.get(found.letter.name)! } })
     const isHere = mail !== null && mail.runId === scope.runId
     const withPeople = await dangers.keep(scope, danger.map((one) => ({ ...of(one), sentences: one.sentences.map((text) => shown.get(text)!) })), (isHere && mail.readIn) || undefined, mail ?? undefined)
-    const asked = await ownData.keep(scope, asks.map((one) => ({ ...of(one), sentence: shown.get(one.sentence)! })))
+    const asked = await ownData.keep(scope, asks.map((one) => ({ ...of(one), sentence: shown.get(one.sentence)!, ...(one.died && { died: { ...one.died, marks: one.died.marks.filter(({ is }) => shown.get(is) === is) } }) })))
     const promised = await wanted.keep(scope, days.map((one) => ({ ...one, sentence: shown.get(one.sentence)! })))
     return { ...(withPeople.length > 0 && { danger: withPeople }), ...(asked.length > 0 && { ownData: asked }), ...(promised && { promised }) }
   }

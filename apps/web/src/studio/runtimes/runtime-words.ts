@@ -114,6 +114,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'release.tests': 'studio.runtimes.trouble.release.tests',
   'report.not_sent': 'studio.runtimes.trouble.report.not_sent',
   'request.may_have_come': 'studio.runtimes.trouble.request.may_have_come',
+  'request.somebody_died': 'studio.runtimes.trouble.request.somebody_died',
   'rules.not_held': 'studio.runtimes.trouble.rules.not_held',
   'rules.not_taken': 'studio.runtimes.trouble.rules.not_taken',
   'schedule.no_connection': 'studio.runtimes.trouble.schedule.no_connection',

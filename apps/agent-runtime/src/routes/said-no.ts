@@ -19,7 +19,7 @@ const NUMBER = z.coerce.number().int().min(1).max(1_000_000_000)
 const What = z.enum(SAID_NO_TO)
 const SaidNo = {
   number: z.number().int(),
-  /** `decide`: no program decides about them alone, so a person looks first. `write`: no agent writes to them. `use`: no agent does anything about them. */
+  /** `decide`: no program decides about them alone, so a person looks first. `write`: no agent writes to them. `use`: no agent does anything about them. `died`: they have died, and no agent writes to them any more. */
   what: What,
   /** By what they are known here. Empty when it was taken back: then nothing of it is left. */
   marks: z.array(z.enum(MARK_KINDS)),
@@ -38,7 +38,7 @@ const shown = ({ kinds, notedBy, endedBy, ...rest }: SaidNoRow, names: ReadonlyM
 }
 
 const CODES: Readonly<Record<SaidNoRefusal, 'not_found' | 'conflict' | 'bad_request'>> = {
-  not_there: 'not_found', over: 'conflict', no_request: 'bad_request', no_marks: 'bad_request', not_one: 'bad_request', no_country: 'bad_request', too_short: 'bad_request',
+  not_there: 'not_found', over: 'conflict', no_request: 'bad_request', ask_over: 'conflict', not_this: 'bad_request', no_marks: 'bad_request', not_one: 'bad_request', no_country: 'bad_request', too_short: 'bad_request',
 }
 async function asked<T>(work: Promise<T>): Promise<T> {
   try {
@@ -46,7 +46,7 @@ async function asked<T>(work: Promise<T>): Promise<T> {
   } catch (err) {
     if (!(err instanceof SaidNoRefused)) throw err
     const { code, message, place } = err
-    const field = place !== null ? `marks.${place}.is` : code === 'no_marks' ? 'marks' : code === 'no_request' ? 'request' : null
+    const field = place !== null ? `marks.${place}.is` : code === 'no_marks' ? 'marks' : code === 'no_request' ? 'request' : code === 'not_this' ? 'ask' : null
     throw new HttpError(CODES[code], message, { reason: code, ...(field !== null && { fields: [{ field, message }] }) })
   }
 }
@@ -87,8 +87,10 @@ export const saidNoRoutes = [
       marks: z.array(z.strictObject({ kind: z.enum(MARK_KINDS), /** A telephone number with its country, such as `+49 170 1234567`. */ is: z.string().trim().min(1, 'is empty').max(320, 'is longer than 320 characters') })).min(1, 'is empty').max(MOST_MARKS, `has more than ${MOST_MARKS} entries`),
       /** The number of the request of this person. */
       request: z.number().int().min(1).max(1_000_000_000).nullable().default(null),
+      /** With `died`: the letter that says it, of `person_asks.list`. So somebody has looked at it. */
+      ask: z.uuid().nullable().default(null),
     }),
-    errors: ['bad_request'],
+    errors: ['bad_request', 'conflict'],
     status: 201,
     answer: z.object({ number: z.number().int(), /** False: it was there already. */ isNew: z.boolean() }),
     handle: ({ runtime, area, caller, body }) => asked(runtime.saidNo.add(area, body, actorOf(caller))),

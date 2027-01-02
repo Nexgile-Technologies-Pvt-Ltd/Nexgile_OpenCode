@@ -4,8 +4,8 @@
  */
 import { REQUEST_ANSWERS, REQUEST_KINDS, REQUEST_LAWS, REQUEST_WHYS } from '@nexgile/agent-spec/content-rules'
 import { type About, BY_HAND, duesOf, heardBy, latestOf, MOST_TEXTS, needsProof, type RequestRefusal, RequestRefused, sendBy, type ShownAsk, type ShownFind, type ShownRequest, todayIn } from '@nexgile/agent-runtime/person-requests'
-import { ASK_STATES, CAME_BY, FIND_PLACES, FIND_STATES, PROVEN_HOW, talkersOfRuns } from '@nexgile/agent-runtime/store'
-import { notedAs, OWN_DATA_ASKS } from '@nexgile/agent-spec/own-data'
+import { ASK_STATES, CAME_BY, FIND_PLACES, FIND_STATES, LETTER_ASKS, MARK_KINDS, PROVEN_HOW, talkersOfRuns } from '@nexgile/agent-runtime/store'
+import { notedAs } from '@nexgile/agent-spec/own-data'
 import { z } from 'zod'
 import { whoHears } from '../http/downloads.ts'
 import { HttpError } from '../http/errors.ts'
@@ -170,10 +170,10 @@ const NOT_THERE = 'There is no such request in this area.'
 
 const Ask = {
   id: z.uuid(),
-  /** What somebody may have asked in the middle of a letter. */
-  asks: z.enum(OWN_DATA_ASKS),
-  /** As what it is noted: whoever wants no advertising wants their data not to be used for it. */
-  what: What,
+  /** What somebody may have asked in the middle of a letter. `died`: nothing, and it says that somebody has died. */
+  asks: z.enum(LETTER_ASKS),
+  /** As what it is noted: whoever wants no advertising wants their data not to be used for it. Null for `died`: it is noted with `said_no.add`. */
+  what: What.nullable(),
   /** The sentence. Null: this caller may not read what stands there (`words`), or the data of its case is deleted. */
   sentence: z.string().nullable(),
   /** Who has written it, where the letter says so and the area does not hide it. */
@@ -187,13 +187,17 @@ const Ask = {
   cameAt: Time,
   by: z.enum(CAME_BY),
   file: InFile,
-  /** By when whoever wrote it needs an answer, by the laws of the newest request. Null: somebody has decided about it. */
+  /** Of `died`: by what the company may know them, as it stands in the letter. `isWriter`: from there the letter came. Empty too when this caller may not read it. */
+  marks: z.array(z.object({ kind: z.enum(MARK_KINDS), is: z.string(), isWriter: z.boolean() })),
+  /** By when whoever wrote it needs an answer, by the laws of the newest request. Null: somebody has decided about it, or it asks for nothing. */
   due: Day.nullable(),
   isLate: z.boolean(),
   run: z.object({ id: z.string(), package: z.string(), workflow: z.string() }),
   state: z.enum(ASK_STATES),
   /** The number of the request. */
   request: z.number().int().nullable(),
+  /** Of `died`: its number in `said_no.list`. */
+  saidNo: z.number().int().nullable(),
   decidedBy: ChangedBy.nullable(),
   decidedAt: Time.nullable(),
 }
@@ -205,10 +209,10 @@ async function asksOf(runtime: Runtime, area: string, caller: Caller, asks: read
   const names = await namesIn(runtime, area, asks.flatMap((one) => [whose(one), one.decidedBy].flatMap((id) => id ?? [])))
   const personOfId = (id: string | null) => (id === null ? null : { id, name: names.get(id) ?? null })
   return asks.map((one) => {
-    const { id, what, said, came, cameAt, by, file, due, isLate, runId, package: pkg, workflow, state, request, decidedBy, decidedAt } = one
+    const { id, what, said, came, cameAt, by, file, due, isLate, runId, package: pkg, workflow, state, request, saidNo, decidedBy, decidedAt } = one
     const may = words.get(runId)!
-    const { sentence = null, name = null, contact = null } = (may === 'shown' && said) || {}
-    return { id, asks: what, what: notedAs(what), sentence, name, contact, words: may, file: fileView(file, may), person: personOfId(whose(one)), came, cameAt, by, due, isLate, run: { id: runId, package: pkg, workflow }, state, request, decidedBy: personOfId(decidedBy), decidedAt }
+    const { sentence = null, name = null, contact = null, marks = [] } = (may === 'shown' && said) || {}
+    return { id, asks: what, what: what === 'died' ? null : notedAs(what), sentence, name, contact, marks, words: may, file: fileView(file, may), person: personOfId(whose(one)), came, cameAt, by, due, isLate, run: { id: runId, package: pkg, workflow }, state, request, saidNo, decidedBy: personOfId(decidedBy), decidedAt }
   })
 }
 const ASKS = '/api/v1/areas/:area/person-asks'
@@ -474,7 +478,7 @@ export const personRequestRoutes = [
     path: ASKS,
     who: READERS,
     feature: FEATURE,
-    summary: 'Sentences in letters, messages and forms with which somebody may have asked about their own data. A program has found them, and a person says whether it is a request. The oldest letter in front, 50 at a time.',
+    summary: 'Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time.',
     query: z.object({ state: z.enum(ASK_STATES).default('open'), after: UuidCursor.optional() }),
     answer: z.object({
       asks: z.array(z.object(Ask)),
@@ -511,7 +515,7 @@ export const personRequestRoutes = [
     path: `${ASKS}/:ask/state`,
     who: CHANGERS,
     feature: FEATURE,
-    summary: 'Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`.',
+    summary: 'Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`.',
     params: askParams,
     body: z.strictObject({ state: z.enum(['none', 'open']) }),
     errors: ['conflict'],

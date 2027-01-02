@@ -184,7 +184,7 @@ export class Conversations {
     }
     const { ownData, dangers, wanted } = this.options
     const letters = (): Letter[] => this.letterOf(checked.text, person.id, at, request)
-    const [asks, hurts, days] = [ownData?.find(areaId, letters) ?? [], dangers?.find(areaId, letters) ?? [], wanted?.find(areaId, letters) ?? []]
+    const [asks, hurts, days] = [ownData?.find(areaId, letters, { isOfColleague: !request.isVisitor }) ?? [], dangers?.find(areaId, letters) ?? [], wanted?.find(areaId, letters) ?? []]
     const caseKey = newCaseKey()
     const place = { areaId, runId }
     const said = await this.texts.closeSaid(place, caseKey, saidOf(checked))
@@ -262,7 +262,7 @@ export class Conversations {
     if ('refusal' in checked) return checked.refusal
     const { ownData, dangers, wanted } = this.options
     const letters = (): Letter[] => this.letterOf(checked.text, person.id, at, request)
-    const [asks, hurts, days] = [ownData?.find(areaId, letters) ?? [], dangers?.find(areaId, letters) ?? [], wanted?.find(areaId, letters) ?? []]
+    const [asks, hurts, days] = [ownData?.find(areaId, letters, { isOfColleague: !request.isVisitor }) ?? [], dangers?.find(areaId, letters) ?? [], wanted?.find(areaId, letters) ?? []]
     const looksAtWork = this.options.looksAtWork?.(areaId) ?? false
     const saidOfBefore = looksAtWork || request.isVisitor ? signOf(text, await this.answeredBefore(areaId, caseKey, last)) : null
     const sign = looksAtWork ? saidOfBefore : null

@@ -9,7 +9,7 @@ export type NoTo = ListedNo['what']
 export type MarkKind = ListedNo['marks'][number]
 export interface Mark { kind: MarkKind; is: string }
 
-export const NO_TO = ['decide', 'write', 'use'] as const satisfies readonly NoTo[]
+export const NO_TO = ['decide', 'write', 'use', 'died'] as const satisfies readonly NoTo[]
 export const MARK_KINDS = ['email', 'phone', 'number'] as const satisfies readonly MarkKind[]
 export const MOST_MARKS = 10
 

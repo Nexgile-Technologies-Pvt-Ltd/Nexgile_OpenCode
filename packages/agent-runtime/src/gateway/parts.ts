@@ -14,6 +14,7 @@ import type { PostgresLedger } from '../ledger/index.ts'
 import type { Eyes } from '../observations/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import type { LetterDangers } from '../danger/reports.ts'
+import type { DeathsLook } from '../passed-away/look.ts'
 import type { LetterAsks } from '../person-requests/asks.ts'
 import type { LettersOut } from '../letters-out/keeper.ts'
 import type { Promises } from '../promises/keeper.ts'
@@ -340,6 +341,8 @@ export interface GatewayParts {
   lettersOut?: Pick<LettersOut, 'ofAction' | 'noSuchAddress'>
   /** Reads the same letters for what says that somebody was hurt, or can be, and knows which action rests on one (`../danger/reports.ts`). Left out: nobody does. */
   dangers?: Pick<LetterDangers, 'find' | 'keep' | 'forAction'>
+  /** Knows whether somebody has died because of whom or to whom something would go out (`../passed-away/look.ts`). Left out: nobody looks. */
+  deaths?: Pick<DeathsLook, 'behind'>
   approvals: Pick<Approvals, 'ask' | 'get' | 'use' | 'times'> & {
     /**
      * People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it.

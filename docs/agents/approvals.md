@@ -113,6 +113,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 "The lamp has burnt my daughter's hand", or "you have sent me the invoice of another customer", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt or can be, or that data is in the wrong hands](danger-in-a-letter.md).
 
+## Somebody has died
+
+"My husband died on 3 December", in a letter about an invoice. Until somebody of the company has looked at such a letter, what an agent sends, pays or orders because of it waits for a person. The same holds for what goes out to somebody of whom one of your systems says that they have died, in a field such as `deceased`. What is found and what waits stands in [somebody has died](somebody-has-died.md).
+
 ## A day that is another one by now
 
 "We come tomorrow" was written on Monday, and somebody says yes on Wednesday. Whoever decides reads above the buttons what the word meant and what it means on the day on which the letter goes out, and can change the text. A yes counts for the day on which it was said. When the letter goes out on another day after all, and its words say something else by then, an agent writes them anew, and otherwise a person is asked, also where the package asks nobody. Which words count, and what is not seen, stands in [the letter says "tomorrow"](days-that-move.md).

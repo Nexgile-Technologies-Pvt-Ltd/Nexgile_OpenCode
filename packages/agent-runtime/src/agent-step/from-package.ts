@@ -46,7 +46,6 @@ import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { freeNames, htmlRules, type HtmlRules, readTemplate, withTexts } from '@nexgile/agent-spec/file-templates'
 import { placeOf } from '@nexgile/agent-spec/mcp'
 import type { Danger } from '@nexgile/agent-spec/danger'
-import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import { sayRate } from '@nexgile/agent-spec/meanings'
 import { typesForFilesOf } from '@nexgile/agent-spec/places'
 import { filesBeside } from '@nexgile/agent-spec/skills'
@@ -70,6 +69,7 @@ import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
 import type { StepData, StepTemplate } from './write-step.ts'
 import type { PromisedInWork } from '../promises/told.ts'
+import type { LetterAsk } from '../store/index.ts'
 import { repositoriesOfWork, type RepositoryOfWork } from '../workbenches/work.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
@@ -120,7 +120,7 @@ export interface AgentRequestInput {
   /** What the text of a person has to be. Not for helpers: an agent writes to them. */
   fitRules?: FitRules | null
   /** `AgentStepRequest.ownData`. Not for helpers: they answer an agent. */
-  ownData?: readonly OwnDataAsk[]
+  ownData?: readonly LetterAsk[]
   /** `AgentStepRequest.promised`. Not for helpers. */
   promised?: PromisedInWork
   /** `AgentStepRequest.danger`. Not for helpers. */

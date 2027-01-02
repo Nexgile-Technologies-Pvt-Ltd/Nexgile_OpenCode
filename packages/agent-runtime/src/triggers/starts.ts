@@ -526,7 +526,7 @@ export class Starts {
     // what a clock or a program has written asks nothing, and nobody has written what somebody tries
     const isNobodys = !checked || asked.isTrial || asked.schedule || asked.happened?.isAutomatic
     const cameAt = asked.happened?.at ?? at
-    const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => lettersOfInput(checked.input, input, cameAt)) ?? [])
+    const asksOwn = isNobodys ? [] : (this.options.ownData?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
     const dangers = isNobodys ? [] : (this.options.dangers?.find(areaId, () => namedLettersOfInput(checked.input, input, cameAt)) ?? [])
     const wanted = isNobodys ? [] : (this.options.wanted?.find(areaId, () => lettersOfInput(checked.input, input, cameAt)) ?? [])
     const standing = checked && !isJoined && (await this.standing(asked, { row, trigger }, { input, run, at }))

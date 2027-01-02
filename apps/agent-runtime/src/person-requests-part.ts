@@ -6,6 +6,7 @@ import { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { KeptDesk, KeptDeskOptions } from '@nexgile/agent-runtime/kept-values'
 import type { KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
+import { DeathsLook, type DeathsLookOptions } from '@nexgile/agent-runtime/passed-away'
 import { AskDesk, documentKey, LetterAsks, RequestDesk, RequestWork } from '@nexgile/agent-runtime/person-requests'
 import type { ForgettingEngine } from '@nexgile/agent-runtime/record'
 import { getBase, type Store } from '@nexgile/agent-runtime/store'
@@ -17,12 +18,16 @@ import { onParts } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
-const isOnIn = (settings: Settings) => (id: string): boolean => settings.areas.some((area) => area.id === id) && hasFeature(settings, id, 'organization_rules')
+const isOnIn = (settings: Pick<Settings, 'areas'>) => (id: string): boolean => settings.areas.some((area) => area.id === id) && hasFeature(settings, id, 'organization_rules')
 const timeZonesIn = (settings: Settings) => (id: string): string => settings.areas.find((area) => area.id === id)!.timeZone
 
 /** Reads each letter that comes in for what somebody asks about their own data. Whatever lets letters in asks it. */
 export const createLetterAsks = ({ settings, store, clock }: Pick<Base, 'settings' | 'store' | 'clock'>): LetterAsks =>
   new LetterAsks({ store, clock, keys: settings.encryptionKeys, isOn: isOnIn(settings), timeZoneOf: timeZonesIn(settings), countsTests: settings.development !== null })
+
+/** Knows before each action whether somebody has died because of whom, or to whom, something would go out. */
+export const createDeathsLook = ({ settings, store, clock, content, observations }: { settings: Pick<Settings, 'areas' | 'encryptionKeys'> } & Pick<DeathsLookOptions, 'store' | 'clock' | 'content' | 'observations'>): DeathsLook =>
+  new DeathsLook({ store, clock, keys: settings.encryptionKeys, content, observations, isOn: isOnIn(settings) })
 
 interface Base {
   settings: Settings

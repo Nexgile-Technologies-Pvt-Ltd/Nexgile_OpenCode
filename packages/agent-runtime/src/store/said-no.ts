@@ -9,7 +9,7 @@ import { all, type AreaTx, one, pageSize, partOf, sqlOf } from './internal.ts'
  * `decide`: no program decides about them alone, so a person looks at each action first. `write`: no agent writes to them. `use`: no agent does anything
  * about them.
  */
-export const SAID_NO_TO = ['decide', 'write', 'use'] as const
+export const SAID_NO_TO = ['decide', 'write', 'use', 'died'] as const
 export type SaidNoTo = (typeof SAID_NO_TO)[number]
 export const MARK_KINDS = ['email', 'phone', 'number'] as const
 export type MarkKind = (typeof MARK_KINDS)[number]

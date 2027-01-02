@@ -15,6 +15,9 @@ import { StoredObservations } from '../../observations/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
 import { createPolicyDecider } from '../../policy/index.ts'
 import { LetterDangers } from '../../danger/index.ts'
+import { DeathsLook } from '../../passed-away/index.ts'
+import { LetterAsks } from '../../person-requests/index.ts'
+import { SaidNoLook } from '../../said-no/index.ts'
 import { KEYS, type Outside, RunsWorld } from '../../runs/__tests__/world.ts'
 import type { FileRow } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
@@ -54,6 +57,8 @@ export class CalculatingWorld {
   readonly papers: Array<{ name: string; type: string; begin: string }> = []
   /** Whether letters are read for what says that somebody was hurt. */
   readsDangers = false
+  /** The same for what somebody asks about their own data, and for letters that say that somebody has died. */
+  readsAsks = false
 
   private constructor(readonly w: RunsWorld) {
     this.unchecked = { ...w.outside }
@@ -92,6 +97,7 @@ export class CalculatingWorld {
     this.night = NO_NIGHT_REST
     this.phones = { said: NO_TELEPHONES, timeZone: 'Europe/Berlin' }
     this.readsDangers = false
+    this.readsAsks = false
     this.connect()
   }
 
@@ -105,6 +111,9 @@ export class CalculatingWorld {
     const observations = new StoredObservations({ store, keys: KEYS })
     const dangers = new LetterDangers({ store, clock, keys: KEYS, isOn: () => this.readsDangers })
     this.w.services.dangers = dangers
+    const ownData = new LetterAsks({ store, clock, keys: KEYS, isOn: () => this.readsAsks, timeZoneOf: () => 'Europe/Berlin' })
+    this.w.services.ownData = ownData
+    const deaths = new DeathsLook({ store, clock, keys: KEYS, content, observations, isOn: () => this.readsAsks })
     const telephones = new Telephones({ of: () => this.phones })
     this.w.services.telephones = telephones
     const saidAmounts = new SaidAmounts({ store, keys: KEYS, observations, files: files! })
@@ -112,7 +121,7 @@ export class CalculatingWorld {
     const confirmed = (this.w.outside.confirmed = new PromisesConfirmed(this.confirms))
     const notAttached = (this.w.outside.notAttached = new LettersWithoutFile({ store, keys: KEYS, said: saidAmounts }))
     this.w.outside.gateway = new Gateway({
-      notAttached, packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers,
+      notAttached, packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations, dangers, ownData, deaths, saidNo: new SaidNoLook({ store, keys: KEYS, content, observations }),
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
       saidAmounts, cameIn: new DaysOfReceipt(this.confirms), taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), papers: new ValuesOfPapers({ files: files!, observations, store }),
       telephones, nightRest: new NightRests({ store, of: () => ({ said: this.night, timeZone: 'Europe/Berlin' }), reveal: async ({ areaId, caseId }, value) => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value }), recipients: new Recipients({ store, said: saidAmounts }), theirLanguage: new TheirLanguage({ store, said: saidAmounts, approvals: this.w.approvals }), moving: new DaysThatMove({ store, keys: KEYS }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), ofOthers: new LettersOfOthers({ store, keys: KEYS, observations, said: saidAmounts }), forColleagues: new LettersForColleagues({ store, keys: KEYS, observations, said: saidAmounts }), promised: new PromisedByUs({ store, keys: KEYS, approvals: this.w.approvals, said: saidAmounts }), confirmed, whichDay: new WhichDayCounts({ store, keys: KEYS, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),

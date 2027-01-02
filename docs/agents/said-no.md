@@ -15,6 +15,7 @@ The list is the page **Who has said no to agents** in the Console (`areas/<area>
 | No program decides about them alone | `decide` | Each action about them waits until a person has said yes, also one that agents otherwise do by themselves |
 | No agent writes to them | `write` | An action that would go out to their address or telephone number is refused. Where they are only named in it, or a letter goes out in a case about them, a person is asked first |
 | No agent does anything about them | `use` | Each action about them is refused. Where only an answer of a system or a conversation names them, a person is asked first |
+| They have died | `died` | As for `write`: nothing goes to their address or telephone number any more, and what names them elsewhere is read by a person first. It is mostly noted [from a letter](somebody-has-died.md) |
 
 Somebody can have said no to more than one of these. Then the strictest holds.
 

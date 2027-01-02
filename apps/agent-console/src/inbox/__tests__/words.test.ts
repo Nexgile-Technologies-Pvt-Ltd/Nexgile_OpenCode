@@ -47,6 +47,7 @@ test('who asks for a person: the action, a rule, a check of the Runtime, or that
   expect(askerOf(en, 'documents-check', NAMES)).toStartWith('This rests on documents')
   expect(askerOf(en, 'taken-back-check', NAMES)).toStartWith('A person has to say')
   expect(askerOf(en, 'address-check', NAMES)).toBe('An address in this request stands in nothing that the agent has read, so a person looks whether it is right.')
+  expect([askerOf(en, 'died-check', NAMES), askerOf(de, 'died-check', NAMES)]).toEqual([expect.stringMatching(/^Somebody has died, as a letter behind this or one of your systems says\./), expect.stringMatching(/verstorben/)])
   expect(askerOf(en, 'phone-check', NAMES)).toStartWith('A telephone number in this request costs more than an ordinary call')
   expect([askerOf(en, 'said-no', NAMES), askerOf(de, 'said-no', NAMES)]).toEqual(['Somebody whom this is about has said no to what agents do with them.', 'Jemand, um den es hier geht, hat Nein dazu gesagt, was Agenten mit ihm tun.'])
   expect(askerOf(en, 'answered-check', NAMES)).toStartWith('Somebody else has answered the customer already')

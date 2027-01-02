@@ -1,6 +1,5 @@
 /** What the steps that ask a model have in common: whether their input fits before anything is paid, and whether a second attempt can go better. */
 import type { Danger } from '@nexgile/agent-spec/danger'
-import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import { type AnswerSources, checkData, type ObjectData, type Retry } from '@nexgile/agent-spec/schema'
 import type { AgentStepRequest, AgentStepResult } from '../agent-step/index.ts'
 import { beginsWithThanks } from '../came-again/only-thanks.ts'
@@ -8,6 +7,7 @@ import type { PromisedInWork } from '../promises/told.ts'
 import { type ActionRequest, type FitRules, type Json, type JsonObject, KINDS_FOR_WORK, type SentencesRule } from '../contracts/index.ts'
 import { knownValues } from './hidden.ts'
 import { StepProblem } from './problems.ts'
+import type { LetterAsk } from '../store/index.ts'
 import type { RunStart } from './services.ts'
 import type { Read } from './work.ts'
 import type { WorkflowRun } from './workflow-run.ts'
@@ -52,7 +52,7 @@ export type AskedByRules = {
   /** `FitRules`, as they are kept. Left out also in what a version before GRD-5 has kept: then nothing is asked. */
   fitRules?: JsonObject | null
   /** What in this work is asked about somebody's own data, and people have it before them. Left out: nothing. */
-  ownData?: OwnDataAsk[]
+  ownData?: LetterAsk[]
   /** What the company has promised before in this matter, or to this person, and nothing was done since. Left out: nothing. */
   promised?: PromisedInWork
   /** What in this work says that somebody was hurt, or can be, and people have it before them. Left out: nothing. */

@@ -11342,7 +11342,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** Sentences in letters, messages and forms with which somebody may have asked about their own data. A program has found them, and a person says whether it is a request. The oldest letter in front, 50 at a time. */
+  /** Sentences in letters, messages and forms with which somebody may have asked about their own data, or that say that somebody has died. A program has found them, and a person says whether it is so. The oldest letter in front, 50 at a time. */
   'person_asks.list': {
     params: {
       area: string
@@ -11355,8 +11355,8 @@ export interface ApiRoutes {
     answer: {
       asks: Array<{
         id: string
-        asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads"
-        what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+        asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads" | "died"
+        what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain" | null
         sentence: string | null
         name: string | null
         contact: string | null
@@ -11372,6 +11372,11 @@ export interface ApiRoutes {
           id: string
           name: string | null
         } | null
+        marks: Array<{
+          kind: "email" | "phone" | "number"
+          is: string
+          isWriter: boolean
+        }>
         due: string | null
         isLate: boolean
         run: {
@@ -11381,6 +11386,7 @@ export interface ApiRoutes {
         }
         state: "open" | "noted" | "none"
         request: number | null
+        saidNo: number | null
         decidedBy: {
           id: string
           name: string | null
@@ -11402,8 +11408,8 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       id: string
-      asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads"
-      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain"
+      asks: "delete" | "copy" | "know" | "correct" | "limit" | "no_sale" | "no_automation" | "explain" | "no_ads" | "died"
+      what: "know" | "copy" | "correct" | "delete" | "limit" | "no_sale" | "no_automation" | "explain" | null
       sentence: string | null
       name: string | null
       contact: string | null
@@ -11419,6 +11425,11 @@ export interface ApiRoutes {
         id: string
         name: string | null
       } | null
+      marks: Array<{
+        kind: "email" | "phone" | "number"
+        is: string
+        isWriter: boolean
+      }>
       due: string | null
       isLate: boolean
       run: {
@@ -11428,6 +11439,7 @@ export interface ApiRoutes {
       }
       state: "open" | "noted" | "none"
       request: number | null
+      saidNo: number | null
       decidedBy: {
         id: string
         name: string | null
@@ -11435,7 +11447,7 @@ export interface ApiRoutes {
       decidedAt: string | null
     }
   }
-  /** Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`. */
+  /** Says that nobody has asked anything there (`none`), or takes that back (`open`). The record gets the kind and the day, and not the sentence. What is a request is noted with `person_requests.add`, and whoever has died with `said_no.add`. */
   'person_asks.decide': {
     params: {
       area: string
@@ -11668,7 +11680,7 @@ export interface ApiRoutes {
     }
     query: {
       state?: "open" | "over"
-      what?: "decide" | "write" | "use"
+      what?: "decide" | "write" | "use" | "died"
       request?: number
       search?: string
       after?: number
@@ -11677,7 +11689,7 @@ export interface ApiRoutes {
     answer: {
       list: Array<{
         number: number
-        what: "decide" | "write" | "use"
+        what: "decide" | "write" | "use" | "died"
         marks: Array<"email" | "phone" | "number">
         request: number | null
         notedBy: {
@@ -11705,12 +11717,13 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      what: "decide" | "write" | "use"
+      what: "decide" | "write" | "use" | "died"
       marks: Array<{
         kind: "email" | "phone" | "number"
         is: string
       }>
       request?: number | null
+      ask?: string | null
     }
     answer: {
       number: number
@@ -33898,6 +33911,14 @@ export interface ApiRoutes {
         state: "open" | "looked_after" | "done" | "none" | null
         mayOpen: boolean
       }>
+      died: Array<{
+        id: string
+        came: string | null
+        sentence: string | null
+        file: string | null
+        state: "open" | "noted" | "none" | null
+        mayOpen: boolean
+      }>
       moving: {
         on: string
         timeZone: string
@@ -34832,6 +34853,14 @@ export interface ApiRoutes {
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
+        died: Array<{
+          id: string
+          came: string | null
+          sentence: string | null
+          file: string | null
+          state: "open" | "noted" | "none" | null
+          mayOpen: boolean
+        }>
         moving: {
           on: string
           timeZone: string
@@ -35629,6 +35658,14 @@ export interface ApiRoutes {
           sentences: Array<string> | null
           file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
+          mayOpen: boolean
+        }>
+        died: Array<{
+          id: string
+          came: string | null
+          sentence: string | null
+          file: string | null
+          state: "open" | "noted" | "none" | null
           mayOpen: boolean
         }>
         moving: {
@@ -36432,6 +36469,14 @@ export interface ApiRoutes {
           state: "open" | "looked_after" | "done" | "none" | null
           mayOpen: boolean
         }>
+        died: Array<{
+          id: string
+          came: string | null
+          sentence: string | null
+          file: string | null
+          state: "open" | "noted" | "none" | null
+          mayOpen: boolean
+        }>
         moving: {
           on: string
           timeZone: string
@@ -37229,6 +37274,14 @@ export interface ApiRoutes {
           sentences: Array<string> | null
           file: string | null
           state: "open" | "looked_after" | "done" | "none" | null
+          mayOpen: boolean
+        }>
+        died: Array<{
+          id: string
+          came: string | null
+          sentence: string | null
+          file: string | null
+          state: "open" | "noted" | "none" | null
           mayOpen: boolean
         }>
         moving: {

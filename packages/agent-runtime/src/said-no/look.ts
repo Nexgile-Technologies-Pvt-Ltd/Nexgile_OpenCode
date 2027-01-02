@@ -162,7 +162,7 @@ function strictest(found: readonly SaidNoHolds[], near: ReadonlyMap<string, Read
     const says = followOf(one.what, one.near, isOfLetter)
     return says === null ? [] : [{ number, what: one.what, says }]
   })
-  const ORDER = ['use', 'write', 'decide'] as const
+  const ORDER = ['use', 'died', 'write', 'decide'] as const
   for (const says of ['refuse', 'ask'] as const) {
     for (const what of ORDER) {
       const these = held.filter((one) => one.says === says && one.what === what)

@@ -3,7 +3,6 @@
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
 import type { Danger } from '@nexgile/agent-spec/danger'
-import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { DataSchema, AgentLanguages, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
 import type { Unfinished, WrittenText } from '@nexgile/agent-spec/unfinished'
@@ -71,6 +70,7 @@ import type { CallsAtWork } from './calls-at-work.ts'
 import type { PictureModels } from '../pictures/index.ts'
 import type { WrittenFiles } from '../written-files/index.ts'
 import type { TalkSheets } from '../sheets/types.ts'
+import type { LetterAsk } from '../store/index.ts'
 import type { StoredWorkbenches } from '../workbenches/desk.ts'
 import type { RepositoryOfWork } from '../workbenches/work.ts'
 
@@ -294,7 +294,7 @@ export interface AgentStepRequest extends AskedAsHelper {
   /** What the text of the person has to be before the agent works on it (GRD-5). Left out: anything. A helper has none, because an agent has written to it. */
   fit?: FitRules
   /** What somebody asks about their own data in what the agent works on, and people of the company have it before them (`../person-requests/asks.ts`). Left out: nothing. */
-  ownData?: readonly OwnDataAsk[]
+  ownData?: readonly LetterAsk[]
   /** What was promised before in the matter that the agent works on, and nothing was done since (`../promises`). Left out: nothing. */
   promised?: PromisedInWork
   /** What says that somebody was hurt, or can be, in what the agent works on, and people of the company look after it (`../danger/reports.ts`). Left out: nothing. */

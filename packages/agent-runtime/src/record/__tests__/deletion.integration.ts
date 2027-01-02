@@ -576,7 +576,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'promises.workflow': 'a name of the package',
   'promises.planned_by': 'the id of an action',
   'person_asks.came_by': 'a word of ours',
-  'person_asks.also_in': 'ids of runs',
+  'person_asks.also_in': 'ids of runs', 'person_asks.alone_in': 'ids of runs',
   'person_asks.state': 'a word of ours',
   'person_asks.decided_by': 'who did something',
   'person_asks.mark': 'a digest with a key of the Runtime',
