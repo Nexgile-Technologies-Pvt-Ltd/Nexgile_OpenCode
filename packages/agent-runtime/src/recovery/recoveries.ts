@@ -7,7 +7,7 @@ import type { Clock, RunScope } from '../contracts/index.ts'
 import { OPERATOR_ROLE, type PostgresQuestions } from '../people/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addRecoveryQuestion, addTrouble, areasToTellOfRecovery, countWaitingActions, listRecoveries, listTroubles, listWaitingActions, type LookedFor, markRecoveryTold, noteTrouble, openAfterRestore, type RecoveryReason, type RecoveryRow,
+  addRecoveryQuestion, addTrouble, areasToTellOfRecovery, countWaitingActions, hasUntriedChanges, listRecoveries, listTroubles, listWaitingActions, type LookedFor, markRecoveryTold, noteTrouble, openAfterRestore, type RecoveryReason, type RecoveryRow,
   type Store, type WaitingAction,
 } from '../store/index.ts'
 import { endDoneSince } from './done-since.ts'
@@ -41,7 +41,8 @@ export interface AreaRecovery {
   otherRuns: OtherRuns
 }
 
-export type Opened = { kind: 'opened' } | { kind: 'not_waiting' } | { kind: 'other_runs' } | { kind: 'not_known_yet' }
+/** `not_done_yet`: what people had taken away since the copy is not taken away again yet. */
+export type Opened = { kind: 'opened' } | { kind: 'not_done_yet' } | { kind: 'not_waiting' } | { kind: 'other_runs' } | { kind: 'not_known_yet' }
 
 /** How it stands with an area. `limit`: how many of the waiting actions. */
 export async function recoveryOf({ store, installation }: { store: Store; installation: Pick<Installation, 'otherRuns'> }, areaId: string, limit?: number): Promise<AreaRecovery> {
@@ -56,6 +57,8 @@ export async function recoveryOf({ store, installation }: { store: Store; instal
 export async function openArea({ store, installation, clock }: { store: Store; installation: Pick<Installation, 'takeOver'>; clock: Pick<Clock, 'now'> }, areaId: string, { by, reason }: { by: { kind: 'person'; id: string } | { kind: 'server'; name: string }; reason: string }): Promise<Opened> {
   const recovery = await store.inArea(areaId, async (tx) => (await listRecoveries(tx, 1))[0], 'recovery.last')
   if (!recovery || recovery.openedAt !== null) return { kind: 'not_waiting' }
+  // a hold for a legal case comes before the area opens, because then the times delete again
+  if (await store.inArea(areaId, hasUntriedChanges, 'recovery.changes')) return { kind: 'not_done_yet' }
   const other = await installation.takeOver()
   if (other !== 'no') return { kind: other === 'yes' ? 'other_runs' : 'not_known_yet' }
   // from here on actions leave, and what the database of before said does not know them

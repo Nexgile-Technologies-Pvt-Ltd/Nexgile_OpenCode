@@ -128,6 +128,17 @@ export class ChannelLinks {
     }, 'channels.undo')
   }
 
+  /** After a restore: the link to this person was ended since the copy. False: there is none. */
+  async undoAgain(areaId: string, channelPersonId: string, person: string): Promise<boolean> {
+    return this.deps.store.inArea(areaId, async (tx) => {
+      await holdArea(tx)
+      const found = await getChannelPerson(tx, channelPersonId, { hold: true })
+      if (!found || found.personId !== person) return false
+      await this.end(tx, found, { kind: 'system' }, 'after_restore')
+      return true
+    }, 'channels.undo_again')
+  }
+
   /** Ends the links of everybody who has no role in the area any more. Until then they get no answers either, because the desk looks at each message. */
   async round(areaId: string): Promise<number> {
     const gone = await this.deps.store.inArea(areaId, (tx) => listLinksOfGone(tx), 'channels.gone')

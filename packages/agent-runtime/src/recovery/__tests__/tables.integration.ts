@@ -20,7 +20,7 @@ const AFTER_A_RESTORE = {
   /** Another store or service holds the same and was not brought back: it is asked for it, or gets it once more. */
   'is compared with another place': words('memory_outside memory_services talks_outside conversation_heard outside_indexes outside_documents fact_graphs fact_graph_items fact_graph_changes fact_graph_differences a2a_talks a2a_waits a2a_texts'),
   /** The numbers would come again for something else, so there is a new series, and whoever has one of before hears it. */
-  'begins anew': words('installation recoveries run_news_areas run_news_unnumbered run_news'),
+  'begins anew': words('installation recoveries change_notes changes_to_read changes_since run_news_areas run_news_unnumbered run_news'),
   /** Work of the Runtime itself: it goes on from where the copy has it. It reads, asks models and writes here. What it sends or does goes through a line above.
    *  An entry of `outside_sessions` is ended over there within a minute, because nobody holds it any more: one that has ended since stays ended.
    *  The time of its holder in `outside_computers` is over as well, so the step begins a new browser and what was asked of the old one goes with it. */

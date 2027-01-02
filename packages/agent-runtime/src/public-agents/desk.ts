@@ -88,11 +88,13 @@ export type PublicChange = { kind: 'done'; id: string } | { kind: 'wrong'; terms
 /** What an administrator sends: the websites as they have typed them. */
 export type AskedTerms = PublicTerms
 export type { PublicTerms }
+type Who = (AreaActor & { id: string }) | { kind: 'system' }
 interface By {
-  actor: AreaActor & { id: string }
+  /** The Runtime itself: it closes again after a restore what somebody had closed. */
+  actor: Who
   reason: string
 }
-const nameOfActor = ({ kind, id }: AreaActor & { id: string }): string => (kind === 'person' ? id : `key:${id}`)
+const nameOfActor = (actor: Who): string => (actor.kind === 'system' ? 'system' : actor.kind === 'person' ? actor.id : `key:${actor.id}`)
 
 /** Below so many answers at the same time, the page says it. */
 const FEW_AT_ONCE = 5

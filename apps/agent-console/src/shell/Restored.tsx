@@ -18,6 +18,7 @@ import { visible } from '../ui/outside.ts'
 import { Cell, Row, RowName, Table } from '../ui/Table.tsx'
 import { momentIn } from '../ui/time.ts'
 import { Said } from '../ui/Voice.tsx'
+import { SinceRestore } from './SinceRestore.tsx'
 
 /** `OPEN`: the role that may open the area. The Runtime decides it with the request. */
 const OPEN = 'operator'
@@ -32,7 +33,7 @@ interface RestoredProps {
   onSend(): void
 }
 
-export function Restored({ area, known: { recovery, waiting, otherRuns, since, timeZone }, at, isWaiting, refresh, onSend }: RestoredProps) {
+export function Restored({ area, known: { recovery, waiting, otherRuns, since, changes, timeZone }, at, isWaiting, refresh, onSend }: RestoredProps) {
   const { t, language } = useTexts()
   return (
     <>
@@ -59,7 +60,8 @@ export function Restored({ area, known: { recovery, waiting, otherRuns, since, t
               )}
             </div>
             {since !== null && <Since since={since} timeZone={timeZone} />}
-            {(recovery.backTo !== null || (since !== null && since.count > 0)) && <AreaClock timeZone={timeZone} of="here" />}
+            {changes !== null && <SinceRestore changes={changes} timeZone={timeZone} />}
+            {(recovery.backTo !== null || (since !== null && since.count > 0) || (changes !== null && changes.look.count + changes.again.count > 0)) && <AreaClock timeZone={timeZone} of="here" />}
             {area.roles.includes(OPEN) &&
               (otherRuns === 'no' ? (
                 <OpenForm areaId={area.id} at={at} refresh={refresh} onSend={onSend} />
@@ -135,7 +137,7 @@ function Since({ since: { count, actions }, timeZone }: { since: NonNullable<Ans
 }
 
 /** Why it stays closed, as the page says it above too, once it has heard of it. */
-const NOT_OPENED: Readonly<Record<string, 'yes' | 'unknown'>> = { other_runs: 'yes', not_known_yet: 'unknown' }
+const NOT_OPENED: Readonly<Record<string, 'yes' | 'unknown' | 'not_done'>> = { other_runs: 'yes', not_known_yet: 'unknown', not_done_yet: 'not_done' }
 
 /** `at`: when the page heard last whether the area is open. */
 function OpenForm({ areaId, at, refresh, onSend }: { areaId: string; at: number | null; refresh(): Promise<void>; onSend(): void }) {

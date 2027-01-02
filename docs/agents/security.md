@@ -145,7 +145,7 @@ Each of these ways is off until somebody switches it on, and behind each hold th
 | A business system stands still, and the work that needs it waits (D2) | Nothing is lost, it goes on afterwards. Decide who does urgent cases by hand |
 | Many very large answers at the same moment make all runs slow, and could still fill the memory (D1) | Only a few of them [are in the memory at the same time](engine.md#runs-that-hold-much), and the others wait. Give the program a limit of memory all the same, and let it start anew by itself. Its runs go on where they were |
 | You press stop, and one action is at the business system already. It comes to its end there (D4) | Look into the record of the run: it says what was done. [Take it back](gateway.md#taking-an-action-back) there if you must |
-| An old backup is brought back. Then an access key that you took back opens again, a stop is gone, and somebody has a role that they lost. When the object store came back with it, the Runtime does not notice by itself (D5) | Go through [what else is older](restore.md#what-else-is-older-now) before you open an area. Let two people bring a backup back |
+| An old backup is brought back. Then an access key that you took back could open again, a stop could be gone, and somebody could have a role that they lost. The Runtime [takes such things away again by itself](restore.md#what-else-is-older-now), from notes in the object store. When the object store came back with the database, it has no notes and does not notice by itself (D5) | Go through [what else is older](restore.md#what-else-is-older-now) before you open an area. Let two people bring a backup back, and bring back the database alone where you can |
 
 ### Your own functions, and agents of other kits
 

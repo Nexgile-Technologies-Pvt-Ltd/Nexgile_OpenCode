@@ -10500,6 +10500,40 @@ export interface ApiRoutes {
           isSure: boolean
         }>
       } | null
+      changes: {
+        isRead: boolean
+        unreadable: number
+        again: {
+          count: number
+          list: Array<{
+            at: string
+            kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "person_away" | "person_here_again" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked" | "chat_unlinked" | "public_agent_closed" | "public_agent_opened" | "asked_changed" | "asked_off" | "asked_on" | "identity_ended" | "identity_changed" | "account_taken_back" | "account_connected" | "access_taken_back" | "domain_forbidden" | "domain_allowed" | "stop_set" | "stop_lifted" | "stop_planned" | "stop_plan_deleted" | "release_retired" | "webhook_removed" | "webhook_off" | "webhook_on" | "webhook_changed" | "page_withdrawn" | "page_approved" | "base_withdrawn" | "base_approved" | "base_deleted" | "base_texts_erased" | "hold_put" | "hold_ended" | "no_said" | "no_ended" | "case_deleted" | "conversation_deleted" | "memory_deleted" | "memory_objected" | "kinds_outside" | "front_forbidden" | "front_allowed" | "traces_off" | "traces_on" | "request_received" | "request_done" | "kept_corrected" | "kept_deleted" | "base_records_removed" | "named_secret_given" | "named_secret_old_ended" | "named_secret_deleted"
+            about: string | null
+            more: string | null
+            by: {
+              kind: "person" | "access_key" | "server" | "program"
+              name: string | null
+            }
+            state: "to_do" | "done" | "look"
+            why: string | null
+          }>
+        }
+        look: {
+          count: number
+          list: Array<{
+            at: string
+            kind: "setting" | "settings_file" | "rules" | "rules_ended" | "role_given" | "role_taken" | "person_back" | "person_away" | "person_here_again" | "key_made" | "key_ended" | "secret_given" | "secret_removed" | "old_secret_ended" | "encryption_key" | "release" | "help_opened" | "help_refused" | "help_ended" | "help_looked" | "chat_unlinked" | "public_agent_closed" | "public_agent_opened" | "asked_changed" | "asked_off" | "asked_on" | "identity_ended" | "identity_changed" | "account_taken_back" | "account_connected" | "access_taken_back" | "domain_forbidden" | "domain_allowed" | "stop_set" | "stop_lifted" | "stop_planned" | "stop_plan_deleted" | "release_retired" | "webhook_removed" | "webhook_off" | "webhook_on" | "webhook_changed" | "page_withdrawn" | "page_approved" | "base_withdrawn" | "base_approved" | "base_deleted" | "base_texts_erased" | "hold_put" | "hold_ended" | "no_said" | "no_ended" | "case_deleted" | "conversation_deleted" | "memory_deleted" | "memory_objected" | "kinds_outside" | "front_forbidden" | "front_allowed" | "traces_off" | "traces_on" | "request_received" | "request_done" | "kept_corrected" | "kept_deleted" | "base_records_removed" | "named_secret_given" | "named_secret_old_ended" | "named_secret_deleted"
+            about: string | null
+            more: string | null
+            by: {
+              kind: "person" | "access_key" | "server" | "program"
+              name: string | null
+            }
+            state: "to_do" | "done" | "look"
+            why: string | null
+          }>
+        }
+      } | null
       timeZone: string
       isLook: boolean
       copy: {

@@ -140,6 +140,10 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `object_store_is_full` | warn | At the start its disk is full. The program started, and everything can be read | Make room ([runtime.md](runtime.md#the-object-store)) |
 | `object_store_is_another` | error | The object store is not the one of this database. Everything that needs it waits | Bring back the right one: often a disk that is not mounted ([restore.md](restore.md#the-object-store-is-another-one)) |
 | `installation_not_compared` | warn | The database and the object store could not be compared, because one of them was away | Nothing |
+| `changes_read_after_restore` | info, or warn when `unreadable` is more than 0 | After a restore: how many things that people had taken away since the copy the Runtime takes away again, how many an operator has to look at, and how many notes nobody can open | [restore.md](restore.md#what-else-is-older-now) |
+| `changes_not_read`, `changes_not_noted` | warn | What people changed could not be read after a restore, or not be written down beside the database. It is tried again every ten seconds | Look at the object store |
+| `done_again_after_restore` | info | One of these things is taken away again: `type` as in the record of the area | |
+| `not_done_again` | warn | It did not work this time, and is tried again after half a minute | The line says why |
 | `database_came_back` | error | The database is an older one than before, such as after a restore. Actions wait in all areas | [restore.md](restore.md#bring-it-back) |
 | `actions_wait_after_restore` | warn | At the start an area still waits after a restore | An operator looks at it and opens it in the Console ([restore.md](restore.md)) |
 | `done_since_not_read` | warn | What was done after the backup could not be read for the page | Open the page again. Goes it on, then look at the place of the copies of the record |

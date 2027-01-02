@@ -50,7 +50,7 @@ import type { PageReaders } from './page-reading/readers.ts'
 import type { RunQuestionDesk } from '@nexgile/agent-runtime/run-questions'
 import type { Translator } from '@nexgile/agent-runtime/translations'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import type { Done, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
+import type { ChangesSince, Done, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import type { Repeats } from '@nexgile/agent-runtime/repeats'
 import type { RunSeries } from '@nexgile/agent-runtime/series'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
@@ -242,6 +242,8 @@ export interface Runtime {
   /** Whether this database is an older copy of another one, and what waits for an operator then. */
   readonly installation: Installation
   readonly recoveries: Recoveries
+  /** What people have changed, beside the database too: for the time after a restore. */
+  readonly changesSince: ChangesSince
   /** Who acts in each area, who answers for them, and which connections they may use. */
   readonly identities: Identities
   /** What is installed: for people who install and activate, and for everything that needs the package of a run. */

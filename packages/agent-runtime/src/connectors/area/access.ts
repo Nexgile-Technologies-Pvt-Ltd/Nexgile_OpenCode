@@ -7,7 +7,7 @@
  * place where an administrator of that system gives it.
  */
 import { addAreaEvent } from '../../record/index.ts'
-import { type AreaAccessRow, type AreaTx, changeAreaAccess, forgetConnectionLook, getAreaAccess, getConnection, holdArea, listAreaAccess, listConnections, putAreaAccess } from '../../store/index.ts'
+import { type AreaAccessRow, type AreaActor, type AreaTx, changeAreaAccess, forgetConnectionLook, getAreaAccess, getConnection, holdArea, listAreaAccess, listConnections, putAreaAccess } from '../../store/index.ts'
 import { CallFailure } from '../failure.ts'
 import { type AccessState, type Came, type ConsentDeps, Consents, type Exchanged, type GivenAccount, type Holder, type Kept, NoAccess } from '../consent.ts'
 import { areaSignInOf, otherScopesOf } from '../sign-in.ts'
@@ -100,7 +100,7 @@ export class AreaAccess {
   }
 
   /** From now on nothing leaves with this account. False: there was none. What the system itself keeps, an administrator ends there. */
-  async takeBack(areaId: string, connection: string, personId: string): Promise<boolean> {
+  async takeBack(areaId: string, connection: string, personId: string, actor: AreaActor = { kind: 'person', id: personId }): Promise<boolean> {
     const { store, clock } = this.deps
     // a renewal that is on its way ends first, and nobody else of the area waits for it
     await store.inArea(areaId, (tx) => getAreaAccess(tx, connection, { hold: true }), 'area_access.settled')
@@ -110,7 +110,7 @@ export class AreaAccess {
       // it waits for a renewal that came in between, so that no new token comes after this
       if (!(await changeAreaAccess(tx, connection, { end: 'taken_back' }, clock.now()))) return false
       await forgetConnectionLook(tx, connection)
-      await addAreaEvent(tx, clock, { type: 'connection.account_taken_back', v: 1, actor: { kind: 'person', id: personId }, details: { connection } })
+      await addAreaEvent(tx, clock, { type: 'connection.account_taken_back', v: 1, actor, details: { connection } })
       return true
     }, 'area_access.taken_back')
   }

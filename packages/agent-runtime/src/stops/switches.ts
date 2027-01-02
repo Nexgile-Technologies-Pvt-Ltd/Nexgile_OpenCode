@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endCircles, endRuntimeStop, endStop, FINAL_RUN_STATES, keepForOldReleases, letTalksMoveOn, getAccessKey, getRelease, getStop, holdRun, KEEPS_ROUNDS, listAreas, listOpenStops, lockStops, namesOfIds, putStopUntil, type RunState, type Store,
+  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endCircles, endRuntimeStop, endStop, FINAL_RUN_STATES, keepForOldReleases, letTalksMoveOn, getAccessKey, getRelease, getStop, holdRun, KEEPS_ROUNDS, listAreas, listOpenStops, listRuntimeStops, lockStops, namesOfIds, putStopUntil, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -58,7 +58,7 @@ export const untilProblem = (until: Date, now: Date): string | null =>
 const ONLY_PAUSE: ReadonlySet<Stop['covers']> = new Set(['tool', 'connection', 'model'])
 
 /** `StopSwitches.set` for whoever has more to write in the same transaction. The keeper of each program sees it in its next round. */
-export async function setStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, { covers, id, form, allowsReserve = false, reason, until = null }: NewStop, who: StoppedBy): Promise<{ kind: 'set'; stop: Stop; isNew: boolean } | NoStop> {
+export async function setStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, { covers, id, form, allowsReserve = false, reason, until = null }: NewStop, who: StoppedBy, { isAgain = false }: { /** After a restore the Runtime sets it again. It is still the stop of whoever set it. */ isAgain?: boolean } = {}): Promise<{ kind: 'set'; stop: Stop; isNew: boolean } | NoStop> {
   if ((covers === 'area') !== (id === null)) throw new TypeError('A stop of an area has no id, and every other one has')
   if (form === 'end' && ONLY_PAUSE.has(covers)) return refused('only_runs_end', `A ${covers} cannot be ended, only paused. To end runs, name the run, the workflow, the agent, the release or the whole area.`)
   if (allowsReserve && covers !== 'model' && covers !== 'connection') return refused('no_reserve', 'Only a stop of a model or of a connection can let the reserve model answer.')
@@ -79,7 +79,8 @@ export async function setStopIn(tx: AreaTx, clock: Pick<Clock, 'now'>, { covers,
   const stopId = Bun.randomUUIDv7()
   await addStop(tx, { id: stopId, form, allowsReserve, reason, by, at, until, ...(covers === 'area' ? { covers } : { covers, target: id! }) })
   const stop: Stop = { stopId, covers, id, form, allowsReserve, reason, by, at: at.toISOString(), until: until?.toISOString() ?? null, plan: null }
-  await writeStopEvent(tx, clock, 'stop.set', who, detailsOf(stop))
+  if (isAgain) await addAreaEvent(tx, clock, { type: 'stop.set', v: 1, actor: { kind: 'system' }, details: { ...detailsOf(stop), by, isAgain } })
+  else await writeStopEvent(tx, clock, 'stop.set', who, detailsOf(stop))
   return { kind: 'set', stop, isNew: true }
 }
 
@@ -162,6 +163,18 @@ export class StopSwitches {
     // After it and not with it: nothing may stand in the way of the stop itself
     await this.writeInAll('stop.set', who, detailsOf(stop))
     return stop
+  }
+
+  /** After a restore: a stop of the whole Runtime that the copy does not know. False: it holds already. */
+  async setForAllAgain({ stopId, form, reason, by, until }: Pick<Stop, 'stopId' | 'form' | 'reason' | 'by'> & { until: Date | null }): Promise<boolean> {
+    const { store, clock } = this.options
+    const isNew = await store.asAdministrator(async (tx) => {
+      if ((await listRuntimeStops(tx)).some(({ id }) => id === stopId)) return false
+      await addRuntimeStop(tx, { id: stopId, form, reason, by, at: clock.now(), until })
+      return true
+    }, 'stops.set-for-all')
+    if (isNew) this.options.onChange?.()
+    return isNew
   }
 
   async liftForAll(stopId: string, reason: string, name: string): Promise<boolean> {

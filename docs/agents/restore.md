@@ -164,7 +164,7 @@ In each case **no action leaves any area** until an operator has opened the area
 - An action that waited for one of [your own workers](workers.md) when the copy was made goes to no worker any more. The Runtime looks for it as for the others. One that a worker had begun is not given to another worker, as always.
 - What an [agent with a computer](computer.md#after-a-restore) sends or buys on a website cannot be looked for by the Runtime. So after the yes of a person it always waits for an operator, who looks on the site.
 - What a command of an [agent with a workbench](workbench.md#after-a-restore) has sent to a site cannot be looked for either. So an operator is asked once for each step before such commands go on.
-- **Nothing is deleted because its time is over**: no case, no file, no conversation, no memory. A [hold for a legal case](files.md#hold-a-case-for-a-legal-case) that somebody has put since the copy is gone, and so is a longer time that somebody has set since. Put them again first. What was due goes within a day after the area was opened. What a person deletes goes at once, as always. In an area that is closed, where nobody could put a hold, the time goes on.
+- **Nothing is deleted because its time is over**: no case, no file, no conversation, no memory. A longer time that somebody has set since the copy is gone: set it again first. A [hold for a legal case](files.md#hold-a-case-for-a-legal-case) that somebody has put since is [put again by the Runtime](#what-else-is-older-now). What was due goes within a day after the area was opened. What a person deletes goes at once, as always. In an area that is closed, where nobody could put a hold, the time goes on.
 - Everybody has to sign in again, because the copy may know sessions that were ended since. For the same reason the pages of [people outside](outside-answers.md) are closed, and their links ask for a new code. A page that was open meanwhile shows after that what the copy has. In a conversation, a line then says that the newest messages are gone.
 
 What was to be **sent** when the copy was made has most likely gone out since. So it is not sent again by itself:
@@ -201,7 +201,7 @@ kubectl exec deployment/agents -- nexgile-agent-runtime recovery status
 ```
 
 1. **Look at the business systems** for the time from `backTo` until the restore. What was done then and by whom is in their own lists, and what the Runtime did in [the list of the database of before](#the-list-of-what-was-done-since), when somebody asked it. Runs that began after the copy are gone from the Runtime: the letters, orders or events that started them have to be sent again. The Runtime finds what they did already, when the action has the same key.
-2. **Look at what else is older** ([below](#what-else-is-older-now)), before anything is done again.
+2. **Look at what else is older** ([below](#what-else-is-older-now)), before anything is done again: the Console lists what people changed since then, and what of it the Runtime did again by itself.
 3. **Answer for single actions** where that is needed: the question of each says for what it is. *It did not happen, do it now*, *It happened, do not do it again*, or *Do not do it at all*. Each needs a sentence on where you looked, and it goes into the record of the run.
 4. **Open the area** with the button in the Console, with `POST /api/v1/areas/<area>/recovery/open` and `{ "reason": "…" }`, or:
 
@@ -213,40 +213,62 @@ Then every action that its business system does not show is done. Those of which
 
 Only a person with the role `operator` can open an area, or somebody who may use the server. An access key cannot.
 
-The area cannot be opened while the Runtime from which the database was copied still works (`other_runs`), and for the first half minute, in which the new one watches whether it does (`not_known_yet`). Once an area was opened, the other one notices it within ten seconds, and then its own actions wait.
+The area cannot be opened while the Runtime from which the database was copied still works (`other_runs`), and for the first half minute, in which the new one watches whether it does (`not_known_yet`). Nor before the Runtime has tried once to take away again what people had taken away since (`not_done_yet`), which takes some seconds. Once an area was opened, the other one notices it within ten seconds, and then its own actions wait.
 
 In the record of the area: `area.recovering` with the reason and the time of the copy, and `area.opened` with who, why, and how many actions waited.
 
 ## What else is older now
 
-The Runtime cannot know what people changed after the copy was made. Look at each of these before you open an area:
+Everything that people changed after the copy was made is as it was before. But the Runtime knows what they changed: every ten seconds it writes that down beside the database too, in the object store, which the restore of the database does not take back. Each note is [encrypted](runtime.md#settings), and holds what the record of the area says: what was done, by whom, when and why. Never a secret, and never a text of a case.
+
+**What somebody had taken away, the Runtime takes away again by itself**, before anything of the area acts and before it answers anybody. An operator does nothing for it:
+
+| Since the copy | After the restore |
+| --- | --- |
+| An [access key](runtime.md#access-keys) was taken back, or a role taken away by hand | It is so again. The last administrator of an area keeps the role, and the list says so |
+| A [stop](stops.md) was set | It holds again, with its words and its end. One of a plan is not set again by itself: look at the plan |
+| A [hold for a legal case](files.md#hold-a-case-for-a-legal-case) was put | It is there again, before anything of the case can be deleted |
+| Somebody [said no to agents](said-no.md) | It stands there again, with by what they are known |
+| A case or a conversation was deleted | Its personal data is deleted again. While a run of the case is open, the Runtime waits for its end. What goes [because its time is over](record.md#how-long-it-stays) goes by itself |
+| Something was deleted in the [memory of agents](memory.md#personal-data), or a person said that nothing more may be remembered about them | It is deleted again, and nothing more is remembered. What an agent has written there after that stays |
+| A version of an agent was [retired](releases.md), or an [agent for people without an account](public-agents.md) closed | It is so again |
+| An agent was [closed to agents of others](asked-by-others.md), or to one of them | It is closed again. Whom you let in since, you let in again yourself |
+| [Who acts in the area](identities.md): an agent was ended | It is ended again |
+| [An account](person-access.md) of a person or of the area was taken back | It is taken back again |
+| A [webhook](programs.md) was deleted or switched off | It is so again, and is not called |
+| A domain or a page for [people outside](outside-answers.md) was forbidden | It is forbidden again |
+| A [page](knowledge.md) or a [knowledge base](knowledge-bases.md) was no longer to be used for decisions | It is not approved any more |
+| Somebody's link to a [chat program](channels.md) was undone | It is undone again |
+| The contents in [traces](telemetry.md) were switched off | They are off again, from the moment of then |
+
+What was taken away and given again since, or the other way round, stays as the copy has it. In the record of the area each of them stands once more, done by the Runtime, with the reason of then.
+
+**The rest stands in a list with its name**, because it gives something, or needs a value that stands nowhere else: a secret that somebody entered since, a role that was given, a setting. The Console shows both lists over every page of the area while it waits, `recovery status` prints them on the server, and `GET /api/v1/areas/<area>/recovery` has them as `changes`. An operator does again what should still hold.
+
+**What these lists do not have:**
+
+- What was changed in the last ten seconds or so before the database was lost.
+- What was changed before the Runtime had the version with these notes, and what was changed when the object store came back to the older moment together with the database.
+- A note whose [encryption key](runtime.md#settings) is not in the settings any more. The Console says how many there are. So leave an old key there for as long as you keep copies of the database from its time.
+- What belongs to a single run, and to the whole Runtime. These stand here:
 
 | Look at | Because |
 | --- | --- |
-| [Access keys](runtime.md#access-keys) | One that was taken back since works again |
 | [Keys of releases](connect-studio.md#the-page-studio) that two people trusted on the page Studio | One that was taken back since counts again: take it back once more, or write it into the settings file with `state: revoked`, which always wins. One that was trusted since does not count, so its releases stand still until two people agree again |
-| [Stops](stops.md) | One that was set since is gone, one that was lifted holds again. What was [planned](stops.md#a-pause-that-is-planned) since is gone, and a deleted plan is there again |
-| [Holds for a legal case](files.md#hold-a-case-for-a-legal-case) | One that was put since is gone: put it again **before** you open the area, because then the times delete again. One that was ended holds again |
 | The secrets of [addresses for events](event-addresses.md#the-secret) | The one that you ended since counts again, and the newer one that the other system signs with is not known. Its events get 401, which the list of the address shows. Make or enter one more, end the old one at once, and let the other system send again what was refused |
-| [Who acts in the area](identities.md) | An agent that was ended since works again, and with the connections of the copy |
-| [Pages](knowledge.md) that may be used for decisions | One that was withdrawn since counts as approved again |
 | What a workflow [keeps for its next run](kept-values.md) | It is the value of the copy. A workflow that keeps how far it has come reads the time since then once more, and the Runtime finds the actions that it did already. A number that only counts lacks what came since |
-| What is [asked outside](outside-answers.md#while-somebody-is-asked) | A link that somebody took back since is good again, and a domain that was forbidden since is allowed. Take it back and forbid it once more |
-| Roles given by hand | Somebody may have one again that was taken away. Roles from groups come right with the next sign-in |
-| People in a [chat program](channels.md) | Somebody whose link was undone since is linked again, and gets answers there with their rights. Undo it once more |
-| [Agents for people without an account](public-agents.md) | One that you closed since is open again, with the limits of the copy. Close it before you open the area. What a visitor has deleted since is there again |
-| Who may [ask your agents](asked-by-others.md) | An agent of another platform to which you closed an agent since can ask it again |
-| [Webhooks](programs.md) | One that was deleted since is there again, and is called as soon as the area is open. One that was made since is gone |
+| What is [asked outside](outside-answers.md#while-somebody-is-asked) | A link that somebody took back since is good again. Take it back once more |
+| [Agents for people without an account](public-agents.md) | What a visitor has deleted since is there again |
+| [Webhooks](programs.md) | One that was made since is gone |
 | The [class of a case](classes-of-information.md#raising-and-lowering) | One that a person raised since is lower again, so more people and more models may see the case. Raise it once more **before** you open the area. One that two people lowered since is higher again |
-| What administrators [set in the Console](area-settings.md) | Connections, limits, budgets, content checks and switches are those of the copy. A secret that you replaced since is the old one: enter the new one again |
+| What administrators [set in the Console](area-settings.md) | Connections, limits, budgets, content checks and switches are those of the copy. The list names each that was changed since. A secret that you replaced since is the old one: enter the new one again |
 | [Knowledge bases](knowledge-bases.md) | A document that was deleted since is found again, until its source is read the next time. One that was put in by hand has to be deleted again |
 | [Releases](releases.md) | An older version may be active again. Install and activate the newer one |
 | Actions that [a person took back](gateway.md#asked-again-after-it-was-taken-back) | One that was done before the copy counts as done again, although somebody took it back since. Take it back once more in the Console: the Runtime finds that it is taken back, calls nothing, and from then on a person is asked before it is done again. One that was done **and** taken back after the copy is unknown: answer *Do not do it at all* for it before you open the area |
 | [Accounts of people](person-access.md), and [the one of the area](ready-connections.md#one-account-for-the-area) at a system | Their tokens may be used up. The gateway then asks the person to connect again. For the account of the area an administrator has to agree again |
-| Deleted personal data | A case that was deleted since is back. The Runtime does not know that any more: take the list from where the requests came in, and do [`record find` and `record forget`](record.md#when-a-person-asks-for-their-data) again for each |
+| Personal data that the Runtime could not delete again | The list names it with the reason, such as a hold for a legal case. Do [`record find` and `record forget`](record.md#when-a-person-asks-for-their-data) for it |
 | [Requests of people](requests-of-people.md) | They are as they were in the copy: what was deleted since is there again, and one that came since is gone. The report in Studio and the files that you saved name each with its number and its days. Press **Look again** in those that are open, and note those that were over since once more |
-| [Who has said no to agents](said-no.md) | Who has said so since the copy is missing, and agents act again as if they had not. Who has taken it back since stands there again. Go through your letters and the requests since then, and write down again what is missing |
-| What somebody deleted in the [memory of agents](memory.md#personal-data) | It is back, and an agent reads it in the next case. Delete it again: a person who asked for it by their number on the page Memory, with every agent. Where the area keeps its memory at an [outside service](memory.md#a-memory-service-of-another-company), that page says what the two places do not both have |
+| The [memory of agents](memory.md#a-memory-service-of-another-company) at a service of another company | The page Memory says what the two places do not both have |
 | The [rules of the whole organization](content-rules.md) | A newer version comes from Studio again by itself. One that came from a file has to be taken again |
 | [Studio](connect-studio.md) | The key of the connection may be older than the one that Studio knows. The log says `studio_refused`; pair again |
 

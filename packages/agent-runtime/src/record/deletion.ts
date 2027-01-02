@@ -137,6 +137,12 @@ export async function checkDeletion(store: Store, areaId: string, number: number
 const namesRuns = (event: AreaEventRow, runs: readonly RecordListRun[]): boolean =>
   event.type === RECORDS_DELETED && typeof event.details === 'object' && event.details.runs === runs.length && event.details.digest === digestOfRuns(runs)
 
+/** Why the program itself deletes something for good. After a restore from a backup it does that again by itself, unlike what a person has deleted. */
+export const ITS_TIME_IS_OVER = {
+  conversation: 'The time is over for which the agent keeps a conversation after its last message.',
+  try: 'A try of a draft is kept for 30 days.',
+} as const
+
 /** A run of the case is not over, so its personal data is still needed. */
 export class CaseIsOpen extends Error {
   override readonly name = 'CaseIsOpen'
@@ -176,7 +182,7 @@ export async function deletePersonalData(options: DeletionOptions & { engine?: F
       // ends the transaction, and with it all of that
       if (standing.length > 0) throw new CaseHasDocuments(caseId, standing)
       await hideKeys(tx, keys, found.runs)
-      if (!found.wasForgotten) await addAreaEvent(tx, clock, { type: 'case.forgotten', v: 1, actor, details: { case: caseId, runs: found.runs.length, reason } })
+      if (!found.wasForgotten) await addAreaEvent(tx, clock, { type: 'case.forgotten', v: 1, actor, details: { case: caseId, runs: found.runs.length, ...(documents === 'erase' && { documents }), reason } })
       for (const { base, texts } of found.erased) await addAreaEvent(tx, clock, { type: 'base.document_erased', v: 1, actor, details: { base, texts } })
       return found.runs
     },

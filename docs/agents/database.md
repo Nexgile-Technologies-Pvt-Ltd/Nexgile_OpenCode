@@ -357,6 +357,9 @@ An area is a part of the company with its own agents, people, connections and li
 | `stopped_runs` | The places at which runs wait while a stop holds, and whether they have heard that it is over | Program | Until the run goes on there, or is over |
 | `held_runs` | What somebody has said about a case that waits at a stop, or whose time was over there ([stops.md](stops.md#cases-that-wait)): with which release it goes on, whether the stop lets it pass, who said it and why, and the run that goes on with its work, or why none does | Operators. The program does it and writes how it ended | With the record of the run, or with the data of its case |
 | `installation` | Which life of the installation this database holds, and how far it has counted. The object store has the same count, and so a copy from a backup is [noticed](restore.md). Also the address at which the Runtime works, its object store without a key, and whether it was [set apart](copies.md) from another one | Program, every ten seconds | One row, always |
+| `change_notes` | How far the changes of an area lie [beside the database](restore.md#what-else-is-older-now) too | Program | Always, one row for each area |
+| `changes_to_read` | After a restore: which notes of what people changed an area reads, and how many nobody could open | Program | Always |
+| `changes_since` | After a restore: what people had changed since the copy, who, when and why, and what became of it | Program, operators | Always |
 | `recoveries` | Each time that the database came back from a backup: why, of when it is, which signed lists only the other place has, and who opened the area again | Program, operators | Always |
 | `recovery_questions` | Which open questions ask an operator whether an action was done before the restore | The gateway, **only added** | With the question |
 | `troubles` | What an operator has to repair and no run says alone, such as a model that its vendor took away: one row for each, with how often it happened | Model client | Until 90 days after an operator took note |
@@ -387,6 +390,9 @@ The names of the objects say with what they are deleted:
 | `<area>/runs/<run>/…` | The values of a run, files in answers, and large personal data of its events | When the personal data of the case is deleted, or with the record |
 | `<area>/runs/<run>/observations/…` | What was read, encrypted | As above, and at the latest after the `observationDays` of the area |
 | `<area>/records/<run>/…` | Large details of events that are not personal | With the record |
+| `<area>/since/<life>/<number>.json` | What people changed in the area, encrypted, for [after a restore](restore.md#what-else-is-older-now) | Never. They are small, and hold what the record of the area holds |
+| `<area>/since/kept/<name>.json` | By what somebody is known who [said no to agents](said-no.md), or about whom nothing may be remembered, encrypted | When that ends |
+| `installation/lives.json` | The restores of this installation, in their order | Never |
 | `installation/mark.json` | How far the database has counted ([restore.md](restore.md#what-the-runtime-does)) | Never. When it is gone, the actions of all areas wait |
 | `installation/waiting/<life>.json` | The same for a database that came back from a backup, until its first area is opened ([restore.md](restore.md#what-the-runtime-does)) | Never. They are small, one for each restore |
 

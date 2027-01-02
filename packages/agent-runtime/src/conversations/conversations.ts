@@ -21,7 +21,7 @@ import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import { tellOfRefused } from '../people/harm.ts'
 import { tellOfNotLetIn } from '../people/rules.ts'
 import { newCaseKey, wrapCaseKey } from '../record/case-keys.ts'
-import { addAreaEvent, CaseIsHeld, CaseIsOpen, cleanUp, deletePersonalData, readCaseKey } from '../record/index.ts'
+import { addAreaEvent, CaseIsHeld, CaseIsOpen, cleanUp, deletePersonalData, ITS_TIME_IS_OVER, readCaseKey } from '../record/index.ts'
 import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
@@ -880,6 +880,16 @@ export class Conversations {
     }, 'conversations.end')
   }
 
+  /** After a restore: this one was deleted since the copy was made. */
+  async removeAgain(areaId: string, id: string, reason: string): Promise<'done' | 'not_there' | 'held'> {
+    let mustStay = false
+    const row = await this.empty(areaId, id, { kind: 'system' }, reason, async (held, tx) => !(mustStay = await isCaseHeld(tx, held.caseId)))
+    if (mustStay) return 'held'
+    if (!row) return 'not_there'
+    await orLater(() => this.finish(areaId, row, reason))
+    return 'done'
+  }
+
   /**
    * Deletes what was said, at once and for everybody, and ends what is still open. What has happened stays in the record: that there was a
    * conversation, what it changed, and that it was deleted. False: there is no such one. One that has to stay for a legal case stays.
@@ -961,7 +971,7 @@ export class Conversations {
 
 const untilOf = ({ until, lastAt }: ConversationRow, recordDays: number | null): Date => (recordDays === null ? until : new Date(Math.min(until.getTime(), lastAt.getTime() + recordDays * DAY_MS)))
 
-const TIME_IS_OVER = 'The time is over for which the agent keeps a conversation after its last message.'
+const TIME_IS_OVER = ITS_TIME_IS_OVER.conversation
 
 const NO_SUCH_AGENT = refused('no_such_agent', 'There is no such agent with which you can talk here.')
 const NOT_LET_IN = refused('content_refused', 'The rules of this area do not let this message in. It holds something that must not be written here.')

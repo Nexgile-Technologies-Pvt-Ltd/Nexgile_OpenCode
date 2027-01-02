@@ -1210,6 +1210,33 @@ export async function endActionsOfWorkers(tx: AdminTx, at: Date): Promise<number
   ).length
 }
 
+/** The areas with an event that nobody has looked at. What a closed area has beside the database is deleted, and nothing comes after it. */
+export async function areasWithNewEvents(tx: AdminTx): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`
+    select a.id from areas a left join change_notes n on n.area_id = a.id where a.closed_at is null and a.event_count > coalesce(n.events, 0) order by a.id`).map(({ id }) => id)
+}
+
+/** A new life has begun on a copy. Each area reads what the one of the copy wrote after it, and writes its own notes from the first number on. */
+export async function readChangesAgain(tx: AdminTx, { life, recoveryId, at }: { life: string; recoveryId: string; at: Date }): Promise<void> {
+  const sql = sqlOf(tx)
+  await sql`
+    insert into changes_to_read (area_id, life, after, asked_at)
+    select a.id, ${life}, coalesce(n.notes, 0), ${at} from areas a left join change_notes n on n.area_id = a.id where a.closed_at is null on conflict do nothing`
+  await sql`update change_notes set notes = 0`
+  // what an operator has not seen to after the restore before this one is there for them still
+  await sql`
+    update changes_since c set recovery_id = ${recoveryId} from recoveries r
+    where r.area_id = c.area_id and r.id = c.recovery_id and r.opened_at = ${at}`
+}
+
+export async function areasWithChangesToRead(tx: AdminTx): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`select distinct area_id as id from changes_to_read where read_at is null order by area_id`).map(({ id }) => id)
+}
+
+export async function areasWithChangesToDo(tx: AdminTx): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`select distinct area_id as id from changes_since where state = 'to_do' order by area_id`).map(({ id }) => id)
+}
+
 /** The areas with something to do after a restore: the operators are not told yet, or runs wait for a question that is over (`isOver` of `listWaitingActions`). */
 export async function areasToTellOfRecovery(tx: AdminTx): Promise<string[]> {
   const rows = await sqlOf(tx)<{ area: string }>`
