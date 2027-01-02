@@ -115,7 +115,7 @@ test('nobody answers: the page and its buttons can be tried again; an answer tha
   await expect(notice).toHaveText(en('cloud.common.offline'))
   await expectNoSeriousViolations(page)
   await page.unroute('**/api/v1/oauth/requests/*')
-  await page.locator('[data-oauth-again]').click()
+  await page.getByRole('button', { name: en('web.shell.retry') }).click()
   await expect(allow).toBeVisible()
   await expect(notice).toHaveCount(0)
 
@@ -135,6 +135,7 @@ test('nobody answers: the page and its buttons can be tried again; an answer tha
   }, { times: 1 })
   await allow.click()
   await expect(notice).toHaveText(en('cloud.common.offline'))
+  consoleGuard.allow(/status of 404/)
   await allow.click()
   await expect(notice).toHaveText(en('web.oauth.consent.gone'))
   await expect(page.locator('[data-oauth-again]')).toHaveCount(0)

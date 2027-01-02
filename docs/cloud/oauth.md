@@ -195,6 +195,7 @@ opens no page that could answer it, and often runs on a server. So it signs in w
    with the address only stands in the field: nothing happens before the person goes on.
 3. The consent page asks, always, also when a live grant covers everything. It shows the code to compare, what the program calls itself
    (its `User-Agent`), when it began, and from which address, with a word on whether that is the place of this browser.
+   The same answer given again within the ten minutes, because the page heard nothing of the first one, is told how it ended and changes nothing.
 4. The program asks `POST /api/v1/oauth/token` every five seconds with `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`
    and `client_id`, and hears `authorization_pending`, `slow_down` (it asked too early, and from now on waits five seconds longer),
    `access_denied`, `expired_token`, or gets its tokens, once. A second use of the code ends the tokens that the first use gave.

@@ -117,6 +117,30 @@ describe('the whole way', () => {
     expect(denied).toHaveLength(1)
   })
 
+  test('the answer to a press got lost: the same press again hears how it ended, and only the same one, of the same person, for ten minutes', async () => {
+    const codes = await begun()
+    const id = await opened(olivia, codes.user_code)
+    const allowed = { redirectTo: '/oauth/device?done=allowed' }
+    const granted = async () => (await w.t.admin`select 1 from audit_events where action in ('oauth.grant_created', 'oauth.grant_extended') and actor_id = ${olivia.userId}`).length
+    const before = await granted()
+    expect((await decide(olivia, id, { allow: true })).body).toEqual(allowed)
+    expect(await decide(olivia, id, { allow: true })).toMatchObject({ status: 200, body: allowed })
+    expect((await decide(olivia, id, { allow: false })).status).toBe(404)
+    expect((await decide(grace, id, { allow: true })).status).toBe(404)
+    expect((await look(olivia, id)).status).toBe(404)
+    expect(await hears(codes.device_code)).toBe('tokens')
+    expect((await decide(olivia, id, { allow: true })).body).toEqual(allowed)
+    // nothing was done twice
+    expect(await granted()).toBe(before + 1)
+    later(601)
+    expect((await decide(olivia, id, { allow: true })).status).toBe(404)
+
+    const other = await opened(olivia, (await begun()).user_code)
+    const refused = { redirectTo: '/oauth/device?done=refused' }
+    expect((await decide(olivia, other, { allow: false })).body).toEqual(refused)
+    expect((await decide(olivia, other, { allow: false })).body).toEqual(refused)
+  })
+
   test('only to read: the tokens have no more than was allowed', async () => {
     const codes = await begun()
     await decide(olivia, await opened(olivia, codes.user_code), { allow: true, scopes: ['specs:read'] })

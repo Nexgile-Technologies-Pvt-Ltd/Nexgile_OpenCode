@@ -105,7 +105,7 @@ export default function ConsentPage(_props: ShellPageProps) {
         <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.oauth.consent.failedTitle')}</h1>
         <Notice>{t(key, values)}</Notice>
         {requestId && !isOverWith(state.problem) && (
-          <SecondaryButton className="self-start" onClick={() => { setState({ status: 'loading' }); setTurn((turn) => turn + 1) }} data-oauth-again="">{t('web.notifications.retry')}</SecondaryButton>
+          <SecondaryButton className="self-start" onClick={() => { setState({ status: 'loading' }); setTurn((turn) => turn + 1) }} data-oauth-again="">{t('web.shell.retry')}</SecondaryButton>
         )}
       </PageColumn>
     )
