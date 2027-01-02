@@ -29271,6 +29271,40 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** From when until when agents of the area may make a telephone ring, by the clock where the telephone is. What is ready at another hour waits until then. An administrator says it with the setting `nightRest` */
+  'night_rest.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      hours: string | null
+      freeDays: Array<"mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun" | "holidays">
+      emails: boolean
+      always: Array<string>
+      counts: Array<string>
+      numbers: number
+      timeZone: string
+      holidays: {
+        en: string
+        de: string
+        place: string
+      } | null
+      actions: Array<{
+        package: string
+        packageTitle: string
+        action: string
+        title: string
+        reaches: "phone" | "chat" | "maybe" | "email" | null
+        isAtAnyHour: boolean
+      }>
+      waiting: {
+        count: number
+        next: string | null
+      }
+    }
+  }
   /** The short tours of the Console that were offered to you in any area, and the step at which you left each one. */
   'my_tours.list': {
     params: {
@@ -32502,6 +32536,13 @@ export interface ApiRoutes {
         since: string
       }>
       mailSender: "not_proven" | "failed" | null
+      notNow: {
+        until: string
+        because: "early" | "late" | "day" | "holiday"
+        zone: string
+        zones: number
+        reaches: "phone" | "email"
+      } | null
       twoWays: Array<{
         path: Array<string>
         kind: "day" | "number" | "moment"
@@ -33278,6 +33319,13 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        notNow: {
+          until: string
+          because: "early" | "late" | "day" | "holiday"
+          zone: string
+          zones: number
+          reaches: "phone" | "email"
+        } | null
         twoWays: Array<{
           path: Array<string>
           kind: "day" | "number" | "moment"
@@ -33923,6 +33971,13 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        notNow: {
+          until: string
+          because: "early" | "late" | "day" | "holiday"
+          zone: string
+          zones: number
+          reaches: "phone" | "email"
+        } | null
         twoWays: Array<{
           path: Array<string>
           kind: "day" | "number" | "moment"
@@ -34566,6 +34621,13 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        notNow: {
+          until: string
+          because: "early" | "late" | "day" | "holiday"
+          zone: string
+          zones: number
+          reaches: "phone" | "email"
+        } | null
         twoWays: Array<{
           path: Array<string>
           kind: "day" | "number" | "moment"
@@ -39474,6 +39536,7 @@ conversations.agents 1chat-agents
 .change_sheet +6 -
 work.get 1work
 working_time.get 1working-time
+night_rest.get 1night-rest
 my_tours.list 1my-tours
 .keep =2{tour}
 broken_pages.tell +0/api/v1/broken-pages -

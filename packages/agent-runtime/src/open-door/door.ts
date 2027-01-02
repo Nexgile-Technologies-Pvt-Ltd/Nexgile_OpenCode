@@ -279,7 +279,9 @@ export class OpenDoor {
       signal,
     )
     // without an action worker nothing happened yet, and the yes of the person holds for the next question
-    if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access' && result.kind !== 'needs_worker') await this.parts.runs.close(run.scope)
+    // and so it does for a message that may go out in the morning only
+    const isForMorning = result.kind === 'refused' && result.until !== undefined
+    if (run.isOfOneCall && result.kind !== 'waiting' && result.kind !== 'needs_access' && result.kind !== 'needs_worker' && !isForMorning) await this.parts.runs.close(run.scope)
     return answerOf(result)
   }
 

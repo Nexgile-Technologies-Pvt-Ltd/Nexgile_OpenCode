@@ -3635,6 +3635,27 @@ exports[`every event has a sentence in every language en 1`] = `
     What the person saw: Two refunds for Ada Example, and no date."
 ,
   
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. The day has not begun yet in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is too late for today in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. Nothing goes out on this day in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is a public holiday in Tokyo.
+    (waiting)"
+,
+  
+"action.put_off: “Refund to the customer” is ready and goes out on 6 Dec 2026, 10:00. It is too late for today in New York.
+    (waiting)
+    Clocks where it may arrive: New York, Los Angeles"
+,
+  
 "approval.asked: “Refund to the customer” needed an approval, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
     (waiting)
     Request: Pay back 300 EUR to Ada Example
@@ -7955,6 +7976,27 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Nachgesehen in: the list of refunds
     Was die Person gesehen hat: Two refunds for Ada Example, and no date."
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo hat der Tag noch nicht begonnen.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo ist es dafür heute zu spät.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo geht an diesem Tag nichts hinaus.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In Tokyo ist ein Feiertag.
+    (waiting)"
+,
+  
+"action.put_off: „Refund to the customer“ ist fertig und geht am 6. Dez. 2026, 10:00 hinaus. In New York ist es dafür heute zu spät.
+    (waiting)
+    Uhren, wo es ankommen kann: New York, Los Angeles"
 ,
   
 "approval.asked: „Refund to the customer“ brauchte eine Freigabe, weil „When a refund is allowed“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.

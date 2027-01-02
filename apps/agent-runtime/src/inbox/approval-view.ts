@@ -8,7 +8,7 @@ import { ASK_REASONS, isUndoKey, type ApprovalRequest, type Json, type JsonObjec
 import { limitsLeft, type LimitLeft } from '@nexgile/agent-runtime/ledger'
 import { asPutOff, filesShown, isNamedIn, latestOf, stepDue, type MayDecide } from '@nexgile/agent-runtime/people'
 import {
-  getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listNotReached, listQuestionsAbout, listRuns, namesOfIds,
+  FINAL_RUN_STATES, getApproval, getConnection, getPersonInArea, getRunFacts, listApprovalsOfRequest, listDecisions, listNotReached, listQuestionsAbout, listRuns, namesOfIds,
   SENDER_DOUBTS,
   type ApprovalRow, type DecisionRow, type Kept, type PersonInArea, type QuestionRow,
 } from '@nexgile/agent-runtime/store'
@@ -32,6 +32,7 @@ import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
 import { Fields, fieldsOfRequest, inOrder, readable } from './fields.ts'
 import { FarAbove, farAboveView } from './far-above.ts'
+import { NotNow, notNowFor } from './not-now.ts'
 import { NotReached, notReachedView } from './not-reached.ts'
 import { nameOfOutside, OutsideRuleView, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
@@ -188,6 +189,8 @@ export const ApprovalView = z.object({
   farAbove: z.array(FarAbove),
   /** An email stands behind it, as it was when it was asked, and nothing proves that it comes from the address in it. `failed`: the check has shown that it does not. Null: nothing of the kind. */
   mailSender: z.enum(SENDER_DOUBTS).nullable(),
+  /** It would disturb somebody at this hour, so it goes out later also after a yes of now. While it is `given`: it waits for that. Null too when whoever reads this does not see the values. */
+  notNow: NotNow.nullable(),
   /** Its days and numbers that stand in a text where they can be read two ways. Empty too when whoever reads this does not see the values. */
   twoWays: z.array(TwoWays),
   /** Something else came for the case of the run since that began, such as a second letter about the same invoice. Whoever says yes has read it, and sends its number. Null: nothing came, or it is not open any more. */
@@ -258,6 +261,8 @@ interface Found {
   /** Everything that this request of the run asked for, the newest first. */
   all: ApprovalRow[]
   decisionsOf: Map<string, DecisionRow[]>
+  /** It has ended, and nothing of it goes out any more. */
+  isRunOver: boolean
   run: z.input<typeof RunOf>
   connections: RunConnections | null
   release: string
@@ -289,7 +294,7 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
     const questions = await listQuestionsAbout(tx, id)
     const ids = [...(row.handedOverBy === null ? [] : [row.handedOverBy]), ...questions.flatMap(({ toPeople }) => toPeople ?? [])]
     return {
-      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, runtime.files, row.runId), run: await runOf(tx, run, person), connections: run.connections, release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
+      row, person, all, decisionsOf, decisions: decisionsOf.get(id) ?? [], questions, files: await filesBehind(tx, runtime.files, row.runId), run: await runOf(tx, run, person), isRunOver: (FINAL_RUN_STATES as readonly string[]).includes(run.state), connections: run.connections, release: facts.release.digest, valuesDeleted: facts.valuesDeleted,
       names: (await namesOfIds(tx, { people: [...new Set(ids)] })).people,
       notReached: row.state === 'open' && row.goesAt === null ? notReachedView(await listNotReached(tx, id), personId) : [],
     }
@@ -345,7 +350,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), elsewhere: request?.elsewhere ? await elsewhereOf(runtime, area, request.elsewhere, isTheirs && !keepsSigns) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
-    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], oneOf: shows && request ? oneOfView(request, readSeen) : [], unfinished: shows && request ? unfinishedView(request) : [], unread: shows && request ? unreadView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
+    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, notNow: shows && request ? await notNowFor(runtime, area, row, request, pack, found.isRunOver) : null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], oneOf: shows && request ? oneOfView(request, readSeen) : [], unfinished: shows && request ? unfinishedView(request) : [], unread: shows && request ? unreadView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),

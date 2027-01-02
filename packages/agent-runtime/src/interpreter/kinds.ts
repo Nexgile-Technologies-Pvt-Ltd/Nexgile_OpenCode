@@ -13,7 +13,7 @@ import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
 import { markOf } from '../content-checks/opened.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { KINDS_FOR_WORK, type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal, type OpenedMark } from '../contracts/index.ts'
+import { KINDS_FOR_WORK, morningSignal, waitsUntilThen, type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, isBusy, longestBusyMs, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal, type OpenedMark } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
@@ -124,7 +124,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   let question: string | null = null
   for (let round = 0, times = 0, busy = 0, busyMs = 0; times <= MOST_APPROVALS; round++) {
     const pauseAfter = (code?: string): number => busyPauseMs(busy + 1, `${run.scope.runId}/${name.key}`, code)
-    const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true | string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
+    const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true | string } | { morning: string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       // somebody has answered: a system can take a minute, and nobody waits for a person meanwhile
       if (round > 0) await journal.stepWorks(run.scope, name)
@@ -132,7 +132,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }), ...pinnedReads(run.start),
         ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
-        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value) }),
+        ...(isAction && { waitsUntil: frame.deadline?.toISOString() ?? null, waitsForHour: frame.deadline?.toISOString() ?? null, ...(run.holdsAiText(step, frame, 'value', 'with') && { aiWords: true as const }), ...(byAi.length > 0 && { chosenByAi: byAi }), ...run.nowhereIn(tool.id, value), ...run.unreadIn(value) }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -150,6 +150,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
         case 'refused':
           // Somebody said no, and an operator lets the step go again: people are asked once more
           if (result.code === 'approval_refused' && approval && run.ctx.retries > approval.retries) return { anew: true }
+          // it would make a telephone ring at night. The run waits for the morning, and that is no failed attempt
+          if (result.until !== undefined && waitsUntilThen(result.until, request.waitsForHour)) {
+            await journal.stepWaits(run.scope, name)
+            return { morning: result.until }
+          }
           // A check could not be made, such as a database that is away: that is no answer about this action. And a stop that came between our
           // question and the gateway's is found when we ask again
           if (result.changed) {
@@ -183,6 +188,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       busy++
       busyMs += pauseMs
       await run.ctx.sleepUntil(earlier(frame.deadline, later(run.ctx.now(), pauseMs)))
+      continue
+    }
+    if ('morning' in begun.value) {
+      // it is before the end of the run. Whoever changes the rule meanwhile wakes it
+      await run.ctx.waitFor(morningSignal(name.key), { until: new Date(begun.value.morning) })
       continue
     }
     if ('worker' in begun.value) {

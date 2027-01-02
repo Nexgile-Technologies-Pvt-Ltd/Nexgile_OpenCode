@@ -797,6 +797,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getStep: { call: (tx, ids) => store.getStep(tx, ids.runId, { key: 'read', attempt: 1 }), answer: null },
   // run-search.ts
   searchRuns: { call: (tx, ids) => Promise.all([store.searchRuns(tx, { text: `case of ${ids.runId}` }), store.searchRuns(tx, { text: ids.runId }), store.searchRuns(tx, { text: 'receipt-of-sales' }), store.searchRuns(tx, { text: 'attempt' })]), answer: [[], [], [], []] },
+  listWaitsForMorning: { call: (tx) => store.listWaitsForMorning(tx), answer: [] },
+  listHeardSince: { call: (tx, ids) => store.listHeardSince(tx, ids.runId, new Date('2020-01-01')), answer: [] },
   listWaitsFor: { call: (tx, ids) => store.listWaitsFor(tx, [ids.runId]), answer: [] },
   getRunFacts: { call: (tx, ids) => store.getRunFacts(tx, ids.runId), answer: null },
   // people belong to the whole Runtime, access keys to their area
@@ -2656,6 +2658,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listLiveApprovals: { call: (tx, ids) => store.listLiveApprovals(tx, ids.runId), answer: [] },
   moveApproval: { call: (tx) => store.moveApproval(tx, 'approval', { ...WAITS, nextAt: new Date('2030-01-01'), at }), answer: undefined },
   putApprovalOff: { call: (tx) => store.putApprovalOff(tx, 'approval', { goesAt: new Date('2030-01-01'), at }), answer: undefined },
+  putGivenOff: { call: (tx) => store.putGivenOff(tx, 'approval', new Date('2030-01-01')), answer: undefined },
   putApprovalForward: { call: (tx) => store.putApprovalForward(tx, 'approval'), answer: undefined },
   endApproval: { call: (tx) => store.endApproval(tx, 'approval', { state: 'given', reason: null, at }), answer: undefined },
   excludeFromApproval: { call: (tx) => store.excludeFromApproval(tx, 'approval', PERSON), answer: undefined },

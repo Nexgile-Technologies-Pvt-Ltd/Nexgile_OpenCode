@@ -175,6 +175,9 @@
       "name": "new_parts"
     },
     {
+      "name": "night_rest"
+    },
+    {
       "name": "notices"
     },
     {
@@ -228572,6 +228575,284 @@
         "x-feature": "flows"
       }
     },
+    "/api/v1/areas/{area}/night-rest": {
+      "get": {
+        "tags": [
+          "night_rest"
+        ],
+        "operationId": "night_rest.get",
+        "summary": "From when until when agents of the area may make a telephone ring, by the clock where the telephone is. What is ready at another hour waits until then. An administrator says it with the setting `nightRest`",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has the part \"flows\" switched on; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "hours": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "freeDays": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "mon",
+                          "tue",
+                          "wed",
+                          "thu",
+                          "fri",
+                          "sat",
+                          "sun",
+                          "holidays"
+                        ]
+                      }
+                    },
+                    "emails": {
+                      "type": "boolean"
+                    },
+                    "always": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "counts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "numbers": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "holidays": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "en": {
+                          "type": "string"
+                        },
+                        "de": {
+                          "type": "string"
+                        },
+                        "place": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "en",
+                        "de",
+                        "place"
+                      ]
+                    },
+                    "actions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "package": {
+                            "type": "string"
+                          },
+                          "packageTitle": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "reaches": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "enum": [
+                              "phone",
+                              "chat",
+                              "maybe",
+                              "email",
+                              null
+                            ]
+                          },
+                          "isAtAnyHour": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "package",
+                          "packageTitle",
+                          "action",
+                          "title",
+                          "reaches",
+                          "isAtAnyHour"
+                        ]
+                      }
+                    },
+                    "waiting": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "next"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "hours",
+                    "freeDays",
+                    "emails",
+                    "always",
+                    "counts",
+                    "numbers",
+                    "timeZone",
+                    "holidays",
+                    "actions",
+                    "waiting"
+                  ]
+                },
+                "example": {
+                  "hours": "08:00-20:00",
+                  "freeDays": [
+                    "sun",
+                    "holidays"
+                  ],
+                  "emails": false,
+                  "always": [
+                    "sign-in-codes"
+                  ],
+                  "counts": [],
+                  "numbers": 1,
+                  "timeZone": "Europe/Berlin",
+                  "holidays": {
+                    "place": "de-be",
+                    "en": "Germany, Berlin",
+                    "de": "Deutschland, Berlin"
+                  },
+                  "actions": [
+                    {
+                      "package": "dunning",
+                      "packageTitle": "Reminders",
+                      "action": "send-text",
+                      "title": "Send a text message",
+                      "reaches": "phone",
+                      "isAtAnyHour": false
+                    }
+                  ],
+                  "waiting": {
+                    "count": 3,
+                    "next": "2027-01-04T07:00:00.000Z"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "flows"
+      }
+    },
     "/api/v1/areas/{area}/my-tours": {
       "get": {
         "tags": [
@@ -253037,6 +253318,48 @@
                         null
                       ]
                     },
+                    "notNow": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "until": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "because": {
+                          "type": "string",
+                          "enum": [
+                            "early",
+                            "late",
+                            "day",
+                            "holiday"
+                          ]
+                        },
+                        "zone": {
+                          "type": "string"
+                        },
+                        "zones": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "reaches": {
+                          "type": "string",
+                          "enum": [
+                            "phone",
+                            "email"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "until",
+                        "because",
+                        "zone",
+                        "zones",
+                        "reaches"
+                      ]
+                    },
                     "twoWays": {
                       "type": "array",
                       "items": {
@@ -254781,6 +255104,7 @@
                     "handedOverBy",
                     "farAbove",
                     "mailSender",
+                    "notNow",
                     "twoWays",
                     "cameAgain",
                     "oneOf",
@@ -257967,6 +258291,48 @@
                             null
                           ]
                         },
+                        "notNow": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "because": {
+                              "type": "string",
+                              "enum": [
+                                "early",
+                                "late",
+                                "day",
+                                "holiday"
+                              ]
+                            },
+                            "zone": {
+                              "type": "string"
+                            },
+                            "zones": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "reaches": {
+                              "type": "string",
+                              "enum": [
+                                "phone",
+                                "email"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "until",
+                            "because",
+                            "zone",
+                            "zones",
+                            "reaches"
+                          ]
+                        },
                         "twoWays": {
                           "type": "array",
                           "items": {
@@ -259711,6 +260077,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "notNow",
                         "twoWays",
                         "cameAgain",
                         "oneOf",
@@ -261910,6 +262277,48 @@
                             null
                           ]
                         },
+                        "notNow": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "because": {
+                              "type": "string",
+                              "enum": [
+                                "early",
+                                "late",
+                                "day",
+                                "holiday"
+                              ]
+                            },
+                            "zone": {
+                              "type": "string"
+                            },
+                            "zones": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "reaches": {
+                              "type": "string",
+                              "enum": [
+                                "phone",
+                                "email"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "until",
+                            "because",
+                            "zone",
+                            "zones",
+                            "reaches"
+                          ]
+                        },
                         "twoWays": {
                           "type": "array",
                           "items": {
@@ -263654,6 +264063,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "notNow",
                         "twoWays",
                         "cameAgain",
                         "oneOf",
@@ -265834,6 +266244,48 @@
                             null
                           ]
                         },
+                        "notNow": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "until": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "because": {
+                              "type": "string",
+                              "enum": [
+                                "early",
+                                "late",
+                                "day",
+                                "holiday"
+                              ]
+                            },
+                            "zone": {
+                              "type": "string"
+                            },
+                            "zones": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "reaches": {
+                              "type": "string",
+                              "enum": [
+                                "phone",
+                                "email"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "until",
+                            "because",
+                            "zone",
+                            "zones",
+                            "reaches"
+                          ]
+                        },
                         "twoWays": {
                           "type": "array",
                           "items": {
@@ -267578,6 +268030,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "notNow",
                         "twoWays",
                         "cameAgain",
                         "oneOf",

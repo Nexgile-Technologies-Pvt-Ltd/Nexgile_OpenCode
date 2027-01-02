@@ -25,6 +25,7 @@ export const SETTINGS_OF_PAGES = {
   models: 'many',
   observationDays: 'one',
   outsidePlaces: 'many',
+  nightRest: 'one',
   pageOwners: 'one',
   pageReading: 'one',
   pageServices: 'many',

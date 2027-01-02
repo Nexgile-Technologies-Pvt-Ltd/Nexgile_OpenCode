@@ -81,6 +81,7 @@ describe('the events of a run', () => {
       case 'action.failed':
       case 'action.unknown':
       case 'action.looked_for':
+      case 'action.put_off':
       case 'approval.asked':
       case 'approval.said':
       case 'approval.decided':
@@ -174,7 +175,7 @@ describe('the events of a run', () => {
   })
 
   test('each has a version', () => {
-    expect(Object.keys(RUN_EVENTS)).toHaveLength(97)
+    expect(Object.keys(RUN_EVENTS)).toHaveLength(98)
     for (const versions of Object.values(RUN_EVENTS)) expect(versions.at(-1)).toBe(versions.length as 1)
   })
 })

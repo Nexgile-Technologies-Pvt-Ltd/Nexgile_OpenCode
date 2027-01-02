@@ -409,6 +409,8 @@ areas:
 
 The page of an approval and of a question says "Only working days count" beside the time until which somebody can answer.
 
+This is about your own people. From when until when agents may write to the telephones of others is [another rule](night-rest.md).
+
 ### When somebody is away
 
 Whoever goes on holiday opens the [inbox](console.md#inbox), presses **I am away…** and chooses the last day. For somebody who is ill and cannot say it, an administrator does it on the page [People and keys](console.md#people-and-keys), for their area. Nobody is asked why.
@@ -457,6 +459,7 @@ Where the page shows [what would come of it](#what-would-come-of-it), such as a 
 - **It can be stopped until then.** Everybody who may decide the approval can still say no, with a reason. Whoever has said yes can also name another time, or send it at once. After its time neither is possible.
 - **It is looked at once more at its time.** The system is asked again what would come of it. When that is something else by now, such as another name of the account or another picture, the yes does not fit any more, and people are asked anew with what is different. When what it is about is gone, the step fails and nothing is written.
 - **Whoever said yes must be allowed to decide at that time too.** When they have lost the role or their account is closed, somebody is asked anew.
+- **Not at night.** When the area lets [nothing go out at that hour](night-rest.md), it goes out in the morning after it, and the yes holds until then.
 - **An hour late is too late.** When no program ran at its time, or a stop held everything back, it still goes out within one hour. After that somebody is asked anew: a greeting for the morning is wrong in the evening.
 - **The latest time** is the end of the step or of the workflow, the time until which the system takes it (Instagram takes an answer for 24 hours), or 90 days, whichever comes first (`latest`). A yes is for now alone where the action has nothing to show, where something is taken back, in a test, and where another program than a run waits for the answer, such as one that calls over MCP.
 - **Where two people are needed**, each names a time or none, and it goes out at the later one.

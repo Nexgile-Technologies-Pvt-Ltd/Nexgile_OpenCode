@@ -13,7 +13,7 @@ import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Js
 import { limitsLeft } from '../ledger/index.ts'
 import {
   addApproval, addDecision, addQuestion, farAbove, getApproval, getArea, getOutside, getQuestion, giveApprovalBack, holdLiveInbox, holdQuestionsAbout, isOfStoppedWorker, listDecisions, listFilesBehind, listQuestionsAbout,
-  lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, outsidePerson, packageBehind, senderDoubtOf, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  lockApprovalsLike, lockInboxOfRun, noteNothingDone, outsideIdOf, putApprovalForward, putApprovalOff, putGivenOff, outsidePerson, packageBehind, senderDoubtOf, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn, untilWords } from '../stops/index.ts'
 import type { AnswerClock, AnswerTimes } from '../work-time/index.ts'
@@ -373,6 +373,14 @@ export class PostgresApprovals implements Approvals {
       // Nothing is done any more in a run that is over, except that a person takes an action back
       if (!isOver || isUndoKey(requestKey)) await giveApprovalBack(tx, { id: approvalId, runId, requestKey })
     }, 'approvals.give_back')
+  }
+
+  /** A yes for a time in the night, when nothing may go out there: it holds for the morning. What they said stays with their decision. */
+  async restsUntil({ areaId, approvalId, runId, requestKey, until }: { areaId: string; approvalId: string; runId: string; requestKey: string; until: Date }): Promise<void> {
+    await this.deps.store.inArea(areaId, async tx => {
+      const row = await getApproval(tx, approvalId, 'wait')
+      if (row?.state === 'given' && row.runId === runId && row.requestKey === requestKey && row.goesAt !== null && row.goesAt < until) await putGivenOff(tx, approvalId, until)
+    }, 'approvals.rests')
   }
 
   /**

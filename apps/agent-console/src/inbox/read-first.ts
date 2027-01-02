@@ -1,14 +1,14 @@
 /**
- * Nobody says yes to what does not stand there yet: that it is far above the ones before, that it looks like something that was done already, that somebody has answered the customer already, that something else came for its case, that nothing proves who sent the email behind it, that a day in it can be another one, that nobody has finished it or that the agent has read an address of it nowhere, the text that others will read and the lines that change come a moment after the rest of a question, on a slow line several
+ * Nobody says yes to what does not stand there yet: that it is far above the ones before, that it looks like something that was done already, that somebody has answered the customer already, that something else came for its case, that nothing proves who sent the email behind it, that it waits for the morning, that a day in it can be another one, that nobody has finished it or that the agent has read an address of it nowhere, the text that others will read and the lines that change come a moment after the rest of a question, on a slow line several
  * seconds. The buttons come after them, so they do not move away under a finger either. Where the Runtime cannot give the lines now, the page says so in their place and asks again.
  */
 import { useRef, useState } from 'react'
 import type { Approval } from './words.ts'
 
-type StandsOut = Pick<Approval, 'farAbove' | 'mailSender' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain'>
+type StandsOut = Pick<Approval, 'farAbove' | 'mailSender' | 'notNow' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'unread' | 'answered' | 'isAnswer' | 'state' | 'cameAgain'>
 /** There is a notice at the top of it, or there can be one in a moment. */
-export const standsOut = ({ farAbove, mailSender, readsAlike, twoWays, oneOf, unfinished, unread, answered, isAnswer, state, cameAgain }: StandsOut): boolean =>
-  farAbove.length > 0 || mailSender !== null || readsAlike !== null || twoWays.length > 0 || oneOf.length > 0 || unfinished.length > 0 || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
+export const standsOut = ({ farAbove, mailSender, notNow, readsAlike, twoWays, oneOf, unfinished, unread, answered, isAnswer, state, cameAgain }: StandsOut): boolean =>
+  farAbove.length > 0 || mailSender !== null || notNow !== null || readsAlike !== null || twoWays.length > 0 || oneOf.length > 0 || unfinished.length > 0 || unread.length > 0 || answered.length > 0 || cameAgain !== null || (isAnswer && state === 'open')
 
 export function useReadFirst(view: (StandsOut & Pick<Approval, 'shows' | 'push' | 'values'>) | null | undefined) {
   const [read, setRead] = useState({ far: false, text: false, change: false })

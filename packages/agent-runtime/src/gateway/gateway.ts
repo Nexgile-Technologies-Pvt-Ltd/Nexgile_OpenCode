@@ -37,7 +37,7 @@ import { addressesAt } from '@nexgile/agent-spec/mail-addresses'
 import { asksPerson } from '@nexgile/agent-spec/unfinished'
 import { isAcross } from '@nexgile/data-across/numbers'
 import {
-  isWaitedFor, KINDS_FOR_WORK,
+  isWaitedFor, KINDS_FOR_WORK, waitsUntilThen,
   ASKS_BACK, type AskedAsHelper, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type AnsweredMeanwhile, type AskedObservation, type SeenThrough, type Approval, type ApprovalRequest, type AskReason, callersOf, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, IN_USE, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type PartUse, type PlaceUse, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type ShownBefore, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
@@ -89,8 +89,9 @@ import { type CheckWay, doorsOfCheck } from './of-check.ts'
 import { type DocumentsWay, type NoWay, type OpenWay, wayToRecords } from './of-documents.ts'
 import { gateOfProof, type ProofGate, type ProofWay } from './of-proof.ts'
 import { inputPutBack } from './put-back.ts'
+import { type ActionNames, heldWords } from '../night-rest/index.ts'
 import { checkedFile, contentEvent, foundIn, heldInFiles } from './in-files.ts'
-import { AccessMissing, Paused, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
+import { AccessMissing, NotAtThisHour, Paused, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
 import { addressesRefused } from './recipients.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
@@ -109,6 +110,9 @@ const NAMED_CHANGES = 20
 const PAGES_AT_ONCE = 5
 const CHECK_FAILED = 'A check could not be made, so nothing was done now. Try it again later.'
 /** While something is stopped or away, the run waits and comes again; and with another input it is not what the people said yes to. */
+/** By what an action is known as one that makes a telephone ring. */
+export const namesOf = ({ id, title, connection: { name, app }, operation }: PreparedAction): ActionNames => ({ id, title, connection: name, app, operation })
+
 const SAYS_NOTHING_ABOUT_A_YES: ReadonlySet<string> = new Set(['stopped', 'unavailable', 'approval_refused'])
 /** An approval that a check of the content asks for, when the package names nobody for the action. */
 const CONTENT_APPROVAL = { deadlineMs: 24 * 3_600_000, endMs: 48 * 3_600_000 }
@@ -802,6 +806,7 @@ export class Gateway implements ActionGateway {
       if (shows && 'kind' in shows) return shows
       const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, unread, several, takenBack, alike, answered, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
+      await this.hour(p, tool, input, approval?.approvalId ?? null)
       if (shows) p.agreed = shows.output
       const seen = await this.data(p, tool, input.value, documents) // 9
       p.signal?.throwIfAborted()
@@ -1289,6 +1294,22 @@ export class Gateway implements ActionGateway {
       throw new Refused(unread.length > 0 ? 'address_not_read' : 'strangers', addressesRefused(unread, strangers.length > 0, strangers.filter((address) => open.has(address))))
     }
     return strangers.length > 0 ? reasons : reasons.filter((reason) => reason !== 'strangers')
+  }
+
+  /**
+   * A telephone that would ring at night. Everybody has said yes by now, so what is asked here is asked at the last moment. Whoever talks with an agent for
+   * visitors sits there and waits for the text message, and what a person does themselves they decide themselves.
+   */
+  private async hour(p: Passage, tool: PreparedAction, { value }: CheckedInput, approvalId: string | null): Promise<void> {
+    const { nightRest, clock, approvals } = this.parts
+    const { scope, agentId, requestKey } = p.request
+    if (!nightRest || p.undoes !== null || p.run.isTry || p.by.kind === 'person' || (agentId !== null && p.release.forVisitors(agentId) !== null)) return
+    const now = clock.now()
+    const held = await nightRest.look(scope.areaId, scope, { package: p.release.name, action: namesOf(tool), input: value }, now)
+    if (!held) return
+    // a yes for a time at which nothing may go out there holds until something may
+    if (approvalId !== null) await approvals.restsUntil?.({ areaId: scope.areaId, approvalId, runId: scope.runId, requestKey, until: held.until })
+    throw new NotAtThisHour(heldWords(held, now), held)
   }
 
   /** To whom this goes, where a rule counts what one person gets from all agents. What a person takes back is not counted. */
@@ -2111,14 +2132,22 @@ export class Gateway implements ActionGateway {
 
   private async refuse(asked: Asked, refused: Refused): Promise<ActionResult & { kind: 'refused' }> {
     const { request } = asked
+    const waits = refused instanceof NotAtThisHour && waitsUntilThen(refused.held.until.toISOString(), request.waitsForHour)
     try {
       await this.noteAsked(asked)
-      if (!(refused instanceof Paused && isWaitedFor(refused.pause, request.waitsForPause))) await this.parts.record.append({ scope: request.scope, eventKey: `${request.requestKey}/refused/${refused.code}`, actor: asked.by, event: { type: 'action.refused', v: 2, requestKey: request.requestKey, problem: recordedProblem(refused.problem), allowedBy: [] } })
+      if (waits) await this.notePutOff(asked, refused.held)
+      else if (!(refused instanceof Paused && isWaitedFor(refused.pause, request.waitsForPause))) await this.parts.record.append({ scope: request.scope, eventKey: `${request.requestKey}/refused/${refused.code}`, actor: asked.by, event: { type: 'action.refused', v: 2, requestKey: request.requestKey, problem: recordedProblem(refused.problem), allowedBy: [] } })
     } catch (failed) {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
-    if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.toApprovers ?? refused.message)
-    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }), ...(refused instanceof Paused && { pause: refused.pause }), ...(refused.quotesPerson && { said: { by: 'person' as const, words: refused.message } }) }
+    if (request.approvalId !== undefined && !waits && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.toApprovers ?? refused.message)
+    return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }), ...(refused instanceof SystemSilent && { isSilent: true as const }), ...(refused instanceof Paused && { pause: refused.pause }), ...(refused instanceof NotAtThisHour && { until: refused.held.until.toISOString() }), ...(refused.quotesPerson && { said: { by: 'person' as const, words: refused.message } }) }
+  }
+
+  /** That it waits, and until when. Whoever asks the same again before that time writes nothing anew. */
+  private async notePutOff({ request: { scope, requestKey }, by }: Asked, { until, because, zone, zones }: NotAtThisHour['held']): Promise<void> {
+    const at = until.toISOString()
+    await this.parts.record.append({ scope, eventKey: `${requestKey}/put_off/${at}`, actor: by, event: { type: 'action.put_off', v: 1, requestKey, until: at, because, clock: zone, clocks: zones } })
   }
 
   private async tellApprovers({ scope: { areaId, runId }, requestKey, tool }: ActionRequest, approvalId: string, reason: string, byAnother = false): Promise<void> {

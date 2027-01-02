@@ -159,6 +159,7 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
       ...(now?.answered?.length ? [say('answered_since')] : []),
       ...(view.isAnswer && now !== null && now.kind !== 'cannot_tell' && now.answered === null ? [say('answered_unknown')] : []),
       ...(view.mailSender === null ? [] : [say(`mail_${view.mailSender}`)]),
+      ...(view.notNow === null ? [] : [say(`not_now_${view.notNow.because}`, { place: written(view.notNow.zone.split('/').at(-1)!.replaceAll('_', ' ')), at: writer.moment(view.notNow.until) })]),
       ...view.farAbove.map(({ what, before, highest, half, since }) => {
         const size = (value: string): string => (what === 'amount' ? writer.money({ value, currency: view.amount?.currency ?? '' }) : what === 'currency' ? written(value) : writer.number(value))
         return say(`far_${what}`, { count: writer.number(String(before)), highest: size(highest), half: size(half ?? ''), since: writer.dayOf(since) })

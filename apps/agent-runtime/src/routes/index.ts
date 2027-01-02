@@ -131,6 +131,7 @@ import { usageRoutes } from './usage.ts'
 import { usePlannedRoutes } from './use-planned.ts'
 import { useReportRoutes } from './use-report.ts'
 import { workRoutes } from './work.ts'
+import { nightRestRoutes } from './night-rest.ts'
 import { workingTimeRoutes } from './working-time.ts'
 import { workerRoutes } from './worker.ts'
 import { visitorRoutes } from './visitors.ts'
@@ -239,6 +240,7 @@ export const ROUTES: readonly Route[] = [
   ...sheetRoutes,
   ...workRoutes,
   ...workingTimeRoutes,
+  ...nightRestRoutes,
   ...toursRoutes,
   ...brokenPageRoutes,
   ...runRoutes,

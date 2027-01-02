@@ -61,7 +61,7 @@ export const Run = z.object({
    * sign-in is refused, its name, and when the settings do not have it, the kind that it has to have; of a `file` whose pages are read for
    * the run, its name, null for whoever may not see the values of a case, and in `pages` how many are read of how many; of a `stop`, the id of what
    * it covers, null for the area and the whole Runtime, and in `key` what that is, such as `connection`; of a `time`, in `key` the code after which a call is made again then, such as `in_use`
-   * or `too_many_calls`, and null where the package names the time. A `model` has neither: its vendor takes only so many
+   * or `too_many_calls`, `not_at_this_hour` for what is ready and would make a telephone ring now (docs/agents/night-rest.md), and null where the package names the time. A `model` has neither: its vendor takes only so many
    * questions in a minute, and the run waits for its turn. The key of an event is null for whoever may
    * not see the values of a case, and when the area hides it. Whoever may has to know it, as they have to know what an action was called with.
    * `until`: when nobody is asked or waited for any longer, of a `time` when the step goes on by itself, and of a `stop` when it ends by itself. Of many steps that wait at the same

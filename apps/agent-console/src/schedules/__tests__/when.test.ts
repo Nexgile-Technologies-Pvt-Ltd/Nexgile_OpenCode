@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/all.ts'
 import { dayName } from '../days.ts'
-import { cityOf, linesOf, USUAL_WHEN, type When, whenOf, whenWords } from '../when.ts'
+import { linesOf, USUAL_WHEN, type When, whenOf, whenWords } from '../when.ts'
+import { cityOf } from '../../ui/time.ts'
 
 const [en, de] = [textsOf('en'), textsOf('de')]
 const when = (part: Partial<When>): When => ({ ...USUAL_WHEN, ...part })

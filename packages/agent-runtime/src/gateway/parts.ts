@@ -20,6 +20,7 @@ import type { SaidNoLook } from '../said-no/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
+import type { NightRests } from '../night-rest/index.ts'
 import type { Recipients } from './recipients.ts'
 import type { SeveralRecords } from './several.ts'
 import type { TakenFromTexts } from './taken.ts'
@@ -313,6 +314,8 @@ export interface GatewayParts {
     notDone?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string; byAnother?: boolean }): Promise<void>
     /** The call of this request was held back after `use`, and nothing has left. Left out: the yes is gone, also for another step that waits for it. */
     giveBack?(what: { areaId: string; approvalId: string; runId: string; requestKey: string }): Promise<void>
+    /** People had said yes for a time, and then the action waits for the morning: their yes is for `until` now. Left out: they are asked again. */
+    restsUntil?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; until: Date }): Promise<void>
   }
   /** Which agent may change an object in a case. */
   rights: Pick<WriteRights, 'take'>
@@ -375,6 +378,8 @@ export interface GatewayParts {
   taken?: Pick<TakenFromTexts, 'look'>
   /** Without it, a text that nobody has finished goes out as it is. */
   unfinished?: Pick<UnfinishedTexts, 'look'>
+  /** Without it, an action goes out at any hour, also one that makes a telephone ring. */
+  nightRest?: Pick<NightRests, 'look'>
   /** Without it, nobody hears that an agent shows people who do not know each other the addresses of one another. */
   recipients?: Pick<Recipients, 'strangers'>
   /** Without it, nobody hears that a record was taken out of several that fit just as well. */

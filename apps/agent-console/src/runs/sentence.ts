@@ -14,6 +14,7 @@ import { isQuestionId, nameOfQuestion } from '@nexgile/agent-spec/content'
 import { titleOfApprovalIn } from '@nexgile/agent-spec/own-questions/titles'
 import { answerInWords, titleOfQuestion } from '../inbox/own-title.ts'
 import { dollarsIn } from '../ui/dollars.ts'
+import { cityOf } from '../ui/time.ts'
 import { languageName } from '../ui/language-name.ts'
 import { sizeOf } from '../ui/size.ts'
 import { replacedText } from './replaced.ts'
@@ -540,6 +541,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       if (read && event.problem.code === 'still_at_work') return say('waiting', sentence('runs.story.readStillAtWork', values), ...more)
       if (!read && actor.kind === 'person' && isSeen(event.requestKey)) return say('bad', sentence('runs.story.actionFailedSeen', { who: words.person(actor.id), tool: values.tool }), ...more, fact('runs.fact.seen', event.saw))
       return say('bad', sentence(read ? 'runs.story.readFailed' : 'runs.story.actionFailed', values), ...more, fact('runs.fact.seen', event.saw))
+    }
+    case 'action.put_off': {
+      const why = words.t(`runs.story.actionPutOff.${event.because}`, { place: cityOf(event.clock) })
+      return say('waiting', sentence('runs.story.actionPutOff', { tool: toolOf(event.requestKey), until: words.times.moment(event.until), why }), event.clocks.length > 1 ? fact('runs.fact.clocks', event.clocks.map(cityOf).join(', ')) : null)
     }
     case 'action.looked_for':
       return say('plain', sentence('runs.story.actionLookedFor', { who: words.person(event.person), tool: toolOf(event.requestKey) }), fact('runs.fact.lookedAt', event.where), fact('runs.fact.seen', event.words))

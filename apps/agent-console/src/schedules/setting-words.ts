@@ -3,7 +3,8 @@ import { saidWords } from '../choices/later.ts'
 import type { Texts } from '../i18n/index.ts'
 import { visible } from '../ui/outside.ts'
 import { isTryAgain, triesWords } from './tries.ts'
-import { cityOf, leaveOutWords, whenWords } from './when.ts'
+import { leaveOutWords, whenWords } from './when.ts'
+import { cityOf } from '../ui/time.ts'
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every((one) => typeof one === 'string')
 

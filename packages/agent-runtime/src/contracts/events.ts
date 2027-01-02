@@ -101,6 +101,7 @@ export type RunEvent =
   | ActionFailed
   | ActionUnknown
   | ActionLookedFor
+  | ActionPutOff
   | ApprovalAsked
   | ApprovalSaid
   | ApprovalDecided
@@ -1478,6 +1479,20 @@ interface ActionUnknown2 extends Omit<ActionUnknown1, 'v' | 'problem'> {
 
 type ActionUnknown = ActionUnknown1 | ActionUnknown2
 
+/** It may go out, and would make a telephone ring at night. The run waits, and asks again at that time. The same again writes nothing when it is for the same time. */
+interface ActionPutOff {
+  type: 'action.put_off'
+  v: 1
+  requestKey: string
+  until: Time
+  /** Too early or too late in the day, a day of the week that is free, or a public holiday. */
+  because: 'early' | 'late' | 'day' | 'holiday'
+  /** The time zone by whose clock it is the wrong time. */
+  clock: string
+  /** All of them by which `until` is a right one. */
+  clocks: string[]
+}
+
 /** A person looked what became of an attempt that nobody knows about, and could not tell. Nothing changes: the next person reads it. */
 interface ActionLookedFor {
   type: 'action.looked_for'
@@ -2209,6 +2224,7 @@ export const RUN_EVENTS = {
   'action.failed': [1, 2],
   'action.unknown': [1, 2],
   'action.looked_for': [1],
+  'action.put_off': [1],
   'approval.asked': [1, 2, 3, 4],
   'approval.said': [1, 2, 3],
   'approval.decided': [1, 2],

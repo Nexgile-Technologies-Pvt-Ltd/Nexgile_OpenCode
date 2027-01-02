@@ -1279,6 +1279,7 @@ message Approval {
   repeated Unread unread = 74;
   Elsewhere elsewhere = 75;
   repeated OneOf one_of = 76;
+  NotNow not_now = 77;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1519,6 +1520,16 @@ message Approval {
     string highest = 3;
     optional string half = 4;
     string since = 5;
+  }
+
+  message NotNow {
+    string until = 1;
+    // One of: early, late, day, holiday.
+    string because = 2;
+    string zone = 3;
+    int64 zones = 4;
+    // One of: phone, email.
+    string reaches = 5;
   }
 
   message TwoWay {

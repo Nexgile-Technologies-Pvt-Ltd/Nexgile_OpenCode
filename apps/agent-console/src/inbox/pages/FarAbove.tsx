@@ -1,7 +1,7 @@
 /**
  * What of a request somebody does not see by themselves: what else came for its case since the run began, that the same was done for a number that reads like
  * this one, that a colleague has answered the customer already, that nothing proves who has sent the email behind it, which day or number of it can be read in
- * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, what in its text nobody has finished, which address of it the agent has
+ * two ways in the text that it comes from, which time goes by another clock there, which record of it is one of several that fit, that it waits for the morning because it would wake somebody now, what in its text nobody has finished, which address of it the agent has
  * read nowhere, and what of it is far above the ones before it that got their yes.
  */
 import { decimalIn, moneyIn, nameOf, wayOf } from '@nexgile/agent-spec/values'
@@ -12,19 +12,19 @@ import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { asWrittenIn, fullDayIn, longDayIn, weekdayIn } from '../../ui/time.ts'
+import { asWrittenIn, cityOf, fullDayIn, longDayIn, weekdayIn } from '../../ui/time.ts'
 import type { Approval } from '../words.ts'
 import { OneOfSeveral } from './OneOfSeveral.tsx'
 import { AnsweredAlready, type AnsweredAlreadyProps } from './AnsweredAlready.tsx'
 
 export interface FarAboveProps {
   area: string
-  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
+  view: Pick<Approval, 'farAbove' | 'amount' | 'inputFields' | 'mailSender' | 'notNow' | 'state' | 'readsAlike' | 'twoWays' | 'oneOf' | 'unfinished' | 'agent' | 'cameAgain' | 'run' | 'unread'> & AnsweredAlreadyProps['view']
   times: Times
 }
 
 export function FarAbove({ area, view, times }: FarAboveProps) {
-  const { farAbove, amount, inputFields, mailSender, readsAlike, twoWays, oneOf, unfinished, agent, cameAgain, run, unread } = view
+  const { farAbove, amount, inputFields, mailSender, notNow, readsAlike, twoWays, oneOf, unfinished, agent, cameAgain, run, unread } = view
   const { t, language } = useTexts()
   const list = (words: readonly string[]): string => new Intl.ListFormat(language).format(words)
   const currency = amount?.currency ?? ''
@@ -44,6 +44,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
       {cameAgain !== null && <CameNotice area={area} came={cameAgain} isForYes mayOpen={run.mayOpen} times={times} />}
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
       {(view.isAnswer || view.answered.length > 0) && <AnsweredAlready area={area} view={view} times={times} />}
+      {notNow !== null && <AtNight {...notNow} isGiven={view.state === 'given'} times={times} />}
       {mailSender !== null && (
         <Notice title={t(`inbox.far.mail.${mailSender}`)}>
           <p>{t(`inbox.far.mail.${mailSender}.more`)}</p>
@@ -108,4 +109,20 @@ function InTwoWays({ kind, written, took, other, writtenOn, timeZone }: Approval
   if (kind === 'day') return t('inbox.far.two.day', { written: visible(written), took: longDayIn(language, took), other: longDayIn(language, other) })
   const isWhole = !took.includes('.')
   return t(isWhole ? 'inbox.far.two.whole' : 'inbox.far.two.part', { written: visible(written), whole: isWhole ? took : other, part: decimalIn(language, isWhole ? other : took) })
+}
+
+/** It is ready, and the telephone over there would ring at night. */
+function AtNight({ until, because, zone, zones, isGiven, times }: NonNullable<Approval['notNow']> & { isGiven: boolean; times: Times }) {
+  const { t, language } = useTexts()
+  const place = cityOf(zone)
+  const there = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { timeZone: zone, weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(until))
+  return (
+    <Notice title={t('inbox.far.notNow', { at: times.moment(until) })}>
+      <p className="break-words">
+        {t(`inbox.far.notNow.${because}`, { place })} {t(isGiven ? 'inbox.far.notNow.given' : 'inbox.far.notNow.open')}
+        {zone !== times.timeZone && ` ${t('inbox.far.notNow.there', { time: there })}`}
+        {zones > 1 && ` ${t('inbox.far.notNow.clocks', { count: zones })}`}
+      </p>
+    </Notice>
+  )
 }

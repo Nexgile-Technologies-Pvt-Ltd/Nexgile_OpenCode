@@ -3,11 +3,12 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { ProcessBoxes } from '../../box/testing/index.ts'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { asksFirstOf, seeEachOther } from '@nexgile/agent-connectors/calls'
-import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type CameAlong, type Json, type JsonObject, KINDS_FOR_WORK, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import { StoredCameAlong } from '../../files/index.ts'
 import { attemptEvents, Gateway, Recipients, SaidAmounts, SeveralRecords, StoredFacts, TakenFromTexts, UnfinishedTexts, type WrittenInArea } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
+import { NightRests, NO_NIGHT_REST, type NightRest } from '../../night-rest/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
 import { createPolicyDecider } from '../../policy/index.ts'
@@ -43,6 +44,8 @@ export class CalculatingWorld {
   readonly changed: JsonObject[] = []
   /** How people write to this area. */
   written: WrittenInArea = {}
+  /** When its agents may make a telephone ring. It is in Berlin. */
+  night: NightRest = NO_NIGHT_REST
   readonly papers: Array<{ name: string; type: string; begin: string }> = []
 
   private constructor(readonly w: RunsWorld) {
@@ -79,6 +82,7 @@ export class CalculatingWorld {
     this.ticket = {}
     this.changed.length = 0
     this.written = {}
+    this.night = NO_NIGHT_REST
     this.connect()
   }
 
@@ -92,7 +96,8 @@ export class CalculatingWorld {
     this.w.outside.gateway = new Gateway({
       packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
-      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), recipients: new Recipients({ store, said: saidAmounts }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
+      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store),
+      nightRest: new NightRests({ store, of: () => ({ said: this.night, timeZone: 'Europe/Berlin' }), reveal: async ({ areaId, caseId }, value) => (await content.reveal({ areaId, caseId, value, kinds: KINDS_FOR_WORK })).value }), recipients: new Recipients({ store, said: saidAmounts }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })
   }

@@ -831,6 +831,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       words: personal(words),
     }),
   },
+  'action.put_off': {
+    1: z.strictObject({ type: z.literal('action.put_off'), v: v1, requestKey: name, until: time, because: z.enum(['early', 'late', 'day', 'holiday']), clock: name, clocks: z.array(name) }),
+  },
   'approval.asked': {
     1: z.strictObject({
       type: z.literal('approval.asked'),

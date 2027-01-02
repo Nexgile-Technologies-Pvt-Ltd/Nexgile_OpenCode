@@ -177,6 +177,7 @@ export const LATE = [
   'models.try',
   'models.used',
   'newParts',
+  'nightRest',
   'oldKinds',
   'onPaper',
   'otherRole',
