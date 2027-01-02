@@ -64,6 +64,7 @@ import { serverRules } from './area-settings/connections.ts'
 import { keyPlaceNow } from './area-settings/model-connections.ts'
 import { createBudgets } from './budgets-part.ts'
 import { createNightRests } from './night-rest-part.ts'
+import { watchStandstill } from './stood-still.ts'
 import { createTelephones } from './telephones-part.ts'
 import { createSending, type SendingTimes } from './use/sending.ts'
 import { createUsage } from './usage-part.ts'
@@ -330,6 +331,8 @@ export interface ProgramOptions {
   consoleFolder?: string
   /** Whether the code of the Console goes into the object store too, for the pages of other versions: of a program that may be one of several, and of no test bench. */
   keepsConsole?: boolean
+  /** Whether the log says when this process stood still (`stood-still.ts`): of a process that does nothing else, and of no test bench. */
+  tellsStandstill?: boolean
   /** Another release, with other libraries at the registries, for tests. */
   release?: Runtime['release']
   /** What the whole Runtime may take at most (RDY-8): of one that somebody runs for others. */
@@ -964,6 +967,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     }
     log.info('listening', { host: settings.listen.host, port: server.port, version: VERSION, areas: settings.areas.length })
     const lookNoMore = takeAwayLeft()
+    const watchNoMore = options.tellsStandstill ? watchStandstill({ tell: ({ why, ...numbers }) => log.warn('stood_still', { why, ...numbers }) }) : undefined
 
     let stopped: Promise<string[]> | undefined
     const stop = async (): Promise<string[]> => {
@@ -971,6 +975,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
       const deadline = new Date(clock.now().getTime() + stopMs)
       runtime.stopping = true
       lookNoMore()
+      watchNoMore?.()
       log.info('stopping', { deadline: deadline.toISOString() })
       closing.abort()
       // the port goes on to answer in the meantime: /health/ready says no, and people see the end of what they do

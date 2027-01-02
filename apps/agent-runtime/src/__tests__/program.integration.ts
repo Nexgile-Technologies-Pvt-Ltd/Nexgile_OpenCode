@@ -432,7 +432,7 @@ describe('the stop', () => {
 })
 
 /** The program as somebody starts it, from its command and a file with settings, until it listens. */
-async function startAlone(path: string): Promise<{ url: string; stop(): Promise<{ code: number; log: string; errors: string }> }> {
+async function startAlone(path: string): Promise<{ url: string; signal(name: 'SIGSTOP' | 'SIGCONT'): void; stop(): Promise<{ code: number; log: string; errors: string }> }> {
   const child = Bun.spawn(['bun', resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'pipe' })
   const reader = child.stdout.getReader()
   let log = ''
@@ -445,6 +445,7 @@ async function startAlone(path: string): Promise<{ url: string; stop(): Promise<
   const { port } = JSON.parse(log.split('\n').find((line) => line.includes('"listening"'))!) as { port: number }
   return {
     url: `http://127.0.0.1:${port}`,
+    signal: (name) => child.kill(name),
     async stop() {
       child.kill('SIGTERM')
       const code = await child.exited
@@ -466,6 +467,24 @@ describe('as a program of its own', () => {
     expect(log).not.toContain('made-up-password')
     expect(errors).toBe('')
   }, 30_000)
+
+  // Windows has no such signal
+  test.skipIf(process.platform === 'win32')('when it got no processor for some time its log says so, and not that the database was busy', async () => {
+    const path = join(t.folder, 'still.yaml')
+    writeFileSync(path, SOUND)
+    const alone = await startAlone(path)
+    await Bun.sleep(1_000)
+    alone.signal('SIGSTOP')
+    await Bun.sleep(4_000)
+    alone.signal('SIGCONT')
+    expect(await ready(alone.url)).toMatchObject({ status: 200, ready: true })
+    await Bun.sleep(1_000)
+    const { code, log } = await alone.stop()
+    const lines = log.trim().split('\n').map((line) => JSON.parse(line) as { event: string; ms: number })
+    expect(lines.filter(({ event }) => event === 'stood_still')).toMatchObject([{ level: 'warn', why: 'no_processor', times: 1 }])
+    expect(lines.find(({ event }) => event === 'stood_still')!.ms).toBeWithin(2_000, 20_000)
+    expect(code).toBe(0)
+  }, 60_000)
 
   test('a second one at the same port says so and ends: else each would get a part of the requests', async () => {
     const path = join(t.folder, 'first.yaml')

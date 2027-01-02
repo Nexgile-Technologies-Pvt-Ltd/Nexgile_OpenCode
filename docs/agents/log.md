@@ -38,6 +38,21 @@ No agent stands still for it. When the disk with the log is full, the Runtime sa
 
 When the program that takes the log has ended, as after `… run | logger`, the Runtime goes on too. But nobody can give it a new one: start it again when you need the log. So let the system take the log that also starts the program, such as systemd, Docker or Kubernetes.
 
+### When the Runtime stood still
+
+One thread of the Runtime does the work of everybody. When something holds that thread, everybody waits, and the lines beside it look like trouble with the database: `request_failed` with the code `busy`, all within the same few milliseconds. The line `stood_still` tells you that it was not the database.
+
+```json
+{"time":"2027-01-04T09:12:17.208Z","level":"warn","event":"stood_still","why":"own_work","ms":5400,"times":1,"allMs":5400,"processorMs":5310}
+```
+
+| `why` | It was | What to do |
+| --- | --- | --- |
+| `no_processor` | The machine was too full, or the container has reached the limit of its processors | Give it more ([how large](sizing.md)): `requests.cpu` in Kubernetes, and `limits.cpu` if you have set one, or `cpus` in Docker. A machine that was paused, as for a copy, has such a line once |
+| `own_work` | Something very large went through an agent, such as a scan of hundreds of pages or an answer with tens of thousands of rows, or there is a mistake of ours | Once in a while: nothing, it went on by itself and nothing is lost. When it comes again: [run a second program](sizing.md) beside it, so that not everybody waits, and send us the line with the minute before it |
+
+A program of `dev` or of a test does not write this line.
+
 ### From a number to the line
 
 Somebody says that it did not work. Ask for the number: it is on each page and in each message where something went wrong here, and one tap selects all of it.
@@ -95,6 +110,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `part_is_full` | warn | The disk of the object store is full | Make room ([runtime.md](runtime.md#the-object-store)) |
 | `part_not_followed` | warn | A change of a switch or a setting was not carried out everywhere yet: `what` | Nothing |
 | `page_broke` | error | A page of the Console broke in somebody's browser, or with `stands` something in it did nothing: `page`, the kind of the `error`, and the place in our files (`at`, `build`) | The person loads the page again. Happens it again, then tell us, with the line |
+| `stood_still` | warn | For `ms` milliseconds, two seconds or more, the Runtime did nothing for anybody: no page came, no call went out, and who waited read "too much to do now" (`busy`), although the database had nothing to do. `why` says what it was: `own_work` (one piece of work held everything up) or `no_processor` (the machine or the container gave it no time to work). One line a minute at most: `times` and `allMs` count those since the last line | [What to do](#when-the-runtime-stood-still) |
 | `no_console` | warn | The pages of the Console are not in this program | Only when you build it yourself: build the Console first |
 | `console_not_kept` | warn | The files of this version's Console could not be written into the object store. Until they are, pages of this version can wait for a file while an update [replaces one copy after the other](install.md#updates) | Nothing: it is tried again when somebody asks for one. Look at the object store when it stays so |
 | `console_not_read` | warn | The files of another version's Console could not be read from the object store. `why` says so when somebody else has written them: they are not used | Nothing. With `why`, find out who writes into the object store |

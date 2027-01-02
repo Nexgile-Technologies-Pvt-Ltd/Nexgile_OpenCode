@@ -249,7 +249,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     tidiesInTime({ tidy: () => Bun.gc(true) })
     let program: Program
     try {
-      program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : { goodbyeMs: GOODBYE_MS, keepsConsole: true }) })
+      program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : { goodbyeMs: GOODBYE_MS, keepsConsole: true, tellsStandstill: true }) })
     } catch (err) {
       if (told.aborted) return 0
       // it names its setting, which can be about a certificate too: that of a proxy or of the store of files, and not that of the database
