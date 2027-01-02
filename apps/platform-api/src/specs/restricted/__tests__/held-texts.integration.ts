@@ -10,6 +10,7 @@ import { HELD_TEXT_DAYS, HELD_TEXTS_WAITING_MAX } from '@nexgile/platform-client
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { createRemovalHandler } from '../../../knowledge/removal/job.ts'
 import { onlyFromOffice } from '../../../../test/helpers/address-list.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { removeFile } from '../../../knowledge/removal/remove.ts'
 import { A, log, now, P, project, w } from '../../../knowledge/__tests__/sync-world.ts'
 import { RESTRICTED_TOOL_RULES } from '../../../mcp/restricted.ts'
@@ -35,6 +36,30 @@ const SECRET = 'SHALL send an invoice within 30 days'
 const suggestionTexts = async (documentId: string) => ((await w.t.admin`select after_text as text, status, author_user_id as author, source from spec_suggestions where document_id = ${documentId} order by created_at`) as Array<{ text: string; status: string; author: string; source: string }>)
 
 describe('an answer of Ask the agent', () => {
+  test('#2548: the system of the project is switched off: what waits cannot be written any more, waits on, and can be thrown away; opened again, it is sent', async () => {
+    const { ids } = await filesFor({ contract: ['editor', 'viewer'] })
+    const [spec, other] = [await aSpec(), await aSpec()]
+    const turn = await turnOf(P.editor)
+    await reads(turn, ids.contract!)
+    for (const { documentId } of [spec, other]) expect((await suggests(turn, documentId)).code).toBe('needs_person')
+    const waiting = await held(P.editor)
+    const textOf = (documentId: string) => waiting.find((t) => t.document?.id === documentId)!.id
+    const open = await switchOff(w.t.admin, A, project)
+    try {
+      for (const choice of ['send', 'leave_out'] as const) {
+        const refused = await decideRaw(P.editor, { ids: [textOf(spec.documentId)], choice })
+        expect([refused.status, refused.body.error.code, refused.body.error.details.reason]).toEqual([403, 'forbidden', 'project_read_only'])
+      }
+      expect((await held(P.editor)).map((t) => t.state)).toEqual(['waiting', 'waiting'])
+      expect(await suggestionTexts(spec.documentId)).toEqual([])
+      expect((await decide(P.editor, 'cancel', [textOf(other.documentId)])).texts[0]).toMatchObject({ state: 'canceled' })
+    } finally {
+      await open()
+    }
+    expect((await decide(P.editor, 'send', [textOf(spec.documentId)])).texts[0]).toMatchObject({ state: 'sent', result: { code: 'ok' } })
+    expect(await suggestionTexts(spec.documentId)).toHaveLength(1)
+  })
+
   test('nobody of the project sees the suggestion before Send anyway; then it is the suggestion of the agent, and the document has the mark', async () => {
     const { ids } = await filesFor({ contract: ['editor', 'viewer'] })
     const spec = await aSpec()

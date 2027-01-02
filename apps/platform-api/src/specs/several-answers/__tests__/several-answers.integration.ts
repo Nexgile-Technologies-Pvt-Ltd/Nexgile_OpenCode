@@ -16,6 +16,7 @@ import { guestRows } from '../../../../test/helpers/guests.ts'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
 import { allowModels, offerModels } from '../../../../test/helpers/offered-models.ts'
 import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
+import { switchOff } from '../../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { JobRegistry } from '../../../jobs/registry.ts'
@@ -675,6 +676,16 @@ describe('while they work', () => {
     expect(asked('answer').at(-1)!.prompt).toContain('A voucher ends after three years.')
     expect(answer.several!.costUsd!).toBeGreaterThan(0.6)
     expect(answer.several!.costUsd).toBe((await jobOf(answer.several!.id)).cost)
+  })
+
+  test('#2548: it writes nothing into the project, so it answers as before once the system is switched off', async () => {
+    const p = await newProject()
+    const open = await switchOff(w.t.admin, A, p.id)
+    try {
+      expect((await whole(p)).answer).toMatchObject({ status: 'done', several: { state: 'done', answered: 3, failed: 0 } })
+    } finally {
+      await open()
+    }
   })
 
   test('the switch goes off in the middle: it ends, what was answered stays readable, and nobody can ask', async () => {

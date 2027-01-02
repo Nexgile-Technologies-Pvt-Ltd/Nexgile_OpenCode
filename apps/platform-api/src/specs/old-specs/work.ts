@@ -54,7 +54,7 @@ export const RUN_LEAST_USD = 0.05
 /** What must be on for the agent to compare anything. */
 const SWITCHES = [OLD_SPECS_FLAG, OPEN_POINTS_FLAG, 'specs.agent_drafting', 'specs.agent_job_tools', 'specs.mcp'] as const satisfies readonly FlagKey[]
 /** Ends of an agent job that say nothing about the files: the plan pauses until somebody sees to it. */
-const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
+const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled', 'project_read_only'])
 
 const IN_TX = createJobQueue(
   new Proxy({} as Db, {

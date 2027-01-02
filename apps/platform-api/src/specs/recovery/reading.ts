@@ -68,7 +68,7 @@ const COST_WAIT_MS = 30_000
 /** What must be on for the agent to read. */
 const SWITCHES = [RECOVERY_FLAG, FULL_DEPTH_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
 /** Ends of an agent job that say nothing about its part: the run pauses until somebody sees to it. */
-const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
+const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled', 'project_read_only'])
 /** Ends of a job whose agent had no chance to answer; so has one whose prompt could not be made, or whose answer could not be stored. */
 const NOT_ASKED: ReadonlySet<string> = new Set(['runner_unavailable', 'lost'])
 /** Ends of a job that had too much to read. */
@@ -401,6 +401,20 @@ export async function onReadingFinished(env: Pick<ReadingEnv, 'db'>, entry: Spec
   )
 }
 
+export const SYSTEM_CLOSED_SUBSCRIBER = 'recovery_reading.system_closed'
+
+/** RPL-9: nobody may write in the project any more: its runs are looked at now, which ends the answers at work, and not when those end by themselves. */
+export async function onSystemClosed(env: Pick<ReadingEnv, 'db'>, entry: SpecsActivityEntry): Promise<void> {
+  await env.db.withOrg(
+    entry.orgId,
+    async (tx) => {
+      const runs = await tx.named('specs.recovery.of_closed')<{ id: string }>`select id from recovery_runs where org_id = ${tx.orgId} and project_id = ${entry.projectId} and state in ('reading', 'running')`
+      for (const { id } of runs) await enqueueWork(tx, id, `closed:${entry.id}`)
+    },
+    { name: 'specs.recovery.system_closed' },
+  )
+}
+
 /** The agent jobs' kinds, and what follows the end of a job (API and worker roles). Returns the function that removes them. */
 export function startReading(deps: AppDeps): () => void {
   const envOf = (): ReadingEnv => readingEnv(deps)
@@ -408,6 +422,7 @@ export function startReading(deps: AppDeps): () => void {
     registerAgentJobKind(readingKind('part', envOf)),
     registerAgentJobKind(readingKind('tree', envOf)),
     onSpecsActivity(READING_FINISHED_SUBSCRIBER, ['specs.agent_job.finished'], (entry) => onReadingFinished(envOf(), entry)),
+    onSpecsActivity(SYSTEM_CLOSED_SUBSCRIBER, ['specs.closing.closed'], (entry) => onSystemClosed(envOf(), entry)),
   ]
   return () => off.forEach((end) => end())
 }

@@ -86,7 +86,7 @@ export const GATHER_TO = 400
 /** What must be on for the agent to read anything. */
 const SWITCHES = [FULL_DEPTH_FLAG, 'specs.agent_drafting'] as const satisfies readonly FlagKey[]
 /** Ends of an agent job that say nothing about the work: the reading pauses until somebody sees to it. */
-const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled'])
+const UNAVAILABLE: ReadonlySet<string> = new Set(['no_ai_connection', 'feature_disabled', 'project_read_only'])
 /** Ends that say that the plan has no room for a machine now: that is no failed job. */
 const NO_MACHINE: ReadonlySet<string> = new Set(['running_limit', 'runner_time_limit', 'plan_limit', 'budget_ended'])
 /** Ends of a job whose agent had no chance to answer: nobody was asked about anything. */
