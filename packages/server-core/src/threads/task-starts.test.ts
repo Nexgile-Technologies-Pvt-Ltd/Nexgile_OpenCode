@@ -90,7 +90,8 @@ function app(settings: Partial<ThreadsSettings> = {}, over: { hold?: () => boole
         return { id }
       },
       getSession: async (id: string) => ({ id, messages: load(id) }),
-      getSessionSnapshot: (id: string) => ({ id, messages: loaded.get(id) ?? [], tokenUsage: { costUsd: 0.25 } }),
+      getSessionSnapshot: (id: string) => ({ id, messages: [], tokenUsage: { costUsd: 0.25 } }),
+      messagesInMemory: (id: string) => loaded.get(id) ?? [],
       sendMessage: async (id: string, content: string) => {
         while (over.hold?.()) await new Promise(r => setTimeout(r, 5))
         load(id).push({ role: 'user', content })

@@ -99,7 +99,8 @@ function app(settings: Partial<ThreadsSettings> = {}) {
         return { id }
       },
       getSession: async (id: string) => ({ id, messages: disk.get(id) ?? [] }),
-      getSessionSnapshot: (id: string) => ({ id, messages: disk.get(id) ?? [], tokenUsage: { costUsd: cost.get(id) ?? 0 } }),
+      getSessionSnapshot: (id: string) => ({ id, messages: [], tokenUsage: { costUsd: cost.get(id) ?? 0 } }),
+      messagesInMemory: (id: string) => disk.get(id) ?? [],
       sendMessage: async (id: string, content: string) => { disk.get(id)!.push({ role: 'user', content }) },
       onSessionComplete: (l: (evt: SessionCompletionEvent) => void) => { complete.add(l); return () => { complete.delete(l) } },
       onSessionActivity: (id: string, listener: (event?: { type: string; toolUseId?: string }) => void) => { heard.set(id, listener); return () => { heard.delete(id) } },

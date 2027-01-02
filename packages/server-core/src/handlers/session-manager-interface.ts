@@ -7,7 +7,7 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@nexgile/core/types'
-import type { StoredAttachment, AnnotationV1, HookConfirmState, PermissionArgument, PermissionFileChange, SkillProposalCard, SourceSignInCard } from '@nexgile/core/types'
+import type { StoredAttachment, AnnotationV1, HookConfirmState, Message, PermissionArgument, PermissionFileChange, SkillProposalCard, SourceSignInCard } from '@nexgile/core/types'
 import type { SkillProposalReview } from '@nexgile/shared/skills/proposals/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -328,6 +328,8 @@ export interface ISessionManager {
   recordPrAutoFixRun(sessionId: string, prId: string, signature: string[], at: number): void
   /** A session's metadata without loading its messages (cheap, unlike getSession). */
   getSessionSnapshot(sessionId: string): Session | null
+  /** The messages of a session that are in memory, which a snapshot never has; none before they were read (`getSession`) and for no session. */
+  messagesInMemory(sessionId: string): readonly Message[]
   /** Start a hidden, app-labelled turn in an idle session; false (nothing sent) when missing or busy. */
   wakeIdleSessionWithNotice(sessionId: string, text: string): boolean
   /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */

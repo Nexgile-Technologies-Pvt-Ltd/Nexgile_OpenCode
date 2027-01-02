@@ -1885,6 +1885,10 @@ export class SessionManager implements ISessionManager {
     return queries.getSessionSnapshot.call(this, sessionId)
   }
 
+  messagesInMemory(sessionId: string): readonly Message[] {
+    return this.sessions.get(sessionId)?.messages ?? []
+  }
+
   wakeIdleSessionWithNotice(sessionId: string, text: string): boolean {
     return sendMessageModule.wakeIdleSessionWithNotice.call(this, sessionId, text)
   }

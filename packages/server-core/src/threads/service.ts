@@ -192,7 +192,7 @@ export interface ThreadsServiceHost {
   sessions?: CoordinatorSessions & ThreadRunnerSessions & Partial<Pick<ISessionManager,
     | 'renameSession' | 'getSession' | 'setSessionThinkingLevel' | 'askSessionModel'
     // THR-11: Move to a thread and Move back to my folder
-    | 'getSessionSnapshot' | 'getSessionWorkingDirectory' | 'updateWorkingDirectory' | 'setSessionProjectId'
+    | 'getSessionSnapshot' | 'messagesInMemory' | 'getSessionWorkingDirectory' | 'updateWorkingDirectory' | 'setSessionProjectId'
     // THR-12: Restore and Edit on a message of a thread's chat
     | 'editCheckpointMessage' | 'previewCheckpointRestore'
   >>
@@ -1973,7 +1973,7 @@ export class ThreadsService {
   private hasStart(thread: ThreadRecord, stamp: string): 'record' | 'chat' | null {
     if (thread.task.includes(stamp) || thread.pendingNotes?.some(note => note.includes(stamp))) return 'record'
     if (!thread.sessionId) return null
-    const messages = this.host.sessions?.getSessionSnapshot?.(thread.sessionId)?.messages
+    const messages = this.host.sessions?.messagesInMemory?.(thread.sessionId)
     return messages?.some(message => message.role === 'user' && message.content.includes(stamp)) ? 'chat' : null
   }
 
