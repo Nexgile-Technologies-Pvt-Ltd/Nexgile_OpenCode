@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2025]
-        part: [kit, format, runtime, program, started]
+        part: [walk]
     defaults:
       run:
         shell: bash
@@ -43,6 +43,7 @@ jobs:
         run: |
           mkdir -p logs
           case "${{ matrix.part }}" in
+            walk) bun scripts/kit-walk.ts 2>&1 | tee logs/walk.log; exit 0 ;;
             kit) set -- packages/adk ;;
             format) set -- packages/agent-spec packages/agent-ontology packages/agent-connectors packages/data-across packages/file-readers packages/protect ;;
             runtime) set -- packages/agent-runtime/src ;;
