@@ -136,6 +136,8 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['What is found here is decided by "Overdue", which counts only the rows with is_missing(paid_on) and due_on < today(). When the question means others too, work it out yourself: sum(amount) of the rows that are meant.', 'What counts here is decided by the company’s number “Overdue”.'],
   ['Not counted here: rows of "Customer" that have "Left us on".', 'Not counted here: rows of “Customer” that have “Left us on”.'],
   ['Not counted here: rows of "Customer" that have "Left us on" or "Became part of".', 'Not counted here: rows of “Customer” that have “Left us on” or “Became part of”.'],
+  ['Not counted here: rows of "Letters about claims" without an entry in "Orders", because they are looked for by way of it.', 'Not counted here: rows of “Letters about claims” without an entry in “Orders”, because they are looked for by way of it.'],
+  ['"how many 2026" and "how many 2025" are one and the same number here, so the second one says nothing of its own.', '“how many 2026” and “how many 2025” are one and the same number here, so the second one says nothing of its own.'],
   ['Not counted here: rows of "Claim" where "Closed, or not" is yes.', 'Not counted here: rows of “Claim” where “Closed, or not” is yes.'],
   ['The business year 2025/26 begins in October: 2025-Q4 is its quarter 1, 2026-Q1 is its quarter 2, 2026-Q2 is its quarter 3, 2026-Q3 is its quarter 4.', 'In the business year 2025/26, 2025-Q4 is the 1st quarter, 2026-Q1 the 2nd, 2026-Q2 the 3rd and 2026-Q3 the 4th.'],
   ['"Net in cents" is held against 10,000 cents here, and that is 100 in the currency itself.', '“Net in cents” is held against 10,000 cents here, and that is 100 in the currency itself.'],

@@ -15,7 +15,7 @@
  * Kept are the question and how it was counted. Nothing of a question, a statement, a row or an answer is logged.
  */
 import type { Message } from '@earendil-works/pi-ai'
-import { A_LINE, type CentsLimit, COUNTS_BACK, isOnlyCredit, LOOKED_IN_MORE, MOST_TOGETHER, ofOneLine, ofSameWeight, ONE_MORE, OTHER_LETTERS, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE, WRITTEN_ALIKE } from '@nexgile/agent-spec/asked'
+import { A_LINE, type CentsLimit, COUNTS_BACK, isOnlyCredit, LOOKED_IN_MORE, MOST_TOGETHER, ofOneLine, ofSameWeight, ONE_MORE, OTHER_LETTERS, SAME_NUMBER, SHARE_A_NAME, SHARED_PLACE, WITHOUT_NONE, WRITTEN_ALIKE } from '@nexgile/agent-spec/asked'
 import { isDbUnavailable, type OrgTx, patiently, throughOutage } from '@nexgile/db'
 import { type CoworkRulesKnown, DATA_LIMITS, type DataAnswerCard, type DataAnswerLook, MAP_ASK_LIMITS, MAP_ASK_REASONS, type MapAnswer, type MapAskExample, type MapAskLine, type MapAskReason } from '@nexgile/platform-client'
 import { oneLine, SAY_WHERE_FROM, shortId } from '@nexgile/shared/databases'
@@ -508,6 +508,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfWhich = false
     let isToldOfLine = false
     let isToldOfTwo = false
+    /** That a way round about leaves some out (#2556). */
+    let isToldOfRound = false
+    /** That one number stands there under two names. */
+    let isToldOfSame = false
     let isToldOfNot = false
     let isToldOfFirstOnes = false
     let isToldOfLast = false
@@ -1178,6 +1182,16 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfOneLine && ofOneLine(query, card.says ?? [])) {
           isToldOfOneLine = true
           hints.push("The SELECT behind FROM gives one line alone, so its average or median is that line itself. Group there by what there are many of: date_trunc('month') for an average month, the number of each customer or of each order for the average or the middle one of them. When there is only one, count again as it is.")
+        }
+        const same = isToldOfSame ? undefined : card.says?.find((one) => one.endsWith(SAME_NUMBER))
+        if (same !== undefined) {
+          isToldOfSame = true
+          hints.push(`${same} Each column of query has the time and the conditions of WHERE, whatever its name says. When the two are meant to be of two times, or of two kinds, take that out of WHERE and give each column its own, behind it: FILTER (WHERE …), with during of its own day or period. A number that looks back by itself takes one day there, also that of a year before.`)
+        }
+        if (!isToldOfRound && stands.round !== null) {
+          isToldOfRound = true
+          const { looked, by, to, on } = stands.round
+          hints.push(`query looks for ${looked.name} by way of ${by.name}, so each ${looked.name} without ${by.name}, or with a wrong one, is missing. The map has a link of its own from ${looked.name} to ${to.name}: ${on}. Hold the two together by that inside of EXISTS, without ${by.name}, and keep all the rest of query. When only those with ${by.name} are meant, count again as it is.`)
         }
         if (!isToldOfWeight && ofSameWeight(card.says ?? [])) {
           isToldOfWeight = true
