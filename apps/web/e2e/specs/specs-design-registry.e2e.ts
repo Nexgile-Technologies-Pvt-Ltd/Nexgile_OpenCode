@@ -414,3 +414,27 @@ test('categories with starting text, the decision log in date order; editors, vi
     expect(await storedMarkdown(team, stripe)).toContain('category: "Integrations"')
   })
 })
+
+test('the page of a component with a name like a file opens from a link, in a new tab and after a reload (#2545)', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Registry', key: KEY, visibility: 'organisation' })
+  const names = ['Basket.Service', 'Orders.js', 'Prices.map']
+  const blocks = names.flatMap((name) => ['```component', `name: ${name}`, `responsibility: What ${name} does`, '```', ''])
+  await designDoc(team, project.id, 'basket', 'Basket', 'service', [FRONT('service'), '# Basket', '', `See [#${names[0]}](${componentHref(team, names[0]!)}).`, '', ...blocks, 'Notes:', ''].join('\n'))
+  const isShown = (on: Page, name: string) => expect(on.locator('[data-component-definition]')).toContainText(`What ${name} does`, { timeout: 30_000 })
+
+  await openDesignDoc(page, team, 'basket')
+  // a revision reads the mentions
+  await caretAtEndOf(page, 'Notes:')
+  await page.keyboard.type(' none.')
+  await page.locator('[data-mention-chip="component"]').click({ timeout: 30_000 })
+  await isShown(page, names[0]!)
+  for (const name of names) {
+    const tab = await page.context().newPage()
+    expect((await tab.goto(componentHref(team, name)))?.status(), name).toBe(200)
+    await isShown(tab, name)
+    await tab.reload()
+    await isShown(tab, name)
+    await tab.close()
+  }
+})
