@@ -15,6 +15,8 @@ import {
   getSourceServerBuilder,
   isApiOAuthProvider,
   hasRenewEndpoint,
+  isRefreshableSource,
+  loadSource,
   SERVER_BUILD_ERRORS,
   TokenRefreshManager,
   createTokenGetter,
@@ -29,6 +31,7 @@ import { withMarketplaceSecrets } from '@nexgile/shared/mcp-config/marketplace'
 import { OUTSIDE_THREAD_HEADER } from '@nexgile/shared/threads/outside'
 import { TASK_START_HEADER } from '@nexgile/shared/threads/task-starts'
 import { getCredentialManager } from '@nexgile/shared/credentials'
+import { fetchWithNewestKey } from './newest-key'
 
 /** What only we may say to the platform: from which thread (DOR-3) and which run of a task (AUT-2) a call comes. */
 const HEADERS_OF_OURS: ReadonlySet<string> = new Set([OUTSIDE_THREAD_HEADER, TASK_START_HEADER])
@@ -55,11 +58,13 @@ export async function buildServersFromSources(
   })
   // Secret values of servers installed from the marketplace (MCP-02) live in the credential
   // store, never in mcp.json: add them to the server's environment or headers in memory.
-  sources = await Promise.all(sources.map(async (source) => {
+  const withSecrets = async (source: LoadedSource): Promise<LoadedSource> => {
     if (!source.config.mcp || (!source.config.mcpJson && !source.config.projectMcp)) return source
     const mcp = await withMarketplaceSecrets(getCredentialManager(), source.config, source.config.mcp)
     return mcp === source.config.mcp ? source : { ...source, config: { ...source.config, mcp } }
-  }))
+  }
+  const asKept = new Map(sources.map((source) => [source.config.slug, source]))
+  sources = await Promise.all(sources.map(withSecrets))
   const span = perf.span('sources.buildServers', { count: sources.length })
   const credManager = getSourceCredentialManager()
   const serverBuilder = getSourceServerBuilder()
@@ -136,6 +141,28 @@ export async function buildServersFromSources(
     summarize,
     getCredentialForSource,
   )
+  // LST: a key that somebody replaces, or a sign-in that is renewed, while the agent works
+  for (const [slug, server] of Object.entries(result.mcpServers)) {
+    const kept = asKept.get(slug)
+    if (!kept || server.type === 'stdio' || server.fetch) continue
+    server.fetch = fetchWithNewestKey({
+      used: server.headers ?? {},
+      now: async (refused) => {
+        // One of an mcp.json is kept there, and no folder of its own has it
+        const there = kept.config.mcpJson || kept.config.projectMcp ? kept : loadSource(kept.workspaceRootPath, slug)
+        if (!there || ownSignInRuleOf(there)?.mode === 'own') return null
+        const source = await withSecrets(there)
+        let token = await credManager.getToken(source)
+        if (isRefreshableSource(source)) {
+          const manager = tokenRefreshManager ?? new TokenRefreshManager(credManager, { log: (msg) => log.debug(msg) })
+          token = (await manager.ensureFreshToken(source, refused?.Authorization?.replace(/^Bearer /, ''))).token ?? null
+        }
+        const now = serverBuilder.buildMcpServer(source, token, await credManager.getApiCredential(source))
+        if (!now || now.type === 'stdio' || now.url !== server.url) return null
+        return Object.fromEntries(Object.entries(now.headers ?? {}).filter(([name]) => !HEADERS_OF_OURS.has(name.toLowerCase())))
+      },
+    })
+  }
   if (turn.headersFor) {
     for (const server of Object.values(result.mcpServers)) {
       if (server.type === 'stdio') continue
