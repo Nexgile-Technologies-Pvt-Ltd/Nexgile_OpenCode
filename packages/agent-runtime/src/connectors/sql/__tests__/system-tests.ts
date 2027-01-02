@@ -8,6 +8,7 @@ import { databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evi
 import type { SqlEngine } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { startDatabase, type TestDatabase, type TestSystem } from '../../../testing/databases.ts'
+import { oldOracle } from '../../../testing/old-oracle.ts'
 import { connectorTests } from '../../../testing/index.ts'
 import { startProxy } from '../../../testing/proxy.ts'
 import { createSqlConnector, SqlSettingsSchema, type DatabaseLook, type SqlSettings } from '../index.ts'
@@ -89,9 +90,10 @@ export interface Started {
   stop(): Promise<void>
 }
 /** A server of its own for the tests of a system that runs on a machine. */
-export const startSystem = (system: TestSystem) => async (): Promise<Started> => {
+export const startSystem = (system: TestSystem, { alphabet }: { /** Of Oracle: one that is not kept in Unicode. */ alphabet?: string } = {}) => async (): Promise<Started> => {
   const server = await startDatabase(system)
-  return { server, openShop: () => openSystemShop(system, server), stop: () => server.stop() }
+  const old = alphabet === undefined ? null : await oldOracle(server, alphabet)
+  return { server, openShop: () => openSystemShop(system, old ?? server), stop: async () => { await old?.stop(); await server.stop() } }
 }
 
 export function systemTests({ system, start, howToRead, readsNothing, missingIs, noDatabaseIs, refusesWrite, nobody = { user: 'nobody_here' }, elsewhere = { database: 'nothing_here' }, version, longest, marks, textsIn = plainTexts, slow, working, kill, again, told, unclear, literal, alsoFound, changing, rights }: SystemUnderTest, more: (shop: () => SystemShop, read: (...call: Parameters<typeof callOf>) => Promise<ToolOutcome>) => void): void {

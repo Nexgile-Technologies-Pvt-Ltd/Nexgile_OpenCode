@@ -177,6 +177,8 @@ ca: |                          # only for a company's own certificate authority
 - For Oracle a text without a letter is no value at all. So the answer has `null` there, and `is: empty` finds both.
 - A column of the type `DATE` has a time too. As a day (`format: date`) it is read when every row has midnight; otherwise write `trunc(PLACED_AT)` in a query.
 - A list is JSON in a query: `where ORDER_NO in (select no from json_table(:orderNos, '$[*]' columns (no varchar2(100) path '$')))`.
+- An older Oracle that is not kept in Unicode (`WE8MSWIN1252`, `WE8ISO8859P1`, …) is read as any other. It has every letter only in an `NVARCHAR2`, `NCHAR` or `NCLOB`: there a name such as `王伟` is found. In a `VARCHAR2` the database keeps "¿" for a letter that it
+  does not have, and no question finds that row by the letter that was lost. A text in quotes in the query itself is read in the alphabet of the database, so give such a name as a value (`= :name`). The same holds for the keys and the questions of the [company map](questions-across.md).
 - For a second after a table was made, or emptied, Oracle gives none of its rows to a transaction that only reads. The Runtime tries again for two and a half seconds.
 - A rule about rows is a policy (`DBMS_RLS`). It asks for the person with `sys_context('USERENV', 'CLIENT_IDENTIFIER')`. An address of more than 64 bytes does not fit there, and such a read is refused. The account must not have the right `EXEMPT ACCESS POLICY`.
 

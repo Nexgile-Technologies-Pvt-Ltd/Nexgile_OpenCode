@@ -18,11 +18,12 @@ const text = { type: 'string' }
 const amount = { type: 'string', format: 'decimal' }
 const FORM = `'YYYY-MM-DD"T"HH24:MI:SS`
 
-const openAsked = async () => { const started = await startSystem('oracle')(); return askedShopOf(await started.openShop(), () => started.stop()) }
+const openAsked = async (more: { alphabet?: string } = {}) => { const started = await startSystem('oracle', more)(); return askedShopOf(await started.openShop(), () => started.stop()) }
 askedReadTests('oracle', openAsked)
 reachTests('oracle', openAsked)
 acrossByChance('oracle and a PostgreSQL', besidePostgres(openAsked))
 acrossByChance('oracle and a PostgreSQL, with strange values', besidePostgres(openAsked), { odd: 'all' })
+acrossByChance('an oracle that is not kept in Unicode and a PostgreSQL, with strange values', besidePostgres(() => openAsked({ alphabet: 'WE8MSWIN1252' }), { isOld: true }), { odd: 'all' })
 acrossByChance('oracle and a PostgreSQL, with amounts of 14 digits', besidePostgres(openAsked), { odd: 'large' })
 acrossByChance('oracle and a PostgreSQL, with strange days', besidePostgres(openAsked), { odd: 'days' })
 acrossByChance('oracle and a PostgreSQL, with wide numbers', besidePostgres(openAsked), { odd: 'wide' })

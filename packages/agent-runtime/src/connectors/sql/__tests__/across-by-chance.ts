@@ -33,8 +33,11 @@ export interface ChanceSource {
   make(id: string, fields: Fields, rows: readonly FigureRow[]): Promise<Pick<BusinessObject, 'table' | 'fields'>>
   close(): Promise<unknown>
 }
+/** For an Oracle that is not kept in Unicode: its texts in the type that has every letter there, and each of them written with the signs of a keyboard, because it reads a statement in its own alphabet. */
+const inNationalTexts = (statement: string): string => statement.replace(/\bvarchar2\((\d+) char\)/g, 'nvarchar2($1)')
+  .replace(/(\b(?:date|timestamp) )?'((?:[^']|'')*)'/g, (all, typed: string | undefined, text: string) => (typed === undefined ? `unistr('${text.replace(/[\\\u0080-\uffff]/g, (sign) => `\\${sign.charCodeAt(0).toString(16).padStart(4, '0')}`)}')` : all))
 /** A database that takes statements. */
-export const inShop = (shop: AskedShop): ChanceSource => ({
+export const inShop = (shop: AskedShop, { isOld = false }: { isOld?: boolean } = {}): ChanceSource => ({
   connector: shop.connector,
   ignoresCase: ['mysql', 'mariadb', 'sqlserver'].includes(shop.system),
   // for Oracle an empty text is none
@@ -44,16 +47,16 @@ export const inShop = (shop: AskedShop): ChanceSource => ({
   async make(id, fields, rows) {
     const table = `shop.chance_${id}`
     const named = Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, { ...field, column: columnIn(shop.system, name) }])) as Fields
-    for (const statement of [...tableStatements(shop.system, named, rows, shop.t(table), shop.q), ...(shop.system === 'postgresql' ? endlessStatements(named, shop.t(table), shop.q) : [])]) await shop.run(statement)
+    for (const statement of [...tableStatements(shop.system, named, rows, shop.t(table), shop.q), ...(shop.system === 'postgresql' ? endlessStatements(named, shop.t(table), shop.q) : [])]) await shop.run(isOld ? inNationalTexts(statement) : statement)
     await shop.grant(table)
     return { table, fields: named }
   },
   close: () => shop.close(),
 })
 
-/** The CRM and the support in one database, and the ERP in a PostgreSQL. */
-export const besidePostgres = (open: () => Promise<AskedShop>) => async (): Promise<Record<'crm' | 'erp' | 'support', ChanceSource>> => {
-  const [both, erp] = (await Promise.all([open(), openPostgresAsked()])).map(inShop) as [ChanceSource, ChanceSource]
+/** The CRM and the support in one database, and the ERP in a PostgreSQL. `isOld`: an Oracle that is not kept in Unicode, with its texts in `NVARCHAR2`. */
+export const besidePostgres = (open: () => Promise<AskedShop>, { isOld = false }: { isOld?: boolean } = {}) => async (): Promise<Record<'crm' | 'erp' | 'support', ChanceSource>> => {
+  const [both, erp] = await Promise.all([open().then((shop) => inShop(shop, { isOld })), openPostgresAsked().then((shop) => inShop(shop))])
   return { crm: both, erp, support: both }
 }
 
