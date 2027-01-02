@@ -262222,6 +262222,41 @@
                         "askedOn"
                       ]
                     },
+                    "notAttached": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "sentences": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "isTheirs": {
+                          "type": "boolean"
+                        },
+                        "why": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "unknown",
+                            "link"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "sentences",
+                        "more",
+                        "isTheirs",
+                        "why"
+                      ]
+                    },
                     "unfinished": {
                       "type": "array",
                       "items": {
@@ -262250,7 +262285,8 @@
                               "for_colleagues",
                               "known",
                               "signed",
-                              "human"
+                              "human",
+                              "not_attached"
                             ]
                           },
                           "written": {
@@ -263921,6 +263957,7 @@
                     "oneOf",
                     "promised",
                     "otherDay",
+                    "notAttached",
                     "unfinished",
                     "papers",
                     "phones",
@@ -268042,6 +268079,41 @@
                             "askedOn"
                           ]
                         },
+                        "notAttached": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "unknown",
+                                "link"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "why"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -268070,7 +268142,8 @@
                                   "for_colleagues",
                                   "known",
                                   "signed",
-                                  "human"
+                                  "human",
+                                  "not_attached"
                                 ]
                               },
                               "written": {
@@ -269741,6 +269814,7 @@
                         "oneOf",
                         "promised",
                         "otherDay",
+                        "notAttached",
                         "unfinished",
                         "papers",
                         "phones",
@@ -272848,6 +272922,41 @@
                             "askedOn"
                           ]
                         },
+                        "notAttached": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "unknown",
+                                "link"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "why"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -272876,7 +272985,8 @@
                                   "for_colleagues",
                                   "known",
                                   "signed",
-                                  "human"
+                                  "human",
+                                  "not_attached"
                                 ]
                               },
                               "written": {
@@ -274547,6 +274657,7 @@
                         "oneOf",
                         "promised",
                         "otherDay",
+                        "notAttached",
                         "unfinished",
                         "papers",
                         "phones",
@@ -277653,6 +277764,41 @@
                             "askedOn"
                           ]
                         },
+                        "notAttached": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "unknown",
+                                "link"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "why"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -277681,7 +277827,8 @@
                                   "for_colleagues",
                                   "known",
                                   "signed",
-                                  "human"
+                                  "human",
+                                  "not_attached"
                                 ]
                               },
                               "written": {
@@ -279352,6 +279499,7 @@
                         "oneOf",
                         "promised",
                         "otherDay",
+                        "notAttached",
                         "unfinished",
                         "papers",
                         "phones",
@@ -282459,6 +282607,41 @@
                             "askedOn"
                           ]
                         },
+                        "notAttached": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "sentences": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "more": {
+                              "type": "integer",
+                              "format": "int64"
+                            },
+                            "isTheirs": {
+                              "type": "boolean"
+                            },
+                            "why": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "unknown",
+                                "link"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sentences",
+                            "more",
+                            "isTheirs",
+                            "why"
+                          ]
+                        },
                         "unfinished": {
                           "type": "array",
                           "items": {
@@ -282487,7 +282670,8 @@
                                   "for_colleagues",
                                   "known",
                                   "signed",
-                                  "human"
+                                  "human",
+                                  "not_attached"
                                 ]
                               },
                               "written": {
@@ -284158,6 +284342,7 @@
                         "oneOf",
                         "promised",
                         "otherDay",
+                        "notAttached",
                         "unfinished",
                         "papers",
                         "phones",

@@ -49,7 +49,7 @@ test('whoever decides two days later reads what "tomorrow" meant and what it mea
   const right = TEXT.replace('tomorrow', `on ${long(2)}`)
   await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
   await main.getByRole('button', { name: 'Give the agent this text' }).click()
-  await expect(page.getByText('the agent has your text')).toBeVisible()
+  await expect(main.getByText('the agent has your text')).toBeVisible()
   const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
   expect(await said.json()).toMatchObject({ state: 'refused', moving: { on: day(0) }, decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 

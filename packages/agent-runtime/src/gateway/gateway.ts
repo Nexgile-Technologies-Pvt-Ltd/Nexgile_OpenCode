@@ -88,6 +88,7 @@ import { type About, asksAboutChange, besideEachOther, CHANGED_SINCE, isQuarrel,
 import { asReadAlike } from './reads-alike.ts'
 import { ONLY_PROMISED, type PromisedFit, promisedDetails, saysPromised, tellPromised } from './promised.ts'
 import { type AmountGiven, amountsIn, moneyIn } from './said-amounts.ts'
+import { NOT_ATTACHED, notAttachedIn, type SeenNothing, seenNothingDetails, tellNotAttached, tellSeenNothing } from '../not-attached/index.ts'
 import { CONFIRMS_PROMISE, confirmedDetails, type ConfirmedFit } from './confirmed.ts'
 import { tellConfirmed } from './told-of-promises.ts'
 import { asTexts, colleaguesDetails, FOR_COLLEAGUES, forTheOneWhoDecides, type InTheLetter, tellOfColleagues } from './for-colleagues.ts'
@@ -268,6 +269,7 @@ interface Odd {
   ofOthers: OfOthers | null
   inside: InTheLetter | null
   confirmed: ConfirmedFit | null
+  seenNothing: SeenNothing | null
   papers: FoundPapers | null
   promised: PromisedFit | null
   otherDay: OfAnotherDay | null
@@ -576,7 +578,7 @@ export class Gateway implements ActionGateway {
     const { sources, used = null, leaves = null } = seen
     // whoever works on a case of December hears that a document holds from January only
     const otherDay = request.agentId === null ? null : ((await this.parts.whichDay?.beside({ ...this.inCase(p, who.timeZone), sources, output, read: request.tool, forPerson: request.forPerson, about: request.about ?? {}, askWith: fieldOfDay(tool.operation.holds_on), before: async () => (await this.documentReads(p)).reads })) ?? null)
-    const notes = [...seen.notes, ...(otherDay === null ? [] : [otherDay]), ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(withPeople.length > 0 ? [toldToAgent(withPeople)] : []), ...(before || wanted ? [promisesForAgent([...(wanted?.promised ?? []), ...(before?.promised ?? [])], (before ?? wanted)!.today)] : []), ...(!tool.use && this.parts.promised && saysPromised(output) ? [PROMISED_THERE] : [])]
+    const notes = [...seen.notes, ...(otherDay === null ? [] : [otherDay]), ...(danger.length > 0 ? [tellOfDanger(danger)] : []), ...(withPeople.length > 0 ? [toldToAgent(withPeople)] : []), ...(before || wanted ? [promisesForAgent([...(wanted?.promised ?? []), ...(before?.promised ?? [])], (before ?? wanted)!.today)] : []), ...(!tool.use && this.parts.promised && saysPromised(output) ? [PROMISED_THERE] : []), ...(tool.use || !this.parts.notAttached ? [] : [tellNotAttached(notAttachedIn(output))].filter((one) => one !== null))]
     const documents = sources.map(({ parts: _, places: __, ...one }) => one)
     return this.end(p, `done/${observationId}`, { type: 'action.done', v: 7, before: false, requestKey, receipt: observationId, output, allowedBy, saw: null, notes, documents, used, leaves }, doneWith(output, observationId, notes, sources))
   }
@@ -802,13 +804,14 @@ export class Gateway implements ActionGateway {
     // a text that nobody has finished. Whoever was asked has read the same
     const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, dayOf(this.parts.clock.now(), who.timeZone), request.nowhere)) ?? []) : []
     // what an agent hears before a person is asked, all of it at once. Whoever was asked has the last word about the same
-    const { several, ofOthers, inside, confirmed, papers, promised, otherDay, asksFirst, inLanguage, told } = await this.odd(p, tool, input, who, documents, phones.unread)
+    const { several, ofOthers, inside, confirmed, seenNothing, papers, promised, otherDay, asksFirst, inLanguage, told } = await this.odd(p, tool, input, who, documents, phones.unread)
     if (told.length > 0) throw allAtOnce(told)
     const asksSeveral = several !== null && (several.asks || request.approvalId !== undefined)
     const asksPromised = promised !== null && (promised.asks || request.approvalId !== undefined)
     if (ofOthers) unfinished.push(...asUnfinished(ofOthers))
     if (inside) unfinished.push(...forTheOneWhoDecides(inside))
     if (confirmed) unfinished.push(...confirmed.all)
+    if (seenNothing?.isForPerson) unfinished.push(...seenNothing.all)
     // words of its texts that are right only for some days, such as "tomorrow"
     const moving = p.undoes === null ? await this.moving(p, tool, input, who.timeZone) : null
     p.papers = papers
@@ -1543,7 +1546,7 @@ export class Gateway implements ActionGateway {
    */
   private async odd(p: Passage, tool: PreparedAction, input: Pick<CheckedInput, 'value' | 'shown'>, who: Pick<Who, 'person' | 'timeZone'>, documents: DocumentReads, unread: readonly UnreadAddress[]): Promise<Odd> {
     const { request, run } = p
-    if (p.undoes !== null) return { several: null, ofOthers: null, inside: null, confirmed: null, papers: null, promised: null, otherDay: null, asksFirst: [], inLanguage: [], told: [] }
+    if (p.undoes !== null) return { several: null, ofOthers: null, inside: null, confirmed: null, seenNothing: null, papers: null, promised: null, otherDay: null, asksFirst: [], inLanguage: [], told: [] }
     const mayHear = request.agentId !== null && request.approvalId === undefined
     const first = new HeardFirst()
     const meant = { value: asMeant(input.value, unread), shown: asMeant(input.shown, unread) }
@@ -1559,6 +1562,9 @@ export class Gateway implements ActionGateway {
     // "as my colleague promised you", where only the customer says so
     const confirmed = await this.confirmed(p, tool, input)
     if (confirmed && mayHear && !confirmed.isHeard) first.add(new Refused(CONFIRMS_PROMISE, tellConfirmed(confirmed.all), confirmedDetails(confirmed)))
+    // "thank you for the photo", and none came with their letter
+    const seenNothing = await this.seenNothing(p, tool, input)
+    if (seenNothing && mayHear && !seenNothing.isHeard) first.add(new Refused(NOT_ATTACHED, tellSeenNothing(seenNothing.all), seenNothingDetails(seenNothing)))
     // values out of two papers of one scan
     const papers = run.piles?.length ? ((await this.parts.papers?.look(request.scope, run.piles, tool.input, input.value, request.observationIds)) ?? null) : null
     if (papers?.isMixed && request.hearsPapers && request.approvalId === undefined) first.add(outOfSeveral(papers))
@@ -1571,7 +1577,7 @@ export class Gateway implements ActionGateway {
     if (otherDay && mayHear && !otherDay.isHeard) first.add(new Refused(ANOTHER_DAY, tellOtherDay(otherDay.shown), detailsOfOtherDay(otherDay.shown)))
     const asksFirst = await first.of(this.systems.asksFirst(this.asking(p), tool, input.value).then((asks) => this.whoGets(p, input, unread, asks)), [])
     const inLanguage = await first.of(this.inTheirLanguage(p, tool, meant), [])
-    return { several, ofOthers, inside, confirmed, papers, promised, otherDay, asksFirst, inLanguage, told: first.told }
+    return { several, ofOthers, inside, confirmed, seenNothing, papers, promised, otherDay, asksFirst, inLanguage, told: first.told }
   }
 
   /**
@@ -1670,6 +1676,7 @@ export class Gateway implements ActionGateway {
     const isForOthers = (alone === null || alone === 'stand-in') && asks?.outside === undefined
     // where no money is moved, nobody is asked because of it, and whoever is asked anyway reads it
     const said = promised ?? (p.undoes === null && (request.agentId !== null || request.aiWords === true || request.chosenByAi) ? await this.saidPromised(p, []) : null)
+    const notAttached = p.undoes === null && isForOthers && (request.agentId !== null || request.aiWords === true || request.chosenByAi) ? await this.parts.notAttached?.look({ scope: request.scope, observationIds: request.observationIds, isTheirs: this.isTheirs(p) }) : null
     const { saidAmounts } = this.parts
     const reached = phones.reached.length > 0 && saidAmounts && isForOthers ? await phonesFrom(saidAmounts, request.scope, request.observationIds, phones.reached, phones.written, { titleOf: ({ kind, id }) => p.release.tool({ kind, id } as ActionRequest['tool'])?.title ?? null, says: (text) => p.release.says(text) }) : phones.reached
     const open = unfinished.filter(asksPerson).map(({ kind }) => kind === 'language')
@@ -1684,7 +1691,7 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.agentId !== null && { agent: request.agentId }), ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }), ...(request.waitsUntil !== undefined && { waitsUntil: request.waitsUntil }),
-      limits: claim.limits, askedBy, ...(alsoBy.length > 0 && { alsoBy }), ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(reached.length > 0 && { phones: reached }), ...(danger.length > 0 && { danger }), ...(several && isForOthers && { oneOf: several.all }), ...(papers && { papers }), ...(said && isForOthers && { promised: said.shown }), ...(otherDay && isForOthers && { otherDay: otherDay.shown }), ...(moving && { moving: { words: moving.words, timeZone: moving.timeZone, ...(askedFor !== null && { askedFor }) } }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
+      limits: claim.limits, askedBy, ...(alsoBy.length > 0 && { alsoBy }), ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(unfinished.length > 0 && { unfinished: isForOthers ? unfinished : unfinished.map(({ read, ...one }) => ({ ...one, ...(read !== undefined && one.kind !== 'of_another' && { read }) })) }), ...(unread.length > 0 && { unread }), ...(reached.length > 0 && { phones: reached }), ...(danger.length > 0 && { danger }), ...(several && isForOthers && { oneOf: several.all }), ...(papers && { papers }), ...(said && isForOthers && { promised: said.shown }), ...(otherDay && isForOthers && { otherDay: otherDay.shown }), ...(notAttached && { notAttached }), ...(moving && { moving: { words: moving.words, timeZone: moving.timeZone, ...(askedFor !== null && { askedFor }) } }), ...(answered.length > 0 && { answered }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isLarge && asks && asks.when !== 'always' ? asks.when : null, ...(inParts && { inParts }), ...(elsewhere && { elsewhere }), ...(readsAlike && { readsAlike }), ...(back && { putsBack: back }),
       together: isLarge && !elsewhere && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && !unfinished.some(asksPerson) && unread.length === 0 && danger.length === 0 && !several && !papers?.isMixed && !said && !otherDay && !moving?.asks && answered.length === 0 && !takenBack && !readsAlike && !back && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       ...namedIn(input.value), excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
@@ -1748,6 +1755,13 @@ export class Gateway implements ActionGateway {
       scope, requestKey, tool, input: shown, addresses: addressesAt(value).map(({ address }) => address), observationIds, isTheirs: this.isTheirs(p), nameOf: (read) => p.release.nameOf(read), isNamed: (address) => p.release.says(address), isAnswered: approvalId !== undefined,
       ...(agentId === null && chosenByAi && { fields: chosenByAi }),
     })
+  }
+
+  /** What in a text of the input speaks of a file that did not come with the letter that says so (`LettersWithoutFile`). */
+  private async seenNothing(p: Passage, tool: PreparedAction, { shown }: Pick<CheckedInput, 'shown'>): Promise<SeenNothing | null> {
+    const { scope, requestKey, agentId, chosenByAi, observationIds, approvalId } = p.request
+    if (!this.parts.notAttached || p.by.kind === 'person' || (agentId === null && !chosenByAi?.length)) return null
+    return this.parts.notAttached.ofAction({ scope, requestKey, tool, input: shown, observationIds, isAnswered: approvalId !== undefined, ...(agentId === null && chosenByAi && { fields: chosenByAi }) })
   }
 
   /** What in a text of the input tells somebody that we have promised it, when only they say so (`PromisesConfirmed`). */

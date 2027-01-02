@@ -1335,6 +1335,7 @@ message Approval {
   OtherDay other_day = 86;
   repeated Phone phones = 87;
   repeated string also_by = 88;
+  NotAttached not_attached = 89;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1727,10 +1728,18 @@ message Approval {
     }
   }
 
+  message NotAttached {
+    repeated string sentences = 1;
+    int64 more = 2;
+    bool is_theirs = 3;
+    // One of: none, unknown, link.
+    string why = 4;
+  }
+
   message Unfinished {
     repeated string path = 1;
     // One of: gap, attachment, to_us, nowhere, salutation, sum, weekday, of_another, language, letters, promised,
-    // for_colleagues, known, signed, human.
+    // for_colleagues, known, signed, human, not_attached.
     string kind = 2;
     string written = 3;
     optional string read = 4;

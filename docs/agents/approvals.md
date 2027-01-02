@@ -143,6 +143,10 @@ Five invoices lie in one scan, and the agent takes the amount of one and the acc
 
 The other way round, an agent wants to write "as my colleague promised you", and only the customer has ever said so. It hears that before its letter goes out. When it writes it again, a person reads the letter first: [when the agent itself writes that it was promised](said-to-be-promised.md#when-the-agent-itself-writes-that-it-was-promised).
 
+## Something was to be attached, and it is not here
+
+"The receipt is attached", and no file came with the letter. Whoever decides reads that above the buttons, before they decide on what the receipt would show. An agent that thanks for the receipt all the same hears it first. When it writes it again, a person reads the letter before it goes out. What counts as such a sentence, and when a file came after all, stands in ["the receipt is attached", and it is not](not-attached.md).
+
 ## Somebody has changed it by hand
 
 The same was done at this record before, and somebody has changed it since in the other system: a yes changes that back. A person decides that, also where the package asks nobody, and sees what stands there now beside what would stand there again. After a no, a run that starts by itself does not ask again as long as the same stands there. What counts as changed, what an agent hears before anybody is asked, and how a package says that others change it all day, stands in [somebody has changed it by hand](changed-by-hand.md).

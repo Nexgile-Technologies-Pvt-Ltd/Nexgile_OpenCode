@@ -51,8 +51,11 @@ const LANGUAGES: readonly InLanguage[] = [
   { says: /添付(?:いたしました|しました|いたします|します|しております|しています|の(?:ファイル|書類|ラベル|資料))|(?:随函附上|附件(?:中|是|为|里)|见附件|请查收附件|已附上)|(?:첨부(?:합니다|했습니다|드립니다|해 드|된 파일|파일을 확인))/u, other: /お客様(?:が|の)[^。]{0,20}添付|添付して(?:ください|いただ)|您(?:的|发来的|提供的)[^。]{0,10}附件|고객님(?:이|께서)[^.]{0,20}첨부/u },
 ]
 
+/** The same words in a letter that comes in (`../not-came`). What is said of the other one there is somebody else than here. */
+export const SAYS_ATTACHED: readonly RegExp[] = LANGUAGES.map(({ says }) => says)
+
 /** "Dear Ada," ends in no full stop, so it stands in the sentence of the next line. */
-const GREETING = new RegExp(String.raw`^\s*(?:${HELLO})(?![\p{L}])[^\n]{0,80}\n\s*`, 'u')
+export const GREETING = new RegExp(String.raw`^\s*(?:${HELLO})(?![\p{L}])[^\n]{0,80}\n\s*`, 'u')
 
 /** The sentences that say that something is with this letter. */
 export function speaksOfAttachments(text: string): Array<{ start: number; end: number }> {

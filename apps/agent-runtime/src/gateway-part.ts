@@ -66,6 +66,7 @@ interface Base {
   forColleagues: NonNullable<GatewayParts['forColleagues']>
   promised: NonNullable<GatewayParts['promised']>
   confirmed: NonNullable<GatewayParts['confirmed']>
+  notAttached: NonNullable<GatewayParts['notAttached']>
   whichDay: NonNullable<GatewayParts['whichDay']>
   saidNo: GatewayParts['saidNo']
   messagesToOne: GatewayParts['messagesToOne']
@@ -95,7 +96,7 @@ interface Base {
   time: SharedTime
 }
 
-export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, recipients, theirLanguage, nightRest, telephones, taken, several, ofOthers, forColleagues, promised, whichDay, confirmed, saidNo, messagesToOne, connectors, trySystems, aroundCalls, addressNow, personAccess, questions, ownData, promises, dangers, wanted, repairs, operators, whyNotApp, whyNotTo, classes, documents, files, visitors, isReplay, log, time }: Base): Promise<GatewayInProgram> {
+export async function createGateway({ settings, store, releases, record, approvals, content, companyChecks, stops, observations, saidAmounts, recipients, theirLanguage, nightRest, telephones, taken, several, ofOthers, forColleagues, promised, whichDay, confirmed, notAttached, saidNo, messagesToOne, connectors, trySystems, aroundCalls, addressNow, personAccess, questions, ownData, promises, dangers, wanted, repairs, operators, whyNotApp, whyNotTo, classes, documents, files, visitors, isReplay, log, time }: Base): Promise<GatewayInProgram> {
   const closing = new AbortController()
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests), isReplay })
@@ -105,7 +106,7 @@ export async function createGateway({ settings, store, releases, record, approva
   const fileLinks = new FileLinks({ store, clock, whyNotTo, keys: settings.encryptionKeys, record, stops, files: filesToSend, minutesOf: files.linkMinutesOf, addressOf: fileLinksAt(addressNow ?? (() => `${settings.address.origin}${settings.address.path}`)) })
   const came = cameAlong({ store, files, record, clock })
   const answers = new StoredAnswers({ store, clock, log })
-  const gateway = new Gateway({ answers, visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases, clock })), facts, stops, observations, ownData, promises, dangers, wanted, saidAmounts, recipients, nightRest, ...(telephones && { telephones }), taken, unfinished: new UnfinishedTexts(store), moving: new DaysThatMove({ store, keys: settings.encryptionKeys }), papers: new ValuesOfPapers({ files: caseFiles, observations, store }), theirLanguage, changesBack: new ChangesBack({ store, keys: settings.encryptionKeys }), several, ofOthers, forColleagues, promised, confirmed, whichDay, saidNo, messagesToOne, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, mayAskAcross: (area) => hasFeature(settings, area, 'across'), classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ answers, visitors, packages: releases, caseFiles, policy: companyChecks.beside(createPolicyDecider({ packages: releases, clock })), facts, stops, observations, ownData, promises, dangers, wanted, saidAmounts, recipients, nightRest, ...(telephones && { telephones }), taken, unfinished: new UnfinishedTexts(store), moving: new DaysThatMove({ store, keys: settings.encryptionKeys }), papers: new ValuesOfPapers({ files: caseFiles, observations, store }), theirLanguage, changesBack: new ChangesBack({ store, keys: settings.encryptionKeys }), several, ofOthers, forColleagues, promised, confirmed, notAttached, whichDay, saidNo, messagesToOne, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log, repairs }), uses: new StoredUses({ store, clock, log }), personAccess, asksBack: new StoredAsksBack({ store, questions, clock }), tasks: new StoredTalks({ store, clock }), repairs, cameAlong: came, calls: callsOfSchedules(store), filesToSend, fileLinks, operators, ...(whyNotApp && { whyNotApp }), whyNotTo, mayAskAcross: (area) => hasFeature(settings, area, 'across'), classes, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), ...(documents && { documents }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong: came, part: gatewayPart({ gateway, answers, ledger, store, log, time }, closing) }
 }
 

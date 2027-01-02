@@ -28,6 +28,7 @@ import type { Telephones } from '../telephones/index.ts'
 import type { Recipients } from './recipients.ts'
 import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
+import type { LettersWithoutFile } from '../not-attached/index.ts'
 import type { PromisesConfirmed } from './confirmed.ts'
 import type { PromisedByUs } from './promised.ts'
 import type { ChangesBack } from './changed-back.ts'
@@ -431,6 +432,8 @@ export interface GatewayParts {
   changesBack?: Pick<ChangesBack, 'isHeard' | 'disagree'>
   /** Without it, nobody looks whether a text of an agent confirms a promise that only somebody else speaks of. */
   confirmed?: Pick<PromisesConfirmed, 'look'>
+  /** Without it, nobody hears that a letter says that something is attached, and that nothing came. */
+  notAttached?: Pick<LettersWithoutFile, 'look' | 'ofAction'>
   /** Without it, what holds from 1 January is taken for an order of December. */
   whichDay?: Pick<WhichDayCounts, 'beside' | 'look'>
   clock: Clock

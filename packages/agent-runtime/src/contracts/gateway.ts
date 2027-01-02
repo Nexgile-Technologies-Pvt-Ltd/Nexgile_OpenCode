@@ -242,6 +242,7 @@ export const REFUSALS = {
   only_promised: 'The amount stands only where somebody writes that we have promised it, and nothing that we have said ourselves names it',
   changed_since: 'The same was done here before, and it was changed since then',
   confirms_promise: 'The text of the action tells somebody that we have promised them something, and only they say so',
+  not_attached: 'The text of the action speaks of something as if it were here, and it did not come with the letter that says so',
   over_limit: 'The limit does not leave this amount',
   many_messages: 'Somebody who would get it has had enough messages from agents within 24 hours',
   unavailable: 'A check could not be made, so nothing is allowed',

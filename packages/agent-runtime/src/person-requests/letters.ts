@@ -91,7 +91,7 @@ function isAnsweredIn(among: readonly Json[], fields: Fields): boolean {
   return all.some((one) => isOurs(one) && one.isAutomatic !== true && wordsOf(one) !== null && (timeIn(one) ?? at) > at && (senders.size === 1 || (sender !== null && JSON.stringify([one.to, one.cc]).toLowerCase().includes(sender))))
 }
 
-function* upTo<One extends Letter>(letters: Iterable<One>): Generator<One> {
+function* upTo<One extends Pick<Letter, 'text'>>(letters: Iterable<One>): Generator<One> {
   let [count, left] = [0, MOST_READ]
   for (const one of letters) {
     if (++count > MOST_LETTERS || left <= 0) return
@@ -109,7 +109,7 @@ const namesIn = (groups: readonly Fields[]): string[] => groups.flatMap((fields)
 })).slice(0, MOST_NAMES)
 
 /** With `names`: by what something else can name it, such as the number of its ticket. */
-export const namedLettersOfAnswer = (shown: Json, raw: Json = shown): Array<Letter & { names: string[] }> => [...upTo((function* () {
+export const namedLettersOfAnswer = (shown: Json, raw: Json = shown): Array<Letter & { names: string[] }> => [...upTo<Letter & { names: string[] }>((function* () {
   for (const { shown: fields, raw: true_, around, among } of groupsIn(shown, raw)) {
     if (!isLetter(fields)) continue
     const contact = addressIn(fields.from)
@@ -128,12 +128,13 @@ const senderIn = (fields: Fields): Json | undefined => {
   const all = Object.entries(fields).filter(([key, one]) => !/^(?:to|cc|bcc|an|recipients?|empf)/iu.test(key) && addressIn(one) !== null)
   return (all.find(([key]) => SENDERS.test(key)) ?? (all.length === 1 ? all[0] : undefined))?.[1]
 }
+/** A word, a number or an address asks nothing. */
+const wordsOfInput = (fields: Fields): string[] => Object.entries(fields).flatMap(([key, one]) => (!NOT_NEW.has(key) && typeof one === 'string' && /\S\s+\S/u.test(one) && !(/^(?:subject|title|betreff)$/iu.test(key) && ANSWERS.test(one)) ? [one] : []))
 const NAMES = ['fromName', 'from_name', 'name', 'customerName', 'customer_name', 'kunde'] as const
 /** What a run begins with: the fields of a mail as its package calls them, a form of a page, a message of another system. So every text counts. */
-export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Array<Letter & { names: string[] }> => [...upTo((function* () {
+export const namedLettersOfInput = (shown: JsonObject, raw: JsonObject = shown, at: Date | null = null): Array<Letter & { names: string[] }> => [...upTo<Letter & { names: string[] }>((function* () {
   for (const { shown: fields, raw: true_, around } of groupsIn(shown, raw)) {
-    // a word, a number or an address asks nothing
-    const texts = Object.entries(fields).flatMap(([key, one]) => (!NOT_NEW.has(key) && typeof one === 'string' && /\S\s+\S/u.test(one) && !(/^(?:subject|title|betreff)$/iu.test(key) && ANSWERS.test(one)) ? [one] : []))
+    const texts = wordsOfInput(fields)
     if (texts.length === 0) continue
     const sender = senderIn(true_)
     const contact = addressIn(senderIn(fields))
@@ -171,6 +172,25 @@ export function cameInInput(shown: JsonObject, raw: JsonObject, file: string, at
   const sender = addressIn(senderIn(of.raw))
   return { text: '', at: timeIn(of.shown) ?? at, by: sender === null ? 'page' : 'email', sender: sender?.toLowerCase() ?? null, name: nameIn(of.shown, NAMES), contact: addressIn(senderIn(of.shown)), names: namesIn([of.raw, ...of.around]) }
 }
+
+/** What stands beside the words of a letter, for whoever looks for what came with it. */
+export interface LetterFields {
+  /** What its sender has written now, with its title. */
+  text: string
+  at: Date | null
+  fields: JsonObject
+  /** The group of fields in which it stands, from the outside in. */
+  around: readonly JsonObject[]
+  /** In the same conversation stands a later letter of ours. */
+  isAnswered: boolean
+}
+/** `isInput`: what a run begins with, where every text counts. */
+export const fieldsOfLetters = (value: Json, isInput: boolean): LetterFields[] => [...upTo<LetterFields>((function* () {
+  for (const { shown: fields, around, among } of groupsIn(value, value)) {
+    const texts = isInput ? wordsOfInput(fields) : isLetter(fields) ? [titled(textOf(fields.subject), wordsOf(fields)!)] : []
+    if (texts.length > 0) yield { text: texts.join('\n\n'), at: timeIn(fields), fields, around, isAnswered: isAnsweredIn(among, fields) }
+  }
+})())]
 
 /** Every text in what an agent gets to work on, without the letters before. */
 export function textsIn(value: Json): string[] {

@@ -7,7 +7,7 @@ import { startOf } from '@nexgile/agent-spec/cut'
 import type { Json, JsonObject, Problem, Refusal, ToldFirst } from '../contracts/index.ts'
 import { Refused } from './refused.ts'
 
-export const HEARD_FIRST: ReadonlySet<string> = new Set(['address_not_read', 'another_day', 'confirms_promise', 'for_colleagues', 'mixed_papers', 'odd_phone', 'of_somebody_else', 'one_of_several', 'only_promised', 'other_language', 'strangers'] satisfies Refusal[])
+export const HEARD_FIRST: ReadonlySet<string> = new Set(['address_not_read', 'another_day', 'confirms_promise', 'for_colleagues', 'mixed_papers', 'not_attached', 'odd_phone', 'of_somebody_else', 'one_of_several', 'only_promised', 'other_language', 'strangers'] satisfies Refusal[])
 
 /** What of this action its agent hears first, each by itself. What is no such thing ends the action as before. */
 export class HeardFirst {

@@ -238,6 +238,17 @@ test('what somebody writes that we have promised stands there with its words, an
   expect(shownText({ ...request, promised: null } as never)).toBe(shownText(request))
 })
 
+test('what a letter says is attached and is not here stands there with its words, and the text that thanks for it', () => {
+  const missing = (change: object) => shownText({ ...request, notAttached: { sentences: ['The receipt is\nattached.'], more: 0, isTheirs: false, why: 'none', ...change } as never }).split('\n').slice(4)
+  expect(missing({})[0]).toBe('A letter says that something is attached, and no file came with it: “The receipt is\\nattached.”')
+  expect(missing({ why: 'link', more: 2, isTheirs: true }).slice(0, 3)).toEqual([
+    'A letter says that something is attached, and only the address of a file stands in it, and nobody here has opened it: “The receipt is\\nattached.”', '  2 more such sentences',
+    'A letter says that something is attached, and only the address of a file stands in it, and nobody here has opened it. It was read with the access of a person, so what was written is not shown',
+  ])
+  expect(shownText({ ...request, notAttached: null } as never)).toBe(shownText(request))
+  expect(shownText({ ...request, askedBy: 'letter-check', unfinished: [{ kind: 'not_attached', path: '/text', written: 'Thank you for the receipt.' }] })).toContain('It reads as if they had attached it, and nothing came with their letter: Thank you for the receipt.')
+})
+
 test('small ones are added up, and this one is too much with those that went out before', () => {
   const inParts = { before: { sum: '998', count: 2, since: '2027-01-04T09:00:00.000Z' }, over: '500.00', currency: 'EUR', withinMs: 1, same: ['C-1\nAmount: 1'] }
   const said = (change: object) => shownText({ ...request, inParts: { ...inParts, ...change } }).split('\n')[4]

@@ -484,6 +484,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
   // asked.ts
   listAsked: { call: (tx, ids) => store.listAsked(tx, ids.runId), answer: [] },
+  // letter-files.ts
+  whenFilesCame: { call: (tx, ids) => store.whenFilesCame(tx, ids.caseId), answer: [] },
   // asked-tests.ts
   askTests: { call: (tx) => store.askTests(tx, ASKED_TESTS).then((row) => [row?.id, row?.state]), answer: 'refused' },
   newestAskedTests: { call: (tx) => store.newestAskedTests(tx), answer: [] },

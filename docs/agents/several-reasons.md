@@ -28,6 +28,7 @@ In the order in which a person reads it:
 | Only the letter itself says that you have promised it | Yes | [Said to be promised](said-to-be-promised.md) |
 | The text says "as my colleague promised you", and only the customer says so | Yes | [Said to be promised](said-to-be-promised.md) |
 | A period, a price or a right is out of terms that hold on other days | Yes | [When terms hold](which-day-counts.md) |
+| The text speaks of a photo or a receipt as if it were here, and it did not come with the letter | Yes | ["The receipt is attached", and it is not](not-attached.md) |
 | The values stand in several documents of one scan | Yes | [Files](files.md#several-documents-in-one-scan) |
 | "Tomorrow" is another day by the time it goes out | Yes, by itself | [Days that move](days-that-move.md) |
 | A day, a time or a number reads in two ways | No. A person decides | [Two ways to read it](approvals.md#a-day-or-a-number-that-can-be-read-in-two-ways) |

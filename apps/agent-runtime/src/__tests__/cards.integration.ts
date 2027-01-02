@@ -392,6 +392,23 @@ describe('what stands on a card', () => {
     expect(await notes({ ...said, sentences: [], isTheirs: true }, 'en')).toEqual(['Somebody writes that this company has promised, said or approved something. It was read with the access of a person, so it is only for this person. No system, no rule and no colleague has said EUR\u00a0200.00 in this case. Ask whoever is said to have promised it.'])
   })
 
+  test('whoever is asked reads on the card that something was to be attached and is not here', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    type Missing = { sentences: string[]; more: number; isTheirs: boolean; why: 'none' | 'unknown' | 'link' }
+    const notes = async (change: Partial<Missing>, language: 'en' | 'de') => {
+      const id = await askApproval(program, {
+        run: await openRun(program), role, input: { text: 'Thank you for the receipt.' }, notAttached: { sentences: ['The receipt is attached.'], more: 0, isTheirs: false, why: 'none', ...change },
+        unfinished: [{ kind: 'not_attached', path: '/text', written: 'Thank you for the receipt.' }],
+      })
+      return open(await look(mia, id, { language })).card.notes.filter((note) => /attached|beiliegt|came with|kam aber/u.test(note))
+    }
+    expect(await notes({}, 'en')).toEqual(['A letter says that something is attached, and it is not here: “The receipt is attached.” No file came with it. Ask for it before you decide on what it would show.', 'text says “Thank you for the receipt.”, and no file came with the letter.'])
+    expect(await notes({}, 'de')).toEqual(['In einem Brief steht, dass etwas beiliegt, und es ist nicht hier: “The receipt is attached.” Es kam keine Datei mit. Fragen Sie danach, bevor Sie über etwas entscheiden, was sie zeigen würde.', 'text sagt: „Thank you for the receipt.“ Mit dem Brief kam aber keine Datei.'])
+    expect((await notes({ more: 2, isTheirs: true, why: 'unknown' }, 'en'))[0]).toBe('A letter says that something is attached, and it is not here: “The receipt is attached.” There are 2 more such sentences. Another one was read with the access of a person, so it is only for this person. Look in the system that the letter came from before you decide on what it would show.')
+    expect((await notes({ sentences: [], isTheirs: true, why: 'link' }, 'en'))[0]).toBe('A letter says that something is attached, and it is not here. It was read with the access of a person, so it is only for this person. Only the address of a file stands in the letter, and nobody here has opened it. Ask for the file itself.')
+  })
+
   test('whoever is asked reads on the card on which days a text holds, and of which day the order is', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

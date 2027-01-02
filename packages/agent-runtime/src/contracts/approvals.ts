@@ -157,8 +157,9 @@ export interface UnfinishedText {
    * something, and only whoever wants it says so (docs/agents/said-to-be-promised.md). `for_colleagues`: it was read where it says that it is for colleagues, and somebody outside gets the text (docs/agents/for-colleagues.md).
    * `known`: it asks them for something that they have written already. No person is asked because of it. `signed`: by a name that stands in nothing that
    * the agent was given, or by the one of whoever gets the text. `human`: it says that a human being has written it, and an agent has.
+   * `not_attached`: it speaks of a photo or a receipt as if it were here, and none came with their letter (docs/agents/not-attached.md).
    */
-  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human'
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere' | 'salutation' | 'sum' | 'weekday' | 'of_another' | 'language' | 'letters' | 'promised' | 'for_colleagues' | 'known' | 'signed' | 'human' | 'not_attached'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. For `language`, how the text begins. */
@@ -261,6 +262,17 @@ export interface OneOfSeveral {
   isCut?: true
   /** The answer that held them, and the fields on the way to their list: `customers`, or nothing when the answer is the list. */
   from: { observationId: string; list: string }
+}
+
+/** A letter says that something is attached, and it is not here (docs/agents/not-attached.md). */
+export interface NotAttached {
+  /** The sentences themselves, at most three, and so many more. */
+  sentences: string[]
+  more: number
+  /** One was read with the access of a person, so it stands in `sentences` for nobody. */
+  isTheirs: boolean
+  /** `none`: no file came with the letter. `unknown`: whoever brought the letter says nothing of files. `link`: only the address of a file stands in it. */
+  why: 'none' | 'unknown' | 'link'
 }
 
 /**
@@ -387,6 +399,8 @@ export interface ApprovalRequest {
   oneOf?: OneOfSeveral[]
   /** What somebody says that we have promised. `askedBy` is `promise-check` when a person is asked because of it alone. */
   promised?: SaidToBePromised
+  /** A letter of the case says that something is attached, and nothing came with it. */
+  notAttached?: NotAttached
   /**
    * Words of its texts such as "tomorrow", and days that will be over at some time (docs/agents/days-that-move.md). What they say on the day on which somebody
    * decides is worked out then. `askedFor`: there are some that say something else on this day than when they were written, and it goes out on it. `askedBy`
