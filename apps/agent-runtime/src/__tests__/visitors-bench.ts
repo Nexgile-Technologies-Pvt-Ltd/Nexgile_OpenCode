@@ -29,7 +29,9 @@ world.model.script = ({ asked, answers }: Heard): Says => {
   if (isDown) return { status: 500 }
   const last = (asked.at(-1) ?? '').replace(/\n+\[Sent on [^\]]*\]\s*$/, '')
   if (/bulb|Birne/i.test(last)) {
-    return answers.length === 0 ? { tool: 'search-help', input: { question: 'change a bulb' } } : { pieces: ['Switch the lamp off **first** [sour', 'ce 1].\n\n- Let it cool', ' down.\n- Turn the bulb to the left.'], everyMs: 30 }
+    if (answers.length === 0) return { tool: 'search-help', input: { question: 'change a bulb' } }
+    // whoever asks in German never reads an answer in English (docs/agents/their-language.md)
+    return /Birne/.test(last) ? { pieces: ['Schalten Sie die Lampe **zuerst** aus [sour', 'ce 1].\n\n- Lassen Sie sie', ' abkühlen.\n- Drehen Sie die Birne nach links.'], everyMs: 30 } : { pieces: ['Switch the lamp off **first** [sour', 'ce 1].\n\n- Let it cool', ' down.\n- Turn the bulb to the left.'], everyMs: 30 }
   }
   // a sentence is read when the next one has begun
   if (/wait for me/.test(last)) return { pieces: ['This comes first. And this ', () => new Promise<void>((go) => held.push(go)), 'at the end.'] }
@@ -40,9 +42,10 @@ world.model.script = ({ asked, answers }: Heard): Says => {
   if ((order || parcel) && /L-|P-|typed in|eingegeben/.test(last)) {
     if (answers.length === 0) return parcel ? { tool: 'get-parcel', input: { parcelId: parcel } } : { tool: 'get-order', input: { orderId: order! } }
     const answer = answers.at(-1)!
-    if (/arrives|status/.test(answer)) return `Your order ${order} arrives on 4 January 2027 [source 1].`
+    const isGerman = /Bestellung|eingegeben/.test(last)
+    if (/arrives|status/.test(answer)) return isGerman ? `Ihre Bestellung ${order} kommt am 4. Januar 2027 [source 1].` : `Your order ${order} arrives on 4 January 2027 [source 1].`
     if (/Leipzig/.test(answer)) return `Your parcel ${parcel} is in Hall 4 in Leipzig [source 1].`
-    return 'I can look it up when I know that it is yours.'
+    return isGerman ? 'Das sehe ich nach, sobald ich weiß, dass es Ihre Bestellung ist.' : 'I can look it up when I know that it is yours.'
   }
   return `You said: ${last}`
 }
