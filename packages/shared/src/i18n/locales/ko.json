@@ -20946,6 +20946,7 @@
   "web.apiTokens.numbers.takesOver": "다른 사람이 이 숫자를 선택했습니다. 저장하면 토큰이 내 이름으로 요청합니다.",
   "web.apiTokens.numbers.takesOverFrom": "{{name}} 님이 이 숫자를 선택했습니다. 저장하면 토큰이 내 이름으로 요청합니다.",
   "web.apiTokens.numbers.title": "{{name}}의 숫자",
+  "web.apiTokens.numbers.tokenGone": "이 토큰은 만료되었거나 그동안 취소되어 아무것도 저장되지 않았습니다.",
   "web.apiTokens.organisation": "조직",
   "web.apiTokens.organisation_personalSpace": "공간",
   "web.apiTokens.reveal.back": "토큰으로 돌아가기",

@@ -20945,6 +20945,7 @@
   "web.apiTokens.numbers.takesOver": "他のメンバーがこれらの数値を選択しました。保存すると、トークンはあなたの名前で問い合わせます。",
   "web.apiTokens.numbers.takesOverFrom": "{{name}}がこれらの数値を選択しました。保存すると、トークンはあなたの名前で問い合わせます。",
   "web.apiTokens.numbers.title": "{{name}}の数値",
+  "web.apiTokens.numbers.tokenGone": "このトークンは終了または取り消されたため、何も保存されていません。",
   "web.apiTokens.organisation": "組織",
   "web.apiTokens.organisation_personalSpace": "スペース",
   "web.apiTokens.reveal.back": "トークンに戻る",

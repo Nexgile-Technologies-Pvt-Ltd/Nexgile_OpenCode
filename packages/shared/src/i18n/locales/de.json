@@ -25644,6 +25644,7 @@
   "web.apiTokens.numbers.takesOver": "Jemand anderes hat diese Zahlen gewählt. Beim Speichern fragt das Token in deinem Namen.",
   "web.apiTokens.numbers.takesOverFrom": "{{name}} hat diese Zahlen gewählt. Beim Speichern fragt das Token in deinem Namen.",
   "web.apiTokens.numbers.title": "Zahlen von {{name}}",
+  "web.apiTokens.numbers.tokenGone": "Dieses Token ist abgelaufen oder wurde inzwischen widerrufen, daher wurde nichts gespeichert.",
   "web.apiTokens.organisation": "Organisation",
   "web.apiTokens.organisation_personalSpace": "Bereich",
   "web.apiTokens.reveal.back": "Zurück zum Token",

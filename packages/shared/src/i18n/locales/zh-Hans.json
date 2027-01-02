@@ -20946,6 +20946,7 @@
   "web.apiTokens.numbers.takesOver": "其他人选择了这些数字。保存后，令牌将以你的名义提问。",
   "web.apiTokens.numbers.takesOverFrom": "{{name}} 选择了这些数字。保存后，令牌将以你的名义提问。",
   "web.apiTokens.numbers.title": "{{name}} 的数字",
+  "web.apiTokens.numbers.tokenGone": "此令牌已失效或在此期间被撤销，因此未保存任何内容。",
   "web.apiTokens.organisation": "组织",
   "web.apiTokens.organisation_personalSpace": "空间",
   "web.apiTokens.reveal.back": "返回令牌",

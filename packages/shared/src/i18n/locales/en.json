@@ -77226,6 +77226,7 @@
   "web.apiTokens.numbers.takesOver": "Somebody else chose these numbers. When you save, the token asks in your name.",
   "web.apiTokens.numbers.takesOverFrom": "{{name}} chose these numbers. When you save, the token asks in your name.",
   "web.apiTokens.numbers.title": "Numbers of {{name}}",
+  "web.apiTokens.numbers.tokenGone": "This token has ended or was revoked meanwhile, so nothing was saved.",
   "web.apiTokens.organisation": "Organisation",
   "web.apiTokens.organisation_personalSpace": "Space",
   "web.apiTokens.reveal.back": "Back to the token",

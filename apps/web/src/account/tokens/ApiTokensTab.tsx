@@ -225,7 +225,7 @@ export default function ApiTokensTab() {
       </SettingsCard>
 
       {creating && org && <CreateTokenDialog orgId={org.orgId} who={org} scopes={org.scopes} space={org} onCreated={created} onMaybeCreated={() => void load()} onClose={() => setCreating(false)} />}
-      {numbersOf && org && <Suspense fallback={null}><TokenNumbersDialog orgId={org.orgId} token={numbersOf} onClose={() => setNumbersOf(null)} /></Suspense>}
+      {numbersOf && org && <Suspense fallback={null}><TokenNumbersDialog orgId={org.orgId} token={numbersOf} onClose={(isTokenGone) => { setNumbersOf(null); if (isTokenGone) void load() }} /></Suspense>}
       {revealed && <TokenRevealDialog token={revealed.token} name={revealed.apiToken.name} onClose={closeReveal} />}
       {revoking && (
         <SettingsDialog
