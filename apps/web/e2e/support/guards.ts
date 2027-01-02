@@ -331,18 +331,25 @@ export class ConsoleGuard {
 
   attach(source: ConsoleSource): this {
     source.on('console', (message) => {
-      if (message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
+      if (this.isResting || message.type() !== 'error' || (looked.has(source) && message.text().startsWith('Failed to load resource'))) return
       const where = message.location?.()?.url || undefined
       // From the moment on in which the test itself deletes the workspace or the organisation, and not before
       if (NOT_FOUND.test(message.text()) && [WORKSPACE_OF_ADDRESS, ORG_OF_ADDRESS].some(of => takenAway.has(of.exec(where ?? '')?.[1] ?? ''))) return
       this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
     })
     source.on('pageerror', (error) => {
+      if (this.isResting) return
       // The page of a workspace that the test deletes had asked it something a moment before, and gets no answer any more
       if (error.message === CUT_OFF && takenAway.has(WORKSPACE_OF_ADDRESS.exec(source.url?.() ?? '')?.[1] ?? '')) return
       this.seen.push({ kind: 'uncaught', text: error.name && error.name !== 'Error' ? `${error.name}: ${error.message}` : error.message })
     })
     return this
+  }
+
+  private isResting = false
+  /** The test closes the page now: its connections end before it does, and what it says of that is no fault of the app. What it said before still counts. */
+  rest(): void {
+    this.isResting = true
   }
 
   /**

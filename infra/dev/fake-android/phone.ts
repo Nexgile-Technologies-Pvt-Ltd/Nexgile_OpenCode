@@ -34,6 +34,7 @@ const [WIDTH, HEIGHT] = [720, 1280]
 const SUCCESS = 'Success\n'
 const KEY: Record<number, 'enter' | 'delete' | 'end'> = { 66: 'enter', 67: 'delete', 123: 'end' }
 const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;').replaceAll('>', '&gt;')
+export const dotsOf = (rgba: Buffer): Uint32Array => new Uint32Array(rgba.buffer, rgba.byteOffset, rgba.length / 4)
 const COLOURS = { light: { ground: [250, 250, 252], line: [170, 176, 190], strong: [26, 86, 200], onStrong: [255, 255, 255], text: [28, 30, 36] }, dark: { ground: [22, 24, 29], line: [90, 96, 110], strong: [130, 170, 255], onStrong: [16, 20, 30], text: [236, 238, 244] } } as const
 
 export class MadeUpPhone {
@@ -120,8 +121,10 @@ export class MadeUpPhone {
   private connectsAt = 0
   /** False as on a real one whose Wi-Fi was not on yet when a new phone is told of its network: it does not join, at no start, until somebody tells it to. */
   joinsWifi = true
+  /** As on a busy machine: it is in the Wi-Fi and has no way out of it, until it left it once. */
+  isWayLost = false
   private hasConnection(): boolean {
-    return this.joinsWifi && this.settings.get('global/airplane_mode_on') !== '1' && !this.isRestarting && this.now() >= this.connectsAt
+    return this.joinsWifi && !this.isWayLost && this.settings.get('global/airplane_mode_on') !== '1' && !this.isRestarting && this.now() >= this.connectsAt
   }
   /** Android writes that it has started; who starts only its services again has to take that back. */
   private hasBooted = true
@@ -153,18 +156,19 @@ export class MadeUpPhone {
     return `<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation="${this.turns}"><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="${escaped(this.front)}" content-desc="" checkable="false" checked="false" clickable="false" enabled="true" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" bounds="[0,0][${width},${height}]">${written.join('')}</node></hierarchy>UI hierchary dumped to: /dev/tty\n`
   }
 
-  /** The picture, four bytes for each dot. */
-  /** As the phone is held, which the real emulator does too: an app that does not turn with it lies on its side there. */
+  /** The picture, four bytes for each dot, as the phone is held, which the real emulator does too: an app that does not turn with it lies on its side there. */
   picture(): { width: number; height: number; rgba: Buffer; quarters: number } {
     const shown = this.drawn()
     const { quarters, turns } = this
     if (turns === quarters) return { ...shown, quarters }
     const [width, height] = quarters % 2 === 0 ? [WIDTH, HEIGHT] : [HEIGHT, WIDTH]
     const rgba = Buffer.alloc(shown.rgba.length)
+    // Whole dots, not their four bytes: a phone that draws for long answers nobody meanwhile
+    const [from, to] = [dotsOf(shown.rgba), dotsOf(rgba)]
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const at = this.ofApp(quarters === 0 ? { x, y } : { x: WIDTH - 1 - y, y: x })
-        shown.rgba.copy(rgba, (y * width + x) * 4, (at.y * shown.width + at.x) * 4, (at.y * shown.width + at.x + 1) * 4)
+        to[y * width + x] = from[at.y * shown.width + at.x]!
       }
     }
     return { width, height, rgba, quarters }
@@ -277,8 +281,10 @@ export class MadeUpPhone {
 
   /** How it is held, in degrees around the axis that comes out of its screen. */
   hold(degrees: number): void {
+    const { turns } = this
     this.quarters = Math.abs(degrees) > 45 ? 1 : 0
-    this.changed()
+    // For who follows its pictures a turn alone is no change, as with the real one
+    if (this.turns !== turns) this.changed()
   }
 
   setPlace(latitude: number, longitude: number): void {
@@ -419,6 +425,11 @@ export class MadeUpPhone {
         return ok(`Night mode: ${this.isDark ? 'yes' : 'no'}\n`)
       case 'ip route': return this.hasConnection() ? ok('10.0.2.2 dev wlan0 table 1016 src 10.0.2.16 uid 2000 \n    cache \n') : not('RTNETLINK answers: Network is unreachable\n', 2)
       case 'cmd wifi':
+        if (args[1] === 'status') return ok(`Wifi is enabled\n==== Primary ClientModeManager instance ====\nWifi is ${this.joinsWifi && this.settings.get('global/airplane_mode_on') !== '1' ? 'connected to "AndroidWifi"' : 'not connected'}\n`)
+        if (args[1] === 'set-wifi-enabled') {
+          this.isWayLost = false
+          return ok()
+        }
         if (args.slice(1).join(' ') !== 'connect-network AndroidWifi open') return not(`Unknown command: ${args[1]}\n`, 255)
         // Also one that has its network begins again
         this.joinsWifi = true

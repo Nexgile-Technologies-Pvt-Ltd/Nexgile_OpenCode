@@ -412,7 +412,8 @@ async function main(): Promise<number> {
           // At localhost it is the phone's own, until somebody leads a port of it here
           await olivia.run(terminal, 'adb reverse tcp:8787 tcp:8787', 30_000 * patience)
           for (const host of ['10.0.2.2', 'localhost']) {
-            const heard = await olivia.run(terminal, `adb shell "printf 'GET /note HTTP/1.0\\r\\n\\r\\n' | nc -w 5 ${host} 8787" | tail -n 1`, 30_000 * patience)
+            // What it says stays open until the answer is there: adb ends both ways of a connection with the first that ends
+            const heard = await olivia.run(terminal, `adb shell "(printf 'GET /note HTTP/1.0\\r\\n\\r\\n'; sleep 3) | nc -w 5 ${host} 8787" | tail -n 1`, 30_000 * patience)
             check(heard.includes('from-the-workspace'), `the phone reaches a server of the workspace at ${host}`, heard.slice(0, 200))
           }
         }

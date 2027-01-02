@@ -11,6 +11,7 @@ import type { SurfaceDriver } from '../screen/surface.ts'
 import { AdbError, quoted, type Adb } from './adb.ts'
 import type { EmulatorService } from './grpc.ts'
 import type { InstalledApp, PhoneDevice } from './device.ts'
+import type { Message } from './protobuf.ts'
 import { screenOf, type PhoneScreen } from './tree.ts'
 import { asHeld, onGlass } from './turned.ts'
 
@@ -46,6 +47,8 @@ const NETWORK_LIMIT_MS = 20_000
  * "NETWORK_SELECTION_DISABLED_BY_WIFI_MANAGER"), and when it ends right after it, the phone does not know it at all. To be told to join puts both right.
  */
 const JOIN_WIFI = 'cmd wifi connect-network AndroidWifi open'
+/** For one that is in it and has no way out all the same: on a busy machine Android asks for its ways before the Wi-Fi is there, and never again. */
+const LEAVE_WIFI = 'cmd wifi set-wifi-enabled disabled; cmd wifi set-wifi-enabled enabled'
 /** So long a phone may look by itself: whoever tells it while it is joining makes it begin again. */
 const JOINS_ITSELF_MS = 5_000
 
@@ -81,6 +84,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   private pressed: { x: number; y: number } | null = null
   /** How it is held: quarter turns to the left from upright, as Android and its emulator count them. */
   private quarters = 0
+  private pictureCount = 0
   private installed = new Map<string, { at: string; folder: string }>()
   /** Of fields, by the app and their id. */
   private readonly hints = new Map<string, string>()
@@ -90,6 +94,8 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     private readonly service: EmulatorService,
     readonly natural: { width: number; height: number },
     private readonly onTurned: () => void = () => undefined,
+    /** How many times longer it may look for its network: more without the help of the processor, less in a test. */
+    private readonly pace = 1,
   ) {}
 
   get size(): { width: number; height: number } {
@@ -98,14 +104,15 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
   }
 
   /** Whether an app on it reaches anything; waits for that up to `limitMs`, and tells a phone to join that does not by itself. */
-  async isConnected(limitMs = NETWORK_LIMIT_MS): Promise<boolean> {
-    let tellAt = performance.now() + JOINS_ITSELF_MS
+  async isConnected(limitMs = NETWORK_LIMIT_MS * Math.max(1, this.pace)): Promise<boolean> {
+    let tellAt = performance.now() + JOINS_ITSELF_MS * this.pace
     for (const until = performance.now() + limitMs; ;) {
       if ((await this.adb.shell(`ip route get ${WAY_OUT.split(':')[0]}`, { limitMs: 30_000 })).code === 0) return true
       if (performance.now() >= until) return false
       if (performance.now() >= tellAt) {
-        await this.adb.shell(JOIN_WIFI, { limitMs: 30_000 })
-        tellAt = performance.now() + JOINS_ITSELF_MS * 2
+        const isInIt = /^Wifi is connected to /m.test((await this.adb.shell('cmd wifi status', { limitMs: 30_000 })).out)
+        await this.adb.shell(isInIt ? `${LEAVE_WIFI}; ${JOIN_WIFI}` : JOIN_WIFI, { limitMs: 30_000 })
+        tellAt = performance.now() + JOINS_ITSELF_MS * 2 * this.pace
       }
       await pause(300)
     }
@@ -144,7 +151,7 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     const mine = { stop: () => undefined as void }
     this.pictures = mine
     try {
-      const stream = await this.service.stream('streamScreenshot', { 1: RGBA }, message => this.keep(message), () => { if (this.pictures === mine) this.pictures = null })
+      const stream = await this.service.stream('streamScreenshot', { 1: RGBA }, message => this.followed(message), () => { if (this.pictures === mine) this.pictures = null })
       if (this.pictures === mine) mine.stop = stream.stop
       else stream.stop()
     } catch {
@@ -152,12 +159,21 @@ export class AndroidPhone implements PhoneDevice, SurfaceDriver {
     }
   }
 
-  private keep(message: Awaited<ReturnType<EmulatorService['call']>>): ScreenPixels | null {
+  /**
+   * It sends one when the screen changed, and a turn is no change for an app that does not turn: the picture from before a turn can come long after it. So one that
+   * is held in another way than the newest only says that it is time to ask.
+   */
+  private followed(message: Message): void {
+    if (message.message(1).message(2).number(1) === this.quarters) this.keep(message)
+    else void this.picture().catch(() => undefined)
+  }
+
+  private keep(message: Message): ScreenPixels | null {
     const format = message.message(1)
     const rgba = message.data(4)
     const [width, height] = [format.number(3), format.number(4)]
     if (width * height === 0 || rgba.length !== width * height * 4) return null
-    this.newest = { rgba, width, height, seq: message.number(5) }
+    this.newest = { rgba, width, height, seq: ++this.pictureCount }
     const quarters = format.message(2).number(1)
     if (quarters !== this.quarters) {
       this.quarters = quarters

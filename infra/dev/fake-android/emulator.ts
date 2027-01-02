@@ -5,7 +5,7 @@
 import { createServer as createHttp2Server, type ServerHttp2Session, type ServerHttp2Stream } from 'node:http2'
 import net, { type AddressInfo } from 'node:net'
 import { encode, Message, type Fields } from '../../../apps/cloud-runner/src/phone/protobuf.ts'
-import type { MadeUpPhone } from './phone.ts'
+import { dotsOf, type MadeUpPhone } from './phone.ts'
 
 export interface ServedPhone {
   service: number
@@ -29,11 +29,9 @@ function picture(phone: MadeUpPhone, asked: Message): Buffer {
   const [width, height] = [Math.floor(whole.width * part), Math.floor(whole.height * part)]
   const rgba = part === 1 ? whole.rgba : Buffer.alloc(width * height * 4)
   if (part < 1) {
+    const [from, to] = [dotsOf(whole.rgba), dotsOf(rgba)]
     for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const from = (Math.floor(y / part) * whole.width + Math.floor(x / part)) * 4
-        whole.rgba.copy(rgba, (y * width + x) * 4, from, from + 4)
-      }
+      for (let x = 0; x < width; x++) to[y * width + x] = from[Math.floor(y / part) * whole.width + Math.floor(x / part)]!
     }
   }
   return framed({ 1: { 1: 1, 2: { 1: quarters }, 3: width, 4: height }, 4: rgba, 5: phone.seq })
