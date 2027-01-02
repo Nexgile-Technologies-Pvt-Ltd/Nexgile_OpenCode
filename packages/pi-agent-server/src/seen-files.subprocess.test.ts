@@ -33,6 +33,8 @@ it('asks for another look before it takes away what a person saved, also after t
   const file = join(root, 'page.html');
   const write = (content: string) => ({ name: 'write', arguments: { path: file, content } });
   const read = { name: 'read', arguments: { path: file } };
+  /** What some models do when `write` said no. */
+  const command = (text: string) => ({ name: 'bash', arguments: { command: `cat > '${file}' <<'EOF'\n${text}EOF` } });
   /** What happens beside the agent before it gets to its next call, and that call. */
   const steps: Array<{ saved?: string; call: { name: string; arguments: object } | null }> = [
     { saved: 'first\n', call: read },
@@ -42,6 +44,10 @@ it('asks for another look before it takes away what a person saved, also after t
     { call: null },
     // on the next day
     { saved: 'of the person again\n', call: write('of the agent again\n') },
+    { call: command('of the agent again\n') },
+    { call: read },
+    { call: command('of both\n') },
+    { call: write('of both, and more\n') },
     { call: null },
   ];
   let at = 0;
@@ -117,7 +123,8 @@ it('asks for another look before it takes away what a person saved, also after t
   expect(asked).toEqual(['Read', 'Read', 'Write']);
 
   await turn('Make it again');
-  expect(answers).toHaveLength(5);
-  expect(answers[4]).toContain(CHANGED);
-  expect(readFileSync(file, 'utf8')).toBe('of the person again\n');
+  expect(stands.slice(5)).toEqual([...Array(3).fill('of the person again\n'), 'of both\n', 'of both, and more\n']);
+  expect(answers.slice(4).map(text => text.includes(CHANGED))).toEqual([true, true, false, false, false]);
+  expect(answers[5]).toContain('The command was not run');
+  expect(asked.slice(3)).toEqual(['Read', 'Bash', 'Write']);
 }, WAIT_MS * 3);

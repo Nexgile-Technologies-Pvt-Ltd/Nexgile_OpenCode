@@ -114,6 +114,20 @@ export async function mayReplace(cwd: string, input: Record<string, unknown>, se
   if (bytes && !bytes.equals(Buffer.from(input.content))) seen.mayBeReplaced(path, bytes);
 }
 
+/** The files that a command puts whole texts into (`written-texts.ts`): `mayReplaceByCommand` before it runs, `isWrittenByCommand` after it. */
+export async function mayReplaceByCommand(paths: readonly string[], seen: SeenFiles): Promise<void> {
+  for (const path of paths) {
+    const bytes = await readFile(path).catch(() => null);
+    if (bytes) seen.mayBeReplaced(path, bytes, 'command');
+  }
+}
+export async function isWrittenByCommand(paths: readonly string[], seen: SeenFiles): Promise<void> {
+  for (const path of paths) {
+    const bytes = await readFile(path).catch(() => null);
+    if (bytes) seen.knows(path, bytes);
+  }
+}
+
 export function createTextWriteTool(cwd: string, seen?: SeenFiles): ToolDefinition<any, any> {
   const pi = createWriteToolDefinition(cwd) as ToolDefinition<any, any>;
   return {
