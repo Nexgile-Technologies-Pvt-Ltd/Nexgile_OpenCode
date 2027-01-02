@@ -132,11 +132,11 @@ function together(type: string, { files: listed, pages }: Extract<FilesInside, {
   const beside = besideInside(own?.beside ?? [], listed.map(({ name }, index) => ({ name, beside: reads.get(index)?.beside ?? [] })))
   const isScan = own?.kind === 'unreadable' && own.why === 'scan'
   // a PDF without a word, and nothing could be read of its files either
-  if (own?.kind === 'unreadable' && parts.length === 0 && !papers.some(({ scans }) => scans.length > 0)) return { ...unreadable(own.why), about, beside }
+  if (own?.kind === 'unreadable' && parts.length === 0 && !papers.some(({ scans }) => scans.length > 0)) return { ...unreadable(own.why), about, ...(beside.length > 0 && { beside }) }
   if (parts.length === 0 && papers.length === 0) {
     const group = GROUPS.find(({ code }) => unread.has(code))
     const refused = (listed.find(({ why }) => why !== null && group?.of.includes(why))?.why ?? 'empty') as Unreadable
-    return { ...unreadable(group?.why ?? refused), about, beside }
+    return { ...unreadable(group?.why ?? refused), about, ...(beside.length > 0 && { beside }) }
   }
   const notes = [
     `${saysWhat(type, listed.length + lost)}. ${type === TYPES.pdf ? 'The place of each part of such a file begins with the name of the file, and the other parts are those of the PDF' : 'The place of each part begins with the name of the file in which it stands'}.`,
