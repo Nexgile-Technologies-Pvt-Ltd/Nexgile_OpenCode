@@ -2,6 +2,7 @@
 
 import type { Askable } from '@nexgile/agent-spec/asked'
 import type { RunPerson } from '@nexgile/agent-spec/expr'
+import type { Danger } from '@nexgile/agent-spec/danger'
 import type { OwnDataAsk } from '@nexgile/agent-spec/own-data'
 import type { DataSchema, AgentLanguages, DocumentUse, GitAction, Lists, ObjectData, Workbench } from '@nexgile/agent-spec/schema'
 import type { SheetKind } from '@nexgile/agent-spec/sheets'
@@ -288,6 +289,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   ownData?: readonly OwnDataAsk[]
   /** What was promised before in the matter that the agent works on, and nothing was done since (`../promises`). Left out: nothing. */
   promised?: PromisedInWork
+  /** What says that somebody was hurt, or can be, in what the agent works on, and people of the company look after it (`../danger/reports.ts`). Left out: nothing. */
+  danger?: readonly Danger[]
   /** It was looked at before, and only this part of it is for the agent. */
   onlyPart?: { topics: readonly string[]; says: string }
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */

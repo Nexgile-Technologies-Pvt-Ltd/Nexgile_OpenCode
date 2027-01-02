@@ -109,6 +109,10 @@ The button "No, take 8 January 2027 at 15:00" gives the agent the right time. Wh
 
 "Dear [Customer Name], please find the label attached", and there is no label. Or "call us at 0800 123 4567", and the agent has read that number nowhere. Or "Dear Mr Kim", and the case says "Mrs Kim". Or "3 × 49.90 EUR, that is 139.70 EUR", and that makes 149.70. An agent hears that before its letter goes out and can finish it. What it sends again all the same, and what a step of the workflow sends, a person reads first, also where the package asks nobody. What is found, and what to write where a system fills the gaps in itself, stands in [a letter that nobody has finished](unfinished-letters.md).
 
+## A letter that says that somebody was hurt
+
+"The lamp has burnt my daughter's hand", in the middle of a question about a parcel. In an area with the part `organization_rules`, people of the company have such a letter at once, and what an agent sends, pays or orders because of it waits for a person, also where the package asks nobody. Whoever decides reads the sentence above everything else. What is found, what waits and until when, stands in [a letter that says that somebody was hurt, or can be](danger-in-a-letter.md).
+
 ## One of several
 
 Three customers are called Anna Miller, and the action names one of them. When nothing in the case says that it is this one, the agent hears that first and can look further or ask. When it stays with it, a person decides, sees all of them side by side and can give the agent the right one, also where the package asks nobody. What decides which one is meant, and what is not seen, stands in [one of several](one-of-several.md).

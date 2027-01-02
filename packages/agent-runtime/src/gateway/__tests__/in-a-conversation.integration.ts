@@ -14,6 +14,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'asked-back': () => import('./asked-back.integration.ts'),
   attempts: () => import('./attempts.integration.ts'),
   'checked-numbers': () => import('./checked-numbers.integration.ts'),
+  danger: () => import('./danger.integration.ts'),
   'each-moment': () => import('./each-moment.integration.ts'),
   'files-of-calls': () => import('./files-of-calls.integration.ts'),
   gateway: () => import('./gateway.integration.ts'),

@@ -56,10 +56,10 @@ export async function answerApproval(runtime: Runtime, { areaId, channel, person
 export const reasonIn = (fields: Readonly<Record<string, string>>): string => (Object.hasOwn(fields, WHY) ? fields[WHY]! : '')
 
 /** With another one of these, nobody may say yes with what they have seen before. What is left of a limit and the time are not in it: the gateway holds both. */
-function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, papers, unread, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
+function aboutOf({ title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike, elsewhere, run, changes, hasMoreChanges, questions, decisions, checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, papers, unread, danger, answered, inFiles, files, peopleNeeded, ownAllowed, cameAgain }: ApprovalView, now: Now | null): string {
   return JSON.stringify([
     title, amount, input, shows, effect, takesBack, takenBack, inParts, readsAlike && [readsAlike.key, readsAlike.at], elsewhere && [elsewhere.kind, elsewhere.to, elsewhere.for, elsewhere.count], run.caseKey, run.subject, run.isTest, changes, hasMoreChanges, questions.map(({ id, text, answer }) => [id, text, answer]), decisions.map(({ person, answer }) => [person, answer]),
-    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, ...(papers ? [papers] : []), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain),
+    checks, hasOpenDocuments, isMarked, twoWays, oneOf, promised, unfinished, ...(papers ? [papers] : []), unread, answered, now?.answered ?? [], inFiles, files.map(({ id }) => id), peopleNeeded, ownAllowed, now && now.kind !== 'same' ? [now.kind, now.why, now.changes, now.isCut] : null, ...aboutNews(cameAgain), ...danger.map(({ id, says, sentences }) => [id, says, sentences]),
   ])
 }
 
@@ -184,6 +184,8 @@ function cardOf(view: ApprovalView, now: Now | null, writer: CardWriter, personI
         return near.length === 0 ? say('unread', words) : say('unread_near', { ...words, near: writer.list(near.map((one) => written(one))) })
       }),
       ...papersOnCard(view, writer),
+      // the letter itself stands on the page: a card goes to another program
+      ...view.danger.map(({ says }) => say('danger', { says: writer.list(says.map((one) => say(`danger_${one}`))) })),
       say(view.effect),
       ...(view.realSystem === undefined ? [] : [say('real_system', { system: written(view.realSystem) })]),
       ...(view.takesBack ? [say('takes_back')] : []),

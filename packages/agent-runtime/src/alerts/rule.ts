@@ -81,6 +81,8 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('request_due'), days: z.number().int().min(1).max(ALERT_NUMBERS.requestDays.most).default(ALERT_NUMBERS.requestDays.before) }),
   /** An agent has written "we will call you on Friday", and nothing was done since. So many days before that one, and then until somebody has it (END-5). */
   z.strictObject({ kind: z.literal('promise_due'), days: z.number().int().min(1).max(ALERT_NUMBERS.promiseDays.most).default(ALERT_NUMBERS.promiseDays.before) }),
+  /** A letter may say that somebody was hurt, or can be, and nobody looks after it yet (END-5). */
+  z.strictObject({ kind: z.literal('danger_reported') }),
   /** Nobody can say whether an action happened. */
   z.strictObject({ kind: z.literal('action_unknown') }),
   /** A run failed at its last try, or a person has to go on with it. Where its start says so, also each try that failed. */

@@ -94,7 +94,7 @@ async function brokeOff(from: number, route: string): Promise<LogLine | undefine
 }
 
 /** For what a person asks about their data the program looks through every run of the area: these come before the others make runs, as in `every-route`. */
-const isAboutPerson = (id: string): boolean => /^person_(?:asks|requests)\./.test(id)
+const isAboutPerson = (id: string): boolean => /^(?:danger_reports|person_(?:asks|requests))\./.test(id)
 const inOrder = [...ROUTES.filter(({ id }) => isAboutPerson(id)), ...ROUTES.filter(({ id }) => !isAboutPerson(id))]
 /** Each part has a database of its own. */
 const PARTS = 5

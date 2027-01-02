@@ -5,7 +5,7 @@
 import type { Follow, RequestKind } from '@nexgile/agent-spec/content-rules'
 import { SEVERITIES } from '@nexgile/agent-spec/schema'
 import type { WorkKind } from '@nexgile/agent-spec/work-kinds'
-import type { JsonObject } from '../contracts/index.ts'
+import type { JsonObject, LetterDanger } from '../contracts/index.ts'
 import { dayOf, momentOf, timeOf } from '../ledger/index.ts'
 import { type SeriesWhy, WHY_NO_TRY, wordsOfTry } from '../series/index.ts'
 import { lastWords } from '../people/mail/reply.ts'
@@ -61,6 +61,8 @@ const ENDS: Record<string, (about: Record<string, string>) => string> = {
 const REQUESTED: Readonly<Record<RequestKind, string>> = {
   know: 'which data is here', copy: 'a copy of it', correct: 'that it is corrected', delete: 'that it is deleted', limit: 'that it is not used any more', no_sale: 'that it is not sold or passed on', no_automation: 'that no program decides alone', explain: 'why a program decided so',
 }
+
+const DANGER: Readonly<Record<LetterDanger, string>> = { hurt: 'that somebody was hurt', gas: 'that it smells of gas', fire: 'that something burnt or burst', shock: 'that somebody got an electric shock', could: 'that something can hurt somebody' }
 
 const MODEL_SAYS: Record<string, string> = { away: 'does not answer', slow: 'is too slow', limit: 'takes no more requests for now', refused: 'does not take our key', gone: 'is not there any more' }
 
@@ -118,6 +120,7 @@ export function titleOf(when: AlertWhen, { about, found }: Pick<AlertTimeRow, 'a
       const [isMany, isLate] = [number('promises') !== 1, about.due! < dayOf(at, timeZone)]
       return `${isMany ? `${number('promises')} promises` : 'A promise'} of agents to people outside ${isLate ? 'should have been kept by' : isMany ? 'want to be kept by' : 'wants to be kept by'} ${about.due}, and nobody has ${isMany ? 'them' : 'it'}`
     }
+    case 'danger_reported': return `A letter of ${text('came')} may say ${DANGER[found.says as LetterDanger]}, and nobody looks after it yet`
     case 'action_unknown': return `Nobody can say whether ${number('actions') === 1 ? 'an action' : many(number('actions'), 'action')} happened`
     case 'tries_over': {
       const name = `${found.isSchedule === true ? `"${text('title')}" of ${momentOf(new Date(text('planned')), timeZone)}` : `A run of "${text('title')}"`}`

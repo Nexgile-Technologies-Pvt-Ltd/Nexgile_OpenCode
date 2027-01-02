@@ -14,7 +14,7 @@ import { activateRelease, addMemoryProposal, addObservation, addRound, addRunVie
 import { AREA_FEATURES, hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
-import { newAsk, PERSON_ASKS, PERSON_REQUESTS, askedForm, lookedRequest, newRequest } from './person-request-things.ts'
+import { DANGER_REPORTS, newAsk, newDanger, PERSON_ASKS, PERSON_REQUESTS, askedForm, lookedRequest, newRequest } from './person-request-things.ts'
 import { newPromise, PROMISES } from './promise-things.ts'
 import { newSaidNo, SAID_NO, saidNoForm } from './said-no-things.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
@@ -810,6 +810,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'said_no.list': { who: ['operator', 'auditor'], status: 200, request: at(SAID_NO) },
   'said_no.add': { who: ['operator'], status: 201, request: async () => ({ path: SAID_NO, body: saidNoForm() }) },
   'said_no.end': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newSaidNo(program)}/end`, body: {} }) },
+  'danger_reports.list': { who: ['operator', 'auditor', 'administrator'], status: 200, request: at(DANGER_REPORTS) },
+  'danger_reports.get': { who: ['operator', 'auditor', 'administrator'], status: 200, request: async (program) => ({ path: await newDanger(program) }) },
+  'danger_reports.decide': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newDanger(program)}/state`, body: { was: 'open', state: 'looked_after', note: 'I have called them.' } }) },
+  'danger_reports.read_package': {
+    who: ['administrator'], keys: false, status: 204,
+    request: async (program) => {
+      await activeRefund(program)
+      await program.runtime.dangers.read('finance', 'refund', null, { kind: 'person', id: 'test' })
+      return { path: '/api/v1/areas/finance/danger-not-read/refund', body: { isRead: false, reason: 'It takes in claims after accidents.' } }
+    },
+  },
   'person_asks.list': { who: ['operator', 'auditor'], status: 200, request: at(PERSON_ASKS) },
   'person_asks.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await newAsk(program) }) },
   'person_asks.decide': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await newAsk(program)}/state`, body: { state: 'none' } }) },

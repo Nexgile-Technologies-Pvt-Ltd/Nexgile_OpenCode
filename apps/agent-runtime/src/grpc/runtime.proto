@@ -1282,6 +1282,7 @@ message Approval {
   NotNow not_now = 77;
   Papers papers = 78;
   Promised promised = 79;
+  repeated Danger danger = 80;
 
   message InputFields {
     map<string, string> titles = 1;
@@ -1629,6 +1630,17 @@ message Approval {
       int64 to = 2;
       google.protobuf.Value fields = 3;
     }
+  }
+
+  message Danger {
+    string id = 1;
+    // One of: hurt, gas, fire, shock, could.
+    repeated string says = 2;
+    optional string came = 3;
+    Strings sentences = 4;
+    // One of: open, looked_after, done, none.
+    optional string state = 5;
+    bool may_open = 6;
   }
 
   message Answered {

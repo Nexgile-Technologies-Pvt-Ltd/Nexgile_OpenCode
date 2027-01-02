@@ -38,6 +38,7 @@ export const TROUBLES = [
   'connection.share_used_up',
   'content.harm',
   'content.rule',
+  'danger.may_have_come',
   'event.refused',
   'event_address.certificate_ends',
   'event_address.workflow_gone',
@@ -170,6 +171,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): Repair
   if (code === 'files.space') return { parts: ['files'], text: 'problems.to.files', feature: 'files' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
+  if (group === 'danger') return { parts: ['danger'], text: 'problems.to.danger', feature: 'organization_rules' }
   if (group === 'request') return { parts: ['requests'], text: 'problems.to.requests', feature: 'organization_rules' }
   if (group === 'rules') return { parts: ['overview'], text: 'problems.to.overview' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }

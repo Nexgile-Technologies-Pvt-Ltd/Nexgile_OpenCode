@@ -61,6 +61,8 @@ const LINE_WHEN_THERE_IS_SOMETHING: Record<string, string> = {
   'knowledge_records.compare': 'base.records_compared_again',
   'knowledge_records.decide': 'base.records_decided',
   'knowledge_records.remove': 'base.records_removed',
+  'danger_reports.decide': 'danger.decided',
+  'danger_reports.read_package': 'danger.not_read',
   'mail_designs.choose': 'mail_design.chosen',
   'mail_designs.forbid_front': 'mail_front.forbidden',
   'mail_designs.remove': 'mail_design.removed',
