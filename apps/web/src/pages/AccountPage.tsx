@@ -18,6 +18,7 @@ import { isHandledBySession, requestIdOf } from '../shell/errors'
 import { useOwnTranslation } from '../shell/own-installation'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
+import { useChatsHere } from '../shell/chats-here'
 import { sessionStore, useSession } from '../shell/session'
 import { RequestError } from '../notifications/RequestError'
 import { DangerButton, Notice, PageColumn, SecondaryButton } from './page-parts'
@@ -116,6 +117,7 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
   }
 
   const user = session?.user
+  const hasChatsHere = useChatsHere(user?.id)
   const items = sessions.status === 'done' ? sessions.items : []
   const Column = embedded ? EmbeddedColumn : PageColumn
   return (
@@ -214,7 +216,12 @@ export default function AccountPage({ embedded = false }: AccountPageProps) {
       </SettingsCard>
 
       <SettingsCard id="account-sign-out" title={t('web.signOut.heading')} icon={LogOut} action={<DangerButton className="min-h-9 max-sm:w-full" onClick={() => void sessionStore.signOut()}>{t('web.signOut.action')}</DangerButton>}>
-        {null}
+        {hasChatsHere ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-64 text-secondary">{t('web.signOut.chats.description')}</p>
+            <DangerButton className="min-h-9 max-sm:w-full" onClick={() => void sessionStore.signOut({ forgetsChats: true })}>{t('web.signOut.chats.action')}</DangerButton>
+          </div>
+        ) : null}
       </SettingsCard>
     </Column>
   )

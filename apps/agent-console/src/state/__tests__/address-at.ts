@@ -2,12 +2,13 @@
 import { Address } from '../address.ts'
 
 export const addressAt = (path: string) => {
+  const goes = (state: unknown, _: string, url?: string): void => {
+    window.history.state = state
+    if (url !== undefined) window.location = new URL(url, 'https://tools.example.com')
+  }
   const window = {
-    location: new URL(`https://tools.example.com/agents/${path}`) as unknown as Location,
-    history: {
-      pushState: (_: unknown, __: string, url: string) => void (window.location = new URL(url, 'https://tools.example.com') as unknown as Location),
-      replaceState: (_: unknown, __: string, url: string) => void (window.location = new URL(url, 'https://tools.example.com') as unknown as Location),
-    } as unknown as History,
+    location: new URL(`https://tools.example.com/agents/${path}`),
+    history: { state: null as unknown, pushState: goes, replaceState: goes },
     addEventListener: () => {},
     removeEventListener: () => {},
   }

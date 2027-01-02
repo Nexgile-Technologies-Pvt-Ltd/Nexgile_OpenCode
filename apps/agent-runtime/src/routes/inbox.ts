@@ -239,7 +239,7 @@ export const inboxRoutes = [
       if (view.values !== 'shown') throw new HttpError('forbidden', 'You do not see the values of this approval.')
       const picture = await changePicture(runtime, area, view, query.name, request.signal)
       if (picture === null) throw nothing()
-      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'cache-control': 'private, max-age=86400, immutable', 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
+      return new Response(picture.bytes as Uint8Array<ArrayBuffer>, { headers: { 'content-type': picture.type, 'content-security-policy': "default-src 'none'; sandbox", 'x-content-type-options': 'nosniff' } })
     },
   }),
   route({

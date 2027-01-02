@@ -29,19 +29,18 @@ export function Shot({ picture, area, run, name }: { picture: Picture; area: str
   const { address } = useConsole()
   const [shown, setShown] = useState(picture)
   const [isLost, setLost] = useState(false)
+  const next = shown.digest === picture.digest ? null : picture.digest
   useEffect(() => {
-    if (shown.digest === picture.digest) return setShown(picture)
-    const next = new Image()
-    next.onload = () => (setLost(false), setShown(picture))
-    next.onerror = () => setLost(true)
-    next.src = pictureAt(address.base, area, run, picture.digest)
-    return () => void (next.onload = next.onerror = null)
-  }, [picture.digest, JSON.stringify(picture.mark)])
+    if (next === null) setShown(picture)
+  }, [next, JSON.stringify(picture.mark)])
   const { mark, width, height } = shown
   const part = (value: number, of: number): string => `${(value / of) * 100}%`
+  const at = (digest: string): string => pictureAt(address.base, area, run, digest)
   return (
     <>
-      <img src={pictureAt(address.base, area, run, shown.digest)} width={width} height={height} alt={name} onError={() => setLost(true)} className="block h-auto w-full" />
+      <img key={shown.digest} src={at(shown.digest)} width={width} height={height} alt={name} onError={() => setLost(true)} className="block h-auto w-full" />
+      {/* it comes once over the line, because no browser keeps what it shows: this very one is the picture as soon as it is there */}
+      {next !== null && <img key={next} src={at(next)} hidden alt="" onLoad={() => (setLost(false), setShown(picture))} onError={() => setLost(true)} />}
       {mark && !isLost && <span data-mark className="pointer-events-none absolute rounded-sm outline-3 outline-offset-2 outline-[#d97706]" style={{ left: part(mark.x, width), top: part(mark.y, height), width: part(mark.w, width), height: part(mark.h, height) }} />}
       {isLost && <span className="absolute inset-x-0 bottom-0 bg-paper px-3 py-1 text-label">{t('computers.pictureLost')}</span>}
     </>

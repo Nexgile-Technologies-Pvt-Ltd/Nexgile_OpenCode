@@ -177,6 +177,13 @@ What stood unsent in the fields of a project's page, in the agent's box and in c
 under `nexgile.web.typed.<user id>` and `nexgile.specs.agentChat.kept` ([what a person sees](sign-in.md#expiry)). Studio
 also keeps there, under `nexgile.studio.places`, how far down its long lists were: numbers, ids and addresses, and no text of anybody.
 
+Signing out deletes the words of a change that somebody began (`nexgile.specs.newChange.`), an answer about a rule that waited for a
+connection (`nexgile.specs.ruleGrade.`), and what was written in a workspace and not sent: the draft of a project, remarks on a document
+or a plan. The last kind carries no person in its name, so it goes as well when a session ends by itself. Chats without a workspace are
+in the browser's database `nexgile-cowork` and nowhere else; they stay under the person's id, and **Sign out and delete my chats here**
+deletes them. Whatever else stays is a choice of how something looks, or an id with a time.
+`apps/web/src/security/__tests__/kept-in-the-browser.test.ts` lists each file that keeps something and says what; a new one makes it fail.
+
 ### Reading a violation report
 
 The browser enforces the policy; `apps/web/src/security/csp-reporter.ts` reports what it refused to the crash reporter

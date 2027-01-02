@@ -11,7 +11,7 @@ import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
 import { PART_OFF } from './shell/part-off.ts'
 import { areaPath, pathAtWork } from './state/address.ts'
 import { useAnswer, useConnection, useConsole, usePlace, useTexts } from './state/console.tsx'
-import { leaveWithOthers } from './state/sign-out.ts'
+import { leaveWithOthers, onlyFor } from './state/sign-out.ts'
 import { ButtonLink } from './ui/Button.tsx'
 import { ErrorNotice } from './ui/ErrorNotice.tsx'
 import { PagesForTests } from './ui/ForTests.tsx'
@@ -63,7 +63,11 @@ function ForWhomever() {
   const first = useRef<string>()
   /** The areas whose pages for employees this window has shown. */
   const shown = useRef(new Set<string>()).current
-  first.current ??= me.data?.id
+  if (first.current === undefined && me.data) {
+    first.current = me.data.id
+    onlyFor(me.data.id)
+    address.isFor(me.data.id)
+  }
   // Another person signed in in another tab: nothing that the first one saw or wrote stays in this one
   const isOther = me.data !== undefined && me.data.id !== first.current
   useEffect(() => {

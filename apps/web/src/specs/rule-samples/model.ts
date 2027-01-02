@@ -19,6 +19,7 @@ import {
 import { figurePercents, GRADES_BETWEEN } from '@nexgile/spec-model/rule-samples'
 import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { formatNumber, formatPercent } from '../../format'
+import { RULE_GRADE_PREFIX } from '../../security/clear-browser-data'
 import { codeOf, reasonOf } from '../../shell/errors'
 import { CHANGED_MEANWHILE } from '../components/SavedMeanwhile'
 import { safeStorage } from '../agent/chat/drawer-state'
@@ -200,8 +201,7 @@ export interface KeptAnswer {
   text: string
   body: GradeRuleBody
 }
-const STORE = 'nexgile.specs.ruleGrade.'
-const keyOf = (userId: string, sampleId: string) => `${STORE}${userId}.${sampleId}`
+const keyOf = (userId: string, sampleId: string) => `${RULE_GRADE_PREFIX}${userId}.${sampleId}`
 
 /** One for each person and sample: the next rule comes with the answer to this one. */
 export function readKept(userId: string, sampleId: string, storage: Pick<Storage, 'getItem'> | null = safeStorage()): KeptAnswer | null {

@@ -20,8 +20,8 @@ export function LeftOver({ area, over, names }: LeftOverProps) {
       {over.map((stop) => (
         <li key={stop.stopId}>
           <Notice kind={stop.stuck > 0 ? 'bad' : 'info'}>
-            <p>{t('agents.lift.over', { what: coveredBy(texts, stop, names), count: stop.waiting })}{stop.stuck > 0 && ` ${t('agents.lift.over.stuck', { count: stop.stuck })}`}</p>
-            <p><Link to={stoppedPath(area, stop.stopId)} className="font-medium underline underline-offset-2">{t('agents.lift.see')}</Link></p>
+            <p id={`over-${stop.stopId}`}>{t('agents.lift.over', { what: coveredBy(texts, stop, names), count: stop.waiting })}{stop.stuck > 0 && ` ${t('agents.lift.over.stuck', { count: stop.stuck })}`}</p>
+            <p><Link to={stoppedPath(area, stop.stopId)} aria-describedby={`over-${stop.stopId}`} className="font-medium underline underline-offset-2">{t('agents.lift.see')}</Link></p>
           </Notice>
         </li>
       ))}
