@@ -4209,7 +4209,7 @@ export const AUDIT_ACTIONS = {
   'specs.source.meant': {
     targetType: 'requirement_source',
     details: RequirementSourceDetails,
-    description: 'A person said which of two a day or an amount means in the passage that a source quotes, such as 03/04/2027 (#2547). Neither the value nor what it means is in the entry.',
+    description: 'A person said which of two a day or an amount means in the passage that a source quotes, such as 03/04/2027. Neither the value nor what it means is in the entry.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', kind: 'knowledge', proposed: false },
   },
   'specs.source.returned': {
