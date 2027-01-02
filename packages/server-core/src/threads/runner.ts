@@ -2417,20 +2417,24 @@ export class ThreadRunner {
   }
 
   /**
-   * Whether a thread that goes on by itself finds a place among those that may work at once. What is Queued goes first: somebody asked for it a moment ago, and this
-   * one waited already. One whose turn still runs has its place.
+   * Which threads that go on by themselves find a place now among those that may work at once. What is Queued goes first: somebody asked for it a moment ago, and
+   * they waited already. One that works has its place, also while its next turn waits for memory.
    */
-  hasPlaceFor(workspaceId: string, projectIdOrSlug: string, threadId: string): boolean {
+  placesIn(workspaceId: string, projectIdOrSlug: string): (threadId: string) => boolean {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const all = readThreadsIndex(root, config.slug).threads
     const threads = this.here(all)
-    const thread = threads.find(th => th.id === threadId)
-    if (!thread || thread.running || thread.resolvedAt || this.isPaused(project)) return true
-    if (threads.filter(takesPlace).length + this.settingUpIn(config.id) >= projectThreadsAtOnce(config, this.host.settings().maxAtOnce)) return false
-    // at the project's limit for money nothing Queued starts
-    if (this.costLimitSaid.has(config.id)) return true
-    return !threads.some(th => threadState(th) === 'queued' && !th.machine && !th.heldBack && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, all) && !waitsForStack(th, all))
+    const isPaused = this.isPaused(project)
+    const isOneFree = isPaused
+      || (threads.filter(takesPlace).length + this.settingUpIn(config.id) < projectThreadsAtOnce(config, this.host.settings().maxAtOnce)
+        // at the project's limit for money nothing Queued starts
+        && (this.costLimitSaid.has(config.id)
+          || !threads.some(th => threadState(th) === 'queued' && !th.machine && !th.heldBack && !this.settingUp.has(`${config.id}/${th.id}`) && waitsMet(th, all) && !waitsForStack(th, all))))
+    return (threadId) => {
+      const thread = threads.find(th => th.id === threadId)
+      return isOneFree || !thread || !!thread.running || !!thread.resolvedAt
+    }
   }
 
   // ─── Sets of rules (CTL-6) ────────────────────────────────────────────────

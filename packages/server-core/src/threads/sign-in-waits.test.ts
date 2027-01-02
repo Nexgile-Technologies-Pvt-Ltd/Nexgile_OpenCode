@@ -133,13 +133,15 @@ describe('a thread that waits for a sign-in at a source', () => {
       const { sessionId: _, lastReport: __, ...like } = threads[0]!
       threads.push({ ...like, id, title: id, running: false, ...more })
     })
-    const isFree = () => service.placesOf('ws', 's1')!.isFree()
+    const isFree = (id = service.placesOf('ws', 's1')!.id) => service.placesOf('ws', 's1')!.look()(id)
     expect([service.placesOf('ws', 's1')!.of, isFree(), service.placesOf('ws', 'another chat')]).toEqual([`ws/${project.slug}`, true, null])
     other('one', { running: true, sessionId: 's2' })
     other('two', { running: true, sessionId: 's3' })
     expect(isFree()).toBe(true)
     other('three', { running: true, sessionId: 's4' })
     expect(isFree()).toBe(false)
+    // one that works has its place: its own next turn waits for none
+    expect(['one', 'two', 'three'].map(isFree)).toEqual([true, true, true])
     change('three', { running: false, resolvedAt: new Date().toISOString() })
     expect(isFree()).toBe(true)
     // the third place is for what is Queued
