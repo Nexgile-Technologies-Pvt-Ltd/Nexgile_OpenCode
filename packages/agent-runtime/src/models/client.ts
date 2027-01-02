@@ -41,6 +41,7 @@ import { type ConnectionSettings, labelsInWords, lacksLabels, makerFor, newWay, 
 import { digestOfTest } from './test-of.ts'
 import { knownLeftOut, leftOutOf, type ModelValues, refusedValue, valuesOf, without } from './values.ts'
 import { type ModelStates, statesInMemory } from './states.ts'
+import type { ModelVersions } from './versions.ts'
 
 /** Something that a person has to repair. The same one is told at most once an hour. */
 export interface ModelNotice {
@@ -91,6 +92,8 @@ export interface ModelClientParts {
   classes?: Pick<ClassDesk, 'isOn' | 'whyNoModel'>
   /** What all copies of the program know of the models that do not answer. Without it, no model of a list has a test, and so none steps in. */
   states?: ModelStates
+  /** Hears of each answer which model the maker says has given it. Without it, nobody notices that another one stands behind the same name. */
+  versions?: ModelVersions
   stops: Stops
   tell(notice: ModelNotice): Promise<void>
   /** This model answers in this role: what the operators were told of it by these codes is over. */
@@ -759,6 +762,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       heard?.ends(seen.status)
       const tokens = usage.estimated ? null : usage.input + usage.cacheRead + usage.cacheWrite + usage.output
       const message = fromPi(answer, { ...placeOf(chosen), api: vendor.model.api, tokens, countedFor: beginningOf(request) })
+      if (counted.version !== null) await parts.versions?.answered(request.areaId, placeOf(chosen), counted.version)
       const likely = chances?.result()
       return {
         kind: 'answer',

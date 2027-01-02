@@ -6,7 +6,7 @@ import type { InsideRules } from '../../http/inside.ts'
 import type { Mail, Mailer } from '../../people/mail/mailer.ts'
 import { Receiver } from '../../programs/testing/index.ts'
 import { sealSecret } from '../../secrets/stored.ts'
-import { addRuleFinds, type AlertTimeRow, type AreaTx, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
+import { addRuleFinds, answeredAs, type AlertTimeRow, type AreaTx, giveRole, listAlertTimesNow, type PersonInArea, putAlertSecret, putConnection, putConnectionTest, putPerson } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { AlertDesk, type AlertDeskOptions, type AlertRule, alertSchema, wayKey } from '../index.ts'
 
@@ -72,7 +72,7 @@ export class AlertsWorld {
   /** Nothing of the last test is left. */
   async clean(start?: string): Promise<void> {
     if (start) this.clock.at = new Date(start)
-    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'approvals', 'run_facts', 'run_series', 'schedule_calls', 'starts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
+    for (const table of ['alert_messages', 'alert_times', 'alert_secrets', 'alert_rounds', 'alert_looks', 'troubles', 'connection_tests', 'connections', 'model_states', 'model_versions', 'approvals', 'run_facts', 'run_series', 'schedule_calls', 'starts', 'schedule_starts', 'triggers', 'action_attempts', 'quality_days', 'usage_days', 'usage_lines', 'identities', 'runs', 'cases']) await this.sql.unsafe(`delete from ${table}`)
     this.mails.length = 0
     this.mailFails = null
     this.rules = {}
@@ -208,6 +208,11 @@ export class AlertsWorld {
    * A run of the schedule `nightly` that failed for the last time now, each half an hour after the one before. `asks`: a person has to go on with it.
    * `waits`: the next try comes. `tellsEach`: the operators want to hear of each. Gives the first run.
    */
+  /** The model `large` has answered as this version, for the first time now or once more. */
+  async answeredAs(version: string, at: Date, model = 'large'): Promise<void> {
+    await this.inFinance((tx) => answeredAs(tx, { connection: 'main', model, version }, at))
+  }
+
   async triesOf(id: string, at: Date, { state = 'over', tries = 1, tellsEach = false }: { state?: 'over' | 'asks' | 'waits' | 'done'; tries?: number; tellsEach?: boolean } = {}): Promise<string> {
     await this.schedule('refunds.refund.nightly', LATER)
     const times = Array.from({ length: tries }, (_, n) => new Date(at.getTime() - (tries - 1 - n) * 30 * MINUTE))

@@ -68,6 +68,7 @@ const PROPOSALS: ReadonlyArray<[alert: string, rule: Pick<AlertRule, 'when'> & P
   ['approval-waits', { when: { kind: 'approval_waits' }, forMinutes: ALERT_NUMBERS.approvalMinutes, tell: [{ by: 'email', group: true }] }],
   ['action-unknown', { when: { kind: 'action_unknown' }, forMinutes: ALERT_NUMBERS.unknownActionMinutes }],
   ['schedule-late', { when: { kind: 'schedule_late' }, forMinutes: ALERT_NUMBERS.scheduleMinutes }],
+  ['model-changes', { when: { kind: 'model_changed' } }],
   ['ends-soon', { when: { kind: 'ends_soon', days: ALERT_NUMBERS.endsInDays } }],
   ['queue-long', { when: { kind: 'queue_long', runs: ALERT_NUMBERS.queue.runs }, forMinutes: ALERT_NUMBERS.queue.minutes }],
 ]

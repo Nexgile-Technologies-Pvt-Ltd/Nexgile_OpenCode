@@ -50,6 +50,7 @@ Of both kinds, **I have seen it** takes an entry out of the list. When it happen
 | `model.away`, `model.model_gone`, `model.not_allowed`, `model.not_set_up` | A model does not answer, does not exist, refuses the key, or is not set up | It answers, at most a minute later |
 | `model.ends_soon` | A model ends soon, or has ended | No role has it any more |
 | `model.no_price` | A model has no price | It has one, and answers |
+| `model.other_version` | [Another model answers behind the same name](models.md#another-model-behind-the-same-name), and nobody here has changed anything | No role has this name any more, such as after the name that stays was taken. Before that, when somebody has seen it |
 | `model.takes_turns` | Questions to a model wait for their turn | An answer comes while nobody waits, at most a minute later |
 | `pages.nobody` | Approved documents have no owner here | Somebody has the role, or the documents are withdrawn |
 | `quality.fell`, `quality.low` | The work of an agent became worse, or has a low score | The scores of the last days say something else ([scores](scores.md)) |

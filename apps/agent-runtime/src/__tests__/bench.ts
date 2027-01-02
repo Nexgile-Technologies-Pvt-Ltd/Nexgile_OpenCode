@@ -38,7 +38,7 @@ import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/
 import { goodAtTheTest, handbookFiles, type MadeUpMakers, madeUpModelsOf, startAzure, startEmbeddingVendors, startPictureVendors, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { dayAfter, dayOf } from '@nexgile/agent-runtime/ledger'
 import { CostsBesideRuns } from '@nexgile/agent-runtime/models'
-import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, type BesideRun, deleteConnection, endSettingProposal, getArea, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteCalls, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addMemoryProposal, addSetting, addSettingProposal, addTrouble, answeredAs, type BesideRun, deleteConnection, endSettingProposal, getArea, getNewestSetting, getOutside, getRun, giveRole, holdMemory, holdSettings, type KeyMemory, linkChannelPerson, listQuestionFiles, listStepsInBases, moveRun, moveStep, noteCalls, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, sha256, startStep } from '@nexgile/agent-runtime/store'
 import { talksIn } from '../conversations-part.ts'
 import { company as certificatesOfPrograms, freePorts, grpcPart } from '../grpc/__tests__/grpc-world.ts'
 import { asanaToken, calendlyToken, CLICKUP_WORKSPACE, clickupToken, confluenceToken, DEV_ASANA, DEV_CONFLUENCE, DEV_DISCORD_BOT, DEV_DOCUSIGN, DEV_ENTRA, DEV_GITHUB, DEV_GOOGLE, DEV_INSTAGRAM, DEV_JIRA, DEV_LINKEDIN, DISCORD_CHANNELS, DEV_SIGN_IN, DEV_SLACK_APP, DEV_TELEGRAM_BOT, DEV_TODOIST, DEV_TRELLO, DEV_X, docusignUser, FREIGHT_HOST, FREIGHT_KEY_HEADER, FREIGHT_KEYS, githubToken, jiraToken, linearKey, notionToken, PEOPLE, slackUser, startFakeApps, trelloToken, type World } from '../../../../infra/dev/fake-apps.ts'
@@ -492,6 +492,8 @@ const MODEL_AREAS: Record<string, { is?: string; roles: string }> = {
   bellows: { roles: `{ ${MAIN_LIST} }` },
   tongs: { roles: `{ ${MAIN_LIST} }` },
   tinder: { roles: '{ main: { connection: azure, model: house-large } }' },
+  // its maker puts another model behind the same name (#2215)
+  vintage: { roles: `{ main: { connection: claude, model: grand-5, ${DEAR}, temperature: 0.2, next: [{ connection: azure, model: large, ${DEAR}, when: [away] }] } }` },
   hammer: { roles: `{ ${MAIN_LIST}, ${Array.from({ length: 999 }, (_, i) => `role-${String(i + 1).padStart(4, '0')}: { connection: in-our-network, model: medium-${i + 1}, ${CHEAP} }`).join(', ')} }` },
 }
 // and those of the providers that a page saves (#2029): with a made-up resource in Azure and the identity of the machine. In `crucible` two people have to agree, in
@@ -525,6 +527,7 @@ Object.assign(MODEL_AREAS, {
   alloying: { is: OWN_PROVIDERS, roles: '{}' },
 })
 const THOUSAND_PROVIDERS = `  areaConnections:
+    vintage: { claude: { kind: anthropic, address: '${models.address}', key: { env: MADE_UP_MODELS } } }
     trove: { ${Array.from({ length: 1000 }, (_, i) => `provider-${String(i + 1).padStart(4, '0')}: { kind: openai-compatible, address: '${foundry.address}/v1/${i + 1}', key: none }`).join(', ')} }
 `
 // and those of the scores of real work (#2042): one that begins without any, those of the pictures, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `refrain`
@@ -532,7 +535,7 @@ const quality = new QualityWorld()
 const judgedBy = (agent: string, name = 'service') => ({ package: name, agent, judges: [{ ready: 'rests-on-sources', version: 1 }, { ready: 'answers-question', version: 1 }], percent: 5, atLeast: 5, atMost: 200, money: '1.00', warnUnder: 4 })
 const ALL_JUDGED = `    quality: ${JSON.stringify({ refunds: judgedBy('refunds'), 'help-desk': judgedBy('help-desk'), goodwill: judgedBy('goodwill') })}\n`
 const QUALITY_AREAS: Record<string, string> = {
-  overture: '', chorus: '', refrain: '', cantata: ALL_JUDGED, quartet: ALL_JUDGED, sextet: ALL_JUDGED, duet: ALL_JUDGED, solo: ALL_JUDGED, sonata: ALL_JUDGED,
+  overture: '', chorus: '', refrain: '', cantata: ALL_JUDGED, reprise: ALL_JUDGED, quartet: ALL_JUDGED, sextet: ALL_JUDGED, duet: ALL_JUDGED, solo: ALL_JUDGED, sonata: ALL_JUDGED,
   // tests out of real cases (#2043): of the target picture, a refund with everything that a case can have, what the buttons do, a thousand of them, and where the file allows none
   toccata: ALL_JUDGED, fugue: ALL_JUDGED, rhapsody: ALL_JUDGED, prelude: ALL_JUDGED, nocturne: `    testsFromCases: false\n${ALL_JUDGED}`,
   // and how bad a finding is (EVA-2): one that begins without any, and three with what judges found, one of them with alerts
@@ -612,7 +615,13 @@ function drawnOnce(what: string, make: () => Promise<object>): Promise<object> {
   if (!drawn.has(what)) drawn.set(what, make())
   return drawn.get(what)!
 }
+/** What the maker calls the model that answers behind a name now. Without it, the usual made-up one. */
+const versions = new Map<string, string>()
 models.otherwise = ({ body, path, headers }) => {
+  const as = versions.get(String(body.model))
+  const plan = goodAtTheTest({ body })
+  if (as !== undefined && plan?.kind === 'text') return { kind: 'said', text: plan.text!, calls: [], ended: 'stop', version: as }
+  if (as !== undefined && plan?.kind === 'tool') return { kind: 'said', text: [], calls: [{ name: plan.name, input: plan.input }], ended: 'tools', version: as }
   const connection = path.startsWith('/model/') ? 'bedrock' : headers['api-key'] === undefined ? 'in-our-network' : 'azure'
   const model = connection === 'bedrock' ? decodeURIComponent(path.split('/')[2]!) : String(body.model)
   // how hard a request is (#2031)
@@ -2584,7 +2593,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { releaseId }
   },
   /** The same package in an area with other models: its tests ran with the first of them, and once more with each of the others, as if it stepped in. */
-  async testedBookings({ area, models: [first, ...others], levels, cases = 0, wrong = 0, costUsd = '0.01', talks = false }) {
+  async testedBookings({ area, models: [first, ...others], version = null, levels, cases = 0, wrong = 0, costUsd = '0.01', talks = false }) {
     const files = bookingFiles({ readers: 5, talks })
     const read = readPackage(files)
     if (!read.ok) throw new Error('The package is broken')
@@ -2598,7 +2607,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       const failing = new Set(locked.slice(0, wrong).map(({ id }) => id))
       return madeUpPart(all, {}, new Date()).results.map((one) => ({ ...one, costUsd, ms, ...(failing.has(one.test) && { result: 'failed' as const }) }))
     }
-    const model = (name: string) => ({ name, version: null, values })
+    const model = (name: string) => ({ name, version: version as string | null, values })
     const part = (name: string, more = {}) => madeUpPart(all, { main: name }, new Date(), { models: { main: model(name) }, results: results(wrong, costUsd, 1_300), ...more })
     const withLevels = levels && [{
       role: 'main', models: { normal: model(first), easy: model(levels.easy), ...(levels.hard && { hard: model(levels.hard) }) }, sureFrom: levels.sureFrom ?? 0.8, requests: { easy: 300, normal: 140, hard: 0 },
@@ -2995,6 +3004,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (organizationRules.now.takes) await organizationRules.choose(false, { kind: 'server', name: 'Otto' }, 'The test is over')
   },
   /** From now on a made-up vendor, or one model there, answers so. Without a plan it is well again: `{ at: 'azure/large', plan: { kind: 'hang_up' } }`. */
+  /** From now on its maker calls the one behind this name so. */
+  async answersAs({ model, version }) {
+    versions.set(model, version)
+  },
+  /** A model has answered as this version for the first time, so many days ago at noon. */
+  async answeredAs({ area, connection, model, version, ago }) {
+    await program!.runtime.store.inArea(area, (tx) => answeredAs(tx, { connection, model, version }, new Date(new Date().setUTCHours(3, 0, 0, 0) - ago * 86_400_000)))
+  },
   async models({ at, plan }) {
     if (plan) troubles.set(at, plan)
     else troubles.delete(at)

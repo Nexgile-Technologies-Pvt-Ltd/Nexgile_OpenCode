@@ -4,7 +4,7 @@ import { type AlertDraft, draftOf, emptyDraft, fieldOf, isKept, isSame, MOST_WAY
 import { newSecret } from '../shared.ts'
 import { type Alert, type Kind, TIMED, type Way } from '../words.ts'
 
-const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown', 'tries_over']
+const KINDS: readonly Kind[] = ['runs_failed', 'run_slow', 'cost', 'budget', 'score', 'finding', 'rule_found', 'connection_away', 'model_away', 'model_changed', 'approval_waits', 'schedule_late', 'queue_long', 'ends_soon', 'action_unknown', 'tries_over']
 /** What a settings file has to say of an alert, and what it may leave out. */
 interface Given { when: object; tell?: object[]; forMinutes?: number; againMinutes?: number | null; on?: boolean; quiet?: object }
 /** With what the Runtime puts where a rule says nothing. That it takes every rule of the form is a test in the browser (`e2e/alerts.e2e.ts`). */
@@ -46,6 +46,7 @@ test('an alert that is saved comes back the same, whatever is in it', () => {
     { when: { kind: 'rule_found', from: 'high', withinMinutes: 60, atLeast: 1 }, tell: [{ by: 'email', owner: true }], againMinutes: null },
     { when: { kind: 'rule_found', package: 'refunds', from: 'low', rule: 'Discounts, large ones', withinMinutes: 1440, atLeast: 25 }, tell: [{ by: 'email', owner: true }] },
     { when: { kind: 'connection_away', connection: 'orders' }, forMinutes: 2880, tell: [{ by: 'email', roles: ['operator'] }], quiet: { weekends: true } },
+    { when: { kind: 'model_changed' }, tell: [{ by: 'teams', name: 'Agents' }], againMinutes: null },
     { when: { kind: 'approval_waits', role: 'finance-lead' }, forMinutes: 90, tell: [{ by: 'email', group: true }], quiet: { from: '22:00', to: '07:00' } },
     { when: { kind: 'ends_soon', days: 7 }, tell: [{ by: 'email', roles: ['operator'] }] },
   ]
@@ -144,6 +145,13 @@ test('another question gets its own time, and no way that only an approval has',
   // what judges find is told at once, or at the hour of the day
   expect(ruleFrom({ ...withKind({ ...emptyDraft('approval_waits', true) }, 'finding'), lasts: { count: '10', unit: 'minutes' } }).rule).toMatchObject({ when: { kind: 'finding', from: 'low' }, forMinutes: 0 })
   expect([other.lasts, problemsOf(other).map(([, problem]) => problem)]).toEqual([{ count: '10', unit: 'minutes' }, ['alerts.form.who.missing']])
+})
+
+test('that another model answers behind a name is told at once and once; another question gets back that it is repeated', () => {
+  const draft = withKind({ ...emptyDraft('approval_waits', true), again: '60' }, 'model_changed')
+  expect(ruleFrom({ ...draft, lasts: { count: '10', unit: 'minutes' } }).rule).toMatchObject({ when: { kind: 'model_changed' }, forMinutes: 0, againMinutes: null })
+  expect(ruleFrom(withKind(draft, 'runs_failed')).rule.againMinutes).toBe(240)
+  expect(newName({ kind: 'model_changed' }, new Set(['model-changes']))).toBe('model-changes-2')
 })
 
 test('a rule for texts is told from a high severity on, at once and once for its time; another question gets back what it had', () => {

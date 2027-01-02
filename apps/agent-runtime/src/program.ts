@@ -112,6 +112,7 @@ import { areaForTests } from './area-for-tests.ts'
 import { modelEnds } from './model-ends.ts'
 import { hasName } from './area-settings/names.ts'
 import { namesGoneIn } from './names-gone.ts'
+import { createModelVersions } from './model-versions.ts'
 import { asksOneModel, asPromised, createModels, createModelTests, createPictures, modelRulesOf, type ModelsBase, openOutside, placeRulesOf, type Environment } from './models-part.ts'
 import { createOrganizationRules } from './organization-rules-part.ts'
 import { objectsOf } from './objects-part.ts'
@@ -700,10 +701,11 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     // one for all, so that an identity is asked for a token once
     const azure = azureTokens({ fetch: network.fetch, own: modelSecrets, now: () => machineNow(machineClock), env })
     const whyNot: ModelsBase['whyNot'] = (names, connection, { areaId, name }) => whyNotThisModel(organizationRules.held?.models ?? null, names, asPromised(settings, areaId, name, connection))
-    const ofModels: ModelsBase & { beside: CostsBesideRuns } = { settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, classes, clock, machineClock, log, beside }
+    const modelVersions = createModelVersions({ areaSettings, store, clock, releases, log })
+    const ofModels: ModelsBase & { beside: CostsBesideRuns } = { settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, releases, rules: studioRules, whyNot, classes, versions: modelVersions, clock, machineClock, log, beside }
     const vendors = await createModels(ofModels)
     const pictureModels = options.pictureModels ?? (play ? new MadeUpPictures() : createPictures(ofModels))
-    const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, clock, machineClock, log, beside })
+    const modelTests = createModelTests({ settings, areaSettings, secrets: modelSecrets, network, azure, store, stops, whyNot, versions: modelVersions, clock, machineClock, log, beside })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
     const memoryServices = createMemoryServices({ settings, areaSettings, organizationRules, above: memoryAbove, secrets, network, store, stops, policyOf: rulesOutside.policyOf, meanings, whyNotTo, classes, outside: companyChecks.outside, clock, machineClock, env, log })
     const search = createSearch({ settings, areaSettings, secrets: modelSecrets, network, azure, store, releases, stops, policyOf: rulesOutside.policyOf, whyNot, meanings, labelsOf: labelsOfAgents(releases), classes, memoryServices: memoryServices.services, rules: studioRules, outside: companyChecks.outside, ownIndexes: { nearest: (...asked) => indexes.own.nearest(...asked) }, isElsewhere: (area, base) => Boolean(indexes.whereIs(area, base)?.index), onVectors: () => knowledge.ownIndexes.ring(), clock, machineClock, log }, options.search)

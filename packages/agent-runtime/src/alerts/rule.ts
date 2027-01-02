@@ -63,6 +63,8 @@ const whenSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('connection_away'), connection: z.string().min(1).max(200).optional() }),
   /** A model gives no answer, or refuses us. */
   z.strictObject({ kind: z.literal('model_away') }),
+  /** Its maker has put another model behind a name of the settings (END-5). */
+  z.strictObject({ kind: z.literal('model_changed') }),
   /** Nobody decides about an approval. */
   z.strictObject({ kind: z.literal('approval_waits'), role: z.string().min(1).max(200).optional() }),
   /** A schedule should have started a run. */
@@ -84,7 +86,7 @@ export const ALERT_KINDS = whenSchema.options.map((one) => one.shape.kind.value)
 /** Here the time says it all: `forMinutes` is the number of the question. */
 export const TIMED_KINDS: ReadonlySet<AlertKind> = new Set(['connection_away', 'model_away', 'approval_waits', 'schedule_late', 'action_unknown'])
 /** Told once, and never that they are over: there is nothing that would become fine by itself, and a second message at night says nothing new. A rule that finds something again after its time tells it again. */
-export const ONCE_KINDS: ReadonlySet<AlertKind> = new Set(['tries_over', 'rule_found'])
+export const ONCE_KINDS: ReadonlySet<AlertKind> = new Set(['tries_over', 'rule_found', 'model_changed'])
 
 /** One line of an address of an email. Whether it exists, only its mail server knows. */
 const EMAIL = /^[^\s@<>"',;:\\]{1,64}@[^\s@<>"',;:\\]{1,190}$/

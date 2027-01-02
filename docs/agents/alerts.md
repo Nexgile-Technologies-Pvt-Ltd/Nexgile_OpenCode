@@ -40,6 +40,7 @@ A form that nobody has kept yet stays while you look at another page of the Cons
 | `rule_found` | A [rule for texts](checks-by-a-model.md#what-the-rules-have-found) finds something that is at least as bad as `from`: `critical`, `high` (which counts without it), `medium` or `low`. With `rule` one rule alone. [More below](#a-rule-finds-something-in-a-text) | [`organization_rules`](content-rules.md) |
 | `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |
 | `model_away` | A model that somebody has asked [does not answer](models.md#when-a-model-does-not-answer), is too slow, takes no more requests, does not take our key, or is not there any more. Runs do not fail then, they [wait](agent-step.md#a-model-that-is-away): without this alert nobody hears of it | |
+| `model_changed` | [Another model answers behind the same name](models.md#another-model-behind-the-same-name): its maker or its cloud has changed it, and nobody here has. It is told once for each change | |
 | `approval_waits` | An [approval](approvals.md) waits for a person | |
 | `schedule_late` | A schedule should have started a run | |
 | `tries_over` | A run that [is tried again](tries.md) went well at no try, or a person has to go on with it. It is told once. An area that has no alert of this kind sends its operators an email | [`schedules`](schedules.md) |

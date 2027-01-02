@@ -19,6 +19,7 @@ import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { judgingPrices } from './judging-prices.ts'
 import { errorWords, type Log } from './log.ts'
+import { modelChangesIn } from './model-versions.ts'
 import { workWhereOn } from './new-parts/where-on.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -65,6 +66,7 @@ export function createQuality({ settings, areaSettings, store, record, releases,
   }
   const quality = new QualityDesk({
     ...base, ...(leaseMs !== undefined && { leaseMs }),
+    modelChanges: (area) => modelChangesIn({ areaSettings, store, releases }, area),
     qualityOf: (area) => (isOn(area) ? areaSettings.of(area, 'quality') : null),
     onError: (error, { areaId, runId, agent }) => log.warn('quality_not_judged', { area: areaId, run: runId, agent, ...errorWords(error) }),
   })

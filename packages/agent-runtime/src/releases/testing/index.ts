@@ -29,6 +29,9 @@ export async function testKey(name = 'Finance', more: Partial<TrustedKey> = {}):
   return { signer: key.signer, trust: { name, public_key, state: 'active', ...more } }
 }
 
+/** The name that was asked for, and what its maker called the model that answered. */
+export type TestedWith = Record<string, string | { name: string; version: string }>
+
 export interface TestReleaseOptions {
   /** Another package than the example of the format. */
   files?: ReadonlyMap<string, Uint8Array>
@@ -39,7 +42,7 @@ export interface TestReleaseOptions {
   /** Null: without a test report. Without this field, one in which each test passed three times. A function writes that one in another way. */
   report?: string | null | ((report: TestReportFile) => string)
   /** The model of each role in that report. */
-  models?: Record<string, string>
+  models?: TestedWith
   /** What else that report says. */
   tested?: Partial<Omit<ReportInput, 'package' | 'digest'>>
   signedAt?: Date
@@ -52,7 +55,7 @@ export interface TestReleaseOptions {
 export const TESTED = new Date(Math.floor(Date.now() / 86_400_000) * 86_400_000 - 15 * 3_600_000)
 
 /** A report in which each test of the package passed three times, and for a team nobody asks how one agent does. Nobody has run them. */
-export async function madeUpReport(files: ReadonlyMap<string, Uint8Array>, models: Record<string, string> = { main: 'made-up' }, more: Partial<Omit<ReportInput, 'package' | 'digest'>> = {}): Promise<Uint8Array> {
+export async function madeUpReport(files: ReadonlyMap<string, Uint8Array>, models: TestedWith = { main: 'made-up' }, more: Partial<Omit<ReportInput, 'package' | 'digest'>> = {}): Promise<Uint8Array> {
   const [read, digest] = [readPackage(files), await digestPackage(files)]
   if (!read.ok) throw new Error(`A release with mistakes has no made-up report. Give one, or null. Its mistakes: ${JSON.stringify(read.problems.slice(0, 5))}`)
   if (!digest.ok) throw new Error('A release without a digest has no made-up report. Give one, or null.')
@@ -62,8 +65,8 @@ export async function madeUpReport(files: ReadonlyMap<string, Uint8Array>, model
 }
 
 /** One part of such a report: `reserveFor` for a run with the reserve model. */
-export const madeUpPart = (pkg: Pick<AgentPackage, 'tests'>, models: Record<string, string>, at: Date, more: Partial<PartInput> = {}): PartInput => ({
-  models: Object.fromEntries(Object.entries(models).map(([role, name]) => [role, { name, version: null }])),
+export const madeUpPart = (pkg: Pick<AgentPackage, 'tests'>, models: TestedWith, at: Date, more: Partial<PartInput> = {}): PartInput => ({
+  models: Object.fromEntries(Object.entries(models).map(([role, one]) => [role, typeof one === 'string' ? { name: one, version: null } : one])),
   firstRunAt: at,
   lastRunAt: at,
   results: Object.keys(pkg.tests).flatMap((test) => [1, 2, 3].map(() => ({ test, result: 'passed' as const, failures: [], problem: null, costUsd: '0.01', ms: 900 }))),

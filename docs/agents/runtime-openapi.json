@@ -38666,6 +38666,7 @@
                           "rule_found",
                           "connection_away",
                           "model_away",
+                          "model_changed",
                           "approval_waits",
                           "schedule_late",
                           "queue_long",
@@ -46316,6 +46317,32 @@
                                       "type": "number",
                                       "minimum": 1,
                                       "maximum": 5
+                                    },
+                                    "model": {
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "properties": {
+                                        "model": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": "string"
+                                        },
+                                        "before": {
+                                          "type": "string"
+                                        },
+                                        "judges": {
+                                          "type": "boolean"
+                                        }
+                                      },
+                                      "required": [
+                                        "model",
+                                        "version",
+                                        "before",
+                                        "judges"
+                                      ]
                                     }
                                   },
                                   "required": [
@@ -46327,7 +46354,8 @@
                                     "since",
                                     "average",
                                     "judged",
-                                    "before"
+                                    "before",
+                                    "model"
                                   ]
                                 }
                               ]
@@ -46777,6 +46805,42 @@
                         ]
                       }
                     },
+                    "models": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "model": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "before": {
+                            "type": "string"
+                          },
+                          "judges": {
+                            "type": "boolean"
+                          },
+                          "day": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "model",
+                          "version",
+                          "before",
+                          "judges",
+                          "day",
+                          "at"
+                        ]
+                      }
+                    },
                     "versions": {
                       "type": "array",
                       "items": {
@@ -47077,6 +47141,7 @@
                     "warnUnder",
                     "days",
                     "releases",
+                    "models",
                     "versions",
                     "judges",
                     "reasons",
@@ -173318,6 +173383,7 @@
                                             "no_report",
                                             "other_model",
                                             "other_values",
+                                            "other_version",
                                             "levels",
                                             "other"
                                           ]
@@ -173416,6 +173482,12 @@
                                             "null"
                                           ]
                                         },
+                                        "ranAs": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "tests": {
                                           "type": [
                                             "number",
@@ -173452,6 +173524,7 @@
                                         "sameFiles",
                                         "older",
                                         "asNow",
+                                        "ranAs",
                                         "tests",
                                         "right",
                                         "why",
@@ -173765,6 +173838,80 @@
                                       "top_p"
                                     ]
                                   }
+                                },
+                                "version": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "since": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "format": "date-time"
+                                    },
+                                    "others": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "before": {
+                                      "type": [
+                                        "object",
+                                        "null"
+                                      ],
+                                      "properties": {
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "until": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "required": [
+                                        "name",
+                                        "until"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "since",
+                                    "others",
+                                    "before"
+                                  ]
+                                },
+                                "moves": {
+                                  "type": [
+                                    "object",
+                                    "null"
+                                  ],
+                                  "properties": {
+                                    "by": {
+                                      "type": "string",
+                                      "enum": [
+                                        "name",
+                                        "deployment"
+                                      ]
+                                    },
+                                    "stays": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "by",
+                                    "stays"
+                                  ]
                                 },
                                 "test": {
                                   "type": [
@@ -174080,6 +174227,8 @@
                                 "onlyTries",
                                 "sees",
                                 "doesNotTake",
+                                "version",
+                                "moves",
                                 "test",
                                 "isTesting",
                                 "away",
@@ -174215,6 +174364,80 @@
                                   "onlyTries": {
                                     "type": "boolean"
                                   },
+                                  "version": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "since": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "format": "date-time"
+                                      },
+                                      "others": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "until": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "until"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "since",
+                                      "others",
+                                      "before"
+                                    ]
+                                  },
+                                  "moves": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "by": {
+                                        "type": "string",
+                                        "enum": [
+                                          "name",
+                                          "deployment"
+                                        ]
+                                      },
+                                      "stays": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "stays"
+                                    ]
+                                  },
                                   "test": {
                                     "type": [
                                       "object",
@@ -174430,6 +174653,8 @@
                                   "listed",
                                   "source",
                                   "onlyTries",
+                                  "version",
+                                  "moves",
                                   "test",
                                   "isTesting",
                                   "stopped",
@@ -174556,6 +174781,80 @@
                                   "onlyTries": {
                                     "type": "boolean"
                                   },
+                                  "version": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "since": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "format": "date-time"
+                                      },
+                                      "others": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "until": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "until"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "since",
+                                      "others",
+                                      "before"
+                                    ]
+                                  },
+                                  "moves": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "by": {
+                                        "type": "string",
+                                        "enum": [
+                                          "name",
+                                          "deployment"
+                                        ]
+                                      },
+                                      "stays": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "stays"
+                                    ]
+                                  },
                                   "test": {
                                     "type": [
                                       "object",
@@ -174771,6 +175070,8 @@
                                   "listed",
                                   "source",
                                   "onlyTries",
+                                  "version",
+                                  "moves",
                                   "test",
                                   "isTesting",
                                   "stopped",
@@ -174897,6 +175198,80 @@
                                   "onlyTries": {
                                     "type": "boolean"
                                   },
+                                  "version": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "since": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ],
+                                        "format": "date-time"
+                                      },
+                                      "others": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "before": {
+                                        "type": [
+                                          "object",
+                                          "null"
+                                        ],
+                                        "properties": {
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "until": {
+                                            "type": "string",
+                                            "format": "date-time"
+                                          }
+                                        },
+                                        "required": [
+                                          "name",
+                                          "until"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "since",
+                                      "others",
+                                      "before"
+                                    ]
+                                  },
+                                  "moves": {
+                                    "type": [
+                                      "object",
+                                      "null"
+                                    ],
+                                    "properties": {
+                                      "by": {
+                                        "type": "string",
+                                        "enum": [
+                                          "name",
+                                          "deployment"
+                                        ]
+                                      },
+                                      "stays": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "by",
+                                      "stays"
+                                    ]
+                                  },
                                   "test": {
                                     "type": [
                                       "object",
@@ -175112,6 +175487,8 @@
                                   "listed",
                                   "source",
                                   "onlyTries",
+                                  "version",
+                                  "moves",
                                   "test",
                                   "isTesting",
                                   "stopped",

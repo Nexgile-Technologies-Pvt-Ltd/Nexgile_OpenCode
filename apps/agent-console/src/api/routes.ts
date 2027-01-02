@@ -4567,7 +4567,7 @@ export interface ApiRoutes {
         role: string
         people: number
       }>
-      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over" | "calls_wrong">
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "finding" | "rule_found" | "connection_away" | "model_away" | "model_changed" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown" | "tries_over" | "calls_wrong">
       alerts: Array<{
         alert: string
         rule: Record<string, unknown>
@@ -5580,6 +5580,12 @@ export interface ApiRoutes {
           average: number
           judged: number
           before: number
+          model: {
+            model: string
+            version: string
+            before: string
+            judges: boolean
+          } | null
         }>
         isUnsure: boolean
         newest: {
@@ -5640,6 +5646,14 @@ export interface ApiRoutes {
       }>
       releases: Array<{
         version: string
+        day: string
+        at: string
+      }>
+      models: Array<{
+        model: string
+        version: string
+        before: string
+        judges: boolean
         day: string
         at: string
       }>
@@ -22102,7 +22116,7 @@ export interface ApiRoutes {
           tests: {
             at: string | null
             again: {
-              why: "no_report" | "other_model" | "other_values" | "levels" | "other"
+              why: "no_report" | "other_model" | "other_values" | "other_version" | "levels" | "other"
               was: string | null
               message: string | null
             } | null
@@ -22120,6 +22134,7 @@ export interface ApiRoutes {
               sameFiles: boolean | null
               older: boolean | null
               asNow: boolean | null
+              ranAs: string | null
               tests: number | null
               right: number | null
               why: string | null
@@ -22183,6 +22198,19 @@ export interface ApiRoutes {
             from: "settings" | "list"
           } | null
           doesNotTake: Array<"temperature" | "top_p">
+          version: {
+            name: string
+            since: string | null
+            others: Array<string>
+            before: {
+              name: string
+              until: string
+            } | null
+          } | null
+          moves: {
+            by: "name" | "deployment"
+            stays: string | null
+          } | null
           test: {
             problem: {
               code: string
@@ -22257,6 +22285,19 @@ export interface ApiRoutes {
               page: string
             } | null
             onlyTries: boolean
+            version: {
+              name: string
+              since: string | null
+              others: Array<string>
+              before: {
+                name: string
+                until: string
+              } | null
+            } | null
+            moves: {
+              by: "name" | "deployment"
+              stays: string | null
+            } | null
             test: {
               problem: {
                 code: string
@@ -22318,6 +22359,19 @@ export interface ApiRoutes {
               page: string
             } | null
             onlyTries: boolean
+            version: {
+              name: string
+              since: string | null
+              others: Array<string>
+              before: {
+                name: string
+                until: string
+              } | null
+            } | null
+            moves: {
+              by: "name" | "deployment"
+              stays: string | null
+            } | null
             test: {
               problem: {
                 code: string
@@ -22379,6 +22433,19 @@ export interface ApiRoutes {
               page: string
             } | null
             onlyTries: boolean
+            version: {
+              name: string
+              since: string | null
+              others: Array<string>
+              before: {
+                name: string
+                until: string
+              } | null
+            } | null
+            moves: {
+              by: "name" | "deployment"
+              stays: string | null
+            } | null
             test: {
               problem: {
                 code: string

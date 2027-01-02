@@ -251,6 +251,8 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | --- | --- | --- | --- |
 | `model_not_tested`, `models_not_tested` | warn | The test of a model could not be done | Press **Test** again. The daily one comes by itself |
 | `model_states_failed` | warn | Which models are away could not be read or written. This program remembers for itself | Nothing |
+| `model_other_version` | info | Another model answers [behind the same name](models.md#another-model-behind-the-same-name): `connection`, `model`, `version`, `before` | Run the tests of its releases again, on the page Models |
+| `model_versions_failed` | warn | Which version of a model has answered could not be written down | Nothing. The next answer writes it |
 | `model_ends_not_looked_at`, `names_not_looked_at` | warn | The look at models that their vendor ends, or at names that nobody has any more, did not work | Nothing. It comes again in an hour |
 | `budgets_models_failed` | error | After a change of the models, the prices for the budgets were not worked out. Those of before hold | Change the setting again, or start the program again |
 | `budgets_not_looked_at`, `budget_wait_not_told`, `budgets.call_not_ended` | warn | The budgets were not counted, or a run that waits for room was not told | Nothing |

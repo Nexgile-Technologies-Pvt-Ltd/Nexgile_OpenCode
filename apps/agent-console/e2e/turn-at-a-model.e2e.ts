@@ -19,7 +19,6 @@ test('a run that waits for its turn at a model says so, and goes on by itself', 
   await page.goto(`${bench.address}/areas/headland/runs/${runId}`)
   await expect(main.getByText(WAITS)).toBeVisible({ timeout: 20_000 })
   await expectAccessible(page)
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true })
   await page.goto(`${bench.address}/areas/headland/runs`)
   const row = main.getByRole('listitem').filter({ has: page.getByRole('link', { name: 'INV-turn' }) })
   await expect(row.getByText(WAITS)).toBeVisible()

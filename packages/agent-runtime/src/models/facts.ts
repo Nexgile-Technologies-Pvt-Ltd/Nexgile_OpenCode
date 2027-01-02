@@ -66,6 +66,8 @@ export function withFacts(choices: Readonly<Record<string, ModelChoice>>, facts:
 export function endFor(connection: Parameters<typeof endOfModel>[0], one: OneModel & Pick<ModelChoice, 'knownAs'>, facts: FactsOfArea): (EndOfModel & { from: 'settings' | 'list' }) | null {
   const own = factsOf(facts, one)
   if (own?.ends !== undefined) return { day: own.ends, isFixed: true, instead: own.instead ?? null, from: 'settings' }
-  const listed = endOfModel(connection, one.knownAs ?? one.model)
+  // a name with its day can end earlier than the one without it, which moves on to a newer model
+  const ofItsDay = one.knownAs !== undefined && one.model.startsWith(`${one.knownAs}-`) ? endOfModel(connection, one.model) : null
+  const listed = ofItsDay ?? endOfModel(connection, one.knownAs ?? one.model)
   return listed && { ...listed, instead: own?.instead ?? listed.instead, from: 'list' }
 }
