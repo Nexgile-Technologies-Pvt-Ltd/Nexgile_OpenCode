@@ -188,12 +188,13 @@ test('the line dies and nobody says so: the page finds out by itself', async ({ 
     await page.clock.install()
     await page.goto(at)
     await expect(await isFollowedBy(page)).toBeVisible()
+    await way.hasLoadedAhead()
     way.breaks(false)
     const asked = await isFollowedBy(page)
-    const again = page.waitForResponse((answer) => isStream(new URL(answer.url())))
+    const again = page.waitForRequest((one) => isStream(new URL(one.url())))
     await page.clock.fastForward('01:01')
     await again
-    // the browser may ask over another connection that died with it: the page gives that up after 15 seconds, and asks again
+    // the browser may ask over another connection that died with it, also for the stream: the page gives up a question after 15 seconds, and asks again
     await expect(async () => {
       await page.clock.fastForward('00:16')
       await expect(asked).toBeVisible({ timeout: 1_000 })

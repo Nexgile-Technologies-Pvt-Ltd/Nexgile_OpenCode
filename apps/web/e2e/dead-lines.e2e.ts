@@ -70,6 +70,7 @@ test.describe('the company map', () => {
     await openEntries(way!.page, org)
     await sendDrafts(page, org, word('before', 'Before'))
     await expect(row(way!.page, 'word/before')).toBeVisible()
+    await way!.hasLoadedAhead()
     way!.breaks(false)
     await sendDrafts(page, org, word('after', 'After'))
     const after = row(way!.page, 'word/after')
