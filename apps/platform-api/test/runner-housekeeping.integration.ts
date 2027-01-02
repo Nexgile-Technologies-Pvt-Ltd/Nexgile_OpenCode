@@ -746,10 +746,12 @@ describe('the database went back to an earlier moment (LST-7, docs/runbooks/rest
     const { id, lost } = await startedAgainInTheLostHour(svc, org)
     fake.writeFile(id, 'work.txt', 'of the lost hour')
     const order: string[] = []
+    // a pass looks at the workspaces of the other tests too, and what it does for those is not meant
+    const isOfThis = (given: unknown): boolean => (typeof given === 'string' ? given === lost.provider_ref || fake.runnersOf(id).some((r) => r.providerRef === given) : (given as { workspaceId?: string } | undefined)?.workspaceId === id)
     for (const method of ['stop', 'delete', 'create', 'wake'] as const) {
       const real = fake[method].bind(fake) as (ref: unknown, more?: unknown) => Promise<unknown>
       Object.assign(fake, { [method]: async (ref: unknown, more?: unknown) => {
-        order.push(typeof ref === 'string' && ref === lost.provider_ref ? `${method} the lost one` : method)
+        if (isOfThis(ref) || isOfThis(more)) order.push(typeof ref === 'string' && ref === lost.provider_ref ? `${method} the lost one` : method)
         return real(ref, more)
       } })
     }
