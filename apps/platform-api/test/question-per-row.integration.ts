@@ -22,6 +22,8 @@ const KNOWN: Readonly<Record<string, string>> = {
   'specs.productMerges.list': 'a project has five merges at most, and each says how its files stand',
   'settingsApi.list': 'reads the whole list of a kind through the routes of the pages, which answer in pages',
 }
+/** Who the ten people are differs from run to run, and only for somebody with a right more than one question is asked: this one is over the limit in some runs only. */
+const IN_SOME_RUNS = new Set(['companyMapWatched.people'])
 
 /** The questions of the call that goes on, by name. */
 let asked = new Map<string, number>()
@@ -68,5 +70,5 @@ test('no route that reads asks the database once for each row', async () => {
     found.push(`${call.id}: ${was.n} questions, and ${is.n} with ${ROWS} rows: ${most.map(([name, n]) => `${name} ${n} more`).join(', ')}`)
   }
   expect(found.filter((line) => !(line.split(':')[0]! in KNOWN))).toEqual([])
-  expect(Object.keys(KNOWN).filter((id) => !found.some((line) => line.startsWith(`${id}:`)))).toEqual([])
+  expect(Object.keys(KNOWN).filter((id) => !IN_SOME_RUNS.has(id) && !found.some((line) => line.startsWith(`${id}:`)))).toEqual([])
 }, 600_000)
