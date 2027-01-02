@@ -1508,7 +1508,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     const base = workingDirectory ?? workspaceRootPath;
     const absolute = (path: string, cwd = base) => resolve(cwd, expandPath(path, cwd));
     const named = typeof input.command === 'string' ? shellPathArguments(input.command, base).map(({ path, cwd, program }) => ({ path: absolute(path, cwd), program })) : [];
-    const folderRefusal = threadFolderRefusal(toolName, input, folderAccess, (path) => absolute(path), named);
+    const folderRefusal = threadFolderRefusal(toolName, expandToolPaths(toolName, input).input, folderAccess, (path) => absolute(path), named);
     if (folderRefusal) {
       onDebug?.(`Thread: blocking ${toolName} — ${folderRefusal}`);
       return { type: 'block', reason: folderRefusal };
