@@ -163,6 +163,21 @@ test('somebody can have only so many windows open, also when they come at once; 
   expect((await listen(m.editor)).status).toBe(200)
 })
 
+test('the database comes back from a backup under open pages: they read everything again, and hear of what is written from then on', async () => {
+  const [admin, editor] = [await listen(m.admin), await listen(m.editor)]
+  for (const id of ['late-1', 'late-2', 'late-3']) await m.add(`object/${id}`, { source: from('crm', id) })
+  await until(() => admin.events.length === 3 && editor.events.length === 3)
+  for (const page of [admin, editor]) page.events.length = 0
+  // the map of before these three: its counter has gone back
+  await m.w.t.admin`update company_maps set changes = changes - 3 where org_id = ${m.c.orgA.id}`
+  await m.w.t.admin`select pg_notify('company_map_changed', ${m.c.orgA.id})`
+  await until(() => names(admin).includes('map') && names(editor).includes('map'))
+  for (const page of [admin, editor]) { expect(names(page)).toEqual(['map']); page.events.length = 0 }
+  await m.add('object/after-the-backup', { source: from('crm', 'after') })
+  // (the three stand here still, with the numbers of the time after the backup)
+  await until(() => [admin, editor].every((page) => names(page).includes('written object/after-the-backup')))
+})
+
 test('a hundred entries at once are one word, and the newest state is never missed while it reads', async () => {
   const page = await listen(m.editor)
   const entries = Array.from({ length: 150 }, (_, n) => ({ kind: 'object', content: { id: `bulk-${n}`, title: `Bulk ${n}`, table: 't', key: ['id'], fields: { id: {} }, source: from('crm', `bulk-${n}`) } }))
