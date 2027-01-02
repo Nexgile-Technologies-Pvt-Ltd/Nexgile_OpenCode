@@ -271,6 +271,7 @@ actions:
       required: [text]
     output: { type: object, properties: { draft: { type: string, title: Number of the draft }, mail: { type: string, title: Number of the mail in it } }, required: [draft] }
     bounds: &mail_bounds { to: { of: mail_domains }, cc: { of: mail_domains }, bcc: { of: mail_domains } }
+    below: text
     code: draft-mail
     look: { code: drafted, answer: { list: found } }
 
@@ -322,6 +323,7 @@ actions:
       required: [to, subject, text]
     output: &sent_mail { type: object, properties: { mail: { type: string, title: Number of the mail }, conversation: { type: string, title: Number of the conversation } } }
     bounds: *mail_bounds
+    below: text
     code: send-mail
 
   answer-mail:
@@ -347,6 +349,7 @@ actions:
       required: [mail, to, text]
     output: *sent_mail
     bounds: *mail_bounds
+    below: text
     code: answer-mail
 
   find-labels:
@@ -2521,6 +2524,7 @@ older:
         required: [text]
       output: { type: object, properties: { draft: { type: string, title: Number of the draft }, mail: { type: string, title: Number of the mail in it } }, required: [draft] }
       bounds: *mail_bounds
+      below: text
       code: draft-mail
       look: { code: drafted, answer: { list: found } }
   send-mail:
@@ -2552,6 +2556,7 @@ older:
         required: [to, subject, text]
       output: *sent_mail
       bounds: *mail_bounds
+      below: text
       code: send-mail
   answer-mail:
     - version: "1"
@@ -2576,6 +2581,7 @@ older:
         required: [mail, to, text]
       output: *sent_mail
       bounds: *mail_bounds
+      below: text
       code: answer-mail
 
 older_starts:

@@ -77,7 +77,7 @@ function messagesOf(a: NonNullable<Content['messagesToOne']>, b: NonNullable<Con
  */
 export function addRules(rules: OrganizationRules, more: OrganizationRules): OrganizationRules {
   const [a, b]: [Content, Content] = [rules.content ?? {}, more.content ?? {}]
-  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, filesToOutside: ________________, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, hiddenAs: _____________, whatWasDone: ______________, messagesToOne: _______________, ...others } = a
+  const { places: _, marks: __, own: ___, topics: ____, outsideCheckFails: _____, filesToOutside: ________________, harm: ______, sources: _______, notKept: ________, onlyTopics: _________, sense: __________, judged: ___________, severity: ____________, hiddenAs: _____________, whatWasDone: ______________, messagesToOne: _______________, belowEmails: _________________, ...others } = a
   const content = said({
     places: each(CONTENT_PLACES, (place) => each(CONTENT_SHAPES, (kind) => stricter(CONTENT_RULES, a.places?.[place]?.[kind], b.places?.[place]?.[kind]))),
     marks: each(ORDER_MARKS, (mark) => stricter(MARK_RULES, a.marks?.[mark], b.marks?.[mark])),
@@ -102,6 +102,8 @@ export function addRules(rules: OrganizationRules, more: OrganizationRules): Org
     whatWasDone: a.whatWasDone && b.whatWasDone ? joinWorkRules(workRuleOf(a.whatWasDone), workRuleOf(b.whatWasDone))! : (a.whatWasDone ?? b.whatWasDone),
     everyQuestion: a.everyQuestion && b.everyQuestion ? joinWorkRules(workRuleOf(a.everyQuestion), workRuleOf(b.everyQuestion))! : (a.everyQuestion ?? b.everyQuestion),
     messagesToOne: a.messagesToOne && b.messagesToOne ? messagesOf(a.messagesToOne, b.messagesToOne) : (a.messagesToOne ?? b.messagesToOne),
+    // a company has one text there, and nobody writes another one over it
+    belowEmails: a.belowEmails ?? b.belowEmails,
   }) as Content | undefined
   return { ...(content && { content }), ...(rules.checks && { checks: rules.checks }), ...(rules.models && { models: rules.models }), ...(rules.memory && { memory: rules.memory }), ...(rules.outside && { outside: rules.outside }), ...(rules.clouds && { clouds: rules.clouds }) }
 }

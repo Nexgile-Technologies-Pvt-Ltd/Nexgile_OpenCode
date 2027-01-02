@@ -5,9 +5,9 @@
 
 import { type ClassRules, classRulesIn } from '@nexgile/agent-spec/classes'
 import {
-  AllowedTopicSchema, BY_SEVERITY, kindOfException, MESSAGES_LIMITS, MESSAGES_OVER, type MessagesRule, messagesRuleOf, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
+  AllowedTopicSchema, type BelowEmails, belowEmailsOf, BY_SEVERITY, EVERY_LANGUAGE, isExceptBelow, kindOfException, MESSAGES_LIMITS, MESSAGES_OVER, type MessagesRule, messagesRuleOf, FIT_AWAY, FIT_RULES, type FitWords, FOLLOWS, HIDDEN_DATES, HIDDEN_LINKS, type HiddenAs, isTableInOrder, joinJudged, JUDGED_AWAY, JudgedMostSchema, type JudgedRules, judgedRulesOf, LanguageKey, MARK_RULES, type MarkRule, ModelRole, type OnlyTopics,
   onlyTopicsOf, OUTSIDE_FAILS, type OutsideFails, FILE_EXTRA_RULES, FILE_EXTRAS, type FileExtra, type FileExtraRule, OwnJudgedSchema, QUESTION_SETS, questionOf, isQuestionId, SenseLeastSchema, type SenseRule, senseRuleOf, SEVERAL_TOPICS, SEVERITIES, type Severity, type SeverityRules, severityRulesOf, type KindForPeople, KINDS_FOR_PEOPLE,
-  type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN, type WorkRule, workRuleOf,
+  type SourcesRule, sourcesRuleOf, SURENESS, TOPIC_RULES, type TopicRule, USUAL_TOPIC_PLACES, WHOLLY_HIDDEN, type WorkRule, workRuleOf, whyNotBelow,
 } from '@nexgile/agent-spec/content-rules'
 import { BELOW, LeastSchema } from '@nexgile/agent-spec/schema'
 import { CONTENT_MEANINGS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS, PLACE_MEANINGS, SHAPES_BY_CHOICE, type ContentPlace, type ContentRule, type ContentShape, type HarmRule, type OrderMark } from '../contracts/index.ts'
@@ -58,6 +58,8 @@ export interface ContentPolicy {
   everyQuestion: WorkRule | null
   /** So many messages of agents one person gets within 24 hours, from all of them together. Null: nobody counts them. */
   messagesToOne: MessagesRule | null
+  /** What stands below each email. Null: nothing. */
+  belowEmails: BelowEmails | null
   /** What the agents speak about (GRD-5): a text of a person has to belong to a topic of each list. Empty: about everything. */
   onlyTopics: readonly OnlyTopics[]
   /** What becomes of a text by which nobody means anything (GRD-5). Null: nobody looks. */
@@ -99,6 +101,7 @@ export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
   whatWasDone: null,
   everyQuestion: null,
   messagesToOne: null,
+  belowEmails: null,
   onlyTopics: [],
   sense: null,
   severity: null,
@@ -227,6 +230,7 @@ export function parseContentPolicy(stored: unknown, otherwise: Pick<ContentPolic
     whatWasDone: workIn(own(stored, 'whatWasDone')),
     everyQuestion: workIn(own(stored, 'everyQuestion')),
     messagesToOne: messagesIn(own(stored, 'messagesToOne')),
+    belowEmails: belowEmailsIn(own(stored, 'belowEmails')),
     onlyTopics: (Array.isArray(own(stored, 'onlyTopics')) ? list(own(stored, 'onlyTopics')) : [own(stored, 'onlyTopics')]).flatMap(onlyTopicsIn),
     sense: senseIn(own(stored, 'sense')),
     severity: severityIn(own(stored, 'severity')),
@@ -285,6 +289,15 @@ function sourcesIn(value: unknown): SourcesRule | null {
   const [least, below] = [LeastSchema.safeParse(own(value, 'least')), BELOW.find((one) => one === own(value, 'below'))]
   return sourcesRuleOf({ ...(least.success && { least: least.data }), ...(below && { below }) })
 }
+function belowEmailsIn(value: unknown): BelowEmails | null {
+  if (value === undefined || value === null) return null
+  const [given, except] = [own(value, 'text'), own(value, 'except')]
+  const texts = Object.entries(typeof given === 'string' ? { [EVERY_LANGUAGE]: given } : typeof given === 'object' && given !== null ? given : {}).filter((one): one is [string, string] => LanguageKey.safeParse(one[0]).success && typeof one[1] === 'string' && whyNotBelow(one[1]) === null)
+  const [first] = texts
+  if (!first) return null
+  return belowEmailsOf({ text: { [EVERY_LANGUAGE]: first[1], ...Object.fromEntries(texts) }, ...(Array.isArray(except) && { except: except.filter((entry): entry is string => typeof entry === 'string' && isExceptBelow(entry)) }) })
+}
+
 function messagesIn(value: unknown): MessagesRule | null {
   if (value === undefined || value === null) return null
   const [most, over, except] = [own(value, 'most'), MESSAGES_OVER.find((one) => one === own(value, 'over')), own(value, 'except')]

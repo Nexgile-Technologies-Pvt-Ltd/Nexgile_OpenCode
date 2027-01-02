@@ -19,6 +19,7 @@ import { base64Of, wholeOf } from '../files.ts'
 import type { AppFile, AppFunction, FunctionParts } from '../index.ts'
 import { type Addressed, hasCopy, isInCopy, noteInCopy } from '../in-copy.ts'
 import { filesAt, type Piece, withAll } from '../mail-files.ts'
+import { htmlWith, wordsWith } from '../texts/below.ts'
 import { letterOf } from '../texts/letter.ts'
 import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { MailPictures, nameFor, namesPictures, placeIn } from '../texts/mail-pictures.ts'
@@ -355,8 +356,8 @@ async function attach(parts: FunctionParts, box: Box, draft: string, file: AppFi
 export interface From { mail: Json; as: 'createReply' | 'createReplyAll' | 'createForward' }
 type Body = NonNullable<Mail['body']>
 /** Outlook itself writes the words alone beside a page, for whoever reads no HTML. */
-const bodyOf = ({ text, marked }: JsonObject): Body =>
-  marked === true ? { contentType: 'html', content: letterOf(String(text ?? '')).html } : { contentType: 'text', content: String(text ?? '') }
+const bodyOf = ({ input: { text, marked }, below }: Pick<FunctionParts, 'input' | 'below'>): Body =>
+  marked === true ? { contentType: 'html', content: htmlWith(letterOf(String(text ?? '')).html, below) } : { contentType: 'text', content: wordsWith(String(text ?? ''), below) }
 /** Our text above the mail that goes on, as Outlook writes it. */
 function above(ours: Body, { contentType = 'text', content = '' }: Body): Body {
   const isPage = contentType.toLowerCase() === 'html'
@@ -371,7 +372,7 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
   const files = await filesFor(parts)
   const marks = { singleValueExtendedProperties: [{ id: MARK, value: parts.run.uuid! }] }
   const content = {
-    body: bodyOf(input) as Json, ...(to.length > 0 && { toRecipients: to.map(somebody) }), ccRecipients: cc.map(somebody), bccRecipients: bcc.map(somebody),
+    body: bodyOf(parts) as Json, ...(to.length > 0 && { toRecipients: to.map(somebody) }), ccRecipients: cc.map(somebody), bccRecipients: bcc.map(somebody),
     ...(isText(input.mailbox) && { from: somebody(input.mailbox) }), ...marks,
   }
   // Graph takes only names with x-, and only in a new mail. An answer has it as the property that Exchange makes such a line from.
@@ -394,7 +395,7 @@ async function makeDraft(parts: FunctionParts, box: Box, from: From | null): Pro
   if (!isText(id)) throw new TypeError('This is no draft.')
   try {
     // only a mail that goes on as a whole keeps the old one below
-    const body = { ...content, ...inAnswered, ...(from?.as === 'createForward' && { body: above(bodyOf(input), old) as Json }) }
+    const body = { ...content, ...inAnswered, ...(from?.as === 'createForward' && { body: above(bodyOf(parts), old) as Json }) }
     if (from !== null) await sent(parts, 'PATCH', `${box.path}/messages/{id}`, { values: { ...box.values, id }, body, how: { ...how, mayRepeat: true } })
     for (const file of files) await attach(parts, box, id, file)
   } catch (error) {

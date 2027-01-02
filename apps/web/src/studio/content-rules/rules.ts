@@ -7,7 +7,7 @@ import {
   looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, SHAPES_BY_CHOICE, writtenSays,
 } from '@nexgile/agent-spec/content'
 import { type ClassRule, type ClassRules, INFORMATION_CLASSES, type InformationClass, rankOfClass } from '@nexgile/agent-spec/classes'
-import { findLawSet, isSameWritten, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type MessagesRule, messagesRuleOf, type SetAnswer, type SetInUse, type SetLawyer, setsInUse, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, type WorkRule, workRuleOf, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
+import { type BelowEmails, belowEmailsOf, EVERY_LANGUAGE, findLawSet, isSameWritten, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, KNOWN_OUTSIDE_PLACES, type LawSetId, type MessagesRule, messagesRuleOf, type SetAnswer, type SetInUse, type SetLawyer, setsInUse, type ShownOwnRule, type ShownRules, type SourcesRule, sourcesRuleOf, type WorkRule, workRuleOf, writtenBelow, switchedOff, switchedOn, type WrittenRules } from '@nexgile/agent-spec/content-rules'
 import { DATA_PLACES, MAKERS_OF_RULES } from '@nexgile/agent-spec/model-makers'
 import type { StudioContentRulesAt } from '@nexgile/platform-client'
 import type { FitChange, FitRules } from './fit-rules'
@@ -132,6 +132,22 @@ export const withMessages = (change: Partial<MessagesRule> | null): Change => (r
 export const withoutCounting = (came: { added: readonly string[]; gone: readonly string[] }): Change => (rules) => {
   const now = messagesOf(rules)
   return now === null ? rules : withMessages({ except: withWords(now.except, came) })(rules)
+}
+
+// ── what stands below each email ─────────────────────────────────────────────
+
+/** Null: the version says nothing about it, and each area decides. */
+export const belowOf = ({ content }: Rules): BelowEmails | null => (content?.belowEmails ? belowEmailsOf(content.belowEmails) : null)
+/**
+ * `texts`: those that somebody has changed, by their language. An empty one goes, and without any the version says nothing about it. The others stay as they are now, or as they were when the
+ * dialog opened (`was`), where somebody has taken the whole rule away meanwhile.
+ */
+export const withBelow = (was: BelowEmails | null, texts: Readonly<Record<string, string>>, came: { added: readonly string[]; gone: readonly string[] }): Change => (rules) => {
+  const now = belowOf(rules) ?? was
+  const text = Object.fromEntries(Object.entries({ ...now?.text, ...texts }).filter(([, words]) => words.trim() !== ''))
+  if (Object.keys(text).length === 0) return withContent(rules, { belowEmails: undefined })
+  // the text for every other language has gone, and somebody has written one for a language meanwhile: it stays that of all
+  return withContent(rules, { belowEmails: writtenBelow(belowEmailsOf({ text: { [EVERY_LANGUAGE]: Object.values(text)[0]!, ...text }, except: withWords(now?.except, came) })) })
 }
 
 // ── only these topics, and texts without sense ───────────────────────────────

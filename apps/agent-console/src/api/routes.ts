@@ -240,6 +240,10 @@ export interface ApiRoutes {
           over: "ask" | "refuse"
           except: Array<string>
         } | null
+        belowEmails: {
+          text: Record<string, string>
+          except: Array<string>
+        } | null
         filesToOutside: {
           open_changes: "note" | "approval" | "refuse"
           comments: "note" | "approval" | "refuse"
@@ -2048,7 +2052,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above" | "below"
             value: string
           }>
           rights?: {
@@ -33480,7 +33484,7 @@ export interface ApiRoutes {
           why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
         }>
         facts: Array<{
-          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
+          kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above" | "below"
           value: string
         }>
         rights?: {
@@ -34471,7 +34475,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above" | "below"
             value: string
           }>
           rights?: {
@@ -35327,7 +35331,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above" | "below"
             value: string
           }>
           rights?: {
@@ -36185,7 +36189,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above" | "below"
             value: string
           }>
           rights?: {
@@ -37041,7 +37045,7 @@ export interface ApiRoutes {
             why: "wants_none" | "no_address" | "bounced" | "not_there" | "twice" | "not_allowed" | "closed" | "is_so_already" | "not_checked" | "in_another" | "no_marketing" | "no_consent"
           }>
           facts: Array<{
-            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above"
+            kind: "belongs_to" | "written_down_at" | "from_template" | "with_files" | "keeps" | "takes" | "makes" | "goes_to" | "stands_in" | "seen_by" | "at" | "until" | "costs" | "left" | "into" | "lacks" | "begins" | "ends" | "runs_already" | "not_public" | "discount" | "net" | "tax" | "total" | "closed_above" | "below"
             value: string
           }>
           rights?: {

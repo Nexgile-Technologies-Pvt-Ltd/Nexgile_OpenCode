@@ -120,9 +120,9 @@ export function madeUpWorld({ app: id, service, signIn, secretOf, person, fields
       expect(there()).toBe(before)
     },
     /** The answer of a change is lost. What the system says about it afterwards, and the call itself. */
-    async lost(action: string, input: JsonObject, fault: JsonObject = {}): Promise<{ found: FoundWrite; again(): Promise<FoundWrite> }> {
+    async lost(action: string, input: JsonObject, fault: JsonObject = {}, more: JsonObject = {}): Promise<{ found: FoundWrite; again(): Promise<FoundWrite> }> {
       apps.fault({ fault: 'lost_answer', service, ...(changesSay && { says: changesSay }), ...fault })
-      const wants = call(action, input)
+      const wants = call(action, input, more)
       expect((await connector.write(wants)).kind).toBe('not_known')
       const again = async () => (await connector.findWrite!(wants))!
       return { found: await again(), again }

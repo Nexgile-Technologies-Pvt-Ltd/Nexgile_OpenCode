@@ -203,6 +203,8 @@ An address at which [the last mail of an agent came back](came-back.md#the-next-
 
 For some actions the input does not say what a yes does: a letter from a template, a change of 200 records, a lead that becomes a customer. A ready connection then [asks its system first](ready-connections.md#what-the-person-sees-before-the-yes), and the page shows the finished text, the words that stand there now where it takes their place, who gets it, who is left out and why, what is there already and what it costs. The yes is for exactly this. The system is asked once more when the yes is there. When it says something else by then, because somebody changed the template or a receiver no longer wants mail, nothing is sent, and the people are asked again with what has changed. The record keeps what was shown with the decision.
 
+Below an email stands [what the company has below each of them](below-emails.md), where the rules say so. The page shows these words too, and when the company writes others before the email has gone out, the person is asked again.
+
 ## Far above the ones before
 
 For weeks the refunds were of 40 euros or so, and two hundred of them got a yes. The next one is of 12,000. Whoever has said yes two hundred times does not see that by themselves, so the page says it below the amount: "Far above the ones before. Since 4 Oct 2026, people said yes to 212 like it. The highest was EUR 900.00, and half were EUR 48.00 or less." The list of the inbox has a mark for it, and the cards in a conversation and in a [chat program](#in-a-chat-program) say it too. The buttons come after that sentence.

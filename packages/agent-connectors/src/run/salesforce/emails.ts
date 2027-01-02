@@ -22,6 +22,7 @@ import { idsIn } from './many.ts'
 import { kindOfPerson, peopleIn, type Somebody } from './people.ts'
 import { among, asked, deleted, idOf, like, listOf, moment, quoted, rowsOf } from './records.ts'
 import { stateDone } from './work.ts'
+import { htmlWith, wordsWith } from '../texts/below.ts'
 import { htmlIn, pageOf } from '../texts/letter.ts'
 
 // ── Templates ───────────────────────────────────────────────────────────────────────────────
@@ -167,7 +168,7 @@ function wayFrom(known: JsonObject | null): Way {
   return { sent: [...sent], refused: structuredClone(refused), going: [...going], since, files: [...files] }
 }
 interface Mail { to: string; person: string; mail: string; subject: string; body: string; isPage: boolean }
-function mailsIn({ parts }: ShownBefore, isMarked: boolean): { mails: Mail[]; files: string[] } {
+function mailsIn({ parts }: ShownBefore, isMarked: boolean, below: string | undefined): { mails: Mail[]; files: string[] } {
   const raws = parts.map(({ raw }) => raw as unknown as Raw)
   const { page, files = [] } = raws[0]!
   const reading = { values: (page?.values ?? []).map(([kind, field]) => ({ whose: 'about' as const, kind, field })), whyNot: null }
@@ -175,7 +176,7 @@ function mailsIn({ parts }: ShownBefore, isMarked: boolean): { mails: Mail[]; fi
     files,
     mails: parts.map(({ to, title, text }, at) => {
       const { person, mail, values = [] } = raws[at]!
-      return { to: to!, person, mail, subject: title!, isPage: page !== undefined || isMarked, body: page ? letterOf({ subject: '', text: '', ...page }, reading, values).html! : isMarked ? pageOf(htmlIn({ text: text!, marked: true })) : text! }
+      return { to: to!, person, mail, subject: title!, isPage: page !== undefined || isMarked, body: page ? letterOf({ subject: '', text: '', ...page }, reading, values).html! : isMarked ? pageOf(htmlWith(htmlIn({ text: text!, marked: true }), below)) : wordsWith(text!, below) }
     }),
   }
 }
@@ -184,7 +185,7 @@ interface Sent { isSuccess?: boolean; errors?: Array<{ statusCode?: string; mess
 const sendMail: AppFunction = async (parts) => {
   const { input, ask, agreed, known, now, writeDown } = parts
   if (!agreed) throw new TypeError('nothing that was agreed')
-  const { mails, files } = mailsIn(agreed, input.marked === true)
+  const { mails, files } = mailsIn(agreed, input.marked === true, parts.below)
   const way = wayFrom(known)
   if (way.going.length > 0) {
     const gone = await goneOut(parts, way.going.map((at) => mails[at]!), way.since!)

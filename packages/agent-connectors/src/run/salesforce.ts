@@ -32,6 +32,7 @@ import * as reports from './salesforce/reports.ts'
 import * as ask from './salesforce/ask.ts'
 import * as search from './salesforce/search.ts'
 import * as work from './salesforce/work.ts'
+import { htmlWith, wordsWith } from './texts/below.ts'
 import { htmlIn, isOurs, pageOf } from './texts/letter.ts'
 import { saidApart, saidIn, wholeGiven } from './texts/mail.ts'
 import { pictureByNumber } from './texts/mail-pictures.ts'
@@ -125,7 +126,7 @@ const answerCase: AppFunction = async (parts) => {
   const { value } = await parts.ask({
     method: 'POST', path: '/actions/standard/emailSimple',
     body: { inputs: [{ recipientAddresses: '${input.to}', emailSubject: '${input.subject}', emailBody: '${input.text}', ...(input.marked === true && { sendRichBody: true }), relatedRecordId: '${input.id}', logEmailOnSend: true, addThreadingTokenToSubject: true, ...(isOurs && { senderType: 'OrgWideEmailAddress', senderAddress: '${input.from}' }) }] },
-  }, { to, id, text: input.marked === true ? pageOf(htmlIn(input)) : input.text!, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, ...(isOurs && { from: input.from! }) })
+  }, { to, id, text: input.marked === true ? pageOf(htmlWith(htmlIn(input), parts.below)) : wordsWith(String(input.text), parts.below), subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, ...(isOurs && { from: input.from! }) })
   const [first] = value as unknown as Array<{ isSuccess?: boolean }>
   if (first?.isSuccess !== true) throw new TypeError('no word that it was sent')
   return { to }

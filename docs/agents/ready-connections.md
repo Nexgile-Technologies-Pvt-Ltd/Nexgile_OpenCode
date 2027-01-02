@@ -582,6 +582,20 @@ The function stands in `CAME_BACK` of the system's file in `src/run`. It gets `a
 - **Who gets it** stands in the fields that `bounds` holds to domains (`of: mail_domains`). By them the Runtime knows later that a mail goes to the same address again, whatever a package calls its own fields.
 - The time for it is the one of a read. An action that was there without `came_back` can get it at any time, and it holds for releases of before as well.
 
+#### What stands below it
+
+What the company has [below each of its emails](below-emails.md) is written there by the action itself. It names the field with the text of the email:
+
+```yaml
+send-mail:
+  changes: true
+  code: send-mail
+  below: text      # the words of the company come under the text of this field
+```
+
+The function gets the words as `parts.below`, and nothing when there are none. It writes them with `wordsWith` into a plain text and with `htmlWith` into a page (`run/texts/below.ts`). It writes them as the last words of the letter, above what it quotes. Only an action whose text goes
+out as an email has `below`: where the same action can also answer in a chat, or where the system puts a design of its own around each email, it does not. An action that was there without it can get it at any time, and it holds for releases of before as well.
+
 #### What the person sees before the yes
 
 A template with its values, twenty receivers of whom two want no mail, a lead for which a customer is there already: the input of such an action does not say what comes of it. `shows` names a [function](#a-function-in-code) that does:
@@ -601,7 +615,7 @@ The function stands in `SHOW` of the system's file in `src/run`, gets the same a
 | `parts` | What goes out, one by one: `to`, `title`, the finished `text`, `files` of the case. `before` holds the words that stand there now when `text` takes their place, so people see both below each other. `described` has a sentence for each picture, for people who cannot see it, and `null` where nobody has written one, so the page says that it is missing. `raw` is for the sender alone, such as the number of the receiver or the text with its layout |
 | `people`, `records` | To how many people it goes, how many records it changes |
 | `leftOut` | Who or what gets nothing of it, each with a reason: `wants_none`, `no_address`, `bounced` (mail to them comes back), `not_there`, `twice`, `not_allowed`, `closed`, `is_so_already`, `not_checked` (nobody has checked their address), `in_another` (such as another sequence of mails) |
-| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `not_public` (what a text leads to although the public does not see it yet), `begins`, `ends`, `runs_already` (what of the same kind runs at this moment), `keeps` (the version that stays in the history), `closed_above` (which page above keeps people out all the same) |
+| `facts` | What stands beside it: `belongs_to`, `written_down_at`, `from_template`, `with_files` (files that lie in the system), `takes` (what is there already), `makes`, `goes_to`, `stands_in`, `seen_by`, `at`, `until` (how long the system takes it), `costs`, `left`, `into`, `lacks` (which value of the text is not there, and for how many), `not_public` (what a text leads to although the public does not see it yet), `begins`, `ends`, `runs_already` (what of the same kind runs at this moment), `keeps` (the version that stays in the history), `closed_above` (which page above keeps people out all the same). `below`, what the company has below the email, comes from the Runtime and not from the function |
 | `rights` | For a change of who may open something: `who`, `about` (such as the people of a group), and what they may do `before` and `after`: `read`, `change`, `own`, the name that the system has for it, or `null` for nothing. Everybody who may open it stands here, those with a difference first, and it is shown as a table. `standsFor` says that a line is no single person: `everybody` who may open what `who` names (such as a space), `us` (the account of the connection) or a `group` |
 | `versions` | For a file that goes back to an older version: the one of now and that one, each with who made it, when, and the comment |
 

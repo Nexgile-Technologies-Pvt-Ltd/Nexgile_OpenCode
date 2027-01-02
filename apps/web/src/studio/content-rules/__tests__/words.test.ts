@@ -53,7 +53,7 @@ const AFTER: OrganizationRules = {
   content: {
     places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
     own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
-    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', filesToOutside: { comments: 'refuse', hidden: 'approval' }, sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'try_again' }, everyQuestion: { below: 'say_so' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com'] },
+    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], notKept: ['card'], hiddenAs: { date: 'moved', link: 'person' }, outsideCheckFails: 'refuse', filesToOutside: { comments: 'refuse', hidden: 'approval' }, sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'try_again' }, everyQuestion: { below: 'say_so' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com'] }, belowEmails: { text: 'Example GmbH, HRB 12345', except: ['acme.test'] },
     onlyTopics: { topics: [{ name: 'Computers', about: 'Laptops and screens.' }, { name: 'Network', about: 'WLAN and VPN.', examples: ['VPN asks again'] }], sure: 'strict', several: 'refuse', then: 'refuse', away: 'wait', says: { any: 'I help with computers.' } },
     sense: { least: '0.9', then: 'say', says: { any: 'What did you mean?' } },
     severity: { then: { medium: 'ask', critical: 'refuse' }, asks: 'auditor', of: { iban: 'critical', speaks_to_model: 'critical', 'claims-human': 'critical' } },
@@ -193,6 +193,12 @@ describe('what is different', () => {
     const iban = (input: 'hide' | 'refuse') => ({ content: { places: { input: { iban: input }, from_outside: { iban: 'hide' as const }, to_model: { iban: 'hide' as const }, to_system: { iban: 'hide' as const } } } })
     expect(lines({}, iban('hide'))).toEqual([['Account numbers (IBAN), all texts', 'Each area decides', 'Hidden']])
     expect(lines({}, iban('refuse'))).toEqual([['Account numbers (IBAN), what comes in', 'Each area decides', 'Refused'], ['Account numbers (IBAN), documents and systems, what models read, and what goes out', 'Each area decides', 'Hidden']])
+  })
+  test('what stands below each email: each language has its line with the whole text, and who gets emails without it', () => {
+    const [all, except] = ['What stands below each email', 'Who gets emails without what stands below them']
+    expect(lines({}, { content: { belowEmails: { text: { any: 'Example GmbH\n\nHRB 12345', de: 'Beispiel GmbH\nHRB 12345' } } } })).toEqual([[all, 'Each area decides', 'Example GmbH · HRB 12345'], ['What stands below emails in German', 'as in every other language', 'Beispiel GmbH · HRB 12345']])
+    expect(lines({ content: { belowEmails: { text: 'Example GmbH, HRB 12345' } } }, { content: { belowEmails: { text: 'Example GmbH, HRB 777', except: ['acme.test'] } } })).toEqual([[all, 'Example GmbH, HRB 12345', 'Example GmbH, HRB 777'], [except, '', '1 added']])
+    expect([summary({}, { content: { belowEmails: { text: 'Example GmbH, HRB 12345' } } }), lines({ content: { belowEmails: { text: 'Example GmbH, HRB 12345' } } }, {})]).toEqual(['what stands below emails changed', [[all, 'Example GmbH, HRB 12345', 'Each area decides']]])
   })
   test('messages to one person: how many, what follows with the next one, and who is left out', () => {
     const [most, over, except] = ['How many messages of agents one person gets within 24 hours', 'When somebody has had that many messages of agents', 'Whose messages are not counted']

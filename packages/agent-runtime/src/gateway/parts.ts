@@ -20,6 +20,7 @@ import type { LettersOut } from '../letters-out/keeper.ts'
 import type { Promises } from '../promises/keeper.ts'
 import type { WantedDays } from '../promises/wanted.ts'
 import type { ReleaseIndex } from '../search/index.ts'
+import type { BelowEmails } from '../below-emails/index.ts'
 import type { MessagesToOne } from '../messages-to-one/index.ts'
 import type { SaidNoLook } from '../said-no/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
@@ -377,6 +378,8 @@ export interface GatewayParts {
   saidNo?: Pick<SaidNoLook, 'holds'>
   /** Who gets what an action sends, for the rule that counts that over all agents. Without it, nobody counts. */
   messagesToOne?: Pick<MessagesToOne, 'of'>
+  /** What the company wants to have below each email. Without it, nothing. */
+  belowEmails?: Pick<BelowEmails, 'of'>
   /** What of the documents of a package a work may not find because of their class, and what follows from those that it finds. */
   classes?: Pick<ClassDesk, 'forWork' | 'tookClasses'>
   /** Without it, only the step that made the call says it. */

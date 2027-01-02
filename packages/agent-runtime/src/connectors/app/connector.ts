@@ -476,6 +476,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     }
   }
 
+  /** Where an area can say to which domains something goes, there stands who gets it. */
+  const whoGets = (bounds: ActionDescription['bounds'] = {}, input: JsonObject): Json[] => Object.entries(bounds).flatMap(([name, { of }]) => (of === 'mail_domains' && input[name] !== undefined ? [input[name]] : []))
+
   /** Who else has written to the customer, in the words of the function in `answered`. */
   const answeredBy = (system: System, call: Asker, name: string, given: Given, own: ObjectData['properties'], asked: Pick<AnsweredParts, 'since' | 'ours'>, notes: Set<string>): Promise<AnsweredThere> =>
     askedAfterwards(system, given, name, answered, (look) => look({ ...partsFor(system, call, given, own, notes), ...asked, ask: readsOnly(system, given) }))
@@ -523,7 +526,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   }
 
   /** What the description has a function for. */
-  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory' | 'takeFile' | 'mostOfAFile'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'isAgreed' | 'remembered' | 'aiWords'> = {}): ReturnType<typeof byFunction> {
+  async function doneByFunction({ system, app, action }: OfFunction, call: Asker & Pick<ToolCall, 'files' | 'memory' | 'takeFile' | 'mostOfAFile'>, given: Given, own: ObjectData['properties'], kind: 'read' | 'write', hasKey: boolean, limit: number, more: Pick<FunctionParts, 'told' | 'agreed' | 'isAgreed' | 'remembered' | 'aiWords' | 'below'> = {}): ReturnType<typeof byFunction> {
     const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
     if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
     const notes = new Set<string>()
@@ -580,6 +583,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       const hasKey = action.repeat === 'key' && call.key !== null
       const values = kind === 'read' ? {} : runOf(call)
       const named = namedIn(app, action, input)
+      const below = kind === 'write' && action.below !== undefined ? call.below : undefined
       if (kind === 'write' && app.merged?.stays) {
         const other = await leftOf(work, call, beforeChangeOf(named, action, call.expectVersion !== null)).catch((error: unknown) => { throw beforeChange(error) })
         if (other) throw refusedMerged(other, app.name)
@@ -608,7 +612,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         }
         // nobody was asked, so nobody has said what it is: it is made here in the same way
         const agreed = kind === 'write' && action.shows !== undefined && action.code !== undefined ? (call.agreed ?? (await shownBy(system, call, action.shows, given, own, 'write', early).catch((error: unknown) => { throw beforeChange(error) }))) : undefined
-        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, { ...(agreed && { agreed, ...(call.agreed !== undefined && { isAgreed: true }) }), ...(call.aiWords && { aiWords: true }) })
+        const { value, headers, at, notes, files } = action.code === undefined ? { ...(await asked(system, action.request!, given, action.answer, { isRead: kind === 'read', hasKey, files: call.files })), files: [] } : await doneByFunction(work, call, given, own, kind, hasKey, 1, { ...(agreed && { agreed, ...(call.agreed !== undefined && { isAgreed: true }) }), ...(call.aiWords && { aiWords: true }), ...(below !== undefined && { below }) })
         if (kind === 'read') goOn(shownMerged(app, action, input, value))
         const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false, ...leavesOf(system, action), ...personalIn(action), ...(files.length > 0 && { files }) } as const
         // the system has said yes, and nothing about what it made
@@ -995,16 +999,20 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
       },
     },
 
+    emailOf(call) {
+      const { below, bounds } = actionOf(call.operation) ?? {}
+      const input = below === undefined ? null : fieldsOf(call)
+      return input && { text: String(input[below!] ?? ''), to: whoGets(bounds, input) }
+    },
+
     cameBack: {
       letterOf(call) {
-        const { came_back: about, bounds = {} } = actionOf(call.operation) ?? {}
+        const { came_back: about, bounds } = actionOf(call.operation) ?? {}
         const input = about && fieldsOf(call)
         if (!input) return null
         return {
           // without the names of fields it is the connection as a whole
-          place: JSON.stringify([call.operation.app!, about.code, ...(about.same ?? []).map((name) => input[name] ?? null)]),
-          // where an area can say to which domains it goes, there stands who gets it
-          to: Object.entries(bounds).flatMap(([name, { of }]) => (of === 'mail_domains' && input[name] !== undefined ? [input[name]] : [])),
+          place: JSON.stringify([call.operation.app!, about.code, ...(about.same ?? []).map((name) => input[name] ?? null)]), to: whoGets(bounds, input),
         }
       },
       look(call, { since, sent }, signal) {

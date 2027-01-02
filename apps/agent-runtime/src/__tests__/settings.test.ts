@@ -422,6 +422,17 @@ describe('what happens with personal data in texts', () => {
     expect(read(content('{ places: { to_model: { email: hide } } }')).areas[0]!.content.places.to_model).toMatchObject({ email: 'hide', date: 'let_through', link: 'let_through', time: 'let_through', age: 'let_through', device_number: 'let_through' })
   })
 
+  test('what stands below each email needs the part that writes it there, and a text for every language', () => {
+    const rules = content('{ belowEmails: { text: "Example GmbH, Musterstadt" } }')
+    expect(problems(rules)).toMatchObject([{ field: 'areas.finance.content.belowEmails', message: expect.stringContaining('"organization_rules" under "features"') }])
+    const withPart = (text: string) => content(text).replace('    content:', '    features: [organization_rules]\n    content:')
+    expect(read(withPart('{ belowEmails: { text: { de: "Example GmbH, Musterstadt", any: "Example GmbH, Germany" }, except: [Acme.com] } }')).areas[0]!.content.belowEmails).toEqual({ text: { de: 'Example GmbH, Musterstadt', any: 'Example GmbH, Germany' }, except: ['acme.com'] })
+    expect([read(withPart('{ belowEmails: { text: "Example GmbH, Musterstadt" } }')), read(withPart('{}'))].map(({ areas }) => areas[0]!.content.belowEmails)).toEqual([{ text: { any: 'Example GmbH, Musterstadt' }, except: [] }, null])
+    for (const [text, field] of [['{ text: { de: "Example GmbH, Musterstadt" } }', 'text'], ['{ text: Example }', 'text.any'], ['{}', 'text'], ['{ text: "Example GmbH, Musterstadt", except: ["+49 30 1234567"] }', 'except.0']]) {
+      expect(problems(withPart(`{ belowEmails: ${text} }`)), text).toMatchObject([{ field: `areas.finance.content.belowEmails.${field}` }])
+    }
+  })
+
   test('how many messages one person gets needs the part that counts them, and whoever is left out is a domain, an address or a telephone number', () => {
     const rules = content('{ messagesToOne: { most: 5, except: [Acme.com, "+49 30 1234567"] } }')
     expect(problems(rules)).toMatchObject([{ field: 'areas.finance.content.messagesToOne', message: expect.stringContaining('"organization_rules" under "features"') }])

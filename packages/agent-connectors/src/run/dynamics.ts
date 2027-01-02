@@ -28,6 +28,7 @@ import { type Answered, answersOf } from './answered.ts'
 import { isAddress } from './asking.ts'
 import type { CameBack, CameBackThere } from './came-back.ts'
 import type { AppFunction, FieldReader, FunctionParts, Prepare, PrepareParts } from './index.ts'
+import { htmlWith } from './texts/below.ts'
 import { htmlIn } from './texts/letter.ts'
 import { saidApart } from './texts/mail.ts'
 import { pictureByNumber } from './texts/mail-pictures.ts'
@@ -620,7 +621,7 @@ const answerCase: AppFunction = async (parts) => {
       activityid: '${input.mail}', subject: '${input.subject}', description: '${input.html}', directioncode: true, 'regardingobjectid_incident_email@odata.bind': '${input.about}',
       email_activity_parties: [{ 'partyid_queue@odata.bind': '${input.from}', participationtypemask: 1 }, { [`partyid_${way}@odata.bind`]: '${input.to}', participationtypemask: 2 }],
     },
-  }, { mail, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, html: htmlIn(input), about: `/${CASES}(${id})`, from: `/queues(${from})`, to: `/${set}(${who})` }, { takes: [400, 409, 412], prepares: true, mayRepeat: true })
+  }, { mail, subject: isText(input.subject) ? input.subject : /^re:/i.test(subject) ? subject : `Re: ${subject}`, html: htmlWith(htmlIn(input), parts.below), about: `/${CASES}(${id})`, from: `/queues(${from})`, to: `/${set}(${who})` }, { takes: [400, 409, 412], prepares: true, mayRepeat: true })
   if (status >= 400) {
     if (!CANNOT_REPEAT.some((code) => code === codeIn(value))) throw new BadInput(`Dynamics 365 did not take the mail: ${saidIn(value)}`)
     const { value: there } = await ask({ method: 'GET', path: '/emails({mail})', query: { $select: 'statuscode' } }, { mail })

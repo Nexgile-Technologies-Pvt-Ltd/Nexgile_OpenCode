@@ -5,7 +5,7 @@ import type { ClassRule } from '@nexgile/agent-spec/classes'
 import { changesOfRules, KNOWN_CLOUD_CHECKS, KNOWN_MEMORY_SERVICES, type OrganizationRules, OrganizationRulesSchema } from '@nexgile/agent-spec/content-rules'
 import {
   type Change, checkAtFirst, checkOf, CLOUDS, differenceOf, harmOf, harmToChange, KIND_CHOICES, KINDS, type KindChoice, kindChoiceOf, kindLines, linesOf, ownChecks, type Rules, rulesOf, rulesOfKind, withCheck, withContent, withEntry, withHarmSetting,
-  askedOf, classesLeft, classRulesOf, listedChoiceOf, listedOf, messagesOf, sourcesOf, withAsked, withClassRule, withKinds, withListed, withMessages, withOneListed, withoutCounting, withModels, withSources, withUnmarked, withWords, withWork, workOf,
+  askedOf, belowOf, classesLeft, classRulesOf, listedChoiceOf, listedOf, messagesOf, sourcesOf, withAsked, withBelow, withClassRule, withKinds, withListed, withMessages, withOneListed, withoutCounting, withModels, withSources, withUnmarked, withWords, withWork, workOf,
 } from '../rules'
 
 const all = (...changes: Change[]): Rules => changes.reduce<Rules>((rules, change) => change(rules), {})
@@ -28,6 +28,21 @@ test('what an answer says was done: an empty rule is one, no rule leaves it to t
   expect(different(both, three).map(({ part }) => part)).toEqual(['every_question'])
   expect(withContent({ content: { everyQuestion: {} } }, { outsideCheckFails: 'refuse' })).toEqual({ content: { everyQuestion: {}, outsideCheckFails: 'refuse' } })
   expect([withAsked(null)(three), withAsked(null)({ content: { everyQuestion: {} } })]).toEqual([both, {}])
+})
+
+test('what stands below each email: each text changes alone, others stay as somebody else has written them meanwhile, and without any the version says nothing', () => {
+  const [DE, ANY] = ['Example GmbH, Musterstadt', 'Example GmbH, Germany']
+  const none = { added: [], gone: [] }
+  expect([belowOf({}), belowOf({ content: { belowEmails: { text: ANY } } })]).toEqual([null, { text: { any: ANY }, except: [] }])
+  const first = withBelow(null, { any: `\n${ANY}  \n\n` }, { added: ['acme.test'], gone: [] })({ content: { outsideCheckFails: 'refuse' } })
+  expect(first).toEqual({ content: { outsideCheckFails: 'refuse', belowEmails: { text: { any: ANY }, except: ['acme.test'] } } })
+  const was = belowOf(first)
+  const meanwhile = { content: { belowEmails: { text: { any: 'Example GmbH, Neustadt', fr: 'Example GmbH, Allemagne' }, except: ['acme.test', 'globex.test'] } } }
+  expect(withBelow(was, { de: DE }, { added: [], gone: ['acme.test'] })(meanwhile)).toEqual({ content: { belowEmails: { text: { any: 'Example GmbH, Neustadt', fr: 'Example GmbH, Allemagne', de: DE }, except: ['globex.test'] } } })
+  // somebody has taken the rule away while a text for one language was written: it comes back whole
+  expect(withBelow(was, { de: DE }, none)({})).toEqual({ content: { belowEmails: { text: { any: ANY, de: DE }, except: ['acme.test'] } } })
+  expect(withBelow(was, { any: ' ' }, none)(first)).toEqual({ content: { outsideCheckFails: 'refuse' } })
+  expect(withBelow(was, { any: '' }, none)(meanwhile)).toEqual({ content: { belowEmails: { text: { any: 'Example GmbH, Allemagne', fr: 'Example GmbH, Allemagne' }, except: ['acme.test', 'globex.test'] } } })
 })
 
 test('messages to one person: the first choice writes the usual number with it, and each choice changes its own part alone', () => {

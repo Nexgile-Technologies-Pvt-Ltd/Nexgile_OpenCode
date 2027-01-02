@@ -1231,6 +1231,7 @@ actions:
         from: { type: string, title: "Number of the queue that sends it. Without it, the one to which the customer wrote last", maxLength: 36 }
       required: [case, text]
     output: { type: object, properties: { message: { type: string, title: Number of the message }, to: { type: string, title: To whom it went } }, required: [message, to] }
+    below: text
     code: answer-case
     answer: { fields: { message: mail } }
 
@@ -1700,6 +1701,7 @@ older:
           from: { type: string, title: "Number of the queue that sends it. Without it, the one to which the customer wrote last", maxLength: 36 }
         required: [case, text]
       output: { type: object, properties: { message: { type: string, title: Number of the message }, to: { type: string, title: To whom it went } }, required: [message, to] }
+      below: text
       code: answer-case
       answer: { fields: { message: mail } }
   write-note:

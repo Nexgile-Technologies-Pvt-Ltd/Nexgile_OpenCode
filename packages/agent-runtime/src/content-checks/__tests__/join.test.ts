@@ -150,6 +150,19 @@ test('what an answer says was done: what lets more go on is named, and it is ask
   expect([policy({ whatWasDone: { below: 'ask_twice' } }).whatWasDone, policy({ whatWasDone: null }).whatWasDone]).toEqual([{ below: 'person' }, null])
 })
 
+test('what stands below each email: the words of an area take the place of the others, and only no words and more people without them are looser', () => {
+  const [house, ours] = [{ text: { de: 'Example GmbH, Musterstadt', any: 'Example GmbH, Musterstadt, Germany' }, except: ['acme.com'] }, { text: 'Example Services Ltd, London', except: ['acme.com', 'else.example'] }]
+  const [none, all, own] = [undefined, house, ours].map((belowEmails) => policy({ belowEmails }))
+  expect([none, all, own].map((one) => one!.belowEmails)).toEqual([null, house, { text: { any: ours.text }, except: ours.except }])
+  expect([DEFAULT_CONTENT_POLICY.belowEmails, NOTHING_ASKED.belowEmails]).toEqual([null, null])
+  expect(wordsOf(all!, none!)).toEqual(['belowEmails is missing, so no email would say any more which company writes'])
+  expect(wordsOf(all!, own!)).toEqual(['belowEmails.except names somebody whose emails had it before'])
+  expect([wordsOf(own!, all!), wordsOf(none!, all!)]).toEqual([[], []])
+  expect([joinPolicies(all!, own!), joinPolicies(all!, none!), joinPolicies(none!, own!)].map((one) => one.belowEmails)).toEqual([{ text: { any: ours.text }, except: ['acme.com'] }, house, { text: { any: ours.text }, except: ours.except }])
+  // what this version cannot read is left out, and a text that is there stands below all of them
+  expect([{ text: { de: house.text.de, german: 'x', fr: 7 }, except: ['acme', 7, 'acme.com'] }, { text: 'short' }, {}, 'Example GmbH, Musterstadt'].map((belowEmails) => policy({ belowEmails }).belowEmails)).toEqual([{ text: { any: house.text.de, de: house.text.de }, except: ['acme.com'] }, null, null, null])
+})
+
 test('how many messages one person gets: fewer count, a looser word is told, and what cannot be read is the usual', () => {
   const [none, usual, more, strict] = [undefined, {}, { most: 5, over: 'ask', except: ['acme.com'] }, { most: 2, over: 'refuse' }].map((messagesToOne) => policy({ messagesToOne }))
   expect([none, usual, more, strict].map((one) => one!.messagesToOne)).toEqual([null, { most: 3, over: 'ask', except: [] }, { most: 5, over: 'ask', except: ['acme.com'] }, { most: 2, over: 'refuse', except: [] }])
@@ -220,7 +233,7 @@ test('written as the settings file has it, and read again: the same', () => {
     { places: { to_model: { email: 'ask', iban: 'refuse' }, to_system: { phone: 'note' } }, marks: { [ORDER_MARKS[0]!]: 'note' }, outsideCheckFails: 'refuse' }, { filesToOutside: { open_changes: 'note', hidden: 'refuse' } },
     { own: [{ name: 'One alone', words: ['Bluebird'] }] }, { topics: [{ name: 'Law', about: 'A question about the law' }] }, { readable: ['Acme'] },
     { places: { to_model: { date: 'hide', link: 'hide' } }, hiddenAs: { date: 'moved', link: 'person' } }, { places: { input: { date: 'hide' } }, hiddenAs: { date: 'year' } },
-    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { everyQuestion: {} }, { whatWasDone: {}, everyQuestion: { below: 'try_again' } }, { messagesToOne: {} }, { messagesToOne: { most: 7, over: 'refuse', except: ['acme.com', '+49 30 1234567'] } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
+    { sources: {} }, { sources: { least: '0.95', below: 'try_again' } }, { whatWasDone: {} }, { sources: {}, whatWasDone: { below: 'say_so' } }, { everyQuestion: {} }, { whatWasDone: {}, everyQuestion: { below: 'try_again' } }, { messagesToOne: {} }, { messagesToOne: { most: 7, over: 'refuse', except: ['acme.com', '+49 30 1234567'] } }, { belowEmails: { text: 'Example GmbH, Musterstadt' } }, { belowEmails: { text: { de: 'Example GmbH, Musterstadt', any: 'Example GmbH, Germany' }, except: ['acme.com'] } }, { sense: {} }, { sense: { least: '0.95', then: 'note', says: { de: 'Wie bitte?', any: 'Pardon?' } } },
     { onlyTopics: { topics: [{ name: 'Law', about: 'A question about the law', examples: ['May I …?'] }] } }, { onlyTopics: [{ topics: [{ name: 'Law', about: 'The law' }], says: 'Only the law.', then: 'ask_again' }, { topics: [{ name: 'Health', about: 'Health' }], sure: 'loose', several: 'refuse', away: 'wait' }] }, { readable: ['Acme', '@acme.test'], shownToPeople: [] }, { shownToPeople: ['iban', 'name'] },
     { own: [{ name: 'Project "x"', words: ['Bluebird'], pattern: 'P-[0-9]{4}', places: { to_person: 'note' } }, { name: 'Only words', words: ['ab'], then: 'ask' }], topics: [{ name: 'Law', about: 'A question about the law', places: ['to_person'], then: 'approval' }] },
   ] as Array<Parameters<typeof parseContentPolicy>[0]>) {

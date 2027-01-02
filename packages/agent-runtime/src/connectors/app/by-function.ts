@@ -39,6 +39,7 @@ export interface FunctionCall extends Omit<PrepareParts, 'ask'> {
   /** What a person has said yes to before. */
   agreed?: FunctionParts['agreed']
   aiWords?: true
+  below?: string
   /** `make-file of Todoist` */
   what: string
   named: AppFunction

@@ -186,6 +186,8 @@ export interface FunctionParts {
   isAgreed?: true
   /** A model wrote text of the input that is longer than a line. An email says so (`DISCLOSURE`). */
   aiWords?: true
+  /** For an action with `below`: what the company wants to have below each of its emails, in the language of this one. The function writes it there (`texts/below.ts`). */
+  below?: string
   /** What this action has written down with the same key before. Null: nothing. */
   known: JsonObject | null
   /**

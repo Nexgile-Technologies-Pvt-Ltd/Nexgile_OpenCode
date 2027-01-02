@@ -73,10 +73,10 @@ function onlyToTesters(mailer: Mailer, store: Store): Mailer {
 }
 
 /** `isInTests`: the tests of a package, in which nobody gets an email and every address may stand there. */
-export function createInbox(base: { settings: Settings; areaSettings: Pick<AreaSettingsNow, 'of'>; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; classes: ClassDesk; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; signsInWith: Omit<SignsInWith, 'folder'>; log: Log; clock: Clock }): Inbox {
-  const { settings, areaSettings, store, record, engine, content, classes, harm, files, designs, isInTests, signsInWith, log, clock } = base
+export function createInbox(base: { settings: Settings; areaSettings: Pick<AreaSettingsNow, 'of'>; store: Store; record: RecordInTx; engine: Pick<DurableEngine, 'signal'>; content: ContentChecks; classes: ClassDesk; belowEmails: NonNullable<OutsideParts['belowEmails']>; harm?: HarmDesk; files: FileDesk; designs: MailDesigns; isInTests: boolean; signsInWith: Omit<SignsInWith, 'folder'>; log: Log; clock: Clock }): Inbox {
+  const { settings, areaSettings, store, record, engine, content, classes, belowEmails, harm, files, designs, isInTests, signsInWith, log, clock } = base
   const looksIntoFiles: PeopleDeps['looksIntoFiles'] = (areaId) => (files.isOn(areaId) || classes.isOn(areaId) ? ({ person, ...file }) => files.lookAt(areaId, { ...file, by: { kind: 'person', id: person } }) : null)
-  const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, designs, refusesLetters: lettersRefused(settings.encryptionKeys), ...(isInTests && { isInTests }) }
+  const parts: OutsideParts = { isOn: (areaId) => isInTests || hasFeature(settings, areaId, 'flows'), sends: settings.mail !== null, keys: settings.encryptionKeys, designs, belowEmails, refusesLetters: lettersRefused(settings.encryptionKeys), ...(isInTests && { isInTests }) }
   const zones = new Map(settings.areas.map(({ id, timeZone }) => [id, timeZone]))
   const over = new AbortController()
   /** To the second, and not in the next round of the clockwork. When the program ends before, that one does it, here or in another program. */

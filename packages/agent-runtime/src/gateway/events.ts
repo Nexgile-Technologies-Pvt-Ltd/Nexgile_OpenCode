@@ -33,6 +33,8 @@ export type AttemptNote = {
   retries?: number
   /** `ToolCall.aiWords`: also whoever sends the call once more says so. */
   aiWords?: true
+  /** `ToolCall.below`: the same words stand below it when it is sent once more. */
+  below?: string
   /** The restore after which it was found that this was done already. Nothing was called for this attempt. */
   foundAfter?: string
   /** What the connector has written down about a call of several requests (`CallMemory`). The ledger writes it there while the attempt is open. */
@@ -74,13 +76,16 @@ export const askedEvent = (request: Pick<ActionRequest, 'requestKey' | 'tool' | 
 /** A step of a workflow asks once and with its own key; an agent asks often, and the last part of the key counts its calls. */
 export const stepOf = ({ agentId, requestKey }: Pick<ActionRequest, 'agentId' | 'requestKey'>): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
 
+/** What the reader has to know about the answer. What the company has below an email stands there too, however it came out that the email went: a look at the mailbox does not know it. */
+export const notesOf = ({ notes, note: { below } }: { notes: string[]; note: Partial<AttemptNote> }): string[] => (below === undefined ? notes : [`Below it stands what the company has below each of its emails: ${below.replace(/\s*\n\s*/g, ' · ')}`, ...notes])
+
 /** How an attempt ended, for the request with this key. Null while nobody knows. `before`: another request with the same key had made it. */
 export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'notes' | 'otherwise' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }, before = false): RunEvent | null {
   const problem = a.problem ?? { code: 'not_known', message: 'Nobody knows why.' }
   const { allowedBy = [] } = a.note
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', ...(a.otherwise.length > 0 ? { v: 8, otherwise: a.otherwise.map(({ now: _, ...field }) => field) } : { v: 7 }), requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes, documents: [], used: null, before, leaves: null }
+      return { type: 'action.done', ...(a.otherwise.length > 0 ? { v: 8, otherwise: a.otherwise.map(({ now: _, ...field }) => field) } : { v: 7 }), requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: notesOf(a), documents: [], used: null, before, leaves: null }
     case 'unknown':
       return { type: 'action.unknown', v: 2, requestKey, attemptId: a.attemptId, problem: recordedProblem(problem), allowedBy }
     case 'failed':

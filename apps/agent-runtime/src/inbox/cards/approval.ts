@@ -113,7 +113,8 @@ function comesOfIt({ as, parts, others, people, records, leftOut, facts, rights,
     ...(people === null ? [] : [{ name: say('shows_people'), value: say(people === 1 ? 'shows_person_one' : 'shows_person_other', { count: String(people) }) }]),
     ...(records === null ? [] : [{ name: say('shows_records'), value: String(records) }]),
     ...(leftOut.length === 0 ? [] : [{ name: say('shows_left_out'), value: writer.list(leftOut.map(({ name, why }) => say(`shows_why_${why}`, { name: writer.text(name) }))) }]),
-    ...facts.map(({ kind, value }) => ({ name: say(`shows_${kind}`), value: isShownMoment(kind, value) ? writer.moment(value) : writer.text(value) })),
+    // what stands below an email can be as long as a text
+    ...facts.flatMap(({ kind, value }) => (isShownMoment(kind, value) ? [writer.moment(value)] : kind === 'below' ? inRows(writer.text(value)) : [writer.text(value)]).map((words, index) => ({ name: index === 0 ? say(`shows_${kind}`) : '', value: words }))),
   ].filter(({ name, value }) => name !== '' || value !== '')
 }
 /** Cut between two words where there is one. */

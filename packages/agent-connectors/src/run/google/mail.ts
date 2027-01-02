@@ -20,6 +20,7 @@ import { DISCLOSURE } from '../disclosure.ts'
 import { isInCopy, noteInCopy } from '../in-copy.ts'
 import { answersElsewhere, noteSenders, type SenderIs, senderOf } from '../sender.ts'
 import { listed } from './common.ts'
+import { htmlWith, wordsWith } from '../texts/below.ts'
 import { letterOf, pageOf } from '../texts/letter.ts'
 import { inParts, type InParts, noteHidden, noteOlder, wholeText, withoutSeen, type Written, writtenIn } from '../texts/mail.ts'
 import { MailPictures, nameFor, placeIn } from '../texts/mail-pictures.ts'
@@ -227,10 +228,10 @@ async function answerTo(parts: Asks, id: string): Promise<{ thread: string; subj
   }
 }
 
-const wordsOf = ({ text, marked }: JsonObject): { text: string; html?: string } => {
-  if (marked !== true) return { text: String(text ?? '') }
+const wordsOf = ({ input: { text, marked }, below }: Pick<FunctionParts, 'input' | 'below'>): { text: string; html?: string } => {
+  if (marked !== true) return { text: wordsWith(String(text ?? ''), below) }
   const { words, html } = letterOf(String(text ?? ''))
-  return { text: words, html: pageOf(html) }
+  return { text: wordsWith(words, below), html: pageOf(htmlWith(html, below)) }
 }
 
 /** `isOnWay`: only until it is sent. Otherwise the draft is what somebody wanted. */
@@ -240,7 +241,7 @@ async function makeDraft(parts: FunctionParts, mark: string, answered: unknown, 
   const files = await filesFor(parts)
   const answer = isText(answered as Json) ? await answerTo(parts, answered as string) : null
   const line = `nexgile_${mark}`
-  const mail = mailOf({ to, cc, bcc, subject: answer?.subject ?? String(input.subject ?? ''), ...wordsOf(input), head: [[MARK, mark], ...(parts.aiWords ? [[DISCLOSURE.name, DISCLOSURE.value] as const] : []), ...(answer?.head ?? [])], files }, line)
+  const mail = mailOf({ to, cc, bcc, subject: answer?.subject ?? String(input.subject ?? ''), ...wordsOf(parts), head: [[MARK, mark], ...(parts.aiWords ? [[DISCLOSURE.name, DISCLOSURE.value] as const] : []), ...(answer?.head ?? [])], files }, line)
   const { value } = await parts.ask({ method: 'POST', at: 'mail-upload', path: '/users/me/drafts', query: { uploadType: 'multipart' } }, {}, {
     bytes: { data: describedMail(JSON.stringify({ message: answer === null ? {} : { threadId: answer.thread } }), mail, `upload_${line}`), type: `multipart/related; boundary="upload_${line}"` }, ...(isOnWay && { prepares: true }),
   })

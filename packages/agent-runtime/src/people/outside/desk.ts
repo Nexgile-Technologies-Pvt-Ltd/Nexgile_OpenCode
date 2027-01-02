@@ -195,7 +195,7 @@ export class OutsideDesk {
     const { deps, parts: { mailer } } = this
     const found = await this.behind(link.areaId, link.id)
     if (!found || this.isLink(found.one, link) !== true) return { kind: 'unknown' }
-    const { known, person, area, asked } = found
+    const { known, person, area, asked, row } = found
     const code = String(randomInt(1_000_000)).padStart(6, '0')
     const hash = sha256(`${link.secret}:${code}`)
     const ready = await this.change(link, async (tx, held, now): Promise<CodeSent> => {
@@ -215,7 +215,8 @@ export class OutsideDesk {
     if (ready.kind !== 'sent') return ready
     const over = new AbortController()
     const [mailId, used] = [Bun.randomUUIDv7(), await this.designFor(link.areaId, asked)]
-    const sending = this.send(mailer, { id: mailId, to: known.to!.address, ...codeMail({ language: person.language, code, minutes: CODE_MS / MINUTE, area }, used && { used, id: mailId }) }, link, hash).finally(() => over.abort())
+    const below = await deps.outside!.belowEmails?.of({ areaId: link.areaId, caseId: row.caseId, releaseDigest: row.releaseDigest }, { text: '', to: [known.to!.address], language: person.language })
+    const sending = this.send(mailer, { id: mailId, to: known.to!.address, ...codeMail({ language: person.language, code, minutes: CODE_MS / MINUTE, area: { ...area, below: below ?? null } }, used && { used, id: mailId }) }, link, hash).finally(() => over.abort())
     const went = await Promise.race([sending, pause(deps.clock, MOST_SENDING_MS, over.signal).then(() => true, () => sending)])
     return went ? ready : { kind: 'not_sent' }
   }

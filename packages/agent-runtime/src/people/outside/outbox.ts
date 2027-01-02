@@ -38,6 +38,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
   const asked = await outsideOf(deps, areaId, taken.row)
   const person = personAt(asked, taken.one)
   const known = (await addressesOf(deps, { areaId, caseId: taken.row.caseId }, [person]))[0]!
+  const below = (await outside.belowEmails?.of({ areaId, caseId: taken.row.caseId, releaseDigest: taken.row.releaseDigest }, { text: person.text, to: [known.to?.address ?? person.email], language: person.language })) ?? null
 
   /** Ends it, once, and writes down word for word what went out, and in which version of which design. */
   const note = async (tx: AreaTx, row: Waiting, result: 'sent' | 'unsure', written: OutsideMail, used: DesignInUse | null): Promise<void> => {
@@ -56,7 +57,7 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     const area = (await getArea(tx))!
     const [{ name, timeZone }, replyTo] = [area, replyToOf(area)]
     const words = (await allowsInMail(deps, tx, row.caseId, asked.kinds)) ? { subject: person.subject, text: person.text, ...(person.facts && { facts: person.facts }), ...(person.button !== undefined && { button: person.button }), ...(person.no !== undefined && { no: person.no }), ...(person.foreign && { foreign: person.foreign }) } : null
-    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone, ...(isForTests(area) && { isForTests: true }), ...(replyTo !== null && { replyTo }) }, from: asked.from }
+    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone, ...(isForTests(area) && { isForTests: true }), ...(replyTo !== null && { replyTo }), below }, from: asked.from }
     const used = outside.isOn(areaId) ? ((await outside.designs?.in(tx, asked.design ?? null)) ?? null) : null
     // when a program has ended while it sent this one, nobody knows whether it went out
     const drop = async () => (mail.begun ? await note(tx, row, 'unsure', written, used) : void (await endOutsideMail(tx, mail.id, 'not_needed', now)))

@@ -1,6 +1,8 @@
 /** The emails and the page in the design of the organisation, on a real PostgreSQL (STP-3): which one they get, what stays as it was, and what happens when it goes. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { Signer } from '@nexgile/agent-spec/release'
+import { BelowEmails } from '../../below-emails/index.ts'
+import { parseContentPolicy } from '../../content-checks/index.ts'
 import type { MailDesigns } from '../../mail-designs/index.ts'
 import { designFile, FRONT, GREEN, mailDesigns, RED } from '../../mail-designs/testing/index.ts'
 import { newRulesKey } from '../../organization-rules/testing/index.ts'
@@ -65,6 +67,26 @@ describe('an email to somebody outside', () => {
     const page = await o.enter(at(1))
     expect((await o.desk.page(page))!.design).toBeNull()
     expect(o.mails.map((mail) => 'pictures' in mail)).toEqual([false, false])
+  })
+
+  test('has what the company has below each email, in the language of whoever gets it, and the record has the same words', async () => {
+    const text = { de: 'Northwind GmbH, HRB 12345', any: 'Northwind GmbH, Germany, HRB 12345' }
+    o.w.deps.outside!.belowEmails = new BelowEmails({ isOn: () => true, policyOf: async () => parseContentPolicy({ belowEmails: { text, except: [at(3)] } }) })
+    try {
+      const { runId } = await one()
+      await o.question(asks([supplier(2, { language: 'de' })]))
+      await o.question(asks([supplier(3)]))
+      await o.round()
+      const last = (address: string) => o.sentTo(address).map((mail) => mail.text.trimEnd().split('\n').at(-1))
+      expect([last(at(1)), last(at(2))]).toEqual([[text.any], [text.de]])
+      expect(o.sentTo(at(3)).map((mail) => mail.text.includes('HRB'))).toEqual([false])
+      expect(String((await o.w.events(runId)).find(({ type }) => type === 'outside.sent')!.details.text).trimEnd()).toEndWith(text.any)
+      // and the email with the code too
+      await o.enter(at(1))
+      expect(last(at(1))).toEqual([text.any, text.any])
+    } finally {
+      delete o.w.deps.outside!.belowEmails
+    }
   })
 
   test('the package names another one; one that is not here leaves the one of the area', async () => {

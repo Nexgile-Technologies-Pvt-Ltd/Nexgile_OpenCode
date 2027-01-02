@@ -45,8 +45,10 @@ export function ComesOfIt({ area, view: { shows, files, asksFirst }, times }: Co
   const isNamed = rights !== undefined || versions !== undefined
   const hasTexts = !isNamed && parts.some(({ title, text, files: with_ }) => title !== null || text !== null || with_.length > 0)
   const isChange = parts.some(({ before }) => before !== undefined)
+  // of an email often nothing else is known before than what the company has below it
+  const goesOut = hasTexts || facts.some(({ kind }) => kind === 'below')
   return (
-    <Section title={t(hasTexts && !asksFirst.includes('deletes') && !isChange ? 'inbox.comes.text' : 'inbox.comes.records')}>
+    <Section title={t(goesOut && !asksFirst.includes('deletes') && !isChange ? 'inbox.comes.text' : 'inbox.comes.records')}>
       <div className="space-y-3">
         {(as || isPublic) && (
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -244,7 +246,7 @@ function Facts({ shows, times }: { shows: Comes; times: Times }) {
     <dl className="@container divide-y divide-subtle text-label">
       {facts.map(({ kind, value }, index) => (
         <RuledRow key={index} name={t(`inbox.comes.fact.${kind}`)}>
-          {TIMES.includes(kind) && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{isDay(value) ? times.asOf(value) : times.moment(value)}</time> : <bdi className="wrap-anywhere">{kind === 'seen_by' && isSeenBy(value) ? t(`inbox.comes.seen.${SEEN[value]}`) : visible(value)}</bdi>}
+          {TIMES.includes(kind) && !Number.isNaN(Date.parse(value)) ? <time dateTime={value}>{isDay(value) ? times.asOf(value) : times.moment(value)}</time> : <bdi className="whitespace-pre-line wrap-anywhere">{kind === 'seen_by' && isSeenBy(value) ? t(`inbox.comes.seen.${SEEN[value]}`) : visible(value)}</bdi>}
         </RuledRow>
       ))}
     </dl>

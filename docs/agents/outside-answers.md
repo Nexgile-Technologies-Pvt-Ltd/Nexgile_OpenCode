@@ -67,6 +67,7 @@ The whole example is the package [`offer`](../../packages/agent-spec/fixtures/v1
 - **Without `outside`**, the words are for the people of the area. The link in their email leads to the inbox as before and asks for the sign-in.
 - **As plain text too.** Each email has the same words twice, once with a button and once without HTML. It loads nothing from anywhere and does not notice that somebody reads it.
 - **In the design of your organisation:** a logo, colours, a header and a footer, or its own HTML, for the email and for the page. The area chooses one, and `design` beside `texts` names another one for this question ([mail-designs.md](mail-designs.md)).
+- **With what your company has [below each email](below-emails.md)**, such as its seat and who leads it, where the rules of the area or of the organization say so.
 
 **The preview** stands in Studio below the words, with values of the first test. It is there when the part [Forms, flows and emails](new-parts.md) is on for your organisation. It shows the languages one by one, and names the values that an area has to allow.
 

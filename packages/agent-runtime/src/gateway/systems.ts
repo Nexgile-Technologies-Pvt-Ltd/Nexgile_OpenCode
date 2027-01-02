@@ -132,7 +132,7 @@ export interface AcrossWork {
 }
 
 /** What the call of an action needs beside what the package says. */
-type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed' | 'aiWords' | 'lastMet'>
+type WriteCall = Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion' | 'memory' | 'agreed' | 'aiWords' | 'below' | 'lastMet'>
 /** `ToolConnector.shows` */
 interface ShownNow {
   kind: 'done'
@@ -739,12 +739,22 @@ export class Systems {
   }
 
   /** The place where somebody can ask later whether this action came back, and who gets it (`ToolConnector.cameBack`). Null: nobody can. */
-  async letterOf(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<{ place: string; to: Json[] } | null> {
+  letterOf(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<{ place: string; to: Json[] } | null> {
+    return this.lookedAt(asking, tool, input, ({ cameBack }, call) => cameBack?.letterOf(call) ?? null)
+  }
+
+  /** The email that this action makes, when something of the company can stand below it (`ToolConnector.emailOf`). Null: it makes none. */
+  emailOf(asking: Asking, tool: PreparedAction, input: JsonObject): Promise<{ text: string; to: Json[] } | null> {
+    return this.lookedAt(asking, tool, input, (connector, call) => connector.emailOf?.(call) ?? null)
+  }
+
+  /** What the connector of a system of the catalogue says of a call without asking this system. */
+  private async lookedAt<T>(asking: Asking, tool: PreparedAction, input: JsonObject, look: (connector: ToolConnector, call: Pick<ToolCall, 'operation' | 'input' | 'person'>) => T | null): Promise<T | null> {
     if (tool.connection.kind !== 'app') return null
     const found = await this.connectorFor(asking, tool)
-    if ('code' in found || !found.connector.cameBack) return null
+    if ('code' in found) return null
     const person = await whoIn(asking, tool)
-    return found.connector.cameBack.letterOf({ operation: tool.operation, input, ...(person && { person }) })
+    return look(found.connector, { operation: tool.operation, input, ...(person && { person }) })
   }
 
   /** Which of these came back (`ToolConnector.cameBack`). All have the same place, and the last one says over which connection and for whom it is asked. */

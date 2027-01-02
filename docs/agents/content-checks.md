@@ -101,7 +101,7 @@ areas:
 
 [personal-data.md](personal-data.md) explains `readable` and `shownToPeople`, and
 [sources-of-answers.md](sources-of-answers.md#for-all-agents) explains `sources`, [`whatWasDone`](sources-of-answers.md#what-was-done) and [`everyQuestion`](sources-of-answers.md#what-was-asked). All three need the part `answer_sources`.
-[messages-to-one.md](messages-to-one.md) explains `messagesToOne`, which needs the part `organization_rules`.
+[messages-to-one.md](messages-to-one.md) explains `messagesToOne`, which needs the part `organization_rules`, as `belowEmails` does, which [below-emails.md](below-emails.md) explains.
 [more-than-its-pages.md](more-than-its-pages.md) explains `filesToOutside`: what stands on none of the pages of a file, such as open changes, a hidden sheet or the notes of a speaker. A person decides about it without a setting too.
 
 A [unit of the organisation](units.md#in-a-runtime) can say in Studio what the checks do at least. Of its rule and the one of the area the stricter counts, in the order `let_through`, `note`, `hide`, `ask`, `refuse`.

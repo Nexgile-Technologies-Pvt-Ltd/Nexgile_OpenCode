@@ -7,6 +7,7 @@ import { QUESTION_IDS } from './judged/questions.ts'
 import { whyNoPattern } from './pattern.ts'
 import { FollowSchema, SeveritySchema } from './severity-schema.ts'
 import { BY_SEVERITY, isTableInOrder, SEVERITIES } from './severity.ts'
+import { BelowEmailsSchema } from './below-emails.ts'
 import { MessagesRuleSchema } from './messages-to-one.ts'
 import { SourcesRuleSchema, WorkRuleSchema } from './sources.ts'
 import {
@@ -100,6 +101,8 @@ const contentFields = {
   everyQuestion: WorkRuleSchema.optional(),
   /** So many messages of agents one person gets within 24 hours, from all of them together. An empty one: three, and from the fourth on a person decides. */
   messagesToOne: MessagesRuleSchema.optional(),
+  /** What stands below each email: which company writes. The words of an area take the place of those of the organisation. */
+  belowEmails: BelowEmailsSchema.optional(),
   /** The topics that an agent speaks about, and what it says about everything else (GRD-5). */
   onlyTopics: OnlyTopicsSchema.optional(),
   /** What becomes of a text by which nobody means anything (GRD-5). An empty one asks again in a friendly way. */

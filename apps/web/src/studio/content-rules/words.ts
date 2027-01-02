@@ -2,11 +2,11 @@
 import type { TFunction } from 'i18next'
 import { CONTENT_PLACES, type ContentPlace, type ContentRule, type ContentShape, HARM_LEVELS, harmChoiceOf, type HarmLevels, type KindForPeople, type OrderMark, ORDER_MARKS } from '@nexgile/agent-spec/content'
 import { type ClassRule, INFORMATION_CLASSES, isInformationClass, nameOfClass } from '@nexgile/agent-spec/classes'
-import { type FactWords, findLawSet, isLawSetId, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, type Severity, USUAL_FOLLOWS, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
+import { EVERY_LANGUAGE, type FactWords, findLawSet, isLawSetId, type LawSetId, pointsOfSet, answerOfPoint, wantedOf, type Severity, USUAL_FOLLOWS, withNumber, wordsOfBound, wordsOfPoint, wordsOfRule } from '@nexgile/agent-spec/content-rules'
 import { type MakerOfRules, MAKERS_OF_RULES, nameOfMaker } from '@nexgile/agent-spec/model-makers'
 import { written } from '@nexgile/agent-spec/signs'
 import { StudioContentRulesConflict, type StudioContentRulesChange, type StudioContentRulesPage, type StudioContentRulesRefusal, type StudioContentRulesRuntime, type StudioContentRulesVersion } from '@nexgile/platform-client'
-import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatDollars, formatList, formatNumber, formatPercent } from '../../format'
+import { activeLanguage, dateTimeFormat, formatDate, formatDateTime, formatDollars, formatLanguageName, formatList, formatNumber, formatPercent } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { lockedOf, studioProblem, type StudioProblem } from '../studio-errors'
 import { whoWords, type Who } from '../who'
@@ -135,6 +135,7 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
   if (value === null && part === 'hidden_as') return t(`studio.contentRules.hiddenAs.${what}.whole`)
   if (value === null && (part === 'sources' || part === 'sources_below' || part === 'what_was_done' || part === 'every_question')) return t('studio.contentRules.sources.agents')
   if (value === null && (part === 'messages' || part === 'messages_over')) return t('studio.contentRules.areasDecide')
+  if (value === null && part === 'below_emails') return t(what === EVERY_LANGUAGE ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.asOthers')
   if (value === null && part === 'class_unmarked') return t('studio.contentRules.classes.noClass')
   if (value === null && part.startsWith('class')) return t('studio.contentRules.difference.notNamed')
   if (value === null) return t(part === 'kind' || part === 'mark' || part === 'outside' || part === 'files_outside' || part === 'memory' || part === 'outside_places' || part === 'clouds' || (part === 'harm' && what !== undefined) || part === 'harm_away' ? 'studio.contentRules.areasDecide' : 'studio.contentRules.difference.nothing')
@@ -152,6 +153,7 @@ function valueWord(t: TFunction, { part, what }: StudioContentRulesChange, value
     case 'every_question': return askedWord(t, value)
     case 'messages': return formatNumber(Number(value))
     case 'messages_over': return overWord(t, value)
+    case 'below_emails': return value.replace(/\n+/g, ' · ')
     case 'only_topic': return t('studio.contentRules.difference.allowed')
     case 'only_topics': case 'sense': return fitWord(t, 'then', value)
     case 'only_topics_sure': return fitWord(t, 'sure', value)
@@ -205,6 +207,7 @@ function subjectOf(t: TFunction, { part, what = '', level }: StudioContentRulesC
     case 'topic': return t('studio.contentRules.difference.topic', { name: written(what) })
     case 'only_topic': return t('studio.contentRules.difference.onlyTopic', { name: written(what) })
     case 'shown': return t('studio.contentRules.difference.shownKind', { kind: kindWord(t, what) })
+    case 'below_emails': return what === EVERY_LANGUAGE ? t('studio.contentRules.below.title') : t('studio.contentRules.difference.belowIn', { language: formatLanguageName(what) })
     case 'severity_then': return t('studio.contentRules.difference.severity', { severity: severityWord(t, what) })
     case 'severity_of': return t('studio.contentRules.difference.severityOf', { name: findName(t, what) })
     case 'judged_question': {
@@ -311,6 +314,7 @@ export function summaryOf(t: TFunction, changes: readonly StudioContentRulesChan
   if (has('what_was_done')) words.push(t('studio.contentRules.summary.work'))
   if (has('every_question')) words.push(t('studio.contentRules.summary.asked'))
   if (has('messages', 'messages_over', 'messages_except')) words.push(t('studio.contentRules.summary.messages'))
+  if (has('below_emails', 'below_emails_except')) words.push(t('studio.contentRules.summary.below'))
   if (has('memory', 'memory_service')) words.push(t('studio.contentRules.summary.memory'))
   if (has('outside_places', 'outside_place')) words.push(t('studio.contentRules.summary.runs'))
   if (has('clouds', 'cloud_service')) words.push(t('studio.contentRules.summary.clouds'))

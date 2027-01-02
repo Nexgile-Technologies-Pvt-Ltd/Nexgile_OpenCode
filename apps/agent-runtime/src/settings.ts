@@ -1182,6 +1182,7 @@ export const WORK_NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features
 export const QUESTIONS_NEED_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds an answer against what was asked'
 export const NEEDS_ANSWER_SOURCES = 'needs "answer_sources" under "features" of the area: this part holds the sentences of an answer against what was read'
 export const NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part looks at what a text says before an agent is asked'
+export const BELOW_EMAILS_NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part writes it below each email'
 export const MESSAGES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part counts what one person gets from all agents'
 export const CLASSES_NEED_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part keeps a text with a class from models, systems and people'
 export const CHOSEN_NEEDS_ORGANIZATION_RULES = 'needs "organization_rules" under "features" of the area: this part finds links, dates, times, ages and the numbers of devices'
@@ -1198,6 +1199,7 @@ export const fitRulesOf = ({ onlyTopics, sense, judged }: Pick<ContentPolicy, 'o
 /** The same, with the kinds of values that this part finds, and why each is refused without it. The paths are those of `content`. */
 export const waitingRules = (content: ContentPolicy): Array<{ path: string[]; message: string }> => [
   ...fitRulesOf(content).map((rule) => ({ path: [rule], message: NEEDS_ORGANIZATION_RULES })),
+  ...(content.belowEmails ? [{ path: ['belowEmails'], message: BELOW_EMAILS_NEEDS_ORGANIZATION_RULES }] : []),
   ...(content.messagesToOne ? [{ path: ['messagesToOne'], message: MESSAGES_NEED_ORGANIZATION_RULES }] : []),
   ...chosenIn(content).map((path) => ({ path, message: path[0] === 'classes' ? CLASSES_NEED_ORGANIZATION_RULES : CHOSEN_NEEDS_ORGANIZATION_RULES })),
 ]

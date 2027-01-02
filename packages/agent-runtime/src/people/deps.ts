@@ -2,6 +2,7 @@
  * What approvals and questions need from the other parts of the Runtime. A decision, its event in the record and its emails are written in
  * one transaction of the area: they are there together or not at all.
  */
+import type { BelowEmails } from '../below-emails/index.ts'
 import type { ClassDesk } from '../classes/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { Actor, AskedPeople, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
@@ -59,6 +60,8 @@ export interface OutsideParts {
   keys: RuntimeKeys
   /** How the emails of the organisation look, and the page behind their button (STP-3). Without it, as they always did. */
   designs?: Pick<MailDesigns, 'in'>
+  /** What the company has below each email (docs/agents/below-emails.md). Without it, nothing. */
+  belowEmails?: Pick<BelowEmails, 'of'>
   /** Whether whoever has this address has said that no agent writes to them. Without it, nobody has. */
   refusesLetters?(tx: AreaTx, address: string): Promise<boolean>
   /** Only for the tests of packages: no email goes out, so every address may stand there. */

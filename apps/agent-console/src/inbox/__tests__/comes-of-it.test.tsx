@@ -84,6 +84,13 @@ test('every reason and every fact has words in both languages, and nothing where
   expect(read(null)).toBe('')
 })
 
+test('of an email whose system shows nothing before: what the company has below it, under the title of what goes out', () => {
+  const shows = { facts: [{ kind: 'below' as const, value: 'Example GmbH\nMusterstadt, HRB 12345' }] }
+  expect(textOf(read(shows))).toMatch(/^What goes out Below the email stands Example GmbH\s+Musterstadt, HRB 12345$/)
+  expect(textOf(read(shows, { language: 'de' }))).toMatch(/^Was hinausgeht Unter der E-Mail steht Example GmbH/)
+  expect(read(shows)).toContain('whitespace-pre-line')
+})
+
 test('who sees it is said in the language of whoever reads, and a name stays as it is', () => {
   const said = (value: string, language: Language = 'en'): string => textOf(read({ facts: [{ kind: 'seen_by', value }] }, { language }))
   for (const value of Object.values(SEEN_BY)) {

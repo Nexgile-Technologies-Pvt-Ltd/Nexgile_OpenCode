@@ -25,7 +25,7 @@ export function WhatComes({ shows }: { shows: Comes }) {
   const whom = [...(hasTexts ? [] : parts.map(({ to, title }) => to ?? title ?? '')), ...others]
   return (
     <div className="flex min-w-0 flex-col gap-1" data-try-comes={parts.length}>
-      <p className="text-label-sm font-medium text-secondary">{t(hasTexts && !isChange ? 'studio.try.comes.goesOut' : 'studio.try.comes.changes')}</p>
+      <p className="text-label-sm font-medium text-secondary">{t((hasTexts || facts.some(({ kind }) => kind === 'below')) && !isChange ? 'studio.try.comes.goesOut' : 'studio.try.comes.changes')}</p>
       {as && <p dir="auto" className="wrap-anywhere">{t('studio.try.comes.as', { name: as.handle ?? as.name })}</p>}
       {hasTexts && parts.map(({ to, title, text, before, files, described = [] }, nth) => (
         <div key={nth} className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-sunken p-2" data-comes-part={nth}>
@@ -48,7 +48,7 @@ export function WhatComes({ shows }: { shows: Comes }) {
           const names = leftOut.filter((one) => one.why === why).map(({ name }) => name)
           return <li key={why} dir="auto" className="wrap-anywhere" data-left-out={why}>{t(`studio.try.comes.leftOut.${why}`, { count: names.length, names: namesOf(t, names) })}</li>
         })}
-        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: isShownMoment(kind, value) ? whenOf(value) : value })}</li>)}
+        {facts.map(({ kind, value }, nth) => <li key={nth} dir="auto" className="whitespace-pre-line wrap-anywhere">{t(`studio.try.comes.fact.${kind}`, { value: isShownMoment(kind, value) ? whenOf(value) : value })}</li>)}
       </ul>
     </div>
   )

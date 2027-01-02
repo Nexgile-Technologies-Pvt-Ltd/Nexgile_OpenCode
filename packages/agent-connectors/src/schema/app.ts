@@ -347,6 +347,7 @@ export const ActionDescriptionSchema = z
       .describe('For something that is sent: the system can say later that it did not arrive, such as with a report in the mailbox. The Runtime asks it for some days after the action, without a word in the package.')
       .optional(),
     appointment: IdSchema.describe('The function in "APPOINTMENTS" of src/run/<app>.ts, for one that makes or moves an appointment. It says when that would be and when those are busy who belong to it. It only reads. The Runtime asks it right before: two customers must not stand at the door at the same time.').optional(),
+    below: FieldNameSchema.describe('The field with the text of an email that goes out. What the company wants to have below each of them stands in "parts.below", and the function writes it under this text. Only for one with "code".').optional(),
     fetches: z.array(FieldNameSchema).min(1).max(10).describe('The files of these fields go over as an address, where the system gets them by itself: it takes no bytes. The area has to give such addresses ("files: { links: … }"). Only for one with "code".').optional(),
     told_of: z.record(FieldNameSchema, FieldNameSchema).describe('A field with pictures, and the field that says what they show for people who cannot see them. A package that gives the first one alone gets a warning.').optional(),
     right: NeededSchema.describe('The right that the account needs, or all of them. An empty list: none.'),
@@ -733,6 +734,10 @@ function actionProblems(action: z.infer<typeof ActionDescriptionSchema>, ctx: Re
   if (!changes && action.appointment !== undefined) say(['appointment'], 'It changes nothing, so it takes no time of anybody.')
   if (!changes && action.answered !== undefined) say(['answered'], 'It writes to nobody, so nobody can have been faster.')
   if (!changes && action.came_back !== undefined) say(['came_back'], 'It sends nothing, so nothing can come back.')
+  if (action.below !== undefined) {
+    if (!changes || code === undefined) say(['below'], 'Only a function writes something below the text of an email.')
+    if (!Object.hasOwn(input.properties, action.below)) say(['below'], `There is no field "${action.below}".`)
+  }
   for (const name of action.came_back?.same ?? []) if (!Object.hasOwn(input.properties, name)) say(['came_back', 'same'], `There is no field "${name}".`)
   asksAreRight(action.asks_first ?? [], input, say)
   for (const name of action.fetches ?? []) if (code === undefined || !isFileField(input.properties[name])) say(['fetches'], `"${name}" is no file of an action with "code".`)

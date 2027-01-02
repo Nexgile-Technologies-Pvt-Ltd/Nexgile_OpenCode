@@ -2826,6 +2826,30 @@
                             "except"
                           ]
                         },
+                        "belowEmails": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "except": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "except"
+                          ]
+                        },
                         "filesToOutside": {
                           "type": "object",
                           "properties": {
@@ -5550,6 +5574,7 @@
                         "whatWasDone",
                         "everyQuestion",
                         "messagesToOne",
+                        "belowEmails",
                         "filesToOutside",
                         "onlyTopics",
                         "sense",
@@ -17093,7 +17118,8 @@
                                       "net",
                                       "tax",
                                       "total",
-                                      "closed_above"
+                                      "closed_above",
+                                      "below"
                                     ]
                                   },
                                   "value": {
@@ -261152,7 +261178,8 @@
                                   "net",
                                   "tax",
                                   "total",
-                                  "closed_above"
+                                  "closed_above",
+                                  "below"
                                 ]
                               },
                               "value": {
@@ -267428,7 +267455,8 @@
                                       "net",
                                       "tax",
                                       "total",
-                                      "closed_above"
+                                      "closed_above",
+                                      "below"
                                     ]
                                   },
                                   "value": {
@@ -272690,7 +272718,8 @@
                                       "net",
                                       "tax",
                                       "total",
-                                      "closed_above"
+                                      "closed_above",
+                                      "below"
                                     ]
                                   },
                                   "value": {
@@ -277951,7 +277980,8 @@
                                       "net",
                                       "tax",
                                       "total",
-                                      "closed_above"
+                                      "closed_above",
+                                      "below"
                                     ]
                                   },
                                   "value": {
@@ -283213,7 +283243,8 @@
                                       "net",
                                       "tax",
                                       "total",
-                                      "closed_above"
+                                      "closed_above",
+                                      "below"
                                     ]
                                   },
                                   "value": {

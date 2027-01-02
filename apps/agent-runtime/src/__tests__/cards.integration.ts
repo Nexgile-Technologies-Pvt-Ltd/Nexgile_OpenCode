@@ -199,6 +199,13 @@ describe('what stands on a card', () => {
     expect([rowOf(german, 'Geht an'), rowOf(german, 'Ausgelassen')]).toEqual(['2 Personen', 'Mo Muster (will keine Post)'])
     // another text is another thing to say yes to
     expect(open(await look(mia, await ask({ parts: [{ ...shows.parts[0]!, text: `${long}!` }] }))).about).not.toBe(now.about)
+    // what the company has below the email stands there as a whole, and other words there are another thing too
+    const below = `Example GmbH\n${Array.from({ length: 60 }, (_, at) => `line${at}`).join('\n')}`
+    const withBelow = open(await look(mia, await ask({ parts: [], facts: [{ kind: 'below', value: below }] })))
+    const first = withBelow.card.rows.findIndex(({ name }) => name === 'Below the email stands')
+    const rows = withBelow.card.rows.slice(first).filter(({ name }, index) => index === 0 || name === '').map(({ value }) => value)
+    expect([rows.length > 1, rows.join('\n'), withBelow.answers.length]).toEqual([true, below, 2])
+    expect(open(await look(mia, await ask({ parts: [], facts: [{ kind: 'below', value: `${below}!` }] }))).about).not.toBe(withBelow.about)
     const longer = open(await look(mia, await ask({ parts: [{ text: 'word '.repeat(2000) }] })))
     expect(longer.answers).toEqual([])
     expect(longer.card.notes.at(-1)).toBe('There is more to this than fits here. Read and answer it in the Console.')

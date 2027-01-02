@@ -160,6 +160,8 @@ export interface ToolCall {
   key: string | null
   /** For a write: a model wrote text of the input that is longer than a line. An email says so in a line that programs read (docs/agents/written-by-ai.md). */
   aiWords?: true
+  /** For a write that `ToolConnector.emailOf` knows: what the company wants to have below each email. The connector writes it there, and each try of the same action has the same words. */
+  below?: string
   /** For a write: the version that the record must still have (`If-Match`). A system that sees another one refuses with the code `version_changed`. */
   expectVersion: string | null
   /**
@@ -251,7 +253,7 @@ export type AskReason = (typeof ASK_REASONS)[number]
 
 /** Why somebody whom an action names gets nothing of it, and what a person reads beside its text. As in the catalogue of ready connections. */
 export const LEFT_OUT_BECAUSE = ['wants_none', 'no_address', 'bounced', 'not_there', 'twice', 'not_allowed', 'closed', 'is_so_already', 'not_checked', 'in_another', 'no_marketing', 'no_consent'] as const
-export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public', 'discount', 'net', 'tax', 'total', 'closed_above'] as const
+export const SHOWN_KINDS = ['belongs_to', 'written_down_at', 'from_template', 'with_files', 'keeps', 'takes', 'makes', 'goes_to', 'stands_in', 'seen_by', 'at', 'until', 'costs', 'left', 'into', 'lacks', 'begins', 'ends', 'runs_already', 'not_public', 'discount', 'net', 'tax', 'total', 'closed_above', 'below'] as const
 /**
  * What would come of an action, for the person who says yes to it: the finished text with its values, who gets it and who is left out, what it costs. The
  * system says it, and changes nothing for that.
@@ -810,6 +812,16 @@ export interface ToolConnector {
      */
     since(call: ToolCall, asked: { since: Time; ours: () => Promise<readonly SentBefore[]> }, signal?: AbortSignal): Promise<ToolOutcome>
   }
+
+  /**
+   * For a write that makes an email out of a text, in a system that lets this connector write something below it (`ToolCall.below`): the text, and what stands in the fields that say who gets
+   * it. `to` is empty where the system alone knows that. Null: it makes none, or nothing can stand below it. It only looks at the call and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  emailOf?(call: Pick<ToolCall, 'operation' | 'input' | 'person'>): { text: string; to: Json[] } | null
 
   /** For a write that sends something to somebody: whether it arrived is known minutes or days later, and the run is over by then. */
   cameBack?: {

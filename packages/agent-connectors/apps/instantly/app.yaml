@@ -704,6 +704,7 @@ actions:
       required: [mail, text]
     output: { type: object, properties: { mail: *mail, talk: { type: string, title: Number of the talk that it belongs to, nullable: true }, to: { type: array, title: To, items: { type: string } } }, required: [mail, to] }
     personal: { to: email }
+    below: text
     code: answer-mail
 
   count-unread:
@@ -842,6 +843,7 @@ older:
         required: [mail, text]
       output: { type: object, properties: { mail: *mail, talk: { type: string, title: Number of the talk that it belongs to, nullable: true }, to: { type: array, title: To, items: { type: string } } }, required: [mail, to] }
       personal: { to: email }
+      below: text
       code: answer-mail
 
   # the first ones gave the old mails below an answer in one text with it

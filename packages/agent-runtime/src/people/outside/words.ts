@@ -5,6 +5,7 @@
  * An email never holds a button that answers: programs open the links of an email before a person does. The link opens a page, a press there
  * sends a code, and only the code opens the question.
  */
+import { standsThere } from '@nexgile/agent-spec/content-rules'
 import { type MailToDesign, wordsToDesign } from '@nexgile/agent-spec/mail-designs'
 import { AROUND, inMailWidth, MAIL_FONT, mailButton, type MailLanguage, untilWords, withoutLinks } from '@nexgile/agent-spec/mails'
 import { firstWords, testSentence } from '../../for-tests/index.ts'
@@ -26,9 +27,14 @@ export interface Look {
   used: DesignInUse
   id: string
 }
-/** The same words in the design. The plain text stays what it was. */
-const lookingLike = (look: Look | null, plain: Written, to: MailToDesign): Written =>
-  look === null ? plain : { ...plain, ...inDesign(look.used, wordsToDesign(to, look.used.front), plain.text, look.id) }
+/** The same words in the design. The plain text stays what it was. What the company has below each email can stand in the design already, and then it does not stand there twice. */
+function lookingLike(look: Look | null, plain: Written, { below, ...to }: MailToDesign): Written {
+  if (look === null) return plain
+  const drawn = (more: Pick<MailToDesign, 'below'>) => inDesign(look.used, wordsToDesign({ ...to, ...more }, look.used.front), plain.text, look.id)
+  const own = drawn({})
+  const words = (own.html ?? '').replace(/<[^>]*>/g, ' ')
+  return { ...plain, ...(!below || [below, escaped(below)].some((one) => standsThere(one, words)) ? own : drawn({ below })) }
+}
 
 interface Words {
   remind: string
@@ -73,6 +79,8 @@ const escaped = (text: string): string => text.replaceAll('&', '&amp;').replaceA
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 type Block = { text: string; is?: 'small' | 'code' } | { button: string; before: string; link: string; /** Below the button, for whoever says no. */ no?: { words: string; link: string } } | { facts: Facts }
+/** Which company writes: the last words of the email. */
+const ofCompany = (below: string | null): Block[] => (below === null ? [] : [{ text: below, is: 'small' }])
 type Facts = ReadonlyArray<{ label: string; value: string }>
 
 /** The same content twice: as plain text, and with a button for whoever reads HTML. Nothing in it is loaded from anywhere. A long word that somebody typed makes no telephone wider. */
@@ -104,8 +112,8 @@ export interface OutsideMail {
   /** The words of the package. Null: an area does not allow what stands in them, so they hold no value. */
   words: { subject: string; text: string; facts?: Facts; button?: string; no?: string; /** What looks like an address of the web and came with a value of the case. */ foreign?: readonly string[] } | null
   until: Date
-  /** `isForTests`: it is there for tests, so nothing is asked in earnest, and the email says so first. `replyTo`: who reads an answer by email. Nobody without it. */
-  area: { name: string; timeZone: string; isForTests?: boolean; replyTo?: string }
+  /** `isForTests`: it is there for tests, so nothing is asked in earnest, and the email says so first. `replyTo`: who reads an answer by email. Nobody without it. `below`: what the company has below each email. */
+  area: { name: string; timeZone: string; isForTests?: boolean; replyTo?: string; below?: string | null }
   /** The title of the package. */
   from: string
 }
@@ -128,31 +136,32 @@ export function outsideMail({ kind, language, name, words, until, area, from }: 
   const apart = (one: string): string => (link === null ? one : withoutForeignLinks(one, said.foreign))
   const [text, facts] = [apart(said.text), (said.facts ?? []).map(({ label, value }) => ({ label, value: apart(value) }))]
   const who = `${oneLine(from)} · ${oneLine(area.name)}`
+  const { below = null } = area
   const called = name === null ? '' : oneLine(name)
   const greeting = around.greeting((link === null ? called : withoutLinks(called)) || null)
   const over = kind === 'taken_back' ? say.takenBack : kind === 'settled' ? say.settled : null
   if (over) {
     const ending = firstWords(area.isForTests, over.subject(own))
-    return { ...lookingLike(look, written(language, ending, [...[...test, greeting, over.text].map((one) => ({ text: one })), { text: `${who}\n${lastWords(replyTo, language)}`, is: 'small' }]), { language, subject: ending, paragraphs: [...test, greeting, over.text], asks: null, who, replyTo }), reply }
+    return { ...lookingLike(look, written(language, ending, [...[...test, greeting, over.text].map((one) => ({ text: one })), { text: `${who}\n${lastWords(replyTo, language)}`, is: 'small' }, ...ofCompany(below)]), { language, subject: ending, paragraphs: [...test, greeting, over.text], asks: null, who, replyTo }), reply }
   }
   const before = kind === 'remind' ? [say.remind] : kind === 'again' ? [say.again] : []
   const plain = written(language, subject, [
     ...[...test, greeting, ...before, text].map((one) => ({ text: one })), ...(facts.length > 0 ? [{ facts }] : []),
     ...(link === null ? [] : [button === undefined && no === undefined ? { button: around.open, before: around.link, link } : { button: button ?? around.open, before: button === undefined ? around.link : `${button}:`, link: toSay(link, 'yes'), ...(no !== undefined && { no: { words: no, link: toSay(link, 'no') } }) }]),
-    { text: around.reply(replyTo, true) }, { text: around.only(untilWords(until, language, area.timeZone)), is: 'small' }, { text: `${who}\n${around.program}`, is: 'small' },
+    { text: around.reply(replyTo, true) }, { text: around.only(untilWords(until, language, area.timeZone)), is: 'small' }, { text: `${who}\n${around.program}`, is: 'small' }, ...ofCompany(below),
   ])
   if (link === null) return { ...plain, reply }
   return { reply, ...lookingLike(look, plain, {
-    language, subject, paragraphs: [...test, greeting, ...before, text], who, replyTo,
+    language, subject, paragraphs: [...test, greeting, ...before, text], who, replyTo, below,
     asks: { facts, button, no, links: { open: link, yes: toSay(link, 'yes'), no: toSay(link, 'no') }, until: { at: until, timeZone: area.timeZone } },
   }) }
 }
 
-export function codeMail({ language, code, minutes, area: { name, isForTests, replyTo } }: { language: MailLanguage; code: string; minutes: number; area: Omit<OutsideMail['area'], 'timeZone'> }, look: Look | null = null): WithReply {
+export function codeMail({ language, code, minutes, area: { name, isForTests, replyTo, below = null } }: { language: MailLanguage; code: string; minutes: number; area: Omit<OutsideMail['area'], 'timeZone'> }, look: Look | null = null): WithReply {
   const say = WORDS[language].code
   const to = replyTo ?? null
   const test = testSentence(isForTests, language, 'outside')
   const [subject, words] = [firstWords(isForTests, say.subject(oneLine(name))), say.text(`${code.slice(0, 3)} ${code.slice(3)}`, minutes)]
-  const plain = written(language, subject, [...test.map((text) => ({ text })), { text: words, is: 'code' }, { text: say.notYou, is: 'small' }, { text: lastWords(to, language), is: 'small' }])
-  return { ...lookingLike(look, plain, { language, subject, paragraphs: [...test, words, say.notYou], asks: null, who: oneLine(name), replyTo: to }), reply: replyFor(to, language) }
+  const plain = written(language, subject, [...test.map((text) => ({ text })), { text: words, is: 'code' }, { text: say.notYou, is: 'small' }, { text: lastWords(to, language), is: 'small' }, ...ofCompany(below)])
+  return { ...lookingLike(look, plain, { language, subject, paragraphs: [...test, words, say.notYou], asks: null, who: oneLine(name), replyTo: to, below }), reply: replyFor(to, language) }
 }

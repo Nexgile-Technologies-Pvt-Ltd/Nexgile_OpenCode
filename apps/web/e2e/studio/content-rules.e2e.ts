@@ -203,6 +203,24 @@ test('from an empty page to a version that works in a Runtime, and back again in
   await saveDialog(page)
   await expect(card(page, 'messages').getByRole('listitem')).toHaveText(['example.com', '+49 30 1234567'])
   await expect(choice(page, 'messages')).toHaveValue('refuse')
+  // What stands below each email: a text for one language alone is not enough, and a list of who gets none
+  await expect(card(page, 'below')).toContainText(en('studio.contentRules.areasDecide'))
+  const below = (language: string) => page.locator(`[data-rules-below-text="${language}"]`)
+  await page.locator('[data-rules-change="below"]').click()
+  await choice(page, 'below-language').selectOption('de')
+  await expect(below('de')).toBeFocused()
+  await below('de').fill('Example GmbH\nMusterstadt, HRB 12345')
+  await page.locator('[data-rules-save]').click()
+  await expect(page.locator('[data-rules-problem]')).toHaveText(en('studio.contentRules.below.problem.any'))
+  await below('any').fill('Example')
+  await expect(page.locator('[data-rules-problem]')).toHaveText(en('studio.contentRules.below.problem.short').replace('{{least}}', '10'))
+  await below('any').fill('Example GmbH\nMusterstadt, Germany, HRB 12345')
+  await page.locator('[data-rules-lines="below-except"]').fill('+49 30 1234567')
+  await expect(page.locator('[data-rules-problem]')).toHaveText(en('studio.contentRules.below.except.wrong').replace('{{word}}', '+49 30 1234567'))
+  await page.locator('[data-rules-lines="below-except"]').fill('Example.com')
+  await saveDialog(page)
+  await expect(card(page, 'below').locator('dd').first()).toHaveText('Example GmbH\nMusterstadt, HRB 12345', { useInnerText: true })
+  await expect(card(page, 'below').getByRole('listitem')).toHaveText(['example.com'])
   // What an answer says was done is a rule beside it
   await expect(choice(page, 'what-was-done')).toHaveValue('agents')
   await choice(page, 'what-was-done').selectOption('say_so')
@@ -237,7 +255,7 @@ test('from an empty page to a version that works in a Runtime, and back again in
   expect(written).toMatchObject({
     content: {
       places: { to_model: { name: 'hide', iban: 'hide' }, to_system: { birth_date: 'refuse' } }, harm: { tell: ['approver'], says: { refused: { en: 'We cannot take this text in. Ask the works council.' } } }, topics: [{ name: 'Prices', places: ['input', 'from_outside', 'to_model', 'to_system'] }], marks: { invisible_characters: 'approval' },
-      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', filesToOutside: { open_changes: 'refuse', comments: 'approval' }, sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'try_again' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com', '+49 30 1234567'] },
+      own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'], pattern: 'P-[0-9]{4}', secret: true }], readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse', filesToOutside: { open_changes: 'refuse', comments: 'approval' }, sources: { least: '0.95', below: 'try_again' }, whatWasDone: { below: 'say_so' }, everyQuestion: { below: 'try_again' }, messagesToOne: { most: 5, over: 'refuse', except: ['example.com', '+49 30 1234567'] }, belowEmails: { text: { any: 'Example GmbH\nMusterstadt, Germany, HRB 12345', de: 'Example GmbH\nMusterstadt, HRB 12345' }, except: ['example.com'] },
     },
     checks: { 'model-armor': { places: ['input'] }, 'export-control': { away: 'ask' } }, models: { names: ['claude-*'] }, memory: { services: ['agentcore', 'vertex'] }, outside: { places: ['e2b'] },
   })

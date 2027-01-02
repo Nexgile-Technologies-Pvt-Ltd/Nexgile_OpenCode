@@ -107,7 +107,7 @@ import { dayIn, momentsIn, type Taken, takenIn } from './taken.ts'
 import { PROMISED_THERE } from './told-of-promises.ts'
 import { AnsweredByOthers, type Meanwhile } from './answered.ts'
 import { calendarsOf, marksOf, ODD_TIME, type OddTime, takenBy, tellOddTime, timeDetails, unreadOf } from './appointments.ts'
-import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, restsOnOf, saidBy, stepOf } from './events.ts'
+import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, notesOf, restsOnOf, saidBy, stepOf } from './events.ts'
 import type { CountedMessages } from '../messages-to-one/index.ts'
 import { DIED_CHECK, deadRecords, diedWords } from '@nexgile/agent-spec/passed-away'
 import { PHONES_CHECK } from '@nexgile/agent-spec/telephones'
@@ -231,6 +231,8 @@ interface Passage extends Asked {
   notAsked?: string
   /** Of a write: what its system has shown before, and what a person has said yes to. With the true values. */
   agreed?: ShownBefore
+  /** Of a write that is an email: what the company wants to have below it. */
+  below?: string | undefined
   /** What the action leaves behind: the value of a field, something with money, or a mere state. */
   about?: About
   /** It does so whatever stands there: the package says it (`do_it`). */
@@ -832,6 +834,7 @@ export class Gateway implements ActionGateway {
     p.back = await this.back(p, tool)
     const letter = (this.parts.lettersOut || this.parts.messagesToOne) && p.undoes === null ? await this.systems.letterOf(this.asking(p), tool, input.value) : null
     const sends: JsonObject = letter ? { input: input.value, to: letter.to } : input.value
+    p.below = await this.below(p, tool, input.value)
     const counted = await this.countsFor(p, sends)
     const own: Claim = { ...this.claimOf(p, tool, input, who.timeZone), ...(counted && { messages: counted.use }) } // the key of 7 and the amounts of 10
     const many = counted && (await this.manyMessages(p, counted.rule, own))
@@ -970,7 +973,9 @@ export class Gateway implements ActionGateway {
       // whoever says yes sees what would come of it, and whoever takes something back has seen what it did
       const shows = isHeld && p.undoes === null ? await this.shows(p, tool, input.value) : null
       if (shows && 'kind' in shows) return shows
-      const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, phones, danger, died, several, papers: papers && standsIn(papers), promised, speaksFor, otherDay, cameIn, appointment: atItsTime, nobody, moving, takenBack, alike, back: back ?? null, ahead, answered, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
+      // what stands below an email goes out with a yes too, so whoever says it sees it. They are words of the company, and nothing in them is hidden
+      const shown: ShownBefore | null = p.below === undefined ? (shows?.shown ?? null) : { ...(shows?.shown ?? { parts: [] }), facts: [...(shows?.shown.facts ?? []), { kind: 'below', value: p.below }] }
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isLarge, inParts, elsewhere, asksFirst, hasOpenDocuments, isCalculated, chosen, unfinished, phones, danger, died, several, papers: papers && standsIn(papers), promised, speaksFor, otherDay, cameIn, appointment: atItsTime, nobody, moving, takenBack, alike, back: back ?? null, ahead, answered, shows: shown, timeZone: who.timeZone }) : null // 8
       if (approval?.isWaiting) {
         if (back?.inTurns && request.approvalId === undefined) await this.tellQuarrel(p, tool, left!.turns!)
         return { kind: 'waiting', approvalId: approval.approvalId }
@@ -1575,6 +1580,13 @@ export class Gateway implements ActionGateway {
   private async countsFor(p: Passage, sends: JsonObject): Promise<CountedMessages | null> {
     if (!this.parts.messagesToOne || p.undoes !== null) return null
     return this.parts.messagesToOne.of({ scope: p.request.scope, input: sends, apart: apartOf(p.run, p.request.scope) })
+  }
+
+  /** What the company wants to have below it, when it is an email. Whoever takes something back writes to nobody. */
+  private async below(p: Passage, tool: PreparedAction, input: JsonObject): Promise<string | undefined> {
+    const { belowEmails } = this.parts
+    const email = belowEmails && p.undoes === null ? await this.systems.emailOf(this.asking(p), tool, input) : null
+    return (email && (await belowEmails!.of(p.request.scope, email))) ?? undefined
   }
 
   /** What is written down when it leaves, so that somebody asks later whether it came back (`../letters-out`). */
@@ -2474,7 +2486,7 @@ export class Gateway implements ActionGateway {
   /** What is kept beside a claim. */
   private beside(p: Passage, tool: PreparedAction, input: CheckedInput, timeZone: string, more: Pick<AttemptNote, 'agreedIn' | 'allowedBy' | 'version' | 'versionOf' | 'foundAfter'>, makesUpFor: string | null = null) {
     const accounts = Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!]))
-    const note: AttemptNote = { by: p.by, ...(p.request.askedBy && { askedBy: [...p.request.askedBy] }), forPerson: p.request.forPerson, ...(p.worksFor && p.worksFor.id !== p.request.forPerson && { worksFor: p.worksFor.id }), ...(p.request.retries && { retries: p.request.retries }), ...((p.request.aiWords || (p.request.agentId !== null && holdsText(p.request.input))) && { aiWords: true as const }), ...more, ...(p.papers && p.papers.all.length > 0 && { papers: { file: p.papers.file, all: p.papers.all, used: p.papers.parts.map(({ from, to }) => ({ from, to })) } }), asked: this.parts.ledger.inputs.digestOf(p.request.input, p.shown), accounts }
+    const note: AttemptNote = { by: p.by, ...(p.request.askedBy && { askedBy: [...p.request.askedBy] }), forPerson: p.request.forPerson, ...(p.worksFor && p.worksFor.id !== p.request.forPerson && { worksFor: p.worksFor.id }), ...(p.request.retries && { retries: p.request.retries }), ...((p.request.aiWords || (p.request.agentId !== null && holdsText(p.request.input))) && { aiWords: true as const }), ...(p.below !== undefined && { below: p.below }), ...more, ...(p.papers && p.papers.all.length > 0 && { papers: { file: p.papers.file, all: p.papers.all, used: p.papers.parts.map(({ from, to }) => ({ from, to })) } }), asked: this.parts.ledger.inputs.digestOf(p.request.input, p.shown), accounts }
     return { shown: { input: input.shown, key: this.shownKey(p, tool, input, timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }), ...(makesUpFor !== null && { makesUpFor }) }
   }
 
@@ -2663,7 +2675,7 @@ export class Gateway implements ActionGateway {
     const { scope, requestKey, note, actionId } = attempt
     const tool = release.tool({ kind: 'action', id: actionId })
     if (tool?.kind !== 'action') throw new Error(`gateway: the release has no action "${actionId}"`)
-    const { by, askedBy, forPerson = null, worksFor = forPerson, version = null, accounts = {}, retries = 0, agreedIn, aiWords } = note as Partial<AttemptNote>
+    const { by, askedBy, forPerson = null, worksFor = forPerson, version = null, accounts = {}, retries = 0, agreedIn, aiWords, below } = note as Partial<AttemptNote>
     const person = () => personNow(this.parts.facts, scope.areaId, worksFor)
     const asking = this.askingLater(attempt, release, run, tool)
     const asksBack = askedBackTo(tool, { agentId: null }) === 'person' && !isUndoKey(requestKey) ? this.parts.asksBack : undefined
@@ -2671,7 +2683,7 @@ export class Gateway implements ActionGateway {
     const known = accountsOf(tool, accounts)
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt, signal: AbortSignal) => ({
-      input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version, ...(aiWords && { aiWords }),
+      input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version, ...(aiWords && { aiWords }), ...(below !== undefined && { below }),
       lastMet: (called: string) => untilItAnswers({ clock: this.parts.clock, signal }, () => this.parts.observations.lastFile(scope, accounts[tool.connection.name] ?? tool.connection.name, called)),
       memory: {
         known: noteOf(a).memory ?? null,
@@ -2776,7 +2788,7 @@ export class Gateway implements ActionGateway {
     if (state === 'done') {
       // only an agent can go on with the other ones
       const papers = p.papers && p.request.agentId !== null ? await this.parts.papers?.left(scope, p.papers) : null
-      return { ...doneWith(attempt.output, attemptId, attempt.otherwise.length > 0 ? [...attempt.notes, noteOfKept(attempt.otherwise)] : attempt.notes), ...(papers && { papers }) }
+      return { ...doneWith(attempt.output, attemptId, attempt.otherwise.length > 0 ? [...notesOf(attempt), noteOfKept(attempt.otherwise)] : notesOf(attempt)), ...(papers && { papers }) }
     }
     // It counted as failed, and it happened after all: only a person can say what follows from that
     if (state === 'unknown' || attempt.contradiction) return { kind: 'unknown', attemptId }

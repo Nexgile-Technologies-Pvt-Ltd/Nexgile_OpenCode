@@ -1524,6 +1524,7 @@ actions:
         from: { type: string, title: "Send it from this address of your organisation. Without it, from that of the account", format: email, maxLength: 80 }
       required: [case, text]
     output: { type: object, properties: { to: { type: string, title: To whom it went, nullable: true } } }
+    below: text
     code: answer-case
     look: { code: answered, answer: { list: found } }
 
@@ -3067,6 +3068,7 @@ actions:
         leftOut: { type: array, title: "Who was left out, and why", items: { type: object, properties: { name: { type: string, title: "Name, or the number behind which nobody stands" }, why: { type: string, title: Why, enum: [wants_none, no_address, bounced, not_there, twice, closed] } }, required: [name, why] } }
         refused: *people_refused
       required: [sent, leftOut, refused]
+    below: text
     code: send-email
 
   send-email-from-template:
@@ -4023,6 +4025,7 @@ older:
           from: { type: string, title: "Send it from this address of your organisation. Without it, from that of the account", format: email, maxLength: 80 }
         required: [case, text]
       output: { type: object, properties: { to: { type: string, title: To whom it went, nullable: true } } }
+      below: text
       code: answer-case
       look: { code: answered, answer: { list: found } }
   send-email:
@@ -4056,6 +4059,7 @@ older:
           files: { type: array, title: "Files that go with it, 20 MB together", maxItems: 10, items: { type: string, format: file } }
         required: [to, subject, text]
       output: *mails_sent
+      below: text
       code: send-email
 
   # the first ones gave the old mails below an answer in one text with it

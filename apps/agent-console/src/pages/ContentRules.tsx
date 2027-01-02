@@ -2,6 +2,7 @@
 import { countIn, guardPath, msIn } from '../guard/numbers.ts'
 import { JudgedRules } from '../rules/pages/JudgedRules.tsx'
 import { useAnswer, useTexts } from '../state/console.tsx'
+import { languageName } from '../ui/language-name.ts'
 import { Link } from '../ui/Link.tsx'
 import { visible } from '../ui/outside.ts'
 import { MayCome } from '../ui/Page.tsx'
@@ -27,7 +28,7 @@ interface Props extends Pick<ConsolePageProps, 'area' | 'me'> {
 }
 
 export function ContentRules({ area, me, content, refresh }: Props) {
-  const { places, marks, own, topics, limits, readable, sources, whatWasDone, everyQuestion, messagesToOne, filesToOutside } = content
+  const { places, marks, own, topics, limits, readable, sources, whatWasDone, everyQuestion, messagesToOne, belowEmails, filesToOutside } = content
   const { t, language } = useTexts()
   const all = keysOf<Place>(places)
   const from = fromOf(content)
@@ -166,6 +167,23 @@ export function ContentRules({ area, me, content, refresh }: Props) {
           </div>
         ))}
       </dl>
+      {belowEmails && (
+        <>
+          <h3 className="mt-4 mb-2 font-medium">
+            {t('content.below')} {from.has('belowEmails') && <OfOrganization />}
+          </h3>
+          <p className="mb-2 max-w-3xl text-secondary">{t('content.below.about')}</p>
+          <dl className="flex max-w-3xl flex-col gap-2">
+            {Object.entries(belowEmails.text).toSorted(([a], [b]) => Number(a === 'any') - Number(b === 'any')).map(([of, text], _, all) => (
+              <div key={of}>
+                <dt className="font-medium">{of !== 'any' ? languageName(language, of) : t(all.length === 1 ? 'content.below.all' : 'content.below.others')}</dt>
+                <dd dir="auto" lang={of === 'any' ? undefined : of} className="whitespace-pre-line wrap-anywhere text-secondary">{text}</dd>
+              </div>
+            ))}
+          </dl>
+          {belowEmails.except.length > 0 && <p className="mt-2 max-w-3xl wrap-anywhere text-secondary">{t('content.below.except', { list: belowEmails.except.map(visible).join(', ') })}</p>}
+        </>
+      )}
       <PackageRules area={area} packages={content.packages} places={places} />
       {isHere({ feature: 'organization_rules' }, area) && maySee({ needs: 'guard.use' }, area.roles) && <OfPrograms area={area} />}
       <h3 className="mt-4 mb-2 font-medium">{t('content.limits')}</h3>

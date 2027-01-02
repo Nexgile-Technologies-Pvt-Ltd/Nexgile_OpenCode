@@ -42,6 +42,9 @@ describe('a line comes from the organisation', () => {
     const from = (whatWasDone?: unknown) => lines({ content: { whatWasDone: { below: 'try_again' } } }, { whatWasDone }).from
     expect([undefined, { below: 'say_so' }, { below: 'try_again' }, {}].map(from)).toEqual([['whatWasDone'], ['whatWasDone'], ['whatWasDone'], []])
     expect(lines({ content: { sources: {} } }, { whatWasDone: {} }).from).toEqual(['sources'])
+    // the words of the organisation below an email, unless the area has words of its own
+    const below = (belowEmails?: unknown) => lines({ content: { belowEmails: { text: 'Example GmbH, Musterstadt' } } }, { belowEmails }).from
+    expect([undefined, { text: 'Example GmbH, Musterstadt', except: ['acme.com'] }, { text: 'Example Services Ltd, London' }].map(below)).toEqual([['belowEmails'], ['belowEmails'], []])
     // as many messages to one person as the organisation says, unless the area is stricter in something
     const messages = (messagesToOne?: unknown) => lines({ content: { messagesToOne: { most: 3, except: ['acme.com'] } } }, { messagesToOne }).from
     expect([undefined, { most: 9, except: ['acme.com', 'x.example'] }, { most: 2, except: ['acme.com'] }, { over: 'refuse', except: ['acme.com'] }, {}].map(messages)).toEqual([['messagesToOne'], ['messagesToOne'], [], [], []])
