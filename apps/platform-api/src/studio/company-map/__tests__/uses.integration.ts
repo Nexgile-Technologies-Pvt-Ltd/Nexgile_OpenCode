@@ -151,6 +151,12 @@ describe('who uses an entry', () => {
     await t.take(two, [], {}, m.owner)
     expect(await told()).toEqual([[m.owner.userId, 'Turnover', ['Sales desk']]])
     expect(await told()).toEqual([])
+    // who sees which rows is for the project to say, so there is nothing to take and nothing to hear. Another key of the table is for everybody
+    const { questions } = (await m.entry('object/invoice', m.owner)).content as { questions: object }
+    await t.change('object/invoice', { questions: { ...questions, rows: [{ who: 'role:finance', all: true }] } })
+    expect(await told()).toEqual([])
+    await t.change('object/invoice', { key: ['number', 'day'] })
+    expect(await told()).toEqual([[m.owner.userId, 'Object invoice', ['Key customers', 'Sales desk']]])
   })
 })
 
