@@ -819,7 +819,8 @@
       "not_reached": [61,"list .Question.NotReached"],
       "passed_on": [62,"bool"],
       "far_above": [63,"list .Approval.FarAbove"],
-      "mail_sender": [64,"string"]
+      "mail_sender": [64,"string"],
+      "two_ways": [65,"list .Approval.TwoWay"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1490,6 +1491,15 @@
       "highest": [3,"string"],
       "half": [4,"string"],
       "since": [5,"string"]
+    },
+    "Approval.TwoWay": {
+      "path": [1,"list string"],
+      "kind": [2,"string"],
+      "written": [3,"string"],
+      "took": [4,"string"],
+      "other": [5,"string"],
+      "tells": [6,"string"],
+      "by": [7,"string"]
     }
   },
   "calls": {

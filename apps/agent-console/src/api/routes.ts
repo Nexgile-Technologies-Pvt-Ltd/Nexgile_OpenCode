@@ -31948,6 +31948,15 @@ export interface ApiRoutes {
         since: string
       }>
       mailSender: "not_proven" | "failed" | null
+      twoWays: Array<{
+        path: Array<string>
+        kind: "day" | "number"
+        written: string
+        took: string
+        other: string
+        tells: "text" | "area" | "language" | "nothing"
+        by: string | null
+      }>
       notReached: Array<{
         name: string
         isYou: boolean
@@ -32572,6 +32581,15 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33071,6 +33089,15 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
+        }>
         notReached: Array<{
           name: string
           isYou: boolean
@@ -33568,6 +33595,15 @@ export interface ApiRoutes {
           since: string
         }>
         mailSender: "not_proven" | "failed" | null
+        twoWays: Array<{
+          path: Array<string>
+          kind: "day" | "number"
+          written: string
+          took: string
+          other: string
+          tells: "text" | "area" | "language" | "nothing"
+          by: string | null
+        }>
         notReached: Array<{
           name: string
           isYou: boolean

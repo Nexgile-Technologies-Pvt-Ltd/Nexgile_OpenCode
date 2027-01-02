@@ -6,6 +6,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, withAtLeast, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { connectionsIn, EMBEDDING_ROLE, FACTS_ID, type FactsOfArea, factsOf, isSameReserve, type ModelChoice, modelChoice, type ModelFacts, modelFacts, type ModelSettings, MOST_FACTS, partOfRole, SAME_RESERVE, withFacts } from '@nexgile/agent-runtime/models'
+import { NOT_SAID_HOW, type WrittenInArea } from '@nexgile/agent-runtime/gateway'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { TELLS_USE, type TellsUse } from '@nexgile/agent-spec/studio-link'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -46,9 +47,9 @@ const JUDGE = 'judge'
 /** The same one each time, so that nobody takes it for a new value. */
 const NO_FACTS: FactsOfArea = {}
 const NO_MODELS: Readonly<Record<string, ModelChoice>> = {}
-type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'translations' | 'usage' | 'work' | 'workingTime'>
+type OfArea = Pick<AreaSettings, 'callMakers' | 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'fileDays' | 'fileSizes' | 'improvesIn' | 'observationDays' | 'pageOwners' | 'pageReading' | 'qualityRounds' | 'runQuestions' | 'tellsUse' | 'tellsSources' | 'tellsWhoChanged' | 'testsFromCases' | 'translations' | 'usage' | 'work' | 'workingTime' | 'writing'>
 const WITHOUT_AREA: OfArea = {
-  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, translations: USUAL_TRANSLATIONS, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID,
+  callMakers: [...CALL_MAKERS], checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, fileDays: false, fileSizes: USUAL_SIZES_IN_MB, improvesIn: false, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], pageReading: USUAL_PAGE_READING, qualityRounds: USUAL_QUALITY_ROUNDS, runQuestions: USUAL_RUN_QUESTIONS, tellsUse: 'no', tellsSources: false, tellsWhoChanged: false, testsFromCases: false, translations: USUAL_TRANSLATIONS, usage: USUAL_USAGE, work: {}, workingTime: NOTHING_SAID, writing: NOT_SAID_HOW,
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -423,6 +424,16 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       ofFile: ofFile('workingTime'),
       isInFile: isInFile('workingTime'),
       read: (_id, value) => readValue(AREA_VALUES.workingTime, value),
+      write: (value) => ({ ...withoutMissing(value) }),
+    }),
+    // it gives no right either: it says when a person is asked once more than the package wants
+    writing: oneKind<WrittenInArea>({
+      console: { how: 'free' },
+      second: 'never',
+      forRuns: 'at_once',
+      ofFile: ofFile('writing'),
+      isInFile: isInFile('writing'),
+      read: (_id, value) => readValue(AREA_VALUES.writing, value),
       write: (value) => ({ ...withoutMissing(value) }),
     }),
   } satisfies Record<SettingOfPages, SettingKind>

@@ -1194,6 +1194,7 @@ message Approval {
   repeated FarAbove far_above = 63;
   // One of: not_proven, failed.
   optional string mail_sender = 64;
+  repeated TwoWay two_ways = 65;
 
   message Limit {
     string name = 1;
@@ -1401,6 +1402,18 @@ message Approval {
     string highest = 3;
     optional string half = 4;
     string since = 5;
+  }
+
+  message TwoWay {
+    repeated string path = 1;
+    // One of: day, number.
+    string kind = 2;
+    string written = 3;
+    string took = 4;
+    string other = 5;
+    // One of: text, area, language, nothing.
+    string tells = 6;
+    optional string by = 7;
   }
 
   message Earlier {

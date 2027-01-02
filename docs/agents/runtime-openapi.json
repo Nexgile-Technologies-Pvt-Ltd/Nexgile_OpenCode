@@ -248739,6 +248739,60 @@
                         null
                       ]
                     },
+                    "twoWays": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "day",
+                              "number"
+                            ]
+                          },
+                          "written": {
+                            "type": "string"
+                          },
+                          "took": {
+                            "type": "string"
+                          },
+                          "other": {
+                            "type": "string"
+                          },
+                          "tells": {
+                            "type": "string",
+                            "enum": [
+                              "text",
+                              "area",
+                              "language",
+                              "nothing"
+                            ]
+                          },
+                          "by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "kind",
+                          "written",
+                          "took",
+                          "other",
+                          "tells",
+                          "by"
+                        ]
+                      }
+                    },
                     "notReached": {
                       "type": "array",
                       "items": {
@@ -249937,6 +249991,7 @@
                     "handedOverBy",
                     "farAbove",
                     "mailSender",
+                    "twoWays",
                     "notReached",
                     "askedAt",
                     "until",
@@ -252779,6 +252834,60 @@
                             null
                           ]
                         },
+                        "twoWays": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "day",
+                                  "number"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              },
+                              "took": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "string"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "text",
+                                  "area",
+                                  "language",
+                                  "nothing"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written",
+                              "took",
+                              "other",
+                              "tells",
+                              "by"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -253977,6 +254086,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "twoWays",
                         "notReached",
                         "askedAt",
                         "until",
@@ -255867,6 +255977,60 @@
                             null
                           ]
                         },
+                        "twoWays": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "day",
+                                  "number"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              },
+                              "took": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "string"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "text",
+                                  "area",
+                                  "language",
+                                  "nothing"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written",
+                              "took",
+                              "other",
+                              "tells",
+                              "by"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -257065,6 +257229,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "twoWays",
                         "notReached",
                         "askedAt",
                         "until",
@@ -258936,6 +259101,60 @@
                             null
                           ]
                         },
+                        "twoWays": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "day",
+                                  "number"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              },
+                              "took": {
+                                "type": "string"
+                              },
+                              "other": {
+                                "type": "string"
+                              },
+                              "tells": {
+                                "type": "string",
+                                "enum": [
+                                  "text",
+                                  "area",
+                                  "language",
+                                  "nothing"
+                                ]
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written",
+                              "took",
+                              "other",
+                              "tells",
+                              "by"
+                            ]
+                          }
+                        },
                         "notReached": {
                           "type": "array",
                           "items": {
@@ -260134,6 +260353,7 @@
                         "handedOverBy",
                         "farAbove",
                         "mailSender",
+                        "twoWays",
                         "notReached",
                         "askedAt",
                         "until",

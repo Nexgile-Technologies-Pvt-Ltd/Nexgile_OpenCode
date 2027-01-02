@@ -70,6 +70,7 @@ import { plainAmounts } from './amounts.ts'
 import { type AskedAcross, askAcross, askNumbers, notPlanned, operationOf, planOf, type PutTogether } from '../connectors/across/index.ts'
 import { askableFor, askedOperation, BAD_QUERY, entriesOf, recordedValues, type AskedQuery, type Asks, type Made } from './asked.ts'
 import { moneyIn } from './said-amounts.ts'
+import { type Taken, takenIn } from './taken.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, restsOnOf, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { asRunPerson, lacksOf, personNow, shownPerson, toldOf, withPersonIn } from './of-person.ts'
@@ -659,9 +660,12 @@ export class Gateway implements ActionGateway {
     const hasOpenDocuments = documents.reads.length > 0 && (request.agentId !== null || documents.reads.some(({ isDecided }) => !isDecided))
     // whoever was asked for that reason has the last word, also when somebody has said the amount meanwhile
     const isCalculated = documents.isCalculated && (request.approvalId !== undefined || (await this.hasUnsaidMoney(p, tool, input)))
+    // a day or a number that was chosen out of two, and whoever was asked about it has the last word as well
+    const chosen = p.undoes === null ? ((await this.parts.taken?.look(request.scope, request.observationIds, takenIn(tool.input, input.shown, who.timeZone), request.approvalId !== undefined)) ?? null) : null
+    const asksChosen = chosen !== null && (chosen.asks || request.approvalId !== undefined)
     // whoever takes something back decides about that themselves
     const asksFirst = p.undoes === null ? await this.systems.asksFirst(this.asking(p), tool, input.value) : []
-    let isHeld = isAsked || input.raisesApproval || asking.length > 0 || asksFirst.length > 0 || hasOpenDocuments || isCalculated
+    let isHeld = isAsked || input.raisesApproval || asking.length > 0 || asksFirst.length > 0 || hasOpenDocuments || isCalculated || asksChosen
     let takenBack: LedgerAttempt | null = null
     let doneBefore: LedgerAttempt | null = null
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
@@ -710,7 +714,7 @@ export class Gateway implements ActionGateway {
       // whoever says yes sees what would come of it, and whoever takes something back has seen what it did
       const shows = isHeld && p.undoes === null ? await this.shows(p, tool, input.value) : null
       if (shows && 'kind' in shows) return shows
-      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, asksFirst, hasOpenDocuments, isCalculated, takenBack, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, asksFirst, hasOpenDocuments, isCalculated, chosen, takenBack, shows: shows?.shown ?? null, timeZone: who.timeZone }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
       if (shows) p.agreed = shows.output
       const seen = await this.data(p, tool, input.value, documents) // 9
@@ -1166,7 +1170,7 @@ export class Gateway implements ActionGateway {
    * A person has to say yes. `isAsked`: because of the package, and not only of a check of the content, of the system (`asksFirst`), of the documents behind it, of an amount that a program has worked out, or because
    * somebody has taken the same back before.
    */
-  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, asksFirst, hasOpenDocuments, isCalculated, takenBack, shows, timeZone }: { isAsked: boolean; asksFirst: AskReason[]; hasOpenDocuments: boolean; isCalculated: boolean; takenBack: LedgerAttempt | null; shows: ShownBefore | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, asksFirst, hasOpenDocuments, isCalculated, chosen, takenBack, shows, timeZone }: { isAsked: boolean; asksFirst: AskReason[]; hasOpenDocuments: boolean; isCalculated: boolean; chosen: Taken | null; takenBack: LedgerAttempt | null; shows: ShownBefore | null; timeZone: string }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
     const { request } = p
     const money = claim.limits.find((limit) => limit.currency !== null)
     const amount = money ? { value: money.amount, currency: money.currency! } : null
@@ -1197,7 +1201,8 @@ export class Gateway implements ActionGateway {
     // whoever is outside, or asks for themselves, is asked for what the package says, and never for what a check of ours has found. A page that the agent has
     // read is no such finding for whoever asks for themselves: they read the words of their own request, and that these rest on a page nobody has approved
     const isAsAsked = isAsked && p.undoes === null && !input.raisesApproval && input.checks.length === 0 && !isCalculated && !takenBack
-    const isOwn = isAsAsked && !hasOpenDocuments
+    // and which of two days is meant, nobody knows better than whoever has written it. Somebody outside would not read both
+    const isOwn = isAsAsked && !hasOpenDocuments && !chosen?.asks
     // what nobody can ever bring back is no one person's to decide, whatever the package says
     const isForGood = asksFirst.includes('for_good')
     const alone = asks?.own?.only && !isForGood ? await this.alone(p, asks.by, isAsAsked) : null
@@ -1205,9 +1210,9 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds, ...shownPerson(tool, input.shown, p.worksFor ?? null),
       ...(request.agentId !== null && { agent: request.agentId }), ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }), ...(request.waitsUntil !== undefined && { waitsUntil: request.waitsUntil }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ judged }) => !judged) ? 'company-check' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : 'taken-back-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.checks.some(({ judged }) => !judged) ? 'company-check' : input.checks.length > 0 || input.raisesApproval ? 'content-check' : asksFirst.length > 0 ? 'system-check' : hasOpenDocuments ? 'documents-check' : isCalculated ? 'calculation-check' : chosen?.asks ? 'reading-check' : 'taken-back-check', ...(p.run.isMarked && p.undoes === null && { isMarked: true }), ...(asksFirst.length > 0 && { asksFirst }), ...(shows && { shows }), ...(hasOpenDocuments && { hasOpenDocuments }), ...(isCalculated && { isCalculated }), ...(chosen && chosen.all.length > 0 && { twoWays: chosen.all }), ...(input.inFiles.length > 0 && { inFiles: input.inFiles }), ...(input.checks.length > 0 && { checks: input.checks.map(({ check, reason, isAway, judged }) => ({ check, reason, ...(isAway && { isAway }), ...(judged && { judged }) })) }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
-      together: isAsked && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
+      together: isAsked && !input.raisesApproval && input.checks.length === 0 && asksFirst.length === 0 && !hasOpenDocuments && !isCalculated && !chosen?.all.length && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: (isForGood ? null : asks?.own?.reason) ?? null, twoPeople: asks?.people === 2,
       people: { role, ...(alone !== null && alone !== 'stand-in' && { ofRole: asks!.by }), standInRole: asks ? (alone === 'stand-in' ? null : (asks.stand_in ?? null)) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, ...answerUntil(this.parts.approvals, request.scope.areaId, now, { deadlineMs, endMs: asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs, ...(asks?.clock !== undefined && { clock: asks.clock }) }), ...(!asks && { ours: true }) },

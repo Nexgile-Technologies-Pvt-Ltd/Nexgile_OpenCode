@@ -27,6 +27,9 @@ const CARDS = { path: 'overview/runs', load: async () => (await withLateTexts(im
 /** Only as long as no release is active in the area. */
 const FIRST_STEPS = { path: 'overview/first-steps', load: async () => (await withLateTexts(import('./FirstSteps.tsx'), 'firstSteps')).FirstSteps }
 
+/** Only for whoever may change it: everybody else reads it where a request can be read in two ways. */
+const WRITING = { path: 'overview/writing', load: async () => (await withLateTexts(import('../writing/pages/HowWritten.tsx'), 'content.change', 'shell.nobodyElse', 'writing')).HowWritten }
+
 const NEW_PARTS = { path: 'overview/new-parts', load: async () => (await import('../new-parts/pages/PartsThatAreOn.tsx')).PartsThatAreOn }
 
 export function Overview({ area, me }: ConsolePageProps) {
@@ -55,6 +58,7 @@ export function Overview({ area, me }: ConsolePageProps) {
       {known.data?.features?.includes('organization_rules') && <OpenPage page={RULES} area={area.id} timeZone={known.data.timeZone} refresh={() => void known.refresh()} />}
       {known.data?.features?.includes('chat') && <OpenPage page={LOOK} area={area} me={me} />}
       {known.data && <ContentRules area={area} me={me} content={known.data.content} refresh={() => void known.refresh()} />}
+      {known.data?.features?.includes('settings') && area.roles.includes('administrator') && <OpenPage page={WRITING} area={area} me={me} />}
     </Page>
   )
 }

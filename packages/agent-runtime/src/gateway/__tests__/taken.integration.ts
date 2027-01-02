@@ -1,0 +1,203 @@
+/** A day or a number that an agent takes out of a text where it can be two (#2215): the letter says 03/04/2027, and the delivery is moved to 3 April or to 4 March. */
+import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { analystPackage, type AnalystOptions } from '../../calculations/__tests__/analyst.ts'
+import { CalculatingWorld, over } from '../../calculations/__tests__/world.ts'
+import type { JsonObject } from '../../contracts/index.ts'
+import type { ScriptedAnswer } from '../../testing/index.ts'
+
+setDefaultTimeout(60_000)
+
+let c: CalculatingWorld
+beforeAll(async () => void (c = await CalculatingWorld.open()), 30_000)
+afterAll(() => c?.w.drop())
+beforeEach(() => c.fresh())
+afterEach(() => expect(c.w.warnings).toEqual([]))
+
+const STANDS = `state: approved
+source: { kind: document, ref: made-up.pdf, place: page 1, quote: A delivery can be moved. }
+owner: role:finance-lead
+valid: { from: 2027-01-01, until: null }
+`
+const delivery = (approval: string, fields = ''): Array<[path: string, text: string]> => [
+  ['ontology/reads/get-order.yaml', `id: get-order
+title: Get an order
+object: invoice
+connection: ledgerly
+call: { method: GET, path: /orders }
+input: { type: object, properties: { invoiceId: { type: string } }, required: [invoiceId] }
+output: { type: object, properties: { note: { type: string } }, required: [note] }
+${STANDS}`],
+  ['ontology/actions/move-delivery.yaml', `id: move-delivery
+title: Move a delivery
+object: invoice
+connection: ledgerly
+call: { method: POST, path: /deliveries }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string }
+    day: { type: string, format: date }
+    weight: { type: string, format: decimal }
+${fields}  required: [invoiceId]
+output: { type: object, properties: { refundId: { type: string } }, required: [refundId] }
+effect: final
+undo: null
+key: ["\${run.caseId}", "\${input.invoiceId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-refund, expect: "\${output.status} == 'booked'" }
+limit: { count_of: actions, max: 5000, per: day, for: area }
+approval: ${approval}
+${STANDS}`],
+  ['policies/delivery.cedar', ['Agent::"analyst"', 'Workflow::"flow"'].flatMap((who) => ['get-order', 'move-delivery'].map((id) => `permit (\n  principal == ${who},\n  action == Action::"${id}",\n  resource\n);\n`)).join('\n')],
+]
+const NEVER = '{ when: never, reason: A delivery can be moved back. }'
+const ALWAYS = '{ when: always, by: role:finance-lead, stand_in: role:finance-head, deadline: 1d }'
+const mover = (approval = NEVER, more: AnalystOptions = {}, fields = '') => analystPackage({ calculate: null, mode: 'act', tools: ['read:get-order', 'action:move-delivery'], ...more, files: [...delivery(approval, fields), ...(more.files ?? [])] })
+
+const moves = (input: JsonObject): ScriptedAnswer => ({ calls: [{ name: 'move-delivery', input: { invoiceId: 'R-1', ...input } }] })
+const reads: ScriptedAnswer = { calls: [{ name: 'get-order', input: { invoiceId: 'R-1' } }] }
+
+/** Runs until it is over, or until a person is asked. What was asked, and null when nobody was. */
+async function acts(script: readonly ScriptedAnswer[], said = 'R-1', pkg = mover()) {
+  c.says([...script, over('moved')])
+  const runId = await c.start(pkg, { invoiceId: said })
+  let open: Array<{ id: string }> = []
+  await c.w.until(async () => {
+    open = await c.w.sql`select id from approvals where run_id = ${runId} and state = 'open'`
+    return open.length > 0 || (await c.w.engine.result(runId)) !== null
+  }, 'an approval or the end')
+  const id = open[0]?.id
+  const asked = id === undefined ? null : (await c.w.approvals.get('finance', id))!.request
+  return { runId, id, asked, decide: (answer: 'yes' | 'no', wanted: JsonObject | null = null) => c.w.approvals.decide({ areaId: 'finance', approvalId: id!, person: 'lea', answer, reason: answer === 'no' ? 'It is the other one.' : null, wanted }) }
+}
+const APRIL = { day: '2027-04-03' }
+const MARCH = { day: '2027-03-04' }
+
+test('where nothing says which day is meant, nobody is asked until the area wants it', async () => {
+  const text = 'Please deliver R-1 on 03/04/2027.'
+  expect((await acts([moves(APRIL)], text)).asked).toBeNull()
+  expect(c.moved).toEqual([{ invoiceId: 'R-1', ...APRIL }])
+
+  c.written = { days: 'ask' }
+  const { runId, asked, decide } = await acts([moves(APRIL)], text)
+  expect(asked).toMatchObject({ askedBy: 'reading-check', because: null, together: null, people: { role: 'role:finance-lead' } })
+  expect(asked!.twoWays).toEqual([{ path: '/day', kind: 'day', written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' }])
+  expect(c.moved).toHaveLength(1)
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done', output: { answer: 'moved' } })
+  expect(c.moved).toHaveLength(2)
+})
+
+test('a person who says that it is the other day keeps it from happening', async () => {
+  c.written = { days: 'ask' }
+  const { runId, decide } = await acts([moves(APRIL)], 'Please deliver R-1 on 03/04/2027.')
+  await decide('no')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(c.moved).toEqual([])
+  expect(c.heard().join()).toContain('It is the other one.')
+})
+
+test('where the text itself says that the other day is meant, a person is asked in every area', async () => {
+  const text = 'I ordered R-1 on 28/03/2027. Please deliver it on 03/04/2027.'
+  expect((await acts([moves(MARCH)], text)).asked).toMatchObject({ askedBy: 'reading-check', twoWays: [{ path: '/day', took: '2027-03-04', other: '2027-04-03', tells: 'text', by: '28/03/2027' }] })
+  expect(c.moved).toEqual([])
+  expect((await acts([moves(APRIL)], text)).asked).toBeNull()
+  expect(c.moved).toEqual([{ invoiceId: 'R-1', ...APRIL }])
+})
+
+test('the language of a letter says it too, and where the area says the other one a person is asked about both', async () => {
+  const text = 'Bonjour, merci de livrer la commande R-1 le 03/04/2027 à notre entrepôt.'
+  expect((await acts([moves(MARCH)], text)).asked).toMatchObject({ askedBy: 'reading-check', twoWays: [{ took: '2027-03-04', other: '2027-04-03', tells: 'language', by: 'fr' }] })
+  expect((await acts([moves(APRIL)], text)).asked).toBeNull()
+  c.written = { days: 'ask' }
+  expect((await acts([moves(APRIL)], text)).asked).toBeNull()
+  c.written = { days: 'month_first' }
+  expect((await acts([moves(APRIL)], text)).asked).toMatchObject({ twoWays: [{ took: '2027-04-03', tells: 'area' }] })
+  expect((await acts([moves(MARCH)], text)).asked).toMatchObject({ twoWays: [{ took: '2027-03-04', tells: 'language' }] })
+  expect(c.moved).toEqual([{ invoiceId: 'R-1', ...APRIL }, { invoiceId: 'R-1', ...APRIL }])
+})
+
+test('an area that says how its customers write is asked only when the agent took the other day', async () => {
+  const text = 'Please deliver R-1 on 03/04/2027.'
+  c.written = { days: 'month_first' }
+  expect((await acts([moves(MARCH)], text)).asked).toBeNull()
+  expect((await acts([moves(APRIL)], text)).asked).toMatchObject({ askedBy: 'reading-check', twoWays: [{ took: '2027-04-03', other: '2027-03-04', tells: 'area' }] })
+  expect(c.moved).toEqual([{ invoiceId: 'R-1', ...MARCH }])
+})
+
+test('the answer of a system and a file of the case say it as a letter does, and another place of the case can make it clear', async () => {
+  c.written = { days: 'ask', numbers: 'ask' }
+  c.note = 'To be delivered on 3/4/2027, 1.234 kg.'
+  const { asked } = await acts([reads, moves({ ...APRIL, weight: '1234' })])
+  expect(asked!.twoWays).toEqual([
+    { path: '/day', kind: 'day', written: '3/4/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' },
+    { path: '/weight', kind: 'number', written: '1.234', took: '1234', other: '1.234', tells: 'nothing' },
+  ])
+  // whoever started the run says the day in full
+  expect((await acts([reads, moves(APRIL)], 'Our customer wants R-1 on 3 April 2027')).asked).toBeNull()
+  c.note = 'To be delivered on 3/4/2027, 1.234,50 kg and 1.234 kg.'
+  expect((await acts([reads, moves({ weight: '1234' })])).asked).toBeNull()
+})
+
+test('a request that waits for a person anyway says it too, and is decided by itself', async () => {
+  const text = 'Please deliver R-1 on 03/04/2027.'
+  const { asked, runId, decide } = await acts([moves(APRIL)], text, mover(ALWAYS))
+  expect(asked).toMatchObject({ askedBy: 'action:move-delivery', together: null, twoWays: [{ tells: 'nothing' }] })
+  await decide('yes')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  const plain = await acts([moves(APRIL)], 'Please deliver R-1 on 3 April 2027.', mover(ALWAYS))
+  expect(plain.asked).not.toHaveProperty('twoWays')
+})
+
+test('whoever was asked decides, also when the area has changed its mind meanwhile', async () => {
+  c.written = { days: 'ask' }
+  const { runId, decide } = await acts([moves(APRIL)], 'Please deliver R-1 on 03/04/2027.')
+  c.written = {}
+  await decide('no')
+  expect(await c.w.over(runId)).toMatchObject({ result: 'done' })
+  expect(c.moved).toEqual([])
+
+  c.written = { days: 'ask' }
+  const second = await acts([moves(APRIL)], 'Please deliver R-1 on 03/04/2027.')
+  c.written = { days: 'day_first' }
+  await second.decide('yes')
+  expect(await c.w.over(second.runId)).toMatchObject({ result: 'done' })
+  expect(c.moved).toEqual([{ invoiceId: 'R-1', ...APRIL }])
+  expect((await c.w.approvals.get('finance', second.id!))!.state).toBe('used')
+})
+
+test('nobody is asked twice about the same day in a run: what a person said yes to, and what they wanted instead, is said', async () => {
+  c.written = { days: 'ask' }
+  const text = 'Please deliver R-1 and R-2 on 03/04/2027.'
+  const no = await acts([moves(APRIL), moves(MARCH)], text)
+  await no.decide('no', { invoiceId: 'R-1', ...MARCH })
+  expect(await c.w.over(no.runId)).toMatchObject({ result: 'done' })
+  expect(c.moved).toEqual([{ invoiceId: 'R-1', ...MARCH }])
+
+  const yes = await acts([moves(APRIL), moves({ invoiceId: 'R-2', ...APRIL })], text)
+  await yes.decide('yes')
+  expect(await c.w.over(yes.runId)).toMatchObject({ result: 'done' })
+  expect(c.moved.slice(1)).toEqual([{ invoiceId: 'R-1', ...APRIL }, { invoiceId: 'R-2', ...APRIL }])
+  // the other day is another question, and so is the same one in another run
+  const other = await acts([moves(APRIL), moves({ invoiceId: 'R-2', ...MARCH })], text)
+  await other.decide('yes')
+  await c.w.until(async () => (await c.w.sql`select id from approvals where run_id = ${other.runId} and state = 'open'`).length === 1, 'the second approval')
+})
+
+test('a step of the workflow that passes on what an agent has read out of the letter is looked at in the same way', async () => {
+  c.written = { days: 'ask' }
+  const pkg = mover(NEVER, { mode: 'read', tools: [], steps: (figures) => `${figures}\n- { id: move, title: Move, kind: action, action: move-delivery, with: { invoiceId: R-1, day: "\${steps.figures.output.answer}" } }`, answer: '{ type: string, format: date }' })
+  c.says([over('2027-04-03')])
+  const runId = await c.start(pkg, { invoiceId: 'Please deliver R-1 on 03/04/2027.' })
+  let open: Array<{ id: string }> = []
+  await c.w.until(async () => (open = await c.w.sql`select id from approvals where run_id = ${runId} and state = 'open'`).length === 1, 'the approval')
+  expect((await c.w.approvals.get('finance', open[0]!.id))!.request).toMatchObject({ askedBy: 'reading-check', twoWays: [{ path: '/day', written: '03/04/2027' }] })
+  expect(c.moved).toEqual([])
+})
+
+test('lists and fields in others are looked at too, and a moment by its day in the time zone of the workflow', async () => {
+  c.written = { days: 'ask' }
+  const fields = '    parts: { type: array, maxItems: 9, items: { type: object, properties: { on: { type: string, format: date-time }, count: { type: integer } } } }\n'
+  const { asked } = await acts([moves({ parts: [{ on: '2027-05-06T10:00:00Z' }, { on: '2027-04-02T22:30:00Z', count: 7 }] })], 'The second one on 03/04/2027.', mover(NEVER, {}, fields))
+  expect(asked!.twoWays!.map(({ path, took }) => [path, took])).toEqual([['/parts/1/on', '2027-04-03']])
+})

@@ -9,6 +9,7 @@ import { type Fact, factsIn, plainName, sameIn, unitOf } from './facts.ts'
 import { type Passage, passagesOf, type ReadText } from './passages.ts'
 import { isOfCalendar, isWeekday, saidInWords, weekdayAt } from './said-in-words.ts'
 import { sentencesOf } from './sentences.ts'
+import { meantIn } from './two-ways.ts'
 
 /** Something that was read: a document, the answer of a system, a field of the input. */
 export interface ReadSource {
@@ -131,15 +132,22 @@ export class ReadIndex {
     for (const [source, { title, parts, isData }] of sources.entries()) {
       const ofTitle = above(title)
       const ofPlaces = new Map<string, Fact[]>()
-      for (const passage of passagesOf(parts, isData)) {
-        const { place } = passage
+      const passages = passagesOf(parts, isData)
+      // "03/04/2027" is one day only in a letter with a 28/03/2027. The rows of a system can have a writer each
+      const meant = meantIn(isData ? [] : passages.map(({ text }) => text))
+      for (const passage of passages) {
+        const { place, text } = passage
         if (!ofPlaces.has(place)) ofPlaces.set(place, [...ofTitle, ...above(place)])
-        this.add({ ...passage, source, number: this.passages.length + 1 }, ofPlaces.get(place)!)
+        const own = factsIn(text, { hasNames: false }).map((fact) => {
+          const is = meant(text, fact)
+          return is === null ? fact : { ...fact, readings: [is] }
+        })
+        this.add({ ...passage, source, number: this.passages.length + 1 }, own, ofPlaces.get(place)!)
       }
     }
   }
 
-  private add(passage: NumberedPassage, above: readonly Fact[]): void {
+  private add(passage: NumberedPassage, facts: readonly Fact[], above: readonly Fact[]): void {
     this.passages.push(passage)
     const { number, text, sign, place } = passage
     // a passage can be a long table of numbers: it says each of them once
@@ -153,7 +161,7 @@ export class ReadIndex {
       if (all) all.push(one)
       else this.said.set(key, [one])
     }
-    const own = factsIn(text, { hasNames: false }).map((fact) => ({ ...fact, isBare: fact.kind === 'number' && fact.unit === null && (BARE.test(text.slice(Math.max(0, fact.start - 24), fact.start)) || COUNTED.test(text.slice(fact.end, fact.end + 10))) }))
+    const own = facts.map((fact) => ({ ...fact, isBare: fact.kind === 'number' && fact.unit === null && (BARE.test(text.slice(Math.max(0, fact.start - 24), fact.start)) || COUNTED.test(text.slice(fact.end, fact.end + 10))) }))
     for (const { kind, text: said, readings, unit, year, or, isBare, inland } of [...own, ...above.map((fact) => ({ ...fact, isBare: fact.kind === 'number' && fact.unit === null }))]) {
       // "+49 431 …" also says "0431 …", and two numbers with their country have to be the same
       for (const reading of inland ?? []) tell(`${readings[0] === reading ? 'inland' : 'code'}:${reading}`, null)
