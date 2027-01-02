@@ -76,6 +76,7 @@
     "./typed-number": "./src/lib/typed-number.ts",
     "./translated-page": "./src/lib/translated-page.ts",
     "./frame-focus": "./src/lib/frame-focus.ts",
+    "./field-history": "./src/lib/field-history.ts",
     "./focus-clear": "./src/lib/focus-clear.ts",
     "./answer-in-sight": "./src/lib/answer-in-sight.ts",
     "./refused-field": "./src/lib/refused-field.ts",

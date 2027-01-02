@@ -112,7 +112,7 @@ test('a field begins with what its package says, waits for a value where one is 
 test('a value that nobody can read is no value', () => {
   const written = (value: string, name = 'pieces') => read(own({ fields: { ...own().fields, [name]: { from: 'value', value, time: 'day' } } }), INPUT, null)
   // a thousand, or a little more than one?
-  expect([...written('1.234', 'weight').problems]).toEqual([['input.weight', 'inbox.field.unclear']])
+  expect([...written('1.234', 'weight').problems]).toEqual([['input.weight', 'unsure.number']])
   expect(written('1.234', 'weight').value!.input).toEqual({ order: { time: 'day_before' } })
   // the Runtime knows better than the page why this is wrong
   expect(written('three').value!.input).toMatchObject({ pieces: { value: 'three' } })

@@ -155,7 +155,7 @@ export function valueOf(draft: PolicyDraft, { isNew = false, taken = new Set<str
     const isNumber = when === 'moreThan' || when === 'lessThan'
     const limit = readTypedNumber(than)
     const plain = limit.is === 'number' ? limit.text : ''
-    if (isNumber && !NUMBER.test(plain)) problems[`${at}.than`] = limit.is === 'two_ways' ? 'inbox.field.unclear' : 'guard.form.than.number'
+    if (isNumber && !NUMBER.test(plain)) problems[`${at}.than`] = limit.is === 'two_ways' ? 'unsure.number' : 'guard.form.than.number'
     return {
       tool: tool.trim(), ...(when !== 'always' && value.trim() !== '' && { value: value.trim() }), ...(when !== 'always' && { [when]: isList(when) ? words : isNumber ? plain : than.trim() }), then, ...(reason.trim() !== '' && { reason: reason.trim() }),
     }
@@ -165,7 +165,7 @@ export function valueOf(draft: PolicyDraft, { isNew = false, taken = new Set<str
   const perMinute = countOf(draft.perMinute)
   if (draft.perMinute.trim() !== '' && perMinute === null) problems.perMinute = 'guard.form.perMinute.wrong'
   const usdPerDay = draft.usdPerDay.trim().replace(',', '.')
-  if (isUnclear(usdPerDay)) problems.usdPerDay = 'inbox.field.unclear'
+  if (isUnclear(usdPerDay)) problems.usdPerDay = 'unsure.number'
   else if (usdPerDay !== '' && !MONEY.test(usdPerDay)) problems.usdPerDay = 'guard.form.usdPerDay.wrong'
   const rules = {
     ...(data.length > 0 && { data }), ...(Object.keys(as).length > 0 && { hidden_as: as }), ...(own.length > 0 && { own }), ...(draft.topics.length > 0 && { topics: draft.topics.map(({ name, about: said, then }) => ({ name: name.trim(), about: said.trim(), then })) }),

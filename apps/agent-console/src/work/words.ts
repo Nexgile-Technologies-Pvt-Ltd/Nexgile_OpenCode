@@ -2,7 +2,7 @@
 import type { TextKey, Texts } from '../i18n/index.ts'
 
 const HERE: Partial<Record<TextKey, TextKey>> = {
-  'documents.unsure': 'work.documents.unsure',
+  'unsure.done': 'work.unsure.done',
   'memories.mine.notSetUp.more': 'work.memories.mine.notSetUp.more',
   'sending.problem.other': 'work.sending.problem.other',
   'sending.problem.runtimeFull': 'work.sending.problem.runtimeFull',

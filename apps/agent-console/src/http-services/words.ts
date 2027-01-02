@@ -17,7 +17,7 @@ export interface Words {
 export const labelIn = (t: Texts['t'], { label, said, values }: Words, name: string): string => said?.label ?? (label ? t(label, values) : visible(name))
 export function hintIn(t: Texts['t'], { hint, said }: Words): string | undefined {
   if (!said) return hint ? t(hint) : undefined
-  const all = [said.hint, said.example === null ? undefined : t('connect.app.example', { example: said.example })].filter((one) => one !== undefined)
+  const all = [said.hint, said.example === null ? undefined : t('connect.example', { example: said.example })].filter((one) => one !== undefined)
   return all.length === 0 ? undefined : all.join(' ')
 }
 export const NO_WORDS: Words = { label: null, hint: null }
@@ -215,8 +215,8 @@ export const KEY_THERE: Words = words('connect.way.app.keyThere', 'connect.way.a
 const CLIENT = /\.client_id$/
 const PLACES_OF_APP: Readonly<Record<string, Words>> = {
   app: words('connect.field.app'),
-  actions: words('connect.app.actions'),
-  starts: words('connect.app.starts'),
+  actions: words('connect.actions'),
+  starts: words('connect.starts'),
   only: words('connect.field.only'),
   'certificate.user': words('connect.field.user.account'),
   'service_account.acts_for': words('connect.field.acts_for', 'connect.field.acts_for.hint'),
@@ -228,7 +228,7 @@ const PLACES_OF_APP: Readonly<Record<string, Words>> = {
 export const OF_APP: FormWords = {
   ...OF_SERVICE,
   way: (way) => (Object.hasOwn(WAYS_OF_APP, way) ? WAYS_OF_APP[way as SignInWay] : NO_WORDS),
-  field: (place) => PLACES_OF_APP[place] ?? (CLIENT.test(place) ? words('connect.app.client') : fieldWords(place)),
+  field: (place) => PLACES_OF_APP[place] ?? (CLIENT.test(place) ? words('connect.clientId') : fieldWords(place)),
   // a program has no mailbox of its own, and who has one looks for the shared ones here and not among what few need
   stands: (place) => (/^(program|certificate|area|person)\.acts_for$/.test(place) ? 'first' : 'more'),
 }

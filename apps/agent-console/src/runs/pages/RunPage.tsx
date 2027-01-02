@@ -79,7 +79,7 @@ const COMPUTER = { path: 'runs/computer', load: async () => (await withLateTexts
 /** Only in a run with an agent that works at a shell. */
 const WORKBENCH = { path: 'runs/workbench', load: async () => (await withLateTexts(import('./WorkbenchView.tsx'), 'plans', 'runs.fact', 'workbenches')).WorkbenchView }
 const AGENTS = { path: 'runs/agents', load: async () => (await withLateTexts(import('./AgentsView.tsx'), 'runs.agents', 'runs.asker', 'runs.depth', 'runs.fact', 'runs.lists', 'runs.problem', 'runs.values', 'times')).AgentsView }
-const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'files', 'inbox.files', 'inside', 'outside', 'runs.asker', 'runs.code', 'runs.content', 'runs.depth', 'runs.event', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).EventsView }
+const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(import('./EventsView.tsx'), 'files', 'inbox.files', 'inside', 'outside.why', 'runs.asker', 'runs.code', 'runs.content', 'runs.depth', 'runs.event', 'runs.fact', 'runs.fit', 'runs.job', 'runs.leaves', 'runs.leftOut', 'runs.memory', 'runs.problem', 'runs.proposed', 'runs.protect', 'runs.scored', 'runs.sentences', 'runs.source', 'runs.story', 'runs.used', 'runs.value', 'runs.values', 'severity')).EventsView }
 /** Only for a run that has put something into a knowledge base. */
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only while a run waits for the pages of a long scan. */
@@ -188,7 +188,7 @@ export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & {
         <>
           <StopsLeftOver area={area.id} over={over} names={names} />
           {holding.length > 0 && (
-            <section aria-label={t('agents.stops.ofAgent')} className="mb-6">
+            <section aria-label={t('agents.stop.ofAgent')} className="mb-6">
               <StopsThatHold area={area} stops={holding} names={names} at={stops.at} refresh={changed} />
             </section>
           )}

@@ -180,7 +180,7 @@ function fieldsOf({ fields }: ScheduleDraft, input: ObjectData, ofPackage: OneSc
       continue
     }
     const written = inputOf({ ...input, properties: { [name]: schema }, required: [name] }, { [name]: draft })
-    for (const place of written.unclear) problems.set(place, 'inbox.field.unclear')
+    for (const place of written.unclear) problems.set(place, 'unsure.number')
     if (written.unclear.length > 0) continue
     const value = written.input[name]
     for (const place of missingIn(schema, value, name)) problems.set(place, 'starts.field.missing')

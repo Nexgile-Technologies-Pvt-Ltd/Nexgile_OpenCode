@@ -177,6 +177,10 @@ the next person at the same computer finds nothing of you. One thing stays: chat
 browser only, so a sign-out that deleted them would lose them for good. When this browser has such chats, the menu and the
 Account page also offer **Sign out and delete my chats here**. Use it on a computer that other people use too.
 
+What you typed into a field is not offered to the next person: the browser is told not to remember it, except where it should fill in your name,
+your address or a password. Your browser itself keeps which pages you opened, with the words of a search in their addresses, and what you
+downloaded. The app cannot take that away. A guest window of the browser forgets it when it is closed.
+
 ## What the browser keeps
 
 - The session is an `HttpOnly` cookie that no script can read.

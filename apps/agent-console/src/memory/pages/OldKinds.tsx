@@ -28,7 +28,7 @@ export function OldKinds({ area, onNews }: { area: AreaOfMe; /** Entries have a 
   const { voice } = useConsole()
   const known = useAnswer('memory.old_kinds', { params: { area: area.id } }, { every: (last) => (last?.job?.state === 'open' ? SOON_MS : 30_000) })
   // this part of the page goes away when somebody ends it, so what is said about it belongs here
-  const act = useActWith(known, { unsure: 'documents.unsure', refused: (error) => (error.code === 'conflict' ? <Notice kind="bad" title={t('oldKinds.faster')} /> : <ErrorWords error={error} />) })
+  const act = useActWith(known, { unsure: 'unsure.done', refused: (error) => (error.code === 'conflict' ? <Notice kind="bad" title={t('oldKinds.faster')} /> : <ErrorWords error={error} />) })
   const { data } = known
   const job = data?.job ?? null
   const mayGive = maySee({ needs: 'memory.give_old_kinds' }, area.roles)
@@ -111,7 +111,7 @@ function NotYet({ area, old, known, mayGive }: PartProps & { known: Shown<Old> }
         >
           <p className="text-label">{t('oldKinds.how')}</p>
           <p className="text-label">{t('oldKinds.rights')}</p>
-          {seen.why === null ? <Amount label={t('oldKinds.most')} hint={t('oldKinds.most.more', { usd: dollarsIn(language, seen.mostUsd ?? '0') })} value={usd} wrong={isWrong ? isUnclear(usd.trim()) ? t('inbox.field.unclear') : t('oldKinds.wrongUsd', { most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setUsd} /> : <Notice>{t(`oldKinds.only.${seen.why}`)}</Notice>}
+          {seen.why === null ? <Amount label={t('oldKinds.most')} hint={t('oldKinds.most.more', { usd: dollarsIn(language, seen.mostUsd ?? '0') })} value={usd} wrong={isWrong ? isUnclear(usd.trim()) ? t('unsure.number') : t('oldKinds.wrongUsd', { most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setUsd} /> : <Notice>{t(`oldKinds.only.${seen.why}`)}</Notice>}
         </ReasonDialog>
       )}
     </section>
@@ -185,7 +185,7 @@ function UnderWay({ area, old, job, act, mayGive }: PartProps & { job: Work; act
       )}
       {job.why && <p className="font-medium">{inWords(t, WHY, job.why)}</p>}
       {mayGive && isOfMoney && (
-        <Amount label={t('oldKinds.newMost')} hint={t('oldKinds.newMost.more', { usd: dollarsIn(language, job.usd) })} value={written} wrong={isWrong ? isUnclear(written.trim()) ? t('inbox.field.unclear') : t('oldKinds.wrongMore', { least: dollarsIn(language, job.mostUsd), most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setMore} />
+        <Amount label={t('oldKinds.newMost')} hint={t('oldKinds.newMost.more', { usd: dollarsIn(language, job.usd) })} value={written} wrong={isWrong ? isUnclear(written.trim()) ? t('unsure.number') : t('oldKinds.wrongMore', { least: dollarsIn(language, job.mostUsd), most: dollarsIn(language, String(MOST_USD)) }) : null} onWrite={setMore} />
       )}
       {mayGive && (
         <div className="flex flex-wrap gap-2">

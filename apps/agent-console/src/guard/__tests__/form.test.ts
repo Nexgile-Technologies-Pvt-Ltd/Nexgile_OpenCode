@@ -57,7 +57,7 @@ test('a limit in a rule is the number that was meant, and is never guessed', () 
   const limit = (than: string) => { const read = valueOf({ ...FIRST_DRAFT, tools: [{ ...NEW_TOOL, tool: 'pay', value: 'amount', than }] }); return 'value' in read ? (read.value.tools as object[])[0] : read.problems }
   for (const [typed, moreThan] of [['1000', '1000'], ['0,5', '0.5'], ['-2,50', '-2.50'], ['1.000,00', '1000.00']] as const) expect([typed, limit(typed)]).toEqual([typed, { tool: 'pay', value: 'amount', moreThan, then: 'ask' }])
   // it was "more than 1" once
-  for (const typed of ['1.000', '1,000']) expect(limit(typed)).toEqual({ 'tools.0.than': 'inbox.field.unclear' })
+  for (const typed of ['1.000', '1,000']) expect(limit(typed)).toEqual({ 'tools.0.than': 'unsure.number' })
   for (const typed of ['', 'much', '1.2.3']) expect(limit(typed)).toEqual({ 'tools.0.than': 'guard.form.than.number' })
 })
 test('a new one has a name that no other has, and a changed one none to give', () => {

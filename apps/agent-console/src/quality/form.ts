@@ -157,7 +157,7 @@ export function valueOf(draft: QualityDraft, scales: ReadonlyMap<string, ScaleOf
   const read = (field: DraftField, written: string, limits: Parameters<typeof numberIn>[1], wrong: TextKey): { number: number; text: string } => {
     const found = numberIn(written, limits)
     if (!('problem' in found)) return found
-    problems[field] = found.problem === 'missing' ? 'quality.form.missing' : found.problem === 'unclear' ? 'inbox.field.unclear' : wrong
+    problems[field] = found.problem === 'missing' ? 'quality.form.missing' : found.problem === 'unclear' ? 'unsure.number' : wrong
     return { number: 0, text: '' }
   }
   const sampleOf = (part: PartDraft, at: (field: keyof PartDraft) => DraftField): SampleValue => {

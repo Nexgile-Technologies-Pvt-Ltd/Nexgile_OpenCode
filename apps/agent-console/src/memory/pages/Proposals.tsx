@@ -76,7 +76,7 @@ export function ProposalList({ area, timeZone, proposals, as, isShort = false, a
 
 function NotAnswered({ why, at }: { why: ApiError | Lost; at: number | null }) {
   const { t } = useTexts()
-  if (why instanceof Lost) return <NoAnswer text="documents.unsure" at={at} lost={why} />
+  if (why instanceof Lost) return <NoAnswer text="unsure.done" at={at} lost={why} />
   const words = why.reason === null ? undefined : REFUSED[why.reason]
   return words ? <Notice kind="bad">{t(words)}</Notice> : <ErrorWords error={why} />
 }

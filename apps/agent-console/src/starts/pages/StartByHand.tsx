@@ -180,7 +180,7 @@ function InputForm({ area, chosen, onChoose, form: { package: name, workflow, id
     setThere(null)
     setUnseen(null)
     const without = missingIn(connections, chosen)
-    if (unclear.length + without.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])), false, new Map(without.map((one) => [one.name, t('starts.form.choice.missing')])))
+    if (unclear.length + without.length > 0) return show(new Map(unclear.map((place) => [place, t('unsure.number')])), false, new Map(without.map((one) => [one.name, t('starts.form.choice.missing')])))
     const choices = said(connections, chosen)
     const body = { input: given, ...(connections.length > 0 && { connections: choices }), ...(ofClass !== null && { class: ofClass }), package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...((needsPerson || isInTheirName) && { inMyName: true }) }
     void send(
