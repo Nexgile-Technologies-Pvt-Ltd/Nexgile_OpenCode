@@ -28646,6 +28646,8 @@
   "web.notifications.email.layout.reason_mandatory": "Diese E-Mail von {{orgName}} wird immer gesendet, weil dein Konto sie braucht.",
   "web.notifications.email.layout.reason_mandatory_personalSpace": "Diese E-Mail zu deinem persönlichen Bereich wird immer gesendet, weil dein Konto sie braucht.",
   "web.notifications.email.layout.reason_personalSpace": "Du bekommst diese E-Mail wegen deiner Benachrichtigungseinstellungen in deinem persönlichen Bereich.",
+  "web.notifications.email.layout.reply.nobody": "Eine Antwort auf diese E-Mail liest niemand, auch nicht die Personen, die darin stehen.",
+  "web.notifications.email.layout.reply.to": "Eine Antwort auf diese E-Mail geht an {{mailbox}} und nicht an die Personen, die darin stehen.",
   "web.notifications.email.layout.unsubscribe": "Von diesen E-Mails abmelden",
   "web.notifications.email.layout.unsubscribe_all": "Von allen E-Mails abmelden",
   "web.notifications.email.machine.away.action": "Maschinen öffnen",

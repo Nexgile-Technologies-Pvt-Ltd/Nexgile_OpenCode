@@ -29760,6 +29760,8 @@
   "web.notifications.email.layout.reason_mandatory": "Cet e-mail de {{orgName}} est toujours envoyé, car votre compte en a besoin.",
   "web.notifications.email.layout.reason_mandatory_personalSpace": "Cet e-mail concernant votre espace personnel est toujours envoyé, car votre compte en a besoin.",
   "web.notifications.email.layout.reason_personalSpace": "Vous recevez cet e-mail en raison de vos paramètres de notification dans votre espace personnel.",
+  "web.notifications.email.layout.reply.nobody": "Personne ne lit les réponses à cet e-mail, pas même les personnes qui y sont citées.",
+  "web.notifications.email.layout.reply.to": "Les réponses à cet e-mail arrivent à {{mailbox}}, et non aux personnes qui y sont citées.",
   "web.notifications.email.layout.unsubscribe": "Se désabonner de ces e-mails",
   "web.notifications.email.layout.unsubscribe_all": "Se désabonner de tous les e-mails",
   "web.notifications.email.machine.away.action": "Ouvrir les machines",

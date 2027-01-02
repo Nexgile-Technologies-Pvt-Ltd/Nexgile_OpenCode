@@ -25777,6 +25777,8 @@
   "web.notifications.email.layout.reason_mandatory": "Questa email da {{orgName}} viene sempre inviata, perché il tuo account ne ha bisogno.",
   "web.notifications.email.layout.reason_mandatory_personalSpace": "Questa email sul tuo spazio personale viene sempre inviata, perché il tuo account ne ha bisogno.",
   "web.notifications.email.layout.reason_personalSpace": "Ricevi questa email in base alle tue impostazioni di notifica nel tuo spazio personale.",
+  "web.notifications.email.layout.reply.nobody": "Nessuno legge le risposte a questa email, nemmeno le persone che vi sono nominate.",
+  "web.notifications.email.layout.reply.to": "Le risposte a questa email arrivano a {{mailbox}}, non alle persone che vi sono nominate.",
   "web.notifications.email.layout.unsubscribe": "Disiscriviti da queste email",
   "web.notifications.email.layout.unsubscribe_all": "Disiscriviti da tutte le email",
   "web.notifications.email.machine.away.action": "Apri le macchine",

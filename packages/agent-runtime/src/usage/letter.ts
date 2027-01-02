@@ -4,6 +4,7 @@
  */
 import { startOf } from '@nexgile/agent-spec/cut'
 import { areaInWords, firstWords } from '../for-tests/index.ts'
+import { lastWords } from '../people/mail/reply.ts'
 import type { UseSums } from '../store/index.ts'
 import type { CsvLanguage } from './csv.ts'
 import type { PlannedReport } from './planned.ts'
@@ -28,6 +29,8 @@ export interface LetterAbout {
   link: string
   /** Somebody has pressed "Send it to me now". */
   isTest: boolean
+  /** Who reads an answer to it. Null: nobody. */
+  replyTo: string | null
 }
 
 type By = PlannedReport['what']['by']
@@ -109,6 +112,7 @@ export function letterOf(about: LetterAbout): { subject: string; text: string } 
     words[file],
     `${words.page}\n${link}`,
     isTest ? words.test : `${words[each](at)} ${words.why}`,
+    lastWords(about.replyTo, language),
   ].join('\n\n')
   return { subject: startOf(firstWords(about.isForTests, `${name}: ${inWords}`), 250), text: `${text}
 ` }

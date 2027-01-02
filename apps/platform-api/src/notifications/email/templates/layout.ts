@@ -54,6 +54,8 @@ export interface RenderContext {
   mandatory?: boolean
   /** The organisation has fixed that it is sent (EVA-8). */
   fixed?: boolean
+  /** PLATFORM_EMAIL_REPLY_TO. Null: nobody reads what somebody answers by email, and the email says so. */
+  replyTo: string | null
   /** The notification settings page; null for an address that is not a person's account (an invitation). */
   preferencesPath: string | null
   /** WEB-15's unsubscribe page for this email's type (or a digest's types), with its token; null for mandatory types. */
@@ -95,6 +97,9 @@ const PREFERENCES: Msg = { key: 'web.notifications.email.layout.preferences' }
 const UNSUBSCRIBE: Msg = { key: 'web.notifications.email.layout.unsubscribe' }
 const UNSUBSCRIBE_ALL: Msg = { key: 'web.notifications.email.layout.unsubscribe_all' }
 const BRAND: Msg = { key: 'web.notifications.email.layout.brand' }
+/** Whoever reads that a colleague has asked them something presses Reply. The colleague never hears of it. */
+const replyOf = ({ replyTo }: Pick<RenderContext, 'replyTo'>): Msg =>
+  replyTo === null ? { key: 'web.notifications.email.layout.reply.nobody' } : { key: 'web.notifications.email.layout.reply.to', params: { mailbox: /<([^<>]+)>$/.exec(replyTo)?.[1] ?? replyTo } }
 
 /** The texts of emails and of messages on phones in a language, English where one is missing (`languages/texts.ts`). */
 export const emailTranslator = (language: AppLanguageCode = 'en'): TranslateFn => translatorFor(language)
@@ -121,7 +126,7 @@ export function inSpaceWording(ctx: RenderContext): RenderContext {
 }
 
 /** Values that are an address, and that somebody may want to copy out of the email. */
-const ADDRESSES: ReadonlySet<string> = new Set(['domain', 'host'])
+const ADDRESSES: ReadonlySet<string> = new Set(['domain', 'host', 'mailbox'])
 
 /**
  * The values of a sentence, as they are read: everybody can give an organisation or themselves a name and invite a stranger, and the
@@ -200,6 +205,7 @@ ${body.paragraphs.map((p) => html`<p style="${STYLE.p}">${htmlOf(ctx, p)}</p>\n`
     action ? html`${safe(mailButton({ link: html`${action.href}`.value, words: htmlOf(ctx, action.label).value, ground: '#18181b', letters: '#ffffff', margin: '24px 0 0' }))}\n` : ''
   }</td></tr>
 <tr><td style="${STYLE.footer}">
+<p style="margin:0 0 6px;">${htmlOf(ctx, replyOf(ctx))}</p>
 <p style="margin:0 0 6px;">${htmlOf(ctx, body.reason)}</p>
 ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i) => (i === 0 ? [l] : [safe(' · '), l]))}</p>\n` : ''}</td></tr>
 </table>`.value))}
@@ -217,6 +223,7 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     ...(action ? ['', `${textOf(ctx, action.label)}: ${action.href}`] : []),
     '',
     '-- ',
+    textOf(ctx, replyOf(ctx)),
     textOf(ctx, body.reason),
     ...(preferences ? [`${textOf(ctx, PREFERENCES)}: ${preferences}`] : []),
     ...(unsubscribe ? [`${textOf(ctx, stop)}: ${unsubscribe}`] : []),

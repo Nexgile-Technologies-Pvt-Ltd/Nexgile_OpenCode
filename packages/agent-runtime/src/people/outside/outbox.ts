@@ -11,6 +11,7 @@ import { stopIn } from '../../stops/stored-stops.ts'
 import { type PeopleDeps, scopeOf } from '../deps.ts'
 import { MailRefused } from '../mail/mailer.ts'
 import { codeOf, failureOf, FIRST_WAIT_MS, LEASE_MS, MOST_TRIES, type OutboxOptions, type SendResult, TELL_AT, tellOperators } from '../mail/outbox.ts'
+import { replyToOf } from '../mail/reply.ts'
 import { addressesOf, allowsInMail, outsideOf, personAt, type Waiting } from './invite.ts'
 import { endUnlessAllowed, failOutside, hold, waitingFor } from './steps.ts'
 import { outsideMail, type OutsideMail } from './words.ts'
@@ -53,9 +54,9 @@ export async function sendNextOutside(deps: PeopleDeps, areaId: string, { mailer
     if (held === null) return null
     const { row, one } = held
     const area = (await getArea(tx))!
-    const { name, timeZone } = area
+    const [{ name, timeZone }, replyTo] = [area, replyToOf(area)]
     const words = (await allowsInMail(deps, tx, row.caseId, asked.kinds)) ? { subject: person.subject, text: person.text, ...(person.facts && { facts: person.facts }), ...(person.button !== undefined && { button: person.button }), ...(person.no !== undefined && { no: person.no }), ...(person.foreign && { foreign: person.foreign }) } : null
-    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone, ...(isForTests(area) && { isForTests: true }) }, from: asked.from }
+    const written: OutsideMail = { kind: mail.kind, language: person.language, name: known.name, words, until: one.endsAt, area: { name, timeZone, ...(isForTests(area) && { isForTests: true }), ...(replyTo !== null && { replyTo }) }, from: asked.from }
     const used = outside.isOn(areaId) ? ((await outside.designs?.in(tx, asked.design ?? null)) ?? null) : null
     // when a program has ended while it sent this one, nobody knows whether it went out
     const drop = async () => (mail.begun ? await note(tx, row, 'unsure', written, used) : void (await endOutsideMail(tx, mail.id, 'not_needed', now)))

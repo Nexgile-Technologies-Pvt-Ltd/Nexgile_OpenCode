@@ -25,7 +25,7 @@ const outside = (isTest?: boolean, more: Partial<OutsideMail> = {}) =>
 const report = (isTest?: boolean, language: 'en' | 'de' = 'en') =>
   letterOf({
     language, area: 'Finance', ...(isTest !== undefined && { isForTests: isTest }), title: null, what: { by: 'package' }, each: 'monday', at: '07:00', days: { from: '2026-12-21', to: '2026-12-27' }, beside: null,
-    total: { runs: 3, people: null, costUsd: '1.2', ofRuns: null, before: null } as unknown as Parameters<typeof letterOf>[0]['total'], file: 'csv', link: LINK, isTest: false,
+    total: { runs: 3, people: null, costUsd: '1.2', ofRuns: null, before: null } as unknown as Parameters<typeof letterOf>[0]['total'], file: 'csv', link: LINK, isTest: false, replyTo: null,
   })
 
 describe('what leaves an area for tests says so', () => {
@@ -72,7 +72,7 @@ describe('what leaves an area for tests says so', () => {
 
   test('the emails with a code', () => {
     for (const isForTests of [true, false]) {
-      const mails = MAIL_LANGUAGES.flatMap((language) => [codeMail({ language, code: '123456', minutes: 10, area: { name: 'Finance', isForTests } }), codeForVisitor({ language, code: '123456', minutes: 10, name: 'Help', id: 'm1', isForTests }, null)])
+      const mails = MAIL_LANGUAGES.flatMap((language) => [codeMail({ language, code: '123456', minutes: 10, area: { name: 'Finance', isForTests } }), codeForVisitor({ language, code: '123456', minutes: 10, name: 'Help', id: 'm1', isForTests, replyTo: null }, null)])
       for (const { subject, text } of mails) expect([subject.startsWith('Test: '), /^(This is a test|Das ist ein Test)\./.test(text)]).toEqual([isForTests, isForTests])
     }
   })

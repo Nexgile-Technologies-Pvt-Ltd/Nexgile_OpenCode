@@ -111,11 +111,14 @@ function answersOf(answers: NonNullable<Line['answers']>): string[] {
   return ['', ...lines, ...(answers.length > MOST_LINES ? ['', 'And more.'] : []), '']
 }
 
-const BY_PROGRAM = 'This email was sent by a program. Answers to it are not read.'
+/** Some people answer with "Approved", and wait. */
+const byProgram = (to: string | null = null): string => `This email was sent by a program. ${to === null ? 'Nobody reads a reply to it' : `A reply to it goes to ${to}, and decides nothing`}: what you decide, you decide on the page.`
 
 export interface InMail {
   /** `isForTests`: the area is there for tests, and the email says so first. */
   area: { name: string; timeZone: string; isForTests?: boolean }
+  /** Who reads an answer by email. Nobody without it. */
+  replyTo?: string | null
   lines: ReadonlyArray<Line>
   hasMore: boolean
   inbox: string
@@ -123,7 +126,7 @@ export interface InMail {
 
 export function mailText(input: InMail): { subject: string; text: string } {
   const { subject, first, shown } = partsOf(input)
-  return { subject, text: `${[...first, ...shown].join('\n\n')}\n\nEverything that waits for you: ${input.inbox}\n\n${BY_PROGRAM}\n` }
+  return { subject, text: `${[...first, ...shown].join('\n\n')}\n\nEverything that waits for you: ${input.inbox}\n\n${byProgram(input.replyTo)}\n` }
 }
 
 /** The same words for a design of the organisation (STP-3). It has one button: to the one thing that waits, or to all of them, and then each has its own address below its words. */
@@ -133,7 +136,7 @@ export function wordsOfMail(input: InMail): DesignedWords {
   const link = only?.link ?? input.inbox
   return {
     language: 'en', title: subject, paragraphs: [...first, ...(only ? said[0]!.split(/\n{2,}/).filter((part) => part.trim() !== '') : shown)], facts: [], button: { words: only ? 'Open it' : 'Open my inbox', link }, no: null,
-    who: [`From ${name}`, BY_PROGRAM], address: { words: 'The button does not work? Open this address:', link },
+    who: [`From ${name}`, byProgram(input.replyTo)], address: { words: 'The button does not work? Open this address:', link },
   }
 }
 

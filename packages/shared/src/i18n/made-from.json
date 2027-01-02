@@ -27523,6 +27523,8 @@
   "web.notifications.email.layout.reason_mandatory": "2fb8833a",
   "web.notifications.email.layout.reason_mandatory_personalSpace": "664d1a27",
   "web.notifications.email.layout.reason_personalSpace": "a137d5fd",
+  "web.notifications.email.layout.reply.nobody": "bc9be1b4",
+  "web.notifications.email.layout.reply.to": "26c87605",
   "web.notifications.email.layout.unsubscribe": "f261653d",
   "web.notifications.email.layout.unsubscribe_all": "6dc60903",
   "web.notifications.email.machine.away.action": "cc002c5d",

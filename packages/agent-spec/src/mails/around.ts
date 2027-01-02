@@ -12,6 +12,13 @@ export interface Around {
   link: string
   only(until: string): string
   program: string
+  /**
+   * What becomes of an answer by email. People do answer one, with "Yes, that is fine", and then wait. `to`: who reads it, as the settings of the Runtime name
+   * them. Null: nobody. `asks`: this email wants an answer, which counts only on the page.
+   */
+  reply(to: string | null, asks: boolean): string
+  /** In place of a name beside our own address, while somebody writes an answer that nobody will read. */
+  nobody: string
 }
 
 export const AROUND: Record<MailLanguage, Around> = {
@@ -20,14 +27,22 @@ export const AROUND: Record<MailLanguage, Around> = {
     open: 'Open and answer',
     link: 'Open this page and answer:',
     only: (until) => `Only you can open this page, until ${until}. You get a code by email first. Do not pass this email on.`,
-    program: 'This email was sent by a program. Answers to it are not read.',
+    program: 'This email was sent by a program.',
+    reply: (to, asks) =>
+      asks ? `Please answer on the page. ${to === null ? 'Nobody reads a reply to this email.' : `A reply to this email goes to ${to}, and does not count as your answer.`}`
+      : to === null ? 'Nobody reads a reply to it.' : `A reply to it goes to ${to}.`,
+    nobody: 'Nobody reads replies',
   },
   de: {
     greeting: (name) => (name === null ? 'Guten Tag,' : `Guten Tag ${name},`),
     open: 'Öffnen und antworten',
     link: 'Öffnen Sie diese Seite, und antworten Sie dort:',
     only: (until) => `Nur Sie können diese Seite öffnen, bis ${until}. Vorher bekommen Sie einen Code per E-Mail. Geben Sie diese E-Mail nicht weiter.`,
-    program: 'Ein Programm hat diese E-Mail verschickt. Antworten darauf liest niemand.',
+    program: 'Ein Programm hat diese E-Mail verschickt.',
+    reply: (to, asks) =>
+      asks ? `Bitte antworten Sie auf der Seite. ${to === null ? 'Eine Antwort auf diese E-Mail liest niemand.' : `Eine Antwort auf diese E-Mail geht an ${to} und zählt nicht als Ihre Antwort.`}`
+      : to === null ? 'Eine Antwort darauf liest niemand.' : `Eine Antwort darauf geht an ${to}.`,
+    nobody: 'Antworten liest niemand',
   },
 }
 

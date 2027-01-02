@@ -2,13 +2,13 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, NUMBER_WATCH_IS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
+import { AGENT_WORK_ENDS, AI_CONNECTION_STOP_REASONS, APP_LANGUAGE_CODES, BROWSER_SIGN_IN_STOPS, COMPANY_MAP_BECAME, COMPANY_NOTE_CHOICES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, NUMBER_WATCH_IS, PAGE_ALERT_KINDS, PLUGIN_TROUBLES, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SPECS_ROLES, SPECS_SHARE_ROLES, TASK_CHECK_PROBLEMS, TASK_FULL_BY, WORKSPACE_FAILURE_REASONS } from '@nexgile/platform-client'
 import type { TranslateFn } from '@nexgile/shared/i18n/html'
 import { ENDING_KINDS, NOTIFICATION_TYPES, notificationTypeSpec, type NotificationType } from '../../catalogue.ts'
 import { mimeText } from '../providers/log.ts'
 import { headerValue, html, link, safe, subjectLine, TemplateLinkError } from '../templates/html.ts'
 import { EMAIL_TEMPLATES, renderDigest, renderEmail, threadPath, type DigestItem } from '../templates/index.ts'
-import { emailTranslator, type RenderContext, type RenderedEmail } from '../templates/layout.ts'
+import { emailTranslator, inLanguage, type RenderContext, type RenderedEmail } from '../templates/layout.ts'
 import { SAMPLE_ORG, SAMPLE_PAYLOADS, SAMPLE_PUBLIC_URL } from '../templates/samples.ts'
 
 const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -27,7 +27,7 @@ function ctxRecording(o: Partial<RenderContext> = {}): { ctx: RenderContext; key
   }
   return {
     keys,
-    ctx: { t, publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, personal: false, detail: 'full', preferencesPath: '/account/notifications', unsubscribeUrl: null, unsubscribeAllUrl: null, ...o },
+    ctx: { t, publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, personal: false, detail: 'full', replyTo: null, preferencesPath: '/account/notifications', unsubscribeUrl: null, unsubscribeAllUrl: null, ...o },
   }
 }
 
@@ -43,6 +43,8 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   const one = <T extends NotificationType>(type: T, data: unknown, c: RenderContext) => out.push({ type, email: renderEmail(type, data, c) })
   const digest = (items: DigestItem[], c: RenderContext) => out.push({ type: 'digest', email: renderDigest(items, c) })
   for (const type of TYPES) one(type, SAMPLE_PAYLOADS[type], ctx)
+  // a company that reads what somebody answers by email
+  one('specs.comment.replied', SAMPLE_PAYLOADS['specs.comment.replied'], { ...ctx, replyTo: 'support@nexgile.example' })
   // CTL-10: a company that runs the installation itself; nobody has a personal space there
   if (!ctx.personal) for (const type of ['org.suspended', 'privacy.breach_notice'] as const) one(type, SAMPLE_PAYLOADS[type], { ...ctx, isSingleOrg: true })
   // QAL-1: each role, and nobody's name
@@ -1007,6 +1009,29 @@ describe('links', () => {
   })
 })
 
+describe('an answer by email', () => {
+  const { ctx } = ctxRecording()
+  const last = (email: RenderedEmail) => email.text.split('-- \n')[1]!.split('\n')[0]
+  test('every email says that nobody reads it, or where it goes, and that it is not the colleague of whom the email speaks', () => {
+    const named = 'A reply to this email goes to support@nexgile.example, and not to the people it names.'
+    const silent = renderEveryBranch(ctx).filter(({ email }) => last(email) !== named)
+    expect(silent.length).toBeGreaterThan(TYPES.length)
+    for (const { type, email } of silent) expect([type, last(email)]).toEqual([type, 'Nobody reads a reply to this email, not even the people it names.'])
+    for (const replyTo of ['support@nexgile.example', 'Nexgile Support <support@nexgile.example>']) {
+      const email = renderEmail('specs.comment.replied', SAMPLE_PAYLOADS['specs.comment.replied'], { ...ctx, replyTo })
+      expect([last(email), email.html.includes(named)]).toEqual([named, true])
+    }
+  })
+
+  test('in each language, with the address in it', () => {
+    for (const language of APP_LANGUAGE_CODES) {
+      const [nobody, somebody] = [null, 'support@nexgile.example'].map((replyTo) => last(renderEmail('thread.finished', SAMPLE_PAYLOADS['thread.finished'], { ...ctx, ...inLanguage(language), replyTo })))
+      expect([language, somebody!.includes('support@nexgile.example'), nobody!.includes('{{'), somebody!.includes('{{')]).toEqual([language, true, false, false])
+      if (language !== 'en') expect([nobody, somebody]).not.toEqual([last(renderEmail('thread.finished', SAMPLE_PAYLOADS['thread.finished'], ctx)), 'A reply to this email goes to support@nexgile.example, and not to the people it names.'])
+    }
+  })
+})
+
 describe('organisation detail', () => {
   test('minimal leaves thread titles out of the subject and the body', () => {
     const { ctx } = ctxRecording({ detail: 'minimal' })
@@ -1040,7 +1065,7 @@ describe('organisation detail', () => {
     // each line is a paragraph, and nothing of it is markup
     expect(mail.html).toContain('it is &lt;i&gt;fixed&lt;/i&gt;.</p>')
     expect(mail.html).not.toMatch(/<i>|<b>/)
-    expect(mail.text).toContain(`Hello,\n\nit is <i>fixed</i>.\n\nThank you.\n\n-- \nYou get this one email because you wrote to ${SAMPLE_ORG.name} on 2 December 2026 and agreed that they may write back.`)
+    expect(mail.text).toContain(`Hello,\n\nit is <i>fixed</i>.\n\nThank you.\n\n-- \nNobody reads a reply to this email, not even the people it names.\nYou get this one email because you wrote to ${SAMPLE_ORG.name} on 2 December 2026 and agreed that they may write back.`)
     expect(mail.text).toContain(`Do not write to me again, and delete my address: ${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget`)
     expect(mail.html.match(/href="[^"]*"/g)).toEqual([`href="${SAMPLE_PUBLIC_URL}/unsubscribe#t=forget"`])
     // it comes from the organisation, as they know nobody of the name of this product; every other email keeps its sender

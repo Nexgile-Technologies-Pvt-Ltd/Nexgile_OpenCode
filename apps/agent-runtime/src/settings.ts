@@ -170,6 +170,8 @@ export interface AreaSettings {
   pageReading: PageReading
   /** Which model answers questions about runs, and what the answers of a day may cost. It counts where the feature `run_questions` is on. */
   runQuestions: RunQuestionsSetting
+  /** Who reads an answer to an email of this area: an address of its own, or the one of `mail`. Null: nobody, and every email says so. */
+  replyTo: string | null
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** The file says so of this area itself. In development each area takes drafts, and no page or email calls the made-up work there a test. */
@@ -235,11 +237,15 @@ export type ObjectSettings =
   | { kind: 'azure'; address: string; container: string; prefix?: string; access: AzureAccess; signInAddress: string; audience: string }
 
 /** Where the emails of the inbox go: to a mail server, or as files into a folder, for trying the Runtime out. */
-export type MailSettings =
+export type MailSettings = {
+  /** Who reads the answers to these emails, in each area that names nobody else. Null: nobody. */
+  replyTo: string | null
+} & (
   | { kind: 'smtp'; url: string; from: string; requireTls: boolean }
   /** A mailbox of Microsoft 365, which takes no password: the program signs in as an application of the company. `server`: with its port. */
   | { kind: 'microsoft365'; mailbox: string; from: string; server: string; access: AzureAccess; signInAddress: string; audience: string }
   | { kind: 'folder'; folder: string }
+)
 
 /** A system of the customer that the Runtime sends something to. The texts of `tls` are certificates and a key as PEM. */
 export interface TargetSettings {
@@ -394,6 +400,9 @@ const DEVELOPERS = { 'developer@localhost': 'Developer', 'colleague@localhost': 
 
 /** `agents@example.com`, or `Agents <agents@example.com>`. */
 const SENDER = /^(?:[^<>"\r\n]*[^<>"\s] <[^\s@<>"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*>|[^\s@<>"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*)$/i
+
+/** One address without a name: it stands in the words of an email too. */
+const REPLY_TO = /^[^\s@<>"(),;:]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*$/i
 
 const isMailServer = (text: string): boolean => {
   const url = URL.parse(text)
@@ -702,6 +711,7 @@ export function schemas({ folder, env }: SettingsSource) {
     .max(200)
     .nullish()
     .transform((v) => [...new Set(v ?? [])])
+  const replyTo = text(320).regex(REPLY_TO, 'is not one email address without a name, such as service@example.com')
   const known = WELL_KNOWN_SERVERS.map(({ id }) => id)
   const host = z
     .string()
@@ -776,6 +786,7 @@ export function schemas({ folder, env }: SettingsSource) {
       .nullish()
       // without days of its own, a summary goes with its messages
       .transform((v) => (v ? { ...v, summaryDays: v.summaryDays ?? v.messageDays } : { textsFor: [], releaseDays: CONVERSATION_DAYS, messageDays: null, summaryDays: null })),
+    replyTo: replyTo.nullish().transform((v) => v ?? null),
     forTests: z.boolean().default(false),
     connectionsLeftOut: z.array(z.string().regex(CONNECTION_NAME, 'is not the name of a connection')).max(200).nullish().transform((v) => v ?? []),
     features: z
@@ -879,13 +890,15 @@ export function schemas({ folder, env }: SettingsSource) {
           })
           .optional(),
         folder: text(1000).transform(at).optional(),
+        replyTo: replyTo.nullish(),
       })
       .nullish()
       .transform((v): MailSettings | null => {
         if (!v) return null
-        if (v.smtp) return { kind: 'smtp', ...v.smtp }
+        const replyTo = v.replyTo ?? null
+        if (v.smtp) return { kind: 'smtp', ...v.smtp, replyTo }
         const { microsoft365: m } = v
-        return m ? { kind: 'microsoft365', ...m, from: m.from ?? m.mailbox, server: /:\d+$/.test(m.server) ? m.server : `${m.server}:587` } : { kind: 'folder', folder: v.folder! }
+        return m ? { kind: 'microsoft365', ...m, from: m.from ?? m.mailbox, server: /:\d+$/.test(m.server) ? m.server : `${m.server}:587`, replyTo } : { kind: 'folder', folder: v.folder!, replyTo }
       }),
     studio: z
       .strictObject({
@@ -1322,7 +1335,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }
   if (problems.length > 0) throw new SettingsError(problems)
-  settings.areas = settings.areas.map((area) => ({ ...area, isSaidForTests: area.forTests, written: writtenOf(given, area.id) }))
+  settings.areas = settings.areas.map((area) => ({ ...area, isSaidForTests: area.forTests, replyTo: area.replyTo ?? settings.mail?.replyTo ?? null, written: writtenOf(given, area.id) }))
   return settings.development ? { ...settings, areas: settings.areas.map((area) => ({ ...area, forTests: true, connections: area.connections.map((one) => ({ ...one, forTests: true })) })) } : settings
 }
 

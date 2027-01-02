@@ -23623,6 +23623,8 @@
   "web.notifications.email.layout.reason_mandatory": "这封来自 {{orgName}} 的邮件始终会发送，因为你的账户需要它。",
   "web.notifications.email.layout.reason_mandatory_personalSpace": "这封关于你的个人空间的邮件始终会发送，因为你的账户需要它。",
   "web.notifications.email.layout.reason_personalSpace": "你收到此邮件是因为你在个人空间的通知设置。",
+  "web.notifications.email.layout.reply.nobody": "没有人会阅读对此邮件的回复，邮件中提到的人也不会收到。",
+  "web.notifications.email.layout.reply.to": "对此邮件的回复会发送到 {{mailbox}}，邮件中提到的人不会收到。",
   "web.notifications.email.layout.unsubscribe": "退订此类邮件",
   "web.notifications.email.layout.unsubscribe_all": "退订所有邮件",
   "web.notifications.email.machine.away.action": "打开机器",

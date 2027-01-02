@@ -22,6 +22,7 @@ import type { PostgresApprovals } from '../approvals.ts'
 import { type OutsideParts, type PeopleDeps, scopeOf } from '../deps.ts'
 import type { Mailer } from '../mail/mailer.ts'
 import { failureOf } from '../mail/outbox.ts'
+import { replyToOf } from '../mail/reply.ts'
 import type { PostgresQuestions } from '../questions.ts'
 import { contentRefused, MAY_NOT, refused, type Refused, sentenceProblem } from '../refusals.ts'
 import { askedIn } from '../signals.ts'
@@ -67,8 +68,8 @@ export interface PageDesign {
 export interface Door {
   standing: Standing
   language: MailLanguage
-  /** `isForTests`: the settings say that the area is there for tests, so nothing is asked in earnest. */
-  area: { name: string; timeZone: string; isForTests?: true }
+  /** `isForTests`: the settings say that the area is there for tests, so nothing is asked in earnest. `replyTo`: who reads an answer by email. Nobody without it. */
+  area: { name: string; timeZone: string; isForTests?: true; replyTo?: string }
   address: string | null
   until: Date | null
   /** Null: the page looks as it always did. */
@@ -395,10 +396,10 @@ export class OutsideDesk {
     }, 'outside.get')
     if (found === null) return null
     const { one, row, area } = found
-    const { name, timeZone } = area
+    const [{ name, timeZone }, replyTo] = [area, replyToOf(area)]
     const asked = await outsideOf(this.deps, areaId, row)
     const person = personAt(asked, one)
-    return { row, one, asked, person, known: (await addressesOf(this.deps, { areaId, caseId: row.caseId }, [person]))[0]!, area: { name, timeZone, ...(isForTests(area) && { isForTests: true as const }) } }
+    return { row, one, asked, person, known: (await addressesOf(this.deps, { areaId, caseId: row.caseId }, [person]))[0]!, area: { name, timeZone, ...(isForTests(area) && { isForTests: true as const }), ...(replyTo !== null && { replyTo }) } }
   }
 
   /** The design of the organisation in which this person got the email. */

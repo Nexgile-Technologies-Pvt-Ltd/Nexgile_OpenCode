@@ -126,7 +126,7 @@ https://agents.example.com/areas/finance/sources
 
 Everything that waits for you: https://agents.example.com/areas/finance/inbox
 
-This email was sent by a program. Answers to it are not read.
+This email was sent by a program. Nobody reads a reply to it: what you decide, you decide on the page.
 `)
     expect(await w.troubles()).toMatchObject([{ code: 'map.stopped', about: { kind: 'database', source: 'erp' }, message: expect.stringContaining('"object/invoice" of the package "refunds" (owner: finance-head)') }])
     expect(await w.events()).toEqual(['map.stopped {"kind":"database","source":"erp","entries":[{"entry":"object/invoice","package":"refunds"}]}'])

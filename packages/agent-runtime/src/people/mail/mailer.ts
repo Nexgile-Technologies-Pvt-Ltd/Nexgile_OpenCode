@@ -19,6 +19,8 @@ export interface Mail {
   files?: ReadonlyArray<{ name: string; type: string; bytes: Uint8Array }>
   /** What the HTML shows, inside the mail: `<img src="cid:…">`. A mail never loads anything from anywhere. */
   pictures?: ReadonlyArray<{ cid: string; name: string; type: string; /** In Base64. */ data: string }>
+  /** Where an answer goes (`reply.ts`). To the sender when nobody reads it, and then these words stand in place of a name, where whoever writes the answer sees them. */
+  reply: { to: string } | { nobody: string }
 }
 
 export interface Mailer {
@@ -112,8 +114,8 @@ class NoToken extends Error {}
 export function smtpMailer(options: SmtpOptions): Mailer {
   const { protocol } = new URL(options.url)
   if (protocol !== 'smtp:' && protocol !== 'smtps:') throw new TypeError('The address of the mail server begins with smtps:// or smtp://')
-  const domain = /@([a-z0-9.-]+)>?\s*$/i.exec(options.from)?.[1]
-  if (domain === undefined) throw new TypeError('The sender of the emails is an address, such as "Agents <agents@example.com>"')
+  const [sender, domain] = /([^\s<>"@]+@([a-z0-9.-]+))>?\s*$/i.exec(options.from)?.slice(1) ?? []
+  if (sender === undefined || domain === undefined) throw new TypeError('The sender of the emails is an address, such as "Agents <agents@example.com>"')
   const transport = nodemailer.createTransport({
     url: options.url,
     // the first one is for the connection, the first word and the beginning of the encryption together
@@ -153,6 +155,7 @@ export function smtpMailer(options: SmtpOptions): Mailer {
           signal: AbortSignal.any([closing.signal, AbortSignal.timeout(MOST_MS)]),
           from: options.from,
           to: mail.to,
+          replyTo: 'to' in mail.reply ? mail.reply.to : { name: mail.reply.nobody, address: sender },
           subject: mail.subject,
           text: mail.text,
           ...(mail.html !== undefined && { html: mail.html }),
@@ -202,7 +205,7 @@ export function fileMailer(folder: string): Mailer {
       await mkdir(folder, { recursive: true })
       for (const { name, bytes } of mail.files ?? []) await writeWhole(join(folder, `${mail.id}-${basename(name)}`), bytes)
       if (mail.pictures) await writeWhole(join(folder, `${mail.id}.html`), alone(mail))
-      await writeWhole(join(folder, `${mail.id}.txt`), `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`)
+      await writeWhole(join(folder, `${mail.id}.txt`), `To: ${mail.to}\nSubject: ${mail.subject}\nReply-To: ${'to' in mail.reply ? mail.reply.to : mail.reply.nobody}\n\n${mail.text}`)
     },
     async check() {
       await mkdir(folder, { recursive: true }).catch((error: NodeJS.ErrnoException) => {

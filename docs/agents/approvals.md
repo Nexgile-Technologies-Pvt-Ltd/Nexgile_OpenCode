@@ -168,6 +168,17 @@ A package can bring [words of its own](outside-answers.md#an-email-in-your-own-w
 - The emails about the business map say more: which column or sentence has changed, and which workflows use it. They never hold a value of a case ([map-watch.md](map-watch.md#who-is-told)).
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
 
+### When somebody answers an email
+
+An answer by email decides nothing, whatever it says and whoever it comes from: anybody can write one in the name of somebody else. Only a press on the page counts, because there the Runtime knows who presses, or a [person outside](outside-answers.md) has proved with a code that the mailbox is theirs.
+
+People answer all the same, with "Yes, that is fine", and then wait. So every email says what becomes of it: those to your people, those to customers and suppliers, those with a code, an [alert](alerts.md) and a [report](usage.md).
+
+- **Without a setting** the email says that nobody reads a reply. Where it asks for something, that stands right below the button. And while somebody writes a reply, "Nobody reads replies" stands in the address line, in place of a name. What they send goes to the address in `from`.
+- **With `replyTo`** ([settings](runtime.md#settings)) the reply goes to this address, and the email says that too, and that the reply does not count as the answer. Take a mailbox that somebody reads each day, such as the one of the team to which the area belongs: `areas.<id>.replyTo`. `mail.replyTo` is for all areas that name none.
+
+The Runtime reads no mailbox by itself, and never this one.
+
 ### When an email does not go out
 
 The log says `mail_server_does_not_take_emails` at the start of the program, with a `code`, and `people.mail_failed` for each try, with the same in `error`:

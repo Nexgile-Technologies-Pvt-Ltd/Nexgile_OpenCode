@@ -23621,6 +23621,8 @@
   "web.notifications.email.layout.reason_mandatory": "このメールはアカウントに必要なため、{{orgName}} から常に送信されます。",
   "web.notifications.email.layout.reason_mandatory_personalSpace": "このメールはアカウントに必要なため、個人スペースについて常に送信されます。",
   "web.notifications.email.layout.reason_personalSpace": "このメールは個人スペースの通知設定に基づいて送信されています。",
+  "web.notifications.email.layout.reply.nobody": "このメールに返信しても誰も読みません。メールに名前のある人にも届きません。",
+  "web.notifications.email.layout.reply.to": "このメールへの返信は {{mailbox}} に届きます。メールに名前のある人には届きません。",
   "web.notifications.email.layout.unsubscribe": "このメールの配信を停止",
   "web.notifications.email.layout.unsubscribe_all": "すべてのメールの配信を停止",
   "web.notifications.email.machine.away.action": "マシンを開く",

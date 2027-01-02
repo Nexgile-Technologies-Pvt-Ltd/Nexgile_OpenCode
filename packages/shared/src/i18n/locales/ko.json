@@ -23622,6 +23622,8 @@
   "web.notifications.email.layout.reason_mandatory": "계정에 필요하기 때문에 {{orgName}}의 이 이메일은 항상 발송됩니다.",
   "web.notifications.email.layout.reason_mandatory_personalSpace": "계정에 필요하기 때문에 개인 공간에 관한 이 이메일은 항상 발송됩니다.",
   "web.notifications.email.layout.reason_personalSpace": "개인 공간의 알림 설정에 따라 이 이메일을 받습니다.",
+  "web.notifications.email.layout.reply.nobody": "이 이메일에 답장해도 아무도 읽지 않습니다. 이메일에 언급된 사람에게도 전달되지 않습니다.",
+  "web.notifications.email.layout.reply.to": "이 이메일에 대한 답장은 {{mailbox}} 주소로 전달되며, 이메일에 언급된 사람에게는 전달되지 않습니다.",
   "web.notifications.email.layout.unsubscribe": "이 이메일 수신 거부",
   "web.notifications.email.layout.unsubscribe_all": "모든 이메일 수신 거부",
   "web.notifications.email.machine.away.action": "머신 열기",
