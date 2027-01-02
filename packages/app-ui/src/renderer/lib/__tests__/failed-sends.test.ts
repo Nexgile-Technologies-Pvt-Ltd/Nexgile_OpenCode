@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Message } from '../../../shared/types'
-import { SENDS_OVER_RELOAD_KEY, sendsOverReload, undelivered, type FailedSend } from '../failed-sends'
+import { ASK_AGAIN_WAITS_MS, isAllUnsent, SENDS_OVER_RELOAD_KEY, sendsOverReload, sendsToSettle, undelivered, type FailedSend } from '../failed-sends'
 
 const user = (id: string, content: string): Message => ({ id, role: 'user', content, timestamp: 1 })
 const answer = (id: string, content: string): Message => ({ id, role: 'assistant', content, timestamp: 1 })
@@ -102,5 +102,80 @@ describe('messages that were on their way when the page loads again', () => {
     expect(sends).toHaveLength(1)
     expect(sends[0]!.text).toBe('Look at this')
     expect(sends[0]!.attachments).toBeUndefined()
+  })
+})
+
+// Found on 2 Jan 2027 on a busy machine: the page had loaded again for a new right, its one question got no answer in time, and the words were nowhere.
+describe('until the server has told whether a message arrived', () => {
+  /** A clock that the test moves by hand, and a server that settles a chat with its answer number `settledWith`. */
+  const world = (settledWith: number) => {
+    const open = new Set(['c1', 'c2'])
+    const asked: string[] = []
+    const waiting = new Map<number, { at: number; fn: () => void }>()
+    let [now, ids] = [0, 0]
+    const sends = sendsToSettle({
+      isOpen: id => open.has(id),
+      ask: async (id) => {
+        asked.push(`${id} ${now}`)
+        if (asked.filter(line => line.startsWith(id)).length >= settledWith) open.delete(id)
+        else throw new Error('Request timeout: sessions:getMessages')
+      },
+      later: (fn, ms) => { waiting.set(++ids, { at: now + ms, fn }); return ids as unknown as ReturnType<typeof setTimeout> },
+      cancel: (id) => { waiting.delete(id as unknown as number) },
+    })
+    const pass = async (ms: number) => {
+      const end = now + ms
+      for (;;) {
+        const next = [...waiting].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0]
+        if (!next) break
+        waiting.delete(next[0])
+        now = next[1].at
+        next[1].fn()
+        await Bun.sleep(0)
+      }
+      now = end
+    }
+    return { sends, asked, open, waiting, pass }
+  }
+
+  test('it is asked again and again, later each time, and no more once it has', async () => {
+    const { sends, asked, waiting, pass } = world(4)
+    sends.settle('c1')
+    await pass(120_000)
+    expect(asked).toEqual(['c1 0', 'c1 2000', 'c1 7000', 'c1 22000'])
+    expect(waiting.size).toBe(0)
+    expect(ASK_AGAIN_WAITS_MS.at(-1)).toBe(30_000)
+  })
+
+  test('a reconnect asks at once instead of after the wait, each chat for itself', async () => {
+    const { sends, asked, pass } = world(3)
+    sends.settle('c1', 2_000)
+    await pass(2_500)
+    sends.settle('c1')
+    sends.settle('c2')
+    await pass(1_000)
+    expect(asked).toEqual(['c1 2000', 'c1 2500', 'c2 2500'])
+    await pass(60_000)
+    expect(asked).toEqual(['c1 2000', 'c1 2500', 'c2 2500', 'c1 4500', 'c2 4500', 'c2 9500'])
+  })
+
+  test('nothing is asked about a chat without such a message, nor after the end', async () => {
+    const { sends, asked, open, pass } = world(9)
+    open.delete('c2')
+    sends.settle('c2')
+    sends.settle('c1')
+    await pass(1_000)
+    sends.stop()
+    await pass(60_000)
+    expect(asked).toEqual(['c1 0'])
+  })
+
+  test('a chat that holds nothing but what never arrived is empty at the server too', () => {
+    const failed = [send('o1', 'The first words')]
+    const notice: Message = { id: 'e1', role: 'error', content: 'Failed to send message', timestamp: 2 }
+    expect(isAllUnsent([user('o1', 'The first words'), notice], failed)).toBe(true)
+    // its messages are not read yet: the answer says nothing
+    expect(isAllUnsent([user('s1', 'Earlier'), user('o1', 'The first words')], failed)).toBe(false)
+    expect(isAllUnsent([notice], [])).toBe(false)
   })
 })

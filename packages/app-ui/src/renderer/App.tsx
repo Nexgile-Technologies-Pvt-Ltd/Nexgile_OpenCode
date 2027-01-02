@@ -19,7 +19,7 @@ import { ReauthScreen } from '@/components/onboarding/ReauthScreen'
 import { ResetConfirmationDialog } from '@/components/ResetConfirmationDialog'
 import { SplashScreen } from '@/components/SplashScreen'
 import { TooltipProvider } from '@nexgile/ui'
-import { sendsOverReload, undelivered, type FailedSend } from '@/lib/failed-sends'
+import { isAllUnsent, sendsOverReload, sendsToSettle, undelivered, type FailedSend } from '@/lib/failed-sends'
 import { fileErrorText, isConnectionLoss, isNeverSent } from '@/lib/file-error'
 import { gotNoAnswer, keepReadUntilAnswered, type KeptReadOptions } from '@/lib/kept-read'
 import { FocusProvider } from '@/context/FocusContext'
@@ -458,6 +458,10 @@ export default function App() {
   const takeBackSendsRef = useRef<((sessionId: string, sends: FailedSend[]) => void) | null>(null)
   // Sends that were under way when the connection dropped, by chat: the next copy from the server tells which arrived
   const failedSendsRef = useRef<Map<string, FailedSend[]>>(new Map())
+  /** Set below (`refreshSessionFromServer`): takes the chat as the server has it */
+  const refreshRef = useRef<(sessionId: string) => Promise<unknown>>(async () => undefined)
+  const [unsettled] = useState(() => sendsToSettle({ isOpen: sessionId => failedSendsRef.current.has(sessionId), ask: sessionId => refreshRef.current(sessionId) }))
+  useEffect(() => () => unsettled.stop(), [unsettled])
   // Credential requests per session (queue to handle multiple concurrent requests)
   const [pendingCredentials, setPendingCredentials] = useState<Map<string, CredentialRequest[]>>(new Map())
   // Draft composer state per session (text + attachment refs), preserved across mode
@@ -607,7 +611,8 @@ export default function App() {
       if (!fresh) return 'failed'
 
       const prevSession = store.get(sessionAtomFamily(sessionId))
-      const preservedStaleMessages = !!prevSession && prevSession.messages.length > 0 && (!fresh.messages || fresh.messages.length === 0)
+      const failedSends = failedSendsRef.current.get(sessionId)
+      const preservedStaleMessages = !!prevSession && prevSession.messages.length > 0 && (!fresh.messages || fresh.messages.length === 0) && !isAllUnsent(prevSession.messages, failedSends ?? [])
       const nextSession = preservedStaleMessages
         ? { ...fresh, messages: prevSession.messages }
         : fresh
@@ -616,7 +621,6 @@ export default function App() {
       replaceLoadedSession(nextSession)
       syncSessionOptionsFromSession(nextSession)
       void reconcilePermissionModeState(sessionId)
-      const failedSends = failedSendsRef.current.get(sessionId)
       if (failedSends && !preservedStaleMessages) {
         failedSendsRef.current.delete(sessionId)
         const lost = undelivered(failedSends, prevSession?.messages ?? [], fresh.messages)
@@ -628,6 +632,7 @@ export default function App() {
       return 'failed'
     }
   }, [clearStreamingState, replaceLoadedSession, syncSessionOptionsFromSession, reconcilePermissionModeState, store])
+  refreshRef.current = refreshSessionFromServer
 
   /** What went wrong, or null. */
   const loadSessionsFromServer = useCallback(async (): Promise<unknown> => {
@@ -938,13 +943,13 @@ export default function App() {
         Object.keys(untold).forEach(sessionId => schedulePersistDraftRef.current?.(sessionId))
         window.dispatchEvent(new CustomEvent(DRAFTS_LOADED_EVENT))
       }
-      // Messages that were on their way when the page before went: the chat as the server has it tells whether they arrived. Without an answer now, the reconnect asks again
+      // Messages that were on their way when the page before went: the chat as the server has it tells whether they arrived
       const onTheirWay = sendsKept.take()
       for (const [sessionId, sends] of onTheirWay) failedSendsRef.current.set(sessionId, [...sends, ...(failedSendsRef.current.get(sessionId) ?? [])])
-      if (onTheirWay.length > 0) void sessionsListed.then(() => { for (const [sessionId] of onTheirWay) void refreshSessionFromServer(sessionId) })
+      if (onTheirWay.length > 0) void sessionsListed.then(() => { for (const [sessionId] of onTheirWay) unsettled.settle(sessionId) })
     })
     return () => stops.forEach(stop => stop())
-  }, [appState, loadSessionsFromServer, overReload, refreshLlmConnections, refreshSessionFromServer, sendsKept, windowWorkspaceId])
+  }, [appState, loadSessionsFromServer, overReload, refreshLlmConnections, sendsKept, unsettled, windowWorkspaceId])
 
   // Subscribe to LLM connections change events (live updates when models are fetched)
   useEffect(() => {
@@ -1363,8 +1368,9 @@ export default function App() {
   useEffect(() => {
     const cleanup = window.electronAPI.onReconnected(async (isStale: boolean) => {
       if (!isStale) {
-        // Server replayed buffered events — we're caught up, nothing to do
+        // Server replayed buffered events — we're caught up. Only a message that was under way may be nowhere: what arrived is in its chat by now
         console.info('[App] Reconnected with event replay — no refresh needed')
+        for (const sessionId of failedSendsRef.current.keys()) unsettled.settle(sessionId, 2_000)
         return
       }
 
@@ -1395,6 +1401,8 @@ export default function App() {
           }
         }
       }
+      // Those that did not answer yet, and the chats that are not on the screen
+      for (const sessionId of failedSendsRef.current.keys()) unsettled.settle(sessionId)
 
       // Final fallback: if the active session is still empty, force a reload
       // even when the session is already marked loaded.
@@ -1411,7 +1419,7 @@ export default function App() {
     })
 
     return cleanup
-  }, [store, sessionSelection.selected, refreshSessionFromServer, refreshSessionListMetadataFromServer])
+  }, [store, sessionSelection.selected, refreshSessionFromServer, refreshSessionListMetadataFromServer, unsettled])
 
   // Listen for menu bar events
   useEffect(() => {
