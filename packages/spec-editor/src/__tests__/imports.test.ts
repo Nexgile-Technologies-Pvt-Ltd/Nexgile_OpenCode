@@ -85,7 +85,7 @@ describe('the package imports nothing from react, fs, path or child_process', ()
     const importers = files.filter((file) => importedModules(readFileSync(file, 'utf8')).some(crdt)).map((file) => relative(SRC, file))
     expect(importers.sort()).toEqual([join('collab', 'adapter.ts'), join('collab', 'provider.ts'), join('collab', 'typed-text.ts')])
     expect(importedModules(readFileSync(join(SRC, 'collab', 'adapter.ts'), 'utf8')).filter(crdt).sort()).toEqual(['@tiptap/y-tiptap', 'yjs'])
-    expect(importedModules(readFileSync(join(SRC, 'collab', 'provider.ts'), 'utf8')).filter(crdt).sort()).toEqual(['lib0/decoding', 'lib0/encoding', 'y-indexeddb', 'y-protocols/awareness', 'yjs'])
+    expect(importedModules(readFileSync(join(SRC, 'collab', 'provider.ts'), 'utf8')).filter(crdt).sort()).toEqual(['lib0/decoding', 'lib0/encoding', 'lib0/indexeddb', 'y-indexeddb', 'y-protocols/awareness', 'yjs'])
     expect(importedModules(readFileSync(join(SRC, 'collab', 'typed-text.ts'), 'utf8')).filter(crdt)).toEqual(['yjs'])
     // nobody but the provider hands it a document
     expect(files.filter((file) => importedModules(readFileSync(file, 'utf8')).some((module) => /(?:^|\/)typed-text\.ts$/.test(module))).map((file) => relative(SRC, file))).toEqual([join('collab', 'provider.ts')])
