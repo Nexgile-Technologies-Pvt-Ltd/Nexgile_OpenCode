@@ -132,17 +132,20 @@ export function hasPendingDeletion(doc: ProseMirrorNode, from: number, to: numbe
   return Boolean(type) && doc.rangeHasMark(from, to, type!)
 }
 
-/** The words that the pending suggestions propose in place of the range: what they insert in the same block. */
+/** The words that the pending suggestions propose in place of the range: what each of them inserts in the same block. Two people can choose two. */
 function proposedFor(doc: ProseMirrorNode, from: number, to: number): string {
-  const taken = new Set<unknown>()
+  const taken = new Map<unknown, string>()
   doc.nodesBetween(from, to, (node) => {
-    for (const mark of node.marks) if (mark.type.name === N.suggestionDelete) taken.add(mark.attrs.suggestionId)
+    for (const mark of node.marks) if (mark.type.name === N.suggestionDelete) taken.set(mark.attrs.suggestionId, '')
   })
-  let words = ''
   doc.resolve(from).parent.descendants((node) => {
-    if (node.isText && node.marks.some((mark) => mark.type.name === N.suggestionInsert && taken.has(mark.attrs.suggestionId))) words += node.text
+    if (!node.isText) return
+    for (const mark of node.marks) {
+      const words = mark.type.name === N.suggestionInsert ? taken.get(mark.attrs.suggestionId) : undefined
+      if (words !== undefined) taken.set(mark.attrs.suggestionId, words + node.text)
+    }
   })
-  return words
+  return [...new Set(taken.values())].filter(Boolean).join(' / ')
 }
 
 /** The text of a block as it stands, without what is only suggested; `prose`: also without what stands in backticks. */
