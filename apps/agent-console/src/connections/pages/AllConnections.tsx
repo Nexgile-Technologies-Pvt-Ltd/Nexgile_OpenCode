@@ -18,7 +18,7 @@ import { useHeard } from '../../ui/Voice.tsx'
 import { addPath, cameFrom, connectionsPath, onePath } from '../address.ts'
 import type { Listed } from '../kinds.ts'
 import { KeepsTyped, type TypedNow } from '../typed.ts'
-import { BackToAll } from './AddConnection.tsx'
+import { BackToAll } from './BackToAll.tsx'
 import { ConnectionList, useLines } from './ConnectionList.tsx'
 import { InPanel } from './Frame.tsx'
 

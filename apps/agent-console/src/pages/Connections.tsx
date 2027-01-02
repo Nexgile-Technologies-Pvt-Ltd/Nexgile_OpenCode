@@ -24,7 +24,7 @@ import { Tabs } from '../ui/Tabs.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
 /** Loaded when somebody opens them: each of these pages is large, and nobody waits for the code of the others. */
-const ALL = { path: 'connections/all', load: async () => (await withLateTexts(import('../connections/pages/AllConnections.tsx'), 'a2a', 'agents.stop', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connect.kind', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'runs.list', 'setting')).AllConnections }
+const ALL = { path: 'connections/all', load: async () => (await withLateTexts(import('../connections/pages/AllConnections.tsx'), 'agents.stop', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connect.kind', 'connections', 'connections.account', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'runs.list', 'setting')).AllConnections }
 const ADD = { path: 'connections/new', load: async () => (await withLateTexts(import('../connections/pages/AddConnection.tsx'), 'a2a', 'agents.stop', 'changes', 'connect', 'connect.check', 'connect.documents', 'connect.field', 'connect.kind', 'connections', 'connections.actions', 'connections.setUp', 'content.kind', 'database', 'mcp', 'runs.list', 'setting')).AddConnection }
 const CATALOGUE = {
   path: 'connections/catalogue',

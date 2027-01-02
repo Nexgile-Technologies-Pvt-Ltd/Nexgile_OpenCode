@@ -139,12 +139,15 @@ test('what a model writes without looking at the rules of Markdown is read as it
   await expect(said.getByRole('cell')).toHaveText(['One\nTwo', '39.90'], { useInnerText: true })
   await expect(said.locator('blockquote')).toHaveText('TipLet it cool')
   const box = async (words: string) => (await said.getByText(words, { exact: true }).boundingBox())!
-  expect((await box('☐ off')).x).toBeGreaterThan((await box('☑ on')).x + 10)
-  // a line goes from one side to the other, and the points of Hebrew words stand at their right
-  const width = (await said.boundingBox())!.width
-  for (const line of await said.locator('hr').all()) expect((await line.boundingBox())!.width).toBeGreaterThan(width - 2)
-  const [hebrew, number] = [await box('המנורה'), await box('12 %')]
-  expect(Math.round(hebrew.x + hebrew.width)).toBe(Math.round(number.x + number.width))
+  // the answer is drawn once more when its last word came: places that were taken before and after that do not belong together
+  await expect(async () => {
+    expect((await box('☐ off')).x).toBeGreaterThan((await box('☑ on')).x + 10)
+    // a line goes from one side to the other, and the points of Hebrew words stand at their right
+    const width = (await said.boundingBox())!.width
+    for (const line of await said.locator('hr').all()) expect((await line.boundingBox())!.width).toBeGreaterThan(width - 2)
+    const [hebrew, number] = [await box('המנורה'), await box('12 %')]
+    expect(Math.round(hebrew.x + hebrew.width)).toBe(Math.round(number.x + number.width))
+  }).toPass({ timeout: 5000 })
   await fits(page)
   await expectAccessible(page)
   if (process.env.PICTURES) await said.screenshot({ path: `${process.env.PICTURES}/visitors-meant.png` })
