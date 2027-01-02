@@ -67,12 +67,17 @@ function endAll(child: ChildProcess, signal: NodeJS.Signals): void {
 
 /**
  * Starts a program that goes on. Its command is written by a person, and is the same on every system: Windows starts `npx`, which is a script of its
- * command prompt there, in another way than a program, and this finds out which one it is. What it prints goes into the file; with `onLine`, only its error output, and somebody reads the other one. */
+ * command prompt there, in another way than a program, and this finds out which one it is. What it prints goes into the file; with `onLine`, only its error output, and somebody reads the other one.
+ */
 export function startChild(file: string, args: readonly string[], { env, cwd, log, onLine }: { env: Surroundings['env']; cwd?: string; log: string; onLine?: (line: string) => void }): Child {
   const to = openSync(log, 'a')
   let child: ChildProcess
   try {
     child = anywhere(file, args, { env, ...(cwd === undefined ? {} : { cwd }), stdio: ['pipe', onLine ? 'pipe' : to, to], detached: !windows, windowsHide: true })
+  } catch (err) {
+    // an argument that no program can have, such as one of several lines for a script of Windows
+    const why = (err as Error).message
+    return { ended: Promise.resolve(null), hasEnded: () => true, notBegun: () => why, write: () => {}, stop: () => Promise.resolve() }
   } finally {
     closeSync(to)
   }
