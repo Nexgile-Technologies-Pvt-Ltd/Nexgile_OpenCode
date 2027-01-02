@@ -220,6 +220,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `place_of_file_not_written` | warn | A file was put into a system, and the record does not know where | Nothing. The file is there |
 | `page_versions_not_noted` | warn | Which version of a page an agent has read was not noted | Nothing. The next read does it |
 | `connection_use_not_noted` | warn | When a connection was last used was not noted | Nothing |
+| `connection_calls_not_noted` | warn | Some calls of a connection were not added to the numbers of their day | Nothing. Its page shows fewer calls for that day |
 | `system_changed` | warn | A field that always came stays empty, or no run gets an answer that fits. `what` says which of the two | Compare the system with the package ([changed-systems.md](changed-systems.md)) |
 | `answers_not_counted` | warn | What the answers of the last half minute had in them was not written down | Nothing |
 | `connection_refused` | warn | A system refuses the login of a connection. Runs that need it wait | Give it a new login ([change-secrets.md](change-secrets.md)) |
@@ -273,6 +274,7 @@ date -d @$((0x0199d2c486f2 / 1000))   # 11 October 2025
 | `people.outside_code_failed`, `public_code_failed` | warn | The email with a code for somebody outside did not go out | The person asks for another one. Look at the mail server |
 | `people.no_address` | warn | A person has no email address, so nobody can write to them. The page Problems names them (`mail.not_reached`) | Enter it in your sign-in service |
 | `people.mails_failed`, `people.round_failed`, `people.area_failed`, `people.step_failed` | warn | The round over approvals, questions, reminders and emails did not work | Nothing |
+| `people.roles_failed` | warn | A role that somebody had for a time, and that has ended, could not be taken out of the list yet | Nothing. The next round does it |
 | `people.signal_failed` | warn | An answer of a person is written down, and the run could not be told yet | Nothing. It is told when the database is back |
 | `mail_design_not_used` | warn | The design for emails of your organization cannot be used: `why`. Emails go out in the plain one | [mail-designs.md](mail-designs.md) |
 | `person_requests_failed`, `person_request_failed`, `person_request_place_failed`, `person_request_find_failed` | warn | The search for the data of a person, or their deletion, did not go on at one place | Nothing. The page of the request says what is still open ([requests-of-people.md](requests-of-people.md)) |
