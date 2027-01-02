@@ -23,6 +23,7 @@ import { navigate, routes } from '@/lib/navigate'
 import { Spinner } from '@nexgile/ui'
 import type { WorkspaceSettings, LoadedSource } from '../../../shared/types'
 import { useDirectoryPicker } from '@/hooks/useDirectoryPicker'
+import { useSettingsOfOthers } from '@/hooks/useSettingsOfOthers'
 import { ServerDirectoryBrowser } from '@/components/ServerDirectoryBrowser'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { SourceAvatar } from '@/components/ui/source-avatar'
@@ -82,6 +83,23 @@ export default function WorkspaceSettingsPage() {
   const [enabledSourceSlugs, setEnabledSourceSlugs] = useState<string[]>([])
   const mayChange = useRoleAllows(RPC_CHANNELS.workspace.SETTINGS_UPDATE)
 
+  const show = useCallback((settings: WorkspaceSettings) => {
+    setWsName(settings.name || '')
+    setWorkingDirectory(settings.workingDirectory || '')
+    setLocalMcpEnabled(settings.localMcpEnabled ?? true)
+    setCodingModeDefault(settings.codingMode === true)
+    setWorkflowsEnabled(settings.workflowsEnabled ?? true)
+  }, [])
+  useSettingsOfOthers(activeWorkspaceId, () => {
+    if (!activeWorkspaceId) return
+    void window.electronAPI.getWorkspaceSettings(activeWorkspaceId).then(settings => {
+      if (!settings) return
+      show(settings)
+      // Saved as a whole: without what somebody else switched on meanwhile it would be switched off again
+      setEnabledSourceSlugs(settings.enabledSourceSlugs ?? [])
+    }, () => {})
+  })
+
   // Load workspace settings when active workspace changes
   useEffect(() => {
     const loadWorkspaceSettings = async () => {
@@ -94,11 +112,7 @@ export default function WorkspaceSettingsPage() {
       try {
         const settings = await window.electronAPI.getWorkspaceSettings(activeWorkspaceId)
         if (settings) {
-          setWsName(settings.name || '')
-          setWorkingDirectory(settings.workingDirectory || '')
-          setLocalMcpEnabled(settings.localMcpEnabled ?? true)
-          setCodingModeDefault(settings.codingMode === true)
-          setWorkflowsEnabled(settings.workflowsEnabled ?? true)
+          show(settings)
           // Load default source slugs
           const savedSlugs = settings.enabledSourceSlugs ?? []
 
@@ -148,7 +162,7 @@ export default function WorkspaceSettingsPage() {
     }
 
     loadWorkspaceSettings()
-  }, [activeWorkspaceId, mayChange])
+  }, [activeWorkspaceId, mayChange, show])
 
   // Subscribe to live source changes (additions/removals)
   useEffect(() => {
@@ -167,7 +181,7 @@ export default function WorkspaceSettingsPage() {
       })
     })
     return cleanup
-  }, [activeWorkspaceId, mayChange])
+  }, [activeWorkspaceId, mayChange, show])
 
   // Save workspace setting
   const updateWorkspaceSetting = useCallback(

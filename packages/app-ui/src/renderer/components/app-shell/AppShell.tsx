@@ -218,6 +218,7 @@ import { HookReviewDialog } from "../hooks-panel/HookReviewDialog"
 import { APP_EVENTS, AGENT_EVENTS, type AutomationFilterKind, AUTOMATION_TYPE_TO_FILTER_KIND } from "../automations/types"
 import { useAutomations } from "@/hooks/useAutomations"
 import { useKeptRead } from '@/hooks/useKeptRead'
+import { useSettingsOfOthers } from '@/hooks/useSettingsOfOthers'
 import { useProjects } from "@/hooks/useProjects"
 import { useThreadsEnabled } from "@/hooks/useThreadsSettings"
 import { continueChatAsProjectRequestAtom, feedbackDialogRequestAtom, moveChatToThreadRequestAtom, projectForThreadsCommand, projectPageTabRequestAtom, projectRenameRequestAtom, projectSettingsOpenAtom, type ProjectPageTab } from "@/atoms/project-page"
@@ -1001,6 +1002,7 @@ function AppShellContent({
     window.addEventListener(WORKSPACE_SETTINGS_CHANGED_EVENT, handleChanged)
     return () => window.removeEventListener(WORKSPACE_SETTINGS_CHANGED_EVENT, handleChanged)
   }, [activeWorkspaceId, loadWorkspaceSettings])
+  useSettingsOfOthers(activeWorkspaceId, loadWorkspaceSettings)
 
   // Reset UI state when workspace changes
   // This prevents stale search queries, focused items, and filter state from persisting

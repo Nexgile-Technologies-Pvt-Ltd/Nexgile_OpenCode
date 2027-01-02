@@ -3,6 +3,7 @@ import { lazyPart } from '@nexgile/ui/lazy-part'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from '@/hooks/useTheme'
 import { useArtifactRights } from '@/hooks/useArtifactRights'
+import { useSettingsOfOthers } from '@/hooks/useSettingsOfOthers'
 import { useSetAtom, useStore, useAtomValue, useAtom } from 'jotai'
 import type { PermissionMode } from '@nexgile/shared/agent/modes'
 import type { Session, Workspace, SessionEvent, Message, FileAttachment, StoredAttachment, CredentialRequest, CredentialResponse, SetupNeeds, SessionStatus, NewChatActionParams, ContentBadge, LlmConnectionWithStatus, PermissionModeState, SendMessageOptions } from '../shared/types'
@@ -959,6 +960,8 @@ export default function App() {
     })
     return () => { cleanup() }
   }, [refreshLlmConnections])
+  // The connection that the workspace starts with is one of its settings
+  useSettingsOfOthers(windowWorkspaceId, () => void refreshLlmConnections())
 
   // Listen for session events - uses centralized event processor for consistent state transitions
   //

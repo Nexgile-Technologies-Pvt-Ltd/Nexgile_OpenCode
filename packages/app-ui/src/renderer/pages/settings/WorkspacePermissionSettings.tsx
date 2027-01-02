@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { useAvailablePermissionModes, usePermittedPermissionMode } from '@/hooks/useAvailablePermissionModes'
 import { useManagedSettings } from '@/hooks/useManagedSettings'
+import { useSettingsOfOthers } from '@/hooks/useSettingsOfOthers'
 import { SettingsCard, SettingsMenuSelectRow, SettingsSection, SettingsToggle } from '@/components/settings'
 import { DEFAULT_NEW_SESSION_PERMISSION_MODE, DEFAULT_PERMISSION_MODES, PERMISSION_MODE_ORDER } from '@nexgile/shared/agent/mode-types'
 import type { PermissionMode, WorkspaceSettings } from '../../../shared/types'
@@ -34,6 +35,9 @@ export function WorkspacePermissionSettings({ workspaceId }: { workspaceId: stri
     }).catch(() => { if (!cancelled) setLoadError(true) })
     return () => { cancelled = true }
   }, [workspaceId])
+  useSettingsOfOthers(workspaceId, () => {
+    void window.electronAPI.getWorkspaceSettings(workspaceId).then(value => { if (value) setSettings(value) }, () => {})
+  })
 
   const save = async <K extends 'permissionMode' | 'cyclablePermissionModes',>(key: K, value: WorkspaceSettings[K]) => {
     setSaving(true)

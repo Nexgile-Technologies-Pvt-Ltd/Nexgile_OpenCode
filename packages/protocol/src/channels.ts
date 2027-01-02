@@ -384,6 +384,8 @@ export const RPC_CHANNELS = {
     WRITE_IMAGE: 'workspace:writeImage',
     SETTINGS_GET: 'workspaceSettings:get',
     SETTINGS_UPDATE: 'workspaceSettings:update',
+    /** Push: a setting of this workspace was changed in another window, or by somebody else; ask again */
+    SETTINGS_CHANGED: 'workspaceSettings:changed',
   },
   permissions: {
     GET_DEFAULTS: 'permissions:getDefaults',

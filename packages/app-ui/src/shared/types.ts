@@ -727,6 +727,8 @@ export interface ElectronAPI {
   // Workspace Settings (per-workspace configuration)
   getWorkspaceSettings(workspaceId: string): Promise<WorkspaceSettings | null>
   updateWorkspaceSetting<K extends keyof WorkspaceSettings>(workspaceId: string, key: K, value: WorkspaceSettings[K]): Promise<void>
+  /** A setting was changed in another window, or by somebody else; this window tells its own parts itself */
+  onWorkspaceSettingsChanged(callback: (workspaceId: string) => void): () => void
 
   // Folder dialog
   openFolderDialog(): Promise<string | null>

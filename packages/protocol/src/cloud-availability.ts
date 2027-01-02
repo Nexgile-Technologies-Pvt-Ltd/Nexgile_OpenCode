@@ -462,6 +462,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'workspace:writeImage': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'The workspace\'s icon.' },
   'workspaceSettings:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'workspaceSettings:update': { host: 'runner', status: 'available', minRole: 'owner', rights: ['cowork.settings'], kind: 'invoke', note: 'A setting for every member of the workspace; the default working folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
+  'workspaceSettings:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // permissions (5): Permission defaults for every member.
   'permissions:getDefaults': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
