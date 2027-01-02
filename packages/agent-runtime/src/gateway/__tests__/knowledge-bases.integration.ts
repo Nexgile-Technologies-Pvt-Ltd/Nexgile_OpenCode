@@ -643,7 +643,7 @@ describe('New terms hold from a day, and the order is older (#2215)', () => {
     await make({ needsApproval: true })
     await put({ key: 'terms', title: 'Terms of sale', text: 'Valid from 1 January 2027.\n\nA lantern goes back within 14 days.' })
     await bases.approve('finance', CORA, base, 1, { until: '2030-12-31', note: null })
-    scope = await run()
+    scope = await run('workflow')
     const receipt = receiptOf(await decide('lantern goes back'))
     const asked = await book(scope, receipt)
     expect(asked).toMatchObject({ kind: 'waiting' })
@@ -651,11 +651,11 @@ describe('New terms hold from a day, and the order is older (#2215)', () => {
     expect(request).toMatchObject({ askedBy: 'day-check', otherDay: { says: [], documents: [{ title: 'Terms of sale', from: '2027-01-01', until: null }], of: { kind: 'order', day: '2026-12-28' } } })
     expect(request).not.toHaveProperty('hasOpenDocuments')
     ordered = '2027-01-02'
-    scope = await run()
+    scope = await run('workflow')
     expect(await book(scope, receiptOf(await decide('lantern goes back')))).toMatchObject({ kind: 'done' })
     // nothing says of which day it is, and the terms hold today
     ordered = null
-    scope = await run()
+    scope = await run('workflow')
     expect(await book(scope, receiptOf(await decide('lantern goes back')))).toMatchObject({ kind: 'done' })
   })
 })
