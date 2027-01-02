@@ -3351,6 +3351,10 @@ Channels in use:
   `DbDeadlockError`. It wrote nothing, and the other one goes on. The request answers 503 `unavailable` with `Retry-After: 1` and logs `db_deadlock`
   with the query name and the table; the web app asks again by itself where the request has a key, and a job runs again. The
   cure is the order: whoever changes several rows takes them in the order in which everybody else does.
+- Somebody adds something to a place that another person deletes in the same moment: the route saw the place, and the database no longer has it when the
+  row is written (SQLSTATE `23503`, on the side of whoever writes; `isRowGone`). Nothing was written. The request answers 409 `conflict` with the reason
+  `gone_meanwhile` and logs `row_gone` with the route and the constraint, and a tool of an agent hears `conflict`. A route that holds the place while it
+  writes (`for key share`) can say what is missing, which is better. The other side, a row that cannot go because others still name it, stays a mistake of ours.
 - A table that gets a column while the service runs, as in an update: a statement that reads all columns and was prepared on a connection before fits no more
   (SQLSTATE `0A000`, "cached plan must not change result type"), once for each statement and connection. That is `DbNewShapeError`. It wrote nothing, and the next
   try goes through: the request answers 503 `unavailable` with `Retry-After: 1` and logs `db_new_shape` with the query name, and a job runs again. Some of these lines during an

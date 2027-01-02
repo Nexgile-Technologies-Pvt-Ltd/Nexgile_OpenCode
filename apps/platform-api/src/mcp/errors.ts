@@ -10,7 +10,7 @@
  */
 import { SPECS_MCP_ERROR_CODES, type SpecsMcpErrorCode, type SpecsMcpToolError } from '@nexgile/platform-client/mcp-tools'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { ApiError, unstorableValue } from '../http/errors.ts'
+import { ApiError, goneMeanwhile, unstorableValue } from '../http/errors.ts'
 import { SpecsForbidden, specsRolesWith } from '../specs/authz.ts'
 
 /** Thrown inside a tool to answer a tool error with this code. */
@@ -156,7 +156,9 @@ export function toolErrorOf(err: unknown): CallToolResult | null {
     if (code) return toolError(code, saidByIssues(err) ?? err.message, Object.keys(details).length > 0 ? details : undefined)
   }
   const unstorable = unstorableValue(err)
-  return unstorable && toolError('invalid_input', unstorable.message)
+  if (unstorable) return toolError('invalid_input', unstorable.message)
+  const gone = goneMeanwhile(err)
+  return gone && toolError('conflict', gone.message)
 }
 
 /** A JSON-RPC error answer for a body the transport never sees (not JSON). */

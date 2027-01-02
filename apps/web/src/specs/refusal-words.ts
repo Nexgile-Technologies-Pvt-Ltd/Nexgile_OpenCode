@@ -15,6 +15,8 @@ export const REFUSAL_KEYS: Readonly<Record<string, string>> = {
   disk_full: 'web.common.noRoom',
   // the database can only be read for a while: another server takes its place, or its provider has stopped it
   no_changes: 'web.common.noChanges',
+  // its place was deleted between the look at it and the writing
+  gone_meanwhile: 'specs.refusals.goneMeanwhile',
   // a document, a feature, a file
   feature_retired: 'specs.refusals.featureRetired',
   has_criteria: 'specs.refusals.hasCriteria',

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isBehindPooler, isConnectionError, isDbUnavailable, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
+import { DbDeadlockError, DbNewShapeError, DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, isBehindPooler, isConnectionError, isDbUnavailable, isRowGone, lacksSharedMemory, mapDbError, sqlState, takesNoChanges } from '../errors.ts'
 import { inetOrNull, AUDIT_ACTION } from '../audit-writer.ts'
 
 const pgError = (errno: string) => Object.assign(new Error(`pg ${errno}`), { errno })
@@ -31,6 +31,26 @@ describe('database errors', () => {
     const shown = mapDbError(refused, 'connect') as DbUnavailableError
     expect([shown.reason, shown.message, isBehindPooler(shown)]).toEqual(['connection', 'The address of the database leads to a pooler, such as PgBouncer, and not to the server itself', true])
     for (const other of [said('pgbouncer cannot connect to server'), said('unsupported startup parameter: bytea_output', '42601'), said('x', '57P01'), null, 'unsupported startup parameter']) expect(isBehindPooler(other)).toBe(false)
+  })
+
+  test('a change that names a row which is gone is told from a row that others still name, in the language of any server', () => {
+    const said = (message: string, errno = '23503') => isRowGone(Object.assign(new Error(message), { errno }))
+    for (const words of [
+      'insert or update on table "code_import_comparisons" violates foreign key constraint "code_import_comparisons_org_id_import_id_fkey"',
+      'Einfügen oder Aktualisieren in Tabelle »code_import_comparisons« verletzt Fremdschlüssel-Constraint »code_import_comparisons_org_id_import_id_fkey«',
+      'une instruction insert ou update sur la table « code_import_comparisons » viole la contrainte de clé\nétrangère « code_import_comparisons_org_id_import_id_fkey »',
+      'テーブル"code_import_comparisons"への挿入、更新は外部キー制約"code_import_comparisons_org_id_import_id_fkey"に違反しています',
+      '插入或更新表 "code_import_comparisons" 违反外键约束 "code_import_comparisons_org_id_import_id_fkey"',
+    ]) expect([words, said(words)]).toEqual([words, true])
+    for (const words of [
+      'update or delete on table "code_imports" violates foreign key constraint "code_import_comparisons_org_id_import_id_fkey" on table "code_import_comparisons"',
+      // a table whose rows name others of the same table
+      'update or delete on table "spec_folders" violates foreign key constraint "spec_folders_parent_fkey" on table "spec_folders"',
+      'Aktualisieren oder Löschen in Tabelle »code_imports« verletzt Fremdschlüssel-Constraint »code_import_comparisons_org_id_import_id_fkey« von Tabelle »code_import_comparisons«',
+      '',
+    ]) expect([words, said(words)]).toEqual([words, false])
+    expect(said('duplicate key value violates unique constraint "a_key" of "a"', '23505')).toBe(false)
+    for (const other of [null, 'insert or update on table "a" violates foreign key constraint "b"', mapDbError(pgError('40P01'), 'q')]) expect(isRowGone(other)).toBe(false)
   })
 
   test.each([['ERR_POSTGRES_CONNECTION_REFUSED'], ['ERR_POSTGRES_CONNECTION_FAILED'], ['ERR_POSTGRES_CONNECTION_CLOSED'], ['ECONNREFUSED'], ['ECONNRESET'], ['ERR_POSTGRES_CONNECTION_TIMEOUT']])('code %s is a connection error', (code) => {

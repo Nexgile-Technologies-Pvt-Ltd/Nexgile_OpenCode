@@ -5,7 +5,7 @@
  * `ERROR_CODES` (packages/platform-client/src/errors.ts); its status comes from there. A 500 never carries a stack
  * trace or the exception message: the `request_failed` log line has them, with the same `requestId`.
  */
-import { sqlState } from '@nexgile/db'
+import { isRowGone, sqlState } from '@nexgile/db'
 import { ERROR_CODES, isErrorCode, type ApiErrorBody, type ErrorCode } from '@nexgile/platform-client'
 import { HTTPException } from 'hono/http-exception'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
@@ -260,4 +260,12 @@ export function unstorableValue(err: unknown): ApiError | null {
   if (state === '22021' || state === '22P05') return new ApiError('validation_failed', 'A text holds a character that cannot be kept (U+0000). Remove it and send it again.')
   if (state === '22008' || state === '22007' || state === '22009') return new ApiError('validation_failed', 'A day or a time is one that cannot be kept, such as a day in the year 0. Correct it and send it again.')
   return null
+}
+
+/**
+ * The refusal of a change whose place was deleted in the same moment: a comment on a document, a run of an automation. The route looked and found it, and the
+ * database no longer did (`isRowGone`). Nothing was written. Whoever asks again hears from the route itself what is missing.
+ */
+export function goneMeanwhile(err: unknown): ApiError | null {
+  return isRowGone(err) ? new ApiError('conflict', 'Something that this belongs to was deleted a moment ago. Load it again.', { details: { reason: 'gone_meanwhile' } }) : null
 }

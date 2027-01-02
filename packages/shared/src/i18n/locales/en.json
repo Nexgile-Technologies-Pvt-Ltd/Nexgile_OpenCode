@@ -42228,6 +42228,7 @@
   "specs.refusals.featureRetired": "This feature is retired, so nothing changes it any more. Bring it back first.",
   "specs.refusals.fileNotReady": "This file is still uploaded and checked. Try again in a moment.",
   "specs.refusals.formWaits": "Every rule of this page has its new form as a suggestion already. Accept or reject them first.",
+  "specs.refusals.goneMeanwhile": "Somebody deleted what this belongs to a moment ago, so nothing was saved. Reload the page.",
   "specs.refusals.hasCriteria": "This requirement has criteria now, and they say what holds: confirm each of them instead of its title.",
   "specs.refusals.limits.commentsOfDocument": "A document holds at most {{max}} comments, with those that are resolved. Go on in the comments of another document of the spec.",
   "specs.refusals.limits.commentsOfItem": "A work item holds at most {{max}} comments. Go on in a new work item, and link the two.",
