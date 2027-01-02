@@ -4,6 +4,7 @@
  */
 import type { OrgTx, SqlFragment, Tx } from '@nexgile/db'
 import type { CompanyMapBecame, CompanyMapKey, CompanyMapUsePart, CompanyMapVersionMark } from '@nexgile/platform-client'
+import { isOpenOrg } from '../../authz/halted.ts'
 import { textList } from '../../studio/lists.ts'
 import { closedNeeds, type OpenSources } from '../access.ts'
 import { keyOfName } from '../needs.ts'
@@ -278,7 +279,7 @@ export async function changedAfter(tx: OrgTx, pairs: ReadonlyArray<{ name: strin
 
 /** Organisations with a version of which nobody was told yet, and that has rested since `restsSince`, or waits since `waitsSince`. */
 export const organisationsToTell = async (tx: Tx, { restsSince, waitsSince }: { restsSince: Date; waitsSince: Date }): Promise<string[]> => (await tx.named('company_map.to_tell')<{ id: string }>`
-  select m.org_id as id from company_maps m where m.version > m.told_version and not exists (select 1 from company_map_gates g where g.org_id = m.org_id and g.counts_version <= m.told_version) and (m.version_at <= ${restsSince}
+  select m.org_id as id from company_maps m where m.version > m.told_version and ${isOpenOrg(tx, tx.fragment`m.org_id`)} and not exists (select 1 from company_map_gates g where g.org_id = m.org_id and g.counts_version <= m.told_version) and (m.version_at <= ${restsSince}
     or exists (select 1 from company_map_versions v where v.org_id = m.org_id and v.version = m.told_version + 1 and v.made_at <= ${waitsSince}))
   order by m.version_at, m.org_id`).map(({ id }) => id)
 
