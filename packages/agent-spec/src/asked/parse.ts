@@ -214,8 +214,11 @@ class Reader {
     const where = this.word('where') ? this.expr() : null
     const groupBy = this.word('group', 'by') ? this.groups() : []
     const having = this.word('having') ? this.expr() : null
-    const kept = this.mayWorkOn && this.word('qualify') ? this.expr() : null
+    const qualify = (): AskedExpr | null => (this.mayWorkOn && this.word('qualify') ? this.expr() : null)
+    const chosen = qualify()
     const orderBy = this.word('order', 'by') ? this.list(() => this.order(), MAX_ITEMS, 'columns') : []
+    // behind ORDER BY it chooses the same lines
+    const kept = chosen ?? qualify()
     if (this.word('limit')) {
       if (!this.word('all')) limit = this.rows()
       if (this.isSign(',')) this.fail('not_allowed', 'Only the first rows can be asked for: LIMIT 10. There is no page after it.')
@@ -276,6 +279,7 @@ class Reader {
     if (token.kind === 'word' && !token.isQuoted) {
       if (['union', 'intersect', 'except', 'minus'].includes(token.text)) this.fail('more_than_one', `${token.text.toUpperCase()} is not possible: a query is one SELECT. Use GROUP BY or a condition with OR, or ask twice.`)
       if (token.text === 'for') this.fail('not_allowed', 'Rows cannot be locked here.')
+      if (token.text === 'qualify' && this.mayWorkOn) this.fail('unexpected', 'QUALIFY stands once, behind GROUP BY and HAVING and before LIMIT.')
       if (token.text === 'window' || token.text === 'qualify') this.fail('not_allowed', 'Window functions are not possible. Sort with ORDER BY and take the first rows with LIMIT.')
       if (CHANGING.has(token.text)) this.fail('not_allowed', 'Only SELECT is possible here. Nothing can be changed.')
     }

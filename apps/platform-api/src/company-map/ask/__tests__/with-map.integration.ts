@@ -248,6 +248,13 @@ describe('a question over two systems', () => {
     const byMonth = await labels(best, 'What was the best month of each region?', 'month')
     expect(byMonth).toEqual([expect.stringMatching(/^North · \d{4}-\d\d$/), expect.stringMatching(/^South's · \d{4}-\d\d$/)])
     expect(await labels(best, 'Which month was the best one of each region?', 'region')).toEqual(byMonth)
+    // LIMIT takes the two best months of both together: told once, and then it stays as it is
+    const ofAll = withMap({ query: best.replace(/ QUALIFY.*/, ' ORDER BY turnover DESC LIMIT 2'), row: 'all', label_column: 'month' })
+    for (const [second, isOfEach] of [[withMap({ query: best, row: 'all', label_column: 'month' }), true], [ofAll, false]] as const) {
+      model.reset(first([ofAll], [second]))
+      const { card } = (await ask(`The best months of each region, please, ${isOfEach ? 'one of each' : 'or of all'}`)).answer!
+      expect([told().includes('The question says "each region", and LIMIT takes the first lines of all of them together'), card!.statement!.includes('QUALIFY')]).toEqual([true, isOfEach])
+    }
     // one region alone, and a year beside its months, say nothing more
     for (const [query, question] of [[`SELECT c.region, date_trunc('month', i.sent_on) AS month, turnover ${from} WHERE c.region = 'North' GROUP BY c.region, date_trunc('month', i.sent_on)`, 'Turnover of the North by month'], [`SELECT date_trunc('month', i.sent_on) AS month, turnover ${from} GROUP BY date_trunc('month', i.sent_on)`, 'Turnover by month']] as const) {
       const months = await labels(query, question, 'month')
@@ -1185,6 +1192,11 @@ describe('a model that gives up before it has tried', () => {
     model.reset(first([withMap({ query: 'SELECT turnover FROM invoice', row: 'last' })], [withMap({ query: `SELECT turnover FROM invoice WHERE during('${today}')`, row: 'last' })]))
     await ask(`What was the turnover on ${today}?`)
     expect(told()).toContain('nothing in query chooses these days')
+    expect(told()).not.toContain('put right in query as well')
+    // what else is wrong is said with it, and not in the next round
+    model.reset(first([withMap({ query: 'SELECT regoin, turnover FROM customer GROUP BY regoin', row: 'all' })], [withMap({ query: `SELECT region, turnover FROM customer WHERE during('${today}') GROUP BY region`, row: 'all' })]))
+    await ask(`What was the turnover of each region on ${today}?`)
+    expect(told()).toMatch(/nothing in query chooses these days.* And this has to be put right in query as well: There is no column "regoin" in customer\./)
   })
   test('0, because each row would have to lie in two times at once: the model hears once what to write', async () => {
     const both = (query: string) => withMap({ query, no_check: 'One way.', unit: 'customers' })
@@ -2501,8 +2513,16 @@ test('a line for each customer is more than the source gives, and the invoice it
     expect(told()).not.toContain('When these fit the question better')
     expect([model.asked.length, [...card!.points!.labels].sort()]).toEqual([3, ['Nord', 'Süd']])
     // who stays with too many lines has no answer, and the same words later are a question for the model again: its old query would be over the limit each time
-    model.reset(first([far], [far]))
+    model.reset(first([far], [far], [far]))
     expect((await ask('What did each region of ours bring?')).answer).toMatchObject({ result: 'no', no: { why: 'limit' } })
+    expect(model.asked.slice(1).map((request) => told(request).includes('That needs far fewer lines.'))).toEqual([true, true])
+    // whoever forgets it once hears it again
+    model.reset(first([far], [far], [near], [near]))
+    expect((await ask('What did each region of ours bring us?')).answer).toMatchObject({ result: 'card', card: { kind: 'rows' } })
+    // the nearer one had an answer before the other names were proposed: who then stays with too many lines gets that answer
+    model.reset(first([near], [far], [far]))
+    const stays = (await ask('What did each of our regions bring?')).answer!
+    expect([told().includes('The query before this one had an answer. Send it again as it was'), model.asked.length, [...(stays.card?.points?.labels ?? [])].sort()]).toEqual([true, 3, ['Nord', 'Süd']])
     w.x.w.clock.now += 61_000
     model.reset(first([near], [near]))
     const again = (await ask('What did each region of ours bring?')).answer!

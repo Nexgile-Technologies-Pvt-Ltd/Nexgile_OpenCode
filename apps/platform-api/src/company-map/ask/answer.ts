@@ -43,14 +43,14 @@ import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, off
 import { isByAge, isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows } from './since.ts'
 import { byCalendar } from './business-year.ts'
-import { averageOfOther, oneForEach } from './one-for-each.ts'
+import { averageOfOther, firstOfAll, oneForEach } from './one-for-each.ts'
 import { goesOn, notYetCome, timeOfCard, timeOfNobody } from './time-before.ts'
 import { moneyNotCounted } from './money-asked.ts'
 import { countriesIn, countryInMap, countryOfNobody } from './countries.ts'
 import { askedAbout, beginsElsewhere, belongsToOne, callsNumber, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberAsked, numberInMap, onlyThrough, otherLanguage, otherNumber } from './named-in-map.ts'
 import { noneFits, notWritten, restAsked } from './not-written.ts'
 import * as asked from './store.ts'
-import { ADDS_UP, hasWords, type SeenThere } from './what-stands-there.ts'
+import { ADDS_UP, alsoWrong, hasWords, type SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookOnce, markOfMap, type SaidBefore, THE_MAP, toldOfMap } from './with-map.ts'
 import { languageOf } from '@nexgile/shared/databases/asked-in'
 import { asksForOne, asksForShare, asksHowMany, asksWhichIsMore, asksWhichOnes, asksWho, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, notWorkedOut, partOf, saidAsToday, shown, splitNotIn, thisOneIn, timeIn, turnedAround, unseenIn, unseenLeftOut, yearOverIn, type WorkedOut } from '@nexgile/shared/databases/model-words'
@@ -433,6 +433,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfNames = false
     /** The query that had an answer, before another column was proposed for its lines. */
     let answered: string | null = null
+    /** What came with it. Who then stays with too many lines gets that answer, and not none. */
+    let answeredBy: Record<string, unknown> | null = null
     let isToldOfCodes = false
     let isToldOfPast = false
     let isToldOfNothing = false
@@ -477,6 +479,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfMap = false
     let isToldOfLanguage = false
     let isToldOfMuch = false
+    let isToldOfNearer = false
     /** That a number of one's own is counted in a second way. Whoever sends the same again has none, and the card says so. */
     let isToldOfWay = false
     let isToldOfOwn = false
@@ -485,6 +488,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfPlace = false
     let isToldOfPercent = false
     let isToldOfWhich = false
+    let isToldOfFirstOnes = false
     let isToldOfLast = false
     /** So many second ways were not understood, where the question itself was. */
     let wrongChecks = 0
@@ -748,7 +752,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         isToldOfTime = true
         hadTime = false
         const over = yearOverIn(look.question, dayIn(now(), q.timeZone))
-        return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). ${over === null ? 'When what is counted has no day, or the number says how things are today, count again as it is.' : `When what is counted has no day, or the number says how things are today, then nobody kept how it was in ${over}: end with cannot_answer, and say that this is missing. Only when ${over} is a part of a name and no time, count again as it is.`}` }
+        const wrong = await alsoWrong(env, askingMap, query)
+        const [wrongToo] = wrong === null ? [] : ((await (rules ? rules.clean([wrong], signal) : [wrong])) ?? [])
+        return { tell: `The question names a time ("${meant}"), and nothing in query chooses these days: it would count everything that there ever was. Put the time into WHERE, such as during('2026'), during('2026-Q4') or during('last month'). ${over === null ? 'When what is counted has no day, or the number says how things are today, count again as it is.' : `When what is counted has no day, or the number says how things are today, then nobody kept how it was in ${over}: end with cannot_answer, and say that this is missing. Only when ${over} is a part of a name and no time, count again as it is.`}${wrongToo === undefined ? '' : ` And this has to be put right in query as well: ${wrongToo}`}` }
       }
       const thisOne = thisOneIn(look.question, dayIn(now(), q.timeZone))
       if (thisOne !== null && missesThisOne(thisOne.is, query)) {
@@ -773,7 +779,10 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
           isToldOfJoin = true
           return { tell: `${no.message} That is about ${one.one} by itself, because it stands inside of EXISTS. Each row of ${one.counted} belongs to one ${one.one}. So leave EXISTS out, JOIN ${one.one} ON the link, and put its conditions into WHERE of the query itself: that counts the same, and only rows of ${one.counted} without ${one.one} are missing. Count again so, and when there is no number then either, say this.` }
         }
-        if (!isForModel || (isTooMuch && isToldOfMuch)) return { ending: { result: 'no', no, broken: counted.broken } }
+        if (isTooMuch && (isToldOfMuch || isLast) && answeredBy !== null && answered !== query) return countWithMap(answeredBy, true)
+        // the nearer way is said twice: a small model forgets in its second query what else it has to hold on to
+        if (!isForModel || (isTooMuch && isToldOfMuch && (fewer === undefined || isToldOfNearer))) return { ending: { result: 'no', no, broken: counted.broken } }
+        isToldOfNearer ||= isToldOfMuch && isTooMuch === true
         isToldOfMuch ||= isTooMuch === true
         // two ways that differ leave nobody sure; a question that was not understood says nothing about the number
         isUnsure ||= no.why === 'other' && checkQuery !== null && no.message.startsWith('The two ways')
@@ -952,6 +961,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfNames && !isToldOfMuch && isElsewhere !== null) {
           isToldOfNames = true
           answered = query
+          answeredBy = args
           hints.push(`${isElsewhere} When these fit the question better, such as its language or a name in it, group by that column in place of this one. When not, or when this cannot be counted by it, count again as it is.`)
         }
         // people have approved a number of the company as it is: nobody takes rows out of it because a code is not explained. The card says that it is not
@@ -1093,6 +1103,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (!isToldOfWhich && plan.isCount === true && Number(card.value) > 0 && Number(card.value) <= NAMED_AT_MOST && asksWhichOnes(question) && !asksWho(look.question)) {
           isToldOfWhich = true
           hints.push(`The question asks which ones, and this answer says only that there are ${card.value}. Show them: count the same query with row: all, its name in label_column and its number in value_column. When only how many there are was asked for, count again as it is.`)
+        }
+        const each = isToldOfFirstOnes ? null : firstOfAll(question, query)
+        if (each !== null) {
+          isToldOfFirstOnes = true
+          hints.push(`The question says "${each}", and LIMIT takes the first lines of all of them together: they can all be of one. The first three of each region are QUALIFY rank() OVER (PARTITION BY region ORDER BY turnover DESC) <= 3, behind GROUP BY region, product, and no LIMIT. When the first ones of everything are meant, count again as it is.`)
         }
         if (!isToldOfShare && asksForShare(look.question) && card.unit !== '%' && !query.includes('/')) {
           isToldOfShare = true

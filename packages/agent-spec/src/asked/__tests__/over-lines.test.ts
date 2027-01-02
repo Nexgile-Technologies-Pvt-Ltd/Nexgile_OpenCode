@@ -104,6 +104,9 @@ describe('which lines stay, by what is worked out of all of them', () => {
       `WITH t AS (${WITH_PLACE}) SELECT region, m, turnover FROM t WHERE place IN (1)`, `SELECT region, m, turnover FROM (${WITH_PLACE}) WHERE place BETWEEN 0 AND 1`, `SELECT region, m, turnover FROM (${WITH_PLACE}) WHERE NOT place > 1`,
     ]) expect([query, rows(query, LINES)]).toEqual([query, BEST])
     // the source is asked for all of them, and for nothing that it cannot know
+    // behind ORDER BY it chooses the same
+    const shape = (query: string) => JSON.stringify(of(query), (key, value: unknown) => (key === 'from' || key === 'to' || key === 'at' ? undefined : value))
+    expect(shape(`${ASKED} ORDER BY region, turnover DESC QUALIFY ${PLACE} = 1 LIMIT 3`)).toBe(shape(`${ASKED} QUALIFY ${PLACE} = 1 ORDER BY region, turnover DESC LIMIT 3`))
     expect([titles(`${ASKED} QUALIFY ${PLACE} = 1`), of(`${ASKED} QUALIFY ${PLACE} = 1 LIMIT 3`).limit, of(`${ASKED} QUALIFY ${PLACE} = 1 LIMIT 3`).over!.isOfAll]).toEqual([['Region', 'm', 'Turnover'], 50_000, true])
     expect(() => workOnLines(of(`${ASKED} QUALIFY ${PLACE} = 1`), LINES, true)).toThrow(TooManyLines)
   })
@@ -324,6 +327,8 @@ describe('what would be a wrong number is refused', () => {
       ['SELECT region, turnover FROM order GROUP BY region HAVING turnover > avg(turnover) OVER ()', 'OVER stands behind SELECT, QUALIFY and ORDER BY alone'],
       ['SELECT region, sum(turnover) FILTER (WHERE region = \'DE\') OVER () FROM order GROUP BY region', 'so no FILTER stands in front of it'],
       ['SELECT region, sum(sum(turnover) OVER ()) OVER () FROM order GROUP BY region', 'One OVER does not stand in another one'],
+      ['SELECT region, turnover FROM order GROUP BY region LIMIT 3 QUALIFY rank() OVER (ORDER BY turnover DESC) = 1', 'QUALIFY stands once, behind GROUP BY and HAVING and before LIMIT.'],
+      ['SELECT region, turnover FROM order GROUP BY region QUALIFY turnover > 1 ORDER BY region QUALIFY turnover > 2', 'QUALIFY stands once, behind GROUP BY and HAVING and before LIMIT.'],
       ['SELECT region, sum(turnover) OVER w FROM order GROUP BY region', 'Window functions are not possible'],
       ['SELECT region, avg(turnover) FROM (SELECT region, turnover FROM order GROUP BY region)', 'has another value in each line'],
       ['SELECT avg(t) FROM (SELECT region, turnover FROM order GROUP BY region)', 'The SELECT inside has no column "t". It has region, turnover.'],

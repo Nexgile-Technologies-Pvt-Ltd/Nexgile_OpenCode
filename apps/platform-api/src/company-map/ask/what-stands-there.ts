@@ -176,14 +176,21 @@ const tellInPlace = ({ by, of, closed, isNames }: InPlaceOf): string => {
 }
 const inWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`)
 
+/** A query of a model beside the map as this person may ask it. Nobody asks a source for it. */
+const checkedFor = (env: DataEnv, { orgId, userId, mapAt }: AskingMap, query: string, name: string) => env.db.withOrg(orgId, async (tx) => {
+  const standing = await memberNow(tx, userId)
+  if (!standing) return null
+  const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
+  return { askable, checked: checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 }) }
+}, { name })
 /** What the model hears of a question that needs too many lines, when a nearer table has the same groups. */
-export async function fewerLines(env: DataEnv, { orgId, userId, mapAt }: AskingMap, query: string): Promise<string | null> {
-  const found = await env.db.withOrg(orgId, async (tx) => {
-    const standing = await memberNow(tx, userId)
-    if (!standing) return null
-    const { askable } = await openMap(tx, { userId, standing, isPerson: false }, env.now(), mapAt)
-    const checked = checkQuestion(query, askable, { today: new Date(env.now()).toISOString().slice(0, 10), limit: 1, overLines: 1 })
-    return checked.ok ? nearerGroup(checked.question, askable) : null
-  }, { name: 'map_ask.fewer_lines' })
-  return found && `${found.column} lies further away than another column for the same: JOIN ${found.by} ON ${found.on}, group by a name of ${found.by} in place of ${found.column}, and leave ${found.without} out. That needs far fewer lines. Do so when it means the same for this question.`
+export async function fewerLines(env: DataEnv, asking: AskingMap, query: string): Promise<string | null> {
+  const found = await checkedFor(env, asking, query, 'map_ask.fewer_lines')
+  const nearer = found?.checked.ok ? nearerGroup(found.checked.question, found.askable) : null
+  return nearer && `${nearer.column} lies further away than another column for the same: JOIN ${nearer.by} ON ${nearer.on}, group by a name of ${nearer.by} in place of ${nearer.column}, and leave ${nearer.without} out. That needs far fewer lines. Do so when it means the same for this question.`
+}
+/** What else is wrong in a query that is not asked yet: the model puts all of it right at once, and not one thing in each round. */
+export async function alsoWrong(env: DataEnv, asking: AskingMap, query: string): Promise<string | null> {
+  const found = await checkedFor(env, asking, query, 'map_ask.also_wrong')
+  return found === null || found.checked.ok ? null : found.checked.problems.map(({ message }) => message).join(' ')
 }

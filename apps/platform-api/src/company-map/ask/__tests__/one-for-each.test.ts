@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { averageOfOther, oneForEach } from '../one-for-each.ts'
+import { averageOfOther, firstOfAll, oneForEach } from '../one-for-each.ts'
 
 test('columns that are one number for one value each, by their names', () => {
   for (const [query, ...names] of [
@@ -15,6 +15,26 @@ test('none where a query has one value, one number out of two of them, or two ti
     "SELECT turnover FILTER (WHERE during('2026')) AS now, turnover FILTER (WHERE during('2025')) AS before FROM order", "SELECT turnover FILTER (WHERE region = 'DE') AS a, orders FILTER (WHERE region = 'DE') AS b FROM order",
     "SELECT turnover FILTER (WHERE region = 'DE') AS a, turnover FILTER (WHERE channel = '10') AS b FROM order", '', "SELECT '",
   ]) expect([query, oneForEach(query)]).toEqual([query, []])
+})
+
+describe('the first ones of each, and LIMIT takes those of everything', () => {
+  const query = 'SELECT region, product, turnover FROM order GROUP BY region, product ORDER BY turnover DESC LIMIT 3'
+  test('by the words of the question', () => {
+    for (const [question, each] of [
+      ['Show the three best products of each region', 'each region'], ['Top 3 products per region', 'per region'], ['Die drei besten Produkte je Region', 'je Region'], ['Die drei besten Produkte jeder Region', 'jeder Region'],
+      ['Les trois meilleurs produits par région', 'par région'], ['Los tres mejores productos de cada región', 'cada región'], ['I tre migliori prodotti di ogni regione', 'ogni regione'], ['地域ごとの上位3製品', 'ごと'], ['每个地区的前三名产品', '每'], ['지역별 상위 3개 제품', '별'],
+      ['हर क्षेत्र के तीन सबसे अच्छे उत्पाद', 'हर'], ['أفضل ثلاثة منتجات لكل منطقة', 'لكل'],
+    ] as const) expect([question, firstOfAll(question, query)]).toEqual([question, each])
+    expect(firstOfAll('Which product sold best in each region?', query.replace('LIMIT 3', 'LIMIT 1;'))).toBe('each region')
+  })
+  test('and not where nobody asks for each, or the query has the first ones of each, or one kind of lines, or takes the first alone or many', () => {
+    for (const [question, other] of [
+      ['Show the three best products and regions', query], ['Which three have more than 10 per cent?', query],
+      ['The three best of each region', 'SELECT region, product, turnover FROM order GROUP BY region, product QUALIFY rank() OVER (PARTITION BY region ORDER BY turnover DESC) <= 3 LIMIT 12'],
+      ['The three best of each region', 'SELECT region, turnover FROM order GROUP BY region ORDER BY turnover DESC LIMIT 3'], ["Turnover of each region", "SELECT date_trunc('month', order_day), turnover FROM order GROUP BY date_trunc('month', order_day) LIMIT 3"],
+      ['Turnover of each region by product', query.replace('LIMIT 3', 'LIMIT 200')], ['Turnover of each region by product', query.replace(' LIMIT 3', '')], ['each region', ''],
+    ] as const) expect([question, other, firstOfAll(question, other)]).toEqual([question, other, null])
+  })
 })
 
 describe('an average for each of something else', () => {
