@@ -193,6 +193,16 @@ describe('two people change the same application', () => {
     void s.store.save()
     expect(body(s.updates()[0]!)).toMatchObject({ name: 'My shops', was: { name: 'Shop' } })
   })
+  test('a name that is sent when its field is left says what stood there when the person began to type', async () => {
+    const s = server()
+    await s.read([sender({ name: 'Their shop' })])
+    s.store.change(SENDER_ID, { name: 'My shop' }, true, 'Shop')
+    expect(body(s.updates()[0]!)).toMatchObject({ name: 'My shop', was: { name: 'Shop' } })
+    await s.updates()[0]!.refuse(changedMeanwhile('Their shop'))
+    // the page has said it: whoever types on and leaves the field knows
+    s.store.change(SENDER_ID, { name: 'My shops' }, true, 'My shop')
+    expect(body(s.updates()[1]!)).toMatchObject({ name: 'My shops', was: { name: 'Their shop' } })
+  })
   test('the name that somebody else gave it is said, what was typed stays, and sent again it is replaced', async () => {
     const s = server()
     await s.read([sender({ name: 'Shop' })])

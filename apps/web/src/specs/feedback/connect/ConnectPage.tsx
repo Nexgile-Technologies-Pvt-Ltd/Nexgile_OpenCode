@@ -360,7 +360,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
                   sender && (
                     <div className="flex min-w-0 flex-col gap-3">
                       {unsaved}
-                      <SenderSettings key={sender.id} sender={sender} takenName={state.takenName?.senderId === sender.id ? state.takenName.name : null} saving={state.saving} onChange={(change, save) => store.change(sender.id, change, save)} onAsk={setDialog} />
+                      <SenderSettings key={sender.id} sender={sender} takenName={state.takenName?.senderId === sender.id ? state.takenName.name : null} saving={state.saving} onChange={(change, save, from) => store.change(sender.id, change, save, from)} onAsk={setDialog} />
                     </div>
                   )
                 }

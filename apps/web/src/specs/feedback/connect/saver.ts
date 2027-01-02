@@ -96,13 +96,16 @@ export class SendersStore {
     }
   }
 
-  /** Shows a change; with `save` it goes to the server. Words that are typed go when their field is left, or after a pause. */
-  change(senderId: string, change: Draft, save = true): void {
+  /**
+   * Shows a change; with `save` it goes to the server. Words that are typed go when their field is left, or after a pause. A name comes here only when its
+   * field is left: news of a colleague may have come since the person began to type, so the field says which name they saw.
+   */
+  change(senderId: string, change: Draft, save = true, from?: string): void {
     const before = this.drafts.get(senderId) ?? {}
     const draft = withDraft(before, change)
     const saved = this.read?.find(({ id }) => id === senderId)
     if (saved) {
-      if (change.name !== undefined && before.name === undefined) this.saw(senderId, { name: saved.name })
+      if (change.name !== undefined && before.name === undefined) this.saw(senderId, { name: from ?? saved.name })
       if (change.addresses && !before.addresses) this.saw(senderId, { addresses: saved.addresses })
     }
     // what is as it was saved is no change; while a request is under way, nobody knows yet what will be saved

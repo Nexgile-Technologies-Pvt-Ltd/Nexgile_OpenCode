@@ -34,15 +34,18 @@ interface Form {
   /** Where the second press is another button. */
   again?: Locator
   write(words: string): Promise<unknown>
+  /** Stands on the page once it has heard of theirs, where it asks for news by itself: then the form knows it before it is saved, and still has to say it. */
+  heard?: Locator
   read(): Promise<string | null | undefined>
   mine?: string
   theirs?: string
 }
-async function otherWasFaster(page: Page, { what, open, field, save, again = save, write, read, mine = MINE, theirs = THEIRS }: Form): Promise<void> {
+async function otherWasFaster(page: Page, { what, open, field, save, again = save, write, heard, read, mine = MINE, theirs = THEIRS }: Form): Promise<void> {
   await test.step(what, async () => {
     await open()
     await field.fill(mine)
     await write(theirs)
+    if (heard) await expect(heard, what).toBeVisible()
     await save.click()
     await expect(page.getByText(says(theirs)), what).toBeVisible()
     await expect(field, what).toHaveValue(mine)
@@ -271,6 +274,7 @@ test('the settings of the organisation, an application that sends feedback, and 
     save: page.getByRole('heading', { level: 1 }).first(),
     again: page.locator('[data-connect-unsaved]').getByRole('button', { name: en('specs.feedback.connect.settings.saveAgain') }),
     write: (name) => adam.call('specs.feedbackSenders.update', { params: { orgId, senderId: sender.id }, body: { name, addresses: ['https://shop.test', 'https://theirs.test'] } }),
+    heard: page.getByRole('button', { name: en('specs.feedback.connect.address.remove', { address: 'theirs.test' }) }),
     read: async () => (await senderNow()).name,
   })
   expect((await senderNow()).addresses).toEqual(['https://shop.test', 'https://theirs.test'])
