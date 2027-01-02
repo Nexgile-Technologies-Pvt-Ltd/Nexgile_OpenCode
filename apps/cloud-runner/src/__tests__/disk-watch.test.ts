@@ -34,6 +34,14 @@ function volume(usedPercent: number, reservedForRoot = 0): StatFsLike {
 }
 
 describe('usedRatio', () => {
+  it('a file system without a place for one more file is as full as one without a free block', () => {
+    const half = { blocks: 1000, bfree: 500, bavail: 500, bsize: 4096 }
+    expect(usedRatio({ ...half, files: 655_360, ffree: 6_553 })).toBeCloseTo(0.99, 2)
+    expect(usedRatio({ ...half, files: 655_360n, ffree: 655_349n })).toBe(0.5)
+    // Btrfs has no such limit and says 0; a network share may say what cannot be
+    for (const files of [{ files: 0, ffree: 0 }, { files: 10, ffree: 20 }, { files: 10, ffree: -1 }, { files: Number.NaN, ffree: 0 }, {}]) expect(usedRatio({ ...half, ...files })).toBe(0.5)
+  })
+
   it('counts as df does', () => {
     expect(usedRatio(volume(50))).toBe(0.5)
     expect(usedRatio(volume(0))).toBe(0)

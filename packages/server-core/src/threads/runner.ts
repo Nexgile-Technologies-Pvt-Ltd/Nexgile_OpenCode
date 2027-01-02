@@ -196,7 +196,7 @@ import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { nobodySince, peopleNamed, throughService, type SessionWork } from '../sessions/session-manager/turn-persons'
 import { setSubtaskModels, type SubtaskModels } from '../sessions/subtask-models'
 import type { ThreadAppToShare, ThreadPreviewHost } from './preview-host'
-import { git, gitEnvOfApp, gitText, ThreadWorktrees, type UpdateFromBaseResult } from './worktrees'
+import { firstToGo, git, gitEnvOfApp, gitText, ThreadWorktrees, type ThreadWorktreeRemoval, type UpdateFromBaseResult } from './worktrees'
 import type { ShownJobLog } from '@nexgile/shared/threads/failed-jobs'
 import type { ShownPrText } from '@nexgile/shared/threads/pr-template'
 import { CARD_IS_OLD, cardJobLog, failedChecksAnswer, failedLogs, type CardJob, type CardPr, type OwnRequest } from './failed-checks'
@@ -462,6 +462,8 @@ export const GO_ON_MESSAGE = 'Your last answer had no words and no tool call, so
 
 /** How long a Restore or Edit in a thread's chat waits for the turn it stopped to end. */
 const STOP_SETTLE_MS = 7000
+/** On a short disk an open thread keeps its worktree for so long after the last thing that happened in it. */
+const OPEN_IDLE_MS = 24 * 60 * 60_000
 /** How long after a step the runner checks whether the thread waits on the person. */
 const ACTIVITY_CHECK_MS = 150
 /** How often a thread that waits for its sub-tasks is looked at: they spend from its budget too. */
@@ -864,10 +866,7 @@ export class ThreadRunner {
       threads: project => threadsToRead(project.workspaceRootPath, project.config.slug),
       patch: (project, threadId, change) => this.patch(project, threadId, change),
       place: (project, thread) => this.prPlace(project, thread),
-      isBusy: (project, thread) => {
-        const key = `${project.config.id}/${thread.id}`
-        return !!thread.running || this.startingByThread.has(thread.id) || this.handing.has(thread.id) || this.settingUp.has(key) || this.resolving.has(key)
-      },
+      isBusy: (project, thread) => this.isBusy(project, thread),
       isFar: thread => !!thread.machine,
       commits: async () => ({ env: await gitEnvOfApp(), trailers: [] }),
       how: project => projectThreadSettings(project.config).stackUpdate,
@@ -2235,6 +2234,7 @@ export class ThreadRunner {
    * worktree cannot come back.
    */
   private async beforeTurn(workspaceId: string, project: LoadedProject, threadId: string): Promise<{ ready: Promise<void> }> {
+    await this.resolving.get(`${project.config.id}/${threadId}`)
     const thread = this.threadOf(project, threadId)
     if (thread.worktree && thread.worktreeRemovedAt) {
       return { ready: this.worktreeBack(workspaceId, project, threadId).then(() => this.markTurnStart(workspaceId, project, threadId)) }
@@ -2278,28 +2278,78 @@ export class ThreadRunner {
     }
   }
 
+  /** Whether somebody works in it, or is just about to. */
+  private isBusy(project: LoadedProject, thread: Pick<ThreadRecord, 'id' | 'running'>): boolean {
+    const key = `${project.config.id}/${thread.id}`
+    return !!thread.running || this.startingByThread.has(thread.id) || this.handing.has(thread.id) || this.settingUp.has(key) || this.resolving.has(key)
+  }
+
+  /**
+   * Takes the worktree of a thread that nobody works in, for the room it needs: its branch keeps the commits and a snapshot the rest,
+   * and its next message brings it back. Who writes to it while it goes waits, as while a thread is resolved: on a large repository
+   * that takes seconds, and the worktree would go under the turn that has just begun.
+   */
+  private async giveBackWorktree(workspaceId: string, project: LoadedProject, threadId: string): Promise<ThreadWorktreeRemoval> {
+    const { config } = project
+    const thread = this.threadOf(project, threadId)
+    if (!thread.worktree || thread.worktreeRemovedAt || this.isBusy(project, thread)) return { outcome: 'kept', kept: { reason: 'working' } }
+    const key = `${config.id}/${threadId}`
+    let released!: () => void
+    this.resolving.set(key, new Promise<void>(resolve => { released = resolve }))
+    try {
+      // Its agent's programs stand in that folder: after it comes back they would stand in the one that is gone
+      await this.letGoOfAgent(thread)
+      const result = await this.worktrees.remove({ projectId: config.id, thread: { ...thread, pinned: isPinned(thread) }, why: 'cap' })
+      if (result.outcome === 'removed') {
+        // THR-14: an app stops with the worktree it ran in.
+        void this.apps.stop(threadId).catch(() => false)
+        this.patch(project, threadId, th => {
+          th.worktreeRemovedAt = new Date().toISOString()
+          th.snapshotRef = result.snapshotRef
+          th.worktreeKept = undefined
+        })
+        this.host.changed(workspaceId, config.id)
+      }
+      return result
+    } finally {
+      this.resolving.delete(key)
+      released()
+    }
+  }
+
+  /**
+   * The disk runs short: threads that nobody works in give their worktrees back until `hasRoom` says that it is enough. Those of resolved
+   * threads go first, then those of open ones that nobody has touched for a day (`OPEN_IDLE_MS`) and whose app does not run. Returns how many went.
+   */
+  async makeDiskRoom(workspaces: ReadonlyArray<{ id: string; rootPath: string }>, hasRoom: () => boolean): Promise<number> {
+    const now = this.host.now?.() ?? Date.now()
+    const places = workspaces.flatMap(({ id, rootPath }) => loadWorkspaceProjects(rootPath).flatMap(project =>
+      readThreadsIndex(rootPath, project.config.slug).threads.map(thread => ({ workspaceId: id, project, thread }))))
+      .filter(({ thread }) => thread.worktree && !thread.worktreeRemovedAt && !thread.machine && !isPinned(thread)
+        && (thread.resolvedAt || now - (Date.parse(thread.lastActivityAt ?? thread.createdAt) || 0) >= OPEN_IDLE_MS))
+      .sort((a, b) => firstToGo(a.thread, b.thread))
+    let gone = 0
+    for (const { workspaceId, project, thread } of places) {
+      if (hasRoom()) break
+      try {
+        if (!thread.resolvedAt && (await this.apps.status(thread.id))?.running) continue
+        const result = await this.giveBackWorktree(workspaceId, project, thread.id)
+        if (result.outcome === 'removed') gone += 1
+        else this.host.log?.info(`[threads] ${project.config.slug}: thread ${thread.id} keeps its worktree on a short disk (${result.kept.reason})`)
+      } catch (error) {
+        this.host.log?.warn(`[threads] ${project.config.slug}: the worktree of thread ${thread.id} could not go: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    return gone
+  }
+
   /** Max Worktrees: the worktrees of resolved, then idle, threads of this project go first. False: no room. */
   private async makeWorktreeRoom(workspaceId: string, project: LoadedProject, thread: ThreadRecord, repoRoot: string): Promise<boolean> {
     const { workspaceRootPath: root, config } = project
     const others = readThreadsIndex(root, config.slug).threads
       .filter(th => th.id !== thread.id && th.worktree && !th.worktreeRemovedAt && !th.machine)
       .map(th => ({ ...th, pinned: isPinned(th) }))
-    const room = await this.worktrees.makeRoom(repoRoot, config.id, others)
-    if (room.removed.length) {
-      const at = new Date().toISOString()
-      updateThreads(root, config.slug, threads => {
-        for (const { thread: gone, snapshotRef } of room.removed) {
-          // THR-14: an app stops with the worktree it ran in.
-          void this.apps.stop(gone.id).catch(() => false)
-          const th = threads.find(t => t.id === gone.id)
-          if (!th) continue
-          th.worktreeRemovedAt = at
-          th.snapshotRef = snapshotRef
-        }
-      })
-      this.host.changed(workspaceId, config.id)
-    }
-    return room.room
+    return (await this.worktrees.makeRoom(repoRoot, config.id, others, gone => this.giveBackWorktree(workspaceId, project, gone.id))).room
   }
 
   /**

@@ -139,6 +139,9 @@ export async function rulesChanged(): Promise<void> {
   await Promise.all(getWorkspaces().map(({ id }) => service.rulesChanged(id)))
 }
 
+/** The disk runs short: threads that nobody works in give their worktrees back until `hasRoom` says that it is enough. Returns how many did. */
+export const makeDiskRoom = (hasRoom: () => boolean): Promise<number> => getThreadsService().makeDiskRoom(getWorkspaces(), hasRoom)
+
 /** AUT-7: goals that are a number were switched on or off here. */
 export function goalsSwitched(): void {
   if (!threadsServiceStarted()) return

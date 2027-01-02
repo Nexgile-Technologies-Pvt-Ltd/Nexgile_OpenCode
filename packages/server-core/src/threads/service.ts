@@ -997,6 +997,11 @@ export class ThreadsService {
     return made
   }
 
+  /** The disk of the workspace runs short: threads that nobody works in give their worktrees back until `hasRoom`. Returns how many. */
+  async makeDiskRoom(workspaces: ReadonlyArray<{ id: string; rootPath: string }>, hasRoom: () => boolean): Promise<number> {
+    return this.host.sessions ? this.runner.makeDiskRoom(workspaces, hasRoom) : 0
+  }
+
   /** The sets of rules say something else now (CTL-6): threads beyond how many may work at the same time stop, and those that waited look again. */
   async rulesChanged(workspaceId: string): Promise<void> {
     const root = this.host.resolveWorkspaceRoot(workspaceId)

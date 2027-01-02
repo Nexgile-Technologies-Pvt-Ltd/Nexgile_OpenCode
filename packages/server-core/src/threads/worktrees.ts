@@ -56,6 +56,7 @@ import {
   threadTrailer,
   threadWorktreeName,
 } from '@nexgile/shared/threads/worktrees'
+import { tidyCodebaseIndexes } from '@nexgile/shared/codebase-index'
 import { someoneWaits } from '@nexgile/shared/utils/give-way'
 import { removeFolder } from '@nexgile/shared/utils/remove-folder'
 import { defaultBranchOf, followDefaultBranch } from '../services/coding-repos/default-branch'
@@ -140,6 +141,24 @@ export type ThreadWorkplace =
 export type ThreadWorktreeRemoval =
   | { outcome: 'removed'; snapshotRef?: string }
   | { outcome: 'kept'; kept: Omit<ThreadWorktreeKept, 'at'> }
+
+const touchedAt = (th: Pick<ThreadRecord, 'lastActivityAt' | 'createdAt'>): number => Date.parse(th.lastActivityAt ?? th.createdAt) || 0
+/** Whose worktree goes first when room is needed: a resolved thread's, then the one that nobody has touched for the longest. */
+export const firstToGo = (a: Pick<ThreadRecord, 'resolvedAt' | 'lastActivityAt' | 'createdAt'>, b: Pick<ThreadRecord, 'resolvedAt' | 'lastActivityAt' | 'createdAt'>): number =>
+  Number(!a.resolvedAt) - Number(!b.resolvedAt) || touchedAt(a) - touchedAt(b)
+
+/** Which worktree goes, and for what. */
+export interface WorktreeRemoval {
+  projectId: string
+  thread: Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running'> & { pinned?: boolean }
+  /**
+   * `delete`: the project is deleted and the person ticked **Also delete worktrees with unpushed
+   * work**: it goes whatever it holds, with no snapshot (the project's records go too).
+   */
+  why: 'resolved' | 'cap' | 'delete'
+  /** The repository, for a worktree folder deleted by hand (git still lists it). */
+  repoRoot?: string
+}
 
 export type UpdateFromBaseOutcome = 'merged' | 'up_to_date' | 'conflict' | 'refused' | 'failed'
 export interface UpdateFromBaseResult {
@@ -779,21 +798,17 @@ export class ThreadWorktrees {
 
   /**
    * Removes a thread's worktree, keeping it when it must stay. `why`: `resolved` (the person or
-   * the coordinator resolved it) applies every rule; `cap` (Max Worktrees made room) skips the
-   * unpushed-commits rule, since the branch keeps them.
+   * the coordinator resolved it) applies every rule; `cap` (Max Worktrees or a full disk needs the
+   * room) skips the unpushed-commits rule, since the branch keeps them.
    */
-  async remove(request: {
-    projectId: string
-    thread: Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running'> & { pinned?: boolean }
-    /**
-     * `delete`: the project is deleted and the person ticked **Also delete worktrees with unpushed
-     * work**: it goes whatever it holds, with no snapshot (the project's records go too).
-     */
-    why: 'resolved' | 'cap' | 'delete'
-    /** The repository, for a worktree folder deleted by hand (git still lists it). */
-    repoRoot?: string
-  }): Promise<ThreadWorktreeRemoval> {
-    const { projectId, thread, why } = request
+  async remove(request: WorktreeRemoval): Promise<ThreadWorktreeRemoval> {
+    const removal = await this.takeAway(request)
+    // The index of a folder that is gone takes memory, and its copy a tenth of the folder's room
+    if (removal.outcome === 'removed' && request.thread.worktree) void tidyCodebaseIndexes().catch(() => undefined)
+    return removal
+  }
+
+  private async takeAway({ projectId, thread, why, repoRoot: knownRoot }: WorktreeRemoval): Promise<ThreadWorktreeRemoval> {
     const worktree = thread.worktree
     if (!worktree) return { outcome: 'removed' }
     if (thread.running) return { outcome: 'kept', kept: { reason: 'working' } }
@@ -803,7 +818,7 @@ export class ThreadWorktrees {
 
     if (!existsSync(worktree)) {
       // Deleted by hand: git forgets this one worktree, and no other (never `git worktree prune`).
-      const repoRoot = request.repoRoot ?? null
+      const repoRoot = knownRoot ?? null
       if (repoRoot) {
         const entry = (await this.threadWorktreesOf(repoRoot).catch(() => [])).find(e => e.locked === lock)
         if (entry) {
@@ -948,26 +963,24 @@ export class ThreadWorktrees {
    * those of `candidates` that may go (resolved threads first, then the longest idle; never a
    * working or pinned one) until one more fits. Returns the threads whose worktree went, and
    * whether there is room now. Nothing is removed when even all that may go would not make room.
+   * `giveBack` removes one; the runner's own looks first whether somebody has begun to work in it.
    */
   async makeRoom<T extends Pick<ThreadRecord, 'id' | 'worktree' | 'base' | 'running' | 'resolvedAt' | 'lastActivityAt' | 'createdAt'> & { pinned?: boolean }>(
     repoRoot: string,
     projectId: string,
     candidates: readonly T[],
+    giveBack: (thread: T) => Promise<ThreadWorktreeRemoval> = thread => this.remove({ projectId, thread, why: 'cap' }),
   ): Promise<{ room: boolean; removed: Array<{ thread: T; snapshotRef?: string }> }> {
     const entries = await this.threadWorktreesOf(repoRoot)
     const over = entries.length - this.maxPerRepo + 1
     if (over <= 0) return { room: true, removed: [] }
     const onDisk = candidates.filter(th => th.worktree && !th.running && !th.pinned && entries.some(e => samePath(e.path, th.worktree!)))
-    const order = [...onDisk].sort((a, b) => {
-      if (!!a.resolvedAt !== !!b.resolvedAt) return a.resolvedAt ? -1 : 1
-      const at = (th: T) => Date.parse(th.lastActivityAt ?? th.createdAt) || 0
-      return at(a) - at(b)
-    })
+    const order = [...onDisk].sort(firstToGo)
     if (order.length < over) return { room: false, removed: [] }
     const removed: Array<{ thread: T; snapshotRef?: string }> = []
     for (const thread of order) {
       if (removed.length >= over) break
-      const result = await this.remove({ projectId, thread, why: 'cap' })
+      const result = await giveBack(thread)
       if (result.outcome === 'removed') removed.push({ thread, ...(result.snapshotRef ? { snapshotRef: result.snapshotRef } : {}) })
     }
     return { room: removed.length >= over, removed }

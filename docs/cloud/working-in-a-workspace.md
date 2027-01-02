@@ -210,10 +210,16 @@ workspace's owner sees that list in the workspace app under **Settings > App > S
 
 ## When the disk is full
 
-A workspace's disk has the size it was made with. Once it is 95% full, a notice above the app says so, and the workspace
+A workspace's disk has the size it was made with. Each thread has a folder of its own on it, with the code and with what its setup installs.
+When the disk is 85% full, the workspace makes room by itself: threads that are resolved, and threads that nobody has touched for a day, give
+their folders back. Their work is kept in Git, also what was not committed yet, and your next message to such a thread brings its folder back and
+runs the setup command again. Files that Git ignores and that you put there by hand do not come back: pin a thread whose folder has to stay.
+
+When that is not enough and the disk is 95% full, what package managers keep of their downloads goes too; the next install
+loads it again. A notice above the app then says that the disk is full, and the workspace
 starts no new chat, thread or upload until less than 90% is used. Chats that are there go on, so you can ask the agent
-what takes the room, or look in the terminal (`du -sh /data/* | sort -h`), and delete it: build output and the caches of
-package managers are often the largest. For more room for good, make a new workspace with a larger size.
+what takes the room, or look in the terminal (`du -sh /data/* | sort -h`), and delete it: build output and data that
+somebody loaded are often the largest. For more room for good, make a new workspace with a larger size.
 
 ## When the memory gets short
 

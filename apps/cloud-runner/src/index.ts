@@ -34,7 +34,7 @@
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { availableParallelism, freemem, tmpdir, totalmem } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, IMAGE_GIT_HELPERS_DIR, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
@@ -514,6 +514,8 @@ const verifierCfg: RunnerConfig = session && cfg.mode === 'platform'
 let pushStatus: ((state: DiskState) => void) | null = null
 /** Sends a heartbeat at once, so the platform hears of a full or freed disk without waiting for the next beat. */
 let beatNow: (() => Promise<unknown>) | null = null
+/** Makes room when the disk runs short (`disk-room.ts`), once the engine can say who works in what. */
+let makeRoom: ((state: DiskState) => Promise<void>) | null = null
 const disk = createDiskWatch({
   dataDir: cfg.dataDir,
   ...(cfg.system ? { tmpDir: tmpdir() } : {}),
@@ -528,6 +530,7 @@ const disk = createDiskWatch({
     pushStatus?.(state)
     void beatNow?.()
   },
+  onCheck: state => void makeRoom?.(state),
 })
 disk.start()
 // A runner outside of its image shares `/tmp` with whoever works on that machine: there nothing is taken away
@@ -2656,6 +2659,24 @@ observeStartSeconds()
 void machine?.goOn()
 pushStatus = (state) => instance!.wsServer.push(STATUS_CHANGED_PUSH, { to: 'all' }, { diskFull: state.full })
 if (disk.isFull()) pushStatus(disk.state())
+if (!building && !cfg.copyOf) {
+  const [{ createDiskRoom, readRoom }, { removePackageCaches }, { tidyCodebaseIndexes }] = await Promise.all([import('./disk-room.ts'), import('./package-caches.ts'), import('@nexgile/shared/codebase-index')])
+  makeRoom = createDiskRoom({
+    read: () => readRoom(cfg.dataDir),
+    steps: [
+      { name: 'index_copies', run: async () => (await tidyCodebaseIndexes()).files },
+      { name: 'thread_folders', run: threadsBackground.makeDiskRoom },
+      // Loaded again with the next install, so only once nobody can start new work. A runner outside of its image may have the home folder of its developer
+      { name: 'package_caches', run: async hasRoom => (disk.isFull() && cfg.homeDir.startsWith(cfg.dataDir + sep) ? removePackageCaches(cfg.homeDir, hasRoom) : 0) },
+    ],
+    log: event => {
+      logEvent('runner.disk_room', { ...event }, event.failed ? 'warn' : 'info')
+      // Whether new work is taken again is known now, not at the next check
+      disk.check()
+    },
+  })
+  void makeRoom(disk.state())
+}
 
 // PLT-15's heartbeat: RUN-04's credential file key id and the answer's versions (when to fetch the secrets or the
 // data keys again), RUN-09's disk state, and RUN-08's busy and idle report, drain and switched-off features.

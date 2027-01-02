@@ -2354,7 +2354,9 @@ infra/runner/security/README.md, "Processes", has the rules and what a command c
 
 ## Disk
 
-Every 30 s the runner reads how full the volume (`NEXGILE_RUNNER_DATA_DIR`) and `/tmp` are (`src/disk-watch.ts`).
+Every 30 s the runner reads how full the volume (`NEXGILE_RUNNER_DATA_DIR`) and `/tmp` are (`src/disk-watch.ts`): the larger share of its bytes
+(`df`) and of its places for files (`df -i`). An ext4 volume has one place for each 16 KB, so 10 GB hold 655,360 files: a few threads of a large
+repository, or of a project with many packages, take them while most of the bytes are free.
 From 95% used on the volume, `sessions:create` and `sessions:import` answer
 `DISK_FULL` ("This cloud workspace is out of disk space. Delete files until less than 90% of it is used.", en.json `cloud.errors.diskFull` for clients), and so
 do thread starts; every client gets the push `cloud-workspace:status-changed` with `{ "diskFull": true }`
@@ -2362,6 +2364,15 @@ do thread starts; every client gets the push `cloud-workspace:status-changed` wi
 the log `runner.disk` at error. Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at
 info); in between nothing changes. Existing sessions keep working, so the agent or the person can delete files.
 The status heartbeat (with a platform) carries `diskFull` from the same watcher, and a change sends one at once.
+
+Before it comes to that the workspace makes room by itself (`src/disk-room.ts`, the log `runner.disk_room`): from 85% used on with less than
+8 GiB or 500,000 places for files free, and whenever it is full, until less than 80% is used (or 90% with 10 GiB and 700,000 places free). First the kept copies of search indexes go whose
+folders are gone. Then threads that nobody works in give their worktrees back: those of resolved threads, the longest idle first, then those of
+open threads that nobody has touched for a day and whose app does not run. Nothing is lost: the branch keeps the commits, a snapshot keeps what
+was not committed, and the next message to the thread brings the folder back. What Git ignores, such as installed packages, is made again by the
+setup command. Pinned threads, those with a merge in progress and those with more than 100 MB of new files keep theirs. Last, and only once the
+disk is full, what package managers keep of their downloads goes (`src/package-caches.ts`), except where something was written in the last half
+hour. When nothing more may go, it is tried again after ten minutes.
 
 `/tmp` is a gigabyte of memory in the container, and every chat and thread of the workspace shares it. The engine writes the whole of a long
 command output there and tells the agent where; it never deletes such a file. So two things keep it small (LST-4):
