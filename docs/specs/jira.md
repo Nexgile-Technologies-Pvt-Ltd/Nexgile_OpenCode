@@ -494,7 +494,7 @@ A reading that stops, for whatever reason, goes on where it was. No ticket is co
 |---|---|
 | **Waiting**, "Jira asked Nexgile to wait" | Nothing. Many tickets take Jira a while. |
 | **Waiting**, "Jira did not answer" | Look whether Jira is up. It goes on by itself. |
-| **Not read**, "The sign-in was refused" | Ask the person who runs your Jira for a new token, then **Replace sign-in** under **Settings, Connections**. |
+| **Not read**, "The sign-in was refused" | Ask the person who runs your Jira for a new token, then **Replace sign-in** under **Settings, Connections**. What waited goes on by itself right away. |
 | **Not read**, "This project is not there any more, or the account cannot see it" | Ask whether the account is still in the project. |
 | **Not read**, "more than 100,000 tickets" | One Jira project can have at most 100,000 tickets. |
 | Fewer tickets than in Jira | The account does not see all of them; ask about security levels. |

@@ -89,6 +89,7 @@ import { countProjectsOf, forgetPeople, setTools, storeTools } from '../systems/
 import { endedAfter, isAddressOfMember, isOwnAccount } from './access.ts'
 import { checkConnection, closedDrivesOf, type CheckResult } from './check.ts'
 import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, githubOwnerAddressOf, gitlabAddressOf, isCloud, mcpAddressOf, organisationAddressOf, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
+import { goOnWith } from './go-on.ts'
 import { enqueueSourceRemoval } from './removal.ts'
 import { openSession, problemOf, readCertificate, type ConnectionSession, type FetchRules } from './session.ts'
 import {
@@ -103,6 +104,7 @@ import {
   lockConnection,
   lockSourcesOf,
   mergePlaces,
+  stateOf,
   storeCheck,
   storeCredential,
   storeSettings,
@@ -477,6 +479,9 @@ async function loaded(deps: ConnectionDeps, orgId: string, id: string): Promise<
   )
 }
 
+/** What `row` was before somebody did something about it. */
+const didNotWork = (row: ConnectionRow, now: number): boolean => row.state !== 'paused' && stateOf(row, now) !== 'ok'
+
 /** Stores what a check found, unless the credential it was made with is not the stored one any more. */
 async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, mark: string, found: Look): Promise<ConnectionRow> {
   const row = await requireConnection(tx, id, { lock: true })
@@ -485,6 +490,7 @@ async function keepCheck(deps: ConnectionDeps, caller: ConnectionCaller, tx: Org
   await record(deps, caller, 'specs.knowledge.connection_checked', id, { kind: row.kind, result: found.problem ?? 'ok', ...placeCounts(places), ...(found.places ? excessCounts({ ...found, places }) : {}) }, tx)
   // SRC-6.3: an Admin who just gave the app a right waits for the files that it opens
   if (found.problem === null) await readSoon(tx, { connectionId: id })
+  if (found.problem === null && didNotWork(row, deps.now())) await goOnWith(tx, row, new Date(deps.now()))
   return requireConnection(tx, id)
 }
 
@@ -706,6 +712,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
       // KNW-6: a new secret of the same app is no other app, and nobody has to sign in again
       if (now.kind === 'mcp' || (isMeetingKind(now.kind) && !made.sameApp)) await forgetPeople(tx, id)
       await readSoon(tx, { connectionId: id })
+      if (made.problem === null && didNotWork(now, deps.now())) await goOnWith(tx, now, new Date(deps.now()))
       return requireConnection(tx, id)
     },
     { name: 'knowledge.connections.credential' },

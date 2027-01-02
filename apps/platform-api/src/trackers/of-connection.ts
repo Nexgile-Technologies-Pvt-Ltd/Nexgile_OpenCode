@@ -1,10 +1,11 @@
 /**
- * JSY-1.1 (#1087): what a connection's pause, resume and removal do to the projects that are read through it, in the
+ * JSY-1.1 (#1087): what a connection's pause, resume, repair and removal do to the projects that are read through it, in the
  * transaction of that change (knowledge/connections/service.ts). A run that is open ends at once.
  */
 import type { OrgTx } from '@nexgile/db'
 import { enqueueRemoval } from './queue.ts'
-import { setSending } from './send/store.ts'
+import { sendSoon } from './send/queue.ts'
+import { letSend, setSending } from './send/store.ts'
 import { stopRuns } from './store.ts'
 
 /** The projects of a connection, locked, with how many tickets each has here. */
@@ -29,6 +30,16 @@ export async function resumeTrackersOf(tx: OrgTx, connectionId: string, now: Dat
   await tx.named('trackers.connection_resumed')`
     update tracker_projects set state = 'active', next_read_at = ${now}, updated_at = ${now} where org_id = ${tx.orgId} and connection_id = ${connectionId} and state = 'connection_paused'`
   return trackers.length
+}
+
+/** LST: the connection did not work and does again: each project is read now, and what is to be told its tickets goes too. */
+export async function goOnWithTrackersOf(tx: OrgTx, connectionId: string, now: Date): Promise<void> {
+  const trackers = await tx.named('trackers.connection_goes_on')<{ id: string }>`
+    update tracker_projects set next_read_at = least(next_read_at, ${now}) where org_id = ${tx.orgId} and connection_id = ${connectionId} and state = 'active' and next_read_at is not null returning id`
+  for (const { id } of trackers) {
+    await letSend(tx, id)
+    await sendSoon(tx, id)
+  }
 }
 
 /** The connection goes: the copies stay as they are, or a job takes them away. */

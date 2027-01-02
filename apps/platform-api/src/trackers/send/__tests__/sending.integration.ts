@@ -12,7 +12,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { answeredOrWaiting } from '../../../../test/helpers/at-once.ts'
 import { switchOff } from '../../../../test/helpers/switched-off.ts'
-import { A, app, capture, clear, closeWorld, cloud, openWorld, own, P, project, server, w } from '../../__tests__/trackers-world.ts'
+import { A, app, call, capture, clear, closeWorld, cloud, openWorld, own, P, project, reader, server, tokens, w } from '../../__tests__/trackers-world.ts'
 import { TRACKER_SEND_JOB } from '../queue.ts'
 import { startDueSends } from '../send.ts'
 import { clearItems, history, itemPath, patch, read, set, settings, syncPath } from '../../sync/__tests__/sync-world.ts'
@@ -592,6 +592,26 @@ describe('limited, and away', () => {
     writerIn(cloud)
     await started(id)
     await settle()
+    expect(cloud.see(keys[0]!).title).toBe('Better')
+    expect((await settings(id)).sending).toMatchObject({ problem: null, waiting: 0 })
+  })
+
+  test('LST: the connection itself is refused: what waits is sent as soon as it has a new token, and not a quarter of an hour later', async () => {
+    writerIn(cloud)
+    const { id, keys, items } = await shop([{ title: 'One' }], { title: 'nexgile' })
+    await started(id)
+    await settle()
+    cloud.revoke(tokens.cloud)
+    w.clock.now += 60_000
+    await patch(items[0]!, { title: 'Better' })
+    expect(await settle({ later: false })).toEqual(['stopped'])
+    expect((await settings(id)).sending).toMatchObject({ on: true, problem: 'credential_refused', waiting: 1 })
+    const [{ connection }] = (await w.t.admin`select connection_id as connection from tracker_projects where id = ${id}`) as [{ connection: string }]
+    await w.t.admin`update knowledge_connections set state = 'failing', last_error_code = 'credential_refused' where id = ${connection}`
+    const renewed = `made-up-renewed-${crypto.randomUUID()}`
+    cloud.token(renewed, { account: reader.cloud, scopes: ['read:jira-work', 'read:jira-user'] })
+    expect((await call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge-connections/${connection}/credential`, { credential: { token: renewed } })).status).toBe(200)
+    expect((await settle({ later: false }))[0]).toBe('done')
     expect(cloud.see(keys[0]!).title).toBe('Better')
     expect((await settings(id)).sending).toMatchObject({ problem: null, waiting: 0 })
   })

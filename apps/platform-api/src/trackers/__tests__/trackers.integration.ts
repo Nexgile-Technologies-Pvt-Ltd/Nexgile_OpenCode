@@ -306,6 +306,26 @@ describe('reading', () => {
     expect(await connectionOf(connectionId)).toMatchObject({ state: 'ok', lastErrorCode: null })
   })
 
+  test('LST: a new token at the connection that failed: its projects are read at once, and not at their next turn; a paused one is not', async () => {
+    const [shop, desk] = [cloud.project('SHOP', 'Web shop'), cloud.project('DESK', 'Service desk')]
+    shop.fill({ tickets: 2 })
+    const connectionId = await connect()
+    const [t, paused] = [await add(connectionId, shop.id), await add(connectionId, desk.id)]
+    for (const { id } of [t, paused]) await drain(id)
+    expect((await call(P.owner, 'PATCH', one(paused.id), { paused: true })).status).toBe(200)
+    const next = async (id: string) => ((await w.t.admin`select next_read_at as at from tracker_projects where id = ${id}`) as Array<{ at: Date | null }>)[0]!.at?.getTime() ?? null
+    const turn = (await next(t.id))!
+    expect(turn).toBeGreaterThan(w.clock.now)
+    const renewed = { token: `made-up-renewed-${crypto.randomUUID()}` }
+    cloud.token(renewed.token, { account: reader.cloud, scopes: ['read:jira-work', 'read:jira-user'] })
+    const put = () => call(P.owner, 'PUT', `/api/v1/orgs/${A}/knowledge-connections/${connectionId}/credential`, { credential: renewed })
+    expect((await put()).status).toBe(200)
+    expect(await next(t.id)).toBe(turn)
+    await w.t.admin`update knowledge_connections set state = 'failing', last_error_code = 'credential_refused' where id = ${connectionId}`
+    expect((await put()).body.connection).toMatchObject({ state: 'ok', lastErrorCode: null })
+    expect([await next(t.id), await next(paused.id)]).toEqual([w.clock.now, null])
+  })
+
   test('own fields: picked ones are read for every ticket, and the open run starts again', async () => {
     const shop = cloud.project('SHOP', 'Web shop')
     cloud.field({ id: 'customfield_10042', name: 'Acceptance criteria', type: 'string', custom: 'com.atlassian.jira.plugin.system.customfieldtypes:textarea' })
