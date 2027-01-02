@@ -35,7 +35,7 @@ export { type AnsweredBack, type AnsweredSince, type OwnWrite, ASK_REASONS, type
 export type { AskedDatabase } from './questions.ts'
 export { ATTEMPT_STATES, CannotLookYet, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type PartsBefore, type PartUse, type PlacesBefore, type PlaceUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
-export type { AnsweredMeanwhile, Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions, RunsTime, SaidOutside, TwoWays, UnfinishedText, UnreadAddress } from './approvals.ts'
+export type { AnsweredMeanwhile, Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions, FoundRecord, OneOfSeveral, RunsTime, SaidOutside, TwoWays, UnfinishedText, UnreadAddress } from './approvals.ts'
 export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stops } from './stops.ts'
 export { type AskedObservation, MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {

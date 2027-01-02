@@ -17,6 +17,7 @@ import { checkWeb } from './web.ts'
 import { Consequences, fixOf } from './expressions.ts'
 import { HERE, type Finding, type Found } from './finding.ts'
 import { checkFacts } from './facts.ts'
+import { FirstFound } from './first-found.ts'
 import { checkGivenFiles } from './given-files.ts'
 import { checkJudges } from './judges.ts'
 import { checkWishes } from './wishes.ts'
@@ -124,6 +125,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const unfilled = new Unfilled(known, add)
   const writtenFiles = new WrittenFiles(known, add, memory)
   const keeping = new Keeping(known, add)
+  const firstFound = new FirstFound(known, add)
   const protecting = new Protecting(known, add)
   const inExpressions = checkExpressions(pkg, (place, check) => {
     between()
@@ -134,6 +136,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     unfilled.see(place)
     writtenFiles.see(place)
     keeping.see(place)
+    firstFound.see(place, check)
     protecting.see(place, check)
     checkGivenFiles(known, place, check, add)
     checkMail(known, place, check, add)
@@ -211,6 +214,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkOwnMatters(known, add)
   checkPlaces(known, add)
   branchWords.report(add)
+  firstFound.check()
   checkRights(known, cedar, add)
   between()
   checkPeople(known, add)

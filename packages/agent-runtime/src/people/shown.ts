@@ -129,6 +129,18 @@ const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number
   nowhere: 'It stands in nothing that the agent has read',
 }
 
+function severalLines({ paths, by, name, took, others, more, tells, said, isTheirs, isCut }: NonNullable<ApprovalRequest['oneOf']>[number]): string[] {
+  const where = paths.map((path) => line(path.slice(1))).join(', ')
+  const of = ({ key, name: its, values }: typeof took): string => `${line(key)}${its === null ? '' : `, ${line(its)}`}${values.length === 0 ? '' : ` (${values.map(({ field, value }) => `${line(field)}: ${valueLine(value)}`).join(', ')})`}`
+  if (isCut) return [`The first that came for “${line(name ?? '')}”: ${where} has ${of(took)}. Nobody has looked whether there are others, and nothing in the case says that it is this one.`]
+  const why = tells === 'nothing' ? 'Nothing in the case says which one is meant.' : `${said === undefined ? 'What was read with the access of a person' : `“${line(said)}” in the case`} speaks for ${others[0] ? line(others[0].key) : 'another one'}${tells === 'both' ? ' too' : ''}.`
+  return [
+    `One of ${others.length + more + 1} ${by === 'name' ? `that fit “${line(name ?? '')}”` : 'in a list'}: ${where} has ${of(took)}. ${why}`,
+    ...others.map((other) => `  Another one: ${of(other)}`),
+    ...(more > 0 ? [`  ${others.length === 0 ? 'The others' : 'More of them'}: ${more}${isTheirs ? ', read with the access of a person, so what stands in them is not shown' : ''}`] : []),
+  ]
+}
+
 const MOST_OF_NEWS = 200
 /** What came for the case since its run began, as it stands against what the run works with. */
 function newsLines({ came, last, differs }: News): string[] {
@@ -175,6 +187,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
     }
     lines.push(`Read in two ways: ${line(path.slice(1))}. “${line(there)}” in a text can be ${took} or ${other}, and this has ${took}. ${tells === 'text' ? `“${line(by ?? '')}” in the same text speaks for the other one.` : tells === 'area' ? 'By the settings of the area it is the other one.' : tells === 'language' ? `The text is written in the language ${line(by ?? '')}, where the day comes first.` : 'Nothing says which one is meant.'}`)
   }
+  for (const one of request.oneOf ?? []) lines.push(...severalLines(one))
   for (const { kind, path, written } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${UNFINISHED_WORDS[kind]}: ${line(written)}`)
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   for (const { path, address, near } of request.unread ?? []) lines.push(`Read nowhere: ${line(path.slice(1))}. The agent has read “${line(address)}” in nothing of this case.${near.length === 0 ? '' : ` It has read ${near.map((one) => `“${line(one)}”`).join(' and ')}.`}`)

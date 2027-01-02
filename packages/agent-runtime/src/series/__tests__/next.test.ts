@@ -145,7 +145,7 @@ describe('what is said about tries', () => {
 describe('as what a run failed', () => {
   test('each refusal of the gateway is sorted: none that a rule or a person said counts as something that passes', () => {
     const passes = (Object.keys(REFUSALS) as Refusal[]).filter((code) => failedAs('failed', code) !== 'refused')
-    expect(passes.toSorted()).toEqual(['address_not_read', 'bad_input', 'data_changed', 'key_reused', 'not_answered', 'not_complete', 'not_finished', 'not_true', 'strangers', 'unavailable'])
+    expect(passes.toSorted()).toEqual(['address_not_read', 'bad_input', 'data_changed', 'key_reused', 'not_answered', 'not_complete', 'not_finished', 'not_true', 'one_of_several', 'strangers', 'unavailable'])
     expect(failedAs('failed', 'unavailable')).toBe('away')
   })
 

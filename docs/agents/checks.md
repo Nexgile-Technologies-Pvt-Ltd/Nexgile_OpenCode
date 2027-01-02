@@ -3437,6 +3437,29 @@ be reached, or where it says nothing.
 
 <!-- end -->
 
+## One record out of several
+
+A search finds several records, and an action works with one of them. Where an agent chooses, the Runtime looks at it ([One of several](one-of-several.md)). Where a step takes the first one, this check says so. It is quiet where the workflow counts them, where they were put in order, and where they were looked for by something that belongs to one of them, such as an email address. What a program of a step (`script`, `code`) takes out of a list it does not see.
+
+<!-- codes: chosen -->
+
+### FIRST_OF_FOUND
+
+**A warning.** An action works with the first record that a search has found, and nothing looks at how many there are. Three customers are called Anna Miller, and the address is changed at the one that stands first in the answer. Nobody sees a mistake: one Anna Miller was looked for, and one was found.
+
+`workflows/complaint.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ kind: each
++when: len(${steps.invoices.output}) == 1
+ items: first(${steps.invoices.output}, 1)
+```
+
+- **The check says:** "mark-invoice" works with the first record that the step "invoices" has found, and nothing here looks at how many there are. Three customers can have one name, and then it is one of them by chance.
+- **Repair:** Go on only when there is one: when: len(${steps.invoices.output}) == 1. Otherwise a person chooses, in a step of the kind "ask". If the newest or the largest is meant, put them in order in line 30 of workflows/complaint.yaml, such as with first(sort(${steps.invoices.output}, "created", "down"), 1).
+
+<!-- end -->
+
 ## Lists in a short form
 
 With `lists`, long lists stand in what a model reads with their names once: [Long lists in a short form](short-lists.md).

@@ -36,7 +36,7 @@ import { type ConnectorsParts, lookAtSecret, mayGoOn, tellCertificateEnds } from
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { ReadyConnections, type RepairTimes } from '@nexgile/agent-runtime/connectors/area'
 import { browserInBox } from '@nexgile/agent-runtime/connectors/web'
-import { type GatewayParts, Recipients, SaidAmounts, TakenFromTexts } from '@nexgile/agent-runtime/gateway'
+import { type GatewayParts, Recipients, SaidAmounts, SeveralRecords, TakenFromTexts } from '@nexgile/agent-runtime/gateway'
 import type { Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
 import { StoredOthers } from '@nexgile/agent-runtime/others'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
@@ -754,7 +754,7 @@ export async function startProgram(given: Settings, options: ProgramOptions = {}
     const { repairs, part: repairsPart } = createRepairs({ settings, store, clock, engine, connectors, secrets, accounts: areaAccess, stops, isMadeUp: Boolean(tape) || options.inTest !== undefined, log }, options.repairTimes)
     const openAgents: OpenAgents = new OpenAgents((id) => streams.endOfAgent(id))
     const visitorProofs = createVisitorProofs({ settings, areaSettings, store, clock, releases, mailer, designs: mailDesigns, log })
-    const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, whyNotTo, classes, stops, observations, saidAmounts, taken: new TakenFromTexts({ store, clock, approvals, said: saidAmounts, writtenIn: (areaId) => areaSettings.of(areaId, 'writing') }), recipients: new Recipients({ store, said: saidAmounts }), saidNo, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, visitors: visitorProofs, log, time })
+    const { part: actions, gateway, facts, ledger, filesToSend, caseFiles, fileLinks, cameAlong } = await createGateway({ settings, store, releases, record, approvals, content, companyChecks, whyNotTo, classes, stops, observations, saidAmounts, taken: new TakenFromTexts({ store, clock, approvals, said: saidAmounts, writtenIn: (areaId) => areaSettings.of(areaId, 'writing') }), recipients: new Recipients({ store, said: saidAmounts }), several: new SeveralRecords({ store, keys: settings.encryptionKeys, approvals, observations, said: saidAmounts }), saidNo, connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, addressNow: options.addressNow, personAccess: tape?.people(personAccess) ?? personAccess, questions, repairs, operators: recoveries, whyNotApp, documents: search.documents, files, visitors: visitorProofs, log, time })
     const documentRecords = createDocumentRecords({ settings, areaSettings, store, seals: knowledge.recordSeals, there: knowledge.there, outside: indexes, gateway, releases, stops, clock, log })
     const computers = new StoredComputers({
       store, objects, clock, keys: settings.encryptionKeys, record, content, whyNotTo, stops, approvals, questions, operators: recoveries, engine, shower: files.shower, cameAlong, filesToSend, computers: options.computers ?? boxes?.computers ?? null, outside: outsidePlaces, isHere: (area) => hasFeature(settings, area, 'computers'), signInOf: signInsOfSites(connectionsNow, secrets),

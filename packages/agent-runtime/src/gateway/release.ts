@@ -19,7 +19,7 @@ import { createOwnTables, OWN_TABLES } from '../connectors/own-tables/index.ts'
 import type { ReadsGivenTables } from '../own-tables/index.ts'
 import { weightOf } from '../kept-releases/index.ts'
 import { basesIn, groupsIn } from '../knowledge-bases/users.ts'
-import type { Counts, JsonObject, ToolConnector, ToolRef } from '../contracts/index.ts'
+import type { Counts, JsonObject, SeenThrough, ToolConnector, ToolRef } from '../contracts/index.ts'
 import { CALL_PACKAGE } from '../schedules/call.ts'
 import { type AroundRecord, type RecordSource, sourceAt, sourcesOf } from '../document-records/index.ts'
 import { type Asks, asksOf } from './asked.ts'
@@ -269,6 +269,12 @@ export class PreparedRelease {
         except: Object.entries(file.fields).flatMap(([name, field]) => (field.ignore_changes ? [name] : [])), isAboutIt: tool.object === object,
       }]
     })
+  }
+
+  /** The fields that tell one record of this read from the others, as far as the package says it. */
+  keyOf(read: SeenThrough): readonly string[] {
+    const tool = read.kind === 'code' ? null : this.tool(read)
+    return tool?.kind === 'read' && tool.object !== null ? (own(this.pkg.objects, tool.object)?.key ?? []) : []
   }
 
   private holder(key: string, make: () => Holder): Holder {

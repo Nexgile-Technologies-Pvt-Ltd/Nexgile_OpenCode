@@ -6,7 +6,7 @@ import { asksFirstOf, seeEachOther } from '@nexgile/agent-connectors/calls'
 import { type CameAlong, type Json, type JsonObject, placeOfFile, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '../../content-checks/index.ts'
 import { StoredCameAlong } from '../../files/index.ts'
-import { attemptEvents, Gateway, Recipients, SaidAmounts, StoredFacts, TakenFromTexts, UnfinishedTexts, type WrittenInArea } from '../../gateway/index.ts'
+import { attemptEvents, Gateway, Recipients, SaidAmounts, SeveralRecords, StoredFacts, TakenFromTexts, UnfinishedTexts, type WrittenInArea } from '../../gateway/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
@@ -37,6 +37,10 @@ export class CalculatingWorld {
   inbox: Json = []
   readonly mails: JsonObject[] = []
   ours: string[] = []
+  /** The customers that a search finds, what a ticket says, and whose address was changed. */
+  customers: JsonObject[] = []
+  ticket: JsonObject = {}
+  readonly changed: JsonObject[] = []
   /** How people write to this area. */
   written: WrittenInArea = {}
   readonly papers: Array<{ name: string; type: string; begin: string }> = []
@@ -71,6 +75,9 @@ export class CalculatingWorld {
     this.inbox = []
     this.mails.length = 0
     this.ours = []
+    this.customers = []
+    this.ticket = {}
+    this.changed.length = 0
     this.written = {}
     this.connect()
   }
@@ -85,7 +92,7 @@ export class CalculatingWorld {
     this.w.outside.gateway = new Gateway({
       packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} }, observations,
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),
-      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), recipients: new Recipients({ store, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
+      saidAmounts, taken: new TakenFromTexts({ store, clock: this.w.clock, approvals: this.w.approvals, said: saidAmounts, writtenIn: () => this.written }), unfinished: new UnfinishedTexts(store), recipients: new Recipients({ store, said: saidAmounts }), several: new SeveralRecords({ store, keys: KEYS, approvals: this.w.approvals, observations, said: saidAmounts }), connectors: { of: async (_area, name) => (name === 'mail' ? this.mail() : this.shop()) }, cameAlong: new StoredCameAlong({ store, files: this.w.files, clock, record }),
       filesToSend: new StoredFilesToSend({ store, keys: KEYS, texts: new StoredCaseFiles({ store, keys: KEYS }), rulesFor: async () => 'nothing' }), rights: new StoredRights({ store, clock }),
     })
   }
@@ -150,7 +157,7 @@ export class CalculatingWorld {
     return {
       kind: 'http',
       opens: ({ operation, input }) => (operation.path === '/papers' ? [String(input.paper)] : []),
-      read: async ({ operation, input }) => (operation.path === '/orders' ? done({ note: this.note, ...this.besideNote }) : operation.path === '/papers' ? { ...done({ note: 'The bills of the year', paper: placeOfFile(0) }), files: [this.paper] } : String(operation.path).includes('refund') ? done({ status: 'booked' }) : done({ invoiceId: input.invoiceId ?? 'R-1', ...this.invoice })),
+      read: async ({ operation, input }) => (operation.path === '/customers' ? done({ customers: this.customers.slice(0, Number(input.limit ?? 100)) }) : operation.path === '/tickets' ? done(this.ticket) : operation.path === '/orders' ? done({ note: this.note, ...this.besideNote }) : operation.path === '/papers' ? { ...done({ note: 'The bills of the year', paper: placeOfFile(0) }), files: [this.paper] } : String(operation.path).includes('refund') ? done({ status: 'booked' }) : done({ invoiceId: input.invoiceId ?? 'R-1', ...this.invoice })),
       write: async ({ operation, input, files }) => {
         if (operation.path === '/papers') {
           for (const file of files?.values() ?? []) this.papers.push({ name: file.name, type: file.mediaType, begin: Buffer.concat(await Array.fromAsync(file.read())).toString('latin1', 0, 4) })
@@ -159,6 +166,10 @@ export class CalculatingWorld {
         if (operation.path === '/deliveries') {
           this.moved.push(input)
           return done({ refundId: 'D-1' })
+        }
+        if (operation.path === '/addresses') {
+          this.changed.push(input)
+          return done({ refundId: 'C-1' })
         }
         this.refunds.push(input)
         return done({ refundId: `rf-${this.refunds.length}` })

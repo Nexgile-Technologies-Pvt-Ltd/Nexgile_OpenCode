@@ -19,7 +19,6 @@ import { visible } from '../../ui/outside.ts'
 import { Failed, KnownPart, Page, Waiting } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
-import { toldSentence } from '../budget.ts'
 import { lengthIn } from '../lengths.ts'
 import { endedInTheMiddle, OVER, type Followed } from '../follow.ts'
 import { mayRepeat } from '../may-repeat.ts'
@@ -53,6 +52,7 @@ import type { CameLaterProps } from '../../came/pages/CameLater.tsx'
 import { CAME_LATER } from '../../came/opens.ts'
 import type { PlanViewProps } from './PlanView.tsx'
 import type { FileIsReadProps } from './FileIsRead.tsx'
+import type { HeldByBudgetProps } from './HeldByBudget.tsx'
 import type { ProofProps } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
 import type { RunTagsProps } from './RunTags.tsx'
@@ -87,6 +87,8 @@ const EVENTS = { path: 'runs/events', load: async () => (await withLateTexts(imp
 const KEPT = { path: 'runs/kept', load: async () => (await withLateTexts(import('./KeptInBases.tsx'), 'runs.kept')).KeptInBases }
 /** Only while a run waits for the pages of a long scan. */
 const READ = { path: 'runs/file-read', load: async () => (await import('./FileIsRead.tsx')).FileIsRead }
+/** Only while a run waits for a budget. */
+const HELD = { path: 'runs/held-by-budget', load: async () => (await withLateTexts(import('./HeldByBudget.tsx'), 'runs.budget', 'runs.head')).HeldByBudget }
 /** Only where somebody has looked at it again, or is about to. */
 const RECHECKS = { path: 'runs/rechecks/of-run', load: async () => (await withLateTexts(import('../../rechecks/RechecksOfRun.tsx'), 'rechecks')).RechecksOfRun }
 /** Only those who may put words on a run, and it stands below what everybody reads first. */
@@ -396,7 +398,7 @@ function Head({ area, me, run, schedule, times, began, hasLength, isShort }: { /
       <div className={`mt-3 max-w-3xl space-y-3 ${isShort ? 'mb-4' : ''}`}>
         <Waits waitsFor={run.waitsFor.filter(({ about }) => about !== 'file')} moment={times.moment} />
         {run.waitsFor.map(({ id: file, name, pages }) => pages && <OpenPage<FileIsReadProps> key={file} page={READ} name={name} pages={pages} then="run" />)}
-        {run.budget && <Notice title={t(run.budget.isCall ? 'runs.head.budget.call' : 'runs.head.budget')}>{toldSentence(texts, run.budget, { does: 'waits', isTheirs: run.startedBy.kind === 'person' && run.startedBy.id === me, moment: times.moment })}</Notice>}
+        {run.budget && <OpenPage<HeldByBudgetProps> page={HELD} budget={run.budget} isTheirs={run.startedBy.kind === 'person' && run.startedBy.id === me} times={times} isQuiet />}
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}

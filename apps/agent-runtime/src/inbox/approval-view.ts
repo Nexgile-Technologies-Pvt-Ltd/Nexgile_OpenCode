@@ -39,6 +39,7 @@ import { mayCare, mayDecideNow, Sight, sightOfApproval } from './sight.ts'
 import { atTheirPlaces, sentencesOfApproval, SentencesView } from './sentences-view.ts'
 import { TrueValues, withTrueValues } from './true-values.ts'
 import { Answered, answeredView, answersCustomer } from './answered.ts'
+import { OneOf, oneOfView } from './one-of.ts'
 import { TwoWays, twoWaysView } from './two-ways.ts'
 import { Unfinished, unfinishedView } from './unfinished.ts'
 import { UnreadAddress, unreadView } from './unread-addresses.ts'
@@ -191,6 +192,8 @@ export const ApprovalView = z.object({
   twoWays: z.array(TwoWays),
   /** Something else came for the case of the run since that began, such as a second letter about the same invoice. Whoever says yes has read it, and sends its number. Null: nothing came, or it is not open any more. */
   cameAgain: CameAgain.nullable(),
+  /** Its records that stood beside others that fit just as well. Empty too when whoever reads this does not see the values. */
+  oneOf: z.array(OneOf),
   /** What in its texts nobody has finished, such as “[Customer Name]”. Empty too when whoever reads this does not see the values. */
   unfinished: z.array(Unfinished),
   /** Others have answered the customer already, and nobody here had read it when this was asked: the newest first. Empty too when whoever reads this does not see the values. */
@@ -327,11 +330,12 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
         ? [{ person: nameOfOutside(outside, by) ?? personName, isMine: by === personId, answer, reason: shows ? reason : null, wanted: shows ? (wanted as JsonObject | null) : null, role, at, goesAt, channel, isAboutThem, saw: shows ? saw : '' }]
         : [])
 
+  const readSeen = seen.map((one) => ({ ...one, ...readable(pack, one) }))
   // whoever decides, or has: they read the true values, and nobody who only sees every case
   const isTheirs = may.may || found.decisions.some((d) => d.person === personId)
   const view: Omit<ApprovalView, 'trueValues'> = {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', ...(account && { account }), ...(realSystem !== null && { realSystem }), takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
-    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut, seenOnBench: onBench,
+    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOfRequest(action?.input, request ?? {}), shows: request?.shows ? shownBefore(request.shows) : null, seen: readSeen, seenLeftOut: leftOut, seenOnBench: onBench,
     sentences: request ? await sentencesOfApproval(runtime, { area, runId: row.runId, person }, row.id, request.input) : [],
     files: request ? await asOpenTo(runtime, area, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') }, filesShown(found.files, request.input), request.input, isTheirs) : [],
     askedBy: row.rule, agent: request?.agent ?? null, checks: (request?.checks ?? []).map(({ check, reason, isAway, judged }) => ({
@@ -341,7 +345,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     inFiles: (request?.inFiles ?? []).map(({ file, found: kinds, isUnread }) => ({ id: file, name: found.files.find(({ id: one }) => one === file)?.name ?? null, found: kinds.map(({ kind, by, count }) => ({ kind, by: by ?? null, count })), isUnread: isUnread === true })),
     computer: request?.computer ?? null, workbench: shows ? (request?.workbench ?? null) : null, push: request ? pushOf(row.requestKey, action, request.input) : null, takenBack: await takenBackOf(runtime, area, request), inParts: request?.inParts ? partsOf(request.inParts) : null, readsAlike: await readsAlikeOf(runtime, area, person, request), elsewhere: request?.elsewhere ? await elsewhereOf(runtime, area, request.elsewhere, isTheirs && !keepsSigns) : null, because: request?.because ?? null, neverBy: request?.people.never ?? [], isAboutYou: may.may && request !== null && isNamedIn(request, person), ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, isTheirsAlone: request?.people.ofRole !== undefined, standIn: row.standIn, standInAskedAt: row.standInAskedAt, passedOn: row.passedOn, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
-    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], unfinished: shows && request ? unfinishedView(request) : [], unread: shows && request ? unreadView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
+    farAbove: shows ? farAboveView(row) : [], mailSender: row.mailSender ?? null, cameAgain: row.state === 'open' ? await cameAgainFor(runtime, area, row.runId, { shows }) : null, twoWays: shows && request ? twoWaysView(request) : [], oneOf: shows && request ? oneOfView(request, readSeen) : [], unfinished: shows && request ? unfinishedView(request) : [], unread: shows && request ? unreadView(request) : [], answered: answeredView(request?.answered), isAnswer: pack !== null && action !== undefined && !isUndoKey(row.requestKey) && answersCustomer(pack, action), notReached: found.notReached,
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, clock: row.clock ?? null, goesAt: row.goesAt, latest: request && row.state === 'open' ? latestOf(request, row, runtime.clock.now()) : null, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),
