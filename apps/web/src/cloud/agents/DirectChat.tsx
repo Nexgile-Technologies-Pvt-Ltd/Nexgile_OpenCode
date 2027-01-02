@@ -48,6 +48,7 @@ import type ConnectHere from './ConnectHere'
 import { NewInCowork } from '../tours'
 import { UseSign } from '../../budgets/OwnUse'
 import { useMedia } from '../../specs/hooks/use-media'
+import './direct-chat.css'
 import './home-chat.css'
 
 // USE-10: an answer of the company map, with its texts, for whoever asks for a number
