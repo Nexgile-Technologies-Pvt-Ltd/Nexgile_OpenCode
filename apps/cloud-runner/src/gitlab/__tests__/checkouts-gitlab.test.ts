@@ -286,6 +286,29 @@ describe('Checkouts: GitLab repositories against the fake GitLab', () => {
     expect(lines.join('\n')).not.toContain(TOKEN_A)
   }, 60_000)
 
+  test('the host does not say who the connection is: commits have a name all the same, and the right one as soon as it is known', async () => {
+    const root = freshRoot('nobody')
+    const guess = { name: 'Nexgile Cloud', email: 'oauth2@noreply.127.0.0.1', isGuess: true }
+    let said: typeof guess | { name: string; email: string } = guess
+    const { checkouts } = make(root, { identityFor: async () => said })
+    checkouts.setRepositories([glRepo('acme/platform/api', root)], '1')
+    await checkouts.sync()
+    const path = join(root, 'acme', 'platform', 'api')
+    const author = () => {
+      // as in a workspace without a GitHub connection: nothing but the checkout itself says who commits
+      execFileSync('git', ['commit', '-q', '--allow-empty', '-m', 'x'], { cwd: path, env: { ...env, HOME: dir, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' } })
+      return gitIn(path, ['log', '-1', '--format=%an <%ae>'])
+    }
+    expect(author()).toBe('Nexgile Cloud <oauth2@noreply.127.0.0.1>')
+    said = { name: 'Shop bot', email: 'bot@contoso.test' }
+    await checkouts.sync()
+    expect(author()).toBe('Shop bot <bot@contoso.test>')
+    // the host is away again: what is known stays
+    said = guess
+    await checkouts.sync()
+    expect(author()).toBe('Shop bot <bot@contoso.test>')
+  }, 60_000)
+
   test('a connection PLT-06 marked invalid and a repository without a token fail with their text, and Git is not run', async () => {
     const root = freshRoot('invalid')
     const before = gl.requests.length
