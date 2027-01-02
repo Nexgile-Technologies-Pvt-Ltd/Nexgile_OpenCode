@@ -194,6 +194,13 @@ export class PreparedRelease {
     })
   }
 
+  /** What the company has told this agent: what it is, its instructions and its know-how. Null: every agent of the package, for a step that sends what one of them wrote. */
+  told(id: string | null): string[] {
+    const agents = id === null ? Object.values(this.pkg.agents) : [own(this.pkg.agents, id)].filter((one) => one !== null)
+    const skills = new Set(agents.flatMap((one) => one.skills ?? []))
+    return [...agents.flatMap(({ role, instructions }) => [role, instructions]), ...[...skills].flatMap((name) => own(this.pkg.skills, name)?.body ?? [])]
+  }
+
   /** What the package says of an agent for people without an account (#2177). Null: it is for others, or there is no such agent. */
   forVisitors(id: string): PublicAgent | null {
     const agent = own(this.pkg.agents, id)

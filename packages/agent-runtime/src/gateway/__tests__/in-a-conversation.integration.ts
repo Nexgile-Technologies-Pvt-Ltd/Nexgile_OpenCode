@@ -19,6 +19,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'days-that-move': () => import('./days-that-move.integration.ts'),
   'each-moment': () => import('./each-moment.integration.ts'),
   'files-of-calls': () => import('./files-of-calls.integration.ts'),
+  'for-colleagues': () => import('./for-colleagues.integration.ts'),
   gateway: () => import('./gateway.integration.ts'),
   helpers: () => import('./helpers.integration.ts'),
   'knowledge-bases': () => import('./knowledge-bases.integration.ts'),

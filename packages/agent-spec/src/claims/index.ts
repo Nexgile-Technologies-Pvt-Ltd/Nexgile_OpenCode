@@ -8,6 +8,7 @@ export { canBeCounted, type CountedDay, countedDaysIn, countedFromAnotherDay, ty
 export { type ClockTime, clockTimesIn, momentAt, momentBy, takenByAnotherClock, type TakenMoment } from './clock-times.ts'
 export { factsIn, type Fact, type FactKind } from './facts.ts'
 export { figuresNotIn } from './figures.ts'
+export { forColleagues, type ForColleagues, isOfSupplier, KeptForColleagues, type LetterOutside, staysInside } from './for-colleagues.ts'
 export { givenSources, titleLine } from './given.ts'
 export { type Claim, claimsOf, type Elsewhere, type NumberedPassage, ReadIndex, type ReadSource, withUnit } from './hold.ts'
 export { type AskIs, type AskLine, askLinesOf, type CheckedTexts, linesOf, type SentenceLine } from './lines.ts'

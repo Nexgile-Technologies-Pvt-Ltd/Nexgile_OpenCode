@@ -57,6 +57,8 @@ const LISTS = [...new Set([KNOWN, MORE, ASKING].flatMap(Object.keys))].map((lang
 /** In how many languages a word is one of these. */
 const SHARED = new Map<string, number>()
 for (const [, words] of LISTS) for (const word of words) SHARED.set(word, (SHARED.get(word) ?? 0) + 1)
+/** A word that stands in every sentence of some language, such as "the" and "nicht": it says nothing about what a sentence speaks of. */
+export const isSmallWord = (word: string): boolean => SHARED.has(word)
 const KNOWN_TO = new Map<string, string[]>()
 for (const [language, words] of LISTS) for (const word of words) KNOWN_TO.set(word, [...(KNOWN_TO.get(word) ?? []), language])
 

@@ -55,6 +55,8 @@ Two addresses of one company are one reader, and so are two records with one ema
 
 So a read that gives an agent only the records of one customer is better than any check behind it. When `list-orders` needs the number of the customer, the agent never sees the orders of somebody else.
 
+What the letter says to a customer and is for colleagues, is [looked at too](for-colleagues.md).
+
 ## For developers
 
 - `ofSomebodyElse({ texts, input, answers, began, said, ours })` of `@nexgile/agent-spec/claims` finds it, each with `written`, its `kind` and `whose` it is. The words by which it knows a customer, a supplier, a name or a number stand at the top of `packages/agent-spec/src/claims/of-others.ts`. A new word belongs there, with one example that is found and one honest letter that is not.

@@ -407,6 +407,22 @@ describe('what stands on a card', () => {
     ])
   })
 
+  test('whoever is asked reads on the card what in the text is for colleagues, and where it stood', async () => {
+    const role = newRole()
+    const mia = await addPerson(program, 'Mia', { finance: [role] })
+    const id = await askApproval(program, {
+      run: await openRun(program), role, askedBy: 'letter-check', input: { text: 'It costs us 31.20 EUR. The batch was faulty.' },
+      unfinished: [{ kind: 'for_colleagues', path: '/text', written: '31.20 EUR', read: 'purchase_price', inField: true }, { kind: 'for_colleagues', path: '/text', written: 'batch was faulty', read: 'do not tell customers', inField: false }, { kind: 'for_colleagues', path: '/text', written: 'batch', inField: false }],
+    })
+    const notes = async (language: 'en' | 'de') => open(await look(mia, id, { language })).card.notes.filter((note) => /^text/u.test(note))
+    expect(await notes('en')).toEqual([
+      'text says “31.20 EUR”, and the agent has read that in the field “purchase_price”, which is for colleagues.', 'text says “batch was faulty”. Where the agent has read that stands “do not tell customers”.', 'text says “batch”, and that is for colleagues.',
+    ])
+    expect(await notes('de')).toEqual([
+      'text sagt „31.20 EUR“. Der Agent hat das im Feld „purchase_price“ gelesen, und das ist nur für Kollegen.', 'text sagt „batch was faulty“. Wo der Agent das gelesen hat, steht „do not tell customers“.', 'text sagt „batch“, und das ist nur für Kollegen.',
+    ])
+  })
+
   test('whoever is asked reads on the card in which language the text is, and in which one it belongs', async () => {
     const role = newRole()
     const mia = await addPerson(program, 'Mia', { finance: [role] })

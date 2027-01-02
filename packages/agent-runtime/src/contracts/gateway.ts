@@ -174,14 +174,15 @@ export interface ActionGateway {
    */
   act(request: ActionRequest, signal?: AbortSignal, enough?: AbortSignal): Promise<ActionResult>
   /**
-   * Which texts of an action that a later step asks for are in another language than the one of whoever gets it. Nothing is done and nothing is written down:
+   * Which texts of an action that a later step asks for whoever gets it should not get like this: in another language than theirs, or with something in them
+   * that is for colleagues. Nothing is done and nothing is written down:
    * the agent that has just written them can write them anew. Left out, or nobody can tell: an empty list.
    *
    * - Repeat: asks the same again, and can find something else when people have decided something meanwhile.
    * - Restart: nothing is kept, so it is asked again.
    * - Cancel: it reads only, and is short. Nothing has to be taken back.
    */
-  inOtherLanguage?(request: Pick<ActionRequest, 'scope' | 'tool' | 'input' | 'agentId' | 'observationIds'>): Promise<UnfinishedText[]>
+  wrongForReader?(request: Pick<ActionRequest, 'scope' | 'tool' | 'input' | 'agentId' | 'observationIds'>): Promise<UnfinishedText[]>
 }
 
 /** The codes with which the gateway refuses, by the step that refuses. A connector or a check may bring others. */
@@ -216,6 +217,7 @@ export const REFUSALS = {
   days_moved: 'It goes out on another day than it was written, and a word of its text such as "tomorrow" means another day by then',
   one_of_several: 'Several records fit just as well, and nothing in the case says which one is meant',
   of_somebody_else: 'Something in its text belongs to somebody who does not get it',
+  for_colleagues: 'Something in its text is for colleagues, and somebody outside gets it',
   only_promised: 'The amount stands only where somebody writes that we have promised it, and nothing that we have said ourselves names it',
   changed_since: 'The same was done here before, and it was changed since then',
   confirms_promise: 'The text of the action tells somebody that we have promised them something, and only they say so',

@@ -261154,7 +261154,8 @@
                               "of_another",
                               "language",
                               "letters",
-                              "promised"
+                              "promised",
+                              "for_colleagues"
                             ]
                           },
                           "written": {
@@ -261180,6 +261181,9 @@
                             "items": {
                               "type": "string"
                             }
+                          },
+                          "inField": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -266658,7 +266662,8 @@
                                   "of_another",
                                   "language",
                                   "letters",
-                                  "promised"
+                                  "promised",
+                                  "for_colleagues"
                                 ]
                               },
                               "written": {
@@ -266684,6 +266689,9 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "inField": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -271148,7 +271156,8 @@
                                   "of_another",
                                   "language",
                                   "letters",
-                                  "promised"
+                                  "promised",
+                                  "for_colleagues"
                                 ]
                               },
                               "written": {
@@ -271174,6 +271183,9 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "inField": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -275637,7 +275649,8 @@
                                   "of_another",
                                   "language",
                                   "letters",
-                                  "promised"
+                                  "promised",
+                                  "for_colleagues"
                                 ]
                               },
                               "written": {
@@ -275663,6 +275676,9 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "inField": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -280127,7 +280143,8 @@
                                   "of_another",
                                   "language",
                                   "letters",
-                                  "promised"
+                                  "promised",
+                                  "for_colleagues"
                                 ]
                               },
                               "written": {
@@ -280153,6 +280170,9 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "inField": {
+                                "type": "boolean"
                               }
                             },
                             "required": [

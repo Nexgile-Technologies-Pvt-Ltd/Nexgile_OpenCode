@@ -72,6 +72,7 @@ import { readOrStep, RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { holdTextOfAction, refusal, told } from './text-of-action.ts'
 import { answerConfirms } from '../gateway/told-of-promises.ts'
 import { NOT_FINISHED, openInAnswer, openInWords, UnfinishedTold } from './unfinished-text.ts'
+import { colleaguesInAnswer, TalkInside } from './for-colleagues.ts'
 import { languageInAnswer, TalkLanguage } from './language.ts'
 import { AddressesRead, inTexts, unreadForHelper, unreadInAnswer } from './addresses-read.ts'
 import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
@@ -1335,6 +1336,13 @@ class AgentStep {
     }))
   }
   private talkLanguage: TalkLanguage | null = null
+  /** What in its answers is for colleagues. Null: whoever talks with it is one. */
+  private get inside(): TalkInside | null {
+    const { agent, chat } = this.request
+    if (!chat || !agent.isPublic) return null
+    return (this.talkInside ??= new TalkInside({ told: [agent.role, agent.instructions], said: [...chat.history.flatMap(({ by, text }) => (by === 'person' ? [text] : [])), chat.text], read: this.toldByTools }))
+  }
+  private talkInside: TalkInside | null = null
 
   /** The same with its instructions, for what it may not write from memory. Null: it has seen something that no program can compare. */
   private get wasGiven(): Given | null {
@@ -1944,8 +1952,9 @@ class AgentStep {
     // once: whoever gives the same answer again means it, and a letter with a gap is no reason to fail
     const given = reading.ok && !cut ? this.wasGiven : null
     const unread = reading.ok && !cut ? this.addresses.unreadIn(reading.value) : []
-    const other = reading.ok && !cut && this.mayHearOfOpen ? await this.inOtherLanguage(reading.value) : []
-    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), other.length > 0 ? languageInAnswer(other) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
+    const other = reading.ok && !cut && this.mayHearOfOpen ? await this.wrongForReader(reading.value) : []
+    const [inside, ofLanguage] = [other.filter(({ kind }) => kind === 'for_colleagues'), other.filter(({ kind }) => kind !== 'for_colleagues')]
+    const open = reading.ok && !cut && this.mayHearOfOpen ? [openInAnswer(agent, agent.output, reading.value, given, this.today), unread.length > 0 ? unreadInAnswer(unread) : null, await this.outOfPapers(reading.value), ofLanguage.length > 0 ? languageInAnswer(ofLanguage) : null, inside.length > 0 ? colleaguesInAnswer(inside) : null, await this.confirmsIn(textsOfInput({ id: agent.id, title: agent.title ?? '' }, agent.output, reading.value).texts)].filter((one) => one !== null).join('\n\n') : ''
     if (reading.ok && open !== '') return this.tellOfOpen(open, () => this.takeAnswer(reading.value, given))
     if (reading.ok && !cut) return this.takeAnswer(reading.value, given)
     const message = cut
@@ -1971,7 +1980,7 @@ class AgentStep {
   private lookedInPapers = 0
 
   /** A letter in its answer that a later step sends. Whoever cannot be asked now is asked there. */
-  private async inOtherLanguage(answer: Json): Promise<UnfinishedText[]> {
+  private async wrongForReader(answer: Json): Promise<UnfinishedText[]> {
     try {
       return (await this.request.sentLater?.(answer, [...this.seen])) ?? []
     } catch {
@@ -2034,7 +2043,7 @@ class AgentStep {
     const takesIt = () => this.takeWords(answer)
     if (!this.mayHearOfOpen) return takesIt()
     const open = { fromMemory: this.fromMemory(answer.text).map(({ written }) => written), guessed: this.guessedIn(answer.text), worked: workedOutWrongly(answer.text, this.today) }
-    const hears = [open.fromMemory.length + open.guessed.length + open.worked.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), await this.confirmsIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
+    const hears = [open.fromMemory.length + open.guessed.length + open.worked.length === 0 ? null : openInWords(open), this.language.wrongIn(answer.text), this.inside?.wrongIn(answer.text) ?? null, await this.confirmsIn([{ path: '', text: answer.text }])].filter((one) => one !== null)
     if (hears.length === 0) return takesIt()
     // it writes the whole answer again
     this.said = ''
@@ -2076,9 +2085,11 @@ class AgentStep {
     const [worked] = workedOutWrongly(text, this.today)
     const wrong = worked ? [worked.start] : []
     // "that is 149" can go on with ".70", and a line can say at its end that this is a mistake
-    const forGood = [...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
+    const inside = this.inside?.waitsFrom(text) ?? null
+    const [kept, notYet] = [inside?.isForGood === true ? [inside.at] : [], inside?.isForGood === false ? inside.at : null]
+    const forGood = [...kept, ...this.fromMemory(text).map(({ start }) => start), ...guessed, ...(this.services.confirmed ? promisesConfirmed(text).map(({ start }) => start) : []), ...(worked && text.includes('\n', worked.end) ? wrong : [])]
     if (forGood.length > 0) return { at: Math.min(...forGood, ...wrong), isForGood: true }
-    const waiting = [contactBeginsAt(text), open, ...wrong].filter((at) => at !== null)
+    const waiting = [contactBeginsAt(text), open, notYet, ...wrong].filter((at) => at !== null)
     return waiting.length === 0 ? null : { at: Math.min(...waiting), isForGood: false }
   }
   private get mayHearOfOpen(): boolean {

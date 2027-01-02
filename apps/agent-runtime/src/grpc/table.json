@@ -158,7 +158,7 @@
     "Approval.OneOf.Other.PutsList": [[1,"items",".Approval.OneOf.Other.Put","lr"]],
     "Approval.Promised": [[1,"sentences","string","lr"],[2,"more","int64","r"],[3,"isTheirs","bool","r"],[4,"amounts",".Approval.Promised.Amount","lr"]],
     "Approval.Promised.Amount": [[1,"value","string","r"],[2,"currency","string","onr"]],
-    "Approval.Unfinished": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"],[4,"read","string","onr"],[5,"is","string","onr"],[6,"language","string","o"],[7,"theirs","string","l"]],
+    "Approval.Unfinished": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"],[4,"read","string","onr"],[5,"is","string","onr"],[6,"language","string","o"],[7,"theirs","string","l"],[8,"inField","bool","o"]],
     "Approval.Papers": [[1,"file","string","r"],[2,"documents","int64","r"],[3,"isMixed","bool","r"],[4,"parts",".Approval.Papers.Part","lr"]],
     "Approval.Papers.Part": [[1,"from","int64","r"],[2,"to","int64","r"],[3,"fields","Value","or"]],
     "Approval.Danger": [[1,"id","string","r"],[2,"says","string","lr"],[3,"came","string","onr"],[4,"sentences",".Strings","nrw"],[5,"state","string","onr"],[6,"mayOpen","bool","r"]],

@@ -46,7 +46,7 @@ export interface OfSomebodyElse {
 
 const setOf = (all: string): ReadonlySet<string> => new Set(all.split(' '))
 const CUSTOMER = setOf('customer customers client clients contact contacts patient patients guest guests buyer buyers purchaser requester requesters reporter applicant applicants candidate candidates tenant tenants member members subscriber subscribers insured policyholder passenger passengers student students pupil pupils participant participants shopper debtor debtors borrower lead leads person people user account accounts submitter recipient kunde kunden kundin auftraggeber besteller patientin mieter versicherter antragsteller bewerber bewerberin mitglied mitglieder teilnehmer gast debitor debitoren acheteur locataire cliente clientes comprador paciente huurder koper klant klanten utente')
-const SUPPLIER = setOf('supplier suppliers vendor vendors seller sellers carrier carriers courier partner partners creditor creditors lieferant lieferanten spediteur kreditor kreditoren fournisseur fournisseurs vendeur proveedor proveedores fornitore fornitori leverancier leveranciers')
+export const SUPPLIER: ReadonlySet<string> = setOf('supplier suppliers vendor vendors seller sellers carrier carriers courier partner partners creditor creditors lieferant lieferanten spediteur kreditor kreditoren fournisseur fournisseurs vendeur proveedor proveedores fornitore fornitori leverancier leveranciers')
 /** Who has written it. That alone does not say whether it is a customer. */
 const WROTE = setOf('from sender author absender von')
 /** Who works on it, and what belongs to the company or to everybody: none of it is somebody's own. */

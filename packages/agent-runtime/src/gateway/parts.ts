@@ -25,6 +25,7 @@ import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 import type { NightRests } from '../night-rest/index.ts'
 import type { Recipients } from './recipients.ts'
+import type { LettersForColleagues } from './for-colleagues.ts'
 import type { LettersOfOthers } from './of-others.ts'
 import type { PromisesConfirmed } from './confirmed.ts'
 import type { PromisedByUs } from './promised.ts'
@@ -414,6 +415,8 @@ export interface GatewayParts {
   several?: Pick<SeveralRecords, 'look'>
   /** Without it, nobody hears that a letter to one customer holds what belongs to another one. */
   ofOthers?: Pick<LettersOfOthers, 'look'>
+  /** Without it, nobody hears that a letter to a customer holds what was read as a note for colleagues. */
+  forColleagues?: Pick<LettersForColleagues, 'look'>
   /** Out of which papers of a scan the values of an action are. Without it, nobody looks. */
   papers?: Pick<ValuesOfPapers, 'look' | 'left'>
   /** Without it, nobody hears that an amount stands only where somebody writes that we have promised it. */

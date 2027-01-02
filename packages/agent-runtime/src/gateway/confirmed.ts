@@ -10,8 +10,9 @@ import { confirmedIn, textsOfInput, type Unfinished, type WrittenText } from '@n
 import type { ConfirmedPromises } from '../agent-step/index.ts'
 import type { Approvals, Json, JsonObject, RunScope, UnfinishedText } from '../contracts/index.ts'
 import type { Promises } from '../promises/index.ts'
-import { openRow, readCaseKey, type RuntimeKeys } from '../record/index.ts'
-import { listEventsOfFamily, type Store } from '../store/index.ts'
+import type { RuntimeKeys } from '../record/index.ts'
+import type { Store } from '../store/index.ts'
+import { heardBefore } from './heard.ts'
 import { goesOut } from './of-others.ts'
 import { partOf, piecesOf } from './promised.ts'
 import type { PreparedAction } from './release.ts'
@@ -83,15 +84,7 @@ export class PromisesConfirmed implements ConfirmedPromises {
 
   /** Whether this run, or one above it, was told so before. In other words the sentence says the same, so that is for a person too. */
   private async isHeard(scope: RunScope, requestKey: string): Promise<boolean> {
-    const { store, keys } = this.parts
-    const { areaId, runId } = scope
-    const { key, events } = await store.inArea(areaId, async (tx) => ({ key: await readCaseKey(keys, tx, scope), events: (await listEventsOfFamily(tx, runId, ['action.refused'])).events }), 'gateway.heard')
-    for (const row of events) {
-      const { event } = await openRow(store, { areaId, caseId: row.caseId, runId: row.runId }, row, key)
-      // the same request comes again after a restart, and hears the same again
-      if (event.type === 'action.refused' && event.problem.code === CONFIRMS_PROMISE && !(row.runId === runId && event.requestKey === requestKey)) return true
-    }
-    return false
+    return (await heardBefore(this.parts, { scope, requestKey }, CONFIRMS_PROMISE)).length > 0
   }
 }
 

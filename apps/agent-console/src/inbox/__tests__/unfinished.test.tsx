@@ -63,6 +63,15 @@ test('a promise that the text confirms and that nobody of the company has made s
   expect(read('en', open(confirms, { kind: 'gap', path: ['text'], written: '[date]' }))).toMatch(/^The text confirms a promise .* The text is not finished /u)
 })
 
+test('something for colleagues stands by itself, with where the agent has read it', () => {
+  const price = { kind: 'for_colleagues' as const, path: ['text'], written: '31.20 EUR', read: 'purchase_price', inField: true }
+  const march = { kind: 'for_colleagues' as const, path: ['text'], written: 'the batch of March was faulty', read: 'do not tell customers', inField: false }
+  expect(read('en', open(price, march))).toBe('Something in the text is for colleagues The letter says “31.20 EUR”. The agent has read it in the field “purchase_price”, which is for colleagues. The letter says “the batch of March was faulty”. Where the agent has read it, it says “do not tell customers”. Say yes only when whoever gets it may know this. Otherwise take it out of the text, or say no.')
+  expect(read('de', { ...open({ kind: 'for_colleagues', path: ['text'], written: march.written }), agent: null })).toBe('Etwas im Text ist nur für Kollegen The letter sagt „the batch of March was faulty“. Wo der Agent das gelesen hat, steht, dass es nur für Kollegen ist. Sagen Sie nur Ja, wenn der Empfänger das wissen darf.')
+  // what belongs to somebody else has its own words above it
+  expect(read('en', open(price, { kind: 'of_another', path: ['text'], written: 'DE02 1203' }))).toMatch(/^Something in the text belongs to somebody else .* Something in the text is for colleagues/u)
+})
+
 test('somebody who may be addressed in the wrong way', () => {
   const wrong = { kind: 'salutation' as const, path: ['text'], written: 'Herr Kim', read: 'gender: female' }
   expect(read('en', open(wrong))).toBe('Somebody may be addressed in the wrong way The letter says “Herr Kim”, and the agent has read “gender: female”. Say yes only when you know that it is right. Otherwise change the text, or say no and write what belongs there.')

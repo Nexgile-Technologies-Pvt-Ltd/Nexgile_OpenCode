@@ -87,6 +87,7 @@ import { ONLY_PROMISED, type PromisedFit, promisedDetails, saysPromised, tellPro
 import { type AmountGiven, amountsIn, moneyIn } from './said-amounts.ts'
 import { CONFIRMS_PROMISE, confirmedDetails, type ConfirmedFit } from './confirmed.ts'
 import { tellConfirmed } from './told-of-promises.ts'
+import { asTexts, colleaguesDetails, FOR_COLLEAGUES, forTheOneWhoDecides, type InTheLetter, tellOfColleagues } from './for-colleagues.ts'
 import { asUnfinished, OF_SOMEBODY_ELSE, type OfOthers, othersDetails, tellOfOthers } from './of-others.ts'
 import { detailsOf, ONE_OF_SEVERAL, type SeveralFit, tellAgent } from './several.ts'
 import { momentsIn, type Taken, takenIn } from './taken.ts'
@@ -772,6 +773,10 @@ export class Gateway implements ActionGateway {
     const ofOthers = p.undoes === null ? await this.ofOthers(p, tool, input) : null
     if (ofOthers && request.agentId !== null && request.approvalId === undefined && !ofOthers.isHeard) throw new Refused(OF_SOMEBODY_ELSE, tellOfOthers(ofOthers.all), othersDetails(ofOthers.all))
     if (ofOthers) unfinished.push(...asUnfinished(ofOthers))
+    // what is for colleagues in a letter to somebody outside
+    const inside = p.undoes === null ? await this.forColleagues(p, tool, input) : null
+    if (inside && request.agentId !== null && request.approvalId === undefined && !inside.isHeard) throw new Refused(FOR_COLLEAGUES, tellOfColleagues(inside.all), colleaguesDetails(inside.all))
+    if (inside) unfinished.push(...forTheOneWhoDecides(inside))
     // "as my colleague promised you", where only the customer says so
     const confirmed = p.undoes === null ? await this.confirmed(p, tool, input) : null
     if (confirmed && request.agentId !== null && request.approvalId === undefined && !confirmed.isHeard) throw new Refused(CONFIRMS_PROMISE, tellConfirmed(confirmed.all), confirmedDetails(confirmed))
@@ -1461,15 +1466,16 @@ export class Gateway implements ActionGateway {
     return reason ? { check: MESSAGES_CHECK, says: 'ask', reason } : null
   }
 
-  /** `ActionGateway.inOtherLanguage`. Whoever cannot be asked now is asked when the action is. */
-  async inOtherLanguage({ scope, tool: ref, input, agentId, observationIds }: Parameters<NonNullable<ActionGateway['inOtherLanguage']>>[0]): Promise<UnfinishedText[]> {
+  /** `ActionGateway.wrongForReader`. Whoever cannot be asked now is asked when the action is. */
+  async wrongForReader({ scope, tool: ref, input, agentId, observationIds }: Parameters<NonNullable<ActionGateway['wrongForReader']>>[0]): Promise<UnfinishedText[]> {
     const { run, release } = await this.begin(scope)
     const tool = release.tool(ref)
     if (tool?.kind !== 'action') return []
     const by = { kind: 'workflow', id: run.workflowId } as const
     const request: ActionRequest = { scope, requestKey: '', tool: ref, input, agentId: null, forPerson: null, observationIds, aiWords: true }
     const passage: Passage = { request, undoes: null, by, shown: input, run, release, signal: undefined, first: null, accounts: new Map(), isLook: true }
-    return this.inTheirLanguage(passage, tool, { value: input, shown: input }, agentId)
+    const inside = await this.forColleagues(passage, tool, { value: input, shown: input }, agentId)
+    return [...(await this.inTheirLanguage(passage, tool, { value: input, shown: input }, agentId)), ...(inside ? asTexts(inside.all) : [])]
   }
 
   /**
@@ -1627,6 +1633,16 @@ export class Gateway implements ActionGateway {
     const { scope, requestKey, agentId, observationIds, chosenByAi, approvalId } = p.request
     if (!this.parts.confirmed || p.by.kind === 'person' || (agentId === null && !chosenByAi?.length)) return null
     return this.parts.confirmed.look({ scope, requestKey, tool, input: shown, observationIds, isAnswered: approvalId !== undefined, ...(agentId === null && chosenByAi && { fields: chosenByAi }) })
+  }
+
+  /** What in a text of the input is for colleagues, when somebody outside gets it (`LettersForColleagues`). */
+  private async forColleagues(p: Passage, tool: PreparedAction, { value, shown }: Pick<CheckedInput, 'value' | 'shown'>, writer = p.request.agentId): Promise<InTheLetter | null> {
+    const { scope, requestKey, agentId, observationIds, chosenByAi, approvalId } = p.request
+    if (!this.parts.forColleagues || p.by.kind === 'person' || (writer === null && !chosenByAi?.length)) return null
+    return this.parts.forColleagues.look({
+      scope, requestKey, tool, input: shown, value, observationIds, told: p.release.told(writer), isTheirs: this.isTheirs(p), isNamed: (address) => p.release.says(address), isAnswer: () => this.systems.answers(this.asking(p), tool),
+      isVisitor: agentId !== null && p.release.forVisitors(agentId) !== null, isAnswered: approvalId !== undefined, ...(agentId === null && chosenByAi && { fields: chosenByAi }),
+    })
   }
 
   /** Whether a record of the input was taken out of several that fit just as well (`SeveralRecords`). What a step takes from a system or from its start, no model has chosen. */

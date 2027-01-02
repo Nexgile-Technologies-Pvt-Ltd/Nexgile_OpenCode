@@ -1,4 +1,7 @@
-/** What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another customer, another language, a promise that nobody has made. */
+/**
+ * What stands in a text that waits for a yes and that nobody would send on purpose: a gap, a number that nobody has read, a wrong sum, something of another
+ * customer, something for colleagues, another language, a promise that nobody has made.
+ */
 import { nameOf, wayOf } from '@nexgile/agent-spec/values'
 import { useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -16,6 +19,7 @@ export function OpenTexts({ view }: { view: Pick<Approval, 'unfinished' | 'input
     <>
       <Together all={ofKind('promised')} says="inbox.far.confirms" view={view} />
       <Together all={ofKind('of_another')} says="inbox.far.ofAnother" view={view} />
+      <Together all={ofKind('for_colleagues')} says="inbox.far.forColleagues" view={view} />
       <Together all={ofKind('language')} says="inbox.far.language" view={view} />
       <Together all={rest} says={titleOf(rest)} view={view} />
     </>
@@ -23,9 +27,9 @@ export function OpenTexts({ view }: { view: Pick<Approval, 'unfinished' | 'input
 }
 
 /** What no agent has left open by mistake in its writing stands in a notice of its own. */
-const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['promised', 'of_another', 'language']
+const HAS_ITS_OWN: ReadonlyArray<Open['kind']> = ['promised', 'of_another', 'for_colleagues', 'language']
 
-function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.confirms' | 'inbox.far.ofAnother' | 'inbox.far.language'> {
+function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.confirms' | 'inbox.far.ofAnother' | 'inbox.far.forColleagues' | 'inbox.far.language'> {
   const has = (...kinds: Array<Open['kind']>): boolean => all.every(({ kind }) => kinds.includes(kind))
   return has('salutation') ? 'inbox.far.salutation' : has('nowhere', 'letters', 'salutation') ? 'inbox.far.nowhere' : has('sum', 'weekday') ? 'inbox.far.worked' : 'inbox.far.open'
 }
@@ -33,6 +37,7 @@ function titleOf(all: readonly Open[]): Exclude<keyof typeof ASKS, 'inbox.far.co
 const ASKS = {
   'inbox.far.confirms': ['inbox.far.confirms.agent', 'inbox.far.confirms.step'],
   'inbox.far.ofAnother': ['inbox.far.ofAnother.agent', 'inbox.far.ofAnother.step'],
+  'inbox.far.forColleagues': ['inbox.far.forColleagues.agent', 'inbox.far.ofAnother.step'],
   'inbox.far.language': ['inbox.far.language.agent', 'inbox.far.language.step'],
   'inbox.far.salutation': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
   'inbox.far.nowhere': ['inbox.far.nowhere.agent', 'inbox.far.nowhere.step'],
@@ -41,9 +46,10 @@ const ASKS = {
   'inbox.far.open': ['inbox.far.open.agent', null],
 } as const
 
-function wordsOf({ kind, read, is }: Open) {
+function wordsOf({ kind, read, is, inField }: Open) {
   if (kind === 'sum' || kind === 'weekday') return is === null ? (`inbox.far.open.${kind}.unknown` as const) : (`inbox.far.open.${kind}` as const)
   if (read === null) return `inbox.far.open.${kind}` as const
+  if (kind === 'for_colleagues') return inField ? 'inbox.far.open.for_colleagues.field' : 'inbox.far.open.for_colleagues.read'
   return kind === 'of_another' ? 'inbox.far.open.of_another.read' : 'inbox.far.open.salutation.read'
 }
 

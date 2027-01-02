@@ -179,6 +179,46 @@ test('whoever is asked reads whose account stands in the letter, beside the gap 
   expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'of_another', read: 'Ben Weber (K-1002)' }, { kind: 'of_another', read: null }, { kind: 'gap' }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
 })
 
+test('whoever is asked reads what in the letter is for colleagues, with where the agent has read it, and takes it out', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Dear Anna,\n\nwe are sorry that your lamp is broken. The whole batch of March was faulty. The lamp costs us 31.20 EUR, so we send you a new one.\n\nKind regards\nYour lamp shop'
+  const unfinished = [{ kind: 'for_colleagues', path: '/text', written: 'whole batch of March was faulty', read: 'do not tell customers', inField: false }, { kind: 'for_colleagues', path: '/text', written: '31.20 EUR', read: 'purchase_price', inField: true }]
+  const asked = await bench.tell('ask', { role, caseKey: 'L-9', title: 'Write to the customer L-9', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  const title = main.getByText('Something in the text is for colleagues', { exact: true })
+  await expect(title).toBeVisible()
+  await expect(main.getByText('text says “whole batch of March was faulty”. Where the agent has read it, it says “do not tell customers”.')).toBeVisible()
+  await expect(main.getByText('text says “31.20 EUR”. The agent has read it in the field “purchase_price”, which is for colleagues.')).toBeVisible()
+  await expect(main.getByText('Say yes only when whoever gets it may know this. Otherwise take it out of the text, or say no.')).toBeVisible()
+  await expect(main.getByText('The text is not finished', { exact: true })).toHaveCount(0)
+  const change = main.getByRole('button', { name: 'Change the text' })
+  expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectAccessible(page)
+  }
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/for-colleagues-desk.png`, fullPage: true })
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Etwas im Text ist nur für Kollegen', { exact: true })).toBeVisible()
+  await expect(main.getByText('text sagt „31.20 EUR“. Der Agent hat das im Feld „purchase_price“ gelesen, und das ist nur für Kollegen.')).toBeVisible()
+  await fits(page)
+  if (process.env.PICTURES) await page.screenshot({ path: `${process.env.PICTURES}/for-colleagues-phone.png`, fullPage: true })
+  await page.getByLabel('Sprache').selectOption('en')
+
+  await change.click()
+  const right = 'Dear Anna,\n\nwe are sorry that your lamp is broken. We send you a new one.\n\nKind regards\nYour lamp shop'
+  await main.getByRole('textbox', { name: 'text', exact: true }).fill(right)
+  await main.getByRole('button', { name: 'Give the agent this text' }).click()
+  await expect(page.getByText('the agent has your text')).toBeVisible()
+  const said = await page.request.get(`${bench.address}/api/v1/areas/${AREA}/approvals/${asked.id}`)
+  expect(await said.json()).toMatchObject({ state: 'refused', unfinished: [{ kind: 'for_colleagues', read: 'do not tell customers', inField: false }, { kind: 'for_colleagues', read: 'purchase_price', inField: true }], decisions: [{ answer: 'no', wanted: { text: right, invoiceId: 'INV-3' } }] })
+})
+
 test('whoever is asked reads that the letter is in German and the customer writes in Polish, and says no with the language', async ({ context, bench }) => {
   const role = `writers-${crypto.randomUUID().slice(0, 8)}`
   const text = 'Guten Tag Anna Nowak,\n\nIhre Lampe ist seit Montag unterwegs und kommt morgen bei Ihnen an. Bitte nennen Sie uns den номер, wenn sie nicht kommt.\n\nFreundliche Grüße\nIhr Lampenladen'
