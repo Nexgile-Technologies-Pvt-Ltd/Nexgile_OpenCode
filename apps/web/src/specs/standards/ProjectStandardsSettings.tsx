@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { ProjectStandards, SpecProjectDetail, StandardException } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { mergeLists } from '../../settings/keep-edits'
@@ -39,6 +40,7 @@ const kindsDiffer = (a: readonly string[], b: readonly string[]) => a.length !==
 
 export function ProjectStandardsView(p: ProjectStandardsViewProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { value } = p
   const live = value.exceptions.filter((e) => e.state === 'requested' || e.state === 'approved')
   const over = value.exceptions.filter((e) => e.state !== 'requested' && e.state !== 'approved')
@@ -63,7 +65,7 @@ export function ProjectStandardsView(p: ProjectStandardsViewProps) {
           <p className="text-label-sm text-foreground/70">{t('specs.standards.project.noKinds')}</p>
         ) : (
           <fieldset className="flex min-w-0 flex-col gap-2" disabled={!value.mayChangeKinds || p.busy}>
-            <legend className="mb-1.5 text-label-sm text-foreground/70">{t(value.mayChangeKinds ? 'specs.standards.project.kindsHint' : 'specs.standards.project.kindsRead')}</legend>
+            <legend className="mb-1.5 text-label-sm text-foreground/70">{who(value.mayChangeKinds ? 'specs.standards.project.kindsHint' : 'specs.standards.project.kindsRead')}</legend>
             {value.allKinds.map((kind) => (
               <label key={kind} className="flex min-w-0 items-center gap-2 text-label-sm">
                 <input type="checkbox" checked={p.kinds.includes(kind)} onChange={(event) => p.onKind(kind, event.target.checked)} className="size-4 shrink-0 accent-accent-solid" data-project-kind={kind} />

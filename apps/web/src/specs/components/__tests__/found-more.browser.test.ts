@@ -43,11 +43,11 @@ describe.skipIf(fixture.isMissing)('a list that shows only the beginning', () =>
     both('proof', 50, (page) => page.locator('[data-parity-proof-case] option', { hasText: 'TC-50 ' }).waitFor({ state: 'attached' }), (page) => page.locator('[data-parity-proof-case] option', { hasText: 'TC-' }).count()), 60_000)
 
   test('the file that replaces another one', () =>
-    both('replaced', 8, async (page) => {
+    both('replaced', 9, async (page) => {
       await page.locator('[data-knowledge-state-by-query]').fill('page')
-      await page.getByText('Page 8', { exact: true }).waitFor()
-      // the file itself is one of the eight, and cannot be chosen
-    }, async (page) => (await page.locator('main li').count()) + 1, MORE(7)), 60_000)
+      await page.getByText('Page 9', { exact: true }).waitFor()
+      // eight others: the file itself has the name too, and cannot be chosen
+    }, async (page) => (await page.locator('main li').count()) + 1, MORE(8)), 60_000)
 
   test('the page that something is moved below', () =>
     both('move', 50, async (page) => {

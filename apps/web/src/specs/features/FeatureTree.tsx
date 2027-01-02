@@ -26,6 +26,7 @@ import { useWhole } from '../../printing'
 import { nameProps } from '../../shell/display'
 import { navigateShell } from '../../shell/router'
 import { useListInPage } from '../components/long-list'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 import { SuggestionsMark } from '../components/SuggestionsMark'
 import { useBeforePaint } from '../components/before-paint'
@@ -133,6 +134,7 @@ function rowHref(row: TreeRow, orgSlug: string, projectKey: string): string {
 export function FeatureTree(props: FeatureTreeProps) {
   const { nodes, view, filter, orgSlug, projectKey, mayMove, label, now, compact = false, isBroughtInSight = compact, currentFeatureId = null, currentSpecId = null, selectedId = null, onSelect, onMove, askMove, request, inDepth } = props
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   const { day } = useVersionTimes()
   const helpId = useId()
@@ -235,7 +237,7 @@ export function FeatureTree(props: FeatureTreeProps) {
 
   async function run(plan: MovePlan, focus = true) {
     if (!plan.ok) {
-      const text = refusalText(t, plan.reason, titleOf(plan.featureId))
+      const text = refusalText(who, plan.reason, titleOf(plan.featureId))
       if (text) say(text, 'refused')
       return
     }
@@ -310,7 +312,7 @@ export function FeatureTree(props: FeatureTreeProps) {
       const at = `${row.key}:${zone}`
       if (refusedAt.current !== at) {
         refusedAt.current = at
-        const text = refusalText(t, plan.reason, titleOf(dragged))
+        const text = refusalText(who, plan.reason, titleOf(dragged))
         if (text) say(text, 'refused')
       }
       return

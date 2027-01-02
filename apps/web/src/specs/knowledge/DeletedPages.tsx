@@ -8,6 +8,7 @@ import { formatDate, formatShortDateTime } from '../../settings/format'
 import { useMoreAgain } from '../../shell/kept-place'
 import { EmptyWays } from '../components/EmptyWays'
 import { PageBar } from '../components/PageBar'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_LIST } from '../components/specs-styles'
 import { InFrame } from '../editor/DocumentFrame'
@@ -66,6 +67,7 @@ export function DeletedPages({ where, areaId, round, restoring, onRestore, onPur
   onPurge(deletion: KnowledgeDeletion, isPrivate: boolean): void
 }) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   const { client, orgId, projectId, canManage } = where
   const ours = useDeletions(client, orgId, 'ours', canManage ? projectId : null, round)
@@ -111,7 +113,7 @@ export function DeletedPages({ where, areaId, round, restoring, onRestore, onPur
     <>
       <InFrame part="bar"><PageBar headingRef={where.headingRef} title={title} /></InFrame>
       <div className="flex min-w-0 flex-col gap-3 font-sans text-foreground" data-knowledge-deleted-page={(ours.listed ?? own.listed)?.state}>
-        {both.length === 0 && <p className="text-label">{t('specs.knowledge.pages.deleted.cannot')}</p>}
+        {both.length === 0 && <p className="text-label">{who('specs.knowledge.pages.deleted.cannot')}</p>}
         {isNone && (
           <EmptyWays icon={Trash2} heading={t('specs.knowledge.pages.deleted.none')} sentence={t('specs.knowledge.pages.deleted.intro', { count: KNOWLEDGE_DELETED_DAYS })} main={{ label: t('specs.knowledge.page.gone.back'), href: knowledgePath(where.orgSlug, where.projectKey) }} />
         )}

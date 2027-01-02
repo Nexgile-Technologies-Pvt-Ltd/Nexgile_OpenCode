@@ -15,6 +15,7 @@ import { PREFIX_PLACEHOLDER, TITLE_PLACEHOLDER } from '@nexgile/spec-model/templ
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { serverNow } from '../../server-clock'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SavedMeanwhile } from '../components/SavedMeanwhile'
 import { pasteMarkdown } from '../markdown-paste'
@@ -44,6 +45,7 @@ export function placeOfLine(text: string, line: number): [number, number] {
 
 export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const { scope, draftKey, editable, detail, current, text, dirty, tooLong, limit, bytes, busy, problem, saved, confirmReset } = template
   const [chosen, setChosen] = useState<View>('page')
@@ -128,7 +130,7 @@ export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
               </div>
             </fieldset>
           </div>
-          {!editable && <div className="px-4 pb-3 sm:px-5"><Notice tone="info">{t(scope === 'org' ? 'specs.project.templates.readOnlyOrg' : 'specs.project.templates.readOnly')}</Notice></div>}
+          {!editable && <div className="px-4 pb-3 sm:px-5"><Notice tone="info">{who(scope === 'org' ? 'specs.project.templates.readOnlyOrg' : 'specs.project.templates.readOnly')}</Notice></div>}
           <div className="max-h-[min(44rem,70dvh)] min-w-0 overflow-y-auto border-y border-control [scrollbar-width:thin]" data-template-text-area="">
             {view === 'page' ? (
               <TemplatePage key={draftKey} markdown={text} onChange={editable ? template.edit : undefined} label={label} describedBy={describedBy} invalid={tooLong} />

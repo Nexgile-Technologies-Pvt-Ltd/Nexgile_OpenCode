@@ -18,6 +18,7 @@ import { formatNumber } from '../../format'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PieceButton, usePiecePresses } from '../components/piece-actions'
 import { SheetLink, SideSheet, type SheetContent } from '../components/SideSheet'
@@ -126,6 +127,7 @@ type TryState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem
 
 function TryPart({ proposal: p, acts, canDecide, orgId, projectId, at, now, client }: Omit<ProposalSheetsProps, 'sheet'> & { proposal: SkillProposalSummary; acts: React.ReactNode }) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   const id = useId()
   const presses = usePiecePresses()
@@ -172,7 +174,7 @@ function TryPart({ proposal: p, acts, canDecide, orgId, projectId, at, now, clie
     }
   }
   const n = (value: number) => formatNumber(value, { locale })
-  if (!canDecide) return <p className="text-label-sm text-foreground/75" data-try-hinder="no_right">{t('specs.automations.learned.try.hinder.noRight')}</p>
+  if (!canDecide) return <p className="text-label-sm text-foreground/75" data-try-hinder="no_right">{who('specs.automations.learned.try.hinder.noRight')}</p>
   if (state.status === 'loading') return <SkeletonRows rows={4} label={t('specs.automations.learned.try.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={state.problem} onRetry={() => void read()} />
   const { view } = state

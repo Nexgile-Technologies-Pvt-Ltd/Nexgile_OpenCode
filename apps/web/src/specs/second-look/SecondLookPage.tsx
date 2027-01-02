@@ -25,6 +25,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { JobTrouble } from '../agent/JobTrouble'
 import { costWords } from '../agent/model'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -55,6 +56,7 @@ export interface SecondLookViewProps extends PairActions {
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function SecondLookView({ look, place, busy, onTake, onStart, onStop, choice = null }: SecondLookViewProps) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   const { state, result, mayStart, mayStop } = look
   const waits = useJobInLine({ projectId: place.projectId, jobId: state === 'reading' ? look.jobId : null })
@@ -62,7 +64,7 @@ export function SecondLookView({ look, place, busy, onTake, onStart, onStop, cho
     return (
       <ProjectEmpty icon={ScanSearch} data-look-none="">
         <h2 className="text-label-lg font-semibold">{t('specs.secondLook.none')}</h2>
-        <p className="max-w-xl text-label-sm text-foreground/70">{t(mayStart ? 'specs.secondLook.noneHow' : 'specs.secondLook.noneReader')}</p>
+        <p className="max-w-xl text-label-sm text-foreground/70">{who(mayStart ? 'specs.secondLook.noneHow' : 'specs.secondLook.noneReader')}</p>
         {mayStart && choice}
         {mayStart && <PrimaryButton disabled={busy} onClick={onStart} data-look-start="">{t('specs.secondLook.start')}</PrimaryButton>}
       </ProjectEmpty>

@@ -13,6 +13,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useWayFromHere } from '../../shell/router'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
@@ -52,6 +53,7 @@ export function ProgramRow({ program, href }: { program: LostProgramHead; href: 
 function ProgramsOf({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { orgId } = org
   const read = useCallback((): Promise<LostPrograms> => client.call('specs.lostPrograms.list', { params: { orgId, projectId: project.id } }), [client, orgId, project.id])
   const { state, reload } = useQuietRead(read, orgId, project.id)
@@ -79,7 +81,7 @@ function ProgramsOf({ org, project, client }: { org: CurrentOrg; project: SpecPr
         {value?.enabled && value.programs.length === 0 && (
           <div className={PANEL} data-lost-none="">
             <h2 className="text-label-lg font-semibold">{t('specs.lostPrograms.none.title')}</h2>
-            <p className="max-w-3xl">{t(value.mayEdit ? 'specs.lostPrograms.none.text' : 'specs.lostPrograms.none.reader')}</p>
+            <p className="max-w-3xl">{who(value.mayEdit ? 'specs.lostPrograms.none.text' : 'specs.lostPrograms.none.reader')}</p>
             {value.mayEdit && (
               <>
                 <ol className="flex max-w-3xl list-decimal flex-col gap-1 pl-5">

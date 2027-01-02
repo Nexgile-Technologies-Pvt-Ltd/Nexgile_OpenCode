@@ -16,6 +16,7 @@ import { PrimaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { wayFromHere, useShellSearch } from '../../shell/router'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -95,6 +96,7 @@ export function PlanList({ plans, hrefOf }: { plans: readonly OldSpecPlanHead[];
 
 function Plans({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const at: Place = { orgSlug: org.slug, projectKey: project.key }
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
   const [data, setData] = useState<OldSpecPlans | null>(null)
@@ -145,7 +147,7 @@ function Plans({ org, project, client }: { org: CurrentOrg; project: SpecProject
       {plans.length === 0 && !mayRun && (
         <ProjectEmpty icon={FilesIcon} data-old-specs-none="">
           <h2 className="text-label-lg font-semibold">{t('specs.oldSpecs.list.none')}</h2>
-          {enabled && <p className="max-w-xl text-label-sm text-foreground/70">{t('specs.oldSpecs.list.noneReader')}</p>}
+          {enabled && <p className="max-w-xl text-label-sm text-foreground/70">{who('specs.oldSpecs.list.noneReader')}</p>}
         </ProjectEmpty>
       )}
     </>

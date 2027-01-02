@@ -17,6 +17,7 @@ import { navigateShell, useShellSearch, useWayFromHere } from '../../shell/route
 import { useSession } from '../../shell/session'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -62,6 +63,7 @@ export function Runs({ runs, hrefOf }: { runs: RecoveryRunList['items']; hrefOf(
 function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const leadOn = useWayFromHere()
   const { t } = useTranslation()
+  const who = useWhoCan()
   const { session } = useSession()
   const search = useShellSearch()
   const query = useMemo(() => readRecoveryQuery(search), [search])
@@ -169,7 +171,7 @@ function Recovery({ org, project, client }: { org: CurrentOrg; project: SpecProj
         : <StartReader starters={starters} />)}
       {data && !shown && data.enabled && !treeOn && (
         <ProjectEmpty icon={Layers} data-recovery-none="">
-          <p className="max-w-xl text-label-sm text-muted-foreground">{t(mayPlan ? 'specs.recovery.empty' : 'specs.recovery.emptyReader')}</p>
+          <p className="max-w-xl text-label-sm text-muted-foreground">{who(mayPlan ? 'specs.recovery.empty' : 'specs.recovery.emptyReader')}</p>
           {mayPlan && <PrimaryButton className="gap-2" onClick={() => setPlanning('write')} data-recovery-plan=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('specs.recovery.plan.first')}</PrimaryButton>}
         </ProjectEmpty>
       )}

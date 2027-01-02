@@ -22,6 +22,7 @@ import { platform } from '../../shell/platform'
 import { JobTrouble } from '../agent/JobTrouble'
 import { costWords } from '../agent/model'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -47,6 +48,7 @@ export interface WhatChangedViewProps extends RowActions {
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function WhatChangedView({ projectId, data, place, busy, onLook, onStart, onStop, ...row }: WhatChangedViewProps) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   const { recheck, mayLook } = data
   const look = mayLook && !isAtWork(recheck) && (
@@ -56,7 +58,7 @@ export function WhatChangedView({ projectId, data, place, busy, onLook, onStart,
     return (
       <ProjectEmpty icon={GitCompare} data-recheck-none="">
         <h2 className="text-label-lg font-semibold">{t('specs.whatChanged.none')}</h2>
-        <p className="max-w-xl text-label-sm text-foreground/70">{t(mayLook ? 'specs.whatChanged.noneHow' : 'specs.whatChanged.noneReader')}</p>
+        <p className="max-w-xl text-label-sm text-foreground/70">{who(mayLook ? 'specs.whatChanged.noneHow' : 'specs.whatChanged.noneReader')}</p>
         {look}
       </ProjectEmpty>
     )

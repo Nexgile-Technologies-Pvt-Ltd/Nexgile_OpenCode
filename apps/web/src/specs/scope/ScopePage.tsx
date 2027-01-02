@@ -23,6 +23,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { byTitle } from '../by-name'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { FoldedSearch, FoundCount, SEARCH_CHARS, useHasSearch } from '../components/ListSearch'
 import { SPECS_FILTER_SELECT } from '../components/specs-styles'
@@ -353,6 +354,7 @@ function Board({ org, project, client, of, onBoard, plan, isSetting, onSetting, 
 
 function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const named = boardIn(useShellSearch())
   const { snapshot: specs, store } = useProjectSpecs(org.orgId, project.id, client)
@@ -402,7 +404,7 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
             {board !== null && board.requirements.length > 0 && hasSearch && <FoldedSearch id={`${id}-q`} label={t('specs.scope.search')} placeholder={t('specs.scope.search')} value={words} maxLength={SEARCH_CHARS} onChange={(event) => setWords(event.target.value)} data-scope-search="" />}
             <FoundCount found={found ? found.size : null} />
             {board !== null && board.requirements.length > 0 && (
-              <p className={`min-w-0 text-label-sm text-foreground/70 ${mayChange(board, project) ? (hasSearch ? 'max-[87rem]:hidden' : 'max-lg:hidden') : ''}`} data-scope-hint="">{t(mayChange(board, project) ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
+              <p className={`min-w-0 text-label-sm text-foreground/70 ${mayChange(board, project) ? (hasSearch ? 'max-[87rem]:hidden' : 'max-lg:hidden') : ''}`} data-scope-hint="">{who(mayChange(board, project) ? 'specs.scope.hint' : 'specs.scope.hintRead')}</p>
             )}
           </div>
         )}

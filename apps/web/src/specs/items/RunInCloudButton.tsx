@@ -7,6 +7,7 @@
 import { forwardRef, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useWhoCan } from '../components/only-read'
 import type { RunButtonState } from './cloud-run-model'
 
 export interface RunInCloudButtonProps {
@@ -19,6 +20,7 @@ export interface RunInCloudButtonProps {
 
 export const RunInCloudButton = forwardRef<HTMLButtonElement, RunInCloudButtonProps>(function RunInCloudButton({ state, onRun, onView, isBare = false }, ref) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   if (state.kind === 'view') {
     return <SecondaryButton ref={ref} onClick={onView} data-run-in-cloud="view">{t('specs.cloudRun.button.view')}</SecondaryButton>
@@ -38,7 +40,7 @@ export const RunInCloudButton = forwardRef<HTMLButtonElement, RunInCloudButtonPr
       >
         {t('specs.cloudRun.button.run')}
       </Button>
-      {about && <span id={`${id}-reason`} className="text-label-sm text-foreground/70" data-run-in-cloud-reason={state.reasonKey ? 'refused' : 'hint'}>{t(about)}</span>}
+      {about && <span id={`${id}-reason`} className="text-label-sm text-foreground/70" data-run-in-cloud-reason={state.reasonKey ? 'refused' : 'hint'}>{who(about)}</span>}
     </span>
   )
 })

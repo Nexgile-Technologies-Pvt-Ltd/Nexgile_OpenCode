@@ -7,6 +7,7 @@ import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { JobTrouble } from '../../agent/JobTrouble'
 import { useWithoutPrice } from '../../agent/without-price'
 import { EmptyWays } from '../../components/EmptyWays'
+import { useWhoCan } from '../../components/only-read'
 import type { PieceAction } from '../../components/piece-actions'
 import { SPECS_PANEL } from '../../components/specs-styles'
 import { projectSettingsPath } from '../../paths'
@@ -15,6 +16,7 @@ import { isAtWork, mayStartFirst, stateWords } from './model'
 
 export function ReadingState({ past, projectId, orgSlug, projectKey, busy, onStart, onStop }: { past: PastWork; projectId: string; orgSlug: string; projectKey: string; busy: boolean; onStart(): void; onStop(): void }) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   const isUnpriced = useWithoutPrice(projectId)
   const { reading, works, repositories, allowed } = past
@@ -33,7 +35,7 @@ export function ReadingState({ past, projectId, orgSlug, projectKey, busy, onSta
           icon={History}
           heading={t('specs.pastWork.never.title')}
           sentence={t(hasNoCode ? 'specs.pastWork.never.noCode' : 'specs.pastWork.never.text')}
-          note={main || !past.enabled ? undefined : hidden > 0 ? t('specs.pastWork.hiddenRepositories', { count: hidden }) : t('specs.pastWork.never.who')}
+          note={main || !past.enabled ? undefined : hidden > 0 ? t('specs.pastWork.hiddenRepositories', { count: hidden }) : who('specs.pastWork.never.who')}
           {...(main ? { main } : { children: null })}
         />
       </div>

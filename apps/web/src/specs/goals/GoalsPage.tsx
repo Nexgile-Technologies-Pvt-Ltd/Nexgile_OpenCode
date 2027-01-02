@@ -22,6 +22,7 @@ import { useShellSearch } from '../../shell/router'
 import { AtFoot, RefusedAtFoot, SaidAtFoot } from '../components/AtFoot'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
@@ -106,6 +107,7 @@ function withTicks(now: ReadonlySet<string>, ids: readonly string[], on: boolean
 
 function Goals({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const { orgId } = org
   const params = useMemo(() => ({ orgId, projectId: project.id }), [orgId, project.id])
@@ -253,7 +255,7 @@ function Goals({ org, project, client }: { org: CurrentOrg; project: SpecProject
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
           <p className="max-w-3xl min-w-0 flex-1 basis-64 text-label-sm text-foreground/70">
             {t(INTRO_KEYS[view])}
-            {value.enabled && !mayEdit && view !== 'goals' && <span data-goals-read=""> {t('specs.goals.intro.read')}</span>}
+            {value.enabled && !mayEdit && view !== 'goals' && <span data-goals-read=""> {who('specs.goals.intro.read')}</span>}
           </p>
           {view === 'without' && mayEdit && agentOn && value.withoutGoal > 0 && <PrimaryButton onClick={(event) => ask('specs.goals.agent.link', event.currentTarget)} data-goals-agent="link">{t('specs.goals.agent.linkButton')}</PrimaryButton>}
         </div>

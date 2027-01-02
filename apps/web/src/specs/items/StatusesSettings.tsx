@@ -15,6 +15,7 @@ import { WORK_ITEM_DEFAULT_CATEGORIES, WORK_ITEM_STATUS_LIMITS, WORK_ITEM_STATUS
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { useWhoCan } from '../components/only-read'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { BothChanged } from '../components/SavedMeanwhile'
@@ -94,6 +95,7 @@ export interface StatusesSettingsViewProps {
 
 export function StatusesSettingsView({ list, draft, canManage, busy = null, problem = null, both = [], done = null, confirmReset = false, onDraft, onSave, onDiscard, onAskReset, onReset }: StatusesSettingsViewProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const uid = useId()
   const fieldRefs = useRef(new Map<string, HTMLInputElement>())
   const addRefs = useRef(new Map<WorkItemStatus, HTMLButtonElement>())
@@ -135,7 +137,7 @@ export function StatusesSettingsView({ list, draft, canManage, busy = null, prob
       <div className="col-span-full">
         <ProjectSettingsHeading title={t('specs.workItems.statuses.title')} description={t('specs.workItems.statuses.description')}>
           {!list.custom && <p className="text-label-sm text-muted-foreground" data-statuses-builtin="">{t(canManage ? 'specs.workItems.statuses.builtinNote' : 'specs.workItems.statuses.builtinNoteReadOnly')}</p>}
-          {!canManage && <p className="text-label-sm text-muted-foreground" data-statuses-read-only="">{t('specs.workItems.statuses.readOnly')}</p>}
+          {!canManage && <p className="text-label-sm text-muted-foreground" data-statuses-read-only="">{who('specs.workItems.statuses.readOnly')}</p>}
         </ProjectSettingsHeading>
       </div>
       {WORK_ITEM_STATUSES.map(category => {

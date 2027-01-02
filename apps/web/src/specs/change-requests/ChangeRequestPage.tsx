@@ -14,6 +14,7 @@
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { DeleteForGood } from '../components/DeleteForGood'
+import { useWhoCan } from '../components/only-read'
 import { insideChangeRequest } from '../inside'
 import { SPECS_SECTION as BOX } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -312,6 +313,7 @@ export interface RequestViewProps {
 /** The people who are left cannot complete it: in which step, and what the reader can do about it. */
 function Stuck({ detail: { request: r, allowed }, stuck }: { detail: ChangeRequestDetail; stuck: NonNullable<ChangeRequestDetail['stuck']> }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const words = ({ name, people, required }: (typeof stuck)[number]) =>
     r.outside
       ? t('specs.changes.stuck.outside', { name: r.outside.name ?? t('specs.members.unnamed') })
@@ -322,7 +324,7 @@ function Stuck({ detail: { request: r, allowed }, stuck }: { detail: ChangeReque
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-destructive/40 bg-raised px-3 py-2 text-label-sm" data-change-stuck={stuck.length}>
       {stuck.map((s, i) => <p key={i} className="min-w-0 wrap-anywhere text-destructive" dir="auto">{words(s)}</p>)}
-      <p className="min-w-0 wrap-anywhere">{t(r.outside ? (takesBack ? 'specs.changes.stuck.doBack' : 'specs.changes.stuck.askBack') : takesBack ? 'specs.changes.stuck.do' : 'specs.changes.stuck.ask')}</p>
+      <p className="min-w-0 wrap-anywhere">{who(r.outside ? (takesBack ? 'specs.changes.stuck.doBack' : 'specs.changes.stuck.askBack') : takesBack ? 'specs.changes.stuck.do' : 'specs.changes.stuck.ask')}</p>
     </div>
   )
 }

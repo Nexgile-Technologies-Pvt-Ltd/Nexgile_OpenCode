@@ -36,6 +36,7 @@ import { createdHref } from '../agent/chat/proposals'
 import { refOfFile } from '../agent/chat/references'
 import { createChatStore, filesBusy, streamingAnswer, type ChatClient, type ChatState, type ChatStore } from '../agent/chat/store'
 import { EmptyWays, type OtherWays } from '../components/EmptyWays'
+import { useOnlyReadWords } from '../components/only-read'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_LINK, SPECS_LINK_ACTION } from '../components/specs-styles'
@@ -593,10 +594,11 @@ function NotYours({ org, project, client }: OfProject) {
 function AskManagers({ org, project, client }: OfProject) {
   const { t } = useTranslation()
   const names = useManagerNames(client, org.orgId, project).slice(0, MANAGERS_NAMED)
+  const onlyRead = useOnlyReadWords()
   return (
     <p className="mx-auto max-w-xl py-8 text-center text-label wrap-anywhere" data-change-not-allowed="">
-      {t('specs.newChange.notAllowed.title')}{' '}
-      {names.length > 0 ? t('specs.newChange.notAllowed.names', { names: formatList(names, { type: 'disjunction' }) }) : t('specs.newChange.notAllowed.project')}
+      {onlyRead ?? t('specs.newChange.notAllowed.title')}{' '}
+      {onlyRead ? null : names.length > 0 ? t('specs.newChange.notAllowed.names', { names: formatList(names, { type: 'disjunction' }) }) : t('specs.newChange.notAllowed.project')}
     </p>
   )
 }

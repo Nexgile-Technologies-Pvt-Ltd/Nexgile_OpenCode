@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
+import { useWhoCan } from '../components/only-read'
 import { SpecsProblemNotice } from '../components/parts'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -134,6 +135,7 @@ export interface MailAddressCardProps {
 
 export function MailAddressCard({ found, busy, said, problem, heading, onMake, onAsk, onRetry }: MailAddressCardProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const mail = found?.mail ?? null
   return (
     <section aria-labelledby="knowledge-mail" className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3 sm:p-4" data-knowledge-mail="">
@@ -164,7 +166,7 @@ export function MailAddressCard({ found, busy, said, problem, heading, onMake, o
           <ul className="flex min-w-0 list-disc flex-col gap-1 pl-5 text-label-sm text-foreground/70">
             <li>{t('specs.knowledge.mail.who')}</li>
             <li>{t('specs.knowledge.mail.counts', { max: KNOWLEDGE_MAIL_LIMITS.perPersonDay })}</li>
-            {!found?.canChange && <li>{t('specs.knowledge.mail.whoChanges')}</li>}
+            {!found?.canChange && <li>{who('specs.knowledge.mail.whoChanges')}</li>}
           </ul>
           {found?.canChange && (
             <div className="flex min-w-0 flex-wrap gap-2">

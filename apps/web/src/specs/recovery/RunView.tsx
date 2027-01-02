@@ -24,6 +24,7 @@ import { ownersAtWork, ownersOfRun, peopleByOwner } from '../code-owners/model'
 import { RunOwners } from '../code-owners/RunOwners'
 import { useCodeOwners } from '../code-owners/useCodeOwners'
 import { USES_LINK } from '../code-uses/UsesResult'
+import { useWhoCan } from '../components/only-read'
 import { mayChooseModel } from '../model-words/model-words'
 import { useModelWords } from '../model-words/use-model-words'
 import { useWithoutPrice, WithoutPrice } from '../agent/without-price'
@@ -133,10 +134,11 @@ function Fact({ label, children, ...data }: { label: string; children: ReactNode
 /** OLD-3: the same of a run that only checks rules. */
 function useCheckText(userId: string) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   return (run: RecoveryRun): string => {
     const { state, allowed, rules } = run
     const n = (count = 0) => ({ count, number: formatNumber(count) })
-    if (state === 'planned') return [t('specs.recovery.check.now.planned', n(rules?.open)), t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.check.now.start' : 'specs.recovery.now.notStarted') : allowed.includes('budget') ? 'specs.recovery.check.now.needsBudget' : 'specs.recovery.check.now.waitsForBudget')].join(' ')
+    if (state === 'planned') return [t('specs.recovery.check.now.planned', n(rules?.open)), who(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.check.now.start' : 'specs.recovery.now.notStarted') : allowed.includes('budget') ? 'specs.recovery.check.now.needsBudget' : 'specs.recovery.check.now.waitsForBudget')].join(' ')
     if (state === 'paused') return t(run.pause === 'budget' ? 'specs.recovery.check.now.budget' : PAUSE_KEYS[run.pause ?? 'person'])
     if (state === 'running') return [t('specs.recovery.now.checking', n(rules?.open)), ...(run.startedBy?.id === userId ? [t('specs.recovery.check.now.yours')] : [])].join(' ')
     if (state === 'done') return [t('specs.recovery.check.now.done'), ...(rules && rules.person > 0 ? [t('specs.recovery.rules.person', n(rules.person))] : [])].join(' ')
@@ -151,6 +153,7 @@ function useCheckText(userId: string) {
  */
 export function useStateText(userId: string, hasReport = true) {
   const { t: words } = useTranslation()
+  const who = useWhoCan()
   const checkText = useCheckText(userId)
   const pauseText = (run: RecoveryRun): string => {
     const t = runWords(words, run.way)
@@ -170,8 +173,8 @@ export function useStateText(userId: string, hasReport = true) {
     if (state === 'reading' && run.restsUntil) return t('specs.recovery.now.rests', { time: formatDateTime(run.restsUntil) })
     if (state === 'reading' && run.noMachine) return t('specs.recovery.now.noMachine')
     if (state === 'reading') return [t(run.reading?.compared ? (isNew ? 'specs.recovery.now.comparingTreeNew' : 'specs.recovery.now.comparingTree') : run.reading?.step === 'tree' ? 'specs.recovery.now.makingTree' : isNew ? 'specs.recovery.now.readingNew' : 'specs.recovery.now.reading'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.readingYours')] : [])].join(' ')
-    if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return t('specs.recovery.pause.readingBudget')
-    if (state === 'planned') return t(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
+    if (state === 'paused' && run.reading && run.pause === 'budget' && run.budgetUsd === null) return who('specs.recovery.pause.readingBudget')
+    if (state === 'planned') return who(run.budgetUsd !== null ? (allowed.includes('start') ? 'specs.recovery.now.planned' : 'specs.recovery.now.plannedReader') : allowed.includes('budget') ? 'specs.recovery.now.needsBudget' : 'specs.recovery.now.waitsForBudget')
     if (state === 'paused') return [pauseText(run), ...(pages && pages.running > 0 ? [t('specs.recovery.pages.finishing', { count: pages.running, number: formatNumber(pages.running) })] : []), ...(areas.running > 0 ? [t(run.way === 'tree' ? 'specs.recovery.now.finishingTree' : 'specs.recovery.now.finishing', { count: areas.running, areas: formatNumber(areas.running) })] : [])].join(' ')
     if (run.restsUntil) return [t('specs.recovery.now.rests', { time: formatDateTime(run.restsUntil) }), ...(areas.failed > 0 && allowed.includes('plan') ? [t('specs.recovery.now.restsAgain')] : [])].join(' ')
     if (isDrawingMap(run) && !run.noMachine) return [t(run.map!.state === 'drawing' ? 'specs.recovery.map.drawing' : 'specs.recovery.map.looking'), ...(run.startedBy?.id === userId ? [t('specs.recovery.now.yours')] : [])].join(' ')

@@ -9,6 +9,7 @@ import type { ProjectRequestSettings, SpecProjectDetail, UpdateProjectRequestSet
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { BothChanged } from '../components/SavedMeanwhile'
@@ -31,6 +32,7 @@ const valuesOf = (s: ProjectRequestSettings) => ({ allowed: s.allowed, personId:
 /** `alone`: in a personal space nobody else is there who could hear of a request. */
 export function RequestSettingsForm({ alone = false, settings, people, mayChange, onSave }: { alone?: boolean; settings: ProjectRequestSettings; people: readonly OwnerChoice[]; mayChange: boolean; onSave(rules: Rules, before: Rules): Promise<ProjectRequestSettings> }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   // what somebody else saves comes into the fields that this person left as they were
   const { values: { allowed, personId }, setValues, set, theirs } = useLiveForm(settings, valuesOf)
@@ -107,7 +109,7 @@ export function RequestSettingsForm({ alone = false, settings, people, mayChange
         </select>
       </Labelled>}
       <BothChanged fields={[theirs.personId !== undefined && [t('specs.projectRequests.settings.person'), settings.person ? (settings.person.displayName ?? t('specs.members.unnamed')) : t('specs.projectRequests.settings.owners')]]} />
-      {mayChange ? <div><PrimaryButton type="submit" disabled={busy || !dirty} aria-disabled={busy || !dirty} data-request-settings-save="">{busy ? t('specs.projectRequests.saving') : t('specs.projectRequests.edit.save')}</PrimaryButton></div> : <p className="text-label-sm text-foreground/70" data-request-settings-read-only="">{t('specs.projectRequests.settings.readOnly')}</p>}
+      {mayChange ? <div><PrimaryButton type="submit" disabled={busy || !dirty} aria-disabled={busy || !dirty} data-request-settings-save="">{busy ? t('specs.projectRequests.saving') : t('specs.projectRequests.edit.save')}</PrimaryButton></div> : <p className="text-label-sm text-foreground/70" data-request-settings-read-only="">{who('specs.projectRequests.settings.readOnly')}</p>}
       <SpecsProblemNotice problem={problem} />
       <div aria-live="polite">{saved && !dirty && <Notice tone="info">{t('specs.projectRequests.settings.saved')}</Notice>}</div>
     </form>

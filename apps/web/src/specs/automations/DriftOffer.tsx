@@ -16,6 +16,7 @@ import { CODE_DRIFT_OFFER_HIDDEN_DAYS, type CodeDriftOffer } from '@nexgile/plat
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { WithoutPrice } from '../agent/without-price'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 import { automationPath, automationRunPath, automationsPath } from '../paths'
 import { repositoryWords, type DriftOfferDone, type DriftOfferPlace, type DriftOfferState, type DriftOfferStore } from './drift-offer'
@@ -163,6 +164,7 @@ function NotNow({ place, p }: { place: DriftOfferPlace; p: DriftOfferProps }) {
 /** The card under the run's last answer (the chat decides which answer that is: `driftCardAnswer`). */
 export function DriftOfferCard(p: DriftOfferProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const { answer, done, problem } = p.state
   const offer = answer?.offer ?? null
@@ -184,7 +186,7 @@ export function DriftOfferCard(p: DriftOfferProps) {
       {ask && (
         <p className="wrap-anywhere text-label-sm" data-drift-offer-ask={ask.people.length}>
           {t('specs.automations.driftOffer.unchecked', { count: ask.documents })}{' '}
-          {ask.people.length > 0 ? t('specs.automations.driftOffer.ask', { people: formatList(ask.people, { type: 'disjunction' }) }) : t('specs.automations.driftOffer.askNobody')}
+          {ask.people.length > 0 ? who('specs.automations.driftOffer.ask', { people: formatList(ask.people, { type: 'disjunction' }) }) : who('specs.automations.driftOffer.askNobody')}
         </p>
       )}
       <Outcome place="chat" p={p} />

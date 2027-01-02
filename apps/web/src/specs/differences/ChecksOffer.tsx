@@ -13,6 +13,7 @@ import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { WithoutPrice } from '../agent/without-price'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink } from '../components/parts'
 import { SPECS_LINK } from '../components/specs-styles'
 import { isOnlySums, type SpecsClient, useProjectEvents } from '../hooks/useSpecsProject'
@@ -98,6 +99,7 @@ const NAMED = 3
 
 export function ChecksOffer({ client, orgId, projectId, place, checks, onAnswered, at, level = 2 }: ChecksOfferProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const { offer, mayAnswer, people } = checks
   const isShown = offer !== null && (at === 'list' || (offer.isNew && mayAnswer))
@@ -209,7 +211,7 @@ export function ChecksOffer({ client, orgId, projectId, place, checks, onAnswere
           </div>
         </>
       ) : (
-        <p className="wrap-anywhere" data-checks-who="">{people.length > 0 ? t('specs.differences.offer.whoCan', { names: formatList(people, { type: 'disjunction' }) }) : t('specs.differences.offer.adminsCan')}</p>
+        <p className="wrap-anywhere" data-checks-who="">{people.length > 0 ? who('specs.differences.offer.whoCan', { names: formatList(people, { type: 'disjunction' }) }) : who('specs.differences.offer.adminsCan')}</p>
       )}
     </section>
   )

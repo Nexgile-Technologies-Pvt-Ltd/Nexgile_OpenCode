@@ -17,6 +17,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { documentPath } from '../agent/chat/answer-changes'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -208,6 +209,7 @@ export function VariantsState({ state, dimensions, place }: { state: SpecVariant
 
 export function VariantsSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const orgId = org.orgId
   const projectId = project.id
   const id = useId()
@@ -326,7 +328,7 @@ export function VariantsSettings({ org, project, client, onNotAllowed }: { org: 
         <SkeletonRows rows={4} label={t('specs.variants.loading')} />
       ) : (
         <>
-          {!isEditable && <Notice tone="info">{t(list.enabled ? 'specs.variants.readOnly' : 'specs.variants.off')}</Notice>}
+          {!isEditable && <Notice tone="info">{who(list.enabled ? 'specs.variants.readOnly' : 'specs.variants.off')}</Notice>}
           {isEditable ? (
             <form ref={body} onSubmit={submit} noValidate className="flex min-w-0 flex-col gap-4" aria-label={t('specs.variants.title')}>
               {form.length === 0 && <p className="text-label-sm" data-variants-none="">{t('specs.variants.none')}</p>}

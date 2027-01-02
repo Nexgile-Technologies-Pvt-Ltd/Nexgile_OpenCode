@@ -20,6 +20,7 @@
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { SpecsIcon } from '../components/SpecsIcon'
+import { useWhoCan } from '../components/only-read'
 import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -166,6 +167,7 @@ function FirstRunConfirm({ entry, p, repositoryId }: { entry: RecommendedAutomat
 
 function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomation; p: RecommendedSectionProps; canManage: boolean }) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   const id = useId()
   const notTheirs = manages && entry.adminsOnly && !p.canSetRisky
@@ -243,7 +245,7 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
       {notTheirs && entry.added.length === 0 && (
         <p className="flex items-start gap-2 text-label-sm text-muted-foreground" data-recommended-admins-only="">
           <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span>{entry.id === LEARNING_ENTRY ? t('specs.automations.errors.adminsOnlyLearning') : t('specs.automations.recommended.adminsOnly')}</span>
+          <span>{entry.id === LEARNING_ENTRY ? who('specs.automations.errors.adminsOnlyLearning') : who('specs.automations.recommended.adminsOnly')}</span>
         </p>
       )}
       {canManage && needsRepository && p.repositories === 'failed' && (
@@ -382,6 +384,7 @@ function EntryCard({ entry, p, canManage: manages }: { entry: RecommendedAutomat
 
 export function RecommendedSection(p: RecommendedSectionProps) {
   const { t } = useTranslation()
+  const who = useWhoCan()
   const id = useId()
   const statusRef = useRef<HTMLParagraphElement>(null)
   const goneRef = useRef<HTMLDivElement>(null)
@@ -405,7 +408,7 @@ export function RecommendedSection(p: RecommendedSectionProps) {
         <div className="min-w-0">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.automations.recommended.title')}</h2>
           {p.state.status === 'ready' && (
-            <p className="mt-1 text-label-sm text-muted-foreground">{t(p.state.canManage ? 'specs.automations.recommended.intro' : 'specs.automations.recommended.introRead')}</p>
+            <p className="mt-1 text-label-sm text-muted-foreground">{who(p.state.canManage ? 'specs.automations.recommended.intro' : 'specs.automations.recommended.introRead')}</p>
           )}
         </div>
       </header>

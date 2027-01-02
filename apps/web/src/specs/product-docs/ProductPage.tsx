@@ -24,6 +24,7 @@ import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useWayFromHere } from '../../shell/router'
+import { useWhoCan } from '../components/only-read'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { OwnInBar } from '../components/FrameBar'
 import { ProjectFrame } from '../components/ProjectFrame'
@@ -80,6 +81,7 @@ export interface ProductListsProps {
 /** The page's body, apart from the requests (unit tests render it with `react-dom/server`). */
 export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, settingUp, setUpProblem, onSetUp, onNew, onRetry, download }: ProductListsProps) {
   const { t, i18n } = useTranslation()
+  const who = useWhoCan()
   const locale = i18n.language || 'en'
   if (state.status === 'loading') return <SkeletonRows rows={6} label={t('specs.productDocs.page.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={onRetry} />
@@ -89,7 +91,7 @@ export function ProductLists({ orgSlug, projectKey, state, now, mayCreate, setti
     return (
       <ProjectEmpty icon={Boxes} data-product-empty="">
         <h2 className="text-label-lg font-semibold">{t('specs.productDocs.page.emptyTitle')}</h2>
-        <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.productDocs.page.emptyCreate') : t('specs.productDocs.page.emptyReadOnly')}</p>
+        <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.productDocs.page.emptyCreate') : who('specs.productDocs.page.emptyReadOnly')}</p>
         {mayCreate && (
           <div className="flex flex-wrap justify-center gap-2">
             <PrimaryButton onClick={onSetUp} disabled={settingUp} aria-disabled={settingUp} data-set-up-product-docs="">

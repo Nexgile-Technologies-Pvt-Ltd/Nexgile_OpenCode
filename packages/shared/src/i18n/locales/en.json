@@ -20658,6 +20658,7 @@
   "specs.closing.noPoints": "The list has no points.",
   "specs.closing.note.badge": "Switched off on {{day}}",
   "specs.closing.note.list": "What was done to close it",
+  "specs.closing.note.nothingHere": "There is nothing here, and this project can only be read.",
   "specs.closing.note.off": "Switched off on {{day}}.",
   "specs.closing.note.onlyRead": "This project can only be read.",
   "specs.closing.note.open": "Open {{name}}",
