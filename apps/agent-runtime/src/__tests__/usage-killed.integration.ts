@@ -47,6 +47,8 @@ afterAll(async () => {
 async function start(): Promise<OwnProcess> {
   const program = await startProcess(t, settings)
   running.add(program)
+  // it lives from its first answer on: with every part on it is busy for a moment after it listens, and three that fall in that moment answer nobody for minutes
+  for (const last = Date.now() + 10_000; Date.now() < last; await Bun.sleep(50)) if (await call({ url: program.url } as Program, ada, 'GET', '/api/v1/me').then(({ status }) => status < 500, () => false)) break
   return program
 }
 /** Asks as a browser does: the same request with the same key, until somebody answers it. */
