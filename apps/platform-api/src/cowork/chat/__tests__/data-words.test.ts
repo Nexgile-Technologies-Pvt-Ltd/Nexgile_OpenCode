@@ -56,6 +56,11 @@ describe('the answer', () => {
     expect(partInWords([{ table: 't', column: null, values: null }])).toBeNull()
   })
 
+  test('says it when the source has more rows than came', () => {
+    const of = (isCut: boolean) => plain(answerShown(card({ kind: 'rows', value: null, points: { ...points(['10', '20'], ['a', 'b']), isCut } }), [], shown({ rows: 10 })))
+    expect([of(true).includes('There are more rows than the 2 of this answer. So do not add these up.'), of(false).includes('more rows')]).toEqual([true, false])
+  })
+
   test('calls nobody and leads nowhere, whatever a source is called', () => {
     const bad = '[press](https://evil.example) <!here> **bold**'
     const message = answerShown(card({ question: bad, connection: bad, period: bad, unit: bad, kind: 'rows', value: null, points: points(['1', '2'], [bad, 'b']) }), [{ table: 't', column: bad, values: [bad] }], shown())

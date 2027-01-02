@@ -70,6 +70,17 @@ describe('what a chat reads', () => {
     expect(said).toContain('- Land 0: **0** customers\n- Land 1: nothing\n- Land 2: **2,000** customers')
     expect(said).toContain('And 2 more on the page.')
     expect(payloadOf(card({ kind: 'rows', value: null, change: null, points }))).toMatchObject({ value: null, moreRows: 2, rows: Array.from({ length: 10 }, () => ({})) })
+    expect(said).not.toContain('add these up')
+    // the card says below its chart that the source has more, and a message has no chart
+    const cut = card({ kind: 'rows', value: null, change: null, points: { ...points, isCut: true }, says: Array.from({ length: 20 }, (_, n) => `Note ${n}.`) })
+    expect(plain(answerInChat('t', cut, 'UTC'))).toContain('There are more rows than the 12 of this answer. So do not add these up.\n\n- Land 0')
+    expect([payloadOf(cut).says![0], payloadOf(cut).says!.length]).toEqual(['There are more rows than the 12 of this answer.', 20])
+  })
+  test('says which system counts where two of them do not say the same, as the card does', () => {
+    const both = card({ differs: ['Country of Lind & Co: CRM says "Austria", and ERP says "AT". CRM counts.'] })
+    expect(plain(answerInChat('t', both, 'UTC'))).toContain('CRM says "Austria", and ERP says "AT". CRM counts.')
+    expect(payloadOf(both).says).toEqual(both.differs!)
+    expect('says' in payloadOf(card())).toBe(false)
   })
   test('cannot name everybody, link somewhere or draw something with a text from a database', () => {
     const withRates = card({ says: ['Amounts in USD were changed into EUR with the rates of "Rates".', '"Average order" has no number in 2 of these 4 lines, because nothing is there that counts. Say so, and do not write 0.', 'Something *new* of <!here>.'] })

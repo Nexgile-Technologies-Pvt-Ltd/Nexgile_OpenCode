@@ -15,12 +15,13 @@ import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
 import { csvFileText } from '../charts/chart-spec'
-import { tableToCsv, tableXlsxBytes, type ExportColumn } from '../markdown/table-export'
+import { tableToCsv, tableXlsxBytes } from '../markdown/table-export'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { WholeAmounts } from '../WholeAmounts'
 import { DataAnswerEntryContext } from './actions'
 import { AnswerChart, type AnswerMark } from './AnswerChart'
-import { changeOf, checkOf, countedOnce, isSafe, notTakenInWords, numberInWords, olderInWords, otherOf, periodInWords, priceInWords, sizeInWords, unitBeside, untilInWords, withNames } from './answer-format'
+import { nameOfRows, rowsForFile, toReadWith, wordsForFile } from './answer-file'
+import { changeOf, checkOf, countedOnce, notTakenInWords, numberInWords, olderInWords, otherOf, periodInWords, priceInWords, sizeInWords, unitBeside, untilInWords, withNames } from './answer-format'
 import { Missing, WhereFrom } from './WhereFrom'
 
 /** The look of the buttons of the card. The first thing to do is `strong`. */
@@ -60,9 +61,7 @@ export function DataAnswerCard({ card: asKept, actions, said, marks, beside: bel
   const change = changeOf(card, language)
   const [checked, other] = [checkOf(check, language), otherOf(card, language)]
   const beside = unitBeside(unit, language)
-  // rows without a name are numbers of nobody knows what: an approved one is called what the company calls it
-  const approved = card.counted?.find((one) => one.kind === 'number' && one.id === card.checkedNumber)?.title
-  const ofRows = approved === undefined ? beside : beside === null || approved.toLowerCase().includes(beside.toLowerCase()) ? approved : `${approved} (${beside})`
+  const ofRows = nameOfRows({ ...card, unit: beside })
   const older = card.older && olderInWords(card.older, language)
   const time = [card.period && periodInWords(card.period, language), card.dataUntil && t('dataAnswer.asOf', { time: untilInWords(card.dataUntil, language) })].filter(Boolean).join(', ')
   const [many, apart] = [card.missing?.filter(isBeside) ?? [], card.says?.filter(isBesideNote) ?? []]
@@ -190,22 +189,16 @@ function Statement({ statement, check, isClosed, isOfMap }: { statement: string;
 /** Long ones scroll, with the keyboard too. */
 const Sql = ({ children }: { children: string }) => <pre dir="ltr" tabIndex={0} className="m-0 mt-1.5 max-h-72 overflow-auto rounded-md border border-subtle bg-sunken px-3 py-2 font-mono text-label-sm whitespace-pre-wrap wrap-anywhere text-foreground focus-visible:outline-2 focus-visible:outline-focus-ring">{children}</pre>
 
-/** What the file has: each row of the chart, or the one number. A number with more digits than a program keeps stays a text. */
-export function rowsForFile(card: Pick<AnswerCard, 'points' | 'look' | 'unit' | 'value' | 'period'>): { columns: ExportColumn[]; rows: Array<Record<string, unknown>> } {
-  const { points, look, unit, value } = card
-  const cell = (text: string | null) => (text === null ? null : isSafe(text) ? Number(text) : text)
-  const name = unit ?? look?.valueColumn ?? 'value'
-  if (points === null) return { columns: [{ key: 'value', label: name, type: 'number' }], rows: [{ value: cell(value) }] }
-  const series = points.series.map((one, at) => ({ key: `v${at}`, label: one.name || name, type: 'number', values: one.values }))
-  return { columns: [{ key: 'label', label: look?.labelColumn ?? '', type: 'text' }, ...series.map(({ key, label, type }) => ({ key, label, type }))], rows: points.labels.map((label, at) => ({ label, ...Object.fromEntries(series.map(({ key, values }) => [key, cell(values[at] ?? null)])) })) }
-}
-
 function AsFile({ card }: { card: AnswerCard }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage ?? i18n.language
+  const id = React.useId()
+  const say = (key: string, values: Record<string, unknown> = {}): string => t(key, values)
+  const hasWords = toReadWith(card, language, say).length > 0
   const stem = fileStem(card.question, 'answer')
   const save = (kind: 'xlsx' | 'csv') => {
-    const { columns, rows } = rowsForFile(card)
-    if (kind === 'xlsx') downloadBytes(tableXlsxBytes(columns, rows), `${stem}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    const { columns, rows } = rowsForFile(card, { isForCsv: kind === 'csv' })
+    if (kind === 'xlsx') downloadBytes(tableXlsxBytes(columns, rows, wordsForFile(card, language, say)), `${stem}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     else downloadBytes(csvFileText(tableToCsv(columns, rows, separatorOf(navigator.language))), `${stem}.csv`, 'text/csv')
   }
   return (
@@ -213,7 +206,9 @@ function AsFile({ card }: { card: AnswerCard }) {
       <DropdownMenuTrigger asChild><button type="button" className={ANSWER_BUTTON} data-answer-file=""><Download aria-hidden />{t('dataAnswer.asFile')}</button></DropdownMenuTrigger>
       <StyledDropdownMenuContent sideOffset={6} align="start" style={{ zIndex: 'var(--z-floating-menu, 400)' }}>
         <StyledDropdownMenuItem onSelect={() => save('xlsx')} data-file-kind="xlsx"><FileSpreadsheet />{t('dataAnswer.excel')}</StyledDropdownMenuItem>
-        <StyledDropdownMenuItem onSelect={() => save('csv')} data-file-kind="csv"><FileText />{t('dataAnswer.csv')}</StyledDropdownMenuItem>
+        <StyledDropdownMenuItem onSelect={() => save('csv')} data-file-kind="csv" aria-describedby={hasWords ? id : undefined}><FileText />{t('dataAnswer.csv')}</StyledDropdownMenuItem>
+        {/* a program reads such a file line by line, so no sentence can stand in it */}
+        {hasWords && <div id={id} className="max-w-64 px-2 pt-1 pb-1.5 text-label-sm whitespace-normal text-secondary wrap-anywhere" data-file-words="">{t('dataAnswer.file.onlyInExcel')}</div>}
       </StyledDropdownMenuContent>
     </DropdownMenu>
   )

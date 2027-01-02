@@ -22,6 +22,7 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   [onlyOne('Turnover', ['Complaints', 'Invoices', 'Returns']), 'Only “Turnover” stands here. Ask for this by itself: Complaints, Invoices, and Returns.'],
   ['Worked out of 12 lines, one for each "month".', 'Worked out of one value for each month: 12.'],
   ['Worked out of 1200 lines, one for each "Region" and "City, as written".', 'Worked out of one value for each Region and City, as written: 1,200.'],
+  ['There are more rows than the 1000 of this answer.', 'There are more rows than the 1,000 of this answer. So do not add these up.'],
   ['Worked out of 1 line.', 'Number of rows that this is worked out of: 1.'],
   ['What belongs to no "Region" is in none of these lines: "Turnover" 120.50 EUR. Say so.', 'What has no Region is not shown here: Turnover €120.50.'],
   ['What belongs to no "Region" and "City, as written" is in none of these lines: "Turnover" -21339.7 EUR, "Orders" 1204 and "Returned" 4.5 %. Say so.', 'What has no Region and City, as written is not shown here: Turnover -€21,339.70, Orders 1,204, and Returned 4.5%.'],

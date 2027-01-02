@@ -70,6 +70,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     read: ([, numbers], language) => ({ numbers: quotedList(numbers!, language) }),
   },
   { key: 'dataAnswer.says.chosenBy', is: /^What is found here is decided by "(.+?)", which counts only the rows with /, read: ([, number]) => ({ number: number! }) },
+  { key: 'dataAnswer.says.moreRows', isBeside: true, is: /^There are more rows than the (\d+) of this answer\.$/, read: ([, rows], language) => ({ number: number(rows!, language) }) },
   // the year by which a company counts (`business-year.ts` of agent-spec and of Ask)
   { key: 'dataAnswer.says.byCalendar', isBeside: true, is: /^The question speaks of a business year, and this is counted by the calendar: the company map does not say when the business year begins\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.notTheYear', isBeside: true, is: /^The question speaks of a business year, and these are not the days of one\.$/, read: () => ({}) },
@@ -351,6 +352,9 @@ export const isBesideNote = (note: string): boolean => SAID.some(({ is, isBeside
 const ENDS = ['dataAnswer.says.endsAt', 'dataAnswer.says.noneInAYear'];
 /** It says that a table ends before the days that were asked for. */
 export const isOfEnd = (note: string): boolean => SAID.some(({ is, key }) => { const found = is.exec(note); return found !== null && ENDS.some((one) => (typeof key === 'string' ? key : key(found)).startsWith(one)); });
+/** What is said where an answer goes on without its card, and its rows are not all of them: in a message, and in a file. */
+export const moreRowsThan = (rows: number): string => `There are more rows than the ${rows} of this answer.`;
+
 /** One of them in the language of whoever reads, or as it is where the program says something that has no key yet. */
 export function noteInWords(note: string, language: string, t: (key: string, values: Values) => string): string {
   for (const { key, is, read } of SAID) {
