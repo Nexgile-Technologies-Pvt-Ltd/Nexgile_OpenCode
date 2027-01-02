@@ -16,6 +16,7 @@ import { codeToHtml, bundledLanguages } from 'shiki'
 import { Pin } from 'lucide-react'
 import type { ArtifactConfig, ArtifactType } from '@nexgile/core/types'
 import { cn } from '../../../lib/utils'
+import { useDrawnEachMinute } from '../../../lib/each-minute'
 import { useDocumentScheme } from '../../charts/DataArtifactRenderer'
 import { ARTIFACT_TYPE_ICONS } from '../ArtifactChrome'
 import { useArtifactTheme } from '../artifact-theme'
@@ -151,6 +152,7 @@ export function ArtifactGalleryCard({ artifact, content, thumbnail, onOpen, now,
   useArtifactTheme()
   const typeLabel = useArtifactTypeLabel()
   const kind = galleryPreviewKind(artifact.type)
+  useDrawnEachMinute()
   const parts = galleryCardLabelParts(artifact, now, i18n.language)
   const badges = galleryBadges(artifact)
   const badgeLabel = (badge: 'pinned' | 'shared' | 'beta') =>

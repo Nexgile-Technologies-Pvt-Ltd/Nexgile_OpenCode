@@ -22,9 +22,12 @@ export function formatShortRelativeTime(timestamp: number): string {
   const days = Math.floor(diff / 86400000)
 
   if (seconds < 60) return i18n.t('automations.when.justNow')
-  if (minutes < 60) return `${minutes}m ago`
-  if (hours < 24) return `${hours}h ago`
-  return `${days}d ago`
+  const language = i18n.resolvedLanguage ?? 'en'
+  // "3m ago"; the shortest way of other languages can be a bare "-3 min"
+  const ago = new Intl.RelativeTimeFormat(language, { style: language === 'en' ? 'narrow' : 'short' })
+  if (minutes < 60) return ago.format(-minutes, 'minute')
+  if (hours < 24) return ago.format(-hours, 'hour')
+  return ago.format(-days, 'day')
 }
 
 /** One run of an automation's history, as the workspace's server sends it. */

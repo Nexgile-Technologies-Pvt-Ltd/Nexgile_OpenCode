@@ -14,6 +14,7 @@ import { IconButton } from '@/components/ui/button'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { type ExecutionEntry, type ExecutionStatus } from './types'
 import { formatShortRelativeTime } from './utils'
+import { EachMinute } from '@nexgile/ui/each-minute'
 
 // ============================================================================
 // Helpers
@@ -147,7 +148,7 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
 
               {/* Time */}
               <span className="w-16 shrink-0 text-label-sm text-tertiary tabular-nums">
-                {formatShortRelativeTime(entry.timestamp)}
+                <EachMinute>{() => formatShortRelativeTime(entry.timestamp)}</EachMinute>
               </span>
 
               {/* Action summary — truncated prompt text */}

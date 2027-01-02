@@ -12,22 +12,12 @@ import { messageOf } from '@/components/chat-to-cloud/parts'
 import { Button } from '@/components/ui/button'
 import { useFolderPlaces } from '@/hooks/useLocalFolders'
 import { useHomeFolder, withTilde } from '@/hooks/useHomeFolder'
+import { useDrawnEachMinute } from '@nexgile/ui/each-minute'
 import { cn } from '@/lib/utils'
 import { agoWords, callWords, cameWords, END_WORDS, untilWords } from '@nexgile/shared/local-folders/words'
 
 const ShareFoldersDialog = lazyPart(() => import('./ShareFoldersDialog'))
 const FolderCallsDialog = lazyPart(() => import('./FolderCallsDialog'))
-
-/** What is said a moment ago gets older while somebody looks. */
-const MINUTE_MS = 60_000
-
-function useMinute(): void {
-  const [, tick] = React.useReducer((count: number) => count + 1, 0)
-  React.useEffect(() => {
-    const timer = setInterval(tick, MINUTE_MS)
-    return () => clearInterval(timer)
-  }, [])
-}
 
 /** `isQuiet`: where it is not what the person came for, it says nothing while no organisation allows it. */
 export function LocalFoldersCard({ isQuiet = false, className }: { isQuiet?: boolean; className?: string }) {
@@ -38,7 +28,7 @@ export function LocalFoldersCard({ isQuiet = false, className }: { isQuiet?: boo
   const [failed, setFailed] = React.useState<string | null>(null)
   const heading = React.useId()
   const title = React.useRef<HTMLHeadingElement>(null)
-  useMinute()
+  useDrawnEachMinute()
   // While the form is open it stays, also when the cloud cannot be asked for a moment or the sign-in ends: what was picked is not lost
   const [atForm, setAtForm] = React.useState<FolderOffer[]>([])
   const offers = places?.state === 'ready' ? places.organisations : open === 'form' ? atForm : []

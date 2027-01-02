@@ -67,6 +67,7 @@
     "./copied-files": "./src/lib/copied-files.ts",
     "./after-sending": "./src/lib/after-sending.ts",
     "./drop-when-drawn": "./src/lib/drop-when-drawn.ts",
+    "./each-minute": "./src/lib/each-minute.tsx",
     "./finger-room": "./src/lib/finger-room.ts",
     "./focus-soon": "./src/lib/focus-soon.ts",
     "./hidden-sign": "./src/components/markdown/HiddenSign.tsx",

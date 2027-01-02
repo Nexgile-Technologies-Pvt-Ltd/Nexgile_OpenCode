@@ -106,6 +106,7 @@ import { ArtifactEditor } from './ArtifactEditor'
 import { artifactEditorKind, draftAction, editAfterNewVersion, editIsDirty, editStartsByHand, type ArtifactEdit } from './artifact-edit-model'
 import { merge3 } from '@nexgile/shared/artifacts/merge3'
 import { hostNow } from '@nexgile/ui/host-clock'
+import { useDrawnEachMinute } from '@nexgile/ui/each-minute'
 import { openArtifactInBrowser } from './artifact-open'
 import { ArtifactBrowserToolbar, type BrowserThemeChoice } from './ArtifactBrowserToolbar'
 import { ArtifactPreviewStage } from './ArtifactPreviewStage'
@@ -188,6 +189,7 @@ function EditByHandMenu({ onEditByHand }: { onEditByHand: () => void }) {
 export function ArtifactView({ artifactId, version: routeVersion, surface = 'viewer', onClose, onShown, besideSessionId }: ArtifactViewProps) {
   const inPanel = surface === 'panel'
   const inBrowser = surface === 'browser'
+  useDrawnEachMinute() // "updated 5m ago" under the title
   const { activeWorkspaceId } = useAppShellContext()
   const { t } = useTranslation()
   const { navigate } = useNavigation()

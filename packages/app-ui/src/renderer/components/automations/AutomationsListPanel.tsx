@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button'
 import { automationSelection } from '@/hooks/useEntitySelection'
 import { APP_EVENTS, AGENT_EVENTS, getEventDisplayName, type AutomationListItem, type AutomationListFilter } from './types'
 import { formatShortRelativeTime } from './utils'
+import { EachMinute } from '@nexgile/ui/each-minute'
 
 const {
   useSelection: useAutomationSelection,
@@ -124,7 +125,7 @@ function AutomationItem({
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="shrink-0 cursor-default whitespace-nowrap text-label-sm text-tertiary tabular-nums">
-                {formatShortRelativeTime(automation.lastExecutedAt)}
+                <EachMinute>{() => formatShortRelativeTime(automation.lastExecutedAt!)}</EachMinute>
               </span>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={4}>

@@ -8,6 +8,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { hostNow } from '@nexgile/ui/host-clock'
+import { EachMinute } from '@nexgile/ui/each-minute'
 import { sourceAddressLabelKey } from '@/lib/source-address'
 import { useEffect, useState, useMemo, useCallback } from 'react'
 import { AlertCircle } from 'lucide-react'
@@ -624,7 +625,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
               )}
               <Info_Table.Row label={t('sourceInfo.lastTested')}>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {formatRelativeTime(source.config.lastTestedAt, t)}
+                  <EachMinute>{() => formatRelativeTime(source.config.lastTestedAt, t)}</EachMinute>
                   {mayTest && (
                     <Button variant="secondary" size="sm" disabled={testing} onClick={() => { void handleTest() }}>
                       {testing ? t('sourceInfo.testing') : t('sourceInfo.testNow')}

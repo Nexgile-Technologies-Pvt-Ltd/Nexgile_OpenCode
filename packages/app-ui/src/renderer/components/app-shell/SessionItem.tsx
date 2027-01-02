@@ -15,6 +15,7 @@ import { SessionProjectColorWrapper } from "./SessionProjectColorWrapper"
 import { hasTransferTargets } from "./transfer-targets"
 import { useProjectColorTreatment } from "@/hooks/useProjectColorTreatment"
 import { getSessionTitle, getSessionPreviewText, highlightMatch, hasUnreadMeta, formatShortAge } from "@/utils/session"
+import { EachMinute } from '@nexgile/ui/each-minute'
 import { useSessionListContext } from "@/context/SessionListContext"
 import { useAppShellContext } from "@/context/AppShellContext"
 import { navigate, routes } from "@/lib/navigate"
@@ -328,7 +329,7 @@ export function SessionItem({
           {item.isFlagged ? (
             <Flag className="size-3.5 text-info" aria-label={t("sidebar.favorite")} />
           ) : item.lastMessageAt ? (
-            formatShortAge(item.lastMessageAt)
+            <EachMinute>{() => formatShortAge(item.lastMessageAt!)}</EachMinute>
           ) : null}
         </span>
       ) : hasMatch ? (
@@ -342,7 +343,7 @@ export function SessionItem({
         <Flag className="size-3.5 text-info" aria-label={t("sidebar.favorite")} />
       ) : item.lastMessageAt ? (
         <span>
-          {formatShortAge(item.lastMessageAt)}
+          <EachMinute>{() => formatShortAge(item.lastMessageAt!)}</EachMinute>
         </span>
       ) : undefined}
     />

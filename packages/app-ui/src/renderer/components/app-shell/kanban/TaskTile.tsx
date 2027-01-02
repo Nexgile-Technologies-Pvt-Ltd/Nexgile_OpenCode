@@ -8,6 +8,7 @@ import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { cn } from '@/lib/utils'
 import { getProviderIcon, providerIconClass } from '@/lib/provider-icons'
 import { formatShortAge } from '@/utils/session'
+import { EachMinute } from '@nexgile/ui/each-minute'
 import { kanbanLivePulseAtom } from '@/atoms/kanban'
 import { Button, IconButton } from '@/components/ui/button'
 import type { ProjectColorTreatment } from '@/utils/project-colors'
@@ -132,9 +133,6 @@ export function TaskTile({
   // working mark in accent + "Working…"), never as a colored glow on the card.
   const isLive = livePulseEnabled && !!task.isProcessing && task.column === 'in-progress'
 
-  const relativeTime = task.lastMessageAt
-    ? formatShortAge(task.lastMessageAt)
-    : null
   const hasMessages = typeof task.messageCount === 'number' && task.messageCount > 0
 
   const title = (
@@ -338,7 +336,7 @@ export function TaskTile({
               ))}
             <ModelChip model={task.model} />
           </div>
-          {(relativeTime || hasMessages) && (
+          {(!!task.lastMessageAt || hasMessages) && (
             <div className="ml-auto flex shrink-0 items-center gap-2.5 tabular-nums">
               {hasMessages && (
                 <span className="inline-flex items-center gap-1">
@@ -346,7 +344,7 @@ export function TaskTile({
                   {task.messageCount}
                 </span>
               )}
-              {relativeTime && <span>{relativeTime}</span>}
+              {task.lastMessageAt && <span><EachMinute>{() => formatShortAge(task.lastMessageAt!)}</EachMinute></span>}
             </div>
           )}
         </div>

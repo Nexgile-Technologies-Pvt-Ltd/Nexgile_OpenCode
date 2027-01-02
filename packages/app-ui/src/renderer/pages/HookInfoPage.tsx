@@ -22,6 +22,7 @@ import { Info_Alert, Info_Badge, Info_Page, Info_Section, Info_Table } from '@/c
 import { HookFormDialog } from '@/components/hooks-panel/HookFormDialog'
 import { hookActionTypeName, hookEventLabel, hookFileOpens, loadedHookMatcherText } from '@/components/hooks-panel/hook-format'
 import { formatShortRelativeTime } from '@/components/automations/utils'
+import { EachMinute } from '@nexgile/ui/each-minute'
 import { navigate, navigateFromHere, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useSharedWorkspace, useRoleCheck } from '@/host'
@@ -89,7 +90,7 @@ function RunOutput({ run }: { run: HookRunRecord }) {
       <div className="flex items-center gap-2 border-b border-separator px-3.5 py-2.5 text-label">
         <RunOutcomeBadge run={run} />
         <span className="text-secondary" data-testid="hook-run-status">{status}</span>
-        <span className="ml-auto text-label-sm text-tertiary tabular-nums">{formatShortRelativeTime(run.ts)} · {run.durationMs} ms</span>
+        <span className="ml-auto text-label-sm text-tertiary tabular-nums"><EachMinute>{() => formatShortRelativeTime(run.ts)}</EachMinute> · {run.durationMs} ms</span>
         {run.sessionId && (
           <Button size="sm" variant="secondary" onClick={() => navigate(routes.view.allSessions(run.sessionId))}>
             {t('hooks.detail.openSession')}
@@ -402,7 +403,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                       {!run.filePath && !run.toolName && run.specName && run.taskId && (
                         <span className="min-w-0 truncate text-label-sm text-tertiary">{t('hooks.detail.specTask', { spec: run.specName, task: run.taskId })}</span>
                       )}
-                      <span className="ml-auto shrink-0 text-label-sm text-tertiary tabular-nums">{formatShortRelativeTime(run.ts)}</span>
+                      <span className="ml-auto shrink-0 text-label-sm text-tertiary tabular-nums"><EachMinute>{() => formatShortRelativeTime(run.ts)}</EachMinute></span>
                     </li>
                   ))}
                 </ul>

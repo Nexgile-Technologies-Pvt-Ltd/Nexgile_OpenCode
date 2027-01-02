@@ -8,6 +8,7 @@ import { Activity, FileText, MousePointerClick, type LucideIcon } from 'lucide-r
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { formatShortAge } from '@/utils/session'
+import { useDrawnEachMinute } from '@nexgile/ui/each-minute'
 import type { PageConfig, PageKind } from '@nexgile/shared/pages/types'
 
 export const PAGE_KIND_ICONS: Record<PageKind, LucideIcon> = {
@@ -70,6 +71,7 @@ export function PagePosterPlaceholder({ kind }: { kind: PageKind }) {
  */
 export function PageFreshness({ config, className }: { config: PageConfig; className?: string }) {
   const { t } = useTranslation()
+  useDrawnEachMinute()
   const last = config.lastRefresh
 
   let tone = 'text-tertiary'

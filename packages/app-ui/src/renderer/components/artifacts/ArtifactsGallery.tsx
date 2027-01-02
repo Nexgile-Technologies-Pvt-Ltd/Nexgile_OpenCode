@@ -45,6 +45,7 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useArtifactTypeLabel } from '@nexgile/ui/artifacts'
 import { artifactDownloadExtension } from '@nexgile/ui/artifacts/registry'
 import { hostNow } from '@nexgile/ui/host-clock'
+import { EachMinute } from '@nexgile/ui/each-minute'
 import { usePageSearch } from '@nexgile/ui/page-search'
 import { openArtifactInBrowser } from './artifact-open'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -421,7 +422,7 @@ export function ArtifactsGallery() {
                   <td className="truncate py-1.5 pr-3 text-secondary @max-[60rem]/panel:hidden" data-column="thread">
                     {threadTitle ?? (madeInOf(artifact) === 'thread' ? t('artifacts.gallery.madeIn.thread') : '—')}
                   </td>
-                  <td className="py-1.5 pr-3 tabular-nums text-tertiary">{formatShortAge(artifactTime(artifact.updatedAt))}</td>
+                  <td className="py-1.5 pr-3 tabular-nums text-tertiary"><EachMinute>{() => formatShortAge(artifactTime(artifact.updatedAt))}</EachMinute></td>
                   <td className="py-1.5 text-right">{menuFor(artifact)}</td>
                 </tr>
               )
