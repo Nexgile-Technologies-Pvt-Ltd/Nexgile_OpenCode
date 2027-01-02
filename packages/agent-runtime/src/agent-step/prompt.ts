@@ -76,7 +76,7 @@ export interface PromptParts {
   programTool?: string | null
   writtenNames: readonly WrittenName[]
   /** How it asks tables, and what stands in them: `tablesText`. */
-  tables?: string
+  tables?: { text: string; always: number }
   /** The names of the tools of its memory, whose memory it is, and what it keeps. */
   remembers?: { recall: string; remember: string; about: string | null; what: string }
   /** The name of the tool that runs its programs. */
@@ -176,7 +176,8 @@ const answerRule = (form: ListForm = 'json'): string => {
   return `When your work is finished, answer with one value that fits the JSON Schema below, and with no other text. Write it as JSON. When it holds a list with more than ${FEW_ROWS} similar entries, write all of it in a short form instead. ${SHORT_ANSWER}\n\nThis is the JSON Schema:`
 }
 
-export function buildInstructions(parts: PromptParts): string {
+/** `shared`: so many letters at the beginning are the same for every question to this agent. What the words of a question choose stands behind them. */
+export function buildInstructions(parts: PromptParts): { text: string; shared: number } {
   const always = alwaysReadWords(parts.skills.filter(({ isAlwaysRead }) => isAlwaysRead), { read: parts.skillTool, programs: parts.programTool ?? null })
   const sections = [always, parts.role.trim(), parts.instructions.trim(), ...(parts.serverPrompts ?? []).map((one) => serverPrompt(one, parts.isChat ?? false))]
   const objects = parts.knowledge.filter((entry) => entry.kind === 'object')
@@ -184,7 +185,11 @@ export function buildInstructions(parts: PromptParts): string {
   if (objects.length > 0) sections.push(entries('Business objects', objects))
   if (rules.length > 0) sections.push(entries('Business rules that hold', rules))
   if (parts.withheld.length > 0) sections.push(withheldEntries(parts.withheld))
-  if (parts.tables !== undefined) sections.push(parts.tables)
+  let same: string | null = null
+  if (parts.tables !== undefined) {
+    same = joined([...sections, parts.tables.text.slice(0, parts.tables.always)])
+    sections.push(parts.tables.text)
+  }
   sections.push(knowHow(parts.skills.filter(({ isAlwaysRead }) => !isAlwaysRead), parts.skillTool, parts.programTool ?? null))
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))
@@ -200,8 +205,10 @@ export function buildInstructions(parts: PromptParts): string {
   if (parts.part) sections.push(`# ${parts.part.title}\n\n${parts.part.rule}`)
   if (parts.isChat) sections.push(`# Your answer\n\n${CHAT_ANSWER}\n\n${SOURCE_RULE}`)
   else sections.push(`# Your answer\n\n${answerRule(parts.answersIn)}\n\n${JSON.stringify(parts.outputSchema, null, 2)}`)
-  return sections.filter((section) => section !== '').join('\n\n')
+  const text = joined(sections)
+  return { text, shared: same?.length ?? text.length }
 }
+const joined = (sections: readonly string[]): string => sections.filter((section) => section !== '').join('\n\n')
 
 const publicRules = ({ proof, handsOver }: NonNullable<PromptParts['isPublic']>): string => [PUBLIC_RULE, ...(proof ? [PROOF_RULE] : []), ...(handsOver ? [PERSON_RULE] : [])].map((rule) => `\n- ${rule}`).join('')
 

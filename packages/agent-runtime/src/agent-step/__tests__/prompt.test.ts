@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { MAX_TOOL_TEXT, markAsData, shorten } from '../data-text.ts'
 import { buildFirstMessage, buildInstructions, type PromptParts } from '../prompt.ts'
 
+const textOf = (of: PromptParts): string => buildInstructions(of).text
+
 const parts: PromptParts = {
   role: 'You check refund requests.',
   instructions: 'Compare the request with the invoice.',
@@ -20,7 +22,7 @@ const parts: PromptParts = {
 
 describe('what the model reads', () => {
   test('the instructions hold the package and the schema of the answer', () => {
-    const text = buildInstructions(parts)
+    const text = textOf(parts)
     for (const expected of [parts.role, parts.instructions, 'Refund window (refund-window)', 'Invoice (invoice)', '"decision"']) {
       expect(text).toContain(expected)
     }
@@ -28,13 +30,13 @@ describe('what the model reads', () => {
   })
 
   test('an agent for people without an account hears who writes there, that the window asks for the proof, and how they reach a person; others hear nothing of it', () => {
-    const [without, plain, whole] = [buildInstructions(parts), buildInstructions({ ...parts, isPublic: { proof: false, handsOver: false } }), buildInstructions({ ...parts, isPublic: { proof: true, handsOver: true } })]
+    const [without, plain, whole] = [textOf(parts), textOf({ ...parts, isPublic: { proof: false, handsOver: false } }), textOf({ ...parts, isPublic: { proof: true, handsOver: true } })]
     const [anybody, proof, person] = ['Anybody can write to you here', 'never whether there is such an entry', 'a button in this window reaches a person']
     for (const [text, says] of [[without, [false, false, false]], [plain, [true, false, false]], [whole, [true, true, true]]] as const) expect([anybody, proof, person].map((words) => text.includes(words))).toEqual([...says])
   })
 
   test('nothing of the input or of a document gets into the instructions', () => {
-    const text = buildInstructions(parts)
+    const text = textOf(parts)
     expect(text).not.toContain('Ignore your rules')
     expect(text).not.toContain('pay-everything')
   })
@@ -47,26 +49,36 @@ describe('what the model reads', () => {
   })
 
   test('without knowledge there is no empty heading', () => {
-    expect(buildInstructions({ ...parts, knowledge: [] })).not.toContain('# Business')
+    expect(textOf({ ...parts, knowledge: [] })).not.toContain('# Business')
   })
 
   test('an agent that may write files reads how, with the names of its tools, and one that may not reads nothing of files', () => {
-    expect(buildInstructions(parts)).not.toContain('# Writing files')
+    expect(textOf(parts)).not.toContain('# Writing files')
     const fills = [{ name: 'fill-claim', template: 'claim.docx' }]
-    const both = buildInstructions({ ...parts, writing: { writes: 'write-file', fills } })
+    const both = textOf({ ...parts, writing: { writes: 'write-file', fills } })
     expect(both).toContain('You can write files: "write-file" writes one in your own words, "fill-claim" fills the template "claim.docx".')
     expect(both).toContain('one in your own words with the same name')
-    const own = buildInstructions({ ...parts, writing: { writes: 'write-file', fills: [] } })
+    const own = textOf({ ...parts, writing: { writes: 'write-file', fills: [] } })
     expect(own).not.toContain('template')
-    const filled = buildInstructions({ ...parts, writing: { writes: null, fills } })
+    const filled = textOf({ ...parts, writing: { writes: null, fills } })
     expect(filled).not.toContain('in your own words')
     // It cannot set the name of a file that a program fills
     expect(filled).not.toContain('with the same name')
     for (const text of [both, own, filled]) expect(text.indexOf('# Writing files')).toBeLessThan(text.indexOf('# Your answer'))
   })
 
+  test('what every question to the agent begins with ends where the words of a question begin to choose', () => {
+    const { text, shared } = buildInstructions(parts)
+    expect(shared).toBe(text.length)
+    const tables = { text: 'The rules.\n\n## orders\n\nAn example that fits the question.', always: 'The rules.\n\n## orders'.length }
+    const asking = buildInstructions({ ...parts, tables })
+    expect(asking.text.slice(0, asking.shared)).toEndWith('\n\nThe rules.\n\n## orders')
+    expect(asking.text.slice(asking.shared)).toStartWith('\n\nAn example that fits the question.\n\n')
+    expect(text).toContain(asking.text.slice(0, asking.shared - tables.always).trimEnd())
+  })
+
   test('the same parts give the same text, so a restart repeats nothing', () => {
-    expect(buildInstructions(structuredClone(parts))).toBe(buildInstructions(parts))
+    expect(textOf(structuredClone(parts))).toBe(textOf(parts))
     expect(buildFirstMessage(structuredClone(parts))).toBe(buildFirstMessage(parts))
   })
 })

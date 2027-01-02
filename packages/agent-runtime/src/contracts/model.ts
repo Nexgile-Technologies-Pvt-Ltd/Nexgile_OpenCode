@@ -61,6 +61,11 @@ export interface ModelRequest {
   /** The name of the role in `models.yaml`: `main`, `reserve`, `judge`. The settings of the area say which model it is. */
   role: string
   instructions: string
+  /**
+   * So many letters at the beginning of the instructions are the same for every question of this kind, and what stands behind them is not. A vendor that
+   * keeps what it has read is told to keep them by themselves. Missing: all of them.
+   */
+  shared?: number
   messages: ModelMessage[]
   tools: ModelTool[]
   /** False: the answer may call none of the tools. They stand there because the messages speak of them, and some vendors refuse a request without them. */

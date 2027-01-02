@@ -23,6 +23,10 @@
  *   `platform.claude.com/docs/en/build-with-claude/claude-on-vertex-ai` (no `model` in the body, and `anthropic_version` in it), Mistral's reference of `chat/completions`
  *   (an id of a call has nine letters and digits, and a field that it does not know is an error), and Google's for models as a service (`maker/model`, `max_tokens`).
  *
+ * - The marks for what a vendor keeps (`models/kept.ts`), read on 2 January 2027: `platform.claude.com/docs/en/build-with-claude/prompt-caching` and the guide of Amazon
+ *   Bedrock (four of them), `developers.openai.com/api/docs/guides/prompt-caching` and `learn.microsoft.com/en-my/Azure/foundry/openai/how-to/prompt-caching` (since
+ *   GPT-5.6, and a model before it refuses a field that it does not know).
+ *
  * The list is not complete, and a vendor can change it. The one proof is a request to the real vendor.
  */
 import type { Context } from '@earendil-works/pi-ai'
@@ -37,7 +41,7 @@ const isBlank = (value: unknown): boolean => typeof value !== 'string' || value.
 
 /** What this vendor would say to the request, or an empty list when it takes it. */
 export function vendorRefuses(shape: VendorShape, body: Record<string, unknown>, { isAzure = false, model = String(body.model) }: { isAzure?: boolean; model?: string } = {}): string[] {
-  return [...valueFaults(shape, body, model), ...chanceFaults(shape, body, model), ...requestFaults(shape, body, isAzure), ...pictureFaults(picturesIn(shape, body))]
+  return [...valueFaults(shape, body, model), ...chanceFaults(shape, body, model), ...markFaults(shape, body, model), ...requestFaults(shape, body, isAzure), ...pictureFaults(picturesIn(shape, body))]
 }
 
 /** What a cloud says to a request that is right for the maker of the model and not for the place where it runs. */
@@ -143,6 +147,26 @@ function chanceFaults(shape: VendorShape, body: Loose, model: string): string[] 
   const effort = shape === 'chat' ? body.reasoning_effort : objectOf(body.reasoning).effort
   if (shape !== 'vertex' && THINKS.test(model) && effort !== 'none') faults.push("Unsupported parameter: 'logprobs' is not supported with this model.")
   return faults
+}
+
+/** OpenAI's mark, and the point of Amazon Bedrock. Those of Claude are counted beside its blocks. */
+function markFaults(shape: VendorShape, body: Loose, model: string): string[] {
+  const inside = (key: string): Array<{ at: string; part: Loose; index: number }> =>
+    listOf(body[key]).flatMap(({ content }, message) => listOf(content).map((part, index) => ({ at: `${key}[${message}].content[${index}]`, part, index })))
+  if (shape === 'chat' || shape === 'responses') {
+    const marked = inside(shape === 'chat' ? 'messages' : 'input').filter(({ part }) => part.prompt_cache_breakpoint !== undefined)
+    const [, major, minor = 0] = (/^gpt-(\d+)(?:\.(\d+))?/.exec(model) ?? []).map(Number)
+    const isKnown = major !== undefined && (major > 5 || (major === 5 && minor >= 6))
+    return [
+      ...marked.filter(() => !isKnown).map(({ at }) => `Unknown parameter: '${at}.prompt_cache_breakpoint'.`),
+      ...marked.filter(({ part }) => objectOf(part.prompt_cache_breakpoint).mode !== 'explicit' || !['text', 'input_text', 'input_image', 'image_url'].includes(String(part.type))).map(({ at }) => `Invalid value: '${at}.prompt_cache_breakpoint'.`),
+      // the end of the newest message is one more
+      ...(marked.length > 3 ? [`prompt_cache_breakpoint: at most 4 places can be written, and there are ${marked.length + 1}`] : []),
+    ]
+  }
+  if (shape !== 'bedrock') return []
+  const points = [...listOf(body.system).map((part, index) => ({ at: `system.${index}`, part, index })), ...inside('messages')].filter(({ part }) => part.cachePoint !== undefined)
+  return [...points.filter(({ index }) => index === 0).map(({ at }) => `${at}: a cachePoint cannot be the first block`), ...(points.length > 4 ? [`cachePoint: a maximum of 4 may be provided. Found ${points.length}`] : [])]
 }
 
 function requestFaults(shape: VendorShape, body: Loose, isAzure: boolean): string[] {

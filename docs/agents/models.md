@@ -724,6 +724,17 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 - **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
 - **The numbers cannot be true,** such as less than nothing, a part of a token or more than 100 million in one call: they count as no numbers. Some programs in front of a model send such numbers.
 
+### What a vendor keeps
+
+An agent asks its model again after each answer of a tool, and a conversation goes on for many messages. Each question holds all of the one before. So vendors keep what they have read for some minutes, and the next question that **begins word for word the same** costs a tenth of the price or less for that part, and is answered sooner. Nothing has to be set for that. The Runtime does its part:
+
+- **What stays the same comes first:** the tools, then the instructions, then the conversation in its order, and each file below the message with which it came. What changes with each message, such as the sheets that are open beside it, stands at the end.
+- **It marks where the same ends,** for the vendors that want to be told: Claude at Anthropic, on Azure, on Google Vertex, on Amazon Bedrock and at OpenRouter, and the models of OpenAI since GPT-5.6 at OpenAI, since GPT-6 also on Azure. The marks are behind the part of the instructions that is the same for every question to the agent, behind all of them, behind the question before, and behind the newest one.
+- **An agent that asks tables** reads those that fit the question. Of a small map it reads all, and the vendor keeps them too. Of a large one it reads others with each question, and the vendor keeps what stands before them.
+- **Google, and most servers of other makers,** find the same beginning by themselves. They get no mark.
+
+What a vendor has kept stands as [Tokens from the cache](#how-long-a-model-takes) beside each run and on the page of cost. It is 0 when a question is too short (at Claude under 512 to 4,096 tokens, at OpenAI under 1,024), when the last one was too long ago (5 minutes at Claude, 30 at OpenAI), and when two are asked at the same moment. To write something down costs a quarter more once at both.
+
 ## When a model does not answer
 
 | What happens | What the Runtime does |

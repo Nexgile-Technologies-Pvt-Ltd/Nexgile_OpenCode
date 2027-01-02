@@ -26,6 +26,7 @@ import { googleAccess, GoogleAccessProblem, type GoogleAccess } from './google-a
 import { beginningOf, leastInputTokens, mostInputTokens, mostOutputTokens, pictureTokensOf } from './highest-use.ts'
 import { type AboutCall, aboutCall, askInTurn, type AwayOfList, reasonOf, refusalOf, saysNothing } from './in-turn.ts'
 import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
+import { takesBreakpoints, withMarks } from './kept.ts'
 import { fromPi, sentPictures, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { CallWatch, RequestWatch } from './measure.ts'
@@ -573,13 +574,13 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       const stream = vendor.stream(context, {
         ...options,
         // the last thing before the request goes out. The library of a vendor is loaded with its first call, and that is no time of the model
-        ...((watch || request.tellsWhenCut) && { onPayload: async (payload, model) => {
+        onPayload: async (payload, model) => {
           const changed = await options.onPayload?.(payload, model)
           // a request whose signal has ended does not go out
           isSent = signal?.aborted !== true
           watch?.sends()
-          return changed
-        } }),
+          return withMarks(changed ?? payload, { shared: request.instructions.slice(0, request.shared), breakpoints: takesBreakpoints(chosen.connection, chosen.choice) })
+        },
         // Amazon Bedrock has no word for it, and Pi would leave the tools out, which it refuses when the messages speak of them
         ...(request.mayCall === false && request.tools.length > 0 && vendor.model.api !== 'bedrock-converse-stream' && { toolChoice: 'none' as const }),
         maxTokens: tokensToWrite(request, chosen, vendor),

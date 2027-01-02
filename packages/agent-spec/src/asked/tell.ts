@@ -62,6 +62,8 @@ export const rulesFor = ({ isAcross, overThings, numbers }: Pick<Askable, 'isAcr
 /** What stands in the instructions. */
 export interface TablesTold {
   text: string
+  /** So many letters at its beginning are the same whatever a person says: all tables in full, and their links. 0 where the words of the question choose them. */
+  always: number
   /** The tables that are told in full. */
   inFull: string[]
   /** The tables that are told by their names alone. */
@@ -87,17 +89,22 @@ export function tellTables(askable: Askable, words: readonly string[], most = MO
   const isStrange = !isAll && [...scores.values()].every((score) => score === 0)
   const onlyNamed = nearest === null ? others : others.filter((table) => nearest.has(table))
   const links = askable.links.filter(({ from, to }) => told.some(({ table }) => table.id === from.table || table.id === to.table))
+  const isAlways = isAll && all.every(({ table, text }) => text === tellTable(askable, table, null, new Set()))
+  const first = [
+    ...told.map(({ text }) => text),
+    ...(links.length > 0 ? [`Links, the only ways to JOIN${links.some(({ keys }) => keys) ? '. The link makes its two sides alike, also where one is written with zeros or signs in front, so write them as they stand here' : ''}:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : []),
+  ].join('\n\n')
   return {
     text: [
-      ...told.map(({ text }) => text),
-      ...(links.length > 0 ? [`Links, the only ways to JOIN${links.some(({ keys }) => keys) ? '. The link makes its two sides alike, also where one is written with zeros or signs in front, so write them as they stand here' : ''}:\n${links.map((link) => `- ${tellLink(askable, link)}`).join('\n')}`] : []),
+      first,
       ...(onlyNamed.length > 0 ? [`More tables, by their names. Look one up before you ask it:\n${onlyNamed.map((table) => `- ${nameLine(askable, table)}`).join('\n')}${nearest === null ? '' : `\n- and ${others.length - onlyNamed.length} others${isStrange ? '. No word of the question stands in any of them: it may be written in another language than the map. Search with words of the language that you see here, such as the thing that is counted.' : ' that fit less. Search with other words to see them.'}`}`] : []),
       ...ofNoTable(askable, question),
       ...codesIn(words, askable.tables),
       ...(askable.businessYears || words.some(speaksOfYear) ? [tellYear(askable.businessYears)] : []),
       ...(examples.length > 0 ? [examplesText(examples)] : []),
       ...(meant ? [...settledInWords(meant.settled), ...clearInWords(meant.clear), ...askBack(meant.several.map(({ word, means }) => ({ word, means: means.map(meaningInWords) })))] : doubts(askable, question)),
-    ].join('\n\n'),
+    ].filter((part) => part !== '').join('\n\n'),
+    always: isAlways ? first.length : 0,
     inFull: told.map(({ table }) => table.name),
     onlyNamed: onlyNamed.map(({ name }) => name),
     examples: examples.map(({ id }) => id),

@@ -180,5 +180,7 @@ describe('a step with values that the area hides', () => {
     for (const text of [JSON.stringify(model.requests), await rowsOf(scope)]) for (const value of ['2026-05-03', '10 May 2026', '2026-05-24']) expect(text).not.toContain(value)
     expect(model.requests[0]!.instructions).not.toContain('[date 0')
     expect(model.requests[1]!.instructions).toMatch(/you write as "\[date 0 [a-z]{5} 26 April 2026\]"/)
+    // the letters in that rule are others with every case, so a vendor that keeps what it has read hears that it ends before them
+    expect(model.requests[1]!.instructions.slice(0, model.requests[1]!.shared)).toBe(model.requests[0]!.instructions)
   })
 })

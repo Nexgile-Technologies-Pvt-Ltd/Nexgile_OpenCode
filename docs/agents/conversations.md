@@ -117,7 +117,7 @@ A model reads only so much, and each word costs money with every answer. So the 
 
 **An answer that others read too,** such as one in a [channel](channels.md), has a summary of its own, in which nothing stands that the person said for themselves alone.
 
-**With `older: left_out`** the agent hears exactly the last messages, no model is asked, and the text says how many are left out.
+**With `older: left_out`** the agent hears exactly the last messages, no model is asked, and the text says how many are left out. Because the first message that it hears is another one each time, a vendor cannot [keep the conversation](models.md#what-a-vendor-keeps) then. In a long one, `summary` is mostly the cheaper way.
 
 Each run in which not every message is heard word for word says so in its record, `conversation.heard`: from which message on it heard them, which summary it had (its number and digest), and what was left out.
 
@@ -167,7 +167,7 @@ A model that cannot send its answer in pieces sends it whole, and it appears at 
 
 Where the area has [`files`](files.md) switched on beside `chat`, a message can bring up to 10 files, also without a word: each of 25 MB at most, or [as much as the area takes](files.md#how-large-files-can-be) when that is more than 50 MB. The person [hands each one in first](files.md#hand-in-a-file) and names its number in `files`. Whoever may talk with an agent of the area may hand in files.
 
-- **The agent reads their text** with the message, and again with every later one, as long as it hears that message [word for word](#a-long-conversation), the newest files first. After that it knows the name of the file, and has to ask for it once more. It reads 10 files and 100,000 characters at most, 40,000 of one. It hears when something is left out, and when a file holds no text, such as a photo of a damage. [Scans and photos](files.md#scans-and-photos) are read too. Each time it is read, it costs money.
+- **The agent reads their text** with the message, and again with every later one, as long as it hears that message [word for word](#a-long-conversation), the newest files first. After that it knows the name of the file, and has to ask for it once more. It reads 10 files and 100,000 characters at most, 40,000 of one. It hears when something is left out, and when a file holds no text, such as a photo of a damage. [Scans and photos](files.md#scans-and-photos) are read too. Each time it is read, it costs money. A file stays below the message with which it came, so a vendor that [keeps what it has read](models.md#what-a-vendor-keeps) takes only a tenth of the price for it with each later message, or less.
 - **The file belongs to the conversation.** The person gets it back as `files/<file>/content`, and nobody else does, also not the roles in `textsFor`: they read its name. Whoever decides about an action that names the file can open it. It is deleted with the conversation.
 - **The same checks hold** as for [every file](files.md): what it is by its content, the look for viruses, and the content checks of the area when the agent reads it.
 

@@ -34,7 +34,7 @@ const input = (pkg: AgentPackage, more: Partial<AgentRequestInput> = {}): AgentR
 })
 const instructionsOf = (pkg: AgentPackage, more?: Partial<AgentRequestInput>): string => {
   const request = requestFor(input(pkg, more))
-  return buildInstructions({ ...request.agent, ...request, skillTool: 'read-skill' })
+  return buildInstructions({ ...request.agent, ...request, skillTool: 'read-skill' }).text
 }
 
 describe('a tool that works for the person of the run (FIN-7)', () => {
