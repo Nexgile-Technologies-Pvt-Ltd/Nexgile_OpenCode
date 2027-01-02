@@ -139,7 +139,7 @@ export function AboutCode({ about, index, isOfOne = false }: { about: MapAbout; 
           <li key={`${repository} ${path}`} className="flex min-w-0 flex-col gap-1" data-about-file={path}>
             <code dir="ltr" className="font-mono wrap-anywhere">{path}</code>
             {repository && <span className="text-muted-foreground wrap-anywhere">{repository}</span>}
-            <ul className="flex min-w-0 flex-col">
+            <ul className="flex min-w-0 flex-col gap-1.5">
               {places.map((place) => {
                 const lines = linesOf(t, place) ?? t('specs.designMap.features.wholeFile')
                 const names = isOfOne ? [] : place.features.flatMap((id) => titleOf(index, id) ?? [])

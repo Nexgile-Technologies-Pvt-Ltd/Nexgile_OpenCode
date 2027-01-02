@@ -533,7 +533,7 @@ export function TestCaseView(props: TestCaseViewProps) {
           {tc.workItems.length === 0 ? (
             <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noWorkItems')}</p>
           ) : (
-            <ul className="flex flex-col gap-1">
+            <ul className="flex flex-col gap-1.5">
               {tc.workItems.map((w) => (
                 <li key={w.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-case-work-item={w.key}>
                   <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono text-accent underline-offset-2 hover:underline">{w.key}</ShellLink>

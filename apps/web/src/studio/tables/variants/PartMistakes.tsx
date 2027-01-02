@@ -37,7 +37,7 @@ export function PartMistakes({ draft, part, mistakes, wrong, mayEdit, hrefOf, on
       {others.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1">
           <h4 className="font-semibold">{t('studio.tables.variants.elsewhere')}</h4>
-          <ul role="list" className="flex min-w-0 flex-col gap-1">
+          <ul role="list" className="flex min-w-0 flex-col gap-1.5">
             {others.slice(0, MOST_SHOWN).map(([one, all]) => (
               <li key={one} className="wrap-anywhere"><ShellLink href={hrefOf(one === '' ? null : one)} className={LINK}><span dir="auto">{partWords(t, draft, one === '' ? null : one)}</span></ShellLink> <span className="text-secondary">{t('studio.tables.variants.wrong', { count: all!.length })}</span></li>
             ))}

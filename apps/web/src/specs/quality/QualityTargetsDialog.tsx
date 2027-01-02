@@ -96,7 +96,7 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, te
         {usual.length === 0 ? (
           <p className="text-label-sm text-foreground/70" data-quality-usual="0">{t('specs.quality.noUsual')}</p>
         ) : (
-          <ul className="flex flex-col gap-1" data-quality-usual={usual.length}>
+          <ul className="flex flex-col gap-1.5" data-quality-usual={usual.length}>
             {usual.map((u) => (
               <li key={u.text} className="text-label-sm text-foreground/70 wrap-anywhere">
                 {t('specs.quality.usual', { text: u.text })}{' '}

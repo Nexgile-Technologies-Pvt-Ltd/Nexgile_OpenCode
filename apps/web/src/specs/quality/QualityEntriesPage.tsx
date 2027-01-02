@@ -52,7 +52,7 @@ function EntryRow({ entry, change, mayManage, busy, problem, onChange, onHide, o
       {entry.usual.length === 0 ? (
         <p className="text-label-sm text-foreground/70">{t('specs.quality.noUsual')}</p>
       ) : (
-        <ul className="flex flex-col gap-1 text-label-sm text-foreground/70">
+        <ul className="flex flex-col gap-1.5 text-label-sm text-foreground/70">
           {entry.usual.map((u) => (
             <li key={u.text} className="wrap-anywhere">
               {t('specs.quality.usual', { text: u.text })}{' '}

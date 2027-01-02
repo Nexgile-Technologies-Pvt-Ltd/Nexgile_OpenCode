@@ -297,7 +297,7 @@ function Uses({ id, judge, uses, orgSlug }: { id: string; judge: StudioJudgeInfo
   return (
     <details className="min-w-0" data-judge-uses={uses.length}>
       <summary className={SUMMARY}>{t('studio.judges.uses.title', { count: uses.length, number: formatNumber(uses.length) })}</summary>
-      <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1 text-label-sm">
+      <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1.5 text-label-sm">
         {uses.slice(0, MOST_USES).map(({ project, version }) => (
           <li key={project.id} className="min-w-0 wrap-anywhere"><ShellLink href={studioProjectPath(orgSlug, project.id, 'tests', { page: 'judges', judge: id })} dir="auto" className={LINK}>{written(project.title)}</ShellLink> <span className="text-secondary">{t(version < judge.version ? 'studio.judges.uses.old' : 'studio.judges.uses.newest', { version })}</span></li>
         ))}

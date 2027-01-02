@@ -43,7 +43,7 @@ function Checks({ checks }: Pick<StudioPromotionAtHost, 'checks'>) {
         <Icon aria-hidden="true" className={`size-4 shrink-0 ${look}`} />
         {t(state === 'failed' ? 'studio.promotions.host.checksFailed' : state === 'pending' ? 'studio.promotions.host.checksPending' : 'studio.promotions.host.checksPassed', { count: (state === 'failed' ? failed : state === 'pending' ? pending : checks).length, number: formatNumber((state === 'failed' ? failed : state === 'pending' ? pending : checks).length), all: formatNumber(checks.length) })}
       </summary>
-      <ul role="list" className="mt-1 flex min-w-0 flex-col gap-1">
+      <ul role="list" className="mt-1 flex min-w-0 flex-col gap-1.5">
         {checks.map(({ name, state: own, url }, at) => {
           const { icon: Mark, look: colour, word } = CHECK_LOOK[own]
           return (

@@ -83,7 +83,7 @@ export function AiBehaviorView({ state, language, at, onSetTargets }: AiBehavior
       <section className="flex min-w-0 flex-col gap-2">
         <h3 className={HEADING}>{t('specs.ai.legal.title')}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.ai.legal.intro')}</p>
-        <ul className="flex min-w-0 flex-col gap-1 text-label-sm">
+        <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm">
           {LEGAL_TOPICS.map(({ id, url }) => (
             <li key={id} className="min-w-0 wrap-anywhere" data-ai-legal={id}>
               {t(LEGAL_KEYS[id][0])}: <a href={url} target="_blank" rel="noreferrer noopener" className={LINK}>{t(LEGAL_KEYS[id][1])}</a>

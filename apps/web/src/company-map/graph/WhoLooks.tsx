@@ -58,7 +58,7 @@ export function WhoLooks({ lookers: { people, more }, titleOf, onGo }: { lookers
         </p>
       </div>
       {hasList && isOpen && (
-        <ul id={list} role="list" className="flex max-h-56 min-w-0 flex-col gap-1 overflow-y-auto" data-lookers-list="">
+        <ul id={list} role="list" className="flex max-h-56 min-w-0 flex-col gap-1.5 overflow-y-auto" data-lookers-list="">
           {people.map((person) => {
             const at = opened(person)
             return (

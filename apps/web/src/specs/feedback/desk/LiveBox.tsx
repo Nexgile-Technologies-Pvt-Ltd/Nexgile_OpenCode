@@ -61,7 +61,7 @@ function People({ tell, orgSlug, projectKey, now }: { tell: ThemeTell } & Pick<L
   if (people.length === 0) return null
   const left = peopleOf(tell) - people.length
   const list = (
-    <ul className="flex min-w-0 flex-col gap-1" aria-label={t('specs.feedback.desk.live.people')} data-desk-people={people.length}>
+    <ul className="flex min-w-0 flex-col gap-1.5" aria-label={t('specs.feedback.desk.live.people')} data-desk-people={people.length}>
       {people.map((one) => (
         <li key={`${one.item.id} ${one.via}`} className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-desk-person={one.via}>
           <span className="min-w-0 font-medium wrap-anywhere" dir="auto">{one.name ?? one.email ?? t('specs.feedback.desk.live.noName')}</span>
@@ -181,7 +181,7 @@ function Tickets({ tickets, orgSlug, projectKey }: { tickets: ThemeTell['tickets
   return (
     <div className="flex min-w-0 flex-col gap-1 text-label-sm" data-desk-tickets={tickets.length}>
       <p>{t('specs.feedback.desk.live.tickets', { count: tickets.length, n: formatNumber(tickets.length) })}</p>
-      <ul className="flex min-w-0 flex-col gap-1">
+      <ul className="flex min-w-0 flex-col gap-1.5">
         {tickets.map((ticket) => (
           <li key={ticket.item.id} className="flex min-w-0 items-baseline gap-2">
             <a href={ticket.url} target="_blank" rel="noopener noreferrer nofollow" className={`${SPECS_LINK} min-w-0 truncate`} dir="auto">{ticket.title ?? ticket.url}</a>

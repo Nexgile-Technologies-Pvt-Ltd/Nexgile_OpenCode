@@ -49,7 +49,7 @@ export function Refused({ code, versionsPath, copy, onOpen }: { code: CodeSnapsh
     return (
       <div className={`${LINE} flex-col items-stretch`} data-unreadable={code.unreadable.length}>
         <p className="font-medium text-destructive">{t('studio.code.unreadable', { count: code.unreadable.length })}</p>
-        <ul role="list" className="flex min-w-0 flex-col gap-1">
+        <ul role="list" className="flex min-w-0 flex-col gap-1.5">
           {code.unreadable.map(({ file, line, message }) => (
             <li key={file} className="min-w-0 wrap-anywhere">
               <button type="button" onClick={() => onOpen(file, line)} className={`max-w-full rounded-sm text-start font-mono text-accent underline-offset-2 hover:underline ${FOCUS}`}>{line === undefined ? file : t('studio.canvas.place', { file, line })}</button>

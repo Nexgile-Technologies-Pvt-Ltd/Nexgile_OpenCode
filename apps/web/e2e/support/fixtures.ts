@@ -39,6 +39,7 @@ import { withLooksAtEnd } from '@nexgile/ui/looks-at-end'
 import { lowWindow, withLowWindow } from '@nexgile/ui/low-window'
 import { withOpeningAgain } from '@nexgile/ui/opens-again'
 import { withScrollBars } from '@nexgile/ui/scroll-bars'
+import { withCloseTargets } from '@nexgile/ui/close-targets'
 import { withWideText } from '@nexgile/ui/wide-text'
 import { withWritingOn } from '@nexgile/ui/writes-on'
 import { withWrongClock, wrongClock } from '@nexgile/ui/wrong-clock'
@@ -556,7 +557,7 @@ export async function pageEnds(page: Page): Promise<void> {
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing). NEXGILE_E2E_LATE_ANSWERS: over a slow line (late-answers). NEXGILE_E2E_WRONG_CLOCK: the computer of the person has a wrong clock (wrong-clock). NEXGILE_E2E_PRESS_AGAIN: every press once more (press-again.ts). NEXGILE_E2E_STANDS_OUT: what reaches over its box (stands-out.ts). NEXGILE_E2E_WIDE_TEXT: what gets lost with wider spaces (wide-text). NEXGILE_E2E_JUMPS: what moves by itself (jumps). NEXGILE_E2E_SEEN_AFTER: what is different in the window after a press (seen-after.ts). NEXGILE_E2E_OPENED_ANEW: the page that was changed beside the same one opened anew (opened-anew.ts). NEXGILE_E2E_INPUT_METHOD: words come through an input method (composed-typing). NEXGILE_E2E_KEEP_FILES: each file that a page gives (keep-files). NEXGILE_E2E_WRITES_ON: somebody goes on writing while a page saves (writes-on). NEXGILE_E2E_OPENS_AGAIN: somebody opens a window again in which they saved (opens-again). NEXGILE_E2E_LOW_WINDOW: no window is higher than that (low-window). NEXGILE_E2E_SCROLL_BARS: a scroll bar takes room, and what goes wrong with it (scroll-bars)
-  browser: [async ({ browser }, use) => use(withOpenedAnew(withSeenAfter(withBarInReach(withScrollBars(withLowWindow(withOpeningAgain(withWritingOn(withKeptFiles(withLooksAtEnd(withComposedTyping(withJumps(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), composedTyping()), () => base.info().title, isOnlyLookedAt), () => base.info().title))), lowWindow())))), () => base.info().title)), { scope: 'worker' }],
+  browser: [async ({ browser }, use) => use(withCloseTargets(withOpenedAnew(withSeenAfter(withBarInReach(withScrollBars(withLowWindow(withOpeningAgain(withWritingOn(withKeptFiles(withLooksAtEnd(withComposedTyping(withJumps(withWideText(withStandsOut(withPressAgain(withSizeShown(withOwnTypes(withPhones(withoutSound(withErrorsInWords(withWrongClock(withLateAnswers(withLateDrawing(browser, lateDrawing()), lateAnswers()), wrongClock())))))), pressAgain())))), composedTyping()), () => base.info().title, isOnlyLookedAt), () => base.info().title))), lowWindow())))), () => base.info().title))), { scope: 'worker' }],
 
   // Without a limit of its own the wait took the time of the test: beside a timing of three minutes, each test that waited failed after two
   machineShare: [async ({ hasForItself }, use) => {

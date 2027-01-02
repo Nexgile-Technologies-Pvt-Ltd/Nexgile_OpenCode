@@ -146,7 +146,7 @@ export function ReopenDialog({ target, projectId, step, isOver = false, also, co
           {known.waiting.length > 0 && (
             <>
               <p id={`${id}-waiting`}>{t('specs.changes.reopen.waiting')}</p>
-              <ul className="flex min-w-0 flex-col gap-1" aria-labelledby={`${id}-waiting`} data-reopen-waiting={known.waiting.length}>
+              <ul className="flex min-w-0 flex-col gap-1.5" aria-labelledby={`${id}-waiting`} data-reopen-waiting={known.waiting.length}>
                 {known.waiting.map((r) => (
                   <li key={r.number} dir="auto" className="min-w-0 wrap-anywhere">
                     {at ? <ShellLink href={changePath(at.orgSlug, at.key, r.number)} className={LINK}>{r.key}: {r.title}</ShellLink> : `${r.key}: ${r.title}`}

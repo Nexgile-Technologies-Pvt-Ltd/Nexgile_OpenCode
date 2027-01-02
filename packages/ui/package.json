@@ -132,6 +132,7 @@
     "./low-window": "./src/lib/low-window.ts",
     "./medium-weight": "./src/lib/medium-weight.ts",
     "./scroll-bars": "./src/lib/scroll-bars.ts",
+    "./close-targets": "./src/lib/close-targets.ts",
     "./use-list-room": "./src/lib/use-list-room.ts",
     "./page-search": "./src/lib/page-search.ts",
     "./as-typed": "./src/lib/as-typed.ts",

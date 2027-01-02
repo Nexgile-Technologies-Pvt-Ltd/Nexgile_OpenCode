@@ -65,7 +65,7 @@ export function ShownForPlace({ orgSlug, projectKey, answer, chosen }: Omit<Feat
           ) : (
             <>
               <p>{t(shown.counts === 'both' ? 'specs.places.one.oldToo' : 'specs.places.one.old')}</p>
-              <ul className="flex min-w-0 list-disc flex-col gap-0.5 ps-5">
+              <ul className="flex min-w-0 list-disc flex-col gap-1.5 ps-5">
                 {shown.old.map((o) => {
                   const words = t('specs.places.one.oldOf', { feature: o.name, system: o.system })
                   return <li key={`${o.planId}:${o.itemId}`} data-feature-old="">{o.link ? <ShellLink href={featurePath(orgSlug, o.link.projectKey, o.link.name)} className="rounded-sm text-accent underline underline-offset-2">{words}</ShellLink> : words}</li>

@@ -456,7 +456,7 @@ function CheckList({ checks, onOpenUrl }: { checks: readonly PrCheck[]; onOpenUr
     )
   }
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="flex flex-col gap-1.5">
       {rows.map((check) => (
         <li key={check.name} className="flex min-w-0 items-center gap-2 text-label-sm">
           <CheckStatusGlyph status={check.status} />

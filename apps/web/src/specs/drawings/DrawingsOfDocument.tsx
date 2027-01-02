@@ -60,7 +60,7 @@ export function DrawingsOfSharedDocument({ client, orgId, documentId, path }: { 
   return (
     <section aria-labelledby="shared-drawings" className="flex min-w-0 flex-col gap-1.5" data-shared-drawings={state.value.items.length}>
       <h2 id="shared-drawings" className="text-label font-semibold">{t('specs.drawings.title')}</h2>
-      <ul className="flex min-w-0 flex-col gap-1">
+      <ul className="flex min-w-0 flex-col gap-1.5">
         {state.value.items.map((one) => (
           <li key={one.id} className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label-sm">
             <ShellLink href={`${path}?drawing=${one.id}`} className={`${SPECS_LINK} wrap-anywhere pointer-coarse:py-2.5`}><bdi>{one.title}</bdi></ShellLink>

@@ -423,7 +423,7 @@ export function ExecutionBugs({ orgSlug, projectKey, bugs }: { orgSlug: string; 
   return (
     <section aria-labelledby={`${id}-h`} className="flex flex-col gap-1" data-execution-bugs={bugs.length}>
       <h3 id={`${id}-h`} className="text-label font-semibold">{t('specs.tests.bugs.ofExecution')}</h3>
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col gap-1.5">
         {bugs.map((b) => (
           <li key={b.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-execution-bug={b.key}>
             <ShellLink href={testBugPath(orgSlug, projectKey, b.number)} className="inline-flex min-w-0 flex-wrap gap-x-2 underline-offset-2 hover:underline">

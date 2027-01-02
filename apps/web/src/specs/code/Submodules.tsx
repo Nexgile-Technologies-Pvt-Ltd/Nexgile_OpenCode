@@ -47,7 +47,7 @@ export function Submodules({ submodules, connect }: { submodules: readonly Repos
       {unread.length > 0 && (
         <>
           <p id={id}>{t('specs.submodules.notRead', { count: unread.length, number: formatNumber(unread.length) })}</p>
-          <ul aria-labelledby={id} className="flex w-full min-w-0 list-disc flex-col gap-1 pl-5">
+          <ul aria-labelledby={id} className="flex w-full min-w-0 list-disc flex-col gap-1.5 pl-5">
             {(all ? unread : unread.slice(0, SUBMODULE_ROWS)).map(s => (
               <li key={s.path} className="min-w-0 break-words" data-submodule={s.path} data-submodule-state={s.state}>
                 <span className="break-all font-mono">{s.path}</span>: {t(SUBMODULE_REASON_KEYS[s.state], { repository: repositoryName(s) })}

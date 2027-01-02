@@ -307,7 +307,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
       )}
       {entry.names.length > 0 && (
         <Section title={t('studio.map.part.names')} name="names">
-          <ul role="list" className="flex min-w-0 flex-col gap-1">
+          <ul role="list" className="flex min-w-0 flex-col gap-1.5">
             {entry.names.map((other) => (
               <li key={`${other.kind}/${other.id}`} className="min-w-0 wrap-anywhere">
                 {other.state === null ? t('studio.map.names.missing', { name: other.id }) : <><ShellLink href={hrefOf(other)} dir="auto" className={LINK}>{entryName(other)}</ShellLink> <span className="text-secondary">{t(`studio.map.state.${other.state}`)}</span></>}

@@ -119,7 +119,7 @@ export function FeatureDetails({ sheet, feature, facts, below, isReading, number
             <Fact id="file" name={t('specs.features.depth.show.file')}><span className="font-mono wrap-anywhere">{featureFile(feature.name)}</span></Fact>
             <Fact id="changes" name={t('specs.features.depth.about.changes')}>
               {feature.specCount === 0 ? <span>{t('specs.features.depth.about.noChange')}</span> : (
-                <ul className="flex min-w-0 flex-col gap-1">
+                <ul className="flex min-w-0 flex-col gap-1.5">
                   {feature.specs.map((spec) => (
                     <li key={spec.id} className="min-w-0">
                       <ShellLink href={specPath(org.slug, project.key, spec.slug)} className={SPECS_LINK_WRAP} data-about-change={spec.slug}><span {...nameProps(spec.title, 120)} /></ShellLink>{' '}

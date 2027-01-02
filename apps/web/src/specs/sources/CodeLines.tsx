@@ -36,7 +36,7 @@ function CodeBlock({ place, about, exported, differs, name }: CodeBlockProps) {
   const host = place.url === null ? null : codeHost(place.url)
   const label = t(differs ? (name === 'now' ? 'specs.sources.code.labelNow' : 'specs.sources.code.labelNamed') : 'specs.sources.code.label', { place: codePlace(place, exported) })
   return (
-    <div className="flex min-w-0 flex-col gap-1" data-source-code={name}>
+    <div className="flex min-w-0 flex-col gap-1.5" data-source-code={name}>
       <p className="min-w-0 break-words text-foreground/70" data-source-code-place="">
         {where}
       </p>

@@ -157,7 +157,7 @@ export function FeatureTemplateCard({ template }: { template: OpenTemplate }) {
             {problems.length > 0 && (
               <div className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm">
                 <p className="font-medium">{t('specs.project.templates.feature.problem.title')}</p>
-                <ul className="mt-1 flex flex-col gap-1">
+                <ul className="mt-1 flex flex-col gap-1.5">
                   {problems.map((one, i) => {
                     const words = problemWords(one)
                     return (

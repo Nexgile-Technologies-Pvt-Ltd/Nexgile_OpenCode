@@ -16,7 +16,7 @@ import { openPointPath, openPointsPath } from '../paths'
 export function PointsList({ points, more = 0, orgSlug, projectKey }: { points: readonly Pick<OpenPointList['items'][number], 'number' | 'title'>[]; more?: number; orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()
   return (
-    <ul className="flex max-h-48 min-w-0 flex-col gap-1 overflow-y-auto">
+    <ul className="flex max-h-48 min-w-0 flex-col gap-1.5 overflow-y-auto">
       {points.map((point) => (
         <li key={point.number} className="min-w-0">
           <ShellLink href={openPointPath(orgSlug, projectKey, point.number)} title={point.title} className="line-clamp-2 rounded-sm underline underline-offset-2 wrap-anywhere focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-document-point={point.number}>

@@ -322,6 +322,18 @@ no test and no picture has one by itself. With this switch Chromium has them (`@
 finds twice in a row is a line of the file: `little` (a box has a bar that moves it by a few pixels, so there is nothing to scroll to), `strip` (a bar lies
 across a box of a line or two, such as a row of tabs) and `sideways` (the whole page scrolls sideways). It works for the tests of the Console too.
 
+### Too close together
+
+```bash
+NEXGILE_E2E_CLOSE_TARGETS=/tmp/close.jsonl bun run test:e2e:web -- specs/specs-knowledge-validity.e2e.ts --project=chromium
+```
+
+Whoever has an unsteady hand and aims at **Download** must not get **Remove** (WCAG 2.5.8). With this switch (`@nexgile/ui/close-targets`) each page looks at
+itself once a second, and two things to press of which one is smaller than 24 pixels and closer to the other than the rule allows are a line of the file, when
+they stand so twice in a row: `what`, `beside`, in which `place`, and how many pixels are `apart` from middle to middle. A link in a sentence is no finding.
+Rows that may wrap are also found in the code (`apps/web/src/__tests__/rows-of-links.test.ts`); columns, and what depends on the letters, only here. It works
+for the tests of the Console too.
+
 ### The letters of another computer
 
 ```bash

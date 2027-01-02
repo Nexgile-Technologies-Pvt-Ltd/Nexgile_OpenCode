@@ -15,7 +15,7 @@ export function KnowledgeRead({ message, place }: { message: Pick<AgentChatMessa
   const files = message.knowledgeRead ?? []
   if (files.length === 0) return null
   return (
-    <ul className="flex min-w-0 flex-col gap-1 text-label-sm text-foreground/70" aria-label={t('specs.agent.chat.chapters.label')} data-answer-chapters="">
+    <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm text-foreground/70" aria-label={t('specs.agent.chat.chapters.label')} data-answer-chapters="">
       {files.map((file) => {
         const named = file.unread.filter((title) => title !== '')
         const more = file.unreadMore + file.unread.length - named.length
