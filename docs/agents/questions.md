@@ -173,7 +173,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 - Inside a function there can be `+ - * /`, `days_between(…)` and `minutes_between(…)`: `average(days_between(order_day, shipped_day))` says how long a delivery takes.
 - **How long something took in hours** is `average(minutes_between(opened, closed)) / 60`, for two columns that hold a time. Each time counts without its seconds. An hour that is there twice in the night in which the clock changes counts twice, also when the two times come from two sources. A day without a time has no minutes, and is refused.
 - A second value is a condition for this function alone: `sum(net_amount, region == "DE") / sum(net_amount)`.
-- Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error.
+- Functions are joined by `+ - * /`. Divided by zero is no answer, and never an error. By how many percent something has changed is no answer either when it was 0 or less before (`packages/agent-spec/src/asked/change.ts`).
 - A column alone, such as `net_amount - 5`, is refused: it has another value in each row. So is a sum of a column that does not say `add_up`, and
   a number made of a column that is `never`.
 - When the currency stands in a column of its own, one has to be chosen: `where: currency == "EUR"`.

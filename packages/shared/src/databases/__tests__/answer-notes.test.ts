@@ -107,6 +107,8 @@ const NOTES: ReadonlyArray<[note: string, says: string]> = [
   ['With the tax in it: "Shop turnover", "Paid" and "Largest order".', 'With the tax in it: Shop turnover, Paid, and Largest order.'],
   ['"Shop turnover" has the tax in it, and nobody has said whether the tax is in "Shipping". So what is worked out of both can be wrong by the tax.', '“Shop turnover” has the tax in it, and nobody has said whether it is in “Shipping” too. So what is worked out of both can be wrong by the tax.'],
   ['"Dealer turnover" is without the tax, and nobody has said whether the tax is in "Shipping". So what is worked out of both can be wrong by the tax.', '“Dealer turnover” is without the tax, and nobody has said whether the tax is in “Shipping”. So what is worked out of both can be wrong by the tax.'],
+  ['"Growth" has no number, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.', '“Growth” has no number, because what it has changed from is 0 or less. From that, nothing changes by a percentage.'],
+  ['"Growth" has no number in 2 of these 3 lines, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.', '“Growth” has no number in 2 of 3 rows, because what it has changed from is 0 or less there. From that, nothing changes by a percentage.'],
 ];
 /** Of the year by which a company counts (packages/agent-spec/src/asked/business-year.ts, apps/platform-api/src/company-map/ask/business-year.ts): beside the number. */
 const OF_YEAR: ReadonlyArray<[note: string, says: string]> = [

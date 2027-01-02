@@ -233,6 +233,11 @@ type Problem = { problem: string; code?: 'no_rows' | 'no_value' };
 const quoted = (names: readonly string[]): string => names.slice(0, 20).map((name) => `"${name}"`).join(', ');
 const sameName = (one: string, other: string): boolean => one === other || one.toLowerCase() === other.toLowerCase();
 
+/** Why one number is not there, when what stands beside the rows says it of one number alone (`packages/agent-ontology/src/numbers/answer.ts`). */
+function whyNone({ notes }: AnswerSource['rows']): string | null {
+  const reasons = new Set((notes ?? []).flatMap((note) => /" has no number, because (.+?)\. Say so/.exec(note)?.[1] ?? []));
+  return reasons.size === 1 ? [...reasons][0]! : null;
+}
 /** The place of a column by its name. Without a name the only one with numbers. */
 function columnOf({ columns, rows }: AnswerSource['rows'], name: string | null, of: { what: string; but?: readonly number[] }): number | Problem {
   const names = columns.map((column) => column.name);
@@ -277,7 +282,7 @@ function read(source: AnswerSource, look: Pick<AnswerLook, 'valueColumn' | 'labe
   if (look.row === 'all' && label !== null) return { value: null, points, change: null };
   const at = look.row === 'first' ? 0 : rows.length - 1;
   const number = rows[at]![value]!;
-  if (number === null) return { problem: 'The number is NULL, so the database has none: for example there is nothing to divide by, or nothing to add up. Ask in another way, or say with does_not_say what is missing.', code: 'no_value' };
+  if (number === null) return { problem: `The number is NULL, so the database has none: ${whyNone(source.rows) ?? 'for example there is nothing to divide by, or nothing to add up'}. Ask in another way, or say with does_not_say what is missing.`, code: 'no_value' };
   const before = label === null ? undefined : rows[look.row === 'first' ? 1 : at - 1];
   return { value: number.trim(), points, change: before && isNumberText(before[value]) ? { ...changeOf(number, before[value]), label: short(before[label!]!) } : null };
 }

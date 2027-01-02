@@ -397,6 +397,23 @@ describe('what comes back', () => {
     expect(cells("select case when net_amount > 5 then 'more' when net_amount > 2 then 'some' end as size, count(*) from order group by 1", '1', '5')).toEqual(['some', '5'])
     expect(cells('select opened from complaint', String(46_172 * 1440 + 125))).toEqual(['2026-06-01 02:05'])
   })
+
+  test('is no percentage of a change from 0 or from a loss: from -100 to 50 was -150 (#2481)', () => {
+    const [may, april] = ["sum(net_amount) filter (where state = 'shipped')", "sum(net_amount) filter (where state = 'open')"]
+    const change = `100 * (${may} - ${april}) / ${april}`
+    const cells = (text: string, ...given: Array<string | null>) => write(text).read(given)
+    for (const formula of [change, `100 * ${may} / ${april} - 100`]) {
+      // the sums come in the order in which the formula names them
+      const from = (now: string, before: string) => cells(`select ${formula} as change from order`, now, before)
+      expect([formula, from('120', '100'), from('50', '200')]).toEqual([formula, ['20'], ['-75']])
+      expect([formula, from('50', '-100'), from('-200', '-100'), from('-50', '-100'), from('50', '0')]).toEqual([formula, [null], [null], [null], [null]])
+    }
+    // a share of a loss is a share all the same
+    expect(cells(`select 100 * ${may} / ${april} as part from order`, '-20', '-100')).toEqual(['20'])
+    // and the database puts in order and chooses by the same
+    const sql = textOf(write(`select region, ${change} as change from order group by region having ${change} > 10 order by change desc`))
+    for (const part of ['having', 'order by case when']) expect(sql).toContain(`${part} (case when coalesce(sum(r."net_amount_2"), 0) > 0 then `)
+  })
 })
 
 describe('a part of a question over several sources', () => {

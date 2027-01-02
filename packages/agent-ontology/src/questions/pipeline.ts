@@ -11,7 +11,7 @@
  * are put in order, and then it looks only until the answer has its lines; or those with the same link are put together, and it looks once for all of them. Together they are
  * one row with the numbers of all, or, where the answer needs each of them, a list that is taken apart again behind the look.
  */
-import type { CheckedKey, CheckedQuestion, CheckedTable } from '@nexgile/agent-spec/asked'
+import { type CheckedKey, type CheckedQuestion, type CheckedTable, exprChangedFrom } from '@nexgile/agent-spec/asked'
 import type { Expr } from '@nexgile/agent-spec/expr'
 import { columnsIn } from '@nexgile/agent-spec/meanings'
 import type { TableDescription } from '../from-sql/describe.ts'
@@ -457,8 +457,10 @@ class Lines {
       case 'minus': { const of = this.written(expr.of); return { ...of, part: { $multiply: [of.part, -1] } } }
       case 'math': {
         const [left, right] = [this.written(expr.left), this.written(expr.right)]
-        if (expr.op === '/') return { part: divided(left.part, right.part), mayBeEmpty: true }
-        return { part: { [MATH[expr.op]]: [left.part, right.part] }, mayBeEmpty: left.mayBeEmpty || right.mayBeEmpty }
+        const part = expr.op === '/' ? divided(left.part, right.part) : { [MATH[expr.op]]: [left.part, right.part] }
+        const before = exprChangedFrom(expr)
+        if (before !== null) return { part: chosen({ $gt: [this.written(before).part, 0] }, part), mayBeEmpty: true }
+        return { part, mayBeEmpty: expr.op === '/' || left.mayBeEmpty || right.mayBeEmpty }
       }
       case 'call': {
         const { kind, value, when } = functionOf(expr)

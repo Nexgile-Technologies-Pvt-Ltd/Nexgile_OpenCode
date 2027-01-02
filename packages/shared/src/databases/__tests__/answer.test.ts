@@ -144,6 +144,10 @@ describe('there is no card', () => {
     // the sum of no row: the column is right, and there is no number for it
     expect(problem(make({ because }, source(['n'], [[null]])))).toContain('The number is NULL, so the database has none')
     expect(problem(make({ because, labelColumn: 'region' }, source(['region', 'n'], [['North', null]])))).toContain('The number is NULL')
+    // what stands beside the rows says why, and the model reads it here too
+    const from = source(['n'], [[null]]);
+    const note = '"n" has no number, because what it has changed from is 0 or less there, and from that nothing changes by a percentage. Say so, and do not write 0.';
+    expect(problem(make({ because }, { ...from, rows: { ...from.rows, notes: ['Amounts in USD were changed into EUR with the rates of "Rates".', note] } }))).toBe('The number is NULL, so the database has none: what it has changed from is 0 or less there, and from that nothing changes by a percentage. Ask in another way, or say with does_not_say what is missing.')
     expect(problem(make({ because }, source(['n', 'm'], [[null, null]])))).toContain('No column of the question has numbers')
     expect(problem(make({ because }, source(['name'], [['North']])))).toContain('No column of the question has numbers')
     expect(problem(make({ because, valueColumn: 'n' }, source(['n'], [[null]])))).toContain('The number is NULL')
