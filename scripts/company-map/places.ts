@@ -17,6 +17,7 @@ import { answer as askFromTerminal } from '../../apps/terminal/src/data/data.ts'
 import { jsonOf } from '../../apps/terminal/src/data/show.ts'
 import { t } from '../../apps/terminal/src/words.ts'
 import { OwnMap } from '../../packages/server-core/src/cloud/own-map.ts'
+import { EMPTY_LINE } from '../../packages/shared/src/databases/answer-words.ts'
 import { restsInWords } from '../../packages/shared/src/databases/missing.ts'
 import { ASKERS, readQuestions } from '../../infra/dev/company/questions.ts'
 import { type MeasuredWorld, readOverTheMap } from './world.ts'
@@ -126,11 +127,12 @@ async function chat(name: 'Slack' | 'Teams', { inside: { x, people } }: Measured
       await W.hear(W.fake.write({ by: W.who.dana, in: at, text }))
       const { text: said } = W.fake.shown(at).at(-1)!
       const blocks = said.split('\n\n').map((block) => block.split('\n'))
-      // the rows of a number that much is missing in stand below the sentence that says so
-      const lines = label === undefined ? blocks[0]! : (blocks.find(([first]) => LINE.test(first!)) ?? [])
+      // the rows of a number that much is missing in stand below the sentence that says so, which Teams has in the same block
+      const rows = said.split('\n')
+      const lines = label === undefined ? blocks[0]! : rows.slice(Math.max(0, rows.findIndex((line) => LINE.test(line))))
       const number = (shown: string): string => two(shown.replaceAll(/[^0-9.-]/g, ''))
       const end = lines.findIndex((line) => !LINE.test(line))
-      return { values: label === undefined ? { '': number(lines[0]!) } : Object.fromEntries(lines.slice(0, end < 0 ? undefined : end).map((line) => { const [, name, value] = LINE.exec(line)!; return [name || NOBODY, number(value!)] })), says: [said] }
+      return { values: label === undefined ? { '': number(lines[0]!) } : Object.fromEntries(lines.slice(0, end < 0 ? undefined : end).map((line) => { const [, name, value] = LINE.exec(line)!; return [name === EMPTY_LINE ? NOBODY : name, number(value!)] })), says: [said] }
     },
     close: () => W.close(),
   }

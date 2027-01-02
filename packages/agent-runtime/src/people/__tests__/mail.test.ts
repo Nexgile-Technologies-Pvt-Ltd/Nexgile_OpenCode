@@ -21,7 +21,7 @@ describe('the words', () => {
         'Until Wednesday, 6 January 2027 at 10:00 CET',
         'https://agents.example.com/areas/finance/inbox/a1',
         '',
-        'Everything that waits for you: https://agents.example.com/areas/finance/inbox',
+        'Everything that waits for you in Finance: https://agents.example.com/areas/finance/inbox',
         '',
         'This email was sent by a program. Nobody reads a reply to it: what you decide, you decide on the page.',
         '',

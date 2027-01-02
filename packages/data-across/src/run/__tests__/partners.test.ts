@@ -230,6 +230,19 @@ describe('whose rows find no partner', () => {
     // the same for a customer with a ticket only
     expect((await ask('select c.region, count(*) from ticket t join customer c on c.kunnr = t.client_no group by 1')).partners).toEqual(['lost Ticket in support without Customer in erp: 3 of 7, 1 keys, no_number', 'empty Customer in erp without Customer in crm: 1 of 3, 1 keys, beside'])
   })
+  test('a number of what another system keeps of them leaves out whom the leading one does not know, and that is said', async () => {
+    const given = { ...COMPANY, account: [...COMPANY.account!, { id: 'A9', number: 'C-9', region: 'West' }, { id: 'A10', number: 'C-10', region: 'East' }] }
+    const lost = (level: string) => `lost Customer in crm without Customer in erp: 2 of 4, 2 keys, ${level}`
+    const { lines, partners } = await ask('select count(distinct region) from customer', {}, given)
+    expect(lines).toEqual([['2']])
+    // the ERP says who is a customer, so there is a number also when many are missing
+    expect(partners).toEqual([lost('beside'), 'empty Customer in erp without Customer in crm: 1 of 3, 1 keys, beside'])
+    // only among the customers that are asked for: of whom the ERP does not know nobody knows the country
+    expect((await ask("select count(distinct region) from customer where country = 'AT'", {}, given)).partners[0]).toBe(lost('beside'))
+    // who is only shown, or stands at the line of another one, is missing nowhere
+    expect((await ask('select region, count(*) from customer group by 1', {}, given)).partners).toEqual(['empty Customer in erp without Customer in crm: 1 of 3, 1 keys, beside'])
+    expect((await ask('select count(distinct country) from customer', {}, given)).partners).toEqual([])
+  })
   test('who asks for what is missing is told of nothing else', async () => {
     expect((await ask('select count(*) from ticket t left join customer c on c.kunnr = t.client_no where c.kunnr is null')).partners).toEqual([])
     const { lines, partners } = await ask('select count(*) from ticket t where not exists (select 1 from customer c where c.kunnr = t.client_no)')

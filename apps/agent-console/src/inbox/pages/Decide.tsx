@@ -25,12 +25,13 @@ import { ChangeText, textsOf } from './ChangeText.tsx'
 import { Undo } from './Undo.tsx'
 import { SayNo, Sentences, useNeeded } from './SayNo.tsx'
 import { HowReal } from './HowReal.tsx'
-import { Section, SendingNotice, type InboxPlace } from './parts.tsx'
+import { Section, type InboxPlace } from './parts.tsx'
+import { SendingNotice } from './SendingNotice.tsx'
 import type { TogetherProps } from './Together.tsx'
 import { WhenField } from './WhenField.tsx'
 
 /** Only where a package lets people say yes to several at once. */
-const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
+const TOGETHER = { path: 'inbox/together', load: async () => (await withLateTexts(import('./Together.tsx'), 'content.kind', 'files', 'inbox.data', 'inbox.decide', 'inbox.done', 'inbox.files', 'inbox.limit', 'inbox.lost', 'inbox.problem', 'inbox.together', 'inbox.values')).Together }
 
 type Outcome = Answer<'approvals.decide'>
 type Panel = 'no' | 'ask' | 'hand' | 'when' | 'text'

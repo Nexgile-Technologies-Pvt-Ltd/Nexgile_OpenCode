@@ -18,7 +18,8 @@ import { titleOfFiles } from '../file-words.ts'
 import { type Approval, refusedText } from '../words.ts'
 import { FilesBehind } from './FilesBehind.tsx'
 import { HowReal } from './HowReal.tsx'
-import { SendingNotice, type InboxPlace } from './parts.tsx'
+import { type InboxPlace } from './parts.tsx'
+import { SendingNotice } from './SendingNotice.tsx'
 import { One, Values } from './Values.tsx'
 
 type Line = Answer<'approvals.alike'>['approvals'][number]

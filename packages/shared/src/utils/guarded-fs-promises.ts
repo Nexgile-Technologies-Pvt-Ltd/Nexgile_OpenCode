@@ -2,7 +2,7 @@
 import * as fs from 'node:fs/promises';
 import { constants } from 'node:fs';
 import type { PathLike } from 'node:fs';
-import { isNotThere, isPlaceNotThere, nameOf, notThere, unlessClosed } from './guarded-fs.ts';
+import { copyFileSync, isNotThere, isPlaceNotThere, nameOf, notThere, unlessClosed } from './guarded-fs.ts';
 import { leadsToClosed } from '../agent/core/cloud-path-guard.ts';
 import { openPlacedFile } from './open-place.ts';
 import { overwrite } from './overwrite.ts';
@@ -34,7 +34,15 @@ export const writeFile = (async (path: PathLike | fs.FileHandle, data: never, op
   const name = nameOf(path);
   const { flag = 'w', mode, encoding } = typeof options === 'object' && options !== null ? options : { encoding: options };
   if (name === null) return fs.writeFile(path, data, options);
-  if (flag !== 'w') return isNotThere(path) ? notThere('open', path) : fs.writeFile(path, data, options);
+  if (flag !== 'w') {
+    if (isNotThere(path)) notThere('open', path);
+    const there = await openPlacedFile(name, flag, unlessClosed(name), mode as number | undefined);
+    try {
+      return await there.writeFile(data, { encoding: encoding as BufferEncoding | null | undefined });
+    } finally {
+      await there.close();
+    }
+  }
   const file = await openHere(name, constants.O_WRONLY | constants.O_CREAT, mode as number | undefined);
   try {
     await overwrite(file, data, encoding as BufferEncoding | null | undefined);
@@ -53,12 +61,10 @@ export const stat = (async (path: PathLike, options?: never) => (isNotThere(path
 export const access: typeof fs.access = async (path, mode) => (isNotThere(path) ? notThere('access', path) : fs.access(path, mode));
 export const readdir = (async (path: PathLike, options?: never) => (isNotThere(path) ? notThere('scandir', path) : fs.readdir(path, options))) as typeof fs.readdir;
 export const mkdir = (async (path: PathLike, options?: never) => (isNotThere(path) ? notThere('mkdir', path) : fs.mkdir(path, options))) as typeof fs.mkdir;
-export const appendFile: typeof fs.appendFile = async (path, data, options) => (isNotThere(path) ? notThere('open', path) : fs.appendFile(path, data, options));
+export const appendFile: typeof fs.appendFile = (path, data, options) =>
+  writeFile(path as PathLike, data as never, { ...(typeof options === 'object' && options !== null ? options : { encoding: options }), flag: 'a' });
 
-export const copyFile: typeof fs.copyFile = async (from, to, mode) => {
-  for (const path of [from, to]) if (isNotThere(path)) notThere('copyfile', path);
-  await fs.copyFile(from, to, mode);
-};
+export const copyFile: typeof fs.copyFile = async (from, to, mode) => copyFileSync(from, to, mode);
 
 export const rename: typeof fs.rename = async (from, to) => {
   for (const path of [from, to]) if (isPlaceNotThere(path)) notThere('rename', path);

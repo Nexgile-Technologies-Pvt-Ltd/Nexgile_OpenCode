@@ -93,7 +93,18 @@ function placeOf(folder: string): Place | null {
 function settingsOf(file: string): string[] | null {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
   const read = spawnSync(programOnPath('git'), ['config', '--file', file, '--no-includes', '--null', '--list'], { cwd: homedir(), env, encoding: 'utf8', timeout: 5_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true });
-  return read.status === 0 ? read.stdout.split('\0').filter(Boolean) : null;
+  if (read.status !== 0) return null;
+  const found = read.stdout.split('\0').filter(Boolean);
+  // Nothing said about a file with more in it than comments and names of sections: the answer was lost
+  return found.length === 0 && hasSettings(file) ? null : found;
+}
+
+function hasSettings(file: string): boolean {
+  try {
+    return /^\s*(?:\[[^\]]*\])?\s*[^\s#;[]/m.test(readFileSync(file, 'utf8'));
+  } catch {
+    return true;
+  }
 }
 
 /**

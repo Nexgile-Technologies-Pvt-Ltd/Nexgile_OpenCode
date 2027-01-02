@@ -22,6 +22,8 @@ describe('the fields of a thing that several systems have', () => {
     const { things, fields } = await look()
     expect(things).toBe(4)
     expect(fields.map(({ field, beside, compared, differ, spelling, apart }) => [field, beside, compared, differ, spelling, apart])).toEqual([
+      // 12 KGM and 13 kg; 12 KGM and 12 pieces
+      ['stock', 'erp', 2, 1, 0, 1],
       // "Nordwerk GmbH" is only written in capitals; "Lind & Söhne AG" is another name
       ['name', 'crm', 3, 1, 1, 0],
       // of the third one the ERP has none, and the other two say PL and AT

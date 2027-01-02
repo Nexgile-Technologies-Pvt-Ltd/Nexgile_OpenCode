@@ -28,7 +28,7 @@ compare:
 state: draft
 ```
 
-Each field that is compared has to say in its object that lists may be joined by it (`agents_may: [join]`). A field with `never`, or without a word about it, stops the match with a sentence that names it. A column that the connection hides stops it too.
+Each field that is compared has to say in its object that lists may be joined by it (`agents_may: [join]`). A field with `never`, or without a word about it, stops the match with a sentence that names it. An agent that drafts an object closes street, postal code, phone and mail address, so the page names the closed fields of both lists and opens them with one press (**Open these fields for comparing**). That is a change of the two objects like any other: somebody has to approve it, and only then the match can be made. A column that the connection hides stops it too.
 
 Somebody can make the match and look at its numbers before it is approved. Questions use it only afterwards: a question over both lists then counts the cases of a client for the customer that the match found ([how](questions-across.md#the-plan)).
 

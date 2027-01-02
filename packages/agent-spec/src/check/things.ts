@@ -9,7 +9,7 @@ import { yearOf, yearsDiffer, yearsSaid } from '../asked/business-year.ts'
 import { startOf } from '../cut/index.ts'
 import { sayType, typeOfData, type ExprType } from '../expr/index.ts'
 import { keyMaker, ruleOfField, type KeyReading, type KeyRule } from '../key-rules/index.ts'
-import { differByTax, HAS, isNever, rightsOf } from '../meanings/index.ts'
+import { differByTax, differByUnit, HAS, isNever, rightsOf } from '../meanings/index.ts'
 import { commonNames, filePath, keyFields, leadingPart, ownField, sameWord, sourceOfPart, type BusinessObject, type LinkEnd, type MapThing, type Match, type ObjectField, type ProblemPath, type ThingPart } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
@@ -235,7 +235,8 @@ function checkShared(known: Known, thing: MapThing, add: Add): void {
   for (const [common, all] of shared) {
     if (all.length < 2 || keys.has(common)) continue
     const byTax = all.find(({ field }) => differByTax(all[0]!.field, field))
-    const odd = all.find(({ field }) => ![kindOf(all[0]!.field), 'unknown'].includes(kindOf(field)) && kindOf(all[0]!.field) !== 'unknown') ?? byTax
+    const byUnit = all.find(({ field }) => differByUnit(all[0]!.field, field))
+    const odd = all.find(({ field }) => ![kindOf(all[0]!.field), 'unknown'].includes(kindOf(field)) && kindOf(all[0]!.field) !== 'unknown') ?? byTax ?? byUnit
     if (odd !== undefined) {
       const { name, part, field } = odd
       const isNamed = part.fields !== undefined && Object.hasOwn(part.fields, common)
@@ -243,6 +244,8 @@ function checkShared(known: Known, thing: MapThing, add: Add): void {
         code: 'FIELD_TWO_KINDS', file, path: ['in', name, ...(isNamed ? ['fields', common] : [])],
         message: odd === byTax
           ? `"${common}" ${taxIn(all[0]!.field)} in "${all[0]!.name}", and ${taxIn(field)} in "${name}". So these are two amounts, and nobody holds them against each other.`
+          : odd === byUnit
+            ? `"${common}" is counted ${unitIn(all[0]!.field)} in "${all[0]!.name}", and ${unitIn(field)} in "${name}". So these are two quantities, and nobody holds them against each other.`
           : `"${common}" is ${sayType(typeOfData(all[0]!.field))} in "${all[0]!.name}" and ${sayType(typeOfData(field))} in "${name}", so the two hardly say the same.`,
         fix: `Say under "fields" of the part "${name}" which of its fields means the same ${HERE}, or give this field another name in ${filePath('objects', part.object)}.`,
       })
@@ -258,6 +261,7 @@ function checkShared(known: Known, thing: MapThing, add: Add): void {
   })
 }
 const taxIn = (field: ObjectField): string => (field.type === 'string' && field.tax !== undefined ? HAS[field.tax] : 'is an amount')
+const unitIn = (field: ObjectField): string => { const { unit, unit_field: holder } = field as { unit?: string; unit_field?: string }; return unit !== undefined ? `in ${unit}` : `in the unit that "${holder}" names in each row` }
 const kindOf = (field: ObjectField): string => {
   const { kind } = typeOfData(field)
   return kind === 'whole' || kind === 'decimal' || kind === 'money' ? 'number' : kind === 'time' ? 'date' : kind

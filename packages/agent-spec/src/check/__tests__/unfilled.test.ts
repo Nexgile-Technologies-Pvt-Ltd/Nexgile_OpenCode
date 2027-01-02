@@ -91,4 +91,13 @@ describe('the currency field of a business object', () => {
     expect(said('currency_field: number')).toEqual([['UNKNOWN_OBJECT_FIELD', 'error', 'fields.amount.currency_field', 'The field "number" cannot hold the currency of "amount": it is no text.', fix]])
     expect(said('currency_field: amount')).toEqual([['UNKNOWN_OBJECT_FIELD', 'error', 'fields.amount.currency_field', 'The field "amount" cannot hold the currency of "amount": it is the amount itself.', fix]])
   })
+  test('and so is the one with the unit of a number', () => {
+    const errors = (type: string, holder: string) => found('refund', swap(INVOICE, 'amount: { type: string, format: decimal, currency: EUR }', `amount: { type: string, format: decimal, currency: EUR }\n  pieces: { ${type}, unit_field: ${holder} }\n  uom: { type: string }`))
+      .filter(({ file }) => file === INVOICE).map(({ code, path, message, fix }) => [code, path.join('.'), message, fix])
+    for (const type of ['type: integer', 'type: string, format: decimal']) {
+      expect(errors(type, 'uom')).toEqual([])
+      expect(errors(type, 'pieces')).toEqual([['UNKNOWN_OBJECT_FIELD', 'fields.pieces.unit_field', 'The field "pieces" cannot hold the unit of "pieces": it is the number itself.', `Write the name of another field of the type "string" in line 9 of ${INVOICE}, or write "unit" with the unit itself.`]])
+      expect(errors(type, 'nowhere.uom')).toEqual([['UNKNOWN_OBJECT_FIELD', 'fields.pieces.unit_field', 'There is no thing and no object "nowhere" in this package, so nobody knows the unit of "pieces".', 'Write the name of the table, with "_" in place of "-", and the one of its field that holds the unit, such as material.unit.']])
+    }
+  })
 })

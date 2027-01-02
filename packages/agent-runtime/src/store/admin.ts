@@ -9,6 +9,7 @@ import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
 import { type Absence, cardsAnew, isGivenOn, putAbsence, type SaidAway, takeAbsences, todayIn } from './away.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { appendTo } from './area-events.ts'
+import { arrayOf, isApprovalFor, isQuestionFor } from './inbox-for.ts'
 import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { AreaEventRow, EventPlace, NewAreaEvent, ReceiverName } from './events.ts'
 import type { ProofPlace } from './connection-proofs.ts'
@@ -230,6 +231,29 @@ export async function rolesInAreas(tx: AdminTx, personId: string, now: Date): Pr
   return all(await sqlOf(tx)<{ area: string; areaName: string; role: string }>`
     select distinct r.area_id as area, a.name as "areaName", r.role from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
     where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null and ${isGivenOn(tx, now)} order by 1, 3`)
+}
+
+/**
+ * How much waits for a person in each of their areas, at most `most` of each: approvals and questions that are theirs to answer, and for an operator what nobody knows
+ * the result of. Areas where nothing waits are left out. `names`: under which they can be asked themselves, in every area. `without`: areas that are not for people.
+ */
+export async function waitingByArea(tx: AdminTx, { personId, names, without = [], now, most = 100 }: { personId: string; names: readonly string[]; without?: readonly string[]; now: Date; most?: number }): Promise<Array<{ area: string; waiting: number }>> {
+  const part = partOf(tx)
+  const who = part`mine.who`
+  return all(await sqlOf(tx)<{ area: string; waiting: number }>`
+    select mine.area, least(x.asked + y.unknown, ${most})::int as waiting from (
+      select r.area_id as area, array_agg(distinct r.role) || ${arrayOf(part, names)} as who, bool_or(r.role = 'operator') as operates
+      from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
+      where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null and ${isGivenOn(tx, now)} and r.area_id <> all(${arrayOf(part, without)}) group by r.area_id) as mine
+    cross join lateral (select count(*) as asked from (
+      (select 1 from approvals a where a.area_id = mine.area and a.state = 'open' and a.goes_at is null and ${isApprovalFor(part, { personId, who, forThem: true })} limit ${most})
+      union all
+      (select 1 from questions q where q.area_id = mine.area and q.state = 'open' and ${isQuestionFor(part, { personId, who })} limit ${most})) as found) as x
+    cross join lateral (select count(*) as unknown from (
+      (select 1 from action_attempts t where mine.operates and t.area_id = mine.area and t.state = 'unknown' limit ${most})
+      union all
+      (select 1 from action_attempts t where mine.operates and t.area_id = mine.area and t.contradiction is not null and t.noted_by is null and t.state <> 'unknown' limit ${most})) as found) as y
+    where x.asked + y.unknown > 0 order by 1`)
 }
 
 /** Where this person is away or will be, by area. */

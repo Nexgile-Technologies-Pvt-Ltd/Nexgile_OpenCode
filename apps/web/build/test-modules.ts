@@ -11,6 +11,9 @@ import { TESTS_MODE } from './guards'
 
 const APP = resolve(__dirname, '..')
 const MODULES = ['e2e/specs/support/sheet-with-text.tsx']
+/** Vite names a file with `/` between its folders on Windows too. */
+const slashes = (path: string): string => path.replaceAll('\\', '/')
+const at = (file: string): string => slashes(resolve(APP, file))
 const NAMES = new Set(MODULES.map((file) => basename(file, '.tsx')))
 
 export const testFileNames = (chunk: { name: string }): string => (NAMES.has(chunk.name) ? 'tests/[name].js' : 'assets/[name]-[hash].js')
@@ -20,8 +23,8 @@ export function testModules(): Plugin {
     name: 'nexgile:test-modules',
     apply: (_config, { command, mode }) => command === 'build' && mode === TESTS_MODE,
     transform(code, id) {
-      if (id !== resolve(APP, 'src/main.tsx')) return null
-      return { code: `${code}\nglobalThis.__testModules = [${MODULES.map((file) => `() => import(${JSON.stringify(resolve(APP, file))})`).join(', ')}]\n`, map: null }
+      if (slashes(id) !== at('src/main.tsx')) return null
+      return { code: `${code}\nglobalThis.__testModules = [${MODULES.map((file) => `() => import(${JSON.stringify(at(file))})`).join(', ')}]\n`, map: null }
     },
   }
 }

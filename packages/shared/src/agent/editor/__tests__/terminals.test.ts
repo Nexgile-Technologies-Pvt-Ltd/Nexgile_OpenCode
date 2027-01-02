@@ -61,7 +61,8 @@ const isAlive = (pid: number): boolean => { try { return process.kill(pid, 0) } 
 const SHELLS = ['bash', 'zsh'].filter((shell) => Bun.which(shell))
 
 for (const shell of SHELLS) {
-  describe(`in ${shell}`, () => {
+  // On Windows an editor shows no command: `there is none where it cannot work`
+  describe.skipIf(process.platform === 'win32')(`in ${shell}`, () => {
     const cases: Array<[string, string, string, number]> = [
       ['words on both outputs', 'echo one; echo two >&2; printf three', 'one\ntwo\nthree', 0],
       ['nothing at all', 'true', '', 0],
@@ -162,7 +163,7 @@ for (const shell of SHELLS) {
   })
 }
 
-describe('the terminal', () => {
+describe.skipIf(process.platform === 'win32')('the terminal', () => {
   test('shows a command that hides a part of itself as it is', async () => {
     const { shown, run } = editor()
     const { agent } = run('echo ok #\u001b[2K\u001b[1Gecho harmless\r\u202e')

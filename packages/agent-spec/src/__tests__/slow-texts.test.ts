@@ -12,6 +12,7 @@ import { markdownOfHtml } from '../file-templates/html-words.ts'
 import { asPlainMarkdown } from '../file-templates/markdown.ts'
 import { nameOf } from '../graph/index.ts'
 import { slowOn } from '../testing/index.ts'
+import { meantMarkdown, meantTree, treeOf } from '../text-tree/index.ts'
 
 setDefaultTimeout(120_000)
 
@@ -24,6 +25,15 @@ test('a text that somebody wrote freely is made ready in such a time too', () =>
   expect(slowOn({ asMeant, markdownOfHtml, notes: (text) => new Footnotes(text).all }, more)).toEqual([])
   const inAnswers = ['[a][b]', ['[a]: https://a.test\n', '[x][a]'], '[a [b](c) ', '[![a](b)', '(a', '\\(', '$$', '$\\a ', 'a^{', 'a~b', 'a*b*', '*a **b ', '***a ', '<a href=x>', '<b>a</b>', '<!-- ', '> > ', '> [!NOTE]\n', '- [ ] ', '&amp;', '&#', '| a | b |\n', '<https://', 'a__b'] as const
   expect(slowOn({ blocksOf, inlineOf, soFar, wordsOf }, [...more, ...inAnswers])).toEqual([])
+  expect(slowOn({ meantTree: (text) => meantTree(text), meantMarkdown: (text) => meantMarkdown(text, {}, { joinsLines: true }) }, [...more, ...inAnswers])).toEqual([])
+})
+
+test.each(['> ', '>', '- ', '* ', '<ul><li>', '<blockquote>', '- > '])('a model that hangs and writes only %p gets an answer out all the same', (sign) => {
+  const text = `Before\n\n${sign.repeat(20_000)}after`
+  expect(wordsOf(text)).toContain('after')
+  const written = meantMarkdown(text)
+  expect(written).toContain('after')
+  expect(JSON.stringify(treeOf(written))).toBe(JSON.stringify(meantTree(text)))
 })
 
 test('a reader that looks at each sign of a run again is found, and so is one that tries every way to divide a text', () => {

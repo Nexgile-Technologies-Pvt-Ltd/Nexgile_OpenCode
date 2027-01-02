@@ -4,6 +4,7 @@ import { isObject, type Json, type JsonObject } from '../../json.ts'
 import { attemptAt, CLOCKS_MS, filled, inAnswer, isText, NO_NUMBER } from '../common.ts'
 import type { AskedAnswer, AskHow, FunctionParts } from '../index.ts'
 import { withMentions } from '../mentions.ts'
+import { LETTERS_ONLY, meantMarkdown } from '../texts/there.ts'
 
 type OnlyAsks = Pick<FunctionParts, 'ask'>
 /** `me`: the number of the account. Whoever only chooses has none, and then it is asked for where it counts. */
@@ -213,7 +214,9 @@ export async function peopleIn(parts: Named, board: Board, values: readonly stri
 export const ALL_OF = new Set(['board', 'card'])
 export const namesPeople = (text: string): boolean => { let does = false; withMentions(text, (id) => { does ||= !ALL_OF.has(id); return '' }); return does }
 /** Somebody is named with "@" and the name of their account, and only people on the board hear of it. */
-export async function writtenText(parts: Named, text: string, board: () => Promise<Board>, what: string): Promise<string> {
+export async function writtenText(parts: Named, typed: string, board: () => Promise<Board>, what: string): Promise<string> {
+  // Trello reads Markdown itself, but only by the rules
+  const text = meantMarkdown(typed, LETTERS_ONLY)
   const people = new Map<string, string>()
   withMentions(text, (id) => (people.set(id, id), ''))
   if (namesPeople(text)) {

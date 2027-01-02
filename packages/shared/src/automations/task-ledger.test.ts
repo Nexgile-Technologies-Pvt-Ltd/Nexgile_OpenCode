@@ -573,7 +573,8 @@ describe('when what was used is not known', () => {
     expect(w.ledger.admit(task('watch', { limits: { runUsd: null, monthUsd: null } }), { trigger: 'start' })).toMatchObject({ ok: true })
   })
 
-  it.skipIf(process.getuid?.() === 0)('nothing starts that cannot be written down', () => {
+  // `chmod` closes no folder on Windows
+  it.skipIf(process.getuid?.() === 0 || process.platform === 'win32')('nothing starts that cannot be written down', () => {
     const w = fresh({ perHour: 5 })
     chmodSync(w.root, 0o500)
     expect(w.ask()).toMatchObject({ ok: false, by: 'unknown' })

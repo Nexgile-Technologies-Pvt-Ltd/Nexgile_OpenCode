@@ -280,6 +280,7 @@ actions:
     undo: null
     no_way_back: sent
     repeat: look
+    answered: { code: answered-since, shown_by: [read-conversation] }
     right: [freshdesk.conversations.create, freshdesk.conversations.view, freshdesk.tickets.view]
     record: "ticket/{ticket}"
     input:

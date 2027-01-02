@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ownProcess } from '@nexgile/agent-runtime/own-process'
 import { DIFFER_PROCESS } from '@nexgile/data-across/differ'
 import type { ClosedProcess } from '@nexgile/data-across/match'
-import { CLIENTS, type ClientsWorld, clientsWorld, PLANTED } from './clients-world.ts'
+import { CLIENTS, type ClientsWorld, clientsWorld, MAP, PLANTED } from './clients-world.ts'
 
 let w: ClientsWorld
 beforeAll(async () => { w = await clientsWorld() }, 120_000)
@@ -64,6 +64,36 @@ describe('when it is counted again', () => {
     expect(await w.count()).toBe('counted')
     expect((await fieldsOf()).name).toMatchObject({ differ: PLANTED.name })
   }, 60_000)
+  test('another text of one of its objects is approved: it is counted after the next look, and not in its night', async () => {
+    const isDue = async () => (await w.row())!.fields_next_at.getTime() <= w.a.x.w.clock.now
+    await w.look()
+    expect(await isDue()).toBe(false)
+    await w.a.change('object/erp-client', { description: 'Who buys on account.' })
+    await w.look()
+    expect(await isDue()).toBe(true)
+    expect(await w.count()).toBe('counted')
+    expect([await isDue(), (await fieldsOf()).name.differ]).toEqual([false, PLANTED.name])
+    // another entry of the same source is none of it
+    await w.a.write('object/other', { title: 'Something else', table: 'sales.clients', key: ['no'], questions: MAP['object/crm-client']!.questions, fields: { no: (MAP['object/crm-client']!.fields as Record<string, unknown>).no } })
+    await w.a.approve('object/other')
+    await w.look()
+    expect(await isDue()).toBe(false)
+  })
+  test('somebody says by which clock the ERP writes its times: that is counted again too', async () => {
+    const due = async () => (await w.row())!.fields_next_at.getTime() <= w.a.x.w.clock.now
+    const say = (clock: string | null) => w.a.sql`update data_connections set settings = case when ${clock}::text is null then settings - 'time_zone' else settings || jsonb_build_object('time_zone', ${clock}::text) end where org_id = ${w.a.x.A} and id = ${w.a.erp.id}`
+    const [{ was }] = await w.a.sql`select settings->>'time_zone' as was from data_connections where org_id = ${w.a.x.A} and id = ${w.a.erp.id}` as unknown as [{ was: string | null }]
+    await w.look()
+    expect(await due()).toBe(false)
+    await say('America/New_York')
+    await w.look()
+    expect(await due()).toBe(true)
+    expect(await w.count()).toBe('counted')
+    await say(was)
+    await w.look()
+    expect(await w.count()).toBe('counted')
+    expect(await due()).toBe(false)
+  })
 })
 
 describe('something happens while it is counted', () => {

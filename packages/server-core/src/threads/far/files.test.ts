@@ -64,8 +64,9 @@ describe('the files of a thread elsewhere', () => {
   })
 
   it('go nowhere else: not into another chat, not over the chat, not out of their folder', async () => {
+    const chatFile = basename(getSessionFilePath('/', CHAT))
     const heads: FarFile[] = [
-      { place: 'chat', chat: '261231-other-chat', path: 'x' }, { place: 'chat', chat: CHAT, path: basename(getSessionFilePath('/', CHAT)) },
+      { place: 'chat', chat: '261231-other-chat', path: 'x' }, ...['', './', 'x/../'].map((before): FarFile => ({ place: 'chat', chat: CHAT, path: `${before}${chatFile}` })), { place: 'chat', chat: CHAT, path: chatFile.toUpperCase() }, { place: 'chat', chat: CHAT, path: `${chatFile}.tmp` },
       { place: 'browser', chat: '261231-other-chat', path: 'x' }, { place: 'artifact', artifact: '../../x', path: 'artifact.json' },
     ]
     const pack = await writePack(join(dir, 'a.pack'), heads.map(head => ({ head, text: 'x' })))

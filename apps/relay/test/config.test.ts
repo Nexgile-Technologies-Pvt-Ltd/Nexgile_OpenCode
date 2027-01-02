@@ -2,14 +2,15 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { ConfigProblem, parseConfig, readConfig, secretOf } from '../src/config.ts'
 
 const CONFLUENCE = { ref: 'wiki', name: 'Wiki of the plant', kind: 'confluence', address: 'https://wiki.example.test/wiki', space: 'SHOP', token: { env: 'WIKI_TOKEN' } }
 const FILES = { ref: 'share', name: 'Plans', kind: 'files', path: '/mnt/plans', permissions: 'windows', shareReaders: 'everyone', directory: 'ad' }
 const DIRECTORY = { address: 'ldaps://dc.example.test', base: 'DC=example,DC=test', account: 'EXAMPLE\\svc-relay', password: 'Made-up-Pass-1' }
 const FILE = { server: 'https://app.example.test', hosts: ['wiki.example.test', 'dc.example.test'], sources: [CONFLUENCE, FILES], directories: { ad: DIRECTORY } }
-const parsed = (over: object = {}) => parseConfig(JSON.stringify({ ...FILE, ...over }), '/etc/nexgile-relay')
+const FOLDER = '/etc/nexgile-relay'
+const parsed = (over: object = {}) => parseConfig(JSON.stringify({ ...FILE, ...over }), FOLDER)
 const wrong = (over: object): string => {
   try {
     parsed(over)
@@ -22,8 +23,8 @@ const wrong = (over: object): string => {
 
 describe('the file', () => {
   test('is taken as it is, with paths beside it', () => {
-    expect(parsed()).toMatchObject({ server: 'https://app.example.test', links: false, state: '/etc/nexgile-relay/state', sources: [{ ref: 'wiki' }, { ref: 'share', leaveOut: [] }] })
-    expect(parsed({ state: '/var/lib/relay', certificates: 'ca.pem' })).toMatchObject({ state: '/var/lib/relay', certificates: '/etc/nexgile-relay/ca.pem' })
+    expect(parsed()).toMatchObject({ server: 'https://app.example.test', links: false, state: resolve(FOLDER, 'state'), sources: [{ ref: 'wiki' }, { ref: 'share', leaveOut: [] }] })
+    expect(parsed({ state: '/var/lib/relay', certificates: 'ca.pem' })).toMatchObject({ state: '/var/lib/relay', certificates: resolve(FOLDER, 'ca.pem') })
     expect(parsed({ sources: [], directories: undefined, hosts: [] })).toMatchObject({ sources: [], directories: {} })
     // Windows' editor puts a mark in front
     expect(parseConfig(`\uFEFF${JSON.stringify(FILE)}`, '/x').sources).toHaveLength(2)
@@ -88,7 +89,7 @@ describe('RPO-9: the Git servers of the file', () => {
   test('are taken as they are; pushing is off where it is not turned on', () => {
     const read = parsed({ sources: undefined, git: [GITLAB, PLAIN], webhooks: { listen: ':8443', certificate: 'hook.pem', key: '/keys/hook.key' } })
     expect(read).toMatchObject({ sources: [], git: [{ ref: 'gitlab', repositories: [{ path: 'plant/control', push: true }, { path: 'shop/*', push: false }] }, { ref: 'gitea', account: 'relay' }] })
-    expect(read.webhooks).toEqual({ host: null, port: 8443, tls: { certificate: '/etc/nexgile-relay/hook.pem', key: '/keys/hook.key' } })
+    expect(read.webhooks).toEqual({ host: null, port: 8443, tls: { certificate: resolve(FOLDER, 'hook.pem'), key: '/keys/hook.key' } })
     expect(parsed({ git: [PLAIN] })).toMatchObject({ webhooks: null })
     expect(parsed({ webhooks: { listen: '[::1]:8480' } }).webhooks).toEqual({ host: '::1', port: 8480, tls: null })
   })

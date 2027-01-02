@@ -4,6 +4,7 @@ import { fillsFromAbove } from '@nexgile/ui/from-above'
 import { type AreaOfMe, isHere } from '../pages/index.ts'
 import { AfterRestore } from '../shell/AfterRestore.tsx'
 import { AreaChoice } from '../shell/AreaChoice.tsx'
+import { Elsewhere } from '../shell/Elsewhere.tsx'
 import { LanguageChoice } from '../shell/Frame.tsx'
 import { Help } from '../shell/Help.tsx'
 import { Notices } from '../shell/Notices.tsx'
@@ -19,7 +20,7 @@ import { Sign } from './Sign.tsx'
 import { type Look, WORK_PAGES } from './work-pages.ts'
 
 export interface WorkFrameProps {
-  me: { id: string; name: string }
+  me: { id: string; name: string; /** All of them. */ areas: readonly unknown[] }
   /** Those with pages for employees. */
   areas: readonly AreaOfMe[]
   area: AreaOfMe | null
@@ -76,7 +77,8 @@ export function WorkFrame({ me, areas, area, page, look, children }: WorkFramePr
           </nav>
         )}
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2 md:flex-nowrap">
-          {area && areas.length > 1 && <AreaChoice areas={areas} area={area} pathOf={({ id }) => workPath(id, ...(page ? [page] : []))} isNarrow />}
+          {area && areas.length > 1 && <AreaChoice areas={areas} area={area} pathOf={(other) => workPath(other.id, ...(WORK_PAGES.some((one) => one.path === page && isHere(one, other)) ? [page] : []))} isNarrow />}
+          {area && <Elsewhere key={area.id} area={area.id} areas={me.areas} />}
           <span className="hidden min-w-0 truncate text-label text-secondary lg:inline">{visible(me.name)}</span>
           {area && <Help key={area.id} area={area} me={me.id} isAtWork />}
           <LanguageChoice />

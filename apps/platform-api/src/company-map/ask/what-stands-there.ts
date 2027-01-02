@@ -31,6 +31,8 @@ const ASKING = new Set((
 export interface StandsThere {
   /** What the amounts are in that are added up as they stand, for a model. */
   currencies: string[]
+  /** The same of quantities: in what they are counted. */
+  units: string[]
   /** Kinds that the question names and the query does not. `says` is for whoever reads the answer. */
   named: Array<{ says: string; tell: string }>
   /** Kinds of which none is a word of the question: it may mean one of them in another language. */
@@ -96,7 +98,7 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
     const open = left.filter((word) => word.length > 3 && !ASKING.has(word))
     return { guessed: codesChosen(asking, query, checked.question, askable), counted: kindsCounted(asking, query, checked.question, askable), behind: open.length === 0 ? [] : kindsBehind(open, query, checked.question, askable), unsaid, own: numbers.length > 0 ? null : numberOfRows(query, askable), led: ledElsewhere(query, checked.question, askable), judged, flags, inPlace: inPlaceOfNames(asking, checked.question, askable), day: otherDayIn(left, query, checked.question, askable), twoDays: twoDaysIn(query, checked.question, askable), amounts: asItStandsIn(query, checked.question, askable).filter(({ note }) => notes.includes(note)), left, apart, kinds: left.length + apart.length === 0 ? [] : kindsIn(query, checked.question, askable) }
   }, { name: 'map_ask.what_stands_there' })
-  const all: StandsThere = { currencies: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
+  const all: StandsThere = { currencies: [], units: [], named: [], open: [], codes: [], guessed: found?.guessed.map(({ title, of, values }) => codeChosen(title, of, values)) ?? [], unsaid: found?.unsaid ?? null, own: found?.own ?? null, led: found?.led ?? null, judged: found?.judged ?? null, flags: found?.flags ?? [], day: found?.day ? tellDay(found.day) : found?.twoDays ? tellTwoDays(found.twoDays) : null, inPlace: found?.inPlace ? { tell: tellInPlace(found.inPlace), says: closedInPlace(found.inPlace.closed, found.inPlace.by) } : null }
   if (found === null) return all
 
   const valuesOf = async ({ table, column }: { table: string; column: string }): Promise<readonly string[] | null> => {
@@ -112,11 +114,11 @@ export async function whatStandsThere(env: DataEnv, { orgId, userId, mapAt }: As
   const near = [...found.kinds, ...found.counted.kinds.filter((one) => !found.kinds.some(({ table, column }) => table === one.table && column === one.column))]
   const toAsk = [...near.filter(({ known }) => known === null), ...found.behind].slice(0, MOST_COLUMNS)
   const [ofAmounts, ofKinds] = await Promise.all([
-    Promise.all(found.amounts.map(async (one) => ({ ...one, values: one.currency && await valuesOf(one.currency) }))),
+    Promise.all(found.amounts.map(async (one) => ({ ...one, values: one.saidIn && await valuesOf(one.saidIn) }))),
     Promise.all([...near.filter(({ known }) => known !== null), ...toAsk].map(async (kind) => ({ kind, values: kind.known ?? (await valuesOf(kind))?.map((value) => ({ value, word: value })) ?? [] }))),
   ])
-  for (const { currency, values } of ofAmounts) {
-    if (values !== null) all.currencies.push(`${currency!.column} of ${currency!.table} has ${values.slice(0, MOST_TOLD).map(text).join(', ')}.`)
+  for (const { says, saidIn, values } of ofAmounts) {
+    if (values !== null) all[says === 'unit' ? 'units' : 'currencies'].push(`${saidIn!.column} of ${saidIn!.table} has ${values.slice(0, MOST_TOLD).map(text).join(', ')}.`)
   }
   for (const { kind, values } of ofKinds) {
     const said = valueSaid(asking, [...found.left, ...found.apart, ...(isCounted(kind) ? found.counted.words : [])], values)

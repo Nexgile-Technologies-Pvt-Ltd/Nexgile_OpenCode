@@ -16,6 +16,7 @@ import { useTimes } from '../../runs/pages/useTimes.ts'
 import { Waits } from '../../runs/pages/Waits.tsx'
 import { NoSuchPage } from '../../shell/NoSuchPage.tsx'
 import { OpenPage } from '../../shell/OpenPage.tsx'
+import { InOtherAreas } from '../../shell/OtherAreas.tsx'
 import { workPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
 import { nothingOn } from '../../ui/empty-page.ts'
@@ -69,6 +70,7 @@ function AllCases({ area }: { area: AreaOfMe }) {
       <div className="max-w-4xl space-y-8">
         <div>
           {beginsAtWork(area) && <Others area={area.id} unknown={0} />}
+          <InOtherAreas area={area.id} />
           <ForYou area={area} />
         </div>
         <section aria-labelledby={id}>

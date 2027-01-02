@@ -114,8 +114,14 @@ const shorter = (words: string | undefined, most: number): string => { const sho
 function columnLine(name: string, shown: string, field: ObjectField, isCurrency: boolean): string {
   const kind = KINDS[`${field.type}${'format' in field && field.format ? ` ${field.format}` : ''}`] ?? field.type
   const values = 'enum' in field && field.enum ? field.enum.slice(0, 20).map((one) => JSON.stringify(one)).join(', ') : ''
-  const words = [shown === name ? (field.title !== undefined && field.title !== name ? quoted(shorter(field.title, 80)) : '') : `${name} in the source`, shorter(field.description, 200), values && `one of ${values}`, isCurrency ? 'the currency of the amounts of this row, and there are several' : '']
+  const words = [shown === name ? (field.title !== undefined && field.title !== name ? quoted(shorter(field.title, 80)) : '') : `${name} in the source`, shorter(field.description, 200), values && `one of ${values}`, isCurrency ? 'the currency of the amounts of this row, and there are several' : '', countedIn(field)]
   return `  ${shown}: ${[kind, ...words.filter(Boolean)].join('. ')}`
+}
+
+/** In what it is counted. Without it a model writes a sum over kilograms and pieces. */
+function countedIn(field: ObjectField): string {
+  const { unit, unit_field: holder } = field as { unit?: string; unit_field?: string }
+  return unit !== undefined ? `counted in ${unit}` : holder !== undefined ? `counted in the unit that ${holder} names in each row: add up only the rows of one unit` : ''
 }
 
 interface Shown { id: string; text: string }

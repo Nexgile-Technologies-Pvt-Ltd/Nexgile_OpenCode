@@ -101,6 +101,19 @@ describe('threadOwnCleanup: files in its own worktree', () => {
     expect(threadOwnCleanup('rm README.md', grant(), ctx())).toBe(false);
   }, 20_000);
 
+  it.skipIf(process.platform === 'win32')('asks when what git wrote is lost on the way, and only that git ended well is known', () => {
+    writeFileSync(join(outside, 'git'), `#!/bin/sh\n'${Bun.which('git')}' "$@" > /dev/null\n`, { mode: 0o755 });
+    writeFileSync(join(worktree, 'README.md'), '# app\nmore\n');
+    const path = process.env.PATH;
+    try {
+      process.env.PATH = `${outside}:${path}`;
+      const own = (command: string) => [command, threadOwnCleanup(command, grant(), ctx())];
+      expect(['rm -rf src', 'rm README.md', 'rm src/main.go', 'rm -rf bin'].map(own)).toEqual([['rm -rf src', false], ['rm README.md', false], ['rm src/main.go', false], ['rm -rf bin', true]]);
+    } finally {
+      process.env.PATH = path;
+    }
+  }, 20_000);
+
   it('asks when the line does not name its files, or runs as another user', () => {
     for (const command of ['rm -rf bin/*', 'rm -rf $OUT', 'rm -rf `pwd`/bin', 'git clean -fdx', 'echo bin | xargs rm -rf', 'sudo rm -rf bin', 'rm -rf ~/bin']) {
       expect({ command, own: threadOwnCleanup(command, grant(), ctx()) }).toEqual({ command, own: false });

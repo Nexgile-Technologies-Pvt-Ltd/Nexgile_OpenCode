@@ -5,6 +5,7 @@ import { attemptAt, CLOCKS_MS, inAnswer, isNotThere, isText } from '../common.ts
 import type { AppFunction, AskedAnswer, AskHow, FunctionParts } from '../index.ts'
 import { withMentions } from '../mentions.ts'
 import { readAsana, writeAsana } from '../texts/asana.ts'
+import { LETTERS_ONLY } from '../texts/there.ts'
 import { wayOf } from '../texts/way.ts'
 
 export type Asks = Pick<FunctionParts, 'ask' | 'settings'>
@@ -82,6 +83,7 @@ export const BLOCK_END = /(?:<\/(?:h[12]|ul|ol|table|blockquote|pre|object)>|<hr
 export const asSent = (html: string): string => html.replaceAll(/<a\b[^<>]*\bdata-asana-gid="(\d+)"[^<>]*>[^<]*<\/a>/g, (all: string, gid: string) => (all.includes('data-asana-dynamic="false"') ? all : `<a data-asana-gid="${gid}"/>`))
 export const insideOf = (html: string): string => html.replace(/^\s*<body[^>]*>/, '').replace(/<\/body>\s*$/, '')
 export const wayWith = (isTask: boolean) => wayOf<string>({
+  has: LETTERS_ONLY,
   parsed: (value) => readAsana(value as string | null),
   write: (blocks, parts) => writeAsana(blocks, { isTask, ...(parts && { parts }) }),
   joined(before, added) {

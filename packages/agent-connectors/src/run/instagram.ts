@@ -10,6 +10,7 @@ import { SEEN_BY } from '@nexgile/agent-spec/shown-before'
 import { BadInput, NotDone, NotReady, NotYet } from '../calls/fill.ts'
 import { isObject, type Json, type JsonObject } from '../json.ts'
 import { each, got, type Query, sent } from './asking.ts'
+import { type Answered, answersOf } from './answered.ts'
 import { CLOCKS_MS, inAnswer, isText, squeezed, stillComing } from './common.ts'
 import { wholeOf } from './files.ts'
 import type { AppFile, AppFunctions, AskedAnswer, FunctionParts } from './index.ts'
@@ -366,6 +367,13 @@ async function talkWith(parts: OfAccount, value: Json | undefined): Promise<Hear
   if (!/^\d{5,25}$/.test(person)) throw new BadInput('A person is named by the number that "Read messages" gives, and not by their name.')
   return (await talksOf(parts, 1, { user_id: person })).all[0] ?? null
 }
+/** What the account has written to this person, by hand in the app of Instagram or with another program. */
+const answeredSince: Answered = async (parts) => {
+  const talk = await talkWith(parts, parts.input.person)
+  return answersOf(String(parts.input.person), (talk?.all ?? []).filter(({ isOurs }) => isOurs).map(({ id, text, at }) => ({ message: id, by: null, text, at: Date.parse(at) })), parts)
+}
+export const ANSWERED: Readonly<Record<string, Answered>> = { 'answered-since': answeredSince }
+
 async function messageToCome({ input, ask, file, now, known }: Pick<ShowParts, 'input' | 'ask' | 'file' | 'now' | 'known'>): Promise<ShownBefore> {
   const { text, picture } = input
   if (isText(text) === isText(picture)) throw new BadInput('Give a text or a picture. Instagram sends them as two messages.')

@@ -1048,17 +1048,17 @@ export function ActivityList({ snapshot, lookup, now, placeOf = () => null, toge
                 </span>
                 <div className="flex min-w-0 flex-col gap-0.5 py-3 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                   <div className="flex min-w-0 flex-col items-start gap-0.5">
-                    <span className="min-w-0 wrap-anywhere" title={wholeSentence === sentence ? undefined : wholeSentence}>
+                    <span id={`said-${entry.id}`} className="min-w-0 wrap-anywhere" title={wholeSentence === sentence ? undefined : wholeSentence}>
                       {sentence}
                       {count > 1 && <span className="text-muted-foreground tabular-nums">{' · '}{t('specs.project.activity.times', { count })}</span>}
                     </span>
                     {changes && <span className="min-w-0 text-muted-foreground wrap-anywhere" data-activity-changes="">{changes}</span>}
                     {others > 0 ? (
                       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5" data-activity-others={others}>
-                        <ActivityPlaceLine place={placeOf(entry)} />
+                        <ActivityPlaceLine place={placeOf(entry)} saidBy={`said-${entry.id}`} />
                         <span className="text-muted-foreground">{t('specs.project.activity.morePlaces', { count: others })}</span>
                       </span>
-                    ) : <ActivityPlaceLine place={placeOf(entry)} />}
+                    ) : <ActivityPlaceLine place={placeOf(entry)} saidBy={`said-${entry.id}`} />}
                   </div>
                   <time dateTime={entry.at} className="text-muted-foreground tabular-nums sm:shrink-0">
                     {relativeTime(entry.at, now, i18n.language || 'en') ?? ''}

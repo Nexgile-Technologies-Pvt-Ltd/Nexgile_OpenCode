@@ -71,6 +71,12 @@ describe('the list', () => {
     expect(rowNames(html.replaceAll('<li ', '<li role="listitem" '), 'listitem')).toHaveLength(3)
   })
 
+  test('a name that several rows have says what stands behind it, and every other name nothing more', () => {
+    const html = list([row(1, { name: 'Requirements', second: 'Basket' }), row(2, { name: 'Requirements', second: 'Checkout' }), row(3, { second: 'Refunds' }), row(4, { name: 'Requirements' })])
+    const names = [...html.matchAll(/<a href="\/r\/(\d)"([^>]*)>/g)].map(([, n, rest]) => [n, /aria-description="([^"]*)"/.exec(rest!)?.[1] ?? null])
+    expect(names).toEqual([['1', 'Basket'], ['2', 'Checkout'], ['3', null], ['4', null]])
+  })
+
   test('has boxes only where something can be chosen; one that is chosen makes all of them show', () => {
     expect(list([row(1), row(2)])).not.toContain('data-row-choose')
     const none = list([row(1), row(2)], [])

@@ -1,8 +1,7 @@
 import { setMediumWeight } from '@nexgile/ui/medium-weight'
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
-import type { HalfDate } from '@nexgile/ui/half-dates'
-import { type Language, loadTexts, textsOf } from './i18n/index.ts'
+import { loadTexts, withLateTexts } from './i18n/index.ts'
 import { ConsoleProvider, createConsole, languageNow } from './state/console.tsx'
 import './style.css'
 
@@ -20,21 +19,18 @@ setMediumWeight()
 function start(): void {
   const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''
   const console = createConsole({ base: document.baseURI, build })
-  // A Runtime of another version has other files: the next page of it brings them, and says so
-  import('./ui/habits.ts').then(({ lookAfterHabits }) => {
-    // the language of this page. Another tab may have chosen another one since, whose texts are not here
-    const t = (key: 'shell.pasteCut' | 'shell.pasteLeft' | 'shell.pasteLeft.blank' | `shell.halfDate.${HalfDate}`, values?: Record<string, string | number>): string => textsOf(document.documentElement.lang as Language).t(key, values)
-    lookAfterHabits(console.address, (count, max) => t('shell.pasteCut', { count, max }), (left) => t('shell.pasteLeft', { what: left.map((one) => one ?? t('shell.pasteLeft.blank')).join(', ') }), (what) => t(`shell.halfDate.${what}`))
-  }, () => {})
   // A button that does nothing because of a mistake of ours: the page stands, and nobody would hear of it
   import('./shell/broken.ts').then(({ hearMistakes }) => hearMistakes(console), () => {})
   loadTexts(languageNow(console)).then(
-    () =>
+    () => {
       createRoot(document.getElementById('root')!).render(
         <ConsoleProvider console={console}>
           <ConsoleApp />
         </ConsoleProvider>,
-      ),
+      )
+      // A Runtime of another version has other files: the next page of it brings them, and says so
+      withLateTexts(import('./ui/habits-in-words.ts'), 'habits').then(({ lookAfterAll }) => lookAfterAll(console.address), () => {})
+    },
     // The Runtime went away, or got another version, since the first file. There is no text yet that could say it: the browser does
     () => setTimeout(() => console.leaving.whenHere(() => location.reload()), 2000),
   )

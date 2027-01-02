@@ -29,6 +29,7 @@ const FIXES: Record<ExprCode, string> = {
   wrong_arguments: 'correct what stands between the brackets of the function',
   wrong_currency: 'use amounts of one currency, because nothing is converted',
   wrong_tax: 'use amounts that all have the tax in them, or amounts that are all without it',
+  wrong_unit: 'use numbers that are counted in the same unit, because nothing is converted',
   never_equal: 'compare with one of the possible values',
   not_allowed: 'use another column, or change what its table allows',
   bad_pattern: 'correct the pattern',

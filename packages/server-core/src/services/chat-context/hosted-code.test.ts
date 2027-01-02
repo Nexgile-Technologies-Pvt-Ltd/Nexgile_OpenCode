@@ -12,7 +12,7 @@ import { configureCodebaseIndexes, DEFAULT_WALK_LIMITS, disposeAllCodebaseIndexe
 import { onMainframe } from '../../../../shared/src/codebase-index/__tests__/on-mainframe.ts'
 import { RepoCodeIndexes } from '../code-index'
 import { codebaseStatus, resolveCodebaseContext, suggestCodebaseArguments } from './codebase'
-import { mergeResults, provideHostedCode } from './hosted-code'
+import { hitsHere, mergeResults, provideHostedCode } from './hosted-code'
 import type { ContextIgnore } from './ignore'
 
 const CLAIMS = 'systems/claims/server/src/main/java/com/example/claims'
@@ -255,6 +255,22 @@ async function until(done: () => Promise<boolean>): Promise<void> {
     await new Promise(r => setTimeout(r, 20))
   }
 }
+
+describe('a hit of the repository', () => {
+  it('counts for the folder when the file says the same there, also when only the ends of its lines differ, as on Windows', async () => {
+    const [own, hosted] = [join(base, 'own'), join(base, 'hosted')]
+    const files = { 'same.ts': ['a\nb\n', 'a\nb\n'], 'windows.ts': ['a\nb\n', 'a\r\nb\r\n'], 'changed.ts': ['a\nc\n', 'a\nb\n'], 'longer.ts': ['a\nb\nc\n', 'a\r\nb\r\n'], 'return.ts': ['a\rb', 'ab'], 'gone.ts': [null, 'a\n'] } as const
+    for (const folder of [own, hosted]) mkdirSync(folder)
+    for (const [name, [here, there]] of Object.entries(files)) {
+      if (here !== null) writeFileSync(join(own, name), here)
+      writeFileSync(join(hosted, name), there)
+    }
+    const hit = (path: string) => ({ path, startLine: 1, endLine: 2, score: 1, symbols: [], text: 'a' })
+    const found = await hitsHere({ hits: Object.keys(files).map(hit), otherFiles: [], terms: [] }, hosted, own)
+    expect(found.hits.map(h => h.path)).toEqual(['same.ts', 'windows.ts'])
+    expect(found.otherFiles).toEqual(['changed.ts', 'longer.ts', 'return.ts'])
+  })
+})
 
 describe('two results as one', () => {
   const hit = (path: string, startLine: number, score: number, text = 'x') => ({ path, startLine, endLine: startLine + 1, score, symbols: [], text })

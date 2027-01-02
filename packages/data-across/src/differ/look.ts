@@ -18,7 +18,7 @@ export interface PartToLook {
   /** Where the map says which of several rows of one record counts, and where the row stands that got a new number. */
   which?: { moved: { name: string; at: number } | null; firstBy: { name: string; at: number } | null; then: ReadonlyArray<{ at: number; isNumber: boolean }> }
   /** For each of `fields` of the whole. Null: this part does not have it. */
-  fields: ReadonlyArray<{ at: number; held: Held; /** Where the currency of this row stands. */ currencyAt: number | null } | null>
+  fields: ReadonlyArray<{ at: number; held: Held; /** Where the currency or the unit of this row stands. */ currencyAt: number | null } | null>
   /** When somebody changed the row last. */
   changed: { at: number; zone: string | null; isDay: boolean } | null
   /** By which a person knows the record again, such as its name. Only of the first part. */

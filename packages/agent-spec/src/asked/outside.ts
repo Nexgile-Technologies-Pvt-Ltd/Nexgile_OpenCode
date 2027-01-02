@@ -3,7 +3,7 @@
  * the same in both of them.
  */
 import type { Expr, Spot } from '../expr/tree.ts'
-import { looksLikeRate, type TaxOf } from '../meanings/index.ts'
+import { looksLikeRate, type TaxOf, type UnitOf, type UnitSide } from '../meanings/index.ts'
 import type { AskableTable } from './askable.ts'
 import type { DayPart, HowMade } from './check.ts'
 export { FUNCTIONS, MEASURES } from './functions.ts'
@@ -25,6 +25,8 @@ export interface Outside {
   digits: number | null
   /** Whether the tax is in it. Null: it is no amount of money. */
   tax: TaxOf | null
+  /** In what it is counted, as the map says. Null: nobody has said it, or it is money or how many there are. */
+  measure: UnitOf | null
 }
 /** In place of a column: the day by which each number counts for itself. Only in a question about numbers over several sources. */
 export const OWN_DAY = '*.day'
@@ -36,8 +38,9 @@ export const partsOfAnd = (expr: AskedExpr): AskedExpr[] => (expr.kind === 'logi
 
 /** `3`, `0.5` */
 export const plainNumber = ({ value, from, to }: Extract<AskedExpr, { value: string }>): Outside => ({
-  expr: { kind: 'literal', type: value.includes('.') ? 'decimal' : 'whole', value, from, to }, money: null, isWhole: !value.includes('.'), isDay: false, unit: null, title: null, number: null, digits: null, tax: null,
+  expr: { kind: 'literal', type: value.includes('.') ? 'decimal' : 'whole', value, from, to }, money: null, isWhole: !value.includes('.'), isDay: false, unit: null, title: null, number: null, digits: null, tax: null, measure: null,
 })
+export const inUnits = ({ measure, expr, money }: Outside): UnitSide => ({ unit: measure, expr, isMoney: money !== null })
 
 /** What is written there, wherever it stands in the text. The `from` of a query is its tables, and stays. */
 const shapeOf = (expr: AskedExpr): string => JSON.stringify(expr, (key, value: unknown) => ((key === 'from' || key === 'to') && typeof value === 'number' ? undefined : value))
@@ -49,7 +52,7 @@ function isOfItself({ op, left, right }: Extract<AskedExpr, { kind: 'math' }>): 
 }
 
 /** Two of them with a sign between, and what comes out: a currency, a unit, or a mistake. */
-export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outside, right: Outside, scope: Pick<Scope, 'tax'>): Outside {
+export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outside, right: Outside, scope: Pick<Scope, 'tax' | 'unit'>): Outside {
   const { op, from, to } = expr
   const [a, b] = [left.money, right.money]
   if (left.isDay || right.isDay) fail('wrong_type', 'With days nothing is worked out here.', expr)
@@ -60,8 +63,9 @@ export function workedOut(expr: Extract<AskedExpr, { kind: 'math' }>, left: Outs
   const tax = scope.tax(op, left.tax, right.tax, expr, looksLikeRate(left.tax === null ? left.expr : right.expr))
   const money = op === '/' ? (a && b ? null : a) : (a ?? b)
   // a sum of things with one unit keeps it. 100 * a / b has none that somebody would know
-  const unit = money?.currency ?? (op === '+' || op === '-' ? (left.unit === right.unit ? left.unit : isPlain(left) ? right.unit : isPlain(right) ? left.unit : null) : null)
-  return { expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null, tax }
+  const measure = scope.unit(op, inUnits(left), inUnits(right), expr, false)
+  const unit = money?.currency ?? (op === '+' || op === '-' ? (left.unit === right.unit ? left.unit : isPlain(left) ? right.unit : isPlain(right) ? left.unit : null) : null) ?? measure?.unit ?? null
+  return { expr: { kind: 'math', op, left: left.expr, right: right.expr, from, to }, money, isWhole: op !== '/' && left.isWhole && right.isWhole, isDay: false, unit, title: null, number: null, digits: null, tax, measure }
 }
 
 /** `round(x)` and `round(x, 2)`: so many digits. */

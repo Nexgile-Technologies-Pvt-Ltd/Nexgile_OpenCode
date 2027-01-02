@@ -87,6 +87,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   findPeople: 'an administrator gives a role to somebody who has none yet, by their address',
   rolesInAreas: 'the first page after the sign-in asks which areas there are',
   absencesOf: 'as rolesInAreas: the page of a person says where they are away',
+  waitingByArea: 'as rolesInAreas: whoever works in several areas hears in one of them that something waits in another',
   sayAwayEverywhere: 'whoever is on holiday is it in every area, and says it once',
   endAbsenceEverywhere: 'as sayAwayEverywhere',
   areasWithRolesOver: 'as areasWithStarts: where a role has to be taken whose last day is over',
@@ -4293,7 +4294,7 @@ describe('no query is made from a text', () => {
 
   test('every function takes the transaction of its area first', () => {
     // `own-connections.ts` and `letters.ts` ask for no row: they run before there is an area. `ear.ts` and `bell.ts` only listen, and `vector-indexes.ts`, `build-indexes.ts`, `count-tables.ts` and `letters.ts` belong to the migration. `delete-area.ts` has the login of the owner, and the command `areas` alone calls it. `knowledge-rows.ts`, `order.ts`, `titled.ts` and `vectors.ts` have parts of queries and no whole one, and `away.ts` has what `absences.ts` and `admin.ts` share, and `area-events.ts` is what `appendAreaEvent` and `appendAreaEventIn` share
-    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'viewer.ts', 'own-connections.ts', 'letters.ts', 'vector-indexes.ts', 'build-indexes.ts', 'count-tables.ts', 'delete-area.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'whole-room.ts', 'away.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'order.ts', 'titled.ts', 'vectors.ts', 'area-events.ts', 'program-grant.ts'].includes(name))) {
+    for (const file of files.filter((name) => !['index.ts', 'open.ts', 'viewer.ts', 'own-connections.ts', 'letters.ts', 'vector-indexes.ts', 'build-indexes.ts', 'count-tables.ts', 'delete-area.ts', 'ear.ts', 'bell.ts', 'internal.ts', 'inbox-for.ts', 'errors.ts', 'objects.ts', 'buckets.ts', 'whole-room.ts', 'away.ts', 'values.ts', 'saveable.ts', 'knowledge-rows.ts', 'order.ts', 'titled.ts', 'vectors.ts', 'area-events.ts', 'program-grant.ts'].includes(name))) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       const heads = [...text.matchAll(/^export (?:async )?function (\w+)(?:<[^(]*>)?\(\s*([^),]*)/gm)]
       expect([file, heads.length > 0]).toEqual([file, true])

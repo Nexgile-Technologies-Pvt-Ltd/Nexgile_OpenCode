@@ -107,7 +107,7 @@ test('the dearest conversations of the week: opened in their place, with columns
   await main(german).getByRole('button', { name: /^Datei für eine Tabelle/ }).click()
   await german.getByRole('button', { name: 'Datei speichern' }).click()
   const file = await saved
-  expect(file.suggestedFilename()).toMatch(/^conversations-\d{4}-\d\d-\d\d-\d{4}\.csv$/)
+  expect(file.suggestedFilename()).toMatch(/^conversations-[\w-]+-\d{4}-\d\d-\d\d-\d{4}\.csv$/)
   const text = await readFile(await file.path(), 'utf8')
   expect(text.charCodeAt(0)).toBe(0xfe_ff)
   const lines = text.slice(1).trimEnd().split('\r\n')

@@ -17,7 +17,7 @@ import { isHeldAsNumber, type RecordKind, seenFields } from './fields.ts'
 import type { AppFunction, FunctionParts } from './index.ts'
 import { MOST_OF_A_FILE } from './files.ts'
 import { fileNameIn, inlineFrom, plainFrom, readNotion, richFrom } from './texts/notion.ts'
-import { losesNothing, markdownOf, treeOf } from './texts/there.ts'
+import { LETTERS_ONLY, losesNothing, markdownOf, meantTree } from './texts/there.ts'
 import {
   areAs, type Asks, asTitle, checkChoices, checkedMore, dashed, databaseIn, databaseOf, DATABASES, Everybody, fieldIn, FIELDS, fileOf, filesIn, foundBy,
   get, hasChoice, idOf, idsIn, idsOf, inDatabase, isLike, isNothing, isTimeOf, itsId, kindFrom, lettersIn, lettersOf, linked, list, listed, madeBefore, markdownFor,
@@ -174,7 +174,7 @@ const changedText: AppFunction = async (parts) => {
   const id = pageIn(input)
   const [page, text] = [await pageAt(parts, id), await textAt(parts, id)]
   const now = lettersOf(readNotion(text.markdown).blocks)
-  const asked = lettersOf(treeOf(String(input.addText ?? input.text ?? '')))
+  const asked = lettersOf(meantTree(String(input.addText ?? input.text ?? ''), LETTERS_ONLY))
   return { found: versionOf(page, text) !== partOf(known, 'version') && (isText(input.addText) ? now.endsWith(asked) : now === asked) ? [{ page: id }] : [] }
 }
 
@@ -283,7 +283,7 @@ async function commentAt(parts: Asks, page: string, comment: string): Promise<Js
   return found
 }
 async function richOf(parts: Pick<FunctionParts, 'input' | 'ask'>): Promise<JsonObject[]> {
-  const blocks = treeOf(String(parts.input.text))
+  const blocks = meantTree(String(parts.input.text), LETTERS_ONLY)
   const rich = richFrom(blocks, await namedBy(new Everybody(parts), blocks))
   if (rich.length === 0) throw new BadInput('"text" has no word in it.')
   return rich

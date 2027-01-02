@@ -20,7 +20,7 @@ import { Said } from '../ui/Voice.tsx'
 import type { ConsolePageProps } from './index.ts'
 
 /** Loaded when somebody opens it: the inbox itself shows only the way there. */
-const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'files', 'inbox.files', 'inbox.no', 'inbox.problem', 'inbox.unknown', 'inbox.values', 'runs.asker', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values', 'unsure')).UnknownPages }
+const UNKNOWN = { path: 'inbox/unknown', load: async () => (await withLateTexts(import('../inbox/pages/UnknownPages.tsx'), 'content.kind', 'files', 'inbox.files', 'inbox.lost', 'inbox.no', 'inbox.problem', 'inbox.unknown', 'inbox.values', 'runs.asker', 'runs.fact', 'runs.head', 'runs.problem', 'runs.values', 'unsure')).UnknownPages }
 
 /** Which rules ask people most: for whoever looks after the agents. */
 const OFTEN = { path: 'inbox/asked-often', load: async () => (await withLateTexts(import('../inbox/pages/AskedOften.tsx'), 'content.kind', 'inbox.often', 'inbox.why')).AskedOften }

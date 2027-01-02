@@ -3,10 +3,17 @@
  * its signs, where a link may lead, and a long text in pieces.
  */
 import { type MarkedToken, type Token, walkTokens } from 'marked'
-import { markdownTokens } from '@nexgile/agent-spec/text-tree'
+import { elsewhere, markdownTokens, meantMarkdown } from '@nexgile/agent-spec/text-tree'
 import type { Message } from './channel.ts'
 
+export { elsewhere }
 export const tokensOf = (text: string): MarkedToken[] => markdownTokens(text) as MarkedToken[]
+
+/**
+ * An answer as its agent meant it, in Markdown by the rules: with formulas, footnotes, tags and lists that no chat program knows as words and signs that each
+ * one shows. What a person or the bot itself says stays as it is.
+ */
+export const meant = (message: Message, isNew = false): Message => ({ ...message, text: meantMarkdown(message.text, { littleAsLetters: true }, { joinsLines: true, isNew }) })
 
 // ── words ──────────────────────────────────────────────────────────────
 
@@ -15,6 +22,7 @@ export interface Run {
   bold?: true
   italic?: true
   struck?: true
+  underlined?: true
   code?: true
   /** A line of a block of code. */
   block?: true
@@ -35,12 +43,6 @@ export function addressIn(href: string): string | null {
   const url = URL.canParse(href) ? new URL(href) : null
   return url && ['https:', 'http:', 'mailto:'].includes(url.protocol) ? url.href : null
 }
-/** A link that shows another address than the one it opens says where it leads. */
-export function elsewhere(text: string, address: string): string | null {
-  const shown = /^\s*(?:https?:\/\/)?((?:[\p{L}\d-]+\.)+[\p{L}]{2,})(?:[/?#:].*)?\s*$/iu.exec(text)?.[1]?.toLowerCase()
-  const host = new URL(address).hostname
-  return shown !== undefined && host !== '' && shown !== host && `www.${shown}` !== host && shown !== `www.${host}` ? host : null
-}
 
 /** Each link and each picture of a text once, as it is written there. */
 export function markdownLinks(text: string): Array<{ raw: string; href: string; words: string }> {
@@ -52,7 +54,8 @@ export function markdownLinks(text: string): Array<{ raw: string; href: string; 
 }
 
 /** One list for each line. */
-export function linesOf(tokens: readonly Token[], sources: Message['sources'] = [], look: Look = {}): Run[][] {
+export function linesOf(tokens: readonly Token[], sources: Message['sources'] = [], outer: Look = {}): Run[][] {
+  let look = outer
   const lines: Run[][] = [[]]
   const add = (run: Run): void => {
     if (run.text !== '') lines.at(-1)!.push(run)
@@ -74,7 +77,7 @@ export function linesOf(tokens: readonly Token[], sources: Message['sources'] = 
     lines.at(-1)!.push(...first!)
     lines.push(...rest)
   }
-  for (const token of tokens as readonly MarkedToken[]) {
+  for (const [at, token] of (tokens as readonly MarkedToken[]).entries()) {
     switch (token.type) {
       case 'strong': within(token.tokens, { bold: true }); break
       case 'em': within(token.tokens, { italic: true }); break
@@ -99,11 +102,20 @@ export function linesOf(tokens: readonly Token[], sources: Message['sources'] = 
       }
       case 'html':
         if (/^<br\s*\/?>$/i.test(token.text.trim())) lines.push([])
+        else if (token.raw === '<u>' && tokens.slice(at + 1).some(({ raw }) => raw === '</u>')) look = { ...look, underlined: true }
+        else if (token.raw === '</u>' && look.underlined && !outer.underlined) {
+          const { underlined: _, ...rest } = look
+          look = rest
+        }
         else say(token.text)
         break
       default:
         if ('tokens' in token && token.tokens) within(token.tokens, {})
-        else say(readable('text' in token ? String(token.text) : token.raw).replace(/\s*\n\s*/g, ' '))
+        else for (const [index, line] of readable('text' in token ? String(token.text) : token.raw).split(/\s*\n\s*/).entries()) {
+          // a new line is a new line: `meant` has joined those that only a program broke
+          if (index > 0) lines.push([])
+          say(line)
+        }
     }
   }
   return lines
@@ -128,11 +140,11 @@ export function flatOf(text: string, sources: Message['sources'] = []): Run[][] 
       case 'code': return [token.text.split('\n').map((line) => [{ text: line, code: true, block: true }])]
       case 'blockquote': return [said(token.tokens as MarkedToken[], between)]
       case 'list': return [token.items.flatMap(({ tokens, task, checked }, i) => after(`${token.ordered ? `${Number(token.start || 1) + i}.` : '•'} ${task ? (checked ? '☑ ' : '☐ ') : ''}`, said(tokens as MarkedToken[], [])))]
-      case 'table': return [[token.header, ...token.rows].map((row) => row.flatMap(({ tokens }, i) => [...(i > 0 ? [{ text: ' | ' }] : []), ...linesOf(tokens, sources).flatMap((line, n) => [...(n > 0 ? [{ text: ' ' }] : []), ...line])]))]
+      case 'table': return [[token.header, ...token.rows].map((row) => row.flatMap(({ tokens }, i) => [...(i > 0 ? [{ text: ' | ' }] : []), ...linesOf(tokens, sources).filter((line) => line.length > 0).flatMap((line, n) => [...(n > 0 ? [{ text: line[0]!.text.startsWith('•') ? ' ' : ' · ' }] : []), ...line])]))]
       case 'html': return [plain(readable(token.text.trim()))]
       default: return [linesOf('tokens' in token && token.tokens ? token.tokens : [token], sources, token.type === 'heading' ? { bold: true } : {})]
     }
-  }).flatMap((lines, i) => (i > 0 ? [...between, ...lines] : lines))
+  }).filter((lines) => lines.some((line) => line.length > 0)).flatMap((lines, i) => (i > 0 ? [...between, ...lines] : lines))
   return said(tokensOf(text), [[]])
 }
 

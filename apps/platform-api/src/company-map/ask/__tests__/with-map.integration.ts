@@ -499,6 +499,16 @@ describe('a question over two systems', () => {
     model.reset(first([ONE_YEAR], [ONE_YEAR]))
     expect((await ask('How much do we make in a year on average?')).answer!.card).toMatchObject({ value: ALL })
 
+    // what an invoice is worth: each customer counts the same, however many invoices it has
+    const OF_CUSTOMERS = withMap({ query: 'SELECT avg(worth) AS average FROM (SELECT customer_no, avg(amount) AS worth FROM invoice GROUP BY customer_no)', no_check: 'No other table has it.', period: null })
+    model.reset(first([OF_CUSTOMERS], [withMap({ query: 'SELECT avg(amount) AS average FROM invoice', no_check: 'No other table has it.', period: null })]))
+    const mean = INVOICES.reduce((sum, { cents }) => sum + cents, 0) / INVOICES.length / 100
+    expect((await ask('What is an invoice worth on average?')).answer!.card).toMatchObject({ value: String(Number(mean.toFixed(2))) })
+    expect(told()).toContain('Each line counts the same in the average of query')
+    model.reset(first([OF_CUSTOMERS], [OF_CUSTOMERS]))
+    const card = (await ask('What is an invoice worth, as the average of the customers?')).answer!.card!
+    expect([model.asked.length, card.says?.filter((one) => one.startsWith('Each line counts the same')).length]).toEqual([2, 1])
+
     // the largest invoice
     const most = withMap({ query: 'SELECT turnover FROM invoice ORDER BY turnover DESC LIMIT 1', period: null })
     model.reset(first([most], [withMap({ query: 'SELECT max(amount) AS most FROM invoice', no_check: 'One way.', period: null })]))

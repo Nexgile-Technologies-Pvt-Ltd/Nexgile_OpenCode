@@ -3,7 +3,7 @@
  * not exist for the model, and `check.ts` says no to it.
  */
 import type { Expr } from '../expr/tree.ts'
-import { type AcrossNumber, type TaxSaid, checkAcross, checkNumber, checkRows, isNever, isObjectPlace, type Columns, type MapForNumbers, placeId, Reach, type Step } from '../meanings/index.ts'
+import { type AcrossNumber, type TaxSaid, type UnitOf, checkAcross, checkNumber, checkRows, isNever, isObjectPlace, type Columns, type MapForNumbers, placeId, Reach, type Step } from '../meanings/index.ts'
 import { whyNotInUse } from '../schema/entry.ts'
 import type { PackageExample } from '../schema/examples.ts'
 import { isObjectLink, type Link } from '../schema/links.ts'
@@ -56,6 +56,8 @@ export interface AskableNumber {
   currency: string | null
   /** Whether the tax is in it. Null: nobody has said it, or it is no amount. */
   tax: TaxSaid | null
+  /** In what it is counted, as its fields say. Null: none of them says it, or it is an amount of money. */
+  measure: UnitOf | null
   day: string | null
 }
 /**
@@ -168,11 +170,11 @@ export function askableOf(entries: MapEntries, ids: readonly string[], now: stri
   const numbers = Object.entries(entries.numbers).flatMap(([id, number]): AskableNumber[] => {
     // one over a thing takes more than one source, and is no number of a single database: `overThings`
     if (!isObjectNumber(number) || !has.has(number.object) || !isInUse('numbers', id)) return []
-    const { formula, where, currency, tax } = checkNumber(number, entries.objects[number.object]!)
+    const { formula, where, currency, tax, measure } = checkNumber(number, entries.objects[number.object]!)
     if (!formula || (number.where !== undefined && !where)) return []
     return [{
       id, name: queryName(id), title: number.title, description: number.description ?? null, also: number.also ?? [], table: number.object, formula, where,
-      written: { formula: number.formula, where: number.where ?? null, ...(number.day !== undefined && { day: number.day }) }, unit: number.unit ?? currency, currency, tax, day: number.day ?? null,
+      written: { formula: number.formula, where: number.where ?? null, ...(number.day !== undefined && { day: number.day }) }, unit: number.unit ?? currency ?? measure?.unit ?? null, currency, tax, measure, day: number.day ?? null,
     }]
   })
   const examples = Object.entries(entries.examples).flatMap(([id, { title, question, also, query }]): AskableExample[] => (isInUse('examples', id) ? [{ id, title, question, also: also ?? [], query }] : []))

@@ -282,6 +282,34 @@ test('sign out in one tab sends a second tab of the same browser to sign-in with
   await expect.poll(() => calls.map(c => [new URL(c.url).pathname, !!c.csrf])).toEqual([['/api/v1/auth/sign-out', true]])
 })
 
+test('a sign-out that the platform cannot do yet: the page says so, nobody gets in meanwhile, and it is done as soon as the platform can', async ({ page, signInNew, consoleGuard }) => {
+  consoleGuard.allow(/status of (401|503)/)
+  const mine = newEmail()
+  await signInNew(page, mine, '/account')
+  let isDown = true
+  await page.context().route('**/api/v1/auth/sign-out', (route) => (isDown ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'made up', requestId: 'made-up' } }) }) : route.fallback()))
+  await page.getByRole('button', { name: en('web.signOut.action'), exact: true }).click()
+  await expect(page).toHaveURL(`${stack.web}/sign-in`)
+  await expect(page.getByText(en('web.signIn.notSignedOut'))).toBeVisible()
+
+  // The next person at this computer opens the app
+  const next = await page.context().newPage()
+  await next.goto('/account')
+  await expect(next.getByRole('button', { name: en('web.shell.retry'), exact: true })).toBeVisible()
+  await expect(next.getByText(mine)).toHaveCount(0)
+  await next.close()
+
+  isDown = false
+  await expect(page.getByText(en('web.signIn.signedOutLate'))).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(en('web.signIn.notSignedOut'))).toHaveCount(0)
+  expect((await page.request.get('/api/v1/me', { failOnStatusCode: false })).status()).toBe(401)
+
+  // Whoever signs in anew is not signed out by it
+  await signInNew(page, mine, '/account')
+  await page.reload()
+  await expect(page.getByText(mine).first()).toBeVisible()
+})
+
 test('a computer that others use: the chats that are only in this browser go with the sign-out that says so, and a plain one keeps them', async ({ page, signInNew }) => {
   const mine = newEmail()
   await signInNew(page, mine, '/account')

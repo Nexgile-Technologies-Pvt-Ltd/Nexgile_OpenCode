@@ -1,6 +1,6 @@
 /** Below the form of a question of which no answer is a no: whoever cannot answer it says so, with a reason, and the others are asked still (STP-3). */
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { SendingNotice } from '../../inbox/pages/parts.tsx'
+import { SendingNotice } from '../../inbox/pages/SendingNotice.tsx'
 import { isBlocked, useSend } from '../../inbox/use-send.ts'
 import { refusedText } from '../../inbox/words.ts'
 import { useTexts } from '../../state/console.tsx'

@@ -41,7 +41,7 @@ describe('the card', () => {
   test('each field says which system leads, in how many records they differ, and what an answer does', () => {
     const markup = card(view())
     expect(row(markup, 'name')).toMatch(/Name .*CRM .*214 of 11,870 .*CRM counts, the other one is named/)
-    expect(row(markup, 'country')).toMatch(/Country .*ERP .*12 of 11,870 50 only in spelling 3 in two currencies 25 have none in ERP .*ERP counts/)
+    expect(row(markup, 'country')).toMatch(/Country .*ERP .*12 of 11,870 50 only in spelling 3 in two currencies or units 25 have none in ERP .*ERP counts/)
     expect(row(markup, 'credit')).toMatch(/Credit limit .*ERP, only there/)
     expect(row(markup, 'in_charge')).toMatch(/Person in charge .*nobody decided .*1,032 of 11,870 .*an answer says both .*Decide .*See the records/)
     expect(textOf(markup)).toMatch(/in 11,870 records\. Olivia Owner is responsible for this thing\./)

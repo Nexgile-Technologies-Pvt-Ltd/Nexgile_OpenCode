@@ -170,6 +170,20 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
   },
   { key: 'dataAnswer.says.notSeen', is: /^Where a row of "(.+)" has no "(.+)" here, there can be one that the person who asks may not see: they see only some rows of ".+"\.$/, read: ([, of, partner]) => ({ of: of!, partner: partner! }) },
   { key: 'dataAnswer.says.inCents', isBeside: true, is: /^"(.+)" is an amount in cents\.$/, read: ([, of]) => ({ of: of! }) },
+  {
+    key: 'dataAnswer.says.asItStandsUnit', isBeside: true, is: /^"(.+?)" of "(.+?)" is added up as it stands, whatever unit "(.+?)" of "(.+)" names\.$/,
+    read: ([, amount, of, unit, where]) => ({ amount: amount!, of: of!, unit: unit!, where: where! }),
+  },
+  {
+    key: 'dataAnswer.says.oneUnit', isBeside: true, is: /^Only what is counted in (.+) is in here, and what "(.+)" has in another unit is left out\.$/,
+    read: ([, units, of], language) => ({ units: new Intl.ListFormat(language, { type: 'disjunction' }).format(units!.split(/, | or /)), of: of! }),
+  },
+  { key: 'dataAnswer.says.unitHidden', isBeside: true, is: /^Each line of "(.+)" has a unit of its own, and this answer does not show it: it stands in (.+)\.$/, read: ([, number, column]) => ({ number: number!, column: column! }) },
+  { key: 'dataAnswer.says.unitOrder', isBeside: true, is: /^The lines are in the order of "(.+)", whatever unit each of them has\. So the first one need not be the most\.$/, read: ([, number]) => ({ number: number! }) },
+  {
+    key: ([, , unit]) => (unit === undefined ? 'dataAnswer.says.unitUnsaidEach' : 'dataAnswer.says.unitUnsaid'), isBeside: true,
+    is: /^"(.+)" is counted in (?:the unit that "(?:.+)" names in each row|(.+)), and nobody has said in what "(.+)" is counted\. So what is worked out of both can be wrong\.$/, read: ([all, known, unit, other]) => ({ known: known!, other: other!, ...(unit === undefined ? { column: /in the unit that "(.+?)" names in each row/.exec(all!)![1]! } : { unit }) }),
+  },
   { key: 'dataAnswer.says.taxWithout', is: /^Without the tax: (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
   { key: 'dataAnswer.says.taxWith', is: /^With the tax in it: (".+")\.$/, read: ([, names], language) => ({ names: quotedList(names!, language) }) },
   {
@@ -210,6 +224,7 @@ export const SAID: ReadonlyArray<{ key: string | ((found: readonly string[]) => 
     key: ([, , keys]) => (keys === undefined ? 'dataAnswer.says.outOfLines' : 'dataAnswer.says.outOfLinesEach'), is: /^Worked out of (\d+) lines?(?:, one for each (".+"))?\.$/,
     read: ([, count, keys], language) => ({ number: number(count!, language), ...(keys !== undefined && { keys: quotedList(keys, language) }) }),
   },
+  { key: 'dataAnswer.says.sameWeight', is: /^Each line counts the same in this average, and each of them is a share or an average itself\. So the number of everything together can be another one\.$/, read: () => ({}) },
   { key: 'dataAnswer.says.rowOfToday', is: /^"(.+)" has a row for each time in which something held, and of each one the row of today counts here\.$/, read: ([, of]) => ({ of: of! }) },
   { key: 'dataAnswer.says.twice', is: /^([\d,]+) rows? of "(.+)" ha(?:s|ve) a key that another row there has too, and only one row of each key counts here\.$/, read: ([, count, table], language) => ({ count: number(count!, language), table: table! }) },
   {

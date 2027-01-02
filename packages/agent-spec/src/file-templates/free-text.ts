@@ -18,7 +18,7 @@ export interface OwnToken {
 const MOST_LOOKED = 2_000_000
 const LITTLE = [/^\^([\p{L}\p{N}+−-]{1,8})\^/u, /^\^\{([\p{L}\p{N}+−-]{1,8})\}/u, /^\^\(([\p{L}\p{N}+−-]{1,8})\)/u, /^\^([-+−]?\d{1,3})(?![\p{L}\p{N}^]|[.,]\d)/u]
 
-class FreeTokenizer extends CarefulTokenizer {
+export class FreeTokenizer extends CarefulTokenizer {
   private looked = 0
   /** The sign that comes next stands behind a letter, a number or a bracket, so it can be one above the line. */
   private isBehindBase = false
@@ -81,11 +81,12 @@ export const freeTokens = (text: string): TokensList => markdownTokens(text, new
  * A new line that somebody wanted, as in an address, stays one. One that a program made, because its lines have room for so many letters, does not: then no
  * line has room for the first word of the next one.
  */
-function meantLines(text: string): string {
-  if (!text.includes('\n')) return text
+const meantLines = (text: string): string =>
+  !text.includes('\n') || isBrokenByProgram(text) ? text : text.split('\n').map((line) => line.replace(/(?:\\|\s+)$/, '')).join('  \n')
+export function isBrokenByProgram(text: string): boolean {
   const lines = text.split('\n')
+  if (lines.length < 2) return false
   const widest = Math.max(...lines.slice(0, -1).map((line) => line.length))
   const isFull = (line: string, at: number) => line.length + 1 + /^\s*(\S*)/.exec(lines[at + 1]!)![1]!.length > widest
-  const isByProgram = widest >= 50 && widest <= 120 && lines.slice(0, -1).every(isFull) && (lines.length > 2 || !/[.!?:;][*_]*$/.test(lines[0]!))
-  return isByProgram ? text : lines.map((line) => line.replace(/(?:\\|\s+)$/, '')).join('  \n')
+  return widest >= 50 && widest <= 120 && lines.slice(0, -1).every(isFull) && (lines.length > 2 || !/[.!?:;][*_]*$/.test(lines[0]!))
 }

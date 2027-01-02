@@ -8,7 +8,7 @@ import { BadInput } from '../../calls/fill.ts'
 import type { Json, JsonObject } from '../../json.ts'
 import { beforeIn, isText, NOTHING_BEGUN } from '../common.ts'
 import type { AppFunction, FunctionParts } from '../index.ts'
-import { inBold, inRuns, markdownOf, treeOf } from '../texts/there.ts'
+import { LETTERS_ONLY, inBold, inRuns, markdownOf, meantTree } from '../texts/there.ts'
 import { inlineFrom, richFrom } from '../texts/notion.ts'
 import { type Asks, dashed, Everybody, fileOf, get, idOf, idsIn, idsOf, itsId, lettersIn, list, maybe, msOf, namedBy, namesOf, one, ourselves, pageAt, pageIn, pagesOf, partOf, peopleBy, sinceAttempt, storeOf, UUID } from './shared.ts'
 
@@ -147,7 +147,7 @@ class Builder {
   all = (blocks: readonly Block[], level = 0): JsonObject[] => blocks.flatMap((block) => this.each(block, level))
 }
 async function blocksFor(parts: Pick<FunctionParts, 'input' | 'ask'>): Promise<JsonObject[]> {
-  const tree = treeOf(String(parts.input.text))
+  const tree = meantTree(String(parts.input.text), LETTERS_ONLY)
   const made = new Builder(await namedBy(new Everybody(parts), tree)).all(tree)
   if (made.length === 0) throw new BadInput('"text" has nothing in it.')
   if (made.length > MOST_ADDED) throw new BadInput(`This text has ${made.length} blocks, and Notion takes ${MOST_ADDED} at once. "change-text" with "addText" takes it.`)
@@ -200,7 +200,7 @@ const changeBlock: AppFunction = async (parts) => {
   let rich: JsonObject[] | null = null
   if (input.text !== undefined) {
     if (!Array.isArray(about.rich_text)) throw new BadInput(`A block of the kind "${kindOf(type)}" has no text of its own.`)
-    const tree: Block[] = type === 'code' ? [{ kind: 'paragraph', inside: [{ kind: 'text', text: String(input.text) }] }] : treeOf(String(input.text))
+    const tree: Block[] = type === 'code' ? [{ kind: 'paragraph', inside: [{ kind: 'text', text: String(input.text) }] }] : meantTree(String(input.text), LETTERS_ONLY)
     if (tree.length !== 1 || tree[0]!.kind !== 'paragraph') throw new BadInput('A block is one paragraph, without a sign for a heading or a list in front of it: it stays of its kind. "add-blocks" adds more of them.')
     rich = richFrom(tree, await namedBy(new Everybody(parts), tree))
   }

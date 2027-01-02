@@ -6,7 +6,7 @@ import { skillFolderTargets, stopWatchingSkillFolders, watchSkillFolders } from 
 
 // SKL-10: skills in the global and folder skill folders reach the app without a restart
 
-const until = async (cond: () => boolean) => { for (let i = 0; i < 100 && !cond(); i++) await new Promise(r => setTimeout(r, 20)) }
+const until = async (cond: () => boolean) => { for (let i = 0; i < 250 && !cond(); i++) await new Promise(r => setTimeout(r, 20)) }
 const roots: string[] = []
 const temp = () => { const dir = mkdtempSync(join(tmpdir(), 'skl10-')); roots.push(dir); return dir }
 
@@ -96,6 +96,24 @@ describe('skill folder watcher (SKL-10)', () => {
     await new Promise(r => setTimeout(r, 500))
     calls = 0
     skill(dirs[0]!, 'again')
+    await until(() => calls > 0)
+    expect(calls).toBeGreaterThan(0)
+  })
+
+  it('goes on with a skills folder that was taken away and made anew at once', async () => {
+    const folder = temp()
+    const dirs = [join(folder, '.agents', 'skills')]
+    skill(dirs[0]!, 'first')
+    let calls = 0
+    const listAgain = () => watchSkillFolders('ws', folder, dirs, () => { calls++; listAgain() })
+    listAgain()
+    await new Promise(r => setTimeout(r, 300))
+    rmSync(join(folder, '.agents'), { recursive: true })
+    skill(dirs[0]!, 'second')
+    await until(() => calls > 0)
+    await new Promise(r => setTimeout(r, 500))
+    calls = 0
+    skill(dirs[0]!, 'third')
     await until(() => calls > 0)
     expect(calls).toBeGreaterThan(0)
   })

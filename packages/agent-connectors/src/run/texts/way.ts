@@ -1,6 +1,6 @@
 /** What an action does with a text of a system: read it, write it new, write it in place of another one, and add something to it. */
 import type { Json } from '../../json.ts'
-import { type Block, type Has, type Inline, losesNothing, markdownOf, type Parts, type There, treeOf } from './there.ts'
+import { type Block, type Has, type Inline, losesNothing, markdownOf, type Parts, type There, meantTree } from './there.ts'
 
 /** What a text needs from the page at which it stands: its files, by their names. */
 export type Files = ReadonlyMap<string, { id: string; collection: string }>
@@ -27,19 +27,19 @@ interface Way<Raw> {
   changed?(before: Json | undefined, blocks: Block[], there: There<Raw>, files?: Files): { value: Json; lost: Set<string> }
 }
 export function wayOf<Raw>({ has = {}, parsed, write, joined, changed }: Way<Raw>): TextWay {
-  const written = (markdown: string, files?: Files) => write(treeOf(markdown, has), undefined, files)
+  const written = (markdown: string, files?: Files) => write(meantTree(markdown, has), undefined, files)
   return {
     read: (value) => markdownOf(parsed(value).blocks),
     written,
     instead(before, markdown, mayLose, files) {
       const { there } = parsed(before)
-      const blocks = treeOf(markdown, has)
+      const blocks = meantTree(markdown, has)
       const made = changed?.(before, blocks, there, files)
       losesNothing({ parts: there.parts, lost: made?.lost ?? there.lost }, blocks, { isAllowed: mayLose, instead: MAY_LOSE })
       return made ? made.value : write(blocks, there.parts, files)
     },
     behind: (before, markdown, files) => joined(before, written(markdown, files)),
-    shows: (markdown) => [...new Set(picturesIn(treeOf(markdown, has)))],
+    shows: (markdown) => [...new Set(picturesIn(meantTree(markdown, has)))],
   }
 }
 /** The next one of a text that is changed with the same words gets the same signs, and another text others. */
