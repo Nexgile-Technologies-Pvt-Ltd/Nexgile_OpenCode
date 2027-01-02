@@ -39423,7 +39423,7 @@
   "web.settings.messages.add": "Ajouter une règle",
   "web.settings.messages.addTitle": "Ajouter une règle",
   "web.settings.messages.all.contact": "Qui les gens consultent",
-  "web.settings.messages.all.contactExample": "le service de protection des données, téléphone 4711",
+  "web.settings.messages.all.contactExample": "la protection des données, tél. 4711",
   "web.settings.messages.all.contactHint": "S’affiche sous chaque refus. Vide : la personne qui gère les règles.",
   "web.settings.messages.all.exceptions": "Ce que tout le monde peut lire",
   "web.settings.messages.all.exceptionsHint": "Un par ligne, au maximum {{most}} : votre propre entreprise, ses adresses et ses numéros de téléphone. @example.com représente toutes les boîtes de ce domaine. Les règles pour les clés et les mots propres les trouvent quand même.",

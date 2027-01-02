@@ -81,4 +81,4 @@ A language that is written from right to left is not offered yet. The pages alre
 
 ## Texts that get longer
 
-Other languages need up to 40 % more room. `apps/web/e2e/cowork-languages-layout.e2e.ts` shows the pages of Cowork, the account and the settings with English texts that are 40 % longer, and looks for a page that scrolls sideways, a text that is cut, a broken word, and buttons that lie on each other. When you build a page, let a button grow, let a label wrap, and never set the width of a text in pixels.
+Other languages need up to 40 % more room. `apps/web/e2e/cowork-languages-layout.e2e.ts` shows the pages of Cowork, the account and the settings with English texts that are 40 % longer, and looks for a page that scrolls sideways, a text that is cut, a broken word, and buttons that lie on each other. It looks at the same pages in Korean too, whose lines end behind a word and not behind any syllable (`packages/ui/src/styles/languages.css`). When you build a page, let a button grow, let a label wrap, and never set the width of a text in pixels.

@@ -35689,7 +35689,7 @@
   "web.settings.messages.add": "Añadir una regla",
   "web.settings.messages.addTitle": "Añadir una regla",
   "web.settings.messages.all.contact": "A quién preguntan",
-  "web.settings.messages.all.contactExample": "el servicio de protección de datos, teléfono 4711",
+  "web.settings.messages.all.contactExample": "la protección de datos, teléfono 4711",
   "web.settings.messages.all.contactHint": "Aparece bajo cada rechazo. Vacío: quien gestiona las reglas.",
   "web.settings.messages.all.exceptions": "Lo que todos pueden leer",
   "web.settings.messages.all.exceptionsHint": "Una por línea, como máximo {{most}}: tu propia empresa, sus direcciones y sus teléfonos. @example.com representa todos los buzones de ese dominio. Las reglas de claves y palabras propias los encuentran igual.",
