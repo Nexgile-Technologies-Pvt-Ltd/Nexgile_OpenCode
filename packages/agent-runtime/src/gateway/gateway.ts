@@ -686,7 +686,7 @@ export class Gateway implements ActionGateway {
     // whoever was asked for that reason has the last word, also when somebody has said the amount meanwhile
     const isCalculated = documents.isCalculated && (request.approvalId !== undefined || (await this.hasUnsaidMoney(p, tool, input)))
     // a day or a number that was chosen out of two, and whoever was asked about it has the last word as well
-    const chosen = p.undoes === null ? ((await this.parts.taken?.look(request.scope, request.observationIds, takenIn(tool.input, input.shown, who.timeZone), request.approvalId !== undefined)) ?? null) : null
+    const chosen = p.undoes === null ? ((await this.parts.taken?.look(request.scope, request.observationIds, takenIn(tool.input, input.shown, who.timeZone), request.approvalId !== undefined, { startedAt: p.run.startedAt, timeZone: who.timeZone })) ?? null) : null
     const asksChosen = chosen !== null && (chosen.asks || request.approvalId !== undefined)
     // a text that nobody has finished. Whoever was asked has read the same
     const unfinished = p.undoes === null ? ((await this.parts.unfinished?.look(request.scope, tool, input.shown, request.approvalId !== undefined, request.nowhere)) ?? []) : []

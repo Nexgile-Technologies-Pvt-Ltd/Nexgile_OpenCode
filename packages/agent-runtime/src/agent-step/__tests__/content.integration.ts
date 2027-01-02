@@ -178,9 +178,13 @@ describe('a step with values that the area hides', () => {
     // the model has read other days, and how to write one of its own
     expect(read).toHaveLength(2)
     for (const text of [JSON.stringify(model.requests), await rowsOf(scope)]) for (const value of ['2026-05-03', '10 May 2026', '2026-05-24']) expect(text).not.toContain(value)
-    expect(model.requests[0]!.instructions).not.toContain('[date 0')
+    // also the day on which it works, which it hears with its task
+    expect(model.requests[0]!.messages[0]!.text).toMatch(/\n\[It is Monday, \[date \d+ [a-z]{5} \d{1,2} \p{L}+ \d{4}\] at 09:00, Europe\/Berlin\. /u)
+    for (const text of [JSON.stringify(model.requests), await rowsOf(scope)]) expect(text).not.toContain('4 January 2027')
     expect(model.requests[1]!.instructions).toMatch(/you write as "\[date 0 [a-z]{5} 26 April 2026\]"/)
     // the letters in that rule are others with every case, so a vendor that keeps what it has read hears that it ends before them
-    expect(model.requests[1]!.instructions.slice(0, model.requests[1]!.shared)).toBe(model.requests[0]!.instructions)
+    const [first, second] = model.requests.map(({ instructions, shared }) => instructions.slice(0, shared))
+    expect(second).toBe(first)
+    expect(first).not.toContain('[date 0')
   })
 })

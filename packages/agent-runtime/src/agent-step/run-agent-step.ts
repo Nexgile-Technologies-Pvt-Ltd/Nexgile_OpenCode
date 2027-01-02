@@ -37,7 +37,7 @@ import { heldHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { CallRecord } from './call-record.ts'
 import { answerFile, calculate, calculateTool, fileOfAnswer, type FirstFolder, firstFolder, type StepCalculate, tellFolder, withCaseFiles } from './calculate-step.ts'
-import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, cleanAnswer, holdsReadable, kindsWith, looksAtAnswers, whyFileHeld, whyHeld } from './content-step.ts'
+import { askPerson, checkAnswer, type CheckedAnswer, checkForModel, type CheckedRequest, cleanAnswer, holdsReadable, kindsWith, looksAtAnswers, tellsDay, whyFileHeld, whyHeld } from './content-step.ts'
 import { markAsData } from './data-text.ts'
 import { askHelper, type HelperAnswer, refuseHelper, type StepHelper } from './helper-step.ts'
 import { LONGEST_TOOL_NAME } from './from-package.ts'
@@ -53,7 +53,7 @@ import { besideOf, type Fitting, fitText, textOfInput } from './fitting-step.ts'
 import { makePicture, NO_OTHER_WORDS, notDrawn, pictureTool } from './picture-step.ts'
 import { askRule, type StepRule } from './own-tools.ts'
 import { saidOfNothing } from './nothing-found.ts'
-import { buildFirstMessage, buildInstructions, chatMessage, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, type WrittenName } from './prompt.ts'
+import { buildFirstMessage, buildInstructions, chatMessage, dayIn, nowIs, onlyThisPart, type PromptParts, type ServerPrompt, type SourceText, timeOfWork, type WrittenName } from './prompt.ts'
 import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { PROPOSAL_TOKENS, proposeFacts, saysEnough, textsOfCase } from './propose-step.ts'
 import { ofDocuments, ofFile, ofInput, ofMemory, ofPackage, ofPerson, partsOf, type ReadThing } from './read-here.ts'
@@ -269,6 +269,8 @@ class AgentStep {
   private hasAskedTables = false
   /** What its tools have said to it, for an agent that asks tables. Its own words are not here. */
   private readonly toldByTools: string[] = []
+  /** The day of which it knows: as `dayIn` writes it. */
+  private knownDay: string | null = null
   /** What it was told before its first word, with what it has answered before in the conversation. */
   private toldFirst: readonly string[] = []
   /** Its own words, which it has put into its memory or into a file: they are no source when it reads them again. */
@@ -461,6 +463,7 @@ class AgentStep {
       this.shared = shared
       this.messages.push(...this.first(parts, files, older))
       this.toldFirst = [withoutRules(this.system), ...this.messages.map(({ text }) => text)]
+      await this.tellTime()
       await this.findLevel()
       await this.work()
     }
@@ -472,6 +475,25 @@ class AgentStep {
     if (!this.ending) throw new Error('The loop of the agent step ended without an answer and without a reason')
     if (this.ending.kind === 'done') await this.passOn(this.ending.output)
     return this.endedWith(this.ending)
+  }
+
+  /** In a conversation each message says when it was sent, and the last one was sent now. */
+  private async tellTime(): Promise<void> {
+    const { key, chat, happenedAt, time: { startedAt, timeZone } } = this.request
+    if (!(await tellsDay(this.services, this.request.scope, `${key}@day`, this.about))) return
+    const now = this.services.ctx.now()
+    this.knownDay = dayIn(chat ? new Date(chat.sentAt) : now, timeZone)
+    const last = this.messages.at(-1)
+    if (!chat && last?.role === 'user') this.messages[this.messages.length - 1] = { ...last, text: `${last.text}\n\n${timeOfWork({ now, timeZone, startedAt: new Date(startedAt), happenedAt: happenedAt === undefined ? null : new Date(happenedAt) })}` }
+  }
+
+  /** What to say behind an answer that came on another day than the one before it. */
+  private isLater(): string {
+    const [now, { timeZone }] = [this.services.ctx.now(), this.request.time]
+    const day = dayIn(now, timeZone)
+    if (this.knownDay === null || day <= this.knownDay) return ''
+    this.knownDay = day
+    return nowIs(now, timeZone)
   }
 
   /** Looks only at what came in, for a step whose agent works on it more than once. */
@@ -1686,7 +1708,7 @@ class AgentStep {
     const others = outcome?.isNothing && asked !== null ? saidOfNothing(asked as JsonObject, this.otherWays) : null
     const aside = outcome?.aside ?? (others === null ? '' : `\n${others}`)
     const text = outcome && !outcome.isError ? `${said}${aside}${this.intoFolder(toolName, outcome)}${this.signsFor(toolName, outcome, this.asked.get(toolCallId))}${before}` : `${said}${aside}${before}`
-    this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
+    this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text: `${text}${this.isLater()}`, isError: event.message.isError })
     if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
     if (outcome) this.heard(toolName, outcome, this.asked.get(toolCallId))

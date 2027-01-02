@@ -131,7 +131,7 @@
     "Approval.InParts.Before": [[1,"sum","string","r"],[2,"count","int64","r"],[3,"since","string","onr"]],
     "Approval.ReadsAlike": [[1,"at","string","r"],[2,"key","string","onr"],[3,"amount",".Inbox.Entry.Amount","nr"],[4,"isDone","bool","r"],[5,"runId","string","onr"]],
     "Approval.FarAbove": [[1,"what","string","r"],[2,"before","int64","r"],[3,"highest","string","r"],[4,"half","string","onr"],[5,"since","string","r"]],
-    "Approval.TwoWay": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"],[4,"took","string","r"],[5,"other","string","r"],[6,"tells","string","r"],[7,"by","string","onr"]],
+    "Approval.TwoWay": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"],[4,"took","string","r"],[5,"other","string","r"],[6,"tells","string","r"],[7,"by","string","onr"],[8,"writtenOn","string","onr"]],
     "Approval.Unfinished": [[1,"path","string","lr"],[2,"kind","string","r"],[3,"written","string","r"]],
     "Approval.Answered": [[1,"by","string","onr"],[2,"at","string","r"],[3,"text","string","r"]],
     "Approval.Earlier": [[1,"id","string","r"],[2,"state","string","r"],[3,"amount",".Inbox.Entry.Amount","nr"],[4,"askedAt","string","r"],[5,"endedReason","string","onr"],[6,"decisions",".Approval.Earlier.Decision","lr"]],

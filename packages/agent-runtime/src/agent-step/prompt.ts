@@ -228,6 +228,20 @@ function draftWords({ number, most, best }: Draft): string {
   return [...before, `This is answer ${number} of at most ${most}. Others are written at the same time: go your own way.`].join('\n\n')
 }
 
+const inFull = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' }).format(at)
+
+/**
+ * What day it is for an agent in a workflow, and since when its work is there: a mail of Friday that is read on Monday says "tomorrow" and means Saturday. It
+ * stands behind what the agent works on, and not in its instructions, which stay the same: a vendor reads what is the same as before for a part of the price.
+ */
+export function timeOfWork({ now, timeZone, startedAt, happenedAt }: { now: Date; timeZone: string; startedAt: Date; happenedAt: Date | null }): string {
+  const came = happenedAt !== null && happenedAt < now ? `What this work is about came in on ${inFull(happenedAt, timeZone)}. ` : dayIn(startedAt, timeZone) !== dayIn(now, timeZone) ? `This work began on ${inFull(startedAt, timeZone)}. ` : ''
+  return `[It is ${inFull(now, timeZone)}, ${timeZone}. ${came}A word such as "tomorrow" or "on Friday" in a text counts from the day on which that text was written.]`
+}
+/** For an agent that has waited, such as for the yes of a person: what it was told last of the day does not hold any more. */
+export const nowIs = (now: Date, timeZone: string): string => `\n[Time has gone by since the last message. It is ${inFull(now, timeZone)} now.]`
+export const dayIn = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+
 /** What a person writes in a conversation, with the text of the files that came with it. The time is not in the instructions, which stay the same: a vendor reads what is the same as before for a part of the price. */
 export function chatMessage(text: string, { sentAt, timeZone, from, files = [], folder = null, sheets }: { sentAt: string; timeZone: string; from?: MessageWriter | undefined; files?: readonly SourceText[]; folder?: string | null; sheets?: TalkSheets | undefined }): string {
   const blocks = [text.trim() === '' ? '[The person has sent this without a word.]' : text]
@@ -235,8 +249,7 @@ export function chatMessage(text: string, { sentAt, timeZone, from, files = [], 
   if (folder) blocks.push(folder)
   if (sheets && sheets.there.length > 0) blocks.push(tellSheets(sheets))
   if (from) blocks.push(writerOf(from))
-  const say = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' })
-  return `${blocks.join('\n\n')}\n\n[Sent on ${say.format(new Date(sentAt))}, ${timeZone}]`
+  return `${blocks.join('\n\n')}\n\n[Sent on ${inFull(new Date(sentAt), timeZone)}, ${timeZone}]`
 }
 
 /** The text of the person is about more than the agent speaks about (GRD-5). The names and the words come from the rules. */

@@ -26,6 +26,7 @@ import type {
   SentenceShare,
   Stops,
   ToolRef,
+  Time,
 } from '../contracts/index.ts'
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { TopicsByMeaning } from './fitting-step.ts'
@@ -242,6 +243,8 @@ export interface AgentStepRequest extends AskedAsHelper {
   /** Entries that the agent's file names and that are not in use on this day. */
   withheld: readonly WithheldEntry[]
   time: RunTime
+  /** When that happened which began the work, as in `RunStart`. Left out: nobody knows it. */
+  happenedAt?: Time
   input: Json
   /** Not there: it works on `input`, in a workflow. */
   chat?: ChatMessage

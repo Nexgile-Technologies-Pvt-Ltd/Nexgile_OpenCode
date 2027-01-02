@@ -89,6 +89,8 @@ export interface AgentRequestInput {
   about?: JsonObject
   /** When the run was started. Its day decides which entries of the business map hold. */
   startedAt: Time
+  /** As in `RunStart`. */
+  happenedAt?: Time
   /** The person for whom the run works, when a rule or a template of the package speaks of them. */
   person?: RunPerson
   /** `run.id` for a rule, when the run repeats another one. */
@@ -164,6 +166,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     knowledge,
     withheld,
     time,
+    ...(input.happenedAt !== undefined && { happenedAt: input.happenedAt }),
     agent: {
       id: agentId,
       title: agent.title,

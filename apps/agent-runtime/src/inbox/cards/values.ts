@@ -69,6 +69,11 @@ export class CardWriter {
   }
 
   /** `3 April 2027`, with the month as a word: nobody can take it for 4 March. */
+  /** With its weekday: "Friday, 1 January 2027". */
+  weekday(day: string): string {
+    return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
+  }
+
   longDay(day: string): string {
     return new Intl.DateTimeFormat(LOCALE[this.language], { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))
   }

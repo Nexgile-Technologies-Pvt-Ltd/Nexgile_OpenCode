@@ -21,6 +21,9 @@ export interface MadeUpPlans {
   whole?(asked: Place & { results: Array<{ job: string; part?: string; result: string }>; missing: string }): Said<Json>
 }
 
+/** Of what was asked, without the time that stands below it. */
+const lastLine = (text: string): string => text.replace(/\n*\[It is [^\]]*\]$/u, '').split('\n').at(-1)!
+
 export async function planReply(request: ModelRequest, { plan, look, job, whole }: MadeUpPlans, signal?: AbortSignal): Promise<ScriptedAnswer | null> {
   const [first] = request.messages
   if (first?.role !== 'user') return null
@@ -34,7 +37,7 @@ export async function planReply(request: ModelRequest, { plan, look, job, whole 
     switch (part) {
       case '# Your part: the plan': {
         const came = list<CameOfJob>('What has come of the plan')
-        return came.length === 0 ? plan?.({ ...at, told }) : look?.({ ...at, came, told, last: first.text.slice(first.text.lastIndexOf('\n') + 1) })
+        return came.length === 0 ? plan?.({ ...at, told }) : look?.({ ...at, came, told, last: lastLine(first.text) })
       }
       case '# Your part: one job': {
         const [text = ''] = of('your job')

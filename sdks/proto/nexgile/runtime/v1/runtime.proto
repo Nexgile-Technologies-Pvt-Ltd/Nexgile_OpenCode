@@ -1458,6 +1458,7 @@ message Approval {
     // One of: text, area, language, nothing.
     string tells = 6;
     optional string by = 7;
+    optional string written_on = 8;
   }
 
   message Unfinished {

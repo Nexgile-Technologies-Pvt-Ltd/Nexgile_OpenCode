@@ -709,6 +709,11 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return own.some(({ places }) => places.to_system !== 'let_through') || looksForHarm(harm, 'to_system') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system', policy) !== false)
   }
 
+  async function tellsDay(of: ContentOf): Promise<boolean> {
+    const { places } = await policyOf(of.areaId, of)
+    return places.to_model.date !== 'ask' && places.to_model.date !== 'refuse'
+  }
+
   async function sourcesRule(of: ContentOf): Promise<SentencesRule | null> {
     if (!holdsSentences(of.areaId)) return null
     const { sources, whatWasDone } = await policyOf(of.areaId, of)
@@ -739,7 +744,7 @@ export function createContentChecks({ values, policyOf, outside = [], meanings, 
     return known.flatMap(({ sign, ...hidden }) => (texts.some((text) => standsIn(text, hidden)) ? [sign] : []))
   }
 
-  return { check, reveal, keepOpened, knownIn, withoutNotKept, daysInSigns, looksAtAnswers, sourcesRule, fitRules, settledTo: settledIn }
+  return { check, reveal, keepOpened, knownIn, withoutNotKept, daysInSigns, looksAtAnswers, tellsDay, sourcesRule, fitRules, settledTo: settledIn }
 }
 
 /** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */

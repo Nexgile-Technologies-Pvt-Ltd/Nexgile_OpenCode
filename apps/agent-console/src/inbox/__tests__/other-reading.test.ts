@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { otherReadings } from '../other-reading.ts'
 
-const day = { path: ['day'], kind: 'day' as const, written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' as const, by: null }
-const weight = { path: ['weight'], kind: 'number' as const, written: '1.234', took: '1234', other: '1.234', tells: 'nothing' as const, by: null }
+const day = { path: ['day'], kind: 'day' as const, written: '03/04/2027', took: '2027-04-03', other: '2027-03-04', tells: 'nothing' as const, by: null, writtenOn: null }
+const weight = { path: ['weight'], kind: 'number' as const, written: '1.234', took: '1234', other: '1.234', tells: 'nothing' as const, by: null, writtenOn: null }
 const view = { agent: 'clerk', takesBack: false, input: { id: 'R-1', day: '2027-04-03', weight: '1234' }, twoWays: [day, weight] }
 
 test('the other day and the other number, as people read them, with the whole input', () => {
@@ -11,6 +11,11 @@ test('the other day and the other number, as people read them, with the whole in
     { written: '1.234', value: '1.234', wanted: { id: 'R-1', day: '2027-04-03', weight: '1.234' } },
   ])
   expect(otherReadings(view, 'de').map(({ value }) => value)).toEqual(['4. März 2027', '1,234'])
+})
+
+test('"tomorrow" in a letter of Friday: the day that the writer meant', () => {
+  const tomorrow = { ...day, written: 'tomorrow', took: '2027-01-05', other: '2027-01-02', tells: 'text' as const, writtenOn: '2027-01-01' }
+  expect(otherReadings({ ...view, input: { day: '2027-01-05' }, twoWays: [tomorrow] }, 'en')).toEqual([{ written: 'tomorrow', value: '2 January 2027', wanted: { day: '2027-01-02' } }])
 })
 
 test('a number stays one, and what is taken away stays below nothing', () => {

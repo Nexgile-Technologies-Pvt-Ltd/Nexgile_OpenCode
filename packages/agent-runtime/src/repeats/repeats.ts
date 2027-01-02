@@ -141,7 +141,7 @@ const LARGEST_FORM = 256 * 1024
 interface Found {
   outer: RunRow
   release: ReleaseRow
-  start: { triggerId: string; forPerson: string | null }
+  start: { triggerId: string; forPerson: string | null; happenedAt: Date | null }
   levels: LevelBefore[]
   look: RepeatLook
   /** With which the first one was started. */
@@ -349,7 +349,7 @@ export class Repeats {
         ...(outer.passOn && { passOn: outer.passOn }), connections: outer.connections, at, deadlineAt, repeats,
       })
       await addStart(tx, {
-        runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey, content: (saysSomething(note) ? note : null) as unknown as Json, at: beginner.askedAt ?? at, begunAt: at, waits: isInLine || (budgets?.stops(areaId) ?? false),
+        runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey, content: (saysSomething(note) ? note : null) as unknown as Json, at: beginner.askedAt ?? at, begunAt: at, waits: isInLine || (budgets?.stops(areaId) ?? false), ...(start.happenedAt && { happenedAt: start.happenedAt }),
       })
       // whoever asked with the start to be called for the run before is called for this one too
       for (const webhook of await listRunWebhooks(tx, [outer.id])) await addRunWebhook(tx, { ...webhook, runId })
@@ -388,7 +388,7 @@ export class Repeats {
     if (waits) this.options.onWaits()
     else {
       this.options.onReady(runStart({
-        areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at,
+        areaId, runId, caseId: outer.caseId, workflow: outer.workflow, releaseDigest: wanted.digest, startedBy, forPerson: start.forPerson, input, content: saysSomething(note) ? note : null, createdAt: at, happenedAt: start.happenedAt,
         passOn: outer.passOn, connections: outer.connections, repeats,
       }))
     }
@@ -407,7 +407,7 @@ export class Repeats {
     if (outer.isTry || outer.parentRunId !== null || !start || start.triggerId === null) return refused('not_repeatable', 'Only a run of a workflow can be repeated, and no try of a draft.')
     if (isDeleted) return refused('data_deleted', DATA_DELETED)
     if (!isOpen && !isOver(outer.state)) return refused('run_open', RUN_OPEN)
-    return open ?? { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson }, accessKey: start.accessKey, levels: [], look: null }
+    return open ?? { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson, happenedAt: start.happenedAt }, accessKey: start.accessKey, levels: [], look: null }
   }
 
   // --- The look ---------------------------------------------------------------------------------------------------------------------------
@@ -458,7 +458,7 @@ export class Repeats {
       releases: await this.releasesFor(areaId, outer, release, start.forPerson !== null, levels), taken, takenCount, again,
       values: await this.valuesOf(areaId, last, first.id, start.forPerson !== null),
     }
-    return { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson }, accessKey: start.accessKey, levels, look }
+    return { outer, release, start: { triggerId: start.triggerId, forPerson: start.forPerson, happenedAt: start.happenedAt }, accessKey: start.accessKey, levels, look }
   }
 
   private async releasesFor(areaId: string, outer: RunRow, same: ReleaseRow, isForPerson: boolean, levels: readonly LevelBefore[]): Promise<RepeatRelease[]> {
