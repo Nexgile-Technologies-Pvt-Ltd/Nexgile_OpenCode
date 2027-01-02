@@ -250232,6 +250232,36 @@
                         ]
                       }
                     },
+                    "unfinished": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "path": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "gap",
+                              "attachment",
+                              "to_us"
+                            ]
+                          },
+                          "written": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "kind",
+                          "written"
+                        ]
+                      }
+                    },
                     "answered": {
                       "type": "array",
                       "items": {
@@ -251473,6 +251503,7 @@
                     "farAbove",
                     "mailSender",
                     "twoWays",
+                    "unfinished",
                     "answered",
                     "isAnswer",
                     "notReached",
@@ -254521,6 +254552,36 @@
                             ]
                           }
                         },
+                        "unfinished": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "gap",
+                                  "attachment",
+                                  "to_us"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written"
+                            ]
+                          }
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -255762,6 +255823,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "unfinished",
                         "answered",
                         "isAnswer",
                         "notReached",
@@ -257828,6 +257890,36 @@
                             ]
                           }
                         },
+                        "unfinished": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "gap",
+                                  "attachment",
+                                  "to_us"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written"
+                            ]
+                          }
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -259069,6 +259161,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "unfinished",
                         "answered",
                         "isAnswer",
                         "notReached",
@@ -261116,6 +261209,36 @@
                             ]
                           }
                         },
+                        "unfinished": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "gap",
+                                  "attachment",
+                                  "to_us"
+                                ]
+                              },
+                              "written": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "kind",
+                              "written"
+                            ]
+                          }
+                        },
                         "answered": {
                           "type": "array",
                           "items": {
@@ -262357,6 +262480,7 @@
                         "farAbove",
                         "mailSender",
                         "twoWays",
+                        "unfinished",
                         "answered",
                         "isAnswer",
                         "notReached",

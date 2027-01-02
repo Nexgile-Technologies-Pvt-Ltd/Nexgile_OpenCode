@@ -19,6 +19,7 @@ import type { WriteRights } from '../teams/rights.ts'
 import type { ActivePackages } from './later-days.ts'
 import type { SaidAmounts } from './said-amounts.ts'
 import type { TakenFromTexts } from './taken.ts'
+import type { UnfinishedTexts } from './unfinished.ts'
 import type { HeardCall } from './systems.ts'
 
 export interface RunFacts {
@@ -364,6 +365,8 @@ export interface GatewayParts {
   saidAmounts?: Pick<SaidAmounts, 'unsaid'>
   /** Without it, nobody hears that a day or a number could have been read as another one. */
   taken?: Pick<TakenFromTexts, 'look'>
+  /** Without it, a text that nobody has finished goes out as it is. */
+  unfinished?: Pick<UnfinishedTexts, 'look'>
   clock: Clock
   log: GatewayLog
 }

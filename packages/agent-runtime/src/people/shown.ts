@@ -122,6 +122,10 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
   return `Small ones are added up: ${size(before.sum)}${whom} went out without a yes since ${before.since}, in ${before.count} ${before.count === 1 ? 'action' : 'actions'}. With this one it is more than ${size(over)}.`
 }
 
+const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number]['kind'], string> = {
+  gap: 'A gap that nobody has filled in', attachment: 'It speaks of an attachment, and nothing is attached', to_us: 'Said to whoever works with the agent, and not to whoever gets it',
+}
+
 export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
@@ -137,6 +141,7 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   for (const { path, written: there, took, other, tells, by } of request.twoWays ?? []) {
     lines.push(`Read in two ways: ${line(path.slice(1))}. “${line(there)}” in a text can be ${took} or ${other}, and this has ${took}. ${tells === 'text' ? `“${line(by ?? '')}” in the same text speaks for the other one.` : tells === 'area' ? 'By the settings of the area it is the other one.' : tells === 'language' ? `The text is written in the language ${line(by ?? '')}, where the day comes first.` : 'Nothing says which one is meant.'}`)
   }
+  for (const { kind, path, written } of request.unfinished ?? []) lines.push(`Not finished: ${line(path.slice(1))}. ${UNFINISHED_WORDS[kind]}: ${line(written)}`)
   for (const { by, at, text } of request.answered ?? []) lines.push(`Answered already: ${by === null ? 'somebody of the company' : line(by)} has written to the customer at ${at}${text === '' ? '' : `: “${line(text)}”`}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)

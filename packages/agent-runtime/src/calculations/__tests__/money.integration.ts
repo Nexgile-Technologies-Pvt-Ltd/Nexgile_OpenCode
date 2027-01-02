@@ -13,7 +13,12 @@ afterAll(() => c?.w.drop())
 beforeEach(() => c.fresh())
 afterEach(() => expect(c.w.warnings).toEqual([]))
 
-const ACTS = analystPackage({ mode: 'act', tools: ['read:get-invoice', 'action:book-refund', 'rule:refund-allowed', 'rule:most-refund'] })
+/** One refund for each case, so that each test can pay the same invoice back. */
+function acting(options: Parameters<typeof analystPackage>[0]): ReturnType<typeof analystPackage> {
+  const pkg = analystPackage(options)
+  return { ...pkg, actions: { ...pkg.actions, 'book-refund': { ...pkg.actions['book-refund']!, key: ['${run.caseId}', '${input.invoiceId}'] } } }
+}
+const ACTS = acting({ mode: 'act', tools: ['read:get-invoice', 'action:book-refund', 'rule:refund-allowed', 'rule:most-refund'] })
 const pays = (amount: string, invoiceId = 'R-1'): ScriptedAnswer => ({ calls: [{ name: 'book-refund', input: { invoiceId, amount } }] })
 const reads: ScriptedAnswer = { calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] }
 const decides = (amount: string): ScriptedAnswer => ({ calls: [{ name: 'refund-allowed', input: { amount, status: 'paid' } }] })
@@ -66,7 +71,7 @@ test('it is never approved together with others, also where the package lets peo
 })
 
 test('whoever was asked decides, also when somebody has said the amount meanwhile', async () => {
-  const both = analystPackage({
+  const both = acting({
     mode: 'act', tools: ['action:book-refund'],
     steps: (figures) =>
       `- { id: both, title: Both, kind: parallel, branches: [{ id: pays, title: Pays, steps: [${figures.slice(2)}] }, { id: asks, title: Asks, steps: [{ id: how, title: How much, kind: ask, to: role:finance-lead, question: How much?, form: [{ id: note, label: Note, kind: text }], deadline: 1d }] }] }`,
@@ -93,7 +98,7 @@ test('a file that a program of the agent has written does not say it either', as
 })
 
 test('an amount that a person has written into a question of the workflow is paid at once', async () => {
-  const asks = analystPackage({
+  const asks = acting({
     mode: 'act', tools: ['action:book-refund'],
     steps: (figures) => `- { id: how, title: How much, kind: ask, to: role:finance-lead, question: How much?, form: [{ id: note, label: Note, kind: text }], deadline: 1d }\n${figures}`,
   })
@@ -117,7 +122,7 @@ test('without a program behind it, everything is as before', async () => {
 })
 
 test('an amount that a later step of the workflow takes from the agent waits for a person too', async () => {
-  const books = analystPackage({
+  const books = acting({
     tools: ['read:get-invoice'], answer: '{ type: string, format: decimal, currency: EUR }',
     steps: (figures) => `${figures}\n- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: "${'${input.invoiceId}'}", amount: "${'${steps.figures.output.answer}'}" } }`,
   })
@@ -132,7 +137,7 @@ test('an amount that a later step of the workflow takes from the agent waits for
 })
 
 test('an amount that a helper has worked out waits for a person when the agent that asked it pays it', async () => {
-  const lead = analystPackage({ calculate: null, mode: 'act', tools: ['action:book-refund'], more: 'team: { helpers: [{ agent: counter }], tools: [action:book-refund] }', files: [COUNTER] })
+  const lead = acting({ calculate: null, mode: 'act', tools: ['action:book-refund'], more: 'team: { helpers: [{ agent: counter }], tools: [action:book-refund] }', files: [COUNTER] })
   c.says((request, place) => {
     if (request.instructions.includes('You work out numbers.')) return place === 0 ? code('print(40 * 0.3)') : over('12.00')
     return [{ calls: [{ name: 'counter', input: { what: '30 percent of 40' } }] }, pays('12.00'), over('paid')][place]!

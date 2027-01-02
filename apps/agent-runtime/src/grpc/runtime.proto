@@ -1216,6 +1216,7 @@ message Approval {
   bool is_answer = 68;
   repeated string never_by = 69;
   bool is_about_you = 70;
+  repeated Unfinished unfinished = 71;
 
   message Limit {
     string name = 1;
@@ -1448,6 +1449,13 @@ message Approval {
     // One of: text, area, language, nothing.
     string tells = 6;
     optional string by = 7;
+  }
+
+  message Unfinished {
+    repeated string path = 1;
+    // One of: gap, attachment, to_us.
+    string kind = 2;
+    string written = 3;
   }
 
   message Answered {

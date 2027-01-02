@@ -118,6 +118,16 @@ export interface SaidOutside {
   answer?: JsonObject
 }
 
+/** Something in a text of an input that nobody has finished. `unfinishedIn` of `@nexgile/agent-spec/unfinished` finds it. */
+export interface UnfinishedText {
+  /** `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it. */
+  kind: 'gap' | 'attachment' | 'to_us'
+  /** `/text`, `/lines/1/note` */
+  path: string
+  /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
+  written: string
+}
+
 /** A day or a number of an input that stands in a text of the case where it can be read in two ways: "03/04/2027", "1.234". `readTwoWays` of `@nexgile/agent-spec/claims` finds them. */
 export interface TwoWays {
   /** `/day`, `/parts/1/on` */
@@ -188,6 +198,11 @@ export interface ApprovalRequest {
    * the one that was taken. `askedBy` is `reading-check` when a person is asked because of it alone.
    */
   twoWays?: TwoWays[]
+  /**
+   * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
+   * model for whoever works with it. `askedBy` is `letter-check` when a person is asked because of it alone.
+   */
+  unfinished?: UnfinishedText[]
   /**
    * Others have answered the customer already, and nobody here has read it: the newest first. `askedBy` is `answered-check` when a person is asked because of it alone.
    */

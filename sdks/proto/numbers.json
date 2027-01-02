@@ -830,7 +830,8 @@
       "answered": [67,"list .Approval.Answered"],
       "is_answer": [68,"bool"],
       "never_by": [69,"list string"],
-      "is_about_you": [70,"bool"]
+      "is_about_you": [70,"bool"],
+      "unfinished": [71,"list .Approval.Unfinished"]
     },
     "Approval.Limit": {
       "name": [1,"string"],
@@ -1534,6 +1535,11 @@
       "by": [1,"string"],
       "at": [2,"string"],
       "text": [3,"string"]
+    },
+    "Approval.Unfinished": {
+      "path": [1,"list string"],
+      "kind": [2,"string"],
+      "written": [3,"string"]
     }
   },
   "calls": {

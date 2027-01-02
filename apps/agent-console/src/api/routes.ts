@@ -32128,6 +32128,11 @@ export interface ApiRoutes {
         tells: "text" | "area" | "language" | "nothing"
         by: string | null
       }>
+      unfinished: Array<{
+        path: Array<string>
+        kind: "gap" | "attachment" | "to_us"
+        written: string
+      }>
       answered: Array<{
         by: string | null
         at: string
@@ -32795,6 +32800,11 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        unfinished: Array<{
+          path: Array<string>
+          kind: "gap" | "attachment" | "to_us"
+          written: string
+        }>
         answered: Array<{
           by: string | null
           at: string
@@ -33332,6 +33342,11 @@ export interface ApiRoutes {
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
         }>
+        unfinished: Array<{
+          path: Array<string>
+          kind: "gap" | "attachment" | "to_us"
+          written: string
+        }>
         answered: Array<{
           by: string | null
           at: string
@@ -33866,6 +33881,11 @@ export interface ApiRoutes {
           other: string
           tells: "text" | "area" | "language" | "nothing"
           by: string | null
+        }>
+        unfinished: Array<{
+          path: Array<string>
+          kind: "gap" | "attachment" | "to_us"
+          written: string
         }>
         answered: Array<{
           by: string | null
