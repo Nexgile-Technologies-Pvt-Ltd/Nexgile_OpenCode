@@ -19,6 +19,7 @@ import { SPEND_MICROUSD_MAX, SPEND_PURSES_MAX, type RunnerSpendPurse, type Runne
 import { agentOf, costOfUse, NO_TOKENS, type KeptUse, type Replaces, type SpendBook, type Who } from './book.ts'
 import type { UsedTokens } from './measure.ts'
 import { costOf, costOfAnswer, mostOf, type KnownPrice } from './prices.ts'
+import type { SentTokens } from './sent.ts'
 
 /** What a purse holds and does not need goes back after this long without a call. */
 export const IDLE_MS = 15_000
@@ -46,7 +47,10 @@ export interface CallOf {
   price: KnownPrice | null
   /** What another model costs at the same connection: a provider can answer with one that was not asked for. */
   priceOfAnother?: (model: string) => KnownPrice | null
+  /** The most that it sends, by its size: what is held for it. */
   inputTokens: number
+  /** What it probably sends, which is what it counts as when nobody hears any more how it ended. */
+  sent?: SentTokens
   /** Null: the request does not say. */
   outputTokens: number | null
   connectionKind: 'byok' | 'platform'
@@ -230,7 +234,7 @@ export class SpendGate {
       const got = await this.room(purse, need, signal, id)
       if (got.state !== 'go') return got
     }
-    const certain: UsedTokens = { ...NO_TOKENS, input: call.inputTokens }
+    const certain: UsedTokens = { ...NO_TOKENS, ...(call.sent ?? { input: call.inputTokens }) }
     const use: Omit<KeptUse, 'models'> = { ...who, purse: purse?.id ?? null, sessionId, connectionKind: call.connectionKind }
     this.o.book.begin(id, { agent: call.agent, model: call.model, tokens: certain, cost: costOf(call.price, certain), priced: call.price !== null, use })
     let isOver = false

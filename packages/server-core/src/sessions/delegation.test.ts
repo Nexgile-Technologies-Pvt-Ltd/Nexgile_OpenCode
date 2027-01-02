@@ -6,6 +6,8 @@ import type { GivenRunModel } from '@nexgile/shared/threads/run-models'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { setSubtaskModels } from './subtask-models.ts'
 import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf, takeBackgroundInbox, tryOutInChild, waitForBackgroundSubtasks } from './session-manager/delegation.ts'
+import { wantsPromptSuggestions } from './session-manager/prompt-suggestions.ts'
+import { wantsAgentReactionTo } from './session-manager/reactions.ts'
 import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
 import { sendEvent } from './session-manager/event-stream.ts'
 import { delegatorsOf, threadBranchesOf, threadWaitsOn, waitedSubtasksOf } from './session-manager/delegation.ts'
@@ -59,6 +61,24 @@ const until = async (cond: () => boolean) => { for (let i = 0; i < 100 && !cond(
 afterEach(async () => { await tick(10) })
 
 describe('new_task (MSH-07)', () => {
+  it('asks no model for what only a person would look at, until a person writes into the sub-task (#2305)', async () => {
+    const h = harness()
+    const answer = delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Add up the prices' })
+    await until(() => h.sent.length === 1)
+    const child = h.internals.sessions.get(h.created[0]!.id)!
+    const wrote = (managed: Managed, content: string) => {
+      const message = { id: `m-${managed.messages.length}`, role: 'user' as const, content, timestamp: 1 }
+      managed.messages.push(message)
+      return [wantsAgentReactionTo(managed, message), wantsPromptSuggestions(managed)]
+    }
+    expect(wrote(child, h.sent[0]!.message)).toEqual([false, false])
+    expect(wrote(child, 'And which one is the dearest?')).toEqual([true, true])
+    expect(wrote(h.internals.sessions.get('parent')!, 'Add up the prices')).toEqual([true, true])
+    await getDelegatedCompletionCallbacks(child.id)!.complete('287')
+    h.complete(child.id, 'complete', 'Done')
+    expect(await answer).toMatchObject({ ok: true })
+  })
+
   it('starts a child of the session in the mode, and answers with its attempt_completion result', async () => {
     const h = harness()
     const answer = delegateNewTask.call(h.sm, 'parent', { mode: 'code', message: 'Add a header\nwith the logo', todos: '- [ ] header' })

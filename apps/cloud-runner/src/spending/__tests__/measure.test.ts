@@ -73,15 +73,61 @@ describe('what an answer used', () => {
     const reader = readUsage('text/event-stream')
     reader.push(utf8.encode(sse(...Array.from({ length: 50 }, () => ({ choices: [{ delta: { content: 'word' } }] })))))
     expect(reader.end()).toBeNull()
-    expect(reader.roughOutput()).toBe(200)
+    expect(reader.roughOutput()).toBe(50)
+  })
+
+  it('counts the words of an answer that broke off, and not the numbers and names around them (#2305)', () => {
+    const roughly = (type: string, ...events: object[]) => {
+      const reader = readUsage(type)
+      reader.push(utf8.encode(type.includes('ndjson') ? events.map((event) => `${JSON.stringify(event)}\n`).join('') : sse(...events)))
+      expect(reader.end()).toBeNull()
+      return reader.roughOutput()
+    }
+    const words = Array.from({ length: 400 }, (_, n) => (n % 2 ? ' lamp' : ' the'))
+    const STREAM = 'text/event-stream'
+    // an event of DeepSeek is 300 bytes long and has one word
+    const chunk = (delta: object) => ({ id: '0c9a3bdc-2f9a-4c8e-b1f5-2f5d1f6d8a11', object: 'chat.completion.chunk', created: 1_798_885_000, model: 'deepseek-flash', system_fingerprint: 'fp_8802369eaa_prod0623_fp8_kvcache_new', choices: [{ index: 0, delta, logprobs: null, finish_reason: null }], usage: null })
+    expect(roughly(STREAM, ...words.map((content) => chunk({ content })))).toBe(450)
+    expect(roughly(STREAM, ...words.map((reasoning_content) => chunk({ content: null, reasoning_content })))).toBe(450)
+    // the same words under two names count once
+    expect(roughly(STREAM, ...words.map((reasoning) => chunk({ content: '', reasoning, reasoning_details: [{ type: 'reasoning.text', text: reasoning, format: 'unknown', index: 0 }] })))).toBe(450)
+    expect(roughly(STREAM, ...words.map((piece) => chunk({ tool_calls: [{ index: 0, function: { arguments: piece } }] })))).toBe(450)
+    // OpenAI says at the start all that it was told, and each text once more at its end
+    const told = { type: 'response.created', sequence_number: 0, response: { id: 'resp_1', instructions: 'x'.repeat(80_000), tools: [], usage: null } }
+    const again = { type: 'response.output_text.done', item_id: 'msg_1', text: words.join('') }
+    expect(roughly(STREAM, told, ...words.map((delta, n) => ({ type: 'response.output_text.delta', sequence_number: n, item_id: 'msg_0123456789abcdef', output_index: 0, content_index: 0, delta, logprobs: [], obfuscation: 'aBcDeFgHiJk' })), again)).toBe(450)
+    expect(roughly('application/x-ndjson', ...words.map((content) => ({ model: 'llama', created_at: '2027-01-02T10:00:00.123456789Z', message: { role: 'assistant', content }, done: false })))).toBe(450)
+    // letters that take three bytes are more than a quarter of a token each
+    expect(roughly(STREAM, chunk({ content: '灯'.repeat(400) }))).toBe(300)
+    expect(roughly(STREAM, chunk({ content: 'a "word" \\ and\nanother' }))).toBeGreaterThan(5)
+    // one that is very long is read as well
+    expect(roughly(STREAM, chunk({ content: 'x"'.repeat(2_000_000) }))).toBeGreaterThan(1_000_000)
   })
 
   it('an answer that said at its start what was sent, and broke off before its end, counts what came back', () => {
     const begun = { type: 'message_start', message: { usage: { input_tokens: 9, output_tokens: 1 } } }
     const words = Array.from({ length: 10 }, () => ({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'a word' } }))
-    expect(read('text/event-stream', sse(begun, ...words))).toEqual({ input: 9, output: 44, cacheRead: 0, cacheWrite: 0 })
+    expect(read('text/event-stream', sse(begun, ...words))).toEqual({ input: 9, output: 16, cacheRead: 0, cacheWrite: 0 })
     expect(read('text/event-stream', sse(begun, { type: 'content_block_delta', delta: { text: 'x'.repeat(4_000) } }))!.output).toBeGreaterThan(900)
     expect(read('text/event-stream', sse(begun, ...words, { type: 'message_delta', usage: { output_tokens: 12 } }, { type: 'message_stop' }))!.output).toBe(12)
+  })
+
+  it('knows the last event of an answer, and takes nothing for it that a model wrote', () => {
+    const isOver = (type: string, body: string | Uint8Array): boolean => {
+      const reader = readUsage(type)
+      reader.push(typeof body === 'string' ? utf8.encode(body) : body)
+      return reader.isOver()
+    }
+    const usage = { prompt_tokens: 3, completion_tokens: 2 }
+    expect(isOver('text/event-stream', sse({ choices: [{ delta: { content: 'a' }, finish_reason: 'stop' }], usage }))).toBe(false)
+    expect(isOver('text/event-stream', `${sse({ choices: [], usage })}data: [DONE]\n\n`)).toBe(true)
+    expect(isOver('text/event-stream', sse({ type: 'message_stop' }))).toBe(true)
+    expect(isOver('text/event-stream', sse({ type: 'response.completed', response: { usage: { input_tokens: 1, output_tokens: 1 } } }))).toBe(true)
+    expect(isOver('application/x-ndjson', '{"message":{"content":""},"done":true,"eval_count":4}\n')).toBe(true)
+    expect(isOver('application/vnd.amazon.eventstream', amazon({ metadata: { usage: { inputTokens: 1, outputTokens: 1 } } }))).toBe(true)
+    expect(isOver('application/vnd.amazon.eventstream', amazon({ contentBlockDelta: { delta: { text: 'a' } } }))).toBe(false)
+    for (const words of ['data: [DONE]', '{"type":"message_stop"}', '{"done":true}']) expect(isOver('text/event-stream', sse({ choices: [{ delta: { content: words } }] }))).toBe(false)
+    expect(isOver('text/event-stream', sse({ candidates: [{ content: { parts: [{ functionCall: { name: 'tick', args: { done: true } } }] } }] }))).toBe(false)
   })
 
   it('believes no number that is none, and nothing of what the model wrote', () => {
