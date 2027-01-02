@@ -499,7 +499,7 @@ function giveRights({ find, content, mayGive }: Table, formula: Expr, where: Exp
     field.agents_may = [...new Set([...(field.agents_may ?? ['show' as const]), right])]
   }
   const nameOf = ({ field }: ColumnName) => fieldForColumn(content, field) ?? field
-  for (const one of functionsIn(formula)) if ((one.name === 'sum' || one.name === 'average') && one.args[0]) for (const column of columnsOf(one.args[0])) { const name = nameOf(column); const field = fields[name]; if (field?.type === 'integer' || (field?.type === 'string' && field.format === 'decimal')) give(name, 'add_up') }
+  for (const one of functionsIn(formula)) if (one.name === 'sum' && one.args[0]) for (const column of columnsOf(one.args[0])) { const name = nameOf(column); const field = fields[name]; if (field?.type === 'integer' || (field?.type === 'string' && field.format === 'decimal')) give(name, 'add_up') }
   for (const column of columnsOf(formula, where)) give(nameOf(column), 'show')
   if (day !== undefined) give(day, 'group')
 }

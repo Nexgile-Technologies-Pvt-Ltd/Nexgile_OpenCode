@@ -140,7 +140,10 @@ class Formula {
     if (name === 'count_different') return column === null ? this.say('wrong_arguments', `Write ${NUMBER_HELP[name].usage}. Different values are counted of one column.`, value) : type.kind === 'list' || type.kind === 'object' ? this.say('wrong_type', `"${column}" holds several values in one row, so nobody can say how many are different.`, value) : { kind: 'whole' }
     if (name === 'min' || name === 'max') return type.kind === 'whole' || type.kind === 'decimal' || type.kind === 'money' ? this.inOneCurrency(type, value, fields) : this.say('wrong_type', `A number comes out of a formula, and "${name}" of ${column === null ? 'this' : `"${column}"`} is none.`, value)
     if (type.kind !== 'whole' && type.kind !== 'decimal' && type.kind !== 'money') return this.say('wrong_type', `${column === null ? 'This' : `"${column}"`} is no number, so it cannot be added up.`, value)
-    if (column !== null && !rightsOf(fields[column]).includes('add_up')) return this.say('not_allowed', `"${column}" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something.`, value)
+    const rights = column === null ? null : rightsOf(fields[column])
+    // whoever may see each price may see the average price, although a sum of prices means nothing
+    if (rights !== null && !rights.includes('add_up') && name === 'average' && !rights.includes('show')) return this.say('not_allowed', `There is no average of "${column}": its table says neither "show" nor "add_up" for it. Take another column, or add one of them.`, value)
+    if (rights !== null && !rights.includes('add_up') && name === 'sum') return this.say('not_allowed', `"${column}" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. ${rights.includes('show') ? `Write average(${column}), take` : 'Take'} another column, or add "add_up" when a sum of it means something.`, value)
     const one = this.inOneCurrency(type, value, fields)
     return one && name === 'average' && one.kind === 'whole' ? { kind: 'decimal' } : one
   }

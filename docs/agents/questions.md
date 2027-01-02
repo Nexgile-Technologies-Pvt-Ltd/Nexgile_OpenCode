@@ -44,9 +44,9 @@ fields:
 
 | `agents_may` | An answer may |
 | --- | --- |
-| `show` | show its values |
+| `show` | show its values, and give the average of a number: a list price has one |
 | `group` | have one line for each of its values: "by region" |
-| `add_up` | add its values up, and give their average. Only for numbers, and only when a sum means something: a list price has none |
+| `add_up` | add its values up. Only for numbers, and only when a sum means something: a list price has none. Without `show` beside it there are a sum and an average, and nobody sees a single value |
 | `join` | bring this table and another one together by it, along a [link](package-format.md#links) of the map |
 | `never` | nothing. No question ever touches it, in no form and under no other name |
 
@@ -124,7 +124,7 @@ known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
 | Function | It gives |
 | --- | --- |
 | `sum(net_amount)` | all values added up. The column needs `add_up`. Of no row it is 0 |
-| `average(net_amount)` | the sum divided by the number of rows that have a value. The column needs `add_up` |
+| `average(net_amount)` | the sum divided by the number of rows that have a value. The column needs `show` or `add_up`: a list price has no sum, and it has an average. A key has neither |
 | `min(…)`, `max(…)` | the smallest and the largest number |
 | `count()` | how many rows there are |
 | `count(shipped_day <= promised_day)` | how many rows fit the condition |
@@ -388,7 +388,7 @@ group by 1 order by 1
 | In a query | What it does |
 | --- | --- |
 | `turnover` | a number of the map with its formula and its condition. The query can only take fewer of its rows |
-| `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` and `avg` need `add_up` |
+| `sum`, `avg`, `min`, `max`, `count`, `count(distinct …)` | over the rows. `sum` needs `add_up`, and `avg` needs `show` or `add_up` |
 | `region = 'DACH'` | the values that this word stands for. A word that the column can never have is refused, and those that it can have are named |
 | `during('last month')`, `during(shipped_day, 'this year', 'last year')` | the days that the program works out from today, in the time zone of the table. One or several times |
 | `during(shipped_day, 'last 90 days')`, `during(shipped_day, 'last 90 days to date')` | the 90 whole days that end yesterday, and the 90 days that end with today |

@@ -133,10 +133,10 @@ function howOf({ name, isDistinct, of, ...spot }: Pick<Extract<AskedExpr, { kind
 }
 
 /** Of a column of the lines what has to be known before something is made of it. `mayAdd` throws when the map says that a sum of it means nothing. */
-interface Cell { column: CheckedColumn; adds: boolean; isMixed: boolean; mayAdd(): void }
+interface Cell { column: CheckedColumn; adds: boolean; isMixed: boolean; mayAdd(isSum: boolean): void }
 /** The columns that come out, when the lines are those of this question. Throws what does not go together. `limit`: the most lines of an answer. */
-export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Pick<Askable, 'tables'>, limit: number, mayAdd: (at: number) => void): OverLines {
-  const cells = question.columns.map((column, at): Cell => ({ column, adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), mayAdd: () => mayAdd(at) }))
+export function overLinesOf({ query, each, one, names }: Split, question: CheckedQuestion, askable: Pick<Askable, 'tables'>, limit: number, mayAdd: (at: number, isSum: boolean) => void): OverLines {
+  const cells = question.columns.map((column, at): Cell => ({ column, adds: canBeAdded(column, question), isMixed: isInSeveralCurrencies(column, question, askable), mayAdd: (isSum) => mayAdd(at, isSum) }))
   const lines = (spot: Spot): void => {
     if (question.isGrouped && question.keys.length === 0) fail('not_allowed', 'The query gives one line, of everything, so nothing can be made of its lines. Say with GROUP BY what each line stands for.', spot)
   }
@@ -254,7 +254,7 @@ function columnOf(formula: LineFormula, cells: readonly Cell[], digits: number |
           const its = everyFormula(one.of).flatMap((part) => (part.is === 'cell' && !cells[part.at]!.adds ? [cells[part.at]!.column.title] : []))[0] ?? 'This'
           return fail('not_allowed', `The lines of "${its}" cannot be added up: a share and an average are no sums, and who is counted once in each line can stand in several of them. For the whole, ask the same number without GROUP BY.`, spot)
         }
-        if (one.how !== 'min' && one.how !== 'max') for (const part of everyFormula(one.of)) if (part.is === 'cell') cells[part.at]!.mayAdd()
+        if (one.how !== 'min' && one.how !== 'max') for (const part of everyFormula(one.of)) if (part.is === 'cell') cells[part.at]!.mayAdd(one.how === 'sum')
         return { ...made, kind: one.how === 'average' || one.how === 'median' ? 'number' : made.kind }
       }
       case 'math': {

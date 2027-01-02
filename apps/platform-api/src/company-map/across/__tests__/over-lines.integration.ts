@@ -3,7 +3,7 @@
  * database, over two, and of a number of the company. What is right is worked out here from the lists, in cents.
  */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { type AcrossWorld, acrossWorld, INVOICES, regionOf } from './across-world.ts'
+import { type AcrossWorld, acrossWorld, ENTRIES, INVOICES, regionOf } from './across-world.ts'
 
 let a: AcrossWorld
 beforeAll(async () => { a = await acrossWorld() }, 120_000)
@@ -70,7 +70,7 @@ test('the middle one of all invoices', async () => {
 })
 
 test('what means nothing is refused with the way to ask it, and no source is asked', async () => {
-  const { question } = await a.ask('SELECT sum(share) FROM (SELECT c.region, 100 * sum(i.amount) FILTER (WHERE c.region = \'North\') / sum(i.amount) AS share FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region)')
+  const { question } = await a.ask('SELECT sum(share) FROM (SELECT c.region, 100 * sum(i.amount) FILTER (WHERE i.amount > 100) / sum(i.amount) AS share FROM invoice i JOIN customer c ON c.customer_no = i.customer_no GROUP BY c.region)')
   expect([question.state, question.reason, question.message, question.parts]).toEqual(['refused', 'not_understood', expect.stringContaining('cannot be added up'), []])
 })
 
@@ -106,3 +106,15 @@ test('the same words say the same to a database, and the order of the lines is t
   }
   expect(wrong).toEqual([])
 }, 60_000)
+
+test('an amount that may be shown and not added up has an average and a middle, over one system and over two, and no sum', async () => {
+  const { fields } = ENTRIES['object/invoice'] as { fields: Record<string, object> }
+  await a.change('object/invoice', { fields: { ...fields, amount: { ...fields.amount, agents_may: ['show'] } } })
+  const averages = [...Map.groupBy(INVOICES, ({ customer }) => regionOf(customer))].map(([region, all]) => [region, shown(all.reduce((sum, { cents }) => sum + cents, 0) / all.length / 100, 2)]).toSorted(([x], [y]) => (x! < y! ? -1 : 1))
+  const two = await a.ask(REGIONS[0][1].replace('%s', 'avg(i.amount) AS average'))
+  expect([two.question.message, two.answer?.rows.map(([region, value]) => [region, shown(Number(value), 2)])]).toEqual([null, averages])
+  const one = await a.ask('SELECT avg(amount) AS average FROM invoice')
+  expect([one.question.message, one.answer?.rows.map(([value]) => shown(Number(value), 2))]).toEqual([null, [shown(ALL / INVOICES.length / 100, 2)]])
+  expect((await a.ask('SELECT median(amount) AS middle FROM invoice')).question.message).toBeNull()
+  for (const query of ['SELECT sum(amount) FROM invoice', 'SELECT sum(amount) FROM (SELECT no, amount FROM invoice)']) expect([query, (await a.ask(query)).question.message]).toEqual([query, expect.stringContaining('may not be added up')])
+})

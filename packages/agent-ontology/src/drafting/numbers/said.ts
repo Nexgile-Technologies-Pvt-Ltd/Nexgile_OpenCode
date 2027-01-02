@@ -736,7 +736,8 @@ class Reader {
       return rights === 'never' || rights?.includes(right) ? one : ({ ...one, agents_may: [...(rights ?? (right === 'show' ? [] : ['show' as const])), right] } as ObjectField)
     }
     for (const one of used) change(one, may('show'))
-    for (const name of addedIn(formula)) { const at = this.inText(home, name); if (at && isAmount(at.schema)) change(at, may('add_up')) }
+    // for an average each value only has to be seen: that of a price says nothing of a sum
+    for (const name of addedIn(formula, SUM_ALONE)) { const at = this.inText(home, name); if (at && isAmount(at.schema)) change(at, may('add_up')) }
     if (dayAt) change(dayAt, may('group'))
     if (!rates) return [...objects.values()]
     for (const at of asTheyStand) {
@@ -781,9 +782,9 @@ function statesOf(field: ObjectField): string[] {
   return [...new Set([...('enum' in field && field.enum ? field.enum : []), ...(examples ?? []), ...(said ?? []).map(({ word }) => word)].filter((one): one is string => typeof one === 'string' && one.length <= 40))]
 }
 
-/** Columns whose values are added up. */
-function addedIn(formula: Expr): string[] {
-  return [...new Set([...everyPart(formula)].flatMap((part) => (part.kind === 'call' && (part.name === 'sum' || part.name === 'average') && part.args[0] ? [...everyPart(part.args[0])].flatMap((one) => columnIn(one) ?? []) : [])))]
+/** Columns whose values are added up, for a sum or for an average. */
+function addedIn(formula: Expr, by: ReadonlySet<string> = ADDING): string[] {
+  return [...new Set([...everyPart(formula)].flatMap((part) => (part.kind === 'call' && by.has(part.name) && part.args[0] ? [...everyPart(part.args[0])].flatMap((one) => columnIn(one) ?? []) : [])))]
 }
 /** Columns that are added up as they stand, without anything that they are multiplied with. */
 const summedAlone = (formula: Expr): string[] => [...everyPart(formula)].flatMap((part) => (part.kind === 'call' && part.name === 'sum' && part.args[0] ? columnIn(part.args[0]) ?? [] : []))
@@ -791,6 +792,8 @@ const isSameAt = (one: At, other: At): boolean => one.object === other.object &&
 /** Whether only one currency is left. */
 const fixes = (where: Expr | null, currency: string): boolean =>
   where !== null && [...everyPart(where)].some((part) => part.kind === 'compare' && part.op === '==' && [part.left, part.right].some((one) => { const name = columnIn(one); const own = name?.slice(name.lastIndexOf('.') + 1); return own !== undefined && (own === currency || isCurrency(own)) }))
+const ADDING: ReadonlySet<string> = new Set(['sum', 'average'])
+const SUM_ALONE: ReadonlySet<string> = new Set(['sum'])
 const COUNTING: ReadonlySet<string> = new Set(['sum', 'average', 'min', 'max', 'count', 'count_different'])
 /** A name for a part that is the same wherever it stands. */
 const alike = (expr: Expr): string => JSON.stringify(expr, (key, value: unknown) => (key === 'from' || key === 'to' ? undefined : value))

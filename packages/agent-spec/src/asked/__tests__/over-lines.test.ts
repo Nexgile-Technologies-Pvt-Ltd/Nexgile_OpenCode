@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { company } from '../../meanings/across/__tests__/company.ts'
 import { type Askable, askableOf, checkQuestion, factsOf, TooManyLines, type WorkedOn, workOnLines } from '../index.ts'
-import { ASKABLE, TODAY } from './world.ts'
+import { ASKABLE, FIGURES, TABLES, TODAY } from './world.ts'
 
 const COMPANY = company()
 /** Numbers of the company over several sources. */
@@ -162,7 +162,13 @@ describe('what would be a wrong number is refused', () => {
     expect(heads(worked("SELECT median(amount) AS middle FROM invoice WHERE currency = 'EUR'", []))).toEqual([['middle', 'number', 'EUR']])
   })
   test('what the map lets nobody add up, and what would count again for each row beside it', () => {
-    for (const query of ['SELECT sum(list_price) FROM (SELECT list_price FROM product)', 'SELECT avg(line_no) FROM (SELECT line_no FROM order_line)']) expect([query, no(query)]).toEqual([query, expect.stringContaining('may not be added up')])
+    for (const [query, says] of [['SELECT sum(list_price) FROM (SELECT list_price FROM product)', 'may not be added up'], ['SELECT avg(line_no) FROM (SELECT line_no FROM order_line)', 'There is no average of "line_no"'], ['SELECT median(line_no) FROM order_line', 'There is no average of "line_no"']] as const) expect([query, no(query)]).toEqual([query, expect.stringContaining(says)])
+    // a price has an average and a middle, and the lines of a group by it have them too
+    for (const query of ['SELECT median(list_price) AS middle FROM product', 'SELECT avg(list_price) FROM (SELECT product_no, list_price FROM product)']) expect([query, no(query)]).toEqual([query, 'asked'])
+    const rated = (...agents_may: string[]) => { const product = FIGURES.objects.product!; return askableOf({ ...FIGURES, objects: { ...FIGURES.objects, product: { ...product, fields: { ...product.fields, rating: { type: 'integer', title: 'Rating', column: 'rating', agents_may } } } } } as unknown as typeof FIGURES, TABLES, TODAY) }
+    const byRating = (how: string) => `SELECT ${how}(rating) FROM (SELECT rating, count(*) AS n FROM product GROUP BY rating)`
+    expect([no(byRating('avg'), rated('show', 'group')), no(byRating('median'), rated('group', 'add_up'))]).toEqual(['asked', 'asked'])
+    expect([no(byRating('sum'), rated('show', 'group', 'add_up')), no(byRating('avg'), rated('group'))]).toEqual([expect.stringContaining('The lines of "Rating" cannot be added up'), 'There is no average of "Rating": its single values may not be shown.'])
     // the amount of an order stands beside each of its lines
     expect(no('SELECT median(o.net_amount) FROM order o JOIN order_line l')).not.toBe('asked')
     expect(no('SELECT median(words) FROM complaint')).not.toBe('asked')

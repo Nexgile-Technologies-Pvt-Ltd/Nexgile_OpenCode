@@ -180,17 +180,18 @@ export function checkQuestion(text: string, askable: Askable, options: QuestionO
   if (!checked.ok) return checked
   const { question } = checked
   /** What may not be added up in a query may not be added up by a program either: a price, a code, or the amount of an order that stands there once for each of its lines. */
-  const mayAdd = (at: number): void => {
+  const mayAdd = (at: number, isSum: boolean): void => {
     const { from } = question.columns[at]!
     if (!('key' in from)) return
     const key = question.keys[from.key]!
     if (question.isGrouped) {
       const field = key.kind === 'field' ? fieldAt(key.field, question.tables, askable.tables) : undefined
-      if (field && !rightsOf(field).includes('add_up')) throw new QueryError('not_allowed', `"${question.columns[at]!.title}" may not be added up: a sum of it means nothing.`, 0, text.length)
+      // the values by which the lines are grouped are never added up (`canBeAdded`), so this is an average of them, or the middle one
+      if (field && !rightsOf(field).some((right) => right === 'show' || right === 'add_up')) throw new QueryError('not_allowed', `There is no average of "${question.columns[at]!.title}": its single values may not be shown.`, 0, text.length)
       return
     }
     const item = split.query.items[at]!
-    const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, options)
+    const alone = checkLines(text, { ok: true, query: { ...split.query, items: [{ ...item, as: null, expr: { kind: 'call', name: isSum ? 'sum' : 'avg', args: [item.expr], isDistinct: false, only: null, from: item.from, to: item.to } }], orderBy: [], limit: null } }, askable, options)
     if (!alone.ok) { const { code, message, from: begin, to } = alone.problems[0]!; throw new QueryError(code, message, begin, to) }
   }
   const over = orProblem(() => overLinesOf(split, question, askable, options.limit, mayAdd))
@@ -623,7 +624,8 @@ class Check {
     if (value.type.is !== 'number') return this.fail('wrong_type', `${value.column ? `"${value.column.name}"` : 'This'} is no number, so "${how}" makes nothing of it.${value.type.is === 'text' ? ' Different texts are counted with count(DISTINCT …).' : ''}`, of)
     const columns = columnsIn(value.expr).map((path) => this.columnAt(path))
     if (how === 'sum' || how === 'average') {
-      if (value.column) this.scope.may(value.column, 'add_up', of)
+      if (value.column && how === 'average') this.scope.mayAverage(value.column, of)
+      else if (value.column) this.scope.may(value.column, 'add_up', of)
       else for (const column of columns) if (!['show', 'add_up'].some((right) => (column.field.agents_may as readonly string[]).includes(right))) this.scope.may(column, 'add_up', of)
       for (const path of this.repeated(value.expr)) this.once(this.columnAt(path).used, how, expr)
       if (columns.length === 0) this.fail('wrong_arguments', `"${how}" needs a column.`, expr)
