@@ -112,6 +112,15 @@ for (const [place, { says, asks }] of Object.entries(PLACES)) {
   }, 60_000)
 }
 
+test('the audit log says that somebody changed it, and a zone that is none is refused at its field', async () => {
+  await writesBy(null)
+  const before = (await m.x.audits(m.erp.id)).length
+  await writesBy(BERLIN)
+  const since = (await m.x.audits(m.erp.id)).slice(before)
+  expect(since).toMatchObject([{ action: 'data.connection_updated', details: { connection: 'ERP', fields: ['place'] } }])
+  expect(await writesBy('Berlin' as never).catch((error: Error) => error.message)).toContain('time_zone')
+})
+
 /** Somebody says the clock while others already use the numbers. What was counted before came out of other days, so it does not go on as if nothing had happened. */
 test('a watched number stops when its source gets another clock, in place of telling a change that never was, and one without such times goes on', async () => {
   await m.clear()
