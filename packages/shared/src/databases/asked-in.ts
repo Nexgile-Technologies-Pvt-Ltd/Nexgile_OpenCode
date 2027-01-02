@@ -152,5 +152,22 @@ const A_TIME = new RegExp(any(
 ), 'iu');
 /** The times that somebody names in a question, one after the other: years, "last quarter". */
 export const timesIn = (question: string): string[] => plainDigits(question).replace(/\s+/g, ' ').match(new RegExp(A_TIME, 'giu')) ?? [];
+/** "1 October to …", "October until …": the day behind it ends a span. "Au 31 décembre 2026" alone is that day. */
+function endsSpan(before: string): boolean {
+  const found = new RegExp(String.raw`(?<![\p{L}\p{M}\p{N}])([\p{L}\p{M}\p{N}]+)\.?\s*(?:${UNTIL.source.slice(1)})$`, 'iu').exec(before);
+  return found !== null && (/^\d+(?:st|nd|rd|th|er)?$/iu.test(found[1]!) || MONTH_OF.has(found[1]!.toLowerCase()));
+}
+/** "How much is overdue on 31 December 2026?", asked on this day, is about now: the day as it was said. Null: the question names another time too, or none that is the day of today (`2026-12-31`). */
+export function saidAsToday(question: string, today: string): string | null {
+  const plain = plainDigits(question).replace(/\s+/g, ' ');
+  for (const { index } of plain.matchAll(/(?<![\p{L}\p{M}\p{N}.-])[\p{L}\p{N}]/gu)) {
+    const text = plain.slice(index);
+    const found = dayAt(text);
+    if (found === null || found.day.d === null || new Date(Date.UTC(found.day.y, found.day.m, found.day.d)).toISOString().slice(0, 10) !== today) continue;
+    const before = plain.slice(0, index);
+    return endsSpan(before) || timesIn(`${before} ${found.rest}`).length > 0 ? null : text.slice(0, text.length - found.rest.length);
+  }
+  return null;
+}
 /** The first one. Null: none that can be told from other words. */
 export const timeIn = (question: string): string | null => timesIn(question)[0] ?? null;

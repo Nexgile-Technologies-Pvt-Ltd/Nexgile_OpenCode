@@ -23,6 +23,11 @@ export function namedInMap(told: string, words: string): { name: string; title: 
   return null
 }
 
+/** A span of time, as a unit. */
+const IN_DAYS = /^(?:hours?|days?|weeks?|months?|years?|stunden?|tagen?|wochen?|monaten?|jahren?|heures?|jours?|semaines?|mois|ans?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?|ore|giorni|settimane|mesi|anni)$/iu
+/** Days and money are never the same number, whatever it is called: "how many days on average from the order" is no "average order" in euros. Null: things, a share, or nobody said it. */
+const kindOf = (unit: string | null): 'time' | 'money' | null => (unit === null ? null : IN_DAYS.test(unit.trim()) ? 'time' : /^(?:[A-Z]{3}|[€$£¥]|euros?|dollars?)$/u.test(unit.trim()) ? 'money' : null)
+
 const TABLES = /\b(?:from|join)\s+"?([\p{L}\p{N}_]+)/giu
 const reads = (query: string, table: string | undefined): boolean => table !== undefined && [...query.matchAll(TABLES)].some(([, name]) => name!.toLowerCase() === table)
 /** Whom a number counts, as its line says it for a query, and the table of the rows by which it knows them. */
@@ -47,7 +52,7 @@ export function numberInMap(told: string, tables: readonly TableNames[], questio
     const [, name, counted, title, also] = (isNumber && /^- ([\p{L}\p{N}_]+)(?: \(in ([^)]*)\))?: ([^.]{1,200})\.(?:.*? Also called ([^.]{1,400})\.)?/u.exec(line)) || []
     if (name === undefined || title === undefined || reads(query, whomIn(line)?.rows)) continue
     const length = Math.max(0, ...[name.replaceAll('_', ' '), title, ...(also?.split(', ') ?? [])].map(wordsOf).filter((own) => own.length > 1 && isNamed(own, said)).map((own) => own.length))
-    if (length > (found?.length ?? 1) && countsOthers(tables, unit, counted ?? null) === null) found = { title, line: line.slice(2), name, length }
+    if (length > (found?.length ?? 1) && (unit === null || counted === undefined || kindOf(unit) === kindOf(counted)) && countsOthers(tables, unit, counted ?? null) === null) found = { title, line: line.slice(2), name, length }
   }
   return found && { title: found.title, line: found.line, name: found.name }
 }
@@ -126,6 +131,22 @@ export function notLookedAt(tables: readonly TableNames[], question: string, que
     if (written.some((one) => isSame(one, word))) continue
     const meant = tables.filter(({ words }) => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && isSame(only, word) }))
     if (meant.length > 0 && !meant.some((table) => isRead(table) || led.has(table.name))) return { name: meant[0]!.name, words: word }
+  }
+  return null
+}
+
+/** "From the order to …", "zwischen der Bestellung und …": what stands right behind the word, and behind "the". */
+const BEGINS_WITH = /(?<!\p{L})(?:from|since|after|between|von|vom|ab|seit|nach|zwischen|du|des?|depuis|après|entre|desde|tras|del|dalla|dal|dopo|fra|tra)\s+(?:(?:the|an?|our|their|your|de[rmn]|die|das|eine[rmns]?|la|le|les|el|los|las|il|lo)\s+|l['’])?(\p{L}+)/giu
+/**
+ * "How many days passed from the order to the arrival of the parcel?" answered with the days between the sending and the arrival: the company has a number of days, and it begins on another day. What the
+ * question begins with is a table that the query never reads. `unit`: what is counted. Null: no span of time, or its table is read.
+ */
+export function beginsElsewhere(tables: readonly TableNames[], question: string, unit: string | null, read: readonly string[]): { name: string; words: string } | null {
+  if (!IN_DAYS.test(unit?.trim() ?? '')) return null
+  const names = new Set(read.flatMap((name) => [...wholeOf(tables, name), ...(tables.find((one) => one.name === name)?.parts ?? [])]))
+  for (const [, word] of question.matchAll(BEGINS_WITH)) {
+    const meant = tables.filter(({ words }) => words.some((own) => { const [only, ...others] = wordsOf(own); return only !== undefined && others.length === 0 && isSame(only, word!.toLowerCase()) }))
+    if (meant.length > 0 && !meant.some(({ name, parts }) => names.has(name) || parts.some((part) => names.has(part)))) return { name: meant[0]!.name, words: word! }
   }
   return null
 }

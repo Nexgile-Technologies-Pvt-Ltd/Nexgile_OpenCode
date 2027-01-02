@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { WHOM } from '@nexgile/agent-spec/asked'
-import { askedAbout, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from '../named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from '../named-in-map.ts'
 
 const TOLD = `## claim: Claim
 One row for each claim_no.
@@ -47,6 +47,9 @@ What counts here: most numbers of the company take only the rows with is_open.`
   expect([name('How many open claims do we have?', 'claims'), name('How many open claims do we have per customer?', '%')]).toEqual(['open_claims', 'open_claims_per_customer'])
   // customers are asked for, and the number counts claims
   expect([name('How many customers have open claims?', 'customers'), name('How many customers have open claims?', null)]).toEqual([null, 'open_claims'])
+  // its words stand there, and days are asked for, or money where the number counts contracts
+  const days = 'How many days passed on average from the begin of the contract to the first fee?'
+  expect([name(days, 'days'), name(days, 'Tage'), name('What do our open claims cost?', 'EUR'), name(days, null)]).toEqual([null, null, null, 'fee_per_contract'])
   // one word alone stands in nearly every question, a column is no number, and not every word is there
   for (const question of ['How many contracts do we have?', 'What is the monthly fee of contract 7?', 'What is the fee?', 'claims', '']) expect([question, name(question)]).toEqual([question, null])
   expect(numberInMap('', TABLES, 'fee per contract', null)).toBeNull()
@@ -163,4 +166,20 @@ test('sees that a question is asked back in another language, and says nothing o
 test('finds the table that a question names, and none in a greeting', () => {
   expect(['How many open claims do we have from customers in Germany?', 'orders', 'How many lines of an order are open?', 'Umsatz mit Kunden'].map((question) => askedAbout(TABLES, question))).toEqual(['customer', 'order', 'order', 'customer'])
   for (const question of ['Hello', 'Write a poem about the sea', '', 'Reorder this list']) expect([question, askedAbout(TABLES, question)]).toEqual([question, null])
+})
+
+test('a span of days that begins with something the query never reads', () => {
+  const tables = [
+    { name: 'visit', words: ['visit', 'Termin'], parts: [] }, { name: 'bill', words: ['bill', 'Rechnung'], parts: [], leadsTo: ['visit'] }, { name: 'patient', words: ['patient', 'Patient'], parts: ['card', 'file_of_patient'] },
+    { name: 'card', words: ['card'], parts: [] }, { name: 'file_of_patient', words: ['file of the patient'], parts: [] },
+  ]
+  const begins = (question: string, unit: string | null, read: string[]) => [question, beginsElsewhere(tables, question, unit, read)]
+  const from = 'How many days passed on average from the visit to the payment of the bill?'
+  expect(begins(from, 'days', ['bill'])).toEqual([from, { name: 'visit', words: 'visit' }])
+  for (const question of ['Days between a visit and its bill', 'How long after their visit do we write the bill?', 'Wie viele Tage liegen zwischen dem Termin und der Rechnung?', 'Tage vom Termin bis zur Rechnung']) expect([question, beginsElsewhere(tables, question, question.startsWith('W') ? 'Tage' : 'days', ['bill'])?.name]).toEqual([question, 'visit'])
+  // the query reads it, by itself or as one of the tables of a thing
+  expect(begins(from, 'days', ['bill', 'visit'])[1]).toBeNull()
+  expect([begins('Days from the patient to the bill', 'days', ['bill', 'card'])[1], begins('Days from the card to the bill', 'days', ['bill', 'patient'])[1]]).toEqual([null, null])
+  // no days are counted, nothing is meant that the map has, or it only names whose days these are
+  for (const [question, unit] of [['Money from visits in May', 'EUR'], ['Bills after a visit', null], ['Days from May to June', 'days'], ['How many days does a patient wait for the bill of a visit?', 'days'], ['How many days until the visit?', 'days'], ['', 'days']] as const) expect(begins(question, unit, ['bill'])).toEqual([question, null])
 })

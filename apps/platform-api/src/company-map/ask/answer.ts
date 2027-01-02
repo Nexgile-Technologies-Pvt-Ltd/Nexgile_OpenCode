@@ -39,15 +39,15 @@ import { pageAsker } from '../kept/ask.ts'
 import type { MapAt } from '../tried.ts'
 import { Desk, type EarlierQuestion, ENDS } from './desk.ts'
 import { exampleOf, inNamesOfMap, isReady, isWithout, notesMark, type Offer, offersFor, type Source, sourcesFor, stoppedIn } from './sources.ts'
-import { isOfSomeTime, looksInAllDays } from './its-time.ts'
+import { isOfSomeTime, looksInAllDays, twoAtOnce } from './its-time.ts'
 import { dayIn as dayOf, daysOfRows, notKnownBefore } from './since.ts'
 import { moneyNotCounted } from './money-asked.ts'
-import { askedAbout, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
+import { askedAbout, beginsElsewhere, belongsToOne, countsOthers, explainedInMap, leftOut, namedInMap, notChosen, notLookedAt, numberInMap, onlyThrough, otherLanguage } from './named-in-map.ts'
 import { notWritten } from './not-written.ts'
 import * as asked from './store.ts'
 import type { SeenThere } from './what-stands-there.ts'
 import { askMapForAnswer, type AskingMap, countedIn, lookInMap, markOfMap, THE_MAP, toldOfMap } from './with-map.ts'
-import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, splitNotIn, thisOneIn, timeIn, unseenIn, unseenLeftOut, yearOverIn } from '@nexgile/shared/databases/model-words'
+import { asksForOne, asksForShare, choosesDays, claimedIn, daysIn, inventedIn, isOfOneDay, isOfOtherYear, isWrittenDown, Known, missesThisOne, partOf, shown, saidAsToday, splitNotIn, thisOneIn, timeIn, unseenIn, unseenLeftOut, yearOverIn } from '@nexgile/shared/databases/model-words'
 
 /** Questions to the model, and how long it may look before it has to end. */
 const ROUNDS = 9
@@ -398,6 +398,7 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfLeftIn = false
     /** They are told once of a time that the question names and the query does not. */
     let isToldOfTime = false
+    let isToldOfNow = false
     /** And once of a share that the question asks for, when the query gives amounts. */
     let isToldOfShare = false
     let isToldOfEach = false
@@ -410,7 +411,8 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
     let isToldOfCurrency = false
     const seenThere: SeenThere = new Map()
     let isToldOfSplit = false
-    let isToldOfMore = false
+    /** The conditions of most numbers that a query left out, as they were told last. */
+    let toldOfMore: string | null = null
     let isToldOfChosen = false
     let isToldOfMissing = false
     let isToldOfSaid = false
@@ -663,8 +665,15 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         question: wholeOf(args, time), unit: shown(args.unit, 40, 'none', known, chain), period: null, dataUntil: null, why: null, valueColumn: column('value_column'), labelColumn: column('label_column'), seriesColumn: column('series_column'),
         row: rowOf(args), checkColumn: column('check_column'), checkedHow: check === null ? null : shown(args.checked_how, 300, 'said', known, chain), because: check === null ? (shown(noSecond, 300, 'said', known, chain) ?? '') : null,
       }
-      const meant = timeIn(look.question)
+      // "overdue on 31 December", asked on that day: the number that says how things are today is the answer, and it has no time
+      const isNow = saidAsToday(look.question, dayIn(now(), q.timeZone))
+      const ofNow = isNow === null ? undefined : wordsIn(query).find((word) => isOfToday(map!.text, word))
+      const meant = ofNow === undefined ? timeIn(look.question) : null
       const hasTime = isOfSomeTime(query)
+      if (ofNow !== undefined && hasTime && !isToldOfNow) {
+        isToldOfNow = isToldOfZero = true
+        return { tell: `"${isNow}" is today, and ${ofNow} says how things are today already. With a time beside it, only what has its day in this time is left of it. Leave the time out of query, and of check_query too. When it was asked only for what has its day on this one, count again as it is.` }
+      }
       if (hasTime && isToldOfTime) hadTime = true
       if (meant !== null && !hasTime && (!isToldOfTime || hadTime)) {
         isToldOfTime = true
@@ -728,8 +737,9 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
             : ofDays !== undefined ? `${ofDays.number} counts over ${ofDays.many} days, as its sentence says, and query asks for a single day: only what happened on that day is counted. Write the ${ofDays.many} days that end with the day that is meant, such as during('last ${ofDays.many} days') or during('2026-10-03 to 2026-12-31'). When one day is meant after all, count again as it is.` : null
           if (ofTime !== null) { isToldOfTime = true; hints.push(ofTime) }
         }
-        if (!isToldOfMore && isMore !== null) {
-          isToldOfMore = true
+        // who puts one of them right and forgets the other hears of that one again
+        if (isMore !== null && (toldOfMore === null || isMore.length < toldOfMore.length)) {
+          toldOfMore = isMore
           hints.push(isMore.startsWith(LOOKED_IN_MORE) ? `${isMore} Write these conditions inside of EXISTS too. When all these rows are meant, count again as it is.` : `${isMore} Take the number of the company that fits, or write these conditions too, also inside of EXISTS. When all these rows are meant, count again as it is.`)
         }
         if (without !== null) {
@@ -750,6 +760,12 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         if (missing !== null) {
           isToldOfMissing = true
           hints.push(`The question says "${missing.words}", and query never looks at ${missing.name}. When only those with or without one count, say so in WHERE too: EXISTS (SELECT 1 FROM ${missing.name} WHERE …) or NOT EXISTS, each with the days that the question names for it. When the number is right without it, count again as it is.`)
+        }
+        const begins = missing !== null || isToldOfMissing ? null : beginsElsewhere(map!.names, look.question, card.unit ?? look.unit, reads)
+        if (begins !== null) {
+          isToldOfMissing = true
+          const own = numbers.flatMap((number) => { const line = lineOf(map!.text, number); return line === undefined ? [] : [line.slice(2, 302)] })[0]
+          hints.push(`The question counts from the "${begins.words}" on, and query never looks at ${begins.name}: what it counts begins with something else.${own === undefined ? '' : ` Hold this against the question: ${own}`} JOIN ${begins.name}, and work it out yourself: avg(days_between(its day, the last day)) for how many days it took. Only when a table of query has the day of the ${begins.words} itself, count again as it is.`)
         }
         const through = isToldOfThrough ? null : onlyThrough(map!.names, look.question, query, reads)
         if (through !== null) {
@@ -839,6 +855,11 @@ export async function askTheMap(deps: AppDeps, env: DataEnv, q: MapAsking): Prom
         isToldOfZero = true
         return { tell: `It counts to 0. That can be right. It also comes out when ${unseen.map((word) => `"${word}"`).join(', ')} is written in another way. Look at the different values of that column with look_with_map, then call count_with_map again, with the same query when 0 is right.` }
       }
+      const both = !isLast && !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 ? twoAtOnce(query) : null
+      if (both !== null) {
+        isToldOfZero = true
+        return { tell: `It counts to 0, because each row that counts would have to lie in ${both[0]} and in ${both[1]} at once. For who has something in each of these times, FROM the table of who it is, and in WHERE one EXISTS (SELECT 1 FROM … WHERE … during('${both[0]}')) AND another one for each time. For all that lies in one of these times, write OR between them.` }
+      }
       const ofToday = !isToldOfZero && card.kind === 'number' && Number(card.value) === 0 && isTimed ? numbers.find((number) => isOfToday(map!.text, number)) : undefined
       if (ofToday !== undefined) {
         isToldOfZero = true
@@ -865,6 +886,7 @@ const WRITTEN_AS = { code: ', as a value of the column that has it. When you do 
 const lineOf = (told: string, number: string): string | undefined => told.split('\n').find((line) => line.startsWith(`- ${number}`) && !/[\w-]/.test(line[number.length + 2] ?? ''))
 /** Whether a number of the map says how things are on this day, such as what runs: its line says by which condition it counts. */
 const isOfToday = (told: string, number: string): boolean => lineOf(told, number)?.includes('today()') === true
+const wordsIn = (query: string): string[] => [...new Set(query.replace(/'(?:[^']|'')*'/g, ' ').toLowerCase().match(/[\p{L}_][\p{L}\p{N}_]*/gu) ?? [])]
 /** Over how many days a number counts, when only its sentence says so, such as who bought something in the last 90 days. One that looks back by itself (`looks_back`) is asked for the last day alone. */
 function daysMeant(told: string, number: string): number | null {
   const line = lineOf(told, number) ?? ''

@@ -58,6 +58,22 @@ export function looksInAllDays(tables: ReadonlyArray<Pick<TableNames, 'name' | '
   return tables.find(({ name, hasDays }) => hasDays && names.includes(name.toLowerCase()))?.name ?? null
 }
 
+const CHOOSES_BY = /\bduring\s*\(\s*(?:([\w".]+)\s*,\s*)?'((?:19|20)\d\d(?:-(?:Q[1-4]|\d\d(?:-\d\d)?))?)'\s*\)/gi
+/**
+ * "Who ordered in 2024, in 2025 and in 2026?" asked as one order of all three years: no row has its day in two years, and the 0 looks like an answer. The two times. Null: no row has to lie in two
+ * times at once, or nobody can tell. What stands inside of FILTER or EXISTS is a row of its own.
+ */
+export function twoAtOnce(asked: string): [string, string] | null {
+  const query = withPlainNames(asked)
+  const alone = [...query.matchAll(/\b(?:filter|exists|in)\s*\(/gi)].map(({ index, 0: begins }) => query.slice(index, closedAt(query, index + begins.length - 1))).reduce((text, one) => text.replace(one, ' '), query)
+  if (/\b(?:or|case)\b|\bnot\s+(?:\(\s*)*during\b/i.test(alone)) return null
+  const times = [...alone.matchAll(CHOOSES_BY)].map(([, column = '', time]) => ({ column: column.toLowerCase(), time: time!.toUpperCase() }))
+  // a quarter and a month of one year can lie in each other
+  const isApart = (one: string, other: string): boolean => one.slice(0, 4) !== other.slice(0, 4) || (one.includes('Q') === other.includes('Q') && !one.startsWith(other) && !other.startsWith(one))
+  for (const [at, one] of times.entries()) for (const other of times.slice(at + 1)) if (one.column === other.column && isApart(one.time, other.time)) return [one.time, other.time]
+  return null
+}
+
 /** Days and the words of a time, as they stand in a query: `during('2026-12-31')`, `>= '2026-10-01'`. */
 const A_TIME = /(\bduring\s*\([^()']*)'(?:[^']|'')*'|'\d{4}-\d\d(?:-\d\d)?(?:[T ][^']*)?'/gi
 
