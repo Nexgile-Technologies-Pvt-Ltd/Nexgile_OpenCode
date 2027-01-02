@@ -32140,7 +32140,7 @@ export interface ApiRoutes {
       }>
       unfinished: Array<{
         path: Array<string>
-        kind: "gap" | "attachment" | "to_us"
+        kind: "gap" | "attachment" | "to_us" | "nowhere"
         written: string
       }>
       answered: Array<{
@@ -32822,7 +32822,7 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us"
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
           written: string
         }>
         answered: Array<{
@@ -33374,7 +33374,7 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us"
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
           written: string
         }>
         answered: Array<{
@@ -33924,7 +33924,7 @@ export interface ApiRoutes {
         }>
         unfinished: Array<{
           path: Array<string>
-          kind: "gap" | "attachment" | "to_us"
+          kind: "gap" | "attachment" | "to_us" | "nowhere"
           written: string
         }>
         answered: Array<{

@@ -124,6 +124,7 @@ function partsLine({ before, over, currency, same }: NonNullable<ApprovalRequest
 
 const UNFINISHED_WORDS: Record<NonNullable<ApprovalRequest['unfinished']>[number]['kind'], string> = {
   gap: 'A gap that nobody has filled in', attachment: 'It speaks of an attachment, and nothing is attached', to_us: 'Said to whoever works with the agent, and not to whoever gets it',
+  nowhere: 'It stands in nothing that the agent has read',
 }
 
 export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = [], files: ReadonlyArray<BegunWith> = [], farAbove: ReadonlyArray<FarAbove> = [], mailSender: SenderDoubt | null = null, isAboutThem = false): string {

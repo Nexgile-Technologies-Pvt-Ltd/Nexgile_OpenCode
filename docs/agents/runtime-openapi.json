@@ -250302,7 +250302,8 @@
                             "enum": [
                               "gap",
                               "attachment",
-                              "to_us"
+                              "to_us",
+                              "nowhere"
                             ]
                           },
                           "written": {
@@ -254677,7 +254678,8 @@
                                 "enum": [
                                   "gap",
                                   "attachment",
-                                  "to_us"
+                                  "to_us",
+                                  "nowhere"
                                 ]
                               },
                               "written": {
@@ -258070,7 +258072,8 @@
                                 "enum": [
                                   "gap",
                                   "attachment",
-                                  "to_us"
+                                  "to_us",
+                                  "nowhere"
                                 ]
                               },
                               "written": {
@@ -261444,7 +261447,8 @@
                                 "enum": [
                                   "gap",
                                   "attachment",
-                                  "to_us"
+                                  "to_us",
+                                  "nowhere"
                                 ]
                               },
                               "written": {

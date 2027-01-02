@@ -72874,7 +72874,7 @@
   "studio.try.ask.byAnswered": "Somebody else has answered the customer already, so a person decides whether this still goes out.",
   "studio.try.ask.byContent": "The check of what goes in and out asks for it.",
   "studio.try.ask.byDocuments": "It rests on documents, and nothing has held it to what approved ones say.",
-  "studio.try.ask.byLetter": "Its text is not finished: it has a gap such as [Customer Name], or speaks of an attachment that is not there.",
+  "studio.try.ask.byLetter": "Something in its text is open: a gap such as [Customer Name], an attachment that is not there, or a telephone number or a link that the agent has read nowhere.",
   "studio.try.ask.byReading": "A day or a number in it comes from a text where it can be read in two ways, such as 03/04/2027.",
   "studio.try.ask.byReadsAlike": "The same was done for a number that reads like this one, such as RE 2027 O815 and RE-2027-0815.",
   "studio.try.ask.bySaidNo": "Somebody whom it is about has said no to what agents do with them.",

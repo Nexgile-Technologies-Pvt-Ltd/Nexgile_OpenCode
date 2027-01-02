@@ -120,8 +120,11 @@ export interface SaidOutside {
 
 /** Something in a text of an input that nobody has finished. `unfinishedIn` of `@nexgile/agent-spec/unfinished` finds it. */
 export interface UnfinishedText {
-  /** `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it. */
-  kind: 'gap' | 'attachment' | 'to_us'
+  /**
+   * `gap`: "[Customer Name]". `attachment`: the text speaks of one, and nothing goes along. `to_us`: a model says it to whoever works with it.
+   * `nowhere`: a telephone number, an account, an address or a link that stands in nothing that the agent was given.
+   */
+  kind: 'gap' | 'attachment' | 'to_us' | 'nowhere'
   /** `/text`, `/lines/1/note` */
   path: string
   /** As it stands in the text, with the signs for hidden values. A long sentence is cut. */
@@ -200,7 +203,7 @@ export interface ApprovalRequest {
   twoWays?: TwoWays[]
   /**
    * What in its texts nobody has finished (docs/agents/unfinished-letters.md): a gap such as "[Customer Name]", an attachment that is not there, words of the
-   * model for whoever works with it. `askedBy` is `letter-check` when a person is asked because of it alone.
+   * model for whoever works with it, a telephone number that the agent has read nowhere. `askedBy` is `letter-check` when a person is asked because of it alone.
    */
   unfinished?: UnfinishedText[]
   /**

@@ -35,6 +35,14 @@ test('each open place stands there with its words, and what the person can do', 
   expect([read('en', open()), standsOut(of as never), standsOut(open() as never)]).toEqual(['', true, false])
 })
 
+test('a number that the agent has read nowhere is no gap: whoever knows it can say yes', () => {
+  const number = { kind: 'nowhere', path: ['text'], written: '0800 123 4567' } as const
+  expect(read('en', open(number))).toBe('Something in the text may be made up The letter names “0800 123 4567”, and the agent has read that nowhere. Say yes only when you know that it is right. Otherwise change the text, or say no and write what belongs there.')
+  expect(read('de', open(number))).toStartWith('Etwas im Text ist vielleicht erfunden The letter nennt „0800 123 4567“, und der Agent hat das nirgends gelesen.')
+  expect(read('en', open({ kind: 'gap', path: ['text'], written: '[Name]' }, number))).toStartWith('The text is not finished')
+  expect(read('en', { ...open(number), agent: null })).toEndWith('nowhere. Say yes only when you know that it is right.')
+})
+
 test('a word that turns the text around does nothing here', () => {
   expect(read('en', open({ kind: 'gap', path: ['text'], written: '[\u202eemaN]' }))).not.toContain('\u202e')
 })

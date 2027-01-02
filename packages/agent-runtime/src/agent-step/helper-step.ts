@@ -77,6 +77,8 @@ export type HeardOfHelper = Pick<AgentStepResult, 'costUsd' | 'models' | 'observ
   did: readonly string[]
   /** The same with what it was done with, and with what did not work. */
   deeds: readonly Deed[]
+  /** What its answer names and it was given nowhere. */
+  nowhere: readonly string[]
   /** The time of the run is over, and it says so. */
   overdue: string | null
 }
@@ -190,7 +192,7 @@ async function askOther({ request, budgets, collects }: Asking, { helper: { agen
   const { runId, observationIds: seen } = answer
   const mayHaveActed = other.expects.changes === true && runId !== null
   const heard: HeardOfHelper = {
-    costUsd: '0', use: { tokens: 0, unsaid: 0 }, models: [], observationIds: seen, did: [],
+    costUsd: '0', use: { tokens: 0, unsaid: 0 }, models: [], observationIds: seen, did: [], nowhere: [],
     deeds: mayHaveActed ? [{ title, tool: null, receipt: runId, when: 'now', state: answer.kind === 'done' ? 'done' : 'unknown', with: inputInShort(input), said: answer.kind === 'done' ? inputInShort(answer.output) : null }] : [],
     // whoever asks does not begin anew when something may have been done. What it was, the other run knows
     receipts: mayHaveActed ? [runId] : [],

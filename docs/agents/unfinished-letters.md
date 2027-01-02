@@ -10,6 +10,7 @@ So a program looks at each text before an action sends it. No model is asked, so
 | --- | --- |
 | **A gap** that nobody has filled in | `[Customer Name]`, `{{first_name}}`, `<Your Name>`, `{order_number}`, "on XX.XX.2027", "call 0800 XXX XXXX", "Dear null,", "EUR NaN", "lorem ipsum" |
 | **An attachment** that is not there | "Please find the label attached", "Anbei finden Sie die Rechnung", and the action has no file with it |
+| **A way to somebody that stands nowhere** | A telephone number, a bank account, an email address or a link that stands in nothing that the agent was given: see [below](#what-the-agent-has-read-nowhere) |
 | **Words of the model** for whoever works with it | "Sure! Here is the email to the customer:" above the letter, "Let me know if you want it shorter" below it, a subject line inside of the text, a fence of three backticks around the whole |
 
 It knows the words of a dozen languages: English, German, French, Spanish, Italian, Dutch and Portuguese for all three, and for attachments Polish, the Nordic languages, Japanese, Chinese and Korean too.
@@ -22,17 +23,33 @@ It is narrow on purpose. Whoever is asked about an honest letter three times doe
 - "please attach a photo", "the photo that you attached", "the label was attached to my last email";
 - what stands below the letter, because somebody has sent that before.
 
+## What the agent has read nowhere
+
+"Call us at 0800 123 4567. The form is at https://lamps.example/returns." The sentence is finished, and both look right. But nobody has told the agent this number, and the page does not exist. Whoever calls reaches somebody else, and whoever pays to a wrong account loses the money.
+
+What the agent was given is text, so a program can compare. It looks for each telephone number, account (IBAN), email address and link of a letter in:
+
+- the instructions of the agent, its documents, and the descriptions of its tools and their fields;
+- the input of the case, or what the person has written in the conversation;
+- everything that its tools, its helpers and the people who were asked have answered.
+
+"+49 800 1234567", "0800 / 123 45-67" and "(0800) 123 4567" are one number. A link is right when it stands there, with or without `https://` and `www.`, and when it is made as the text says: `https://lamps.example/orders/<number>`, `.../orders/{id}`, or an address that ends in `/` or `=`. So when an agent may write a number or a link, put it into its instructions or into its documents. Where the address of a page is made by a rule, give it the rule.
+
+What a helper has made up is no better because the helper has said it. A field that holds only a number, such as `phone`, is no letter and is not looked at. When the agent has seen pictures of pages, nothing is said: what stands in them no program can compare.
+
+**In the answer to a person in a conversation** it is looked at too. The agent is told once, and writes the answer anew. Nobody reads the made-up number while it is written: the text waits in front of it. What the agent says again all the same, the person reads, and no other person is asked. A link to a site that stands nowhere is left alone here, because it can be one that everybody knows.
+
 ## What happens then
 
 1. **The agent hears it first.** Nothing is done, and it reads which place is open and what it can do: fill it in with what the case says, look it up, or write the text so that it does not need it. It is told never to make it up. That costs nobody anything. In the record it is the refusal `not_finished`. All letters of one answer are told at once, and for one action in one step that happens three times at most.
 2. **What it sends again all the same, a person reads.** The request says at the top what is open. The role is the one that the action names for its approval, or the owner of the action where it asks nobody.
 3. **The person changes the text, says no, or says yes.** With "Change the text" they write what belongs there, and the agent sends that. A letter that is right as it stands goes out with the yes.
 
-**A step of the workflow** writes no text anew. So when an agent writes a letter and a step behind it sends it, the agent hears of a gap in its answer once, and may write the answer again. When the gap is still there, a person is asked before the step sends it. Of an attachment nothing is said to the agent here, because nobody knows yet what goes along with the letter.
+**A step of the workflow** writes no text anew. So when an agent writes a letter and a step behind it sends it, the agent hears of a gap in its answer once, and may write the answer again. When the gap is still there, or the number that stands nowhere, a person is asked before the step sends it. Where the limits of the step or a budget leave no room for another answer, the first one counts, and the step does not fail because of it. Of an attachment nothing is said to the agent here, because nobody knows yet what goes along with the letter.
 
 **When a person is asked anyway**, because the package wants it, the request says it too, and it is never among those that people can [decide together](approvals.md#what-a-person-can-say). On a card in Slack, Teams or an email it stands as well. Somebody [outside of the company](approvals.md#somebody-outside-the-company) is not asked about a letter with a gap: it goes to the role first.
 
-Answers in a conversation are not looked at. Whoever asks an agent for a draft wants to read "Here is the email:", and a template with gaps is a right answer there.
+In an answer in a conversation, gaps and words of the model are left alone. Whoever asks an agent for a draft wants to read "Here is the email:", and a template with gaps is a right answer there.
 
 ## When gaps are right
 
@@ -49,6 +66,7 @@ Fields for queries, code, addresses and choices are not looked at, and neither i
 
 ## For developers
 
+- `contactsIn(text)` finds the telephone numbers, accounts, addresses and links. `new Given(texts).holds(contact)` says whether one stands in what the agent was given. What it insists on goes to the gateway as `nowhere` of the request, because only the step of the agent knows what it has read.
 - `textsOfInput(action, schema, input)` of `@nexgile/agent-spec/unfinished` says which fields are texts, whether a file goes along, and whether the gaps are meant. `unfinishedIn(texts, around)` finds what is open.
 - The agent hears it in `packages/agent-runtime/src/agent-step/unfinished-text.ts`. The gateway asks a person with `UnfinishedTexts` in `packages/agent-runtime/src/gateway/unfinished.ts`, and keeps what it found as `unfinished` of the request. `askedBy` is `letter-check` when this is the only reason.
 - A new word for a gap, or another language, belongs into the lists in `packages/agent-spec/src/unfinished`, with one example that is found and one honest letter that is not.

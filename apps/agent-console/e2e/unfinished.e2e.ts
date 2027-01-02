@@ -23,7 +23,7 @@ test('whoever is asked reads what is open in the letter, and writes it right', a
   await expect(title).toBeVisible()
   await expect(main.getByText('text: “[Customer Name]” is a gap that nobody has filled in.')).toBeVisible()
   await expect(main.getByText('text speaks of an attachment, and nothing is attached: “Please find the return label attached.”')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('The text in this request is not finished, so a person looks at it before it goes out.')
+  await expect(page.getByRole('region', { name: 'Why you are asked' })).toContainText('Something in the text of this request is open, so a person looks at it before it goes out.')
   const change = main.getByRole('button', { name: 'Change the text' })
   expect((await title.boundingBox())!.y).toBeLessThan((await change.boundingBox())!.y)
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -52,4 +52,25 @@ test('whoever is asked reads what is open in the letter, and writes it right', a
   await expect(main.getByRole('button', { name: /^Write to the customer L-2/ })).toBeVisible()
   await expect(main.getByText('not finished')).toHaveCount(0)
   await expect(change).toHaveCount(0)
+})
+
+test('whoever is asked reads which number the agent has read nowhere', async ({ context, bench }) => {
+  const role = `writers-${crypto.randomUUID().slice(0, 8)}`
+  const text = 'Dear Ada,\n\nyour lamp is on its way. Call us at 0800 123 4567, or see https://lamps.example/returns/how-to-send-something-back-to-us-without-a-label.\n\nKind regards\nYour lamp shop'
+  const unfinished = ['0800 123 4567', 'https://lamps.example/returns/how-to-send-something-back-to-us-without-a-label'].map((written) => ({ kind: 'nowhere', path: '/text', written }))
+  const asked = await bench.tell('ask', { role, caseKey: 'L-3', title: 'Write to the customer L-3', input: { text, invoiceId: 'INV-3' }, amount: null, limits: [], agent: 'writer', askedBy: 'letter-check', because: null, unfinished })
+  await bench.signInAs(context, 'Mia Meyer', { [AREA]: ['approver', role] })
+  const page = await context.newPage()
+  const main = page.getByRole('main')
+  await page.goto(`${bench.address}/areas/${AREA}/inbox/${asked.id}`)
+  await expect(main.getByText('Something in the text may be made up', { exact: true })).toBeVisible()
+  await expect(main.getByText('text names “0800 123 4567”, and the agent has read that nowhere.')).toBeVisible()
+  await expect(main.getByText('Say yes only when you know that it is right.')).toBeVisible()
+  await expect(main.getByRole('button', { name: 'Change the text' })).toBeVisible()
+  await expectAccessible(page)
+  await page.setViewportSize(PHONE)
+  await fits(page)
+  await page.getByLabel('Language').selectOption('de')
+  await expect(main.getByText('Etwas im Text ist vielleicht erfunden', { exact: true })).toBeVisible()
+  await fits(page)
 })

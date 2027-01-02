@@ -78,3 +78,33 @@ test('the sentence that is shown has the name, where the model has read a sign',
   const { body } = await hana.ask('GET', `/approvals/${await openOf(took)}`)
   expect(body).toMatchObject({ trueValues: ['name'], unfinished: [{ kind: 'attachment', written: 'Dear Magdalena Hollerbach, the label for Magdalena Hollerbach is attached.' }] })
 })
+
+test('a number that the agent has read nowhere: in a letter a person reads it first, and one that the person has written is right', async () => {
+  const [made, right] = ['Dear Cleo, your lamp is on its way. Call us at 0800 765 4321.', 'Dear Cleo, your lamp is on its way. Call us at 0800 123 4567.']
+  writes = [made, made]
+  const took = await emma.begin('Please tell the customer of INV-3 that the third lamp is on its way.')
+  const id = await openOf(took)
+  const { body } = await hana.ask('GET', `/approvals/${id}`)
+  expect(body).toMatchObject({ askedBy: 'letter-check', unfinished: [{ kind: 'nowhere', path: ['text'], written: '0800 765 4321' }] })
+  expect((await decide(hana, id, { answer: 'no', reason: 'That is not our number.' })).status).toBe(200)
+  await emma.answer(took)
+  expect(world.letters).toEqual([])
+
+  writes = [right]
+  const again = await emma.begin('Please tell the customer of INV-3 that it is on its way, with our number +49 800 1234567.')
+  await emma.answer(again)
+  expect(world.letters).toEqual([right])
+})
+
+test('a number that it makes up in a conversation, the person never gets', async () => {
+  const script = world.script
+  const asked: string[] = []
+  world.script = (heard) => {
+    asked.push(heard.asked.at(-1)!)
+    return asked.length > 1 ? 'Your lamp comes on Monday.' : { pieces: ['Your lamp comes on ', 'Monday. Call 0800 ', '765 ', '4321 ', 'when it is late.'], everyMs: 60 }
+  }
+  const { parts } = await emma.answer(await emma.begin('When does my lamp come?'))
+  world.script = script
+  expect(parts).toEqual([{ kind: 'text', text: 'Your lamp comes on Monday.' }])
+  expect(asked[1]).toContain('Nothing that you have read says “0800 765 4321”.')
+})

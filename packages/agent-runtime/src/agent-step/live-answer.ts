@@ -70,6 +70,8 @@ export class LiveAnswer implements ModelWatch {
       /** What the agent has said before in this answer, before it used its tools. */
       before: string
       onProblem(error: unknown): void
+      /** From where on the person does not read this text yet. `isForGood`: the agent hears of it at the end, and writes another answer. */
+      holdsAt?(text: string): { at: number; isForGood: boolean } | null
     },
   ) {
     this.enough = parts.reader.enough
@@ -144,11 +146,14 @@ export class LiveAnswer implements ModelWatch {
   private async look(): Promise<void> {
     const { reader, content, scope: { areaId, caseId, runId }, sources, before } = this.parts
     const { text: read, sources: named } = sources.readBeginning(before + this.raw.trimStart())
-    const to = content.settledTo ? await content.settledTo({ areaId, caseId, about: { run: runId } }, read) : null
-    if (to === null) {
+    const settled = content.settledTo ? await content.settledTo({ areaId, caseId, about: { run: runId } }, read) : null
+    if (settled === null) {
       this.isHeld = true
       return
     }
+    const holds = this.parts.holdsAt?.(read.slice(0, settled)) ?? null
+    const to = holds?.at ?? settled
+    if (holds?.isForGood) this.isHeld = true
     // what is settled stays so
     if (to <= Math.max(this.settled, this.earlier)) return
     const { value, verdict } = await content.check({ areaId, caseId, place: 'to_system', value: read.slice(0, to), forPerson: true, isBeginning: true, about: { run: runId } })

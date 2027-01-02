@@ -25,6 +25,7 @@ const FILES: Record<string, () => Promise<unknown>> = {
   'look-again': () => import('./look-again.integration.ts'),
   'made-tests': () => import('./made-tests.integration.ts'),
   'many-reads': () => import('./many-reads.integration.ts'),
+  'never-by': () => import('./never-by.integration.ts'),
   'not-connected': () => import('./not-connected.integration.ts'),
   'not-opened': () => import('./not-opened.integration.ts'),
   'other-agents': () => import('./other-agents.integration.ts'),

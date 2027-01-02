@@ -1462,7 +1462,7 @@ message Approval {
 
   message Unfinished {
     repeated string path = 1;
-    // One of: gap, attachment, to_us.
+    // One of: gap, attachment, to_us, nowhere.
     string kind = 2;
     string written = 3;
   }

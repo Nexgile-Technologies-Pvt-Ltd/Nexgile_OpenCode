@@ -5,12 +5,14 @@
  */
 import { sentencesOf, type Stretch } from '../claims/sentences.ts'
 import { speaksOfAttachments } from './attachments.ts'
+import { type Contact, contactsIn, type Given } from './contacts.ts'
 import { gapsIn, withoutCode } from './gaps.ts'
 import { saidToUs } from './to-us.ts'
 
+export { type Contact, contactBeginsAt, contactsIn, Given } from './contacts.ts'
 export { type ActionWithTexts, type InputTexts, textsOfInput } from './fields.ts'
 
-export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us'] as const
+export const UNFINISHED_KINDS = ['gap', 'attachment', 'to_us', 'nowhere'] as const
 export type UnfinishedKind = (typeof UNFINISHED_KINDS)[number]
 
 export interface WrittenText {
@@ -55,6 +57,25 @@ export function unfinishedIn(texts: readonly WrittenText[], { attachments, hasSu
   }
   return all.slice(0, MOST_UNFINISHED)
 }
+
+/**
+ * Telephone numbers, accounts, addresses and links in letters that are meant, such as those that stand in nothing that the writer was given. A field that holds
+ * nothing else is no letter: a number in a form.
+ */
+export function contactsOfTexts(texts: readonly WrittenText[], isMeant: (written: string, contact: Contact) => boolean): Unfinished[] {
+  const all: Unfinished[] = []
+  for (const { path, text } of texts) {
+    const own = withoutOlder(text)
+    const found = contactsIn(own)
+    if (found.length === 0 || !/\p{L}{2}/u.test(found.reduceRight((rest, { start, end }) => rest.slice(0, start) + rest.slice(end), own))) continue
+    for (const contact of found) {
+      const written = cut(contact.written)
+      if (!all.some((one) => one.path === path && one.written === written) && isMeant(written, contact)) all.push({ kind: 'nowhere', path, written })
+    }
+  }
+  return all.slice(0, MOST_UNFINISHED)
+}
+export const nowhereIn = (texts: readonly WrittenText[], given: Given): Unfinished[] => contactsOfTexts(texts, (_written, contact) => !given.holds(contact).isThere)
 
 /** What was written before and stands below the letter: whoever wrote that has sent it already. */
 const OLDER = /^(?:>.*|-{2,}\s*(?:original message|ursprüngliche nachricht|message d'origine|mensaje original|messaggio originale|oorspronkelijk bericht|mensagem original|forwarded message|weitergeleitete nachricht)\s*-{2,}|(?:on|am|le|el|il|op|em) .{4,120}(?:wrote|schrieb|a écrit|escribió|ha scritto|schreef|escreveu).{0,80}:\s*)$/imu

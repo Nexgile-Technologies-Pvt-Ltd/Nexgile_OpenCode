@@ -71,6 +71,7 @@ export async function improve(run: WorkflowRun, work: Work<ImproveStep>): Promis
         const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
         const asked: AgentStepRequest = { ...request, asksOther: asksOther(run, work), draft, ...ofAll, ...(fits?.only && { onlyPart: fits.only }), ...(tellsThings && { tellsThings }), agent: { ...request.agent, limits: { ...limits, activeMs } } }
         const result = await runAgentStep(asked, { ...services, ctx: run.ctx })
+        run.hasWritten(result)
         if (result.kind === 'done') there.set(key, { asked, result })
         return result
       },

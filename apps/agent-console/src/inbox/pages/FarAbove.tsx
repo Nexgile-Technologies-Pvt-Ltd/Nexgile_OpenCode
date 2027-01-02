@@ -32,6 +32,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
       </Notice>
     )
   })
+  const isMadeUp = unfinished.every(({ kind }) => kind === 'nowhere')
   return (
     <>
       {readsAlike !== null && <ReadsAlike area={area} before={readsAlike} times={times} />}
@@ -49,7 +50,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
         </Notice>
       ))}
       {unfinished.length > 0 && (
-        <Notice title={t('inbox.far.open')}>
+        <Notice title={t(isMadeUp ? 'inbox.far.nowhere' : 'inbox.far.open')}>
           <ul className="list-disc ps-5">
             {unfinished.map(({ path, kind, written }) => (
               <li key={`${kind} ${path.join('/')} ${written}`} className="break-words">
@@ -57,7 +58,7 @@ export function FarAbove({ area, view, times }: FarAboveProps) {
               </li>
             ))}
           </ul>
-          {agent !== null && <p>{t('inbox.far.open.agent')}</p>}
+          {(agent !== null || isMadeUp) && <p>{t(!isMadeUp ? 'inbox.far.open.agent' : agent === null ? 'inbox.far.nowhere.step' : 'inbox.far.nowhere.agent')}</p>}
         </Notice>
       )}
       {far}
