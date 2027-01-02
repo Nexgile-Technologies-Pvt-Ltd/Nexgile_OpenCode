@@ -21,7 +21,7 @@ export const DocumentText = memo(function DocumentText({ text, words }: { text: 
       const Tag = TAGS[part.kind]
       return <Tag key={at}>{inline(part.inside)}</Tag>
     })
-  const items = (all: readonly Item[]): ReactNode => all.map((one, at) => <li key={at} className={`space-y-1 ps-1 ${one.hasBox ? '-ms-5 list-none [&>*+*]:ms-5' : ''}`}>{one.blocks.map((inside, index) => block(inside, index, true))}</li>)
+  const items = (all: readonly Item[]): ReactNode => all.map((one, at) => <li key={at} className={`space-y-1 ps-1 ${one.hasBox ? '-ms-5 list-none [&>:not(:first-child)]:ms-5' : ''}`}>{one.blocks.map((inside, index) => block(inside, index, true))}</li>)
   /** `isWithin`: it begins on the side of the list or the quote around it, and its letters go their own way. */
   const block = (one: Block, key: number, isWithin = false): ReactNode => {
     const said = (parts: readonly Inline[]): ReactNode => (isWithin ? <bdi>{inline(parts)}</bdi> : inline(parts))

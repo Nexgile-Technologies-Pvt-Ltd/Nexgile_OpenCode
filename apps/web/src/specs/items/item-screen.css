@@ -449,7 +449,7 @@ button.item-tick {
 
     /* The order in which they are written: the fields first */
     & > *, & > .item-fields { order: 0; }
-    & > * + * { padding-block-start: .875rem; border-block-start: 1px solid var(--border); }
+    & > :where(:not(:first-child)) { padding-block-start: .875rem; border-block-start: 1px solid var(--border); }
   }
   .item-fields { flex-flow: column nowrap; align-items: stretch; gap: .125rem; }
   .item-field { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr); align-items: start; }

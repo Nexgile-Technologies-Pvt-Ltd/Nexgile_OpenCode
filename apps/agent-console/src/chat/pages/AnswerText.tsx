@@ -65,7 +65,7 @@ export const AnswerText = memo(function AnswerText({ text, sources, held = null,
       const Tag = TAGS[part.kind]
       return <Tag key={index}>{inline(part.inside)}</Tag>
     })
-  const items = (all: readonly Item[]): ReactNode => all.map((one, index) => <li key={index} className={`space-y-1 ps-1 ${one.hasBox ? '-ms-5 list-none [&>*+*]:ms-5' : ''}`}>{one.blocks.map((block, at) => blockOf(block, at, null, true))}</li>)
+  const items = (all: readonly Item[]): ReactNode => all.map((one, index) => <li key={index} className={`space-y-1 ps-1 ${one.hasBox ? '-ms-5 list-none [&>:not(:first-child)]:ms-5' : ''}`}>{one.blocks.map((block, at) => blockOf(block, at, null, true))}</li>)
   /** `isWithin`: it begins on the side of the list or the quote around it, and its letters go their own way. */
   const blockOf = (block: Block, key: number, end: ReactNode = null, isWithin = false): ReactNode => {
     const words = (parts: readonly Inline[]): ReactNode => (isWithin ? <bdi>{inline(parts)}</bdi> : inline(parts))
